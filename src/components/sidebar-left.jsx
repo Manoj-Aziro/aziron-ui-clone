@@ -1,0 +1,176 @@
+import { Command, LifeBuoy, Settings2, Sparkles, User2, ChevronUp } from 'lucide-react';
+
+import {
+  ComputerIcon,
+  ConnectorsIcon,
+  KeyIcon,
+  ResourcesIcon,
+  StorageIcon,
+  TemplatesIcon,
+  TextFileIcon,
+  UsageIcon,
+  WorkflowIcon,
+} from '@/components/icons/sidebar-icons';
+
+import { APP_NAME } from '@/constants';
+import { NavMain } from '@/components/nav-main';
+import { NavSecondary } from '@/components/nav-secondary';
+import { TeamSwitcher } from '@/components/team-switcher';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
+} from '@/components/ui/sidebar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+
+const DEFAULT_DATA = {
+  teams: [
+    {
+      name: APP_NAME,
+      logo: Command,
+      plan: 'Product',
+    },
+    {
+      name: 'Internal Tools',
+      logo: Sparkles,
+      plan: 'Preview',
+    },
+  ],
+  navMain: [
+    {
+      label: 'BUILD',
+      items: [
+        {
+          title: 'Agents',
+          url: '/agents',
+          icon: ComputerIcon,
+          description: 'Create and oversee your team of virtual professionals.',
+        },
+        {
+          title: 'Flows',
+          url: '/flows',
+          icon: WorkflowIcon,
+          description: 'Create and manage your flows, run history and run issues',
+        },
+       
+      ],
+    },
+    {
+      label: 'PLATFORM',
+      items: [
+        {
+          title: 'Storage',
+          url: '/storage',
+          icon: StorageIcon,
+        },
+        {
+          title: 'Logs',
+          url: '/logs',
+          icon: TextFileIcon,
+        },
+        {
+          title: 'Environmental Variables',
+          url: '/environmental-variables',
+          icon: KeyIcon,
+        },
+        {
+          title: 'Connectors',
+          url: '/connectors',
+          icon: ConnectorsIcon,
+        },
+        {
+          title: 'Templates',
+          url: '/templates',
+          icon: TemplatesIcon,
+        },
+      ],
+    },
+    {
+      label: 'MANAGE',
+      items: [
+        {
+          title: 'Usage',
+          url: '/usage',
+          icon: UsageIcon,
+        },
+        {
+          title: 'Resources',
+          url: '/resources',
+          icon: ResourcesIcon,
+        },
+      ],
+    },
+  ],
+  navSecondary: [
+    {
+      title: 'Settings',
+      url: '#settings',
+      icon: Settings2,
+    },
+    {
+      title: 'Support',
+      url: '#support',
+      icon: LifeBuoy,
+    },
+  ],
+  user: {
+    name: 'Gowtham Rao',
+    email: 'gowtham@aziron.com',
+  },
+};
+
+export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
+  const user = data.user ?? DEFAULT_DATA.user;
+
+  return (
+    <Sidebar className="border-r-0" {...props}>
+      <SidebarHeader>
+        <TeamSwitcher teams={data.teams} />
+        <NavMain items={data.navMain} />
+      </SidebarHeader>
+      <SidebarContent>
+       
+      </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <SidebarMenuButton>
+                  <User2 />
+                  <div className="grid flex-1 text-left leading-tight">
+                    <span className="truncate text-sm font-medium">{user.name}</span>
+                    <span className="truncate text-xs text-sidebar-foreground/70">{user.email}</span>
+                  </div>
+                  <ChevronUp className="ml-auto" />
+                </SidebarMenuButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" className="w-[--radix-popper-anchor-width]">
+                <DropdownMenuItem>
+                  <span>Account</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem>
+                  <span>Billing</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem>
+                  <span>Sign out</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  );
+}
