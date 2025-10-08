@@ -112,7 +112,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
       onKeyDown={onSelect ? handleKeyDown : undefined}
       className={cn(
         // ensure a consistent minimum width so cards don't collapse when sidebars shrink
-        'min-w-[18rem] flex h-full flex-col justify-between',
+        'min-w-[20rem] w-full flex h-full flex-col justify-between',
         onSelect &&
         'cursor-pointer transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-md',
         isSelected && 'border-primary/60 shadow-lg ring-1 ring-ring'
@@ -168,7 +168,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
 
 function AgentsSkeleton() {
   return (
-    <div className="grid gap-6 grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]">
+    <div className="grid items-stretch gap-6 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
       {Array.from({ length: 3 }).map((_, index) => (
         <Card key={index} className="flex h-full flex-col justify-between">
           <CardHeader className="flex flex-row items-start gap-4 pb-4">
@@ -280,7 +280,7 @@ function Agents() {
           </CardHeader>
         </Card>
       ) : hasAgents ? (
-        <div className="grid gap-6 grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]">
+        <div className="grid items-stretch gap-6 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
           {agents.map((agent) => (
             <AgentCard
               key={agent.id}
