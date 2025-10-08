@@ -74,6 +74,7 @@ export const ssoLogin = createAsyncThunk(
         provider_info: {
           code: code,
           providerType: 'oauth',
+        provider: 'Google',
           redirectUri: redirectUri,
           clientId: clientId,
           scope: searchParams.get('scope'),

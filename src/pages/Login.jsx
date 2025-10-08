@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { FcGoogle } from 'react-icons/fc';
 import { toast } from 'sonner';
 
 import { LoginForm } from '@/components/login-form';
