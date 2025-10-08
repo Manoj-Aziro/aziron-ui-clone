@@ -19,6 +19,44 @@ const apiClient = axios.create({
   baseURL: import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080',
 });
 
+// Debug logging for API requests
+apiClient.interceptors.request.use(
+  (config) => {
+    console.log('🔗 [API Client] Making request to:', config.baseURL + config.url, {
+      method: config.method?.toUpperCase(),
+      baseURL: config.baseURL,
+      url: config.url,
+      data: config.data,
+      skipAuth: config.skipAuth
+    });
+    return config;
+  },
+  (error) => {
+    console.error('❌ [API Client] Request error:', error);
+    return Promise.reject(error);
+  }
+);
+
+apiClient.interceptors.response.use(
+  (response) => {
+    console.log('✅ [API Client] Response received:', {
+      status: response.status,
+      url: response.config.url,
+      baseURL: response.config.baseURL
+    });
+    return response;
+  },
+  (error) => {
+    console.error('❌ [API Client] Response error:', {
+      status: error.response?.status,
+      url: error.config?.url,
+      baseURL: error.config?.baseURL,
+      data: error.response?.data
+    });
+    return Promise.reject(error);
+  }
+);
+
 apiClient.interceptors.request.use(
   (config) => {
     const { skipAuth, ...restConfig } = config;
