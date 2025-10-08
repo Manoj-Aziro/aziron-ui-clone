@@ -79,11 +79,12 @@ let lastMockWasCard = true;
 const mockSendMessage = async ({ message }) => {
   await delay(MOCK_LATENCY_MS);
   lastMockWasCard = !lastMockWasCard;
-  return lastMockWasCard ? createMockAdaptiveCardResponse(message) : createMockMarkdownResponse(message);
+  return lastMockWasCard
+    ? createMockAdaptiveCardResponse(message)
+    : createMockMarkdownResponse(message);
 };
 
 export async function sendMessage({ agentId, message, orchestration_mode = 'buffer' }) {
-
   const response = await postChatMessage(agentId, {
     agentId,
     message,

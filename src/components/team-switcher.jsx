@@ -27,7 +27,7 @@ export function TeamSwitcher({ teams }) {
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton className="w-fit px-1.5">
               <div className="flex aspect-square size-5 items-center justify-center rounded-md">
-							<img src={azironGroupedLogo} className="h-4" />
+                <img src={azironGroupedLogo} className="h-4" />
               </div>
               <span className="truncate font-semibold">{activeTeam.name}</span>
               <ChevronDown className="opacity-50" />

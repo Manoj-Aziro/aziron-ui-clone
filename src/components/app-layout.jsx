@@ -1,4 +1,12 @@
-import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  Fragment,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
@@ -33,42 +41,15 @@ import { APP_NAME } from '@/constants';
 import { cn } from '@/lib/utils';
 
 const ROUTE_BREADCRUMBS = {
-  '/agents': [
-    { title: 'Build', href: '/agents' },
-    { title: 'Agents' },
-  ],
-  '/flows': [
-    { title: 'Build', href: '/agents' },
-    { title: 'Flows' },
-  ],
-  '/storage': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Storage' },
-  ],
-  '/logs': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Logs' },
-  ],
-  '/environmental-variables': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Environmental' },
-  ],
-  '/connectors': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Connectors' },
-  ],
-  '/templates': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Templates' },
-  ],
-  '/usage': [
-    { title: 'Manage', href: '/usage' },
-    { title: 'Usage' },
-  ],
-  '/resources': [
-    { title: 'Manage', href: '/usage' },
-    { title: 'Resources' },
-  ],
+  '/agents': [{ title: 'Build', href: '/agents' }, { title: 'Agents' }],
+  '/flows': [{ title: 'Build', href: '/agents' }, { title: 'Flows' }],
+  '/storage': [{ title: 'Platform', href: '/storage' }, { title: 'Storage' }],
+  '/logs': [{ title: 'Platform', href: '/storage' }, { title: 'Logs' }],
+  '/environmental-variables': [{ title: 'Platform', href: '/storage' }, { title: 'Environmental' }],
+  '/connectors': [{ title: 'Platform', href: '/storage' }, { title: 'Connectors' }],
+  '/templates': [{ title: 'Platform', href: '/storage' }, { title: 'Templates' }],
+  '/usage': [{ title: 'Manage', href: '/usage' }, { title: 'Usage' }],
+  '/resources': [{ title: 'Manage', href: '/usage' }, { title: 'Resources' }],
 };
 
 const AgentSidebarContext = createContext(null);
@@ -148,16 +129,19 @@ export function AppLayout({ children }) {
     setIsAgentSidebarExpanded(false);
   }, []);
 
-  const handleAgentSelect = useCallback((agent) => {
-    if (!agent) {
-      handleAgentSidebarClose();
-      return;
-    }
+  const handleAgentSelect = useCallback(
+    (agent) => {
+      if (!agent) {
+        handleAgentSidebarClose();
+        return;
+      }
 
-    setSelectedAgent(agent);
-    setIsAgentSidebarOpen(true);
-    setIsAgentSidebarExpanded(false);
-  }, [handleAgentSidebarClose]);
+      setSelectedAgent(agent);
+      setIsAgentSidebarOpen(true);
+      setIsAgentSidebarExpanded(false);
+    },
+    [handleAgentSidebarClose]
+  );
 
   const handleAgentSidebarExpandToggle = useCallback(() => {
     setIsAgentSidebarExpanded((previous) => !previous);
@@ -202,11 +186,7 @@ export function AppLayout({ children }) {
         <SidebarInset
           className={cn(
             'min-h-0 overflow-hidden',
-            isAgentPanelVisible
-              ? isAgentSidebarExpanded
-                ? 'hidden'
-                : 'hidden lg:flex'
-              : undefined
+            isAgentPanelVisible ? (isAgentSidebarExpanded ? 'hidden' : 'hidden lg:flex') : undefined
           )}
         >
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -248,7 +228,7 @@ export function AppLayout({ children }) {
                       variant="secondary"
                       className="gap-2"
                       onClick={openCreateAgentDialog}
-											size="sm"
+                      size="sm"
                     >
                       <Plus className="h-4 w-4" />
                       Create Agent

@@ -15,7 +15,12 @@ import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import 'highlight.js/styles/github-dark.css';
 
-const LOADING_MESSAGES = ['Thinking...', 'Generating response...', 'Synthesizing ideas...', 'Working on it...'];
+const LOADING_MESSAGES = [
+  'Thinking...',
+  'Generating response...',
+  'Synthesizing ideas...',
+  'Working on it...',
+];
 
 export function SidebarRight({
   agent,
@@ -26,7 +31,9 @@ export function SidebarRight({
   ...props
 }) {
   const dispatch = useAppDispatch();
-  const chatState = useAppSelector((state) => (agent ? state.chat.agentChats[agent.id] : undefined));
+  const chatState = useAppSelector((state) =>
+    agent ? state.chat.agentChats[agent.id] : undefined
+  );
   const messages = chatState?.messages ?? [];
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
@@ -196,7 +203,9 @@ export function SidebarRight({
               ) : (
                 messages.map((msg) => {
                   const isAgentMessage = msg.sender === 'agent';
-                  const adaptiveCardPayload = isAgentMessage ? parseAdaptiveCardPayload(msg.data) : null;
+                  const adaptiveCardPayload = isAgentMessage
+                    ? parseAdaptiveCardPayload(msg.data)
+                    : null;
                   const hasAdaptiveCard = isAgentMessage && !msg.error && adaptiveCardPayload;
                   const showStyledMarkdown = isAgentMessage && !msg.error && !adaptiveCardPayload;
                   const isError = isAgentMessage && msg.error;
@@ -277,7 +286,9 @@ export function SidebarRight({
             <div className={footerInnerClasses}>
               <Textarea
                 value={message}
-                onChange={(e) => dispatch(setCurrentQuery({ agentId: agent.id, query: e.target.value }))}
+                onChange={(e) =>
+                  dispatch(setCurrentQuery({ agentId: agent.id, query: e.target.value }))
+                }
                 onKeyDown={handleKeyDown}
                 placeholder={`Message ${agentName}...`}
                 className="min-h-[80px] resize-none pr-12 border border-gray-500"
@@ -290,7 +301,11 @@ export function SidebarRight({
                 className="absolute bottom-2 right-2 h-8 w-8"
                 aria-label="Send message"
               >
-                {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                {isSending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
               </Button>
             </div>
           </SidebarFooter>

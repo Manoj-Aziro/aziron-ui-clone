@@ -22,13 +22,13 @@ const validationRules = {
   password: [
     (value) => (!value ? 'Password is required' : ''),
     (value) => (value?.length < 6 ? 'Password must be at least 6 characters' : ''),
-    (value) => (!/(?=.*[A-Z])/.test(value) ? 'Password must contain at least one uppercase letter' : ''),
-    (value) => (!/(?=.*[a-z])/.test(value) ? 'Password must contain at least one lowercase letter' : ''),
+    (value) =>
+      !/(?=.*[A-Z])/.test(value) ? 'Password must contain at least one uppercase letter' : '',
+    (value) =>
+      !/(?=.*[a-z])/.test(value) ? 'Password must contain at least one lowercase letter' : '',
     (value) => (!/(?=.*[0-9])/.test(value) ? 'Password must contain at least one number' : ''),
     (value) =>
-      !/(?=.*[!@#$%^&*])/.test(value)
-        ? 'Password must contain at least one special character'
-        : '',
+      !/(?=.*[!@#$%^&*])/.test(value) ? 'Password must contain at least one special character' : '',
   ],
 };
 
@@ -136,7 +136,9 @@ export default function Login() {
       navigate(redirectPath, { replace: true });
     } catch (error) {
       const message =
-        error?.response?.data?.message || error?.message || 'Unable to login. Please try again later.';
+        error?.response?.data?.message ||
+        error?.message ||
+        'Unable to login. Please try again later.';
       setFormError(message);
     } finally {
       setIsSubmitting(false);

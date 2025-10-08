@@ -1,6 +1,9 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
-const generateId = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`);
+const generateId = () =>
+  typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
 const initialState = {
   agentChats: {}, // { [agentId]: { messages: [], currentQuery: '', status: 'idle', error: null } }
@@ -33,7 +36,10 @@ export const sendAgentMessage = createAsyncThunk(
       const response = await chatService.sendMessage({ agentId, message, orchestration_mode });
       return { agentId, response };
     } catch (error) {
-      const messageText = error?.response?.data?.message ?? error?.message ?? 'Unable to send message. Please try again.';
+      const messageText =
+        error?.response?.data?.message ??
+        error?.message ??
+        'Unable to send message. Please try again.';
       return rejectWithValue({ agentId, error: messageText });
     }
   }
@@ -134,7 +140,8 @@ const chatSlice = createSlice({
           error,
         } = action;
         const agentState = ensureAgentState(state, agentId);
-        const errorMessage = payload?.error ?? error?.message ?? 'Something went wrong. Please try again.';
+        const errorMessage =
+          payload?.error ?? error?.message ?? 'Something went wrong. Please try again.';
 
         agentState.messages.push({
           id: generateId(),
@@ -149,6 +156,7 @@ const chatSlice = createSlice({
   },
 });
 
-export const { addUserMessage, addAgentMessage, addErrorMessage, setCurrentQuery, resetChat } = chatSlice.actions;
+export const { addUserMessage, addAgentMessage, addErrorMessage, setCurrentQuery, resetChat } =
+  chatSlice.actions;
 
 export default chatSlice.reducer;

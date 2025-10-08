@@ -98,7 +98,6 @@ export function LoginForm({
           Login with GitHub
         </Button>
       </div>
-    
     </form>
   );
 }

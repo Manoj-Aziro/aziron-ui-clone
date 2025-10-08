@@ -64,7 +64,6 @@ const DEFAULT_DATA = {
           icon: WorkflowIcon,
           description: 'Create and manage your flows, run history and run issues',
         },
-       
       ],
     },
     {
@@ -132,9 +131,6 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   const navigate = useNavigate();
   const { logout } = useAuthActions();
 
-  // Console log to see the authenticated user data structure
-  console.log('🔍 AUTH USER DATA:', authUser);
-
   // Use authenticated user if available, otherwise fall back to default
   const user = authUser ?? data.user ?? DEFAULT_DATA.user;
 
@@ -150,9 +146,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
         <TeamSwitcher teams={data.teams} />
         <NavMain items={data.navMain} />
       </SidebarHeader>
-      <SidebarContent>
-       
-      </SidebarContent>
+      <SidebarContent></SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -162,7 +156,9 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                   <User2 />
                   <div className="grid flex-1 text-left leading-tight">
                     <span className="truncate text-sm font-medium">{user.username}</span>
-                    <span className="truncate text-xs text-sidebar-foreground/70">{user.email}</span>
+                    <span className="truncate text-xs text-sidebar-foreground/70">
+                      {user.email}
+                    </span>
                   </div>
                   <ChevronUp className="ml-auto" />
                 </SidebarMenuButton>
