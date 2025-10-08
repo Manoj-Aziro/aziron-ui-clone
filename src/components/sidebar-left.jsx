@@ -32,7 +32,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useAuthActions } from '@/hooks/use-auth';
+import { useAuthActions, useAuthUser } from '@/hooks/use-auth';
 
 const DEFAULT_DATA = {
   teams: [
@@ -125,14 +125,24 @@ const DEFAULT_DATA = {
     },
   ],
   user: {
-    name: 'Gowtham Rao',
-    email: 'gowtham@aziron.com',
+    name: 'Hey User',
+    email: 'user@aziron.com',
   },
 };
 
 export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
-  const user = data.user ?? DEFAULT_DATA.user;
+  const authUser = useAuthUser();
+  const user = authUser ?? data.user ?? DEFAULT_DATA.user;
   const { logout } = useAuthActions();
+
+  const getUserLogo = (user) => {
+    const { first_name, last_name } = user || {};
+    const userLogo = `${first_name}  ${last_name}`;
+
+    return userLogo;
+  }
+
+  const userName = getUserLogo(user);
 
   return (
     <Sidebar className="border-r-0" {...props}>
@@ -151,7 +161,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                 <SidebarMenuButton>
                   <User2 />
                   <div className="grid flex-1 text-left leading-tight">
-                    <span className="truncate text-sm font-medium">{user.name}</span>
+                    <span className="truncate text-sm font-medium">{userName}</span>
                     <span className="truncate text-xs text-sidebar-foreground/70">{user.email}</span>
                   </div>
                   <ChevronUp className="ml-auto" />
