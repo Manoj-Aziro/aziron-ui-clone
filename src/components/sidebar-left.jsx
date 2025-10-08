@@ -32,6 +32,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useAuthActions } from '@/hooks/use-auth';
 
 const DEFAULT_DATA = {
   teams: [
@@ -62,7 +63,7 @@ const DEFAULT_DATA = {
           icon: WorkflowIcon,
           description: 'Create and manage your flows, run history and run issues',
         },
-       
+
       ],
     },
     {
@@ -131,6 +132,7 @@ const DEFAULT_DATA = {
 
 export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   const user = data.user ?? DEFAULT_DATA.user;
+  const { logout } = useAuthActions();
 
   return (
     <Sidebar className="border-r-0" {...props}>
@@ -139,7 +141,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
         <NavMain items={data.navMain} />
       </SidebarHeader>
       <SidebarContent>
-       
+
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
@@ -162,8 +164,8 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                 <DropdownMenuItem>
                   <span>Billing</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <span>Sign out</span>
+                <DropdownMenuItem onSelect={() => logout()}>
+                  <span>Log out</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
