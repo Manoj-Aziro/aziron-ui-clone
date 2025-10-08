@@ -16,6 +16,8 @@ import { APP_NAME } from '@/constants';
 import { NavMain } from '@/components/nav-main';
 import { NavSecondary } from '@/components/nav-secondary';
 import { TeamSwitcher } from '@/components/team-switcher';
+import { useAuthUser, useAuthActions } from '@/hooks/use-auth';
+import { useNavigate } from 'react-router-dom';
 import {
   Sidebar,
   SidebarContent,
@@ -123,14 +125,24 @@ const DEFAULT_DATA = {
       icon: LifeBuoy,
     },
   ],
-  user: {
-    name: 'Gowtham Rao',
-    email: 'gowtham@aziron.com',
-  },
 };
 
 export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
-  const user = data.user ?? DEFAULT_DATA.user;
+  const authUser = useAuthUser();
+  const navigate = useNavigate();
+  const { logout } = useAuthActions();
+
+  // Console log to see the authenticated user data structure
+  console.log('🔍 AUTH USER DATA:', authUser);
+
+  // Use authenticated user if available, otherwise fall back to default
+  const user = authUser ?? data.user ?? DEFAULT_DATA.user;
+
+  const handleLogout = (event) => {
+    event.preventDefault();
+    logout();
+    navigate('/login', { replace: true });
+  };
 
   return (
     <Sidebar className="border-r-0" {...props}>
@@ -149,7 +161,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                 <SidebarMenuButton>
                   <User2 />
                   <div className="grid flex-1 text-left leading-tight">
-                    <span className="truncate text-sm font-medium">{user.name}</span>
+                    <span className="truncate text-sm font-medium">{user.username}</span>
                     <span className="truncate text-xs text-sidebar-foreground/70">{user.email}</span>
                   </div>
                   <ChevronUp className="ml-auto" />
@@ -162,7 +174,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                 <DropdownMenuItem>
                   <span>Billing</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem>
+                <DropdownMenuItem onSelect={handleLogout}>
                   <span>Sign out</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>

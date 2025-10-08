@@ -1,4 +1,4 @@
-# Aziron UI Starter
+# Aziron Starter
 
 Kickstart React projects with a batteries-included Vite setup featuring Hot Module Replacement, Tailwind CSS, ESLint + Prettier, and Redux Toolkit.
 

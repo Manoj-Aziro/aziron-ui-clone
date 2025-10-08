@@ -1,4 +1,4 @@
-export const APP_NAME = 'Aziron UI';
+export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
   'Automate complex tasks by connecting agents, APIs, and services in one place. Build powerful workflows with drag-and-drop simplicity and AI-driven intelligence.';
 
