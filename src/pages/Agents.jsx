@@ -111,9 +111,10 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
       onClick={onSelect ? handleSelect : undefined}
       onKeyDown={onSelect ? handleKeyDown : undefined}
       className={cn(
-        'flex h-full flex-col justify-between',
+        // ensure a consistent minimum width so cards don't collapse when sidebars shrink
+        'min-w-[18rem] flex h-full flex-col justify-between',
         onSelect &&
-          'cursor-pointer transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-md',
+        'cursor-pointer transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-md',
         isSelected && 'border-primary/60 shadow-lg ring-1 ring-ring'
       )}
     >
@@ -129,14 +130,14 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
             <img src={avatar.src} alt={avatar.alt} className="h-8 w-8 object-contain" />
           )}
         </div>
-        <div className="space-y-2">
+        <div className="space-y-2 min-w-0">
           <CardTitle className="text-xl">{agentName}</CardTitle>
           <Tooltip>
             <TooltipTrigger asChild>
               <CardDescription
                 ref={descriptionRef}
                 className={cn(
-                  'line-clamp-3 leading-6',
+                  'line-clamp-3 leading-6 min-w-0 break-words',
                   isDescriptionOverflowing ? 'cursor-help' : undefined
                 )}
                 tabIndex={isDescriptionOverflowing ? 0 : undefined}
@@ -157,9 +158,9 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
           </CardDescription>
         </div>
       </CardHeader>
-      <CardFooter className="flex items-center justify-between border-t border-border/50 pt-4">
-        <span className="text-sm font-medium capitalize text-foreground">{providerLabel}</span>
-        <span className="text-sm text-muted-foreground">{modelLabel}</span>
+      <CardFooter className="flex items-center justify-between border-t border-border/50 pt-4 min-w-0">
+        <span className="text-sm font-medium capitalize text-foreground truncate">{providerLabel}</span>
+        <span className="text-sm text-muted-foreground truncate">{modelLabel}</span>
       </CardFooter>
     </Card>
   );
@@ -167,7 +168,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
 
 function AgentsSkeleton() {
   return (
-    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="grid gap-6 grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]">
       {Array.from({ length: 3 }).map((_, index) => (
         <Card key={index} className="flex h-full flex-col justify-between">
           <CardHeader className="flex flex-row items-start gap-4 pb-4">
@@ -279,7 +280,7 @@ function Agents() {
           </CardHeader>
         </Card>
       ) : hasAgents ? (
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-6 grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]">
           {agents.map((agent) => (
             <AgentCard
               key={agent.id}
