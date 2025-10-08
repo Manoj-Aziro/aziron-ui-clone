@@ -1,41 +1,29 @@
 import robotImage from '@/assets/png/robot.png';
 import { ChatGptIcon } from '@/components/icons/chatgpt-icon';
 
-const PROVIDER_AVATARS = {
-  openai: {
-    type: 'icon',
-    component: ChatGptIcon,
-    className: 'text-emerald-500',
-  },
-};
-
 export function getAgentAvatar(agent) {
   const providerKey = agent?.provider?.toLowerCase?.() ?? '';
   const altBase = agent?.name ? `${agent.name} avatar` : 'Agent avatar';
-  const providerAvatar = PROVIDER_AVATARS[providerKey];
 
-  if (providerAvatar?.type === 'icon') {
-    return {
-      type: 'icon',
-      Component: providerAvatar.component,
-      ariaLabel: agent?.name ? `${agent.name} provider icon` : 'Agent provider icon',
-      className: providerAvatar.className,
-    };
-  }
+  if (agent?.avatar) {
+    // Handle cases where it's already prefixed or not
+    const base64Prefix = agent.avatar.startsWith('data:')
+      ? agent.avatar
+      : `data:image/webp;base64,${agent.avatar}`;
 
-  if (providerAvatar?.type === 'image' && providerAvatar.src) {
     return {
-      type: 'image',
-      src: providerAvatar.src,
+      type: 'base64',
+      src: base64Prefix,
       alt: altBase,
     };
+  } else {
+    return {
+      type: 'icon',
+      Component: ChatGptIcon,
+      ariaLabel: agent?.name ? `${agent.name} provider icon` : 'Agent provider icon',
+      className: 'text-emerald-500',
+    };
   }
-
-  return {
-    type: 'image',
-    src: robotImage,
-    alt: altBase,
-  };
 }
 
 export function getAgentAvatarSrc(agent) {
