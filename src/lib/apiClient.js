@@ -16,7 +16,7 @@ const redirectToLogin = () => {
 };
 
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080',
+  baseURL: import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080',
 });
 
 apiClient.interceptors.request.use(
