@@ -112,9 +112,10 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
       onKeyDown={onSelect ? handleKeyDown : undefined}
       className={cn(
         // ensure a consistent minimum width so cards don't collapse when sidebars shrink
-        'min-w-[20rem] w-full flex h-full flex-col justify-between',
+        // include a transparent border by default so hover/selected borders don't shift layout
+        'min-w-[20rem] w-full flex h-full flex-col justify-between border border-transparent',
         onSelect &&
-        'cursor-pointer transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-md',
+        'cursor-pointer transition-shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-lg hover:border-primary/60 hover:ring-1 hover:ring-ring',
         isSelected && 'border-primary/60 shadow-lg ring-1 ring-ring'
       )}
     >
