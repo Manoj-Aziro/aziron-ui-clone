@@ -113,7 +113,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
       className={cn(
         // ensure a consistent minimum width so cards don't collapse when sidebars shrink
         // include a transparent border by default so hover/selected borders don't shift layout
-        'min-w-[20rem] w-full flex h-full flex-col justify-between border border-transparent',
+        'min-w-[20rem] w-full flex h-full flex-col justify-between border border-border',
         onSelect &&
         'cursor-pointer transition-shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-lg hover:border-primary/60 hover:ring-1 hover:ring-ring',
         isSelected && 'border-primary/60 shadow-lg ring-1 ring-ring'
@@ -152,15 +152,12 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
               </TooltipContent>
             ) : null}
           </Tooltip>
-          <CardDescription>
-            {createdDate ? (
-              <p className="text-xs text-muted-foreground">Created {createdDate}</p>
-            ) : null}
-          </CardDescription>
         </div>
       </CardHeader>
-      <CardFooter className="flex items-center justify-between border-t border-border/50 pt-4 min-w-0">
-        <span className="text-sm font-medium capitalize text-foreground truncate">{providerLabel}</span>
+      <CardFooter className="flex items-center justify-between border-t border-border pt-4 min-w-0">
+        <span className="text-sm font-medium capitalize text-foreground truncate">{createdDate ? (
+          <p className="text-xs text-muted-foreground">{createdDate}</p>
+        ) : null}</span>
         <span className="text-sm text-muted-foreground truncate">{modelLabel}</span>
       </CardFooter>
     </Card>
@@ -170,27 +167,20 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
 function AgentsSkeleton() {
   return (
     <div className="grid items-stretch gap-6 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
-      {Array.from({ length: 3 }).map((_, index) => (
-        <Card key={index} className="flex h-full flex-col justify-between">
+      {Array.from({ length: 10 }).map((_, index) => (
+        <Card key={index} className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border">
           <CardHeader className="flex flex-row items-start gap-4 pb-4">
             <Skeleton className="h-12 w-12 rounded-xl" />
-            <div className="flex-1 space-y-3">
-              <Skeleton className="h-5 w-3/5" />
+            <div className="flex-1 space-y-2 min-w-0">
+              <Skeleton className="h-5 w-1/2" />
               <Skeleton className="h-4 w-full" />
               <Skeleton className="h-4 w-4/5" />
             </div>
           </CardHeader>
-          <CardContent className="flex flex-1 flex-col gap-3 pt-0">
-            <Skeleton className="h-4 w-1/2" />
-            <div className="flex flex-wrap gap-2">
-              <Skeleton className="h-7 w-20 rounded-full" />
-              <Skeleton className="h-7 w-24 rounded-full" />
-              <Skeleton className="h-7 w-28 rounded-full" />
-            </div>
-          </CardContent>
+
           <CardFooter className="flex items-center justify-between border-t border-border/50 pt-4">
+            <Skeleton className="h-4 w-28" />
             <Skeleton className="h-4 w-20" />
-            <Skeleton className="h-4 w-16" />
           </CardFooter>
         </Card>
       ))}
