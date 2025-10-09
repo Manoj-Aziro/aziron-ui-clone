@@ -145,13 +145,12 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   const userName = getUserLogo(user);
 
   return (
-    <Sidebar className="border-r-0" {...props}>
+    <Sidebar className="border-r-0 p-2 bg-sidebar" {...props}>
       <SidebarHeader>
-        <TeamSwitcher teams={data.teams} />
-        <NavMain items={data.navMain} />
+        <TeamSwitcher />
       </SidebarHeader>
       <SidebarContent>
-
+        <NavMain items={data.navMain} />
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
