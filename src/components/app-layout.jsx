@@ -252,8 +252,7 @@ export function AppLayout({ children }) {
                 <Dialog open={isCreateAgentDialogOpen} onOpenChange={setIsCreateAgentDialogOpen}>
                   <DialogTrigger asChild>
                     <Button
-                      variant="secondary"
-                      className="gap-2"
+                      className="gap-2 bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
                       onClick={openCreateAgentDialog}
                       size="sm"
                     >
@@ -287,7 +286,7 @@ export function AppLayout({ children }) {
                             Cancel
                           </Button>
                         </DialogClose>
-                        <Button type="submit">Create Agent</Button>
+                        <Button type="submit" className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85">Create Agent</Button>
                       </DialogFooter>
                     </form>
                   </DialogContent>

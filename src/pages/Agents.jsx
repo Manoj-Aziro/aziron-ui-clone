@@ -292,7 +292,7 @@ function Agents() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button type="button" onClick={openCreateAgentDialog}>
+            <Button type="button" className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85" onClick={openCreateAgentDialog}>
               Create Agent
             </Button>
           </EmptyContent>
