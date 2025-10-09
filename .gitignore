@@ -1,8 +1,9 @@
 node_modules/*
 dist/*
 
+# Environment files
 .env
-
-playwright-report/*
-test-results/*
-tests/*
+.env.local
+.env.*.local
+.env.production
+package-lock.json

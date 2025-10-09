@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 
 import { LoginForm } from '@/components/login-form';
-import { useAuth, useAuthActions } from '@/hooks/use-auth';
-import { login as loginRequest } from '@/services/apiService';
+import { useAuth } from '@/hooks/use-auth';
+import { useDispatch } from 'react-redux';
+import { login } from '@/redux/slices/authSlice';
 
 const initialFormValues = {
   username: '',
@@ -22,13 +24,13 @@ const validationRules = {
   password: [
     (value) => (!value ? 'Password is required' : ''),
     (value) => (value?.length < 6 ? 'Password must be at least 6 characters' : ''),
-    (value) => (!/(?=.*[A-Z])/.test(value) ? 'Password must contain at least one uppercase letter' : ''),
-    (value) => (!/(?=.*[a-z])/.test(value) ? 'Password must contain at least one lowercase letter' : ''),
+    (value) =>
+      !/(?=.*[A-Z])/.test(value) ? 'Password must contain at least one uppercase letter' : '',
+    (value) =>
+      !/(?=.*[a-z])/.test(value) ? 'Password must contain at least one lowercase letter' : '',
     (value) => (!/(?=.*[0-9])/.test(value) ? 'Password must contain at least one number' : ''),
     (value) =>
-      !/(?=.*[!@#$%^&*])/.test(value)
-        ? 'Password must contain at least one special character'
-        : '',
+      !/(?=.*[!@#$%^&*])/.test(value) ? 'Password must contain at least one special character' : '',
   ],
 };
 
@@ -54,7 +56,7 @@ const validateAll = (values) =>
 
 export default function Login() {
   const { isAuthenticated } = useAuth();
-  const { login: loginAction } = useAuthActions();
+  const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
   const [formValues, setFormValues] = useState(initialFormValues);
@@ -62,6 +64,7 @@ export default function Login() {
   const [touched, setTouched] = useState({ username: false, password: false });
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
 
   const redirectPath = useMemo(() => {
     if (location.state?.from?.pathname && location.state.from.pathname !== '/login') {
@@ -104,6 +107,12 @@ export default function Login() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+
+    // Prevent duplicate submissions
+    if (isSubmitting) {
+      return;
+    }
+
     setFormError('');
 
     const nextErrors = validateAll(formValues);
@@ -116,31 +125,56 @@ export default function Login() {
       return;
     }
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
 
     try {
-      const response = await loginRequest({
-        username: formValues.username.trim(),
-        password: formValues.password,
-      });
+      const result = await dispatch(
+        login({
+          username: formValues.username.trim(),
+          password: formValues.password,
+        })
+      );
 
-      const payload = response?.data ?? response;
-
-      loginAction({
-        token: payload.token,
-        refreshToken: payload.refresh_token,
-        expiresAt: payload.expires_at,
-        user: payload.user,
-      });
-
-      navigate(redirectPath, { replace: true });
+      if (login.fulfilled.match(result)) {
+        navigate(redirectPath, { replace: true });
+      } else {
+        throw new Error(result.error?.message || 'Login failed');
+      }
     } catch (error) {
-      const message =
-        error?.response?.data?.message || error?.message || 'Unable to login. Please try again later.';
+      const message = error?.message || 'Unable to login. Please try again later.';
       setFormError(message);
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
+  };
+
+  const handleSSOLogin = () => {
+    const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+
+    // Validate environment variables
+    if (!googleClientId) {
+      toast.error('Google OAuth is not properly configured. Please contact support.');
+      return;
+    }
+
+    const redirectUri = `${window.location.origin}/auth/callback`;
+    const scope = 'email profile';
+
+    // Properly encode URL parameters
+    const params = new URLSearchParams({
+      client_id: googleClientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: scope,
+      access_type: 'offline',
+      prompt: 'consent'
+    });
+
+    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+
+    window.location.href = authUrl;
   };
 
   return (
@@ -152,6 +186,7 @@ export default function Login() {
       formError={formError}
       onChange={handleChange}
       onBlur={handleBlur}
+      onSSOLogin={handleSSOLogin}
       isSubmitting={isSubmitting}
       isValid={isFormValid}
     />

@@ -1,4 +1,12 @@
-import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  Fragment,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
@@ -148,16 +156,19 @@ export function AppLayout({ children }) {
     setIsAgentSidebarExpanded(false);
   }, []);
 
-  const handleAgentSelect = useCallback((agent) => {
-    if (!agent) {
-      handleAgentSidebarClose();
-      return;
-    }
+  const handleAgentSelect = useCallback(
+    (agent) => {
+      if (!agent) {
+        handleAgentSidebarClose();
+        return;
+      }
 
-    setSelectedAgent(agent);
-    setIsAgentSidebarOpen(true);
-    setIsAgentSidebarExpanded(false);
-  }, [handleAgentSidebarClose]);
+      setSelectedAgent(agent);
+      setIsAgentSidebarOpen(true);
+      setIsAgentSidebarExpanded(false);
+    },
+    [handleAgentSidebarClose]
+  );
 
   const handleAgentSidebarExpandToggle = useCallback(() => {
     setIsAgentSidebarExpanded((previous) => !previous);
@@ -202,11 +213,7 @@ export function AppLayout({ children }) {
         <SidebarInset
           className={cn(
             'min-h-0 overflow-hidden',
-            isAgentPanelVisible
-              ? isAgentSidebarExpanded
-                ? 'hidden'
-                : 'hidden lg:flex'
-              : undefined
+            isAgentPanelVisible ? (isAgentSidebarExpanded ? 'hidden' : 'hidden lg:flex') : undefined
           )}
         >
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">

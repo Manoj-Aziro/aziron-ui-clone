@@ -1,5 +1,8 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'react-router-dom';
+import { GoogleOAuthProvider } from '@react-oauth/google';
+import { ErrorBoundary } from 'react-error-boundary';
+import { Toaster } from 'sonner';
 
 import { useAuth } from '@/hooks/use-auth';
 
@@ -8,6 +11,7 @@ const AppLayout = lazy(() =>
 );
 const LoginLayout = lazy(() => import('@/layouts/login-layout'));
 const LoginPage = lazy(() => import('@/pages/Login'));
+const AuthCallbackPage = lazy(() => import('@/pages/AuthCallback'));
 const NotFoundPage = lazy(() => import('@/pages/NotFound'));
 const AgentsPage = lazy(() => import('@/pages/Agents'));
 const FlowsPage = lazy(() => import('@/pages/Flows'));
@@ -48,39 +52,52 @@ function RequireGuest() {
 
 function App() {
   return (
-    <BrowserRouter>
-      <Suspense
+    <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
+      <ErrorBoundary
         fallback={
           <div className="flex min-h-screen items-center justify-center text-muted-foreground">
-            Loading…
+            Something went wrong. Please refresh the page.
           </div>
         }
       >
-        <Routes>
-          <Route element={<RequireGuest />}>
-            <Route path="/login" element={<LoginLayout />}>
-              <Route index element={<LoginPage />} />
-            </Route>
-          </Route>
+        <BrowserRouter>
+          <Suspense
+            fallback={
+              <div className="flex min-h-screen items-center justify-center text-muted-foreground">
+                Loading…
+              </div>
+            }
+          >
+            <Routes>
+              <Route element={<RequireGuest />}>
+                <Route path="/login" element={<LoginLayout />}>
+                  <Route index element={<LoginPage />} />
+                </Route>
+              </Route>
 
-          <Route element={<RequireAuth />}>
-            <Route path="/" element={<AppLayout />}>
-              <Route index element={<Navigate to="/agents" replace />} />
-              <Route path="agents" element={<AgentsPage />} />
-              <Route path="flows" element={<FlowsPage />} />
-              <Route path="storage" element={<StoragePage />} />
-              <Route path="logs" element={<LogsPage />} />
-              <Route path="environmental-variables" element={<EnvironmentalVariablesPage />} />
-              <Route path="connectors" element={<ConnectorsPage />} />
-              <Route path="templates" element={<TemplatesPage />} />
-              <Route path="usage" element={<UsagePage />} />
-              <Route path="resources" element={<ResourcesPage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Route>
-          </Route>
-        </Routes>
-      </Suspense>
-    </BrowserRouter>
+              <Route path="/auth/callback" element={<AuthCallbackPage />} />
+
+              <Route element={<RequireAuth />}>
+                <Route path="/" element={<AppLayout />}>
+                  <Route index element={<Navigate to="/agents" replace />} />
+                  <Route path="agents" element={<AgentsPage />} />
+                  <Route path="flows" element={<FlowsPage />} />
+                  <Route path="storage" element={<StoragePage />} />
+                  <Route path="logs" element={<LogsPage />} />
+                  <Route path="environmental-variables" element={<EnvironmentalVariablesPage />} />
+                  <Route path="connectors" element={<ConnectorsPage />} />
+                  <Route path="templates" element={<TemplatesPage />} />
+                  <Route path="usage" element={<UsagePage />} />
+                  <Route path="resources" element={<ResourcesPage />} />
+                  <Route path="*" element={<NotFoundPage />} />
+                </Route>
+              </Route>
+            </Routes>
+          </Suspense>
+        </BrowserRouter>
+        <Toaster />
+      </ErrorBoundary>
+    </GoogleOAuthProvider>
   );
 }
 

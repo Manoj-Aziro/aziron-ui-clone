@@ -16,6 +16,8 @@ import { APP_NAME } from '@/constants';
 import { NavMain } from '@/components/nav-main';
 import { NavSecondary } from '@/components/nav-secondary';
 import { TeamSwitcher } from '@/components/team-switcher';
+import { useAuthUser, useAuthActions } from '@/hooks/use-auth';
+import { useNavigate } from 'react-router-dom';
 import {
   Sidebar,
   SidebarContent,
@@ -63,7 +65,6 @@ const DEFAULT_DATA = {
           icon: WorkflowIcon,
           description: 'Create and manage your flows, run history and run issues',
         },
-
       ],
     },
     {
@@ -132,7 +133,9 @@ const DEFAULT_DATA = {
 
 export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   const authUser = useAuthUser();
+  // Use authenticated user if available, otherwise fall back to default
   const user = authUser ?? data.user ?? DEFAULT_DATA.user;
+  const navigate = useNavigate();
   const { logout } = useAuthActions();
 
   const getUserLogo = (user) => {
@@ -143,6 +146,12 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   }
 
   const userName = getUserLogo(user);
+
+  const handleLogout = (event) => {
+    event.preventDefault();
+    logout();
+    navigate('/login', { replace: true });
+  };
 
   return (
     <Sidebar className="border-r-0 p-2 bg-sidebar" {...props}>
@@ -162,10 +171,10 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                   <div className="grid flex-1 text-left leading-tight">
                     <span className="truncate text-sm font-medium">{userName}</span>
                     <span className="truncate text-xs text-sidebar-foreground/70">{user.email}</span>
-                  </div>
+                  </div >
                   <ChevronUp className="ml-auto" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
+                </SidebarMenuButton >
+              </DropdownMenuTrigger >
               <DropdownMenuContent side="top" className="w-[--radix-popper-anchor-width]">
                 <DropdownMenuItem>
                   <span>Account</span>
@@ -173,15 +182,15 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                 <DropdownMenuItem>
                   <span>Billing</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => logout()}>
+                <DropdownMenuItem onSelect={handleLogout}>
                   <span>Log out</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
+            </DropdownMenu >
+          </SidebarMenuItem >
+        </SidebarMenu >
+      </SidebarFooter >
       <SidebarRail />
-    </Sidebar>
+    </Sidebar >
   );
 }
