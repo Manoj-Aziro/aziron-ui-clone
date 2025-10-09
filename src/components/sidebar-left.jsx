@@ -49,7 +49,7 @@ const DEFAULT_DATA = {
   ],
   navMain: [
     {
-      label: 'BUILD',
+      label: 'HOME',
       items: [
         {
           title: 'Agents',

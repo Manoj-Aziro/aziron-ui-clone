@@ -34,11 +34,11 @@ import { cn } from '@/lib/utils';
 
 const ROUTE_BREADCRUMBS = {
   '/agents': [
-    { title: 'Build', href: '/agents' },
+    { title: 'Home', href: '/agents' },
     { title: 'Agents' },
   ],
   '/flows': [
-    { title: 'Build', href: '/agents' },
+    { title: 'Home', href: '/agents' },
     { title: 'Flows' },
   ],
   '/storage': [
@@ -86,11 +86,11 @@ export function useAgentSidebar() {
       selectedAgent: null,
       isAgentSidebarOpen: false,
       isAgentSidebarExpanded: false,
-      selectAgent: () => {},
-      clearAgentSelection: () => {},
-      toggleAgentSidebarExpand: () => {},
-      openCreateAgentDialog: () => {},
-      closeCreateAgentDialog: () => {},
+      selectAgent: () => { },
+      clearAgentSelection: () => { },
+      toggleAgentSidebarExpand: () => { },
+      openCreateAgentDialog: () => { },
+      closeCreateAgentDialog: () => { },
     };
   }
 
@@ -248,7 +248,7 @@ export function AppLayout({ children }) {
                       variant="secondary"
                       className="gap-2"
                       onClick={openCreateAgentDialog}
-											size="sm"
+                      size="sm"
                     >
                       <Plus className="h-4 w-4" />
                       Create Agent
