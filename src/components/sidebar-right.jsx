@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { X, Send, Loader2, Maximize2, Minimize2, Eye } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -27,7 +27,7 @@ export function SidebarRight({
   onClose,
   style,
   isExpanded = false,
-  onToggleExpand = () => {},
+  onToggleExpand = () => { },
   ...props
 }) {
   const dispatch = useAppDispatch();
@@ -38,12 +38,129 @@ export function SidebarRight({
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
   const endRef = useRef(null);
+  const messagesContainerRef = useRef(null);
+  const sidebarRef = useRef(null);
+  const footerRef = useRef(null);
+  const INITIAL_SIDEBAR_WIDTH = 416; // px, default 26rem
+  const [sidebarWidth, setSidebarWidth] = useState(INITIAL_SIDEBAR_WIDTH);
+  const [maxSidebarWidth, setMaxSidebarWidth] = useState(800);
+  const INITIAL_FOOTER_HEIGHT = 103; // initial footer set to show ~3 rows
+  const [footerHeight, setFooterHeight] = useState(INITIAL_FOOTER_HEIGHT);
+  const [maxFooterHeight, setMaxFooterHeight] = useState(240);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = LOADING_MESSAGES[userMessageCount % LOADING_MESSAGES.length];
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
+
+  useLayoutEffect(() => {
+    // calculate max textarea/footer height as 50% of the parent Sidebar height (fallback to messages container)
+    function updateHeights() {
+      const sidebarEl = sidebarRef.current;
+      const fallbackEl = messagesContainerRef.current;
+      const sourceEl = sidebarEl ?? fallbackEl;
+      if (!sourceEl) return;
+      const h = sourceEl.clientHeight || 0;
+      // ensure a sensible minimum (don't go below the initial footer height)
+      const max = Math.max(INITIAL_FOOTER_HEIGHT, Math.floor(h * 0.5));
+      setMaxFooterHeight(max);
+      // ensure current footer height does not exceed max
+      setFooterHeight((prev) => Math.min(prev, max));
+    }
+
+    updateHeights();
+    window.addEventListener('resize', updateHeights);
+    return () => window.removeEventListener('resize', updateHeights);
+  }, [messages.length, isExpanded]);
+
+  // compute max sidebar width as 50% of container width
+  useLayoutEffect(() => {
+    function updateSidebarMaxWidth() {
+      const sidebarEl = sidebarRef.current;
+      const containerWidth = sidebarEl?.parentElement?.clientWidth ?? document.documentElement.clientWidth;
+      const max = Math.max(INITIAL_SIDEBAR_WIDTH, Math.floor(containerWidth * 0.5));
+      setMaxSidebarWidth(max);
+      setSidebarWidth((prev) => Math.max(INITIAL_SIDEBAR_WIDTH, Math.min(prev, max)));
+    }
+
+    updateSidebarMaxWidth();
+    window.addEventListener('resize', updateSidebarMaxWidth);
+    return () => window.removeEventListener('resize', updateSidebarMaxWidth);
+  }, [isExpanded]);
+
+  // Drag handlers for resizing footer
+  const startResize = (clientY) => {
+    const sidebarEl = sidebarRef.current;
+    if (!sidebarEl) return;
+
+    const onMove = (e) => {
+      const y = e.clientY ?? (e.touches && e.touches[0]?.clientY);
+      if (typeof y !== 'number') return;
+      const rect = sidebarEl.getBoundingClientRect();
+      const newHeight = Math.round(rect.bottom - y);
+      const clamped = Math.max(INITIAL_FOOTER_HEIGHT, Math.min(newHeight, maxFooterHeight));
+      setFooterHeight(clamped);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('touchend', onUp);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onUp);
+  };
+
+  const handleMouseDown = (e) => {
+    e.preventDefault();
+    startResize(e.clientY);
+  };
+
+  const handleTouchStart = (e) => {
+    startResize(e.touches?.[0]?.clientY);
+  };
+
+  // Horizontal width resize handlers
+  const startWidthResize = (clientX) => {
+    const sidebarEl = sidebarRef.current;
+    if (!sidebarEl) return;
+
+    const onMove = (e) => {
+      const x = e.clientX ?? (e.touches && e.touches[0]?.clientX);
+      if (typeof x !== 'number') return;
+      const rect = sidebarEl.getBoundingClientRect();
+      // compute width from the left edge (user drags the left border)
+      const newWidth = Math.round(rect.right - x);
+      const clamped = Math.max(INITIAL_SIDEBAR_WIDTH, Math.min(newWidth, maxSidebarWidth));
+      setSidebarWidth(clamped);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('touchend', onUp);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    window.addEventListener('touchmove', onMove, { passive: false });
+    window.addEventListener('touchend', onUp);
+  };
+
+  const handleWidthMouseDown = (e) => {
+    e.preventDefault();
+    startWidthResize(e.clientX);
+  };
+
+  const handleWidthTouchStart = (e) => {
+    startWidthResize(e.touches?.[0]?.clientX);
+  };
 
   if (!agent) {
     return null;
@@ -110,7 +227,7 @@ export function SidebarRight({
     isExpanded ? 'lg:px-8' : undefined
   );
   const footerInnerClasses = cn(
-    'relative flex items-end gap-2 mx-auto w-full max-w-5xl',
+    'relative flex items-stretch gap-2 mx-auto w-full max-w-5xl h-full',
     shouldShowPreviewPanel ? 'lg:mx-0' : undefined
   );
   const previewSectionClasses = cn(
@@ -125,14 +242,23 @@ export function SidebarRight({
 
   return (
     <Sidebar
+      ref={sidebarRef}
       collapsible="none"
       className={cn(
         'fixed inset-0 z-40 flex h-svh w-full flex-col overflow-hidden bg-background text-sidebar-foreground shadow-lg lg:relative lg:top-0 lg:z-auto lg:border-l lg:bg-sidebar lg:shadow-none',
         isExpanded ? 'lg:w-full' : 'lg:w-[--sidebar-width]'
       )}
-      style={{ '--sidebar-width': '26rem', ...style }}
+      style={{ '--sidebar-width': `${sidebarWidth}px`, ...style }}
       {...props}
     >
+      {/* left-edge resizer for width (visible on large screens) */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        className="hidden lg:block absolute left-0 top-0 h-full w-2 -ml-1 cursor-col-resize touch-none"
+        onMouseDown={handleWidthMouseDown}
+        onTouchStart={handleWidthTouchStart}
+      />
       <SidebarHeader className="h-16 border-b border-border/60 px-4 lg:border-sidebar-border">
         <div className="flex h-full items-center justify-between">
           <div className="flex items-center gap-3">
@@ -195,7 +321,7 @@ export function SidebarRight({
         <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
           {/* Chat Messages Area - Scrollable */}
           <SidebarContent className={sidebarContentClasses}>
-            <div className={contentContainerClasses}>
+            <div ref={messagesContainerRef} className={contentContainerClasses}>
               {messages.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
                   <p className="text-sm">Start a conversation with {agentName}</p>
@@ -282,7 +408,15 @@ export function SidebarRight({
           )}
 
           {/* Footer with Textarea and Send Button */}
-          <SidebarFooter className={footerClasses}>
+          {/* resizer divider */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            className="-mb-1 cursor-row-resize h-2 w-full bg-transparent"
+            onMouseDown={handleMouseDown}
+            onTouchStart={handleTouchStart}
+          />
+          <SidebarFooter ref={footerRef} className={footerClasses} style={{ height: footerHeight }}>
             <div className={footerInnerClasses}>
               <Textarea
                 value={message}
@@ -291,7 +425,7 @@ export function SidebarRight({
                 }
                 onKeyDown={handleKeyDown}
                 placeholder={`Message ${agentName}...`}
-                className="min-h-[80px] resize-none pr-12 border border-gray-500"
+                className={cn('min-h-0 pr-12 border border-gray-500 overflow-auto resize-none', footerHeight > INITIAL_FOOTER_HEIGHT ? 'h-full flex-1' : 'h-auto')}
                 rows={3}
               />
               <Button

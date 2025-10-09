@@ -50,7 +50,7 @@ const DEFAULT_DATA = {
   ],
   navMain: [
     {
-      label: 'BUILD',
+      label: 'HOME',
       items: [
         {
           title: 'Agents',
@@ -124,15 +124,27 @@ const DEFAULT_DATA = {
       icon: LifeBuoy,
     },
   ],
+  user: {
+    name: 'Hey User',
+    email: 'user@aziron.com',
+  },
 };
 
 export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   const authUser = useAuthUser();
+  // Use authenticated user if available, otherwise fall back to default
+  const user = authUser ?? data.user ?? DEFAULT_DATA.user;
   const navigate = useNavigate();
   const { logout } = useAuthActions();
 
-  // Use authenticated user if available, otherwise fall back to default
-  const user = authUser ?? data.user ?? DEFAULT_DATA.user;
+  const getUserLogo = (user) => {
+    const { first_name, last_name } = user || {};
+    const userLogo = `${first_name} ${last_name}`;
+
+    return userLogo;
+  }
+
+  const userName = getUserLogo(user);
 
   const handleLogout = (event) => {
     event.preventDefault();
@@ -141,12 +153,13 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   };
 
   return (
-    <Sidebar className="border-r-0" {...props}>
+    <Sidebar className="border-r-0 p-2 bg-sidebar" {...props}>
       <SidebarHeader>
-        <TeamSwitcher teams={data.teams} />
-        <NavMain items={data.navMain} />
+        <TeamSwitcher />
       </SidebarHeader>
-      <SidebarContent></SidebarContent>
+      <SidebarContent>
+        <NavMain items={data.navMain} />
+      </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -155,30 +168,22 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                 <SidebarMenuButton>
                   <User2 />
                   <div className="grid flex-1 text-left leading-tight">
-                    <span className="truncate text-sm font-medium">{user.username}</span>
-                    <span className="truncate text-xs text-sidebar-foreground/70">
-                      {user.email}
-                    </span>
-                  </div>
+                    <span className="truncate text-sm font-medium">{userName}</span>
+                    <span className="truncate text-xs text-sidebar-foreground/70">{user.email}</span>
+                  </div >
                   <ChevronUp className="ml-auto" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
+                </SidebarMenuButton >
+              </DropdownMenuTrigger >
               <DropdownMenuContent side="top" className="w-[--radix-popper-anchor-width]">
-                <DropdownMenuItem>
-                  <span>Account</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <span>Billing</span>
-                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={handleLogout}>
-                  <span>Sign out</span>
+                  <span>Log out</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
+            </DropdownMenu >
+          </SidebarMenuItem >
+        </SidebarMenu >
+      </SidebarFooter >
       <SidebarRail />
-    </Sidebar>
+    </Sidebar >
   );
 }

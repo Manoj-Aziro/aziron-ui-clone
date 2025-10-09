@@ -41,15 +41,42 @@ import { APP_NAME } from '@/constants';
 import { cn } from '@/lib/utils';
 
 const ROUTE_BREADCRUMBS = {
-  '/agents': [{ title: 'Build', href: '/agents' }, { title: 'Agents' }],
-  '/flows': [{ title: 'Build', href: '/agents' }, { title: 'Flows' }],
-  '/storage': [{ title: 'Platform', href: '/storage' }, { title: 'Storage' }],
-  '/logs': [{ title: 'Platform', href: '/storage' }, { title: 'Logs' }],
-  '/environmental-variables': [{ title: 'Platform', href: '/storage' }, { title: 'Environmental' }],
-  '/connectors': [{ title: 'Platform', href: '/storage' }, { title: 'Connectors' }],
-  '/templates': [{ title: 'Platform', href: '/storage' }, { title: 'Templates' }],
-  '/usage': [{ title: 'Manage', href: '/usage' }, { title: 'Usage' }],
-  '/resources': [{ title: 'Manage', href: '/usage' }, { title: 'Resources' }],
+  '/agents': [
+    { title: 'Home', href: '/agents' },
+    { title: 'Agents' },
+  ],
+  '/flows': [
+    { title: 'Home', href: '/agents' },
+    { title: 'Flows' },
+  ],
+  '/storage': [
+    { title: 'Platform', href: '/storage' },
+    { title: 'Storage' },
+  ],
+  '/logs': [
+    { title: 'Platform', href: '/storage' },
+    { title: 'Logs' },
+  ],
+  '/environmental-variables': [
+    { title: 'Platform', href: '/storage' },
+    { title: 'Environmental' },
+  ],
+  '/connectors': [
+    { title: 'Platform', href: '/storage' },
+    { title: 'Connectors' },
+  ],
+  '/templates': [
+    { title: 'Platform', href: '/storage' },
+    { title: 'Templates' },
+  ],
+  '/usage': [
+    { title: 'Manage', href: '/usage' },
+    { title: 'Usage' },
+  ],
+  '/resources': [
+    { title: 'Manage', href: '/usage' },
+    { title: 'Resources' },
+  ],
 };
 
 const AgentSidebarContext = createContext(null);
@@ -67,11 +94,11 @@ export function useAgentSidebar() {
       selectedAgent: null,
       isAgentSidebarOpen: false,
       isAgentSidebarExpanded: false,
-      selectAgent: () => {},
-      clearAgentSelection: () => {},
-      toggleAgentSidebarExpand: () => {},
-      openCreateAgentDialog: () => {},
-      closeCreateAgentDialog: () => {},
+      selectAgent: () => { },
+      clearAgentSelection: () => { },
+      toggleAgentSidebarExpand: () => { },
+      openCreateAgentDialog: () => { },
+      closeCreateAgentDialog: () => { },
     };
   }
 
