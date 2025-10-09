@@ -21,7 +21,7 @@ export function LoginForm({
   ...props
 }) {
   return (
-    <form className={cn('flex flex-col gap-6 px-14', className)} noValidate {...props}>
+    <form className={cn('flex flex-col gap-6 px-4 sm:px-8 md:px-14', className)} noValidate {...props}>
       <div className='space-y-12'>
         <div className="flex flex-col items-center gap-2 text-center">
           <img src={azironLogo} alt='Aziron symbol' className='h-[4rem] w-[4rem]' />

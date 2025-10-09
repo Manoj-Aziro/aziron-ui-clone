@@ -12,7 +12,7 @@ export default function LoginLayout() {
       {/* Mirrored Laptop Image - only on large screens */}
       <img
         src={laptopImage}
-        alt="Laptop background"
+        alt=""
         className="pointer-events-none absolute bottom-0 left-0 hidden lg:block lg:h-1/2 xl:h-2/5 w-auto opacity-70 scale-x-[-1] z-0"
       />
       {/* Aside - only on large screens, with responsive margin/width */}
