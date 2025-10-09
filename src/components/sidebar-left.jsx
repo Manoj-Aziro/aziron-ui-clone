@@ -139,7 +139,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
 
   const getUserLogo = (user) => {
     const { first_name, last_name } = user || {};
-    const userLogo = `${first_name}  ${last_name}`;
+    const userLogo = `${first_name} ${last_name}`;
 
     return userLogo;
   }
@@ -175,12 +175,6 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                 </SidebarMenuButton >
               </DropdownMenuTrigger >
               <DropdownMenuContent side="top" className="w-[--radix-popper-anchor-width]">
-                <DropdownMenuItem>
-                  <span>Account</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <span>Billing</span>
-                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={handleLogout}>
                   <span>Log out</span>
                 </DropdownMenuItem>
