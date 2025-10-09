@@ -34,7 +34,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useAuthActions, useAuthUser } from '@/hooks/use-auth';
 
 const DEFAULT_DATA = {
   teams: [
