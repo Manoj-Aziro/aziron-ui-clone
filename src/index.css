@@ -50,7 +50,7 @@ body,
   }
 
   .dark {
-    --background: 0 0% 3.9%;
+    --background: 210 100% 1%;
     --foreground: 0 0% 98%;
     --card: 0 0% 3.9%;
     --card-foreground: 0 0% 98%;
