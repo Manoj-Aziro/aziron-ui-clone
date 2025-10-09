@@ -1,8 +1,6 @@
-import robotImage from '@/assets/png/robot.png';
-import { ChatGptIcon } from '@/components/icons/chatgpt-icon';
+import AgentIcon from '@/assets/svg/agent-icon.svg';
 
 export function getAgentAvatar(agent) {
-  const providerKey = agent?.provider?.toLowerCase?.() ?? '';
   const altBase = agent?.name ? `${agent.name} avatar` : 'Agent avatar';
 
   if (agent?.avatar) {
@@ -19,7 +17,8 @@ export function getAgentAvatar(agent) {
   } else {
     return {
       type: 'icon',
-      Component: ChatGptIcon,
+      icon: AgentIcon,
+      alt: altBase,
       ariaLabel: agent?.name ? `${agent.name} provider icon` : 'Agent provider icon',
       className: 'text-emerald-500',
     };
