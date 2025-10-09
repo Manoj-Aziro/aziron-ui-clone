@@ -25,7 +25,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { getAgents } from '@/services/apiService';
 import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { AgentIcon } from '@/components/agent-icon';
 
 function formatCreatedDate(value) {
   if (!value) {
@@ -120,25 +120,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
       )}
     >
       <CardHeader className="flex flex-row items-start gap-3 p-2">
-        <Avatar className="h-10 w-10 rounded-lg">
-          {
-            avatar.type === "icon" && avatar.icon ? (
-              <AvatarImage
-                src={avatar.icon}
-                alt={avatar.alt}
-                className="h-full w-full"
-              />
-            ) : (
-              <AvatarImage
-                src={avatar.src}
-                alt={avatar.alt}
-                className="h-full w-full object-contain"
-              />
-            )}
-          <AvatarFallback>
-            {avatar?.alt?.[0]?.toUpperCase() || "AV"}
-          </AvatarFallback>
-        </Avatar>
+        <AgentIcon avatar={avatar} />
         <div className="space-y-2 min-w-0">
           <CardTitle className="text-lg font-semibold">{agentName}</CardTitle>
           <Tooltip>
@@ -310,7 +292,7 @@ function Agents() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button type="button" onClick={openCreateAgentDialog}>
+            <Button type="button" className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85" onClick={openCreateAgentDialog}>
               Create Agent
             </Button>
           </EmptyContent>
