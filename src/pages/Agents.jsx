@@ -1,13 +1,12 @@
 /* eslint-disable react/prop-types */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { IconFolderCode } from '@tabler/icons-react';
+import { IconFolderCode, IconDotsVertical } from '@tabler/icons-react';
 
 import { useAgentSidebar } from '@/components/app-layout';
 import { Button } from '@/components/ui/button';
 import {
   Card,
-  CardContent,
   CardDescription,
   CardFooter,
   CardHeader,
@@ -26,6 +25,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { getAgents } from '@/services/apiService';
 import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 
 function formatCreatedDate(value) {
   if (!value) {
@@ -119,26 +119,34 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
         isSelected && 'border-primary/60 shadow-lg ring-1 ring-ring'
       )}
     >
-      <CardHeader className="flex flex-row items-start gap-4 pb-4">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted">
-          {avatar.type === 'icon' && avatar.Component ? (
-            <avatar.Component
-              role="img"
-              aria-label={avatar.ariaLabel}
-              className={cn('h-8 w-8 text-emerald-500', avatar.className)}
-            />
-          ) : (
-            <img src={avatar.src} alt={avatar.alt} className="h-8 w-8 object-contain" />
-          )}
-        </div>
+      <CardHeader className="flex flex-row items-start gap-3 p-2">
+        <Avatar className="h-10 w-10 rounded-lg">
+          {
+            avatar.type === "icon" && avatar.icon ? (
+              <AvatarImage
+                src={avatar.icon}
+                alt={avatar.alt}
+                className="h-full w-full"
+              />
+            ) : (
+              <AvatarImage
+                src={avatar.src}
+                alt={avatar.alt}
+                className="h-full w-full object-contain"
+              />
+            )}
+          <AvatarFallback>
+            {avatar?.alt?.[0]?.toUpperCase() || "AV"}
+          </AvatarFallback>
+        </Avatar>
         <div className="space-y-2 min-w-0">
-          <CardTitle className="text-xl">{agentName}</CardTitle>
+          <CardTitle className="text-lg font-semibold">{agentName}</CardTitle>
           <Tooltip>
             <TooltipTrigger asChild>
               <CardDescription
                 ref={descriptionRef}
                 className={cn(
-                  'line-clamp-3 leading-6 min-w-0 break-words',
+                  'line-clamp-3 leading-5 min-w-0 break-words',
                   isDescriptionOverflowing ? 'cursor-help' : undefined
                 )}
                 tabIndex={isDescriptionOverflowing ? 0 : undefined}
@@ -153,12 +161,21 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
             ) : null}
           </Tooltip>
         </div>
+        <div className="ml-auto flex items-start">
+          <button
+            type="button"
+            aria-label="More options"
+            className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <IconDotsVertical className="h-4 w-4" />
+          </button>
+        </div>
       </CardHeader>
-      <CardFooter className="flex items-center justify-between border-t border-border pt-4 min-w-0">
-        <span className="text-sm font-medium capitalize text-foreground truncate">{createdDate ? (
-          <p className="text-xs text-muted-foreground">{createdDate}</p>
-        ) : null}</span>
-        <span className="text-sm text-muted-foreground truncate">{modelLabel}</span>
+      <CardFooter className="flex items-center justify-between border-t border-border p-2 min-w-0">
+        <span className="text-xs text-foreground truncate">
+          {createdDate ? <span className="text-xs text-muted-foreground">{createdDate}</span> : null}
+        </span>
+        <span className="text-xs text-muted-foreground truncate"><b>{providerLabel}</b> - {modelLabel}</span>
       </CardFooter>
     </Card>
   );
@@ -169,18 +186,18 @@ function AgentsSkeleton() {
     <div className="grid items-stretch gap-6 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
       {Array.from({ length: 10 }).map((_, index) => (
         <Card key={index} className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border">
-          <CardHeader className="flex flex-row items-start gap-4 pb-4">
-            <Skeleton className="h-12 w-12 rounded-xl" />
+          <CardHeader className="flex flex-row items-start gap-3 p-2">
+            <Skeleton className="h-10 w-10 rounded-xl" />
             <div className="flex-1 space-y-2 min-w-0">
-              <Skeleton className="h-5 w-1/2" />
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-4/5" />
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-3 w-full" />
+              <Skeleton className="h-3 w-4/5" />
             </div>
           </CardHeader>
 
-          <CardFooter className="flex items-center justify-between border-t border-border/50 pt-4">
-            <Skeleton className="h-4 w-28" />
-            <Skeleton className="h-4 w-20" />
+          <CardFooter className="flex items-center justify-between border-t border-border/50 p-2">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-3 w-16" />
           </CardFooter>
         </Card>
       ))}
@@ -271,7 +288,7 @@ function Agents() {
           </CardHeader>
         </Card>
       ) : hasAgents ? (
-        <div className="grid items-stretch gap-6 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
+        <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
           {agents.map((agent) => (
             <AgentCard
               key={agent.id}
