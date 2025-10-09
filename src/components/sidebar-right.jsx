@@ -14,6 +14,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import 'highlight.js/styles/github-dark.css';
+import { AgentIcon } from './agent-icon';
 
 const LOADING_MESSAGES = [
   'Thinking...',
@@ -262,17 +263,7 @@ export function SidebarRight({
       <SidebarHeader className="h-16 border-b border-border/60 px-4 lg:border-sidebar-border">
         <div className="flex h-full items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg bg-muted">
-              {avatar.type === 'icon' && avatar.Component ? (
-                <avatar.Component
-                  role="img"
-                  aria-label={avatar.ariaLabel}
-                  className={cn('h-8 w-8 text-emerald-500', avatar.className)}
-                />
-              ) : (
-                <img src={avatar.src} alt={avatar.alt} className="h-8 w-8 object-contain" />
-              )}
-            </div>
+            <AgentIcon avatar={avatar} />
             <div className="flex flex-col">
               <span className="text-xs font-medium uppercase text-muted-foreground">
                 Selected Agent
