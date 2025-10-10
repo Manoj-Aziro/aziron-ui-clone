@@ -122,9 +122,6 @@ export default function Dashboard() {
                   <Paperclip className="h-4 w-4" />
                 </Button>
                 <Button variant="ghost" size="icon" className="h-8 w-8">
-                  <Mic className="h-4 w-4" />
-                </Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8">
                   <Send className="h-4 w-4" />
                 </Button>
               </div>
