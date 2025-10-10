@@ -50,7 +50,7 @@ function AuthCallback() {
   useEffect(() => {
     if (isAuthenticated) {
       setTimeout(() => {
-        navigate('/');
+        navigate('/dashboard');
       }, 2000);
     }
   }, [isAuthenticated, navigate]);

@@ -13,6 +13,7 @@ const LoginLayout = lazy(() => import('@/layouts/login-layout'));
 const LoginPage = lazy(() => import('@/pages/Login'));
 const AuthCallbackPage = lazy(() => import('@/pages/AuthCallback'));
 const NotFoundPage = lazy(() => import('@/pages/NotFound'));
+const DashboardPage = lazy(() => import('@/pages/Dashboard'));
 const AgentsPage = lazy(() => import('@/pages/Agents'));
 const FlowsPage = lazy(() => import('@/pages/Flows'));
 const StoragePage = lazy(() => import('@/pages/Storage'));
@@ -36,15 +37,9 @@ function RequireAuth() {
 
 function RequireGuest() {
   const { isAuthenticated } = useAuth();
-  const location = useLocation();
 
   if (isAuthenticated) {
-    const from =
-      location.state?.from?.pathname && location.state.from.pathname !== '/login'
-        ? location.state.from.pathname
-        : '/';
-
-    return <Navigate to={from} replace />;
+    return <Navigate to="/dashboard" replace />;
   }
 
   return <Outlet />;
@@ -79,7 +74,8 @@ function App() {
 
               <Route element={<RequireAuth />}>
                 <Route path="/" element={<AppLayout />}>
-                  <Route index element={<Navigate to="/agents" replace />} />
+                  <Route index element={<Navigate to="/dashboard" replace />} />
+                  <Route path="dashboard" element={<DashboardPage />} />
                   <Route path="agents" element={<AgentsPage />} />
                   <Route path="flows" element={<FlowsPage />} />
                   <Route path="storage" element={<StoragePage />} />

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { LoginForm } from '@/components/login-form';
@@ -58,7 +58,6 @@ export default function Login() {
   const { isAuthenticated } = useAuth();
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const location = useLocation();
   const [formValues, setFormValues] = useState(initialFormValues);
   const [formErrors, setFormErrors] = useState(() => validateAll(initialFormValues));
   const [touched, setTouched] = useState({ username: false, password: false });
@@ -66,13 +65,7 @@ export default function Login() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
 
-  const redirectPath = useMemo(() => {
-    if (location.state?.from?.pathname && location.state.from.pathname !== '/login') {
-      return location.state.from.pathname;
-    }
-
-    return '/';
-  }, [location.state]);
+  const redirectPath = '/dashboard';
 
   const isFormValid = useMemo(() => {
     const errors = validateAll(formValues);

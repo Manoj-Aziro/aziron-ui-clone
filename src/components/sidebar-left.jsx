@@ -53,6 +53,12 @@ const DEFAULT_DATA = {
       label: 'HOME',
       items: [
         {
+          title: 'Dashboard',
+          url: '/dashboard',
+          icon: Sparkles,
+          description: 'Overview of your automations and quick actions.',
+        },
+        {
           title: 'Agents',
           url: '/agents',
           icon: ComputerIcon,

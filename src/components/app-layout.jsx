@@ -41,6 +41,10 @@ import { APP_NAME } from '@/constants';
 import { cn } from '@/lib/utils';
 
 const ROUTE_BREADCRUMBS = {
+  '/dashboard': [
+    { title: 'Home', href: '/dashboard' },
+    { title: 'Dashboard' },
+  ],
   '/agents': [
     { title: 'Home', href: '/agents' },
     { title: 'Agents' },
@@ -106,13 +110,13 @@ export function useAgentSidebar() {
 }
 
 function normalizePath(pathname) {
-  return pathname.replace(/\/+$/, '') || '/agents';
+  return pathname.replace(/\/+$/, '') || '/dashboard';
 }
 
 function getBreadcrumbItems(pathname) {
   const normalizedPath = normalizePath(pathname);
 
-  return ROUTE_BREADCRUMBS[normalizedPath] ?? ROUTE_BREADCRUMBS['/agents'];
+  return ROUTE_BREADCRUMBS[normalizedPath] ?? ROUTE_BREADCRUMBS['/dashboard'];
 }
 
 function SidebarCollapseToggle() {
@@ -295,7 +299,7 @@ export function AppLayout({ children }) {
               </div>
             </header>
             <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
-              <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">{content}</div>
+              <div className="flex-1 overflow-y-auto">{content}</div>
             </div>
           </div>
         </SidebarInset>
