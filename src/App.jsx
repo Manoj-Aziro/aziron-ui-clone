@@ -5,6 +5,7 @@ import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
 import { useAuth } from '@/hooks/use-auth';
+import { LoadingScreen } from '@/components/LoadingScreen';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
@@ -49,19 +50,11 @@ function App() {
   return (
     <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
       <ErrorBoundary
-        fallback={
-          <div className="flex min-h-screen items-center justify-center text-muted-foreground">
-            Something went wrong. Please refresh the page.
-          </div>
-        }
+        fallback={<LoadingScreen message="Something went wrong. Please refresh the page." />}
       >
         <BrowserRouter>
           <Suspense
-            fallback={
-              <div className="flex min-h-screen items-center justify-center text-muted-foreground">
-                Loading…
-              </div>
-            }
+            fallback={<LoadingScreen />}
           >
             <Routes>
               <Route element={<RequireGuest />}>
@@ -75,7 +68,10 @@ function App() {
               <Route element={<RequireAuth />}>
                 <Route path="/" element={<AppLayout />}>
                   <Route index element={<Navigate to="/dashboard" replace />} />
-                  <Route path="dashboard" element={<DashboardPage />} />
+                  <Route path="dashboard">
+                    <Route index element={<DashboardPage />} />
+                    <Route path=":conversationId" element={<DashboardPage />} />
+                  </Route>
                   <Route path="agents" element={<AgentsPage />} />
                   <Route path="flows" element={<FlowsPage />} />
                   <Route path="storage" element={<StoragePage />} />
