@@ -46,7 +46,7 @@ export const sendAgentMessage = createAsyncThunk(
               'Content-Type': 'application/json',
               'Authorization': `Bearer ${token}`,
             },
-            body: JSON.stringify({ user_prompt: message }),
+            body: JSON.stringify({ "variables": { user_prompt: message } }),
           }
         );
 
