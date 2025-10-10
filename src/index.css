@@ -170,6 +170,8 @@ body,
 @layer components {
   .gradient-border-ring {
     position: relative;
+    /* Customize the focused border color if needed */
+    --focus-border-color: #457BE5; /* indigo-500 */
   }
 
   .gradient-border-ring::before {
@@ -195,9 +197,10 @@ body,
     animation: animated-border-rotate 4s linear infinite;
   }
 
-  /* Pause animation when any child is focused */
+  /* On focus, show a single solid color ring (no animation) */
   .gradient-border-ring:has(:focus, :focus-visible, :focus-within)::before {
-    animation-play-state: paused;
+    animation: none;
+    background: linear-gradient(var(--focus-border-color), var(--focus-border-color));
   }
 }
 
