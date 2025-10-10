@@ -63,7 +63,7 @@ export default function Dashboard() {
 
         {/* Input Box */}
         <div className="w-full max-w-2xl">
-          <div className="relative rounded-xl border border-border bg-background/50 p-4 backdrop-blur-sm">
+          <div className="relative rounded-2xl gradient-border-ring p-4 backdrop-blur-sm bg-background/50">
             <Input
               className="h-12 border-0 bg-transparent text-base placeholder:text-xs md:placeholder:text-base placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
               placeholder="Hi there! I'm your internal AI assistant. How can I make your day easier?"

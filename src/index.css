@@ -125,6 +125,82 @@ body,
   }
 }
 
+/* Animated gradient border utility */
+@property --border-angle {
+  inherits: false;
+  initial-value: 0deg;
+  syntax: '<angle>';
+}
+
+@keyframes animated-border-rotate {
+  to {
+    --border-angle: 360deg;
+  }
+}
+
+@layer utilities {
+  .animated-gradient-border {
+    /* Base angle for the conic gradient border */
+    --border-angle: 0deg;
+    /* Only paint gradient in the border box */
+    background: conic-gradient(
+      from var(--border-angle),
+      hsl(var(--border) / 0.48) 80%,
+      #6366f1 86%,
+      #a5b4fc 90%,
+      #6366f1 94%,
+      hsl(var(--border) / 0.48)
+    ) border-box;
+    border: 1px solid transparent; /* lets the border-box gradient show through */
+    background-origin: border-box;
+    background-clip: border-box; /* keep gradient out of the padding/content */
+  }
+
+  .animate-border {
+    animation: animated-border-rotate 4s linear infinite;
+  }
+
+  /* Pause the running border when any descendant is focused */
+  .pause-on-focus-within:has(:focus, :focus-visible, :focus-within) {
+    animation-play-state: paused;
+  }
+}
+
+/* Pseudo-element ring so gradient shows ONLY on the border */
+@layer components {
+  .gradient-border-ring {
+    position: relative;
+  }
+
+  .gradient-border-ring::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 1px; /* border width */
+    border-radius: inherit;
+    background: conic-gradient(
+      from var(--border-angle),
+      hsl(var(--border) / 0.48) 80%,
+      #6366f1 86%,
+      #a5b4fc 90%,
+      #6366f1 94%,
+      hsl(var(--border) / 0.48)
+    );
+    /* Mask out the center so only the ring remains */
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+            mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+            mask-composite: exclude;
+    pointer-events: none;
+    animation: animated-border-rotate 4s linear infinite;
+  }
+
+  /* Pause animation when any child is focused */
+  .gradient-border-ring:has(:focus, :focus-visible, :focus-within)::before {
+    animation-play-state: paused;
+  }
+}
+
 @layer components {
   .prose pre {
     background-color: hsl(var(--code-block-bg));
