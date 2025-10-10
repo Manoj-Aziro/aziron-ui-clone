@@ -180,7 +180,7 @@ export function SidebarRight({
     if (!trimmed) return;
 
     dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
-    dispatch(sendAgentMessage({ agentId: agent.id, message: trimmed }));
+    dispatch(sendAgentMessage({ agentId: agent.id, message: trimmed, agent }));
   };
 
   const handleKeyDown = (e) => {

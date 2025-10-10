@@ -23,14 +23,14 @@ const validationRules = {
   ],
   password: [
     (value) => (!value ? 'Password is required' : ''),
-    (value) => (value?.length < 6 ? 'Password must be at least 6 characters' : ''),
-    (value) =>
-      !/(?=.*[A-Z])/.test(value) ? 'Password must contain at least one uppercase letter' : '',
-    (value) =>
-      !/(?=.*[a-z])/.test(value) ? 'Password must contain at least one lowercase letter' : '',
-    (value) => (!/(?=.*[0-9])/.test(value) ? 'Password must contain at least one number' : ''),
-    (value) =>
-      !/(?=.*[!@#$%^&*])/.test(value) ? 'Password must contain at least one special character' : '',
+    // (value) => (value?.length < 6 ? 'Password must be at least 6 characters' : ''),
+    // (value) =>
+    //   !/(?=.*[A-Z])/.test(value) ? 'Password must contain at least one uppercase letter' : '',
+    // (value) =>
+    //   !/(?=.*[a-z])/.test(value) ? 'Password must contain at least one lowercase letter' : '',
+    // (value) => (!/(?=.*[0-9])/.test(value) ? 'Password must contain at least one number' : ''),
+    // (value) =>
+    //   !/(?=.*[!@#$%^&*])/.test(value) ? 'Password must contain at least one special character' : '',
   ],
 };
 
