@@ -35,7 +35,7 @@ import {
 import { Plus } from 'lucide-react';
 
 import { SidebarLeft } from '@/components/sidebar-left';
-import { SidebarRight } from '@/components/sidebar-right';
+import { AgentChatSidebar } from '@/components/agent-chat-sidebar';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { APP_NAME } from '@/constants';
 import { cn } from '@/lib/utils';
@@ -82,6 +82,32 @@ const ROUTE_BREADCRUMBS = {
     { title: 'Resources' },
   ],
 };
+
+// Right sidebar definitions per route; extend to plug in route-specific panels.
+const RIGHT_SIDEBAR_CONFIGS = [
+  {
+    id: 'agents',
+    match: (pathname) => pathname.startsWith('/agents'),
+    resolve: ({ agents }) => {
+      const isVisible = agents.isOpen && Boolean(agents.selectedAgent);
+
+      return {
+        id: 'agents',
+        isVisible,
+        isExpanded: agents.isExpanded,
+        element: isVisible ? (
+          <AgentChatSidebar
+            key="agents-sidebar"
+            agent={agents.selectedAgent}
+            onClose={agents.onClose}
+            isExpanded={agents.isExpanded}
+            onToggleExpand={agents.onToggleExpand}
+          />
+        ) : null,
+      };
+    },
+  },
+];
 
 const AgentSidebarContext = createContext(null);
 
@@ -140,7 +166,8 @@ function SidebarCollapseToggle() {
 
 export function AppLayout({ children }) {
   const location = useLocation();
-  const breadcrumbItems = getBreadcrumbItems(location.pathname);
+  const pathname = location.pathname;
+  const breadcrumbItems = getBreadcrumbItems(pathname);
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [isAgentSidebarOpen, setIsAgentSidebarOpen] = useState(false);
   const [isAgentSidebarExpanded, setIsAgentSidebarExpanded] = useState(false);
@@ -179,10 +206,10 @@ export function AppLayout({ children }) {
   }, []);
 
   useEffect(() => {
-    if (!location.pathname.startsWith('/agents')) {
+    if (!pathname.startsWith('/agents')) {
       handleAgentSidebarClose();
     }
-  }, [location.pathname, handleAgentSidebarClose]);
+  }, [pathname, handleAgentSidebarClose]);
 
   const agentSidebarContextValue = useMemo(
     () => ({
@@ -207,8 +234,37 @@ export function AppLayout({ children }) {
     ]
   );
 
+  const activeRightSidebar = useMemo(() => {
+    const matchingConfig = RIGHT_SIDEBAR_CONFIGS.find((config) => config.match(pathname));
+
+    if (!matchingConfig) {
+      return null;
+    }
+
+    return matchingConfig.resolve({
+      pathname,
+      agents: {
+        selectedAgent,
+        isOpen: isAgentSidebarOpen,
+        isExpanded: isAgentSidebarExpanded,
+        onClose: handleAgentSidebarClose,
+        onToggleExpand: handleAgentSidebarExpandToggle,
+      },
+    });
+  }, [
+    pathname,
+    selectedAgent,
+    isAgentSidebarOpen,
+    isAgentSidebarExpanded,
+    handleAgentSidebarClose,
+    handleAgentSidebarExpandToggle,
+  ]);
+
+  const isRightSidebarVisible = Boolean(activeRightSidebar?.isVisible);
+  const isRightSidebarExpanded = Boolean(activeRightSidebar?.isExpanded);
+  const rightSidebarElement = activeRightSidebar?.element ?? null;
+
   const content = children ?? <Outlet />;
-  const isAgentPanelVisible = isAgentSidebarOpen && Boolean(selectedAgent);
 
   return (
     <AgentSidebarContext.Provider value={agentSidebarContextValue}>
@@ -217,7 +273,7 @@ export function AppLayout({ children }) {
         <SidebarInset
           className={cn(
             'min-h-0 overflow-hidden',
-            isAgentPanelVisible ? (isAgentSidebarExpanded ? 'hidden' : 'hidden lg:flex') : undefined
+            isRightSidebarVisible ? (isRightSidebarExpanded ? 'hidden' : 'hidden lg:flex') : undefined
           )}
         >
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -303,14 +359,7 @@ export function AppLayout({ children }) {
             </div>
           </div>
         </SidebarInset>
-        {isAgentPanelVisible ? (
-          <SidebarRight
-            agent={selectedAgent}
-            onClose={handleAgentSidebarClose}
-            isExpanded={isAgentSidebarExpanded}
-            onToggleExpand={handleAgentSidebarExpandToggle}
-          />
-        ) : null}
+        {rightSidebarElement}
       </SidebarProvider>
     </AgentSidebarContext.Provider>
   );
