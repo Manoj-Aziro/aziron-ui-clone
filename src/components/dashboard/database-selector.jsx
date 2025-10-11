@@ -54,8 +54,6 @@ function DatabaseSelector({ selectedDatabase, onSelectDatabase, options, isLoadi
         >
           <Database className="h-4 w-4" />
           <span className="sr-only">{baseLabel}</span>
-          <span className="hidden sm:inline sm:max-w-[8rem] sm:truncate">{baseLabel}</span>
-          <ChevronDown className="hidden h-3 w-3 sm:inline" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { Wrench } from 'lucide-react';
+import { ChevronDown, Wrench } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -52,10 +52,10 @@ function ToolSelector({ selectedTool, onSelectTool, categories, isLoading }) {
           type="button"
           variant="outline"
           size="icon"
-          className={cn(
-            'relative flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-[#4468AE]/40 focus-visible:ring-offset-2',
+					className={cn(
+            'relative flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-[#4468AE]/40 focus-visible:ring-offset-2 sm:w-auto sm:justify-start sm:gap-2 sm:rounded-lg sm:px-3 sm:py-1 sm:text-sm sm:hover:bg-background',
             selectedToolEntry
-              ? 'border-transparent bg-[#4468AE] text-white shadow-sm ring-1 ring-[#4468AE]/40 hover:bg-[#4468AE]/90'
+              ? 'border-transparent bg-[#4468AE] text-white shadow-sm ring-1 ring-[#4468AE]/40 hover:bg-[#4468AE]/90 sm:border-transparent'
               : null
           )}
           disabled={isLoading && !hasOptions}

@@ -262,12 +262,36 @@ export default function Dashboard() {
         navigate(`/dashboard/${targetConversationId}`, { replace: false });
       }
 
+      const provider =
+        modelSections.find((section) => section.models.includes(selectedModel))?.provider ??
+        modelSections[0]?.provider ??
+        '';
+
+      let resolvedToolCategories = [];
+      let resolvedAllowedTools = [];
+
+      if (selectedTool) {
+        const matchingCategory = toolCategories.find((category) =>
+          category.tools.some((tool) => tool.value === selectedTool)
+        );
+
+        if (matchingCategory) {
+          resolvedToolCategories = [matchingCategory.category];
+          resolvedAllowedTools = [selectedTool];
+        }
+      }
+
       setIsSending(true);
       try {
         await dispatch(
           sendDashboardMessage({
             conversationId: targetConversationId,
             message: trimmed,
+            provider,
+            model: selectedModel,
+            databaseId: selectedDatabase || '',
+            toolCategories: resolvedToolCategories,
+            allowedTools: resolvedAllowedTools,
           })
         );
       } finally {
@@ -275,7 +299,18 @@ export default function Dashboard() {
         setIsSending(false);
       }
     },
-    [dispatch, inputValue, isSending, navigate, routeConversationId]
+    [
+      dispatch,
+      inputValue,
+      isSending,
+      navigate,
+      routeConversationId,
+      modelSections,
+      selectedModel,
+      selectedDatabase,
+      selectedTool,
+      toolCategories,
+    ]
   );
 
   const handleComposerKeyDown = useCallback(

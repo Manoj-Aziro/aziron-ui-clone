@@ -31,6 +31,9 @@ export const API_ENDPOINTS = {
   DATABASES: {
     VECTOR: '/api/v1/vectordb',
   },
+  SEARCH: {
+    MESSAGE: '/api/v1/search',
+  },
 };
 
 export const SIDEBAR_ITEMS = {
