@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { Building2 } from 'lucide-react';
+import { Wrench } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -62,7 +62,7 @@ function ToolSelector({ selectedTool, onSelectTool, categories, isLoading }) {
           title={buttonTitle}
           aria-label={buttonTitle}
         >
-          <Building2 className="h-4 w-4" />
+          <Wrench className="h-4 w-4" />
           <span className="sr-only">{displayLabel}</span>
         </Button>
       </DropdownMenuTrigger>

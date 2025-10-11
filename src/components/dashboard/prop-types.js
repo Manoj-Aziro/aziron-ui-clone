@@ -12,6 +12,11 @@ export const toolCategoryPropType = PropTypes.shape({
   ).isRequired,
 });
 
+export const databaseOptionPropType = PropTypes.shape({
+  id: PropTypes.string.isRequired,
+  name: PropTypes.string.isRequired,
+});
+
 export const messagePropType = PropTypes.shape({
   id: PropTypes.string,
   role: PropTypes.oneOf(['user', 'assistant']).isRequired,

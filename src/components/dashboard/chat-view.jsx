@@ -6,8 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 
 import ChatMessage from './chat-message';
+import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
-import { conversationPropType, toolCategoryPropType } from './prop-types';
+import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
 
 function ChatView({
@@ -24,6 +25,10 @@ function ChatView({
   onSelectTool,
   toolCategories,
   isToolLoading,
+  selectedDatabase,
+  onSelectDatabase,
+  databaseOptions,
+  isDatabaseLoading,
 }) {
   const endRef = useRef(null);
 
@@ -76,6 +81,13 @@ function ChatView({
                     isLoading={isModelLoading}
                   />
 
+                  <DatabaseSelector
+                    selectedDatabase={selectedDatabase}
+                    onSelectDatabase={onSelectDatabase}
+                    options={databaseOptions}
+                    isLoading={isDatabaseLoading}
+                  />
+
                   <ToolSelector
                     selectedTool={selectedTool}
                     onSelectTool={onSelectTool}
@@ -124,6 +136,10 @@ ChatView.propTypes = {
   onSelectTool: PropTypes.func.isRequired,
   toolCategories: PropTypes.arrayOf(toolCategoryPropType).isRequired,
   isToolLoading: PropTypes.bool.isRequired,
+  selectedDatabase: PropTypes.string.isRequired,
+  onSelectDatabase: PropTypes.func.isRequired,
+  databaseOptions: PropTypes.arrayOf(databaseOptionPropType).isRequired,
+  isDatabaseLoading: PropTypes.bool.isRequired,
 };
 
 export default ChatView;

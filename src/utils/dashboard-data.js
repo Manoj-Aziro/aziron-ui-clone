@@ -110,6 +110,28 @@ export const normalizeToolCategories = (rawData) => {
     .filter(Boolean);
 };
 
+export const normalizeDatabaseOptions = (rawData) => {
+  if (!Array.isArray(rawData)) {
+    return [];
+  }
+
+  return rawData
+    .map((entry) => {
+      const name = typeof entry?.name === 'string' ? entry.name.trim() : '';
+      const idCandidate = typeof entry?.id === 'string' ? entry.id.trim() : '';
+
+      if (!name) {
+        return null;
+      }
+
+      return {
+        id: idCandidate || name,
+        name,
+      };
+    })
+    .filter(Boolean);
+};
+
 export const createConversationId = () => {
   const cryptoInstance =
     typeof globalThis !== 'undefined' && globalThis.crypto ? globalThis.crypto : undefined;

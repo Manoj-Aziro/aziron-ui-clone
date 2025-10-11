@@ -28,6 +28,9 @@ export const API_ENDPOINTS = {
     MODELS: '/api/v1/search/discovery/models',
     TOOLS: '/api/v1/search/discovery/tools',
   },
+  DATABASES: {
+    VECTOR: '/api/v1/vectordb',
+  },
 };
 
 export const SIDEBAR_ITEMS = {

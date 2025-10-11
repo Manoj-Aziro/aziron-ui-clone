@@ -5,8 +5,9 @@ import cityIllustration from '@/assets/svg/city.svg';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 
+import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
-import { toolCategoryPropType } from './prop-types';
+import { databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
 
 const quickActions = [
@@ -31,6 +32,10 @@ function LandingView({
   onSelectTool,
   toolCategories,
   isToolLoading,
+  selectedDatabase,
+  onSelectDatabase,
+  databaseOptions,
+  isDatabaseLoading,
 }) {
   return (
     <div className="relative flex min-h-screen w-full flex-col items-center px-4 py-6 lg:px-8">
@@ -59,6 +64,13 @@ function LandingView({
                   onSelectModel={onSelectModel}
                   modelSections={modelSections}
                   isLoading={isModelLoading}
+                />
+
+                <DatabaseSelector
+                  selectedDatabase={selectedDatabase}
+                  onSelectDatabase={onSelectDatabase}
+                  options={databaseOptions}
+                  isLoading={isDatabaseLoading}
                 />
 
                 <ToolSelector
@@ -127,6 +139,10 @@ LandingView.propTypes = {
   onSelectTool: PropTypes.func.isRequired,
   toolCategories: PropTypes.arrayOf(toolCategoryPropType).isRequired,
   isToolLoading: PropTypes.bool.isRequired,
+  selectedDatabase: PropTypes.string.isRequired,
+  onSelectDatabase: PropTypes.func.isRequired,
+  databaseOptions: PropTypes.arrayOf(databaseOptionPropType).isRequired,
+  isDatabaseLoading: PropTypes.bool.isRequired,
 };
 
 LandingView.defaultProps = {

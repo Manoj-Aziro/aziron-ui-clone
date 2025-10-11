@@ -255,3 +255,4 @@ export const postMessage = (agentId, data) =>
 
 export const getDiscoveryModels = () => apiClient.get(API_ENDPOINTS.DISCOVERY.MODELS);
 export const getDiscoveryTools = () => apiClient.get(API_ENDPOINTS.DISCOVERY.TOOLS);
+export const getVectorDatabases = () => apiClient.get(API_ENDPOINTS.DATABASES.VECTOR);

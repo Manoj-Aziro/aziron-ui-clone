@@ -10,10 +10,11 @@ import {
   sendDashboardMessage,
   setActiveConversation,
 } from '@/redux/slices/dashboardChatSlice';
-import { getDiscoveryModels, getDiscoveryTools } from '@/services/apiService';
+import { getDiscoveryModels, getDiscoveryTools, getVectorDatabases } from '@/services/apiService';
 import {
   createConversationId,
   normalizeModelSections,
+  normalizeDatabaseOptions,
   normalizeToolCategories,
 } from '@/utils/dashboard-data';
 
@@ -25,12 +26,15 @@ export default function Dashboard() {
   const [inputValue, setInputValue] = useState('');
   const [selectedModel, setSelectedModel] = useState('');
   const [selectedTool, setSelectedTool] = useState('');
+  const [selectedDatabase, setSelectedDatabase] = useState('');
   const [hasHydrated, setHasHydrated] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [modelSections, setModelSections] = useState([]);
   const [isModelLoading, setIsModelLoading] = useState(true);
   const [toolCategories, setToolCategories] = useState([]);
   const [isToolLoading, setIsToolLoading] = useState(true);
+  const [databaseOptions, setDatabaseOptions] = useState([]);
+  const [isDatabaseLoading, setIsDatabaseLoading] = useState(true);
 
   const { conversations, conversationOrder, activeConversationId } = useSelector(
     (state) => state.dashboardChat
@@ -89,6 +93,49 @@ export default function Dashboard() {
     };
 
     loadModels();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadDatabases = async () => {
+      setIsDatabaseLoading(true);
+
+      try {
+        const response = await getVectorDatabases();
+        const options = normalizeDatabaseOptions(response?.data?.data);
+
+        if (!isMounted) {
+          return;
+        }
+
+        setDatabaseOptions(options);
+        setSelectedDatabase((previous) => {
+          if (!previous) {
+            return '';
+          }
+
+          const exists = options.some((option) => option.id === previous);
+          return exists ? previous : '';
+        });
+      } catch (error) {
+        if (isMounted) {
+          console.error('Failed to load vector databases:', error);
+          setDatabaseOptions([]);
+          setSelectedDatabase('');
+        }
+      } finally {
+        if (isMounted) {
+          setIsDatabaseLoading(false);
+        }
+      }
+    };
+
+    loadDatabases();
 
     return () => {
       isMounted = false;
@@ -257,6 +304,10 @@ export default function Dashboard() {
         onSelectTool={setSelectedTool}
         toolCategories={toolCategories}
         isToolLoading={isToolLoading}
+        selectedDatabase={selectedDatabase}
+        onSelectDatabase={setSelectedDatabase}
+        databaseOptions={databaseOptions}
+        isDatabaseLoading={isDatabaseLoading}
       />
     );
   }
@@ -276,6 +327,10 @@ export default function Dashboard() {
       onSelectTool={setSelectedTool}
       toolCategories={toolCategories}
       isToolLoading={isToolLoading}
+      selectedDatabase={selectedDatabase}
+      onSelectDatabase={setSelectedDatabase}
+      databaseOptions={databaseOptions}
+      isDatabaseLoading={isDatabaseLoading}
     />
   );
 }
