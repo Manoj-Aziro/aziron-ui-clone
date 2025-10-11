@@ -24,8 +24,10 @@ import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
@@ -39,6 +41,7 @@ import {
 import AdaptiveCardHost from '@/components/chat/adaptive-card-host';
 import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
 import { cn } from '@/lib/utils';
+import { getDiscoveryModels, getDiscoveryTools } from '@/services/apiService';
 
 const quickActions = [
   { label: 'Code', icon: Code2 },
@@ -48,17 +51,291 @@ const quickActions = [
   { label: 'Summarise', icon: Sparkles },
 ];
 
-const modelOptions = [
-  { value: 'gpt-4-0', label: 'GPT 4.0' },
-  { value: 'gpt-4-1', label: 'GPT 4.1' },
-  { value: 'gpt-4o-mini', label: 'GPT 4o mini' },
-];
+const formatProviderLabel = (provider) => {
+  if (typeof provider !== 'string') {
+    return 'Unknown Provider';
+  }
 
-const orgOptions = [
-  { value: 'company', label: 'Company' },
-  { value: 'team', label: 'Team' },
-  { value: 'personal', label: 'Personal' },
-];
+  const normalized = provider.replace(/[_-]/g, ' ').trim();
+  if (!normalized) {
+    return 'Unknown Provider';
+  }
+
+  return normalized
+    .split(' ')
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+};
+
+const normalizeModelSections = (rawData) => {
+  if (!rawData || typeof rawData !== 'object') {
+    return [];
+  }
+
+  const orderedProviders = [];
+  const providerModelsMap = new Map();
+
+  Object.entries(rawData).forEach(([groupKey, providerEntries]) => {
+    if (!Array.isArray(providerEntries)) {
+      return;
+    }
+
+    providerEntries.forEach((entry) => {
+      const providerIdCandidate =
+        (typeof entry?.provider === 'string' && entry.provider.trim()) || groupKey;
+
+      if (!providerIdCandidate) {
+        return;
+      }
+
+      const providerId = providerIdCandidate.trim();
+
+      if (!providerModelsMap.has(providerId)) {
+        providerModelsMap.set(providerId, new Set());
+        orderedProviders.push(providerId);
+      }
+
+      const modelsSet = providerModelsMap.get(providerId);
+      const models = Array.isArray(entry?.models) ? entry.models : [];
+
+      models.forEach((model) => {
+        if (typeof model === 'string' && model.trim()) {
+          modelsSet.add(model.trim());
+        }
+      });
+    });
+  });
+
+  return orderedProviders
+    .map((providerId) => {
+      const models = Array.from(providerModelsMap.get(providerId) ?? []);
+      return {
+        provider: providerId,
+        providerLabel: formatProviderLabel(providerId),
+        models,
+      };
+    })
+    .filter((section) => section.models.length > 0);
+};
+
+function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading }) {
+  const hasOptions = modelSections.some((section) => section.models.length > 0);
+  const displayLabel = selectedModel
+    ? selectedModel
+    : isLoading
+      ? 'Loading models...'
+      : hasOptions
+        ? 'Select a model'
+        : 'No models';
+  const buttonTitle = selectedModel || displayLabel;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          className="flex items-center gap-1 rounded-lg border border-border bg-background px-3 py-1 text-sm font-normal shadow-none hover:bg-background"
+          disabled={isLoading && !hasOptions}
+          title={buttonTitle}
+        >
+          <Sparkles className="h-3 w-3" />
+          <span className="truncate max-w-[8rem]">{displayLabel}</span>
+          <ChevronDown className="h-3 w-3" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        {isLoading ? (
+          <div className="px-3 py-2 text-sm text-muted-foreground">Loading models...</div>
+        ) : hasOptions ? (
+          <DropdownMenuRadioGroup value={selectedModel} onValueChange={onSelectModel}>
+            {modelSections.map((section, index) => (
+              <div key={section.provider}>
+                <DropdownMenuLabel className="px-2 py-1.5 text-xs font-medium uppercase text-muted-foreground">
+                  {section.providerLabel}
+                </DropdownMenuLabel>
+                {section.models.map((model) => (
+                  <DropdownMenuRadioItem key={`${section.provider}-${model}`} value={model}>
+                    {model}
+                  </DropdownMenuRadioItem>
+                ))}
+                {index < modelSections.length - 1 && <DropdownMenuSeparator className="my-1" />}
+              </div>
+            ))}
+          </DropdownMenuRadioGroup>
+        ) : (
+          <div className="px-3 py-2 text-sm text-muted-foreground">No models available</div>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+ModelSelector.propTypes = {
+  selectedModel: PropTypes.string,
+  onSelectModel: PropTypes.func.isRequired,
+  modelSections: PropTypes.arrayOf(
+    PropTypes.shape({
+      provider: PropTypes.string.isRequired,
+      providerLabel: PropTypes.string.isRequired,
+      models: PropTypes.arrayOf(PropTypes.string).isRequired,
+    })
+  ).isRequired,
+  isLoading: PropTypes.bool,
+};
+
+ModelSelector.defaultProps = {
+  selectedModel: '',
+  isLoading: false,
+};
+
+const formatCategoryLabel = (category) => formatProviderLabel(category);
+
+const normalizeToolCategories = (rawData) => {
+  if (!rawData || typeof rawData !== 'object') {
+    return [];
+  }
+
+  return Object.entries(rawData)
+    .map(([categoryKey, tools]) => {
+      if (!Array.isArray(tools)) {
+        return null;
+      }
+
+      const normalizedTools = tools
+        .map((tool) => {
+          const name = typeof tool?.name === 'string' ? tool.name.trim() : '';
+          if (!name) {
+            return null;
+          }
+
+          const description =
+            typeof tool?.description === 'string' ? tool.description.trim() : '';
+
+          return {
+            value: name,
+            label: name,
+            description,
+          };
+        })
+        .filter(Boolean);
+
+      if (normalizedTools.length === 0) {
+        return null;
+      }
+
+      return {
+        category: categoryKey,
+        categoryLabel: formatCategoryLabel(categoryKey),
+        tools: normalizedTools,
+      };
+    })
+    .filter(Boolean);
+};
+
+const toolCategoryPropType = PropTypes.shape({
+  category: PropTypes.string.isRequired,
+  categoryLabel: PropTypes.string.isRequired,
+  tools: PropTypes.arrayOf(
+    PropTypes.shape({
+      value: PropTypes.string.isRequired,
+      label: PropTypes.string.isRequired,
+      description: PropTypes.string,
+    })
+  ).isRequired,
+});
+
+const findToolByValue = (categories, value) => {
+  if (!value) {
+    return undefined;
+  }
+
+  for (const category of categories) {
+    const match = category.tools.find((tool) => tool.value === value);
+    if (match) {
+      return match;
+    }
+  }
+
+  return undefined;
+};
+
+function ToolSelector({ selectedTool, onSelectTool, categories, isLoading }) {
+  const hasOptions = categories.some((category) => category.tools.length > 0);
+  const selectedToolEntry = findToolByValue(categories, selectedTool);
+  const displayLabel = selectedToolEntry
+    ? selectedToolEntry.label
+    : isLoading
+      ? 'Loading tools...'
+      : hasOptions
+        ? 'Select a tool'
+        : 'No tools';
+  const buttonTitle = selectedToolEntry?.description
+    ? `${selectedToolEntry.label} — ${selectedToolEntry.description}`
+    : displayLabel;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          className="flex items-center gap-1 rounded-lg border border-border bg-background px-3 py-1 text-sm font-normal shadow-none hover:bg-background"
+          disabled={isLoading && !hasOptions}
+          title={buttonTitle}
+        >
+          <Building2 className="h-3 w-3" />
+          <span className="truncate max-w-[8rem]">{displayLabel}</span>
+          <ChevronDown className="h-3 w-3" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-80">
+        {isLoading ? (
+          <div className="px-3 py-2 text-sm text-muted-foreground">Loading tools...</div>
+        ) : hasOptions ? (
+          <DropdownMenuRadioGroup value={selectedTool} onValueChange={onSelectTool}>
+            {categories.map((category, index) => (
+              <div key={category.category}>
+                <DropdownMenuLabel className="px-2 py-1.5 text-xs font-medium uppercase text-muted-foreground">
+                  {category.categoryLabel}
+                </DropdownMenuLabel>
+                {category.tools.map((tool) => (
+                  <DropdownMenuRadioItem
+                    key={`${category.category}-${tool.value}`}
+                    value={tool.value}
+                    className="flex flex-col items-start gap-1 py-2 text-left"
+                    title={tool.description || tool.label}
+                  >
+                    <span className="text-sm font-medium text-foreground">{tool.label}</span>
+                    {tool.description && (
+                      <span className="text-xs text-muted-foreground">{tool.description}</span>
+                    )}
+                  </DropdownMenuRadioItem>
+                ))}
+                {index < categories.length - 1 && <DropdownMenuSeparator className="my-1" />}
+              </div>
+            ))}
+          </DropdownMenuRadioGroup>
+        ) : (
+          <div className="px-3 py-2 text-sm text-muted-foreground">No tools available</div>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+ToolSelector.propTypes = {
+  selectedTool: PropTypes.string,
+  onSelectTool: PropTypes.func.isRequired,
+  categories: PropTypes.arrayOf(toolCategoryPropType).isRequired,
+  isLoading: PropTypes.bool,
+};
+
+ToolSelector.defaultProps = {
+  selectedTool: '',
+  isLoading: false,
+};
 
 const createConversationId = () => {
   const cryptoInstance =
@@ -135,12 +412,13 @@ function LandingView({
   isSubmitting,
   selectedModel,
   onSelectModel,
-  selectedOrg,
-  onSelectOrg,
+  modelSections,
+  isModelLoading,
+  selectedTool,
+  onSelectTool,
+  toolCategories,
+  isToolLoading,
 }) {
-  const selectedModelLabel = modelOptions.find((option) => option.value === selectedModel)?.label;
-  const selectedOrgLabel = orgOptions.find((option) => option.value === selectedOrg)?.label;
-
   return (
     <div className="relative flex min-h-screen w-full flex-col items-center px-4 py-6 lg:px-8">
       <div className="mt-36 flex w-full max-w-4xl flex-col items-center gap-8 text-center">
@@ -163,51 +441,19 @@ function LandingView({
 
             <div className="mt-4 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="flex items-center gap-1 rounded-lg border border-border bg-background px-3 py-1 text-sm font-normal shadow-none hover:bg-background"
-                    >
-                      <Sparkles className="h-3 w-3" />
-                      <span>{selectedModelLabel}</span>
-                      <ChevronDown className="h-3 w-3" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start">
-                    <DropdownMenuRadioGroup value={selectedModel} onValueChange={onSelectModel}>
-                      {modelOptions.map((option) => (
-                        <DropdownMenuRadioItem key={option.value} value={option.value}>
-                          {option.label}
-                        </DropdownMenuRadioItem>
-                      ))}
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <ModelSelector
+                  selectedModel={selectedModel}
+                  onSelectModel={onSelectModel}
+                  modelSections={modelSections}
+                  isLoading={isModelLoading}
+                />
 
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="flex items-center gap-1 rounded-lg border border-border bg-background px-3 py-1 text-sm font-normal shadow-none hover:bg-background"
-                    >
-                      <Building2 className="h-3 w-3" />
-                      <span>{selectedOrgLabel}</span>
-                      <ChevronDown className="h-3 w-3" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start">
-                    <DropdownMenuRadioGroup value={selectedOrg} onValueChange={onSelectOrg}>
-                      {orgOptions.map((option) => (
-                        <DropdownMenuRadioItem key={option.value} value={option.value}>
-                          {option.label}
-                        </DropdownMenuRadioItem>
-                      ))}
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <ToolSelector
+                  selectedTool={selectedTool}
+                  onSelectTool={onSelectTool}
+                  categories={toolCategories}
+                  isLoading={isToolLoading}
+                />
               </div>
 
               <div className="flex items-center gap-2">
@@ -257,16 +503,20 @@ ChatMessage.propTypes = {
   message: messagePropType.isRequired,
 };
 
-function ChatView({ 
-  conversation, 
-  inputValue, 
-  onInputChange, 
-  onSubmit, 
+function ChatView({
+  conversation,
+  inputValue,
+  onInputChange,
+  onSubmit,
   isSubmitting,
   selectedModel,
   onSelectModel,
-  selectedOrg,
-  onSelectOrg 
+  modelSections,
+  isModelLoading,
+  selectedTool,
+  onSelectTool,
+  toolCategories,
+  isToolLoading,
 }) {
   const endRef = useRef(null);
 
@@ -312,51 +562,19 @@ function ChatView({
 
               <div className="mt-4 flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="flex items-center gap-1 rounded-lg border border-border bg-background px-3 py-1 text-sm font-normal shadow-none hover:bg-background"
-                      >
-                        <Sparkles className="h-3 w-3" />
-                        <span>{modelOptions.find((option) => option.value === selectedModel)?.label}</span>
-                        <ChevronDown className="h-3 w-3" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      <DropdownMenuRadioGroup value={selectedModel} onValueChange={onSelectModel}>
-                        {modelOptions.map((option) => (
-                          <DropdownMenuRadioItem key={option.value} value={option.value}>
-                            {option.label}
-                          </DropdownMenuRadioItem>
-                        ))}
-                      </DropdownMenuRadioGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <ModelSelector
+                    selectedModel={selectedModel}
+                    onSelectModel={onSelectModel}
+                    modelSections={modelSections}
+                    isLoading={isModelLoading}
+                  />
 
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="flex items-center gap-1 rounded-lg border border-border bg-background px-3 py-1 text-sm font-normal shadow-none hover:bg-background"
-                      >
-                        <Building2 className="h-3 w-3" />
-                        <span>{orgOptions.find((option) => option.value === selectedOrg)?.label}</span>
-                        <ChevronDown className="h-3 w-3" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      <DropdownMenuRadioGroup value={selectedOrg} onValueChange={onSelectOrg}>
-                        {orgOptions.map((option) => (
-                          <DropdownMenuRadioItem key={option.value} value={option.value}>
-                            {option.label}
-                          </DropdownMenuRadioItem>
-                        ))}
-                      </DropdownMenuRadioGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <ToolSelector
+                    selectedTool={selectedTool}
+                    onSelectTool={onSelectTool}
+                    categories={toolCategories}
+                    isLoading={isToolLoading}
+                  />
 
                   <Button variant="ghost" size="icon" type="button" className="h-8 w-8">
                     <Paperclip className="h-4 w-4" />
@@ -393,8 +611,18 @@ LandingView.propTypes = {
   isSubmitting: PropTypes.bool.isRequired,
   selectedModel: PropTypes.string.isRequired,
   onSelectModel: PropTypes.func.isRequired,
-  selectedOrg: PropTypes.string.isRequired,
-  onSelectOrg: PropTypes.func.isRequired,
+  modelSections: PropTypes.arrayOf(
+    PropTypes.shape({
+      provider: PropTypes.string.isRequired,
+      providerLabel: PropTypes.string.isRequired,
+      models: PropTypes.arrayOf(PropTypes.string).isRequired,
+    })
+  ).isRequired,
+  isModelLoading: PropTypes.bool.isRequired,
+  selectedTool: PropTypes.string.isRequired,
+  onSelectTool: PropTypes.func.isRequired,
+  toolCategories: PropTypes.arrayOf(toolCategoryPropType).isRequired,
+  isToolLoading: PropTypes.bool.isRequired,
 };
 
 LandingView.defaultProps = {
@@ -409,8 +637,18 @@ ChatView.propTypes = {
   isSubmitting: PropTypes.bool.isRequired,
   selectedModel: PropTypes.string.isRequired,
   onSelectModel: PropTypes.func.isRequired,
-  selectedOrg: PropTypes.string.isRequired,
-  onSelectOrg: PropTypes.func.isRequired,
+  modelSections: PropTypes.arrayOf(
+    PropTypes.shape({
+      provider: PropTypes.string.isRequired,
+      providerLabel: PropTypes.string.isRequired,
+      models: PropTypes.arrayOf(PropTypes.string).isRequired,
+    })
+  ).isRequired,
+  isModelLoading: PropTypes.bool.isRequired,
+  selectedTool: PropTypes.string.isRequired,
+  onSelectTool: PropTypes.func.isRequired,
+  toolCategories: PropTypes.arrayOf(toolCategoryPropType).isRequired,
+  isToolLoading: PropTypes.bool.isRequired,
 };
 
 export default function Dashboard() {
@@ -419,10 +657,14 @@ export default function Dashboard() {
   const { conversationId: routeConversationId } = useParams();
 
   const [inputValue, setInputValue] = useState('');
-  const [selectedModel, setSelectedModel] = useState(modelOptions[0].value);
-  const [selectedOrg, setSelectedOrg] = useState(orgOptions[0].value);
+  const [selectedModel, setSelectedModel] = useState('');
+  const [selectedTool, setSelectedTool] = useState('');
   const [hasHydrated, setHasHydrated] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [modelSections, setModelSections] = useState([]);
+  const [isModelLoading, setIsModelLoading] = useState(true);
+  const [toolCategories, setToolCategories] = useState([]);
+  const [isToolLoading, setIsToolLoading] = useState(true);
 
   const { conversations, conversationOrder, activeConversationId } = useSelector(
     (state) => state.dashboardChat
@@ -435,6 +677,103 @@ export default function Dashboard() {
 
   const isSubmitting = isSending || conversation?.status === 'loading';
   const hasConversation = Boolean(routeConversationId && conversation);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadModels = async () => {
+      setIsModelLoading(true);
+      try {
+        const response = await getDiscoveryModels();
+        const sections = normalizeModelSections(response?.data?.data);
+
+        if (!isMounted) {
+          return;
+        }
+
+        setModelSections(sections);
+
+        setSelectedModel((previous) => {
+          if (sections.length === 0) {
+            return '';
+          }
+
+          const selectionExists = sections.some((section) =>
+            section.models.includes(previous)
+          );
+
+          if (selectionExists && previous) {
+            return previous;
+          }
+
+          const fallbackModel = sections.find((section) => section.models.length > 0)?.models[0];
+          return fallbackModel ?? '';
+        });
+      } catch (error) {
+        if (isMounted) {
+          console.error('Failed to load discovery models:', error);
+          setModelSections([]);
+          setSelectedModel('');
+        }
+      } finally {
+        if (isMounted) {
+          setIsModelLoading(false);
+        }
+      }
+    };
+
+    loadModels();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadTools = async () => {
+      setIsToolLoading(true);
+
+      try {
+        const response = await getDiscoveryTools();
+        const categories = normalizeToolCategories(response?.data?.data);
+
+        if (!isMounted) {
+          return;
+        }
+
+        setToolCategories(categories);
+        setSelectedTool((previous) => {
+          if (!previous) {
+            return '';
+          }
+
+          const selectionExists = categories.some((category) =>
+            category.tools.some((tool) => tool.value === previous)
+          );
+
+          return selectionExists ? previous : '';
+        });
+      } catch (error) {
+        if (isMounted) {
+          console.error('Failed to load discovery tools:', error);
+          setToolCategories([]);
+          setSelectedTool('');
+        }
+      } finally {
+        if (isMounted) {
+          setIsToolLoading(false);
+        }
+      }
+    };
+
+    loadTools();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || hasHydrated) {
@@ -546,8 +885,12 @@ export default function Dashboard() {
         isSubmitting={isSubmitting}
         selectedModel={selectedModel}
         onSelectModel={setSelectedModel}
-        selectedOrg={selectedOrg}
-        onSelectOrg={setSelectedOrg}
+        modelSections={modelSections}
+        isModelLoading={isModelLoading}
+        selectedTool={selectedTool}
+        onSelectTool={setSelectedTool}
+        toolCategories={toolCategories}
+        isToolLoading={isToolLoading}
       />
     );
   }
@@ -561,8 +904,12 @@ export default function Dashboard() {
       isSubmitting={isSubmitting}
       selectedModel={selectedModel}
       onSelectModel={setSelectedModel}
-      selectedOrg={selectedOrg}
-      onSelectOrg={setSelectedOrg}
+      modelSections={modelSections}
+      isModelLoading={isModelLoading}
+      selectedTool={selectedTool}
+      onSelectTool={setSelectedTool}
+      toolCategories={toolCategories}
+      isToolLoading={isToolLoading}
     />
   );
 }
