@@ -93,6 +93,12 @@ export function SidebarRight({
       ? children({ isExpanded, sidebarRef })
       : children;
 
+  const computedStyle = {
+    '--sidebar-width': `${sidebarWidth}px`,
+    width: isExpanded ? '100%' : undefined,
+    ...style,
+  };
+
   return (
     <Sidebar
       ref={sidebarRef}
@@ -102,7 +108,7 @@ export function SidebarRight({
         isExpanded ? 'lg:w-full' : 'lg:w-[--sidebar-width]',
         className
       )}
-      style={{ '--sidebar-width': `${sidebarWidth}px`, ...style }}
+      style={computedStyle}
       {...props}
     >
       <div

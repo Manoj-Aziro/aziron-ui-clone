@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
@@ -35,7 +36,6 @@ import {
 import { Plus } from 'lucide-react';
 
 import { SidebarLeft } from '@/components/sidebar-left';
-import { AgentChatSidebar } from '@/components/agent-chat-sidebar';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { APP_NAME } from '@/constants';
 import { cn } from '@/lib/utils';
@@ -83,32 +83,6 @@ const ROUTE_BREADCRUMBS = {
   ],
 };
 
-// Right sidebar definitions per route; extend to plug in route-specific panels.
-const RIGHT_SIDEBAR_CONFIGS = [
-  {
-    id: 'agents',
-    match: (pathname) => pathname.startsWith('/agents'),
-    resolve: ({ agents }) => {
-      const isVisible = agents.isOpen && Boolean(agents.selectedAgent);
-
-      return {
-        id: 'agents',
-        isVisible,
-        isExpanded: agents.isExpanded,
-        element: isVisible ? (
-          <AgentChatSidebar
-            key="agents-sidebar"
-            agent={agents.selectedAgent}
-            onClose={agents.onClose}
-            isExpanded={agents.isExpanded}
-            onToggleExpand={agents.onToggleExpand}
-          />
-        ) : null,
-      };
-    },
-  },
-];
-
 const AgentSidebarContext = createContext(null);
 
 export function useAgentSidebar() {
@@ -129,6 +103,7 @@ export function useAgentSidebar() {
       toggleAgentSidebarExpand: () => { },
       openCreateAgentDialog: () => { },
       closeCreateAgentDialog: () => { },
+      rightSidebarContainerRef: { current: null },
     };
   }
 
@@ -172,6 +147,7 @@ export function AppLayout({ children }) {
   const [isAgentSidebarOpen, setIsAgentSidebarOpen] = useState(false);
   const [isAgentSidebarExpanded, setIsAgentSidebarExpanded] = useState(false);
   const [isCreateAgentDialogOpen, setIsCreateAgentDialogOpen] = useState(false);
+  const rightSidebarContainerRef = useRef(null);
 
   const openCreateAgentDialog = useCallback(() => {
     setIsCreateAgentDialogOpen(true);
@@ -221,6 +197,7 @@ export function AppLayout({ children }) {
       clearAgentSelection: handleAgentSidebarClose,
       openCreateAgentDialog,
       closeCreateAgentDialog,
+      rightSidebarContainerRef,
     }),
     [
       selectedAgent,
@@ -231,40 +208,17 @@ export function AppLayout({ children }) {
       handleAgentSidebarExpandToggle,
       openCreateAgentDialog,
       closeCreateAgentDialog,
+      rightSidebarContainerRef,
     ]
   );
 
-  const activeRightSidebar = useMemo(() => {
-    const matchingConfig = RIGHT_SIDEBAR_CONFIGS.find((config) => config.match(pathname));
-
-    if (!matchingConfig) {
-      return null;
-    }
-
-    return matchingConfig.resolve({
-      pathname,
-      agents: {
-        selectedAgent,
-        isOpen: isAgentSidebarOpen,
-        isExpanded: isAgentSidebarExpanded,
-        onClose: handleAgentSidebarClose,
-        onToggleExpand: handleAgentSidebarExpandToggle,
-      },
-    });
-  }, [
-    pathname,
-    selectedAgent,
-    isAgentSidebarOpen,
-    isAgentSidebarExpanded,
-    handleAgentSidebarClose,
-    handleAgentSidebarExpandToggle,
-  ]);
-
-  const isRightSidebarVisible = Boolean(activeRightSidebar?.isVisible);
-  const isRightSidebarExpanded = Boolean(activeRightSidebar?.isExpanded);
-  const rightSidebarElement = activeRightSidebar?.element ?? null;
+  const isRightSidebarVisible = isAgentSidebarOpen && Boolean(selectedAgent);
+  const isRightSidebarExpanded = isAgentSidebarExpanded;
 
   const content = children ?? <Outlet />;
+  const rightSidebarContainerClassName = isRightSidebarVisible
+    ? cn('flex h-full min-h-0 flex-shrink-0', isRightSidebarExpanded ? 'flex-1' : undefined)
+    : 'hidden';
 
   return (
     <AgentSidebarContext.Provider value={agentSidebarContextValue}>
@@ -359,7 +313,7 @@ export function AppLayout({ children }) {
             </div>
           </div>
         </SidebarInset>
-        {rightSidebarElement}
+        <div ref={rightSidebarContainerRef} className={rightSidebarContainerClassName} />
       </SidebarProvider>
     </AgentSidebarContext.Provider>
   );
