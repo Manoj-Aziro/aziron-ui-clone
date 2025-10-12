@@ -19,6 +19,7 @@ const quickActions = [
 ];
 
 function LandingView({
+  fullName,
   inputValue,
   onInputChange,
   onSubmit,
@@ -42,7 +43,7 @@ function LandingView({
       <div className="mt-36 flex w-full max-w-4xl flex-col items-center gap-8 text-center">
         <div className="space-y-6">
           <h1 className="text-3xl text-foreground">
-            Good Day! Ready to help you do your best work!
+            {`Good Day, ${fullName || 'there'}`}
           </h1>
         </div>
 
@@ -143,10 +144,12 @@ LandingView.propTypes = {
   onSelectDatabase: PropTypes.func.isRequired,
   databaseOptions: PropTypes.arrayOf(databaseOptionPropType).isRequired,
   isDatabaseLoading: PropTypes.bool.isRequired,
+  fullName: PropTypes.string,
 };
 
 LandingView.defaultProps = {
   onKeyDown: undefined,
+  fullName: '',
 };
 
 export default LandingView;

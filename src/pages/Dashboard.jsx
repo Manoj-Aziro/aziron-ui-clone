@@ -17,11 +17,13 @@ import {
   normalizeDatabaseOptions,
   normalizeToolCategories,
 } from '@/utils/dashboard-data';
+import { useAuthUser } from '@/hooks/use-auth';
 
 export default function Dashboard() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { conversationId: routeConversationId } = useParams();
+  const authUser = useAuthUser();
 
   const [inputValue, setInputValue] = useState('');
   const [selectedModel, setSelectedModel] = useState('');
@@ -44,6 +46,32 @@ export default function Dashboard() {
     () => (routeConversationId ? conversations[routeConversationId] : null),
     [conversations, routeConversationId]
   );
+
+  const fullName = useMemo(() => {
+    if (!authUser) {
+      return '';
+    }
+		console.log("authUser",authUser)
+
+    if (typeof authUser.full_name === 'string' && authUser.full_name.trim()) {
+      return authUser.full_name.trim();
+    }
+
+    const combined = [authUser.first_name, authUser.last_name].filter(Boolean).join(' ').trim();
+    if (combined) {
+      return combined;
+    }
+
+    if (typeof authUser.name === 'string' && authUser.name.trim()) {
+      return authUser.name.trim();
+    }
+
+    if (typeof authUser.username === 'string' && authUser.username.trim()) {
+      return authUser.username.trim();
+    }
+
+    return '';
+  }, [authUser]);
 
   const isSubmitting = isSending || conversation?.status === 'loading';
   const hasConversation = Boolean(routeConversationId && conversation);
@@ -343,6 +371,7 @@ export default function Dashboard() {
         onSelectDatabase={setSelectedDatabase}
         databaseOptions={databaseOptions}
         isDatabaseLoading={isDatabaseLoading}
+        fullName={fullName}
       />
     );
   }

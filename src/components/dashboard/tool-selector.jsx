@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import PropTypes from 'prop-types';
 import { ChevronDown, Wrench } from 'lucide-react';
 
@@ -32,6 +33,7 @@ const findToolByValue = (categories, value) => {
 };
 
 function ToolSelector({ selectedTool, onSelectTool, categories, isLoading }) {
+  const triggerRef = useRef(null);
   const hasOptions = categories.some((category) => category.tools.length > 0);
   const selectedToolEntry = findToolByValue(categories, selectedTool);
   const displayLabel = selectedToolEntry
@@ -46,16 +48,23 @@ function ToolSelector({ selectedTool, onSelectTool, categories, isLoading }) {
     : displayLabel;
 
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (!open) {
+          setTimeout(() => triggerRef.current?.blur(), 0);
+        }
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <Button
+          ref={triggerRef}
           type="button"
           variant="outline"
           size="icon"
-					className={cn(
-            'relative flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-none transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-[#4468AE]/40 focus-visible:ring-offset-2 sm:w-auto sm:justify-start sm:gap-2 sm:rounded-lg sm:px-3 sm:py-1 sm:text-sm sm:hover:bg-background',
+          className={cn(
+            'relative flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-background text-foreground shadow-none transition-colors hover:bg-muted/40 sm:w-auto sm:justify-start sm:gap-2 sm:rounded-lg sm:px-3 sm:py-1 sm:text-sm sm:hover:bg-background ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 focus:ring-0 focus:ring-offset-0 outline-none',
             selectedToolEntry
-              ? 'border-transparent bg-[#4468AE] text-white shadow-sm ring-1 ring-[#4468AE]/40 hover:bg-[#4468AE]/90 sm:border-transparent'
+              ? 'border-transparent bg-[#4468AE] text-white shadow-sm ring-0 sm:border-transparent'
               : null
           )}
           disabled={isLoading && !hasOptions}
