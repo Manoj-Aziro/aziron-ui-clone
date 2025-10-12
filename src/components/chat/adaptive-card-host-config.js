@@ -45,6 +45,9 @@ const baseConfig = {
     actionsOrientation: 'horizontal',
     actionAlignment: 'stretch',
   },
+  // Add CSS styles for better text wrapping
+  cssClassNamePrefix: 'ac-',
+  imageBaseUrl: '',
 };
 
 const defaultForegrounds = {
