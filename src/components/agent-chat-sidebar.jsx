@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Send, Loader2, Eye } from 'lucide-react';
+import { Send, Loader2, Eye, MessageSquare } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
@@ -142,11 +142,13 @@ export function AgentChatSidebar({
   const headerContent = (
     <>
       <AgentIcon avatar={avatar} />
-      <div className="flex flex-col">
+      <div className="flex min-w-0 flex-col">
         <span className="text-xs font-medium uppercase text-muted-foreground">
           Selected Agent
         </span>
-        <span className="text-sm font-semibold text-foreground">{agentName}</span>
+        <span className="text-sm font-semibold text-foreground max-w-[180px] truncate">
+          {agentName}
+        </span>
       </div>
     </>
   );
@@ -165,7 +167,7 @@ export function AgentChatSidebar({
   ) : null;
 
   const contentContainerClasses = cn(
-    'flex flex-col gap-4 mx-auto w-full max-w-5xl',
+    'flex flex-1 flex-col gap-4 mx-auto w-full max-w-5xl',
     shouldShowPreviewPanel ? 'lg:mx-0 lg:flex-none' : undefined
   );
   const contentWrapperClasses = cn(
@@ -218,8 +220,9 @@ export function AgentChatSidebar({
           <SidebarContent className={sidebarContentClasses}>
             <div ref={messagesContainerRef} className={contentContainerClasses}>
               {messages.length === 0 ? (
-                <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground">
-                  <p className="text-sm">Start a conversation with {agentName}</p>
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
+                  <MessageSquare className="h-10 w-10 text-muted-foreground/60" aria-hidden="true" />
+                  <p className="text-sm font-medium">Start a conversation with {agentName}</p>
                 </div>
               ) : (
                 messages.map((msg) => {
