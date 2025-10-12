@@ -67,6 +67,7 @@ export const normalizeModelSections = (rawData) => {
 };
 
 const formatCategoryLabel = (category) => formatProviderLabel(category);
+const formatToolLabel = (toolName) => formatProviderLabel(toolName);
 
 export const normalizeToolCategories = (rawData) => {
   if (!rawData || typeof rawData !== 'object') {
@@ -91,7 +92,7 @@ export const normalizeToolCategories = (rawData) => {
 
           return {
             value: name,
-            label: name,
+            label: formatToolLabel(name),
             description,
           };
         })
