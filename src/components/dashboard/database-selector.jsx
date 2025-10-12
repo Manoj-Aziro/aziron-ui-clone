@@ -67,7 +67,7 @@ function DatabaseSelector({ selectedDatabase, onSelectDatabase, options, isLoadi
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="w-56 max-h-56 overflow-y-auto sm:w-64 sm:max-h-64"
+        className="w-56 max-h-56 max-w-[calc(100vw-2rem)] overflow-y-auto sm:w-64 sm:max-h-64"
       >
         {isLoading ? (
           <div className="px-3 py-2 text-sm text-muted-foreground">Loading databases...</div>
@@ -79,7 +79,11 @@ function DatabaseSelector({ selectedDatabase, onSelectDatabase, options, isLoadi
             <DropdownMenuRadioItem value={UNSELECTED_VALUE}>No database</DropdownMenuRadioItem>
             <DropdownMenuSeparator className="my-1" />
             {options.map((option) => (
-              <DropdownMenuRadioItem key={option.id} value={option.id} className="truncate">
+              <DropdownMenuRadioItem
+                key={option.id}
+                value={option.id}
+                className="whitespace-normal break-words"
+              >
                 {option.name}
               </DropdownMenuRadioItem>
             ))}

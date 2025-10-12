@@ -33,11 +33,6 @@ export default function LoginLayout() {
         />
       </div>
 
-      {/* Theme toggle with higher z-index */}
-      <div className="absolute right-6 top-6 z-30">
-        <ThemeToggle />
-      </div>
-
       {/* Aside - only on large screens, takes 50% width */}
       <aside className="relative z-10 hidden lg:flex lg:w-1/2">
         <div className="absolute inset-0" />
@@ -54,12 +49,6 @@ export default function LoginLayout() {
         <div className="w-full space-y-8 relative pb-10 flex flex-col items-center justify-center">
           {/* Background overlay to ensure form content is clearly separated from SVG background */}
           <div className="absolute inset-0 bg-white/95 dark:bg-black/95 rounded-lg -z-10 w-full"></div>
-          <header className="flex items-center justify-center lg:justify-start relative z-10 max-w-lg">
-            {/* Logo only on mobile */}
-            <div className="space-y-2 flex flex-col lg:hidden">
-              <img src={azironGroupedLogo} alt={`${APP_NAME} logo`} className="h-8" />
-            </div>
-          </header>
           <div className="relative z-10 w-full max-w-lg">
             <Outlet />
           </div>
