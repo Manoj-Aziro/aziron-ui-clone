@@ -131,6 +131,11 @@ body,
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
   }
+
+  .break-anywhere {
+    word-break: break-all;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* Animated gradient border utility */

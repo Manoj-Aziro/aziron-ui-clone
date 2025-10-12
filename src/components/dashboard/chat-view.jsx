@@ -10,6 +10,7 @@ import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
+import { getLoadingMessage } from '@/utils/chat-loading';
 
 function ChatView({
   conversation,
@@ -31,6 +32,8 @@ function ChatView({
   isDatabaseLoading,
 }) {
   const endRef = useRef(null);
+  const userMessageCount = conversation.messages.filter((message) => message.role === 'user').length;
+  const loadingMessage = getLoadingMessage(userMessageCount);
 
   useEffect(() => {
     if (endRef.current) {
@@ -55,6 +58,15 @@ function ChatView({
           {conversation.messages.map((message) => (
             <ChatMessage key={message.id} message={message} />
           ))}
+          {conversation.status === 'loading' && (
+            <div className="flex justify-start">
+              <div className="max-w-[85%]">
+                <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm text-muted-foreground dark:border-zinc-800">
+                  <span className="shimmer-text font-medium">{loadingMessage}</span>
+                </div>
+              </div>
+            </div>
+          )}
           <div ref={endRef} />
         </div>
       </div>

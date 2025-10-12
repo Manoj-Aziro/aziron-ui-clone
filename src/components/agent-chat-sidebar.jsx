@@ -14,15 +14,9 @@ import { getAgentAvatar } from '@/utils/agent-assets';
 import { AgentIcon } from '@/components/agent-icon';
 import AdaptiveCardHost from '@/components/chat/adaptive-card-host';
 import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
+import { getLoadingMessage } from '@/utils/chat-loading';
 import { setCurrentQuery, sendAgentMessage } from '@/redux/slices/chatSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
-
-const LOADING_MESSAGES = [
-  'Thinking...',
-  'Generating response...',
-  'Synthesizing ideas...',
-  'Working on it...',
-];
 
 export function AgentChatSidebar({
   agent,
@@ -47,7 +41,7 @@ export function AgentChatSidebar({
   const [footerHeight, setFooterHeight] = useState(INITIAL_FOOTER_HEIGHT);
   const [maxFooterHeight, setMaxFooterHeight] = useState(240);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
-  const loadingMessage = LOADING_MESSAGES[userMessageCount % LOADING_MESSAGES.length];
+  const loadingMessage = getLoadingMessage(userMessageCount);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -262,7 +256,7 @@ export function AgentChatSidebar({
                             </div>
                           )
                         ) : (
-                          <span>{msg.data}</span>
+                          <div className="break-anywhere whitespace-pre-line">{msg.data}</div>
                         )}
                       </div>
                     </div>

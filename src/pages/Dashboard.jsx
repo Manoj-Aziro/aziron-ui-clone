@@ -284,6 +284,8 @@ export default function Dashboard() {
         return;
       }
 
+      setInputValue('');
+
       const targetConversationId = routeConversationId ?? createConversationId();
 
       if (!routeConversationId) {
@@ -323,7 +325,6 @@ export default function Dashboard() {
           })
         );
       } finally {
-        setInputValue('');
         setIsSending(false);
       }
     },
