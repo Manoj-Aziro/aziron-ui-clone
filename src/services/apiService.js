@@ -252,3 +252,7 @@ export const getAgents = () => {
 
 export const postMessage = (agentId, data) =>
   apiClient.post(API_ENDPOINTS.CHAT.POST_MESSAGE(agentId), data);
+
+export const getDiscoveryModels = () => apiClient.get(API_ENDPOINTS.DISCOVERY.MODELS);
+export const getDiscoveryTools = () => apiClient.get(API_ENDPOINTS.DISCOVERY.TOOLS);
+export const getVectorDatabases = () => apiClient.get(API_ENDPOINTS.DATABASES.VECTOR);

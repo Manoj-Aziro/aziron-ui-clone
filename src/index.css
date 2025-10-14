@@ -123,6 +123,98 @@ body,
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
   }
+
+  .line-clamp-2 {
+    display: -webkit-box;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .break-anywhere {
+    word-break: break-all;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Animated gradient border utility */
+@property --border-angle {
+  inherits: false;
+  initial-value: 0deg;
+  syntax: '<angle>';
+}
+
+@keyframes animated-border-rotate {
+  to {
+    --border-angle: 360deg;
+  }
+}
+
+@layer utilities {
+  .animated-gradient-border {
+    /* Base angle for the conic gradient border */
+    --border-angle: 0deg;
+    /* Only paint gradient in the border box */
+    background: conic-gradient(
+      from var(--border-angle),
+      hsl(var(--border) / 0.48) 80%,
+      #6366f1 86%,
+      #a5b4fc 90%,
+      #6366f1 94%,
+      hsl(var(--border) / 0.48)
+    ) border-box;
+    border: 1px solid transparent; /* lets the border-box gradient show through */
+    background-origin: border-box;
+    background-clip: border-box; /* keep gradient out of the padding/content */
+  }
+
+  .animate-border {
+    animation: animated-border-rotate 4s linear infinite;
+  }
+
+  /* Pause the running border when any descendant is focused */
+  .pause-on-focus-within:has(:focus, :focus-visible, :focus-within) {
+    animation-play-state: paused;
+  }
+}
+
+/* Pseudo-element ring so gradient shows ONLY on the border */
+@layer components {
+  .gradient-border-ring {
+    position: relative;
+    /* Customize the focused border color if needed */
+    --focus-border-color: #457BE5; /* indigo-500 */
+  }
+
+  .gradient-border-ring::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 1px; /* border width */
+    border-radius: inherit;
+    background: conic-gradient(
+      from var(--border-angle),
+      hsl(var(--border) / 0.48) 80%,
+      #6366f1 86%,
+      #a5b4fc 90%,
+      #6366f1 94%,
+      hsl(var(--border) / 0.48)
+    );
+    /* Mask out the center so only the ring remains */
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+            mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+            mask-composite: exclude;
+    pointer-events: none;
+    animation: animated-border-rotate 4s linear infinite;
+  }
+
+  /* On focus, show a single solid color ring (no animation) */
+  .gradient-border-ring:has(:focus, :focus-visible, :focus-within)::before {
+    animation: none;
+    background: linear-gradient(var(--focus-border-color), var(--focus-border-color));
+  }
 }
 
 @layer components {
@@ -153,5 +245,14 @@ body,
   }
   100% {
     background-position: -200% 0;
+  }
+}
+
+@keyframes border-shine {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
   }
 }

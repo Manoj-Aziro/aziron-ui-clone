@@ -24,6 +24,16 @@ export const API_ENDPOINTS = {
   CHAT: {
     POST_MESSAGE: (agentId) => `/api/v1/agents/${agentId}/message`,
   },
+  DISCOVERY: {
+    MODELS: '/api/v1/search/discovery/models',
+    TOOLS: '/api/v1/search/discovery/tools',
+  },
+  DATABASES: {
+    VECTOR: '/api/v1/vectordb',
+  },
+  SEARCH: {
+    MESSAGE: '/api/v1/search',
+  },
 };
 
 export const SIDEBAR_ITEMS = {

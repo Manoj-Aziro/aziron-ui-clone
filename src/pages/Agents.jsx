@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { IconFolderCode, IconDotsVertical } from '@tabler/icons-react';
 
@@ -26,6 +27,7 @@ import { getAgents } from '@/services/apiService';
 import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { AgentIcon } from '@/components/agent-icon';
+import { AgentChatSidebar } from '@/components/agent-chat-sidebar';
 
 function formatCreatedDate(value) {
   if (!value) {
@@ -191,7 +193,16 @@ function Agents() {
   const [agents, setAgents] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
-  const { selectedAgent, selectAgent, clearAgentSelection, openCreateAgentDialog } =
+  const {
+    selectedAgent,
+    selectAgent,
+    clearAgentSelection,
+    openCreateAgentDialog,
+    isAgentSidebarOpen,
+    isAgentSidebarExpanded,
+    toggleAgentSidebarExpand,
+    rightSidebarContainerRef,
+  } =
     useAgentSidebar();
 
   useEffect(() => {
@@ -251,8 +262,25 @@ function Agents() {
     [selectAgent]
   );
 
+  const sidebarPortal =
+    isAgentSidebarOpen &&
+    selectedAgent &&
+    rightSidebarContainerRef?.current
+      ? createPortal(
+          <AgentChatSidebar
+            key={selectedAgent.id}
+            agent={selectedAgent}
+            onClose={clearAgentSelection}
+            isExpanded={isAgentSidebarExpanded}
+            onToggleExpand={toggleAgentSidebarExpand}
+          />,
+          rightSidebarContainerRef.current
+        )
+      : null;
+
   return (
-    <section className="space-y-6">
+    <>
+    <section className="space-y-6 px-4 py-6 lg:px-8">
       <header className="space-y-2">
         <h1 className="text-3xl font-semibold text-foreground">Agents</h1>
         <p className="text-muted-foreground">
@@ -299,6 +327,8 @@ function Agents() {
         </Empty>
       )}
     </section>
+      {sidebarPortal}
+    </>
   );
 }
 

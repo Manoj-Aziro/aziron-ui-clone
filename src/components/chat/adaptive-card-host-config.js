@@ -45,11 +45,14 @@ const baseConfig = {
     actionsOrientation: 'horizontal',
     actionAlignment: 'stretch',
   },
+  // Add CSS styles for better text wrapping
+  cssClassNamePrefix: 'ac-',
+  imageBaseUrl: '',
 };
 
 const defaultForegrounds = {
   light: { default: '#1f2937', subtle: '#6b7280' }, // gray-800 / gray-500
-  dark: { default: '#e5e7eb', subtle: '#9ca3af' }, // gray-200 / gray-400
+  dark: { default: '#ffffff', subtle: '#d1d5db' }, // white / gray-300 for better contrast
 };
 
 const separatorColor = {
@@ -59,6 +62,10 @@ const separatorColor = {
 
 const baseForegrounds = {
   accent: { default: '#3b82f6', subtle: '#60a5fa' },
+};
+
+const darkModeForegrounds = {
+  accent: { default: '#60a5fa', subtle: '#93c5fd' }, // lighter blue for dark mode
 };
 
 const createHostConfig = (mode = 'light') => {
@@ -75,7 +82,7 @@ const createHostConfig = (mode = 'light') => {
         backgroundColor: 'transparent',
         foregroundColors: {
           default: defaultForegrounds[palette],
-          ...baseForegrounds,
+          ...(mode === 'dark' ? darkModeForegrounds : baseForegrounds),
         },
       },
     },

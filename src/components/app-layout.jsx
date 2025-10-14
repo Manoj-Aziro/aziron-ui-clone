@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
@@ -35,12 +36,15 @@ import {
 import { Plus } from 'lucide-react';
 
 import { SidebarLeft } from '@/components/sidebar-left';
-import { SidebarRight } from '@/components/sidebar-right';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { APP_NAME } from '@/constants';
 import { cn } from '@/lib/utils';
 
 const ROUTE_BREADCRUMBS = {
+  '/dashboard': [
+    { title: 'Home', href: '/dashboard' },
+    { title: 'Dashboard' },
+  ],
   '/agents': [
     { title: 'Home', href: '/agents' },
     { title: 'Agents' },
@@ -99,6 +103,7 @@ export function useAgentSidebar() {
       toggleAgentSidebarExpand: () => { },
       openCreateAgentDialog: () => { },
       closeCreateAgentDialog: () => { },
+      rightSidebarContainerRef: { current: null },
     };
   }
 
@@ -106,13 +111,13 @@ export function useAgentSidebar() {
 }
 
 function normalizePath(pathname) {
-  return pathname.replace(/\/+$/, '') || '/agents';
+  return pathname.replace(/\/+$/, '') || '/dashboard';
 }
 
 function getBreadcrumbItems(pathname) {
   const normalizedPath = normalizePath(pathname);
 
-  return ROUTE_BREADCRUMBS[normalizedPath] ?? ROUTE_BREADCRUMBS['/agents'];
+  return ROUTE_BREADCRUMBS[normalizedPath] ?? ROUTE_BREADCRUMBS['/dashboard'];
 }
 
 function SidebarCollapseToggle() {
@@ -136,11 +141,13 @@ function SidebarCollapseToggle() {
 
 export function AppLayout({ children }) {
   const location = useLocation();
-  const breadcrumbItems = getBreadcrumbItems(location.pathname);
+  const pathname = location.pathname;
+  const breadcrumbItems = getBreadcrumbItems(pathname);
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [isAgentSidebarOpen, setIsAgentSidebarOpen] = useState(false);
   const [isAgentSidebarExpanded, setIsAgentSidebarExpanded] = useState(false);
   const [isCreateAgentDialogOpen, setIsCreateAgentDialogOpen] = useState(false);
+  const rightSidebarContainerRef = useRef(null);
 
   const openCreateAgentDialog = useCallback(() => {
     setIsCreateAgentDialogOpen(true);
@@ -175,10 +182,10 @@ export function AppLayout({ children }) {
   }, []);
 
   useEffect(() => {
-    if (!location.pathname.startsWith('/agents')) {
+    if (!pathname.startsWith('/agents')) {
       handleAgentSidebarClose();
     }
-  }, [location.pathname, handleAgentSidebarClose]);
+  }, [pathname, handleAgentSidebarClose]);
 
   const agentSidebarContextValue = useMemo(
     () => ({
@@ -190,6 +197,7 @@ export function AppLayout({ children }) {
       clearAgentSelection: handleAgentSidebarClose,
       openCreateAgentDialog,
       closeCreateAgentDialog,
+      rightSidebarContainerRef,
     }),
     [
       selectedAgent,
@@ -200,11 +208,17 @@ export function AppLayout({ children }) {
       handleAgentSidebarExpandToggle,
       openCreateAgentDialog,
       closeCreateAgentDialog,
+      rightSidebarContainerRef,
     ]
   );
 
+  const isRightSidebarVisible = isAgentSidebarOpen && Boolean(selectedAgent);
+  const isRightSidebarExpanded = isAgentSidebarExpanded;
+
   const content = children ?? <Outlet />;
-  const isAgentPanelVisible = isAgentSidebarOpen && Boolean(selectedAgent);
+  const rightSidebarContainerClassName = isRightSidebarVisible
+    ? cn('flex h-full min-h-0 flex-shrink-0', isRightSidebarExpanded ? 'flex-1' : undefined)
+    : 'hidden';
 
   return (
     <AgentSidebarContext.Provider value={agentSidebarContextValue}>
@@ -213,7 +227,7 @@ export function AppLayout({ children }) {
         <SidebarInset
           className={cn(
             'min-h-0 overflow-hidden',
-            isAgentPanelVisible ? (isAgentSidebarExpanded ? 'hidden' : 'hidden lg:flex') : undefined
+            isRightSidebarVisible ? (isRightSidebarExpanded ? 'hidden' : 'hidden lg:flex') : undefined
           )}
         >
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -295,18 +309,11 @@ export function AppLayout({ children }) {
               </div>
             </header>
             <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
-              <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">{content}</div>
+              <div className="flex-1 overflow-y-auto">{content}</div>
             </div>
           </div>
         </SidebarInset>
-        {isAgentPanelVisible ? (
-          <SidebarRight
-            agent={selectedAgent}
-            onClose={handleAgentSidebarClose}
-            isExpanded={isAgentSidebarExpanded}
-            onToggleExpand={handleAgentSidebarExpandToggle}
-          />
-        ) : null}
+        <div ref={rightSidebarContainerRef} className={rightSidebarContainerClassName} />
       </SidebarProvider>
     </AgentSidebarContext.Provider>
   );

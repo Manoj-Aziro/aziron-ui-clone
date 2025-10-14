@@ -5,6 +5,7 @@ import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
 import { useAuth } from '@/hooks/use-auth';
+import { LoadingScreen } from '@/components/LoadingScreen';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
@@ -13,6 +14,7 @@ const LoginLayout = lazy(() => import('@/layouts/login-layout'));
 const LoginPage = lazy(() => import('@/pages/Login'));
 const AuthCallbackPage = lazy(() => import('@/pages/AuthCallback'));
 const NotFoundPage = lazy(() => import('@/pages/NotFound'));
+const DashboardPage = lazy(() => import('@/pages/Dashboard'));
 const AgentsPage = lazy(() => import('@/pages/Agents'));
 const FlowsPage = lazy(() => import('@/pages/Flows'));
 const StoragePage = lazy(() => import('@/pages/Storage'));
@@ -36,15 +38,9 @@ function RequireAuth() {
 
 function RequireGuest() {
   const { isAuthenticated } = useAuth();
-  const location = useLocation();
 
   if (isAuthenticated) {
-    const from =
-      location.state?.from?.pathname && location.state.from.pathname !== '/login'
-        ? location.state.from.pathname
-        : '/';
-
-    return <Navigate to={from} replace />;
+    return <Navigate to="/dashboard" replace />;
   }
 
   return <Outlet />;
@@ -54,19 +50,11 @@ function App() {
   return (
     <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
       <ErrorBoundary
-        fallback={
-          <div className="flex min-h-screen items-center justify-center text-muted-foreground">
-            Something went wrong. Please refresh the page.
-          </div>
-        }
+        fallback={<LoadingScreen message="Something went wrong. Please refresh the page." />}
       >
         <BrowserRouter>
           <Suspense
-            fallback={
-              <div className="flex min-h-screen items-center justify-center text-muted-foreground">
-                Loading…
-              </div>
-            }
+            fallback={<LoadingScreen />}
           >
             <Routes>
               <Route element={<RequireGuest />}>
@@ -79,7 +67,11 @@ function App() {
 
               <Route element={<RequireAuth />}>
                 <Route path="/" element={<AppLayout />}>
-                  <Route index element={<Navigate to="/agents" replace />} />
+                  <Route index element={<Navigate to="/dashboard" replace />} />
+                  <Route path="dashboard">
+                    <Route index element={<DashboardPage />} />
+                    <Route path=":conversationId" element={<DashboardPage />} />
+                  </Route>
                   <Route path="agents" element={<AgentsPage />} />
                   <Route path="flows" element={<FlowsPage />} />
                   <Route path="storage" element={<StoragePage />} />
