@@ -6,7 +6,7 @@ import createHostConfig from './adaptive-card-host-config';
 
 import 'adaptivecards/dist/adaptivecards.css';
 
-// Custom styles for text wrapping in Adaptive Cards
+// Custom styles for text wrapping and dark mode in Adaptive Cards
 const adaptiveCardStyles = `
   .ac-container {
     word-break: break-word !important;
@@ -31,6 +31,43 @@ const adaptiveCardStyles = `
   .ac-input {
     word-break: break-word !important;
     overflow-wrap: break-word !important;
+  }
+
+  /* Dark mode text color fixes */
+  .dark .ac-container .ac-textblock,
+  .dark .ac-container .ac-textrun,
+  .dark .ac-container .ac-input,
+  .dark .ac-container .ac-factset,
+  .dark .ac-container .ac-columnset,
+  .dark .ac-container .ac-column,
+  .dark .ac-container .ac-actionset,
+  .dark .ac-container .ac-actionset .ac-action {
+    color: #ffffff !important;
+  }
+
+  /* Ensure subtitles and labels are also visible in dark mode */
+  .dark .ac-container .ac-textblock[data-size="small"],
+  .dark .ac-container .ac-textblock[data-weight="lighter"],
+  .dark .ac-container .ac-factset .ac-fact .ac-fact-title,
+  .dark .ac-container .ac-factset .ac-fact .ac-fact-value {
+    color: #d1d5db !important;
+  }
+
+  /* Links in dark mode */
+  .dark .ac-container a {
+    color: #60a5fa !important;
+  }
+
+  /* Buttons in dark mode */
+  .dark .ac-container .ac-action {
+    background-color: #3b82f6 !important;
+    color: #ffffff !important;
+    border-color: #3b82f6 !important;
+  }
+
+  .dark .ac-container .ac-action:hover {
+    background-color: #2563eb !important;
+    border-color: #2563eb !important;
   }
 `;
 
@@ -78,6 +115,34 @@ function AdaptiveCardHost({ payload }) {
         element.style.whiteSpace = 'normal';
         element.style.maxWidth = '100%';
       });
+
+      // Apply dark mode text colors if in dark mode
+      if (resolvedTheme === 'dark') {
+        const allTextElements = container.querySelectorAll('.ac-textblock, .ac-textrun, .ac-input, .ac-factset, .ac-columnset, .ac-column, .ac-actionset');
+        allTextElements.forEach((element) => {
+          element.style.color = '#ffffff';
+        });
+
+        // Apply lighter colors to subtitles and labels
+        const subtitleElements = container.querySelectorAll('.ac-textblock[data-size="small"], .ac-factset .ac-fact .ac-fact-title, .ac-factset .ac-fact .ac-fact-value');
+        subtitleElements.forEach((element) => {
+          element.style.color = '#d1d5db';
+        });
+
+        // Apply blue color to links
+        const linkElements = container.querySelectorAll('a');
+        linkElements.forEach((element) => {
+          element.style.color = '#60a5fa';
+        });
+
+        // Apply button styles
+        const buttonElements = container.querySelectorAll('.ac-action');
+        buttonElements.forEach((element) => {
+          element.style.backgroundColor = '#3b82f6';
+          element.style.color = '#ffffff';
+          element.style.borderColor = '#3b82f6';
+        });
+      }
     } catch {
       // Ignore rendering errors and leave the message fallback.
     }
