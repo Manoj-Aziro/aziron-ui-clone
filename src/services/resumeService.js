@@ -106,7 +106,7 @@ const generateMockResumeData = (fileName) => {
         gpa: '3.8',
         description: [
           'Minor in Mathematics',
-          'Dean\'s List all semesters',
+          "Dean's List all semesters",
           'President of Computer Science Student Association',
           'Led team project that won Best Innovation Award at annual tech showcase',
         ],
@@ -357,17 +357,20 @@ const processResume = async (formData, onProgress) => {
           },
         ],
       },
-    ],
-    actions: [
       {
-        type: 'Action.Submit',
-        title: 'Download',
-        data: { action: 'download', fileName, fileSize, resumeData },
-      },
-      {
-        type: 'Action.Submit',
-        title: 'Preview',
-        data: { action: 'preview', fileName, fileSize, resumeData },
+        type: 'ActionSet',
+        actions: [
+          {
+            type: 'Action.Submit',
+            title: 'Download',
+            data: { action: 'download', fileName, fileSize, resumeData },
+          },
+          {
+            type: 'Action.Submit',
+            title: 'Preview',
+            data: { action: 'preview', fileName, fileSize, resumeData },
+          },
+        ],
       },
     ],
   };
