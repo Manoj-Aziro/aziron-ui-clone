@@ -129,11 +129,11 @@ function ResumeUploadCard({ onUpload, isProcessing }) {
                   type="button"
                   variant="outline"
                   size="default"
-                  className="px-6 bg-[#4468AE] hover:bg-[#4468AE]/90"
+                  className="px-6 bg-[#4468AE] hover:bg-[#4468AE]/90 text-white hover:text-white"
                   onClick={() => inputRef.current?.click()}
                   disabled={isProcessing}
                 >
-                  <Folder className="text-primary" />
+                  <Folder className="text-white" />
                   Browse
                 </Button>
               </div>
@@ -167,7 +167,7 @@ function ResumeUploadCard({ onUpload, isProcessing }) {
           {file && (
             <Button
               type="button"
-              className="w-full bg-[#4468AE] hover:bg-[#4468AE]/90"
+              className="w-full bg-[#4468AE] hover:bg-[#4468AE]/90 text-white hover:text-white"
               onClick={handleUpload}
               disabled={isProcessing || !file}
             >

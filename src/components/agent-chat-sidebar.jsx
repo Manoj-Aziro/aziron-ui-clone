@@ -250,7 +250,7 @@ export function AgentChatSidebar({
   };
 
   const isPreviewEnabled = Boolean(agent?.isPreview ?? agent?.is_preview);
-  const shouldShowPreviewPanel = isExpanded && previewData;
+  const shouldShowPreviewPanel = isExpanded && previewData && isResumeFormatter;
 
   const headerContent = (
     <>
@@ -505,7 +505,7 @@ export function AgentChatSidebar({
       </div>
 
       {/* Mobile Preview Overlay */}
-      {showMobilePreview && previewData && (
+      {showMobilePreview && previewData && isResumeFormatter && (
         <div className="fixed inset-0 z-50 bg-background lg:hidden">
           <div className="flex h-full flex-col">
             {/* Header with close button */}
