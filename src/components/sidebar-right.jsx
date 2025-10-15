@@ -132,7 +132,7 @@ export function SidebarRight({
                 type="button"
                 onClick={onToggleExpand}
                 aria-label={toggleLabel}
-                className="h-8 w-8"
+                className="h-8 w-8 hidden lg:inline-flex"
               >
                 <ToggleIcon className="h-4 w-4" />
               </Button>
