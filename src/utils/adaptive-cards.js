@@ -90,3 +90,60 @@ export const parseAdaptiveCardPayload = (raw) => {
 
   return candidate;
 };
+
+/**
+ * Parse resume tool payload from backend response
+ * Expected format:
+ * {
+ *   "tool": "resume_formatter",
+ *   "stage": "upload" | "display",
+ *   "data": { ... resume data ... }
+ * }
+ */
+export const parseResumeToolPayload = (raw) => {
+  if (raw === null || raw === undefined) {
+    return null;
+  }
+
+  let parsed = raw;
+
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+
+    if (!trimmed) {
+      return null;
+    }
+
+    // Try to parse as JSON
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch (e) {
+      // If direct parsing fails, look for JSON in markdown code blocks
+      const codeBlockMatch = trimmed.match(/```json\s*\n([\s\S]*?)\n```/i);
+      if (codeBlockMatch) {
+        try {
+          parsed = JSON.parse(codeBlockMatch[1].trim());
+        } catch (e2) {
+          return null;
+        }
+      } else {
+        return null;
+      }
+    }
+  }
+
+  if (!isObject(parsed)) {
+    return null;
+  }
+
+  // Check if this is a resume tool response
+  const tool = typeof parsed.tool === 'string' ? parsed.tool.toLowerCase() : '';
+  if (tool !== 'resume_formatter' && tool !== 'resume') {
+    return null;
+  }
+
+  return {
+    stage: parsed.stage || 'upload',
+    data: parsed.data || null,
+  };
+};

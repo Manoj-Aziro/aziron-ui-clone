@@ -4,8 +4,9 @@ import rehypeHighlight from 'rehype-highlight';
 import 'highlight.js/styles/github-dark.css';
 
 import AdaptiveCardHost from '@/components/chat/adaptive-card-host';
+import ResumeAdaptiveCard from '@/components/resume/resume-adaptive-card';
 import { cn } from '@/lib/utils';
-import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
+import { parseAdaptiveCardPayload, parseResumeToolPayload } from '@/utils/adaptive-cards';
 
 import { messagePropType } from './prop-types';
 
@@ -22,10 +23,12 @@ function ChatMessage({ message }) {
     );
   }
 
-  const adaptiveCardPayload = !message.error ? parseAdaptiveCardPayload(message.content) : null;
-  const showMarkdown = !message.error && !adaptiveCardPayload;
+  const resumeToolPayload = !message.error ? parseResumeToolPayload(message.content) : null;
+  const adaptiveCardPayload = !message.error && !resumeToolPayload ? parseAdaptiveCardPayload(message.content) : null;
+  const showMarkdown = !message.error && !resumeToolPayload && !adaptiveCardPayload;
   const wrapperClass = cn(
-    'max-w-[85%] text-sm',
+    'text-sm',
+    resumeToolPayload ? 'w-full max-w-full' : 'max-w-[85%]',
     message.error ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive' : 'text-foreground'
   );
 
@@ -34,6 +37,12 @@ function ChatMessage({ message }) {
       <div className={wrapperClass}>
         {message.error ? (
           <span>{message.content}</span>
+        ) : resumeToolPayload ? (
+          <ResumeAdaptiveCard
+            messageId={message.id}
+            stage={resumeToolPayload.stage}
+            data={resumeToolPayload.data}
+          />
         ) : adaptiveCardPayload ? (
           <AdaptiveCardHost payload={adaptiveCardPayload} />
         ) : showMarkdown ? (

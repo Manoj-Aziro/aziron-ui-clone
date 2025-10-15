@@ -6,6 +6,7 @@ import { Toaster } from 'sonner';
 
 import { useAuth } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
+import ResumeClient from './pages/resume/ResumeClient';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
@@ -81,6 +82,7 @@ function App() {
                   <Route path="templates" element={<TemplatesPage />} />
                   <Route path="usage" element={<UsagePage />} />
                   <Route path="resources" element={<ResourcesPage />} />
+                  <Route path="resume" element={<ResumeClient />} />
                   <Route path="*" element={<NotFoundPage />} />
                 </Route>
               </Route>

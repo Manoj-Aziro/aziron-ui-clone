@@ -199,9 +199,30 @@ const MOCK_AGENTS = [
     timeout: 300,
     retry_count: 3,
   },
+  {
+    id: 'f8a9c2d1-4e6b-4a8c-9f3d-7e2b8c5d6a9f',
+    name: 'Resume Formatter',
+    description: 'AI agent specialized in formatting and optimizing resumes with professional templates and best practices',
+    provider: 'openai',
+    model: 'gpt-4',
+    config: {
+      temperature: 0.5,
+      max_tokens: 2000,
+      system_prompt:
+        'You are a professional resume formatter and career advisor. You help users create well-structured, ATS-friendly resumes by organizing their experience, skills, and education in a clear and compelling format.',
+      mcp_tools_enabled: false,
+    },
+    created_at: '2025-10-14T08:00:00.000000Z',
+    updated_at: '2025-10-14T08:00:00.000000Z',
+    status: 'active',
+    visibility: 'private',
+    max_iterations: 10,
+    timeout: 300,
+    retry_count: 3,
+  },
 ];
 
-const mockGetAgents = () =>
+export const mockGetAgents = () =>
   new Promise((resolve) => {
     setTimeout(() => {
       resolve({ data: MOCK_AGENTS });
@@ -247,7 +268,9 @@ export const login = (data) => {
 };
 
 export const getAgents = () => {
-  return apiClient.get(API_ENDPOINTS.AGENTS.GET);
+  // Temporarily use mock data
+  return mockGetAgents();
+  // return apiClient.get(API_ENDPOINTS.AGENTS.GET);
 };
 
 export const postMessage = (agentId, data) =>

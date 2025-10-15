@@ -264,69 +264,69 @@ function Agents() {
 
   const sidebarPortal =
     isAgentSidebarOpen &&
-    selectedAgent &&
-    rightSidebarContainerRef?.current
+      selectedAgent &&
+      rightSidebarContainerRef?.current
       ? createPortal(
-          <AgentChatSidebar
-            key={selectedAgent.id}
-            agent={selectedAgent}
-            onClose={clearAgentSelection}
-            isExpanded={isAgentSidebarExpanded}
-            onToggleExpand={toggleAgentSidebarExpand}
-          />,
-          rightSidebarContainerRef.current
-        )
+        <AgentChatSidebar
+          key={selectedAgent.id}
+          agent={selectedAgent}
+          onClose={clearAgentSelection}
+          isExpanded={isAgentSidebarExpanded}
+          onToggleExpand={toggleAgentSidebarExpand}
+        />,
+        rightSidebarContainerRef.current
+      )
       : null;
 
   return (
     <>
-    <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-semibold text-foreground">Agents</h1>
-        <p className="text-muted-foreground">
-          Manage your roster of AI agents and review their configurations in one place.
-        </p>
-      </header>
+      <section className="space-y-6 px-4 py-6 lg:px-8">
+        <header className="space-y-2">
+          <h1 className="text-3xl font-semibold text-foreground">Agents</h1>
+          <p className="text-muted-foreground">
+            Manage your roster of AI agents and review their configurations in one place.
+          </p>
+        </header>
 
-      {isLoading ? (
-        <AgentsSkeleton />
-      ) : error ? (
-        <Card className="border-destructive/40 bg-destructive/5 text-destructive">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Unable to load agents</CardTitle>
-            <CardDescription className="text-destructive/80">{error}</CardDescription>
-          </CardHeader>
-        </Card>
-      ) : hasAgents ? (
-        <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
-          {agents.map((agent) => (
-            <AgentCard
-              key={agent.id}
-              agent={agent}
-              isSelected={selectedAgent?.id === agent.id}
-              onSelect={handleAgentSelect}
-            />
-          ))}
-        </div>
-      ) : (
-        <Empty className="border border-dashed border-border/70 bg-card/50">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <IconFolderCode className="h-10 w-10 text-muted-foreground" />
-            </EmptyMedia>
-            <EmptyTitle>No agents yet</EmptyTitle>
-            <EmptyDescription>
-              Create your first agent to start building conversational and workflow experiences.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button type="button" className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85" onClick={openCreateAgentDialog}>
-              Create Agent
-            </Button>
-          </EmptyContent>
-        </Empty>
-      )}
-    </section>
+        {isLoading ? (
+          <AgentsSkeleton />
+        ) : error ? (
+          <Card className="border-destructive/40 bg-destructive/5 text-destructive">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Unable to load agents</CardTitle>
+              <CardDescription className="text-destructive/80">{error}</CardDescription>
+            </CardHeader>
+          </Card>
+        ) : hasAgents ? (
+          <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
+            {agents.map((agent) => (
+              <AgentCard
+                key={agent.id}
+                agent={agent}
+                isSelected={selectedAgent?.id === agent.id}
+                onSelect={handleAgentSelect}
+              />
+            ))}
+          </div>
+        ) : (
+          <Empty className="border border-dashed border-border/70 bg-card/50">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <IconFolderCode className="h-10 w-10 text-muted-foreground" />
+              </EmptyMedia>
+              <EmptyTitle>No agents yet</EmptyTitle>
+              <EmptyDescription>
+                Create your first agent to start building conversational and workflow experiences.
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button type="button" className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85" onClick={openCreateAgentDialog}>
+                Create Agent
+              </Button>
+            </EmptyContent>
+          </Empty>
+        )}
+      </section>
       {sidebarPortal}
     </>
   );

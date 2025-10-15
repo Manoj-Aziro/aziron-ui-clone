@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Send, Loader2, Eye, MessageSquare } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -13,16 +13,26 @@ import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { AgentIcon } from '@/components/agent-icon';
 import AdaptiveCardHost from '@/components/chat/adaptive-card-host';
-import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
+import { parseAdaptiveCardPayload, parseResumeToolPayload } from '@/utils/adaptive-cards';
 import { getLoadingMessage } from '@/utils/chat-loading';
-import { setCurrentQuery, sendAgentMessage } from '@/redux/slices/chatSlice';
+import {
+  setCurrentQuery,
+  sendAgentMessage,
+  addUserMessage,
+  addAgentMessage,
+} from '@/redux/slices/chatSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import ResumeUploadCard from '@/components/resume/resume-upload-card';
+import ResumeActionCard from '@/components/resume/resume-action-card';
+import ResumePreviewModal from '@/components/resume/resume-preview-modal';
+import resumeService from '@/services/resumeService';
+import { downloadResumePDF } from '@/components/resume/resume-download-handler';
 
 export function AgentChatSidebar({
   agent,
   onClose,
   isExpanded = false,
-  onToggleExpand = () => {},
+  onToggleExpand = () => { },
   style,
   ...props
 }) {
@@ -40,8 +50,111 @@ export function AgentChatSidebar({
   const INITIAL_FOOTER_HEIGHT = 103;
   const [footerHeight, setFooterHeight] = useState(INITIAL_FOOTER_HEIGHT);
   const [maxFooterHeight, setMaxFooterHeight] = useState(240);
+  const [previewModalData, setPreviewModalData] = useState(null);
+  const [isDownloadingPDF, setIsDownloadingPDF] = useState(false);
+  const [previewPanelData, setPreviewPanelData] = useState(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
+
+  const handleResumeUpload = useCallback(
+    async (file) => {
+      try {
+        // Add user message showing file upload
+        dispatch(
+          addUserMessage({
+            agentId: agent.id,
+            message: `📄 Uploaded resume: ${file.name}`,
+          })
+        );
+
+        // Create FormData with the file
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('agentId', agent.id);
+
+        // Provide an onProgress callback so we can stream progress messages
+        const onProgress = (progress) => {
+          if (!progress) return;
+          const msg = typeof progress.message === 'string' ? progress.message : '';
+          if (msg) {
+            // Dispatch each progress paragraph as an agent message so it appears in chat
+            dispatch(
+              addAgentMessage({
+                agentId: agent.id,
+                response: {
+                  content: msg,
+                  model: 'resume-formatter-progress',
+                },
+              })
+            );
+          }
+        };
+
+        // Process the resume using the mock service with progress streaming
+        const result = await resumeService.processResume(formData, onProgress);
+
+        if (result.success && result.data) {
+          // If the service provides an adaptiveCard payload, dispatch it so AdaptiveCardHost can render it
+          if (result.adaptiveCard) {
+            // Send as a resume tool payload so the resume-tool rendering branch
+            // can pick up the adaptiveCard and render our React ResumeActionCard
+            const resumeToolMessage = JSON.stringify({
+              type: 'resume',
+              tool: 'resume_formatter',
+              stage: 'display',
+              data: {
+                ...result.data,
+                adaptiveCard: result.adaptiveCard,
+                fileName: result.fileName,
+                fileSize: result.fileSize,
+              },
+            });
+
+            dispatch(
+              addAgentMessage({
+                agentId: agent.id,
+                response: {
+                  content: resumeToolMessage,
+                  model: 'resume-formatter',
+                },
+              })
+            );
+          } else {
+            // Fallback: send resume data as a tool payload (existing behavior)
+            const resumeMessage = JSON.stringify({
+              type: 'resume',
+              tool: 'resume_formatter',
+              stage: 'display',
+              data: result.data,
+            });
+
+            dispatch(
+              addAgentMessage({
+                agentId: agent.id,
+                response: {
+                  content: resumeMessage,
+                  model: 'resume-formatter',
+                },
+              })
+            );
+          }
+        }
+      } catch (error) {
+        // eslint-disable-next-line no-console
+        console.error('Failed to process resume:', error);
+        dispatch(
+          addAgentMessage({
+            agentId: agent.id,
+            response: {
+              content: 'Failed to process resume. Please try again.',
+              model: 'error',
+            },
+          })
+        );
+      }
+    },
+    [agent, dispatch]
+  );
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -109,6 +222,11 @@ export function AgentChatSidebar({
     : [];
   const avatar = getAgentAvatar(agent);
   const isSending = status === 'loading';
+
+  // Check if this is the Resume Formatter agent
+  const RESUME_FORMATTER_ID = 'f8a9c2d1-4e6b-4a8c-9f3d-7e2b8c5d6a9f';
+  const isResumeFormatter = agent.id === RESUME_FORMATTER_ID;
+  const hasMessages = messages.length > 0;
 
   const handleSend = () => {
     const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
@@ -214,17 +332,28 @@ export function AgentChatSidebar({
           <SidebarContent className={sidebarContentClasses}>
             <div ref={messagesContainerRef} className={contentContainerClasses}>
               {messages.length === 0 ? (
-                <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                  <MessageSquare className="h-10 w-10 text-muted-foreground/60" aria-hidden="true" />
-                  <p className="text-sm font-medium">Start a conversation with {agentName}</p>
-                </div>
+                isResumeFormatter ? (
+                  <div className="flex flex-1 items-center justify-center">
+                    <ResumeUploadCard onUpload={handleResumeUpload} isProcessing={isSending} />
+                  </div>
+                ) : (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
+                    <MessageSquare
+                      className="h-10 w-10 text-muted-foreground/60"
+                      aria-hidden="true"
+                    />
+                    <p className="text-sm font-medium">Start a conversation with {agentName}</p>
+                  </div>
+                )
               ) : (
                 messages.map((msg) => {
                   const isAgentMessage = msg.sender === 'agent';
                   const adaptiveCardPayload = isAgentMessage
                     ? parseAdaptiveCardPayload(msg.data)
                     : null;
+                  const resumeToolPayload = isAgentMessage ? parseResumeToolPayload(msg.data) : null;
                   const hasAdaptiveCard = isAgentMessage && !msg.error && adaptiveCardPayload;
+                  const hasResumeTool = isAgentMessage && !msg.error && resumeToolPayload;
                   const isError = isAgentMessage && msg.error;
                   const messageAlignment = isAgentMessage ? 'justify-start' : 'justify-end';
                   const wrapperClass = cn(
@@ -244,6 +373,51 @@ export function AgentChatSidebar({
                             <AdaptiveCardHost payload={adaptiveCardPayload} />
                           ) : isError ? (
                             <span>{msg.data}</span>
+                          ) : hasResumeTool ? (
+                            // Render a Resume Action Card for resume tool responses
+                            <div className="p-2">
+                              {resumeToolPayload.data?.adaptiveCard && resumeToolPayload.data.adaptiveCard.resumeActionCard ? (
+                                <ResumeActionCard
+                                  fileName={resumeToolPayload.data.adaptiveCard.metadata?.fileName || resumeToolPayload.data?.fileName || 'Resume'}
+                                  fileSize={resumeToolPayload.data.adaptiveCard.metadata?.fileSize || resumeToolPayload.data?.fileSize || 0}
+                                  isProcessing={false}
+                                  loadingMessage={''}
+                                  onDownload={async (data) => {
+                                    setIsDownloadingPDF(true);
+                                    try {
+                                      await downloadResumePDF(data || resumeToolPayload.data);
+                                    } finally {
+                                      setIsDownloadingPDF(false);
+                                    }
+                                  }}
+                                  onPreview={(data) => {
+                                    setPreviewPanelData(data || resumeToolPayload.data);
+                                    if (!isExpanded) onToggleExpand?.();
+                                  }}
+                                  resumeData={resumeToolPayload.data}
+                                />
+                              ) : (
+                                <ResumeActionCard
+                                  fileName={resumeToolPayload.data?.fileName || 'Resume'}
+                                  fileSize={resumeToolPayload.data?.fileSize || 0}
+                                  isProcessing={false}
+                                  loadingMessage={''}
+                                  onDownload={async (data) => {
+                                    setIsDownloadingPDF(true);
+                                    try {
+                                      await downloadResumePDF(data);
+                                    } finally {
+                                      setIsDownloadingPDF(false);
+                                    }
+                                  }}
+                                  onPreview={(data) => {
+                                    setPreviewPanelData(data);
+                                    if (!isExpanded) onToggleExpand?.();
+                                  }}
+                                  resumeData={resumeToolPayload.data}
+                                />
+                              )}
+                            </div>
                           ) : (
                             <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800">
                               <ReactMarkdown
@@ -297,43 +471,51 @@ export function AgentChatSidebar({
             </div>
           )}
 
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            className="-mb-1 cursor-row-resize h-2 w-full bg-transparent"
-            onMouseDown={handleMouseDown}
-            onTouchStart={handleTouchStart}
-          />
-          <SidebarFooter ref={footerRef} className={footerClasses} style={{ height: footerHeight }}>
-            <div className={footerInnerClasses}>
-              <Textarea
-                value={message}
-                onChange={(event) =>
-                  dispatch(setCurrentQuery({ agentId: agent.id, query: event.target.value }))
-                }
-                onKeyDown={handleKeyDown}
-                placeholder={`Message ${agentName}...`}
-                className={cn(
-                  'min-h-0 pr-12 border border-gray-500 overflow-auto resize-none',
-                  footerHeight > INITIAL_FOOTER_HEIGHT ? 'h-full flex-1' : 'h-auto'
-                )}
-                rows={3}
+          {!(isResumeFormatter && hasMessages === false) && (
+            <>
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                className="-mb-1 cursor-row-resize h-2 w-full bg-transparent"
+                onMouseDown={handleMouseDown}
+                onTouchStart={handleTouchStart}
               />
-              <Button
-                onClick={handleSend}
-                disabled={!message.trim() || isSending}
-                size="icon"
-                className="absolute bottom-2 right-2 h-8 w-8"
-                aria-label="Send message"
+              <SidebarFooter
+                ref={footerRef}
+                className={footerClasses}
+                style={{ height: footerHeight }}
               >
-                {isSending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
-          </SidebarFooter>
+                <div className={footerInnerClasses}>
+                  <Textarea
+                    value={message}
+                    onChange={(event) =>
+                      dispatch(setCurrentQuery({ agentId: agent.id, query: event.target.value }))
+                    }
+                    onKeyDown={handleKeyDown}
+                    placeholder={`Message ${agentName}...`}
+                    className={cn(
+                      'min-h-0 pr-12 border border-gray-500 overflow-auto resize-none',
+                      footerHeight > INITIAL_FOOTER_HEIGHT ? 'h-full flex-1' : 'h-auto'
+                    )}
+                    rows={3}
+                  />
+                  <Button
+                    onClick={handleSend}
+                    disabled={!message.trim() || isSending}
+                    size="icon"
+                    className="absolute bottom-2 right-2 h-8 w-8"
+                    aria-label="Send message"
+                  >
+                    {isSending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Send className="h-4 w-4" />
+                    )}
+                  </Button>
+                </div>
+              </SidebarFooter>
+            </>
+          )}
         </div>
 
         {shouldShowPreviewPanel ? (
@@ -346,7 +528,25 @@ export function AgentChatSidebar({
                 <span className="text-xs text-muted-foreground/80">Live</span>
               </div>
               <div className="flex-1 overflow-y-auto rounded-xl border border-dashed border-border/60 bg-background/60 p-4 text-sm text-muted-foreground">
-                {agent?.previewContent ? (
+                {previewPanelData ? (
+                  // Render ResumePage when preview data is set
+                  <div className="w-full">
+                    {/* styleConfig matches ResumePreviewModal */}
+                    <ResumePreviewModal
+                      resumeData={previewPanelData}
+                      onClose={() => setPreviewPanelData(null)}
+                      onDownload={async () => {
+                        setIsDownloadingPDF(true);
+                        try {
+                          await downloadResumePDF(previewPanelData);
+                        } finally {
+                          setIsDownloadingPDF(false);
+                        }
+                      }}
+                      isDownloading={isDownloadingPDF}
+                    />
+                  </div>
+                ) : agent?.previewContent ? (
                   <div>{agent.previewContent}</div>
                 ) : agent?.previewDescription ? (
                   <p>{agent.previewDescription}</p>
