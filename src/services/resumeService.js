@@ -27,10 +27,14 @@ const generateMockResumeData = (fileName) => {
         startDate: 'Jan 2020',
         endDate: 'Present',
         description: [
-          'Led development of microservices architecture serving 10M+ users',
-          'Reduced API response time by 40% through optimization and caching strategies',
-          'Mentored team of 5 junior engineers in best practices and code reviews',
-          'Implemented CI/CD pipelines using GitHub Actions and Docker',
+          'Led development of microservices architecture serving 10M+ users across multiple geographic regions',
+          'Reduced API response time by 40% through optimization and caching strategies, implementing Redis and CDN solutions',
+          'Mentored team of 5 junior engineers in best practices and code reviews, conducting weekly training sessions',
+          'Implemented CI/CD pipelines using GitHub Actions and Docker, achieving 95% automated deployment success rate',
+          'Architected event-driven systems using Apache Kafka for real-time data processing',
+          'Collaborated with cross-functional teams to define technical roadmaps and system architecture decisions',
+          'Introduced performance monitoring tools (New Relic, DataDog) reducing incident response time by 60%',
+          'Spearheaded migration from monolithic to microservices architecture, improving scalability and maintainability',
         ],
       },
       {
@@ -40,10 +44,14 @@ const generateMockResumeData = (fileName) => {
         startDate: 'Jun 2018',
         endDate: 'Dec 2019',
         description: [
-          'Built responsive web applications using React and Node.js',
-          'Designed and implemented RESTful APIs with Express.js',
-          'Collaborated with product team to define technical requirements',
-          'Increased test coverage from 40% to 85%',
+          'Built responsive web applications using React and Node.js, serving 500K+ monthly active users',
+          'Designed and implemented RESTful APIs with Express.js, handling 1M+ requests per day',
+          'Collaborated with product team to define technical requirements and user stories',
+          'Increased test coverage from 40% to 85% by implementing comprehensive unit and integration tests',
+          'Optimized database queries reducing page load times by 50% through indexing and query optimization',
+          'Integrated third-party payment gateways (Stripe, PayPal) for seamless transaction processing',
+          'Developed real-time notification system using WebSockets for instant user updates',
+          'Implemented automated deployment workflows reducing deployment time from 2 hours to 15 minutes',
         ],
       },
       {
@@ -53,19 +61,55 @@ const generateMockResumeData = (fileName) => {
         startDate: 'Jan 2016',
         endDate: 'May 2018',
         description: [
-          'Developed client websites using modern JavaScript frameworks',
-          'Maintained and improved existing codebases',
-          'Participated in agile development process and daily standups',
+          'Developed client websites using modern JavaScript frameworks including React, Vue.js, and Angular',
+          'Maintained and improved existing codebases for 20+ client projects across various industries',
+          'Participated in agile development process and daily standups, contributing to sprint planning and retrospectives',
+          'Created responsive email templates achieving 98% cross-client compatibility',
+          'Implemented SEO best practices resulting in 30% increase in organic traffic for client websites',
+          'Collaborated with designers to translate Figma designs into pixel-perfect web experiences',
+          'Debugged and resolved production issues, providing timely support to clients',
+        ],
+      },
+      {
+        position: 'Software Development Intern',
+        company: 'Innovation Labs',
+        location: 'Boston, MA',
+        startDate: 'Jun 2015',
+        endDate: 'Dec 2015',
+        description: [
+          'Assisted in development of internal tools using Python and Django framework',
+          'Wrote automated test scripts using Selenium for web application testing',
+          'Participated in code reviews and learned industry best practices from senior developers',
+          'Created technical documentation for internal APIs and development processes',
         ],
       },
     ],
     education: [
+      {
+        degree: 'Master of Science in Computer Science',
+        institution: 'Stanford University',
+        startDate: '2016',
+        endDate: '2018',
+        gpa: '3.9',
+        description: [
+          'Specialized in Distributed Systems and Machine Learning',
+          'Thesis: "Scalable Real-time Data Processing in Distributed Systems"',
+          'Teaching Assistant for Advanced Algorithms and Data Structures',
+          'Member of Stanford AI Lab research group',
+        ],
+      },
       {
         degree: 'Bachelor of Science in Computer Science',
         institution: 'University of Technology',
         startDate: '2012',
         endDate: '2016',
         gpa: '3.8',
+        description: [
+          'Minor in Mathematics',
+          'Dean\'s List all semesters',
+          'President of Computer Science Student Association',
+          'Led team project that won Best Innovation Award at annual tech showcase',
+        ],
       },
     ],
     skills: [
@@ -87,34 +131,72 @@ const generateMockResumeData = (fileName) => {
     ],
     certifications: [
       {
-        name: 'AWS Certified Solutions Architect',
+        name: 'AWS Certified Solutions Architect - Professional',
         issuer: 'Amazon Web Services',
         date: '2022',
       },
       {
-        name: 'Certified Kubernetes Administrator',
+        name: 'Certified Kubernetes Administrator (CKA)',
         issuer: 'Cloud Native Computing Foundation',
         date: '2021',
+      },
+      {
+        name: 'Google Cloud Professional Cloud Architect',
+        issuer: 'Google Cloud',
+        date: '2021',
+      },
+      {
+        name: 'Microsoft Certified: Azure Solutions Architect Expert',
+        issuer: 'Microsoft',
+        date: '2020',
+      },
+      {
+        name: 'Certified ScrumMaster (CSM)',
+        issuer: 'Scrum Alliance',
+        date: '2019',
+      },
+      {
+        name: 'MongoDB Certified Developer Associate',
+        issuer: 'MongoDB University',
+        date: '2019',
       },
     ],
     projects: [
       {
         name: 'E-commerce Platform',
         description:
-          'Built a scalable e-commerce platform handling 100K+ daily transactions with real-time inventory management',
-        technologies: ['React', 'Node.js', 'PostgreSQL', 'Redis', 'AWS'],
+          'Built a scalable e-commerce platform handling 100K+ daily transactions with real-time inventory management, payment processing, and order tracking. Implemented microservices architecture for better scalability and maintainability.',
+        technologies: ['React', 'Node.js', 'PostgreSQL', 'Redis', 'AWS', 'Kubernetes', 'Docker'],
       },
       {
         name: 'Real-time Analytics Dashboard',
         description:
-          'Developed real-time analytics dashboard with WebSocket integration for live data visualization',
-        technologies: ['React', 'D3.js', 'Socket.io', 'MongoDB'],
+          'Developed real-time analytics dashboard with WebSocket integration for live data visualization. Features include custom chart components, data filtering, export functionality, and role-based access control.',
+        technologies: ['React', 'D3.js', 'Socket.io', 'MongoDB', 'Express.js'],
       },
       {
         name: 'Open Source CLI Tool',
         description:
-          'Created and maintain an open-source CLI tool with 500+ GitHub stars for automated deployment workflows',
-        technologies: ['Node.js', 'Commander.js', 'GitHub Actions'],
+          'Created and maintain an open-source CLI tool with 500+ GitHub stars for automated deployment workflows. Supports multiple cloud providers and includes comprehensive documentation and testing.',
+        technologies: ['Node.js', 'Commander.js', 'GitHub Actions', 'Jest'],
+      },
+      {
+        name: 'Mobile Health Tracking App',
+        description:
+          'Developed cross-platform mobile application for health tracking with features including activity monitoring, nutrition logging, and social sharing. Achieved 50K+ downloads on app stores.',
+        technologies: ['React Native', 'Firebase', 'Redux', 'TypeScript', 'Jest'],
+      },
+      {
+        name: 'AI-Powered Chatbot System',
+        description:
+          'Built intelligent chatbot system using natural language processing for customer support automation. Reduced support ticket volume by 35% while improving customer satisfaction scores.',
+        technologies: ['Python', 'TensorFlow', 'FastAPI', 'PostgreSQL', 'Docker'],
+      },
+      {
+        name: 'DevOps Automation Framework',
+        description:
+          'Created comprehensive DevOps automation framework for CI/CD pipelines, infrastructure provisioning, and monitoring. Reduced deployment time by 70% and improved system reliability.',
+        technologies: ['Python', 'Terraform', 'Ansible', 'Jenkins', 'Prometheus', 'Grafana'],
       },
     ],
   };

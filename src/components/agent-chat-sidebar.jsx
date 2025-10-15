@@ -23,9 +23,10 @@ import {
 } from '@/redux/slices/chatSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import ResumeUploadCard from '@/components/resume/resume-upload-card';
-import ResumePreviewModal from '@/components/resume/resume-preview-modal';
+import ResumePage from '@/pages/resume/resumePage/ResumePage';
 import resumeService from '@/services/resumeService';
 import { downloadResumePDF } from '@/components/resume/resume-download-handler';
+import { transformToResumePageFormat } from '@/utils/resume-data-transformer';
 
 export function AgentChatSidebar({
   agent,
@@ -49,7 +50,7 @@ export function AgentChatSidebar({
   const INITIAL_FOOTER_HEIGHT = 103;
   const [footerHeight, setFooterHeight] = useState(INITIAL_FOOTER_HEIGHT);
   const [maxFooterHeight, setMaxFooterHeight] = useState(240);
-  const [previewModalData, setPreviewModalData] = useState(null);
+  const [previewData, setPreviewData] = useState(null);
   const [isDownloadingPDF, setIsDownloadingPDF] = useState(false);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
@@ -72,7 +73,7 @@ export function AgentChatSidebar({
         }
       } else if (action === 'preview' && resumeData) {
         // Open preview in the sidebar panel instead of modal
-        setPreviewModalData(resumeData);
+        setPreviewData(resumeData);
         // Expand the sidebar if not already expanded
         if (!isExpanded) {
           onToggleExpand?.();
@@ -245,7 +246,7 @@ export function AgentChatSidebar({
   };
 
   const isPreviewEnabled = Boolean(agent?.isPreview ?? agent?.is_preview);
-  const shouldShowPreviewPanel = isExpanded && previewModalData;
+  const shouldShowPreviewPanel = isExpanded && previewData;
 
   const headerContent = (
     <>
@@ -279,8 +280,12 @@ export function AgentChatSidebar({
     shouldShowPreviewPanel ? 'lg:mx-0 lg:flex-none lg:w-auto' : undefined
   );
   const contentWrapperClasses = cn(
-    'flex flex-1 min-h-0 flex-col overflow-hidden',
-    shouldShowPreviewPanel ? 'lg:flex-row lg:items-stretch lg:gap-0' : undefined
+    'flex flex-1 min-h-0 overflow-hidden',
+    shouldShowPreviewPanel ? 'flex-row gap-0' : 'flex-col'
+  );
+  const chatSectionClasses = cn(
+    'flex flex-col overflow-hidden',
+    shouldShowPreviewPanel ? 'flex-1 min-w-0' : 'flex-1'
   );
   const sidebarContentClasses = cn(
     'flex-1 min-h-0 overflow-y-auto px-4 py-4',
@@ -303,11 +308,11 @@ export function AgentChatSidebar({
     shouldShowPreviewPanel ? 'lg:mx-0' : undefined
   );
   const previewSectionClasses = cn(
-    'flex min-h-0 flex-col overflow-hidden',
-    'lg:h-full lg:flex-[3] border-l border-border/60'
+    'flex min-h-0 flex-col overflow-y-auto border-l border-border/60',
+    'flex-[3]'
   );
   const previewPanelClasses = cn(
-    'flex flex-1 min-h-0 flex-col h-full bg-background'
+    'flex flex-1 flex-col h-full bg-background'
   );
 
   return (
@@ -322,7 +327,7 @@ export function AgentChatSidebar({
       {...props}
     >
       <div className={contentWrapperClasses}>
-        <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
+        <div className={chatSectionClasses}>
           <SidebarContent className={sidebarContentClasses}>
             <div ref={messagesContainerRef} className={contentContainerClasses}>
               {messages.length === 0 ? (
@@ -471,62 +476,29 @@ export function AgentChatSidebar({
         {shouldShowPreviewPanel ? (
           <div className={previewSectionClasses}>
             <div className={previewPanelClasses}>
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                  Preview
-                </h2>
-                <span className="text-xs text-muted-foreground/80">Live</span>
-              </div>
-              <div className="flex-1 overflow-y-auto rounded-xl border border-dashed border-border/60 bg-background/60 p-4 text-sm text-muted-foreground">
-                {previewModalData ? (
-                  // Render ResumePage when preview data is set
-                  <div className="w-full">
-                    {/* styleConfig matches ResumePreviewModal */}
-                    <ResumePreviewModal
-                      resumeData={previewModalData}
-                      onClose={() => setPreviewModalData(null)}
-                      onDownload={async () => {
-                        setIsDownloadingPDF(true);
-                        try {
-                          await downloadResumePDF(previewModalData);
-                        } finally {
-                          setIsDownloadingPDF(false);
-                        }
-                      }}
-                      isDownloading={isDownloadingPDF}
-                    />
-                  </div>
-                ) : agent?.previewContent ? (
-                  <div>{agent.previewContent}</div>
-                ) : agent?.previewDescription ? (
-                  <p>{agent.previewDescription}</p>
-                ) : agent?.description ? (
-                  <p>{agent.description}</p>
-                ) : (
-                  <p>No preview content available yet for this agent.</p>
-                )}
-              </div>
+              {previewData && (
+                <ResumePage
+                  resumeData={transformToResumePageFormat(previewData)}
+                  styleConfig={{
+                    resumeWrapper: 'bg-gray-100 flex flex-col items-center py-10',
+                    page: 'w-3xl mx-auto bg-white shadow-lg p-[40px] relative flex flex-col font-sans text-[12pt] leading-relaxed text-gray-700 mb-5',
+                    logoContainer: 'mb-4',
+                    logo: 'h-24 w-24',
+                    header: 'mb-1 pb-4 border-b border-gray-300',
+                    name: 'text-3xl font-bold text-[#05339C] mb-2 leading-relaxed font-sans',
+                    main: 'py-2',
+                    subHeader: 'text-xl font-semibold text-[#05339C] mt-4 mb-2 leading-relaxed font-sans',
+                    text: 'text-gray-700 mb-1 leading-relaxed font-sans',
+                    listItem: 'ps-4 ml-4 list-disc text-gray-700 leading-relaxed font-sans',
+                    sectionSpacing: 'mb-6',
+                    footer: 'absolute bottom-[20px] left-[40px] right-[40px] text-right text-[10pt] text-gray-500',
+                  }}
+                />
+              )}
             </div>
           </div>
         ) : null}
       </div>
-
-      {/* Preview Modal for Resume */}
-      {previewModalData && (
-        <ResumePreviewModal
-          resumeData={previewModalData}
-          onClose={() => setPreviewModalData(null)}
-          onDownload={async () => {
-            setIsDownloadingPDF(true);
-            try {
-              await downloadResumePDF(previewModalData);
-            } finally {
-              setIsDownloadingPDF(false);
-            }
-          }}
-          isDownloading={isDownloadingPDF}
-        />
-      )}
     </SidebarRight>
   );
 }
