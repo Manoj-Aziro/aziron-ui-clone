@@ -91,7 +91,7 @@ function ResumeUploadCard({ onUpload, isProcessing }) {
   return (
     <div className="w-full max-w-2xl mx-auto">
       <div className="rounded-2xl border border-border/60 bg-card p-8 shadow-sm">
-        <div className="space-y-6">
+        <div className="space-y-6 min-w-[300px]">
           <div
             onDragEnter={handleDrag}
             onDragLeave={handleDrag}
@@ -119,7 +119,7 @@ function ResumeUploadCard({ onUpload, isProcessing }) {
                 {/* <div className="mb-6 rounded-full bg-primary/10 p-6"> */}
                 <CloudUpload className="h-12 w-12 text-primary" strokeWidth={1} />
                 {/* </div> */}
-                <h3 className="mb-2 text-md font-semibold text-foreground">
+                <h3 className="mb-2 text-md font-semibold text-foreground text-center">
                   Drag and drop a resume here
                 </h3>
                 <p className="mb-1 text-xs text-muted-foreground text-center">
@@ -139,9 +139,9 @@ function ResumeUploadCard({ onUpload, isProcessing }) {
               </div>
             ) : (
               <div className="flex w-full items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="rounded-lg bg-primary/10 p-3">
-                    <FileText className="h-8 w-8 text-primary" />
+                <div className="flex items-center gap-3">
+                  <div className="rounded-lg bg-primary/10 p-2">
+                    <FileText className="h-6 w-6 text-primary" />
                   </div>
                   <div className="flex flex-col">
                     <span className="text-sm font-medium text-foreground">{file.name}</span>
