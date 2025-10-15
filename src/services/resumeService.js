@@ -234,7 +234,7 @@ const processResume = async (formData, onProgress) => {
     });
   }
 
-  // Build a final Adaptive Card payload representing the action card
+  // Build the final Adaptive Card payload that will be rendered directly
   const adaptiveCard = {
     type: 'AdaptiveCard',
     $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
@@ -288,15 +288,6 @@ const processResume = async (formData, onProgress) => {
         data: { action: 'preview', fileName, fileSize, resumeData },
       },
     ],
-  };
-
-  // Mark this card so the client can choose to render a native React action card
-  adaptiveCard.resumeActionCard = true;
-  adaptiveCard.metadata = { fileName, fileSize };
-  // include small resume summary reference (avoid embedding full data if large)
-  adaptiveCard.resumeSummary = {
-    name: resumeData.personal?.name,
-    title: resumeData.personal?.title,
   };
 
   return {

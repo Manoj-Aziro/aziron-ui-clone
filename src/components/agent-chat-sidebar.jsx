@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { AgentIcon } from '@/components/agent-icon';
 import AdaptiveCardHost from '@/components/chat/adaptive-card-host';
-import { parseAdaptiveCardPayload, parseResumeToolPayload } from '@/utils/adaptive-cards';
+import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
 import { getLoadingMessage } from '@/utils/chat-loading';
 import {
   setCurrentQuery,
@@ -23,7 +23,6 @@ import {
 } from '@/redux/slices/chatSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import ResumeUploadCard from '@/components/resume/resume-upload-card';
-import ResumeActionCard from '@/components/resume/resume-action-card';
 import ResumePreviewModal from '@/components/resume/resume-preview-modal';
 import resumeService from '@/services/resumeService';
 import { downloadResumePDF } from '@/components/resume/resume-download-handler';
@@ -52,9 +51,36 @@ export function AgentChatSidebar({
   const [maxFooterHeight, setMaxFooterHeight] = useState(240);
   const [previewModalData, setPreviewModalData] = useState(null);
   const [isDownloadingPDF, setIsDownloadingPDF] = useState(false);
-  const [previewPanelData, setPreviewPanelData] = useState(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
+
+  const handleAdaptiveCardAction = useCallback(
+    async (actionData) => {
+      if (!actionData || !actionData.action) return;
+
+      const { action, resumeData } = actionData;
+
+      if (action === 'download' && resumeData) {
+        setIsDownloadingPDF(true);
+        try {
+          await downloadResumePDF(resumeData);
+        } catch (error) {
+          // eslint-disable-next-line no-console
+          console.error('Failed to download resume:', error);
+        } finally {
+          setIsDownloadingPDF(false);
+        }
+      } else if (action === 'preview' && resumeData) {
+        // Open preview in the sidebar panel instead of modal
+        setPreviewModalData(resumeData);
+        // Expand the sidebar if not already expanded
+        if (!isExpanded) {
+          onToggleExpand?.();
+        }
+      }
+    },
+    [isExpanded, onToggleExpand]
+  );
 
   const handleResumeUpload = useCallback(
     async (file) => {
@@ -93,51 +119,21 @@ export function AgentChatSidebar({
         // Process the resume using the mock service with progress streaming
         const result = await resumeService.processResume(formData, onProgress);
 
-        if (result.success && result.data) {
-          // If the service provides an adaptiveCard payload, dispatch it so AdaptiveCardHost can render it
-          if (result.adaptiveCard) {
-            // Send as a resume tool payload so the resume-tool rendering branch
-            // can pick up the adaptiveCard and render our React ResumeActionCard
-            const resumeToolMessage = JSON.stringify({
-              type: 'resume',
-              tool: 'resume_formatter',
-              stage: 'display',
-              data: {
-                ...result.data,
-                adaptiveCard: result.adaptiveCard,
-                fileName: result.fileName,
-                fileSize: result.fileSize,
+        if (result.success && result.adaptiveCard) {
+          // Send the adaptive card directly wrapped in the payload format
+          const adaptiveCardMessage = JSON.stringify({
+            payload: result.adaptiveCard,
+          });
+
+          dispatch(
+            addAgentMessage({
+              agentId: agent.id,
+              response: {
+                content: adaptiveCardMessage,
+                model: 'resume-formatter',
               },
-            });
-
-            dispatch(
-              addAgentMessage({
-                agentId: agent.id,
-                response: {
-                  content: resumeToolMessage,
-                  model: 'resume-formatter',
-                },
-              })
-            );
-          } else {
-            // Fallback: send resume data as a tool payload (existing behavior)
-            const resumeMessage = JSON.stringify({
-              type: 'resume',
-              tool: 'resume_formatter',
-              stage: 'display',
-              data: result.data,
-            });
-
-            dispatch(
-              addAgentMessage({
-                agentId: agent.id,
-                response: {
-                  content: resumeMessage,
-                  model: 'resume-formatter',
-                },
-              })
-            );
-          }
+            })
+          );
         }
       } catch (error) {
         // eslint-disable-next-line no-console
@@ -249,7 +245,7 @@ export function AgentChatSidebar({
   };
 
   const isPreviewEnabled = Boolean(agent?.isPreview ?? agent?.is_preview);
-  const shouldShowPreviewPanel = isPreviewEnabled && isExpanded;
+  const shouldShowPreviewPanel = isExpanded && previewModalData;
 
   const headerContent = (
     <>
@@ -280,11 +276,11 @@ export function AgentChatSidebar({
 
   const contentContainerClasses = cn(
     'flex flex-1 flex-col gap-4 mx-auto w-full max-w-5xl',
-    shouldShowPreviewPanel ? 'lg:mx-0 lg:flex-none' : undefined
+    shouldShowPreviewPanel ? 'lg:mx-0 lg:flex-none lg:w-auto' : undefined
   );
   const contentWrapperClasses = cn(
     'flex flex-1 min-h-0 flex-col overflow-hidden',
-    shouldShowPreviewPanel ? 'lg:flex-row lg:items-stretch lg:gap-8' : undefined
+    shouldShowPreviewPanel ? 'lg:flex-row lg:items-stretch lg:gap-0' : undefined
   );
   const sidebarContentClasses = cn(
     'flex-1 min-h-0 overflow-y-auto px-4 py-4',
@@ -307,13 +303,11 @@ export function AgentChatSidebar({
     shouldShowPreviewPanel ? 'lg:mx-0' : undefined
   );
   const previewSectionClasses = cn(
-    'flex min-h-0 flex-col overflow-hidden px-4 py-4',
-    isExpanded ? 'lg:pr-8' : undefined,
-    'lg:h-full lg:flex-1 lg:items-stretch'
+    'flex min-h-0 flex-col overflow-hidden',
+    'lg:h-full lg:flex-[3] border-l border-border/60'
   );
   const previewPanelClasses = cn(
-    'flex flex-1 min-h-0 flex-col gap-4 rounded-2xl border border-border/60 bg-card/60 p-6',
-    shouldShowPreviewPanel ? 'lg:h-full' : undefined
+    'flex flex-1 min-h-0 flex-col h-full bg-background'
   );
 
   return (
@@ -351,9 +345,7 @@ export function AgentChatSidebar({
                   const adaptiveCardPayload = isAgentMessage
                     ? parseAdaptiveCardPayload(msg.data)
                     : null;
-                  const resumeToolPayload = isAgentMessage ? parseResumeToolPayload(msg.data) : null;
                   const hasAdaptiveCard = isAgentMessage && !msg.error && adaptiveCardPayload;
-                  const hasResumeTool = isAgentMessage && !msg.error && resumeToolPayload;
                   const isError = isAgentMessage && msg.error;
                   const messageAlignment = isAgentMessage ? 'justify-start' : 'justify-end';
                   const wrapperClass = cn(
@@ -370,54 +362,12 @@ export function AgentChatSidebar({
                       <div className={wrapperClass}>
                         {isAgentMessage ? (
                           hasAdaptiveCard ? (
-                            <AdaptiveCardHost payload={adaptiveCardPayload} />
+                            <AdaptiveCardHost
+                              payload={adaptiveCardPayload}
+                              onAction={handleAdaptiveCardAction}
+                            />
                           ) : isError ? (
                             <span>{msg.data}</span>
-                          ) : hasResumeTool ? (
-                            // Render a Resume Action Card for resume tool responses
-                            <div className="p-2">
-                              {resumeToolPayload.data?.adaptiveCard && resumeToolPayload.data.adaptiveCard.resumeActionCard ? (
-                                <ResumeActionCard
-                                  fileName={resumeToolPayload.data.adaptiveCard.metadata?.fileName || resumeToolPayload.data?.fileName || 'Resume'}
-                                  fileSize={resumeToolPayload.data.adaptiveCard.metadata?.fileSize || resumeToolPayload.data?.fileSize || 0}
-                                  isProcessing={false}
-                                  loadingMessage={''}
-                                  onDownload={async (data) => {
-                                    setIsDownloadingPDF(true);
-                                    try {
-                                      await downloadResumePDF(data || resumeToolPayload.data);
-                                    } finally {
-                                      setIsDownloadingPDF(false);
-                                    }
-                                  }}
-                                  onPreview={(data) => {
-                                    setPreviewPanelData(data || resumeToolPayload.data);
-                                    if (!isExpanded) onToggleExpand?.();
-                                  }}
-                                  resumeData={resumeToolPayload.data}
-                                />
-                              ) : (
-                                <ResumeActionCard
-                                  fileName={resumeToolPayload.data?.fileName || 'Resume'}
-                                  fileSize={resumeToolPayload.data?.fileSize || 0}
-                                  isProcessing={false}
-                                  loadingMessage={''}
-                                  onDownload={async (data) => {
-                                    setIsDownloadingPDF(true);
-                                    try {
-                                      await downloadResumePDF(data);
-                                    } finally {
-                                      setIsDownloadingPDF(false);
-                                    }
-                                  }}
-                                  onPreview={(data) => {
-                                    setPreviewPanelData(data);
-                                    if (!isExpanded) onToggleExpand?.();
-                                  }}
-                                  resumeData={resumeToolPayload.data}
-                                />
-                              )}
-                            </div>
                           ) : (
                             <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800">
                               <ReactMarkdown
@@ -528,17 +478,17 @@ export function AgentChatSidebar({
                 <span className="text-xs text-muted-foreground/80">Live</span>
               </div>
               <div className="flex-1 overflow-y-auto rounded-xl border border-dashed border-border/60 bg-background/60 p-4 text-sm text-muted-foreground">
-                {previewPanelData ? (
+                {previewModalData ? (
                   // Render ResumePage when preview data is set
                   <div className="w-full">
                     {/* styleConfig matches ResumePreviewModal */}
                     <ResumePreviewModal
-                      resumeData={previewPanelData}
-                      onClose={() => setPreviewPanelData(null)}
+                      resumeData={previewModalData}
+                      onClose={() => setPreviewModalData(null)}
                       onDownload={async () => {
                         setIsDownloadingPDF(true);
                         try {
-                          await downloadResumePDF(previewPanelData);
+                          await downloadResumePDF(previewModalData);
                         } finally {
                           setIsDownloadingPDF(false);
                         }
@@ -560,6 +510,23 @@ export function AgentChatSidebar({
           </div>
         ) : null}
       </div>
+
+      {/* Preview Modal for Resume */}
+      {previewModalData && (
+        <ResumePreviewModal
+          resumeData={previewModalData}
+          onClose={() => setPreviewModalData(null)}
+          onDownload={async () => {
+            setIsDownloadingPDF(true);
+            try {
+              await downloadResumePDF(previewModalData);
+            } finally {
+              setIsDownloadingPDF(false);
+            }
+          }}
+          isDownloading={isDownloadingPDF}
+        />
+      )}
     </SidebarRight>
   );
 }

@@ -78,7 +78,7 @@ if (typeof document !== 'undefined') {
   document.head.appendChild(styleSheet);
 }
 
-function AdaptiveCardHost({ payload }) {
+function AdaptiveCardHost({ payload, onAction }) {
   const containerRef = useRef(null);
   const { resolvedTheme } = useTheme();
 
@@ -97,7 +97,11 @@ function AdaptiveCardHost({ payload }) {
     const card = new AdaptiveCards.AdaptiveCard();
     card.hostConfig = new AdaptiveCards.HostConfig(hostConfig);
 
-    card.onExecuteAction = () => {};
+    card.onExecuteAction = (action) => {
+      if (onAction && action.data) {
+        onAction(action.data);
+      }
+    };
 
     try {
       const clonedPayload = JSON.parse(JSON.stringify(payload));
@@ -150,7 +154,7 @@ function AdaptiveCardHost({ payload }) {
     return () => {
       container.innerHTML = '';
     };
-  }, [payload, hostConfig]);
+  }, [payload, hostConfig, onAction]);
 
   return (
     <div className="rounded-2xl border border-border/60 bg-card p-3 dark:border-zinc-800 max-w-full overflow-hidden">
