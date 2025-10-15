@@ -6,7 +6,6 @@ import { Toaster } from 'sonner';
 
 import { useAuth } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
-import ResumeClient from './pages/resume/ResumeClient';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
@@ -54,9 +53,7 @@ function App() {
         fallback={<LoadingScreen message="Something went wrong. Please refresh the page." />}
       >
         <BrowserRouter>
-          <Suspense
-            fallback={<LoadingScreen />}
-          >
+          <Suspense fallback={<LoadingScreen />}>
             <Routes>
               <Route element={<RequireGuest />}>
                 <Route path="/login" element={<LoginLayout />}>
@@ -82,7 +79,6 @@ function App() {
                   <Route path="templates" element={<TemplatesPage />} />
                   <Route path="usage" element={<UsagePage />} />
                   <Route path="resources" element={<ResourcesPage />} />
-                  <Route path="resume" element={<ResumeClient />} />
                   <Route path="*" element={<NotFoundPage />} />
                 </Route>
               </Route>

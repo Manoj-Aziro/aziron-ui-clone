@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 
-import ResumeUpload from './resume-upload';
+import ResumeUploadCard from './resume-upload-card';
 import ResumeActionCard from './resume-action-card';
 import ResumePreviewModal from './resume-preview-modal';
 import { downloadResumePDF } from './resume-download-handler';
@@ -139,7 +139,7 @@ function ResumeFormatter({ onProcessResume, onUpdateResume, onDownloadResume, me
               the information and format it into a professional template.
             </p>
           </div>
-          <ResumeUpload onUpload={handleUpload} isProcessing={isProcessing} />
+          <ResumeUploadCard onUpload={handleUpload} isProcessing={isProcessing} />
         </div>
       ) : (
         <div className="space-y-4">
