@@ -480,25 +480,40 @@ export function AgentChatSidebar({
         {shouldShowPreviewPanel ? (
           <div className={previewSectionClasses}>
             <div className={previewPanelClasses}>
-              {previewData && (
-                <ResumePage
-                  resumeData={transformToResumePageFormat(previewData)}
-                  styleConfig={{
-                    resumeWrapper: 'bg-gray-100 flex flex-col items-center py-10',
-                    page: 'w-3xl mx-auto bg-white shadow-lg p-[40px] relative flex flex-col font-sans text-[12pt] leading-relaxed text-gray-700 mb-5',
-                    logoContainer: 'mb-4',
-                    logo: 'h-24 w-24',
-                    header: 'mb-1 pb-4 border-b border-gray-300',
-                    name: 'text-3xl font-bold text-[#05339C] mb-2 leading-relaxed font-sans',
-                    main: 'py-2',
-                    subHeader: 'text-xl font-semibold text-[#05339C] mt-4 mb-2 leading-relaxed font-sans',
-                    text: 'text-gray-700 mb-1 leading-relaxed font-sans',
-                    listItem: 'ps-4 ml-4 list-disc text-gray-700 leading-relaxed font-sans',
-                    sectionSpacing: 'mb-6',
-                    footer: 'absolute bottom-[40px] left-[40px] right-[40px] text-right text-[10pt] text-gray-500',
-                  }}
-                />
-              )}
+              {/* Header with close button */}
+              <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
+                <h2 className="text-lg font-semibold">Resume Preview</h2>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setPreviewData(null)}
+                  aria-label="Close preview"
+                >
+                  <X className="h-5 w-5" />
+                </Button>
+              </div>
+              {/* Preview content */}
+              <div className="flex-1 overflow-auto">
+                {previewData && (
+                  <ResumePage
+                    resumeData={transformToResumePageFormat(previewData)}
+                    styleConfig={{
+                      resumeWrapper: 'bg-gray-100 flex flex-col items-center py-10',
+                      page: 'w-3xl mx-auto bg-white shadow-lg p-[40px] relative flex flex-col font-sans text-[12pt] leading-relaxed text-gray-700 mb-5',
+                      logoContainer: 'mb-4',
+                      logo: 'h-24 w-24',
+                      header: 'mb-1 pb-4 border-b border-gray-300',
+                      name: 'text-3xl font-bold text-[#05339C] mb-2 leading-relaxed font-sans',
+                      main: 'py-2',
+                      subHeader: 'text-xl font-semibold text-[#05339C] mt-4 mb-2 leading-relaxed font-sans',
+                      text: 'text-gray-700 mb-1 leading-relaxed font-sans',
+                      listItem: 'ps-4 ml-4 list-disc text-gray-700 leading-relaxed font-sans',
+                      sectionSpacing: 'mb-6',
+                      footer: 'absolute bottom-[40px] left-[40px] right-[40px] text-right text-[10pt] text-gray-500',
+                    }}
+                  />
+                )}
+              </div>
             </div>
           </div>
         ) : null}
