@@ -515,8 +515,8 @@ export function AgentChatSidebar({
                   <ResumePage
                     resumeData={transformToResumePageFormat(previewData)}
                     styleConfig={{
-                      resumeWrapper: 'bg-gray-100 flex flex-col items-center py-10',
-                      page: 'w-3xl mx-auto bg-white shadow-lg p-[40px] relative flex flex-col font-sans text-[12pt] leading-relaxed text-gray-700 mb-5',
+                      resumeWrapper: 'bg-gray-100 flex flex-col items-center',
+                      page: 'w-3xl mx-auto bg-white shadow-lg p-[40px] relative flex flex-col font-sans text-[12pt] leading-relaxed text-gray-700 my-5',
                       logoContainer: 'mb-4',
                       logo: 'h-24 w-24',
                       header: 'mb-1 pb-4 border-b border-gray-300',
