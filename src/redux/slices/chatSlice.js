@@ -16,39 +16,27 @@ const ensureAgentState = (state, agentId) => {
   return state.agentChats[agentId];
 };
 
-let chatServiceCache;
-
-const getChatService = async () => {
-  if (chatServiceCache) {
-    return chatServiceCache;
-  }
-
-  const module = await import('@/services/chatService');
-  chatServiceCache = module.default ?? module;
-  return chatServiceCache;
-};
-
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
-  async ({ agentId, message, orchestration_mode = 'buffer', agent }, { rejectWithValue, dispatch, getState }) => {
+  async (
+    { agentId, message, orchestration_mode = 'buffer', agent },
+    { rejectWithValue, dispatch, getState }
+  ) => {
     try {
-      const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+      const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
       const token = getState().auth.token;
 
       // Check if this is a flow
       if (agent?.isFlow) {
         // Execute flow with SSE streaming using fetch
-        const response = await fetch(
-          `${baseUrl}/api/v1/flows/${agentId}/execute/stream`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`,
-            },
-            body: JSON.stringify({ "variables": { user_prompt: message } }),
-          }
-        );
+        const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ variables: { user_prompt: message } }),
+        });
 
         if (!response.ok) {
           throw new Error(`Flow execution failed: ${response.statusText}`);
@@ -63,33 +51,33 @@ export const sendAgentMessage = createAsyncThunk(
           try {
             while (true) {
               const { done, value } = await reader.read();
-              
+
               if (done) break;
-              
+
               buffer += decoder.decode(value, { stream: true });
               const lines = buffer.split('\n');
               buffer = lines.pop() || ''; // Keep incomplete line in buffer
 
               for (const line of lines) {
                 if (!line.trim() || line.startsWith(':')) continue;
-                
+
                 if (line.startsWith('event:')) {
                   const eventType = line.substring(6).trim();
                   continue;
                 }
-                
+
                 if (line.startsWith('data:')) {
                   const data = line.substring(5).trim();
-                  
+
                   if (data === '[DONE]') {
                     // Stream completed
                     break;
                   }
-                  
+
                   try {
                     const parsed = JSON.parse(data);
                     hasReceivedData = true;
-                    
+
                     // Only show notifications with type === 'notification' and priority 'high' or 'medium'
                     if (parsed.type === 'notification') {
                       const priority = parsed.event?.priority || parsed.priority || '';
@@ -98,7 +86,14 @@ export const sendAgentMessage = createAsyncThunk(
                       }
                     } else if (parsed.type === 'complete' || parsed.status === 'completed') {
                       // Flow completed
-                      return { agentId, response: { content: '✅ Flow execution completed', model: 'flow', data: parsed } };
+                      return {
+                        agentId,
+                        response: {
+                          content: '✅ Flow execution completed',
+                          model: 'flow',
+                          data: parsed,
+                        },
+                      };
                     } else if (parsed.type === 'error') {
                       throw new Error(parsed.error || 'Flow execution failed');
                     }
@@ -109,42 +104,44 @@ export const sendAgentMessage = createAsyncThunk(
                 }
               }
             }
-            
+
             // Stream ended
-            return { 
-              agentId, 
-              response: { 
-                content: hasReceivedData ? '✅ Flow execution completed' : '⚠️ Flow execution completed without notifications', 
-                model: 'flow' 
-              } 
+            return {
+              agentId,
+              response: {
+                content: hasReceivedData
+                  ? '✅ Flow execution completed'
+                  : '⚠️ Flow execution completed without notifications',
+                model: 'flow',
+              },
             };
           } catch (error) {
             console.error('Stream processing error:', error);
             if (!hasReceivedData) {
               throw error;
             }
-            return { agentId, response: { content: '⚠️ Flow execution completed with errors', model: 'flow' } };
+            return {
+              agentId,
+              response: { content: '⚠️ Flow execution completed with errors', model: 'flow' },
+            };
           }
         };
 
         return await processStream();
       } else {
         // Regular agent message with enhanced streaming
-        const response = await fetch(
-          `${baseUrl}/api/v1/agents/${agentId}/stream`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`,
-            },
-            body: JSON.stringify({ 
-              message, 
-              orchestration_mode,
-              stream: true 
-            }),
-          }
-        );
+        const response = await fetch(`${baseUrl}/api/v1/agents/${agentId}/stream`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            message,
+            orchestration_mode,
+            stream: true,
+          }),
+        });
 
         if (!response.ok) {
           throw new Error(`Agent streaming failed: ${response.statusText}`);
@@ -161,102 +158,110 @@ export const sendAgentMessage = createAsyncThunk(
           try {
             while (true) {
               const { done, value } = await reader.read();
-              
+
               if (done) break;
-              
+
               buffer += decoder.decode(value, { stream: true });
               const lines = buffer.split('\n');
               buffer = lines.pop() || ''; // Keep incomplete line in buffer
 
               for (const line of lines) {
                 if (!line.trim() || line.startsWith(':')) continue;
-                
+
                 if (line.startsWith('data:')) {
                   const data = line.substring(5).trim();
-                  
+
                   if (data === '[DONE]') {
                     // Stream completed
                     break;
                   }
-                  
+
                   try {
                     const parsed = JSON.parse(data);
-                    
+
                     // Update message ID and model if available
                     if (parsed.id) lastMessageId = parsed.id;
                     if (parsed.model) lastModel = parsed.model;
-                    
+
                     // Handle different event types
                     const eventType = parsed.event_type || parsed.type;
-                    
+
                     // Show adaptive card notifications for specific events
-                    if (eventType === 'agent_thinking' || 
-                        eventType === 'tool_execution_start' || 
-                        eventType === 'tool_start' ||
-                        eventType === 'tool_complete' ||
-                        eventType === 'tool_execution_complete' ||
-                        eventType === 'vector_search_start' ||
-                        eventType === 'vector_search_progress' ||
-                        eventType === 'vector_search_complete') {
-                      
+                    if (
+                      eventType === 'agent_thinking' ||
+                      eventType === 'tool_execution_start' ||
+                      eventType === 'tool_start' ||
+                      eventType === 'tool_complete' ||
+                      eventType === 'tool_execution_complete' ||
+                      eventType === 'vector_search_start' ||
+                      eventType === 'vector_search_progress' ||
+                      eventType === 'vector_search_complete'
+                    ) {
                       // Dispatch adaptive card event
-                      dispatch(addAgentStreamEvent({ 
-                        agentId, 
-                        event: {
-                          ...parsed,
-                          eventType,
-                        }
-                      }));
+                      dispatch(
+                        addAgentStreamEvent({
+                          agentId,
+                          event: {
+                            ...parsed,
+                            eventType,
+                          },
+                        })
+                      );
                     }
-                    
+
                     // Accumulate response content
                     if (parsed.content) {
                       fullResponse += parsed.content;
-                      
+
                       // For agent response chunks, update the message in real-time
                       if (eventType === 'agent_response_chunk') {
-                        dispatch(updateAgentStreamingMessage({ 
-                          agentId, 
-                          content: fullResponse,
-                          id: lastMessageId,
-                          model: lastModel,
-                        }));
+                        dispatch(
+                          updateAgentStreamingMessage({
+                            agentId,
+                            content: fullResponse,
+                            id: lastMessageId,
+                            model: lastModel,
+                          })
+                        );
                       }
                     }
-                    
+
                     // Handle final response
-                    if (eventType === 'final_response' || eventType === 'stream_complete' || parsed.done === true) {
-                      return { 
-                        agentId, 
-                        response: { 
+                    if (
+                      eventType === 'final_response' ||
+                      eventType === 'stream_complete' ||
+                      parsed.done === true
+                    ) {
+                      return {
+                        agentId,
+                        response: {
                           id: lastMessageId,
-                          content: fullResponse || parsed.content || '✅ Agent response completed', 
+                          content: fullResponse || parsed.content || '✅ Agent response completed',
                           model: lastModel,
                           usage: parsed.usage,
-                        } 
+                        },
                       };
                     }
-                    
+
                     // Handle errors
                     if (eventType === 'error' || parsed.error) {
                       throw new Error(parsed.error || parsed.content || 'Agent streaming failed');
                     }
-                    
                   } catch (parseError) {
                     console.error('Failed to parse agent stream data:', parseError, data);
                   }
                 }
               }
             }
-            
+
             // Stream ended normally
-            return { 
-              agentId, 
-              response: { 
+            return {
+              agentId,
+              response: {
                 id: lastMessageId,
-                content: fullResponse || '✅ Agent response completed', 
-                model: lastModel 
-              } 
+                content: fullResponse || '✅ Agent response completed',
+                model: lastModel,
+              },
             };
           } catch (error) {
             console.error('Agent stream processing error:', error);
@@ -308,13 +313,16 @@ const chatSlice = createSlice({
     addFlowNotification(state, action) {
       const { agentId, notification } = action.payload;
       const agentState = ensureAgentState(state, agentId);
-      
+
       // Extract message content from notification
-      const messageContent = notification?.message?.content || notification?.event?.message || 'Flow notification received';
+      const messageContent =
+        notification?.message?.content ||
+        notification?.event?.message ||
+        'Flow notification received';
       const eventType = notification?.event?.type || notification?.type || 'notification';
       const nodeId = notification?.event?.node_id || notification?.node_id || '';
       const nodeName = notification?.event?.node_name || notification?.node_name || '';
-      
+
       agentState.messages.push({
         id: notification?.event_id || notification?.id || generateId(),
         sender: 'agent',
@@ -334,12 +342,12 @@ const chatSlice = createSlice({
     addAgentStreamEvent(state, action) {
       const { agentId, event } = action.payload;
       const agentState = ensureAgentState(state, agentId);
-      
+
       // Extract event details
       const eventType = event?.event_type || event?.type || 'stream_event';
       const content = event?.content || event?.card_summary || '';
       const visualStatus = event?.visual_status || 'working';
-      
+
       // Only add messages for important events
       const importantEvents = [
         'agent_thinking',
@@ -347,7 +355,7 @@ const chatSlice = createSlice({
         'tool_execution_complete',
         'vector_search_complete',
       ];
-      
+
       if (importantEvents.includes(eventType) && content) {
         agentState.messages.push({
           id: event?.card_id || event?.id || generateId(),
@@ -369,12 +377,12 @@ const chatSlice = createSlice({
     updateAgentStreamingMessage(state, action) {
       const { agentId, content, id, model } = action.payload;
       const agentState = ensureAgentState(state, agentId);
-      
+
       // Find existing streaming message or create new one
       let streamingMessage = agentState.messages.find(
-        msg => msg.sender === 'agent' && msg.id === id
+        (msg) => msg.sender === 'agent' && msg.id === id
       );
-      
+
       if (streamingMessage) {
         // Update existing message
         streamingMessage.data = content;
@@ -476,15 +484,15 @@ const chatSlice = createSlice({
   },
 });
 
-export const { 
-  addUserMessage, 
-  addAgentMessage, 
-  addFlowNotification, 
-  addAgentStreamEvent, 
-  updateAgentStreamingMessage, 
-  addErrorMessage, 
-  setCurrentQuery, 
-  resetChat 
+export const {
+  addUserMessage,
+  addAgentMessage,
+  addFlowNotification,
+  addAgentStreamEvent,
+  updateAgentStreamingMessage,
+  addErrorMessage,
+  setCurrentQuery,
+  resetChat,
 } = chatSlice.actions;
 
 export default chatSlice.reducer;
