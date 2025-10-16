@@ -53,6 +53,7 @@ export function AgentChatSidebar({
   const [previewData, setPreviewData] = useState(null);
   const [isDownloadingPDF, setIsDownloadingPDF] = useState(false);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
+  const [resumeScale, setResumeScale] = useState(0.5);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
 
@@ -160,6 +161,22 @@ export function AgentChatSidebar({
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
+
+  useEffect(() => {
+    const calculateScale = () => {
+      const screenWidth = window.innerWidth;
+      const resumeWidth = 768; // 3xl width in pixels (approximate)
+      const minWidth = 400;
+
+      // Calculate scale to fit resume width in screen width
+      const scale = Math.min(1, (screenWidth - 32) / resumeWidth); // 32px for padding
+      setResumeScale(Math.max(scale, minWidth / resumeWidth));
+    };
+
+    calculateScale();
+    window.addEventListener('resize', calculateScale);
+    return () => window.removeEventListener('resize', calculateScale);
+  }, [showMobilePreview]);
 
   useLayoutEffect(() => {
     function updateHeights() {
@@ -538,11 +555,11 @@ export function AgentChatSidebar({
             {/* Preview content */}
             <div className="flex-1 overflow-auto bg-gray-100">
               <div
-                className="origin-top-left"
                 style={{
-                  transform: 'scale(0.5)',
+                  transform: `scale(${resumeScale})`,
                   transformOrigin: 'top left',
-                  minWidth: '400px',
+                  width: '768px',
+                  height: `${100 / resumeScale}%`,
                 }}
               >
                 <ResumePage
