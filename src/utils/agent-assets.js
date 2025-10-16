@@ -1,4 +1,4 @@
-import AgentIcon from '@/assets/svg/agent-icon.svg';
+import AgentIcon from '@/assets/png/bot.png';
 
 export function getAgentAvatar(agent) {
   const altBase = agent?.name ? `${agent.name} avatar` : 'Agent avatar';
