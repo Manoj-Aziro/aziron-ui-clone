@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Send, Loader2, Eye, MessageSquare, X, Paperclip, FileText, PanelLeftOpen, PanelLeftClose } from 'lucide-react';
+import { Send, Loader2, Eye, MessageSquare, X, Paperclip, FileText } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
@@ -7,7 +7,7 @@ import 'highlight.js/styles/github-dark.css';
 
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
-import { SidebarContent, SidebarFooter, useSidebar } from '@/components/ui/sidebar';
+import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
@@ -29,25 +29,7 @@ import resumeService from '@/services/resumeService';
 import { createDocumentRegistry } from '@/config/document-actions-config';
 import { handleAdaptiveCardAction as executeDocumentAction, extractActionMetadata } from '@/utils/document-actions';
 import FileUploadPreview from '@/components/file-upload-preview';
-
-function SidebarCollapseToggle() {
-  const { state, toggleSidebar } = useSidebar();
-  const Icon = state === 'collapsed' ? PanelLeftOpen : PanelLeftClose;
-  const label = state === 'collapsed' ? 'Expand sidebar' : 'Collapse sidebar';
-
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="hidden h-9 w-9 rounded-lg border border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground md:inline-flex"
-      onClick={toggleSidebar}
-      aria-label={label}
-    >
-      <Icon className="h-4 w-4" />
-      <span className="sr-only">{label}</span>
-    </Button>
-  );
-}
+import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 
 export function AgentChatSidebar({
   agent,

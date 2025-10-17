@@ -9,9 +9,9 @@ import {
   useState,
 } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import {
   Dialog,
   DialogClose,
@@ -24,7 +24,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
+import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Breadcrumb,
@@ -118,25 +118,6 @@ function getBreadcrumbItems(pathname) {
   const normalizedPath = normalizePath(pathname);
 
   return ROUTE_BREADCRUMBS[normalizedPath] ?? ROUTE_BREADCRUMBS['/dashboard'];
-}
-
-function SidebarCollapseToggle() {
-  const { state, toggleSidebar } = useSidebar();
-  const Icon = state === 'collapsed' ? PanelLeftOpen : PanelLeftClose;
-  const label = state === 'collapsed' ? 'Expand sidebar' : 'Collapse sidebar';
-
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="hidden h-9 w-9 rounded-lg border border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground md:inline-flex"
-      onClick={toggleSidebar}
-      aria-label={label}
-    >
-      <Icon className="h-4 w-4" />
-      <span className="sr-only">{label}</span>
-    </Button>
-  );
 }
 
 export function AppLayout({ children }) {
