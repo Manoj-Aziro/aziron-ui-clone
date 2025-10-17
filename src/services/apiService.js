@@ -270,8 +270,8 @@ export const login = (data) => {
 
 export const getAgents = () => {
   // Temporarily use mock data
-  return mockGetAgents();
-  // return apiClient.get(API_ENDPOINTS.AGENTS.GET);
+  // return mockGetAgents();
+  return apiClient.get(API_ENDPOINTS.AGENTS.GET);
 };
 
 export const postMessage = (agentId, data) =>
