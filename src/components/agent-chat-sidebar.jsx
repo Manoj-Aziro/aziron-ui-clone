@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Send, Loader2, Eye, MessageSquare, X } from 'lucide-react';
+import { Send, Loader2, Eye, MessageSquare, X, Paperclip, FileText } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
@@ -28,6 +28,7 @@ import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
 import resumeService from '@/services/resumeService';
 import { createDocumentRegistry } from '@/config/document-actions-config';
 import { handleAdaptiveCardAction as executeDocumentAction, extractActionMetadata } from '@/utils/document-actions';
+import FileUploadPreview from '@/components/file-upload-preview';
 
 export function AgentChatSidebar({
   agent,
@@ -55,6 +56,7 @@ export function AgentChatSidebar({
   const [isDownloadingPDF, setIsDownloadingPDF] = useState(false);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
   const [resumeScale, setResumeScale] = useState(0.5);
+  const [selectedFile, setSelectedFile] = useState(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
 
@@ -276,7 +278,12 @@ export function AgentChatSidebar({
   const handleSend = () => {
     const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
 
-    if (!trimmed) return;
+    if (!trimmed && !selectedFile) return;
+
+    if (selectedFile) {
+      handleSendWithFile();
+      return;
+    }
 
     dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
     dispatch(sendAgentMessage({ agentId: agent.id, message: trimmed, agent }));
@@ -291,6 +298,25 @@ export function AgentChatSidebar({
 
   const handleQuickPromptClick = (promptText) => {
     dispatch(setCurrentQuery({ agentId: agent.id, query: promptText }));
+  };
+
+  const handleFileSelect = (file) => {
+    setSelectedFile(file);
+  };
+
+  const handleFileRemove = () => {
+    setSelectedFile(null);
+  };
+
+  const handleSendWithFile = async () => {
+    if (selectedFile) {
+      await handleResumeUpload(selectedFile);
+      setSelectedFile(null);
+    }
+    if (message.trim()) {
+      dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
+      dispatch(sendAgentMessage({ agentId: agent.id, message: message.trim(), agent }));
+    }
   };
 
   const isPreviewEnabled = Boolean(agent?.isPreview ?? agent?.is_preview);
@@ -483,12 +509,74 @@ export function AgentChatSidebar({
                 onMouseDown={handleMouseDown}
                 onTouchStart={handleTouchStart}
               />
+              {/* File preview - positioned above footer */}
+              {selectedFile && (
+                <div className={cn(
+                  'px-4 pb-2',
+                  isExpanded ? 'lg:px-8' : undefined
+                )}>
+                  <div className={cn(
+                    'mx-auto w-full max-w-5xl',
+                    shouldShowPreviewPanel ? 'lg:mx-0' : undefined
+                  )}>
+                    <div className="flex items-center gap-2 rounded-lg border border-border bg-card p-2">
+                      <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
+                        {selectedFile.type?.startsWith('image/') ? (
+                          <img
+                            // eslint-disable-next-line no-undef
+                            src={URL.createObjectURL(selectedFile)}
+                            alt={selectedFile.name}
+                            className="h-full w-full rounded object-cover"
+                          />
+                        ) : (
+                          <FileText className="h-5 w-5 text-muted-foreground" />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{selectedFile.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {(selectedFile.size / 1024).toFixed(1)} KB
+                        </p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 flex-shrink-0"
+                        onClick={handleFileRemove}
+                        aria-label="Remove file"
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
               <SidebarFooter
                 ref={footerRef}
                 className={footerClasses}
                 style={{ height: footerHeight }}
               >
                 <div className={footerInnerClasses}>
+                  <FileUploadPreview
+                    onFileSelect={handleFileSelect}
+                    onFileRemove={handleFileRemove}
+                    acceptedFileTypes=".pdf,.doc,.docx,.txt"
+                    disabled={isSending}
+                    hidePreview={true}
+                  >
+                    {({ onClick, disabled }) => (
+                      <Button
+                        onClick={onClick}
+                        disabled={disabled}
+                        size="icon"
+                        variant="ghost"
+                        className="absolute bottom-2 right-12 h-8 w-8"
+                        aria-label="Attach file"
+                      >
+                        <Paperclip className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </FileUploadPreview>
                   <Textarea
                     value={message}
                     onChange={(event) =>
@@ -497,14 +585,14 @@ export function AgentChatSidebar({
                     onKeyDown={handleKeyDown}
                     placeholder={`Message ${agentName}...`}
                     className={cn(
-                      'min-h-0 pr-12 border border-gray-500 overflow-auto resize-none',
+                      'min-h-0 pr-24 border border-gray-500 overflow-auto resize-none',
                       footerHeight > INITIAL_FOOTER_HEIGHT ? 'h-full flex-1' : 'h-auto'
                     )}
                     rows={3}
                   />
                   <Button
                     onClick={handleSend}
-                    disabled={!message.trim() || isSending}
+                    disabled={(!message.trim() && !selectedFile) || isSending}
                     size="icon"
                     className="absolute bottom-2 right-2 h-8 w-8"
                     aria-label="Send message"
