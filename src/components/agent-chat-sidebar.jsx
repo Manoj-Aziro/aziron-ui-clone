@@ -25,7 +25,7 @@ import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import ResumeUploadCard from '@/components/resume/resume-upload-card';
 import PaginatedDocument from '@/components/document/PaginatedDocument';
 import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
-import resumeService from '@/services/resumeService';
+import mockDocumentService from '@/services/mockDocumentService';
 import { createDocumentRegistry } from '@/config/document-actions-config';
 import { handleAdaptiveCardAction as executeDocumentAction, extractActionMetadata } from '@/utils/document-actions';
 import FileUploadPreview from '@/components/file-upload-preview';
@@ -153,7 +153,7 @@ export function AgentChatSidebar({
         };
 
         // Process the resume using the mock service with progress streaming
-        const result = await resumeService.processResume(formData, onProgress);
+        const result = await mockDocumentService.processResume(formData, onProgress);
 
         if (result.success && result.adaptiveCard) {
           // Send the adaptive card directly wrapped in the payload format

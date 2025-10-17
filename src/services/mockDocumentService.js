@@ -937,10 +937,10 @@ const downloadResume = async (payload) => {
   };
 };
 
-const resumeService = {
+const mockDocumentService = {
   processResume,
   updateResume,
   downloadResume,
 };
 
-export default resumeService;
+export default mockDocumentService;
