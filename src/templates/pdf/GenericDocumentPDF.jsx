@@ -53,44 +53,44 @@ const styles = StyleSheet.create({
         marginTop: 0,
     },
     name: {
-        fontSize: 32,
+        fontSize: 36,
         fontFamily: 'Helvetica-Bold',
         color: '#05339C', // Blue color matching section titles
         marginBottom: 8,
-        letterSpacing: 1,
+        letterSpacing: 0.5,
     },
     contactInfo: {
-        marginTop: 4,
+        marginTop: 0,
     },
     contactItem: {
-        fontSize: 11,
+        fontSize: 12,
         color: '#374151',
-        marginBottom: 2,
-        lineHeight: 1.4,
+        marginBottom: 3,
+        lineHeight: 1.5,
     },
     content: {
         paddingVertical: 8, // py-2
     },
     section: {
-        marginBottom: 24, // mb-6
+        marginBottom: 16, // mb-6
     },
     sectionTitle: {
-        fontSize: 20, // text-xl
+        fontSize: 18, // text-xl
         fontFamily: 'Helvetica-Bold', // font-semibold
         color: '#05339C', // text-[#05339C]
-        marginTop: 16, // mt-4
+        marginTop: 0, // mt-4
         marginBottom: 8, // mb-2
-        lineHeight: 1.625, // leading-relaxed
+        lineHeight: 1.3, // leading-relaxed
     },
     text: {
         color: '#374151', // text-gray-700
-        marginBottom: 4, // mb-1
-        lineHeight: 1.625, // leading-relaxed
+        marginBottom: 3, // mb-1
+        lineHeight: 1.5, // leading-relaxed
     },
     paragraph: {
         color: '#374151', // text-gray-700
-        marginBottom: 8, // mb-2
-        lineHeight: 1.625, // leading-relaxed
+        marginBottom: 6, // mb-2
+        lineHeight: 1.5, // leading-relaxed
         textAlign: 'justify', // text-justify
     },
     keyValueContainer: {

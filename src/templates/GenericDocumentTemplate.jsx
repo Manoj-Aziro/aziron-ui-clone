@@ -8,12 +8,38 @@ import PropTypes from 'prop-types';
 export default function GenericDocumentTemplate({ documentData, styleConfig }) {
     if (!documentData || !documentData.sections) return null;
 
-    const { sections } = documentData;
+    const { sections, metadata } = documentData;
+
+    // Extract contact information from the first section if it's keyValue type
+    const contactSection = sections.find(section => section.id === 'personal-info' && section.type === 'keyValue');
+    const contactData = contactSection?.data || {};
 
     return (
         <div className={styleConfig.content}>
+            {/* Name and Contact Info Header */}
+            <div className={styleConfig.nameSection}>
+                {/* Name in large bold blue text */}
+                <h1 className={styleConfig.name}>
+                    {contactData.Name?.toUpperCase() || metadata?.author?.toUpperCase() || 'JOHN DOE'}
+                </h1>
+
+                {/* Contact Information */}
+                <div className={styleConfig.contactInfo}>
+                    {contactData.Email && (
+                        <p className={styleConfig.contactItem}>{contactData.Email}</p>
+                    )}
+                    {contactData.Phone && (
+                        <p className={styleConfig.contactItem}>{contactData.Phone}</p>
+                    )}
+                    {contactData.LinkedIn && (
+                        <p className={styleConfig.contactItem}>{contactData.LinkedIn}</p>
+                    )}
+                </div>
+            </div>
+
+            {/* Render sections (skip contact info section as it's in header) */}
             {sections
-                .filter((section) => section.visible !== false)
+                .filter((section) => section.visible !== false && section.id !== 'personal-info')
                 .map((section) => (
                     <div key={section.id} className={styleConfig.section}>
                         {section.title && <h2 className={styleConfig.sectionTitle}>{section.title}</h2>}
@@ -86,21 +112,25 @@ function renderTimeline(data, styleConfig) {
         <div className={styleConfig.timelineContainer}>
             {data.map((item, index) => (
                 <div key={index} className={styleConfig.timelineItem}>
-                    <div className={styleConfig.timelineHeader}>
-                        <h3 className={styleConfig.timelineTitle}>{item.title}</h3>
+                    {/* Title with organization and date on same line */}
+                    <h3 className={styleConfig.timelineTitle}>
+                        {item.title}
                         {item.organization && (
-                            <p className={styleConfig.timelineOrganization}>
+                            <span className={styleConfig.timelineOrganization}>
+                                {' @ '}
                                 {item.organization}
-                                {item.location && ` | ${item.location}`}
-                            </p>
+                            </span>
                         )}
                         {(item.startDate || item.endDate) && (
-                            <p className={styleConfig.timelineDate}>
-                                {item.startDate} {item.endDate ? `- ${item.endDate}` : ''}
-                            </p>
+                            <span className={styleConfig.timelineDate}>
+                                {' ('}
+                                {item.startDate}
+                                {item.endDate && ` - ${item.endDate}`}
+                                {')'}
+                            </span>
                         )}
-                    </div>
-                    {item.description && <p className={styleConfig.text}>{item.description}</p>}
+                    </h3>
+                    {item.description && <p className={styleConfig.timelineDescription}>{item.description}</p>}
                     {item.highlights && item.highlights.length > 0 && (
                         <ul className={styleConfig.list}>
                             {item.highlights.map((highlight, idx) => (
