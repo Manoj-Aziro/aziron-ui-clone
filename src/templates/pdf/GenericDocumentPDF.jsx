@@ -8,162 +8,185 @@ import PropTypes from 'prop-types';
  */
 
 const styles = StyleSheet.create({
-    page: {
-        width: '100%',
-        height: '100%',
-        paddingTop: 140,
-        paddingBottom: 60,
-        paddingHorizontal: 40,
-        fontSize: 12,
-        fontFamily: 'Helvetica',
-        color: '#374151', // gray-700
+    documentWrapper: {
+        backgroundColor: '#f3f4f6', // bg-gray-100
+        display: 'flex',
         flexDirection: 'column',
+        alignItems: 'center',
+        paddingVertical: 20, // py-5
     },
-    header: {
-        position: 'absolute',
-        top: 40,
-        left: 40,
-        right: 40,
-        height: 112, // 96px logo + 16px padding
-        paddingBottom: 16,
-        borderBottomWidth: 1,
-        borderBottomColor: '#D1D5DB',
-        flexDirection: 'row',
-        alignItems: 'flex-start',
+    page: {
+        width: 794, // w-[794px]
+        backgroundColor: '#ffffff', // bg-white
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.1,
+        shadowRadius: 8,
+        paddingTop: 40, // p-[40px]
+        paddingRight: 40,
+        paddingBottom: 40,
+        paddingLeft: 40,
+        position: 'relative',
+        display: 'flex',
+        flexDirection: 'column',
+        fontFamily: 'Helvetica', // font-sans
+        fontSize: 12, // text-[12pt]
+        color: '#374151', // text-gray-700
+        marginBottom: 20, // mb-5
+        minHeight: 1122, // min-h-[1122px]
+    },
+    logoContainer: {
+        marginBottom: 16, // mb-4
     },
     logo: {
-        width: 96,
-        height: 96,
+        height: 96, // h-24 (24 * 4 = 96px)
+        width: 96, // w-24
     },
-    footer: {
-        position: 'absolute',
-        bottom: 20,
-        left: 40,
-        right: 40,
-        height: 20,
-        textAlign: 'right',
-        fontSize: 10,
-        color: '#6B7280',
-    },
-    contentContainer: {
-        width: '100%',
-        minHeight: 600,
-        flexGrow: 1,
-    },
-    section: {
-        marginBottom: 24,
-    },
-    sectionTitle: {
-        fontSize: 16,
-        fontWeight: 'bold',
-        marginTop: 16,
-        marginBottom: 12,
-        color: '#05339C', // Blue color matching HTML
+    header: {
+        marginBottom: 4, // mb-1
+        paddingBottom: 16, // pb-4
         borderBottomWidth: 1,
-        borderBottomColor: '#D1D5DB',
-        paddingBottom: 6,
-        lineHeight: 1.3,
+        borderBottomColor: '#d1d5db', // border-gray-300
     },
-    text: {
-        fontSize: 12,
-        marginBottom: 6,
-        color: '#374151', // gray-700
-        lineHeight: 1.8,
+    nameSection: {
+        marginBottom: 20,
+        marginTop: 0,
     },
-    paragraph: {
-        fontSize: 12,
-        marginBottom: 12,
-        textAlign: 'justify',
-        lineHeight: 1.8,
-        color: '#374151', // gray-700
-    },
-    keyValueContainer: {
+    name: {
+        fontSize: 32,
+        fontFamily: 'Helvetica-Bold',
+        color: '#05339C', // Blue color matching section titles
         marginBottom: 8,
+        letterSpacing: 1,
     },
-    timelineContainer: {
+    contactInfo: {
         marginTop: 4,
     },
+    contactItem: {
+        fontSize: 11,
+        color: '#374151',
+        marginBottom: 2,
+        lineHeight: 1.4,
+    },
+    content: {
+        paddingVertical: 8, // py-2
+    },
+    section: {
+        marginBottom: 24, // mb-6
+    },
+    sectionTitle: {
+        fontSize: 20, // text-xl
+        fontFamily: 'Helvetica-Bold', // font-semibold
+        color: '#05339C', // text-[#05339C]
+        marginTop: 16, // mt-4
+        marginBottom: 8, // mb-2
+        lineHeight: 1.625, // leading-relaxed
+    },
+    text: {
+        color: '#374151', // text-gray-700
+        marginBottom: 4, // mb-1
+        lineHeight: 1.625, // leading-relaxed
+    },
+    paragraph: {
+        color: '#374151', // text-gray-700
+        marginBottom: 8, // mb-2
+        lineHeight: 1.625, // leading-relaxed
+        textAlign: 'justify', // text-justify
+    },
+    keyValueContainer: {
+        marginBottom: 8, // mb-2
+    },
+    timelineContainer: {
+        // space-y-4 is handled by marginBottom on items
+    },
     timelineItem: {
-        marginBottom: 20,
+        marginBottom: 16, // mb-4
+    },
+    timelineHeader: {
+        marginBottom: 4, // Space between header and description/highlights
     },
     timelineTitle: {
+        fontFamily: 'Helvetica-Bold', // font-semibold
+        color: '#111827', // text-gray-900
         fontSize: 12,
-        fontWeight: 'bold',
-        marginBottom: 4,
-        color: '#111827', // gray-900
+        marginBottom: 3,
         lineHeight: 1.4,
     },
     timelineOrganization: {
+        fontFamily: 'Helvetica', // Regular weight
+        color: '#111827', // text-gray-900
         fontSize: 12,
-        color: '#4B5563', // gray-600
+    },
+    timelineDate: {
+        fontFamily: 'Helvetica', // Regular weight
+        color: '#111827', // text-gray-900
+        fontSize: 12,
+    },
+    timelineDescription: {
+        color: '#374151', // text-gray-700
+        fontSize: 12,
         marginBottom: 4,
         lineHeight: 1.4,
     },
-    timelineDate: {
-        fontSize: 10,
-        color: '#6B7280', // gray-500
-        fontStyle: 'italic',
-        marginBottom: 8,
-        lineHeight: 1.4,
-    },
     list: {
-        marginLeft: 20,
-        marginTop: 8,
+        marginTop: 4, // Add space before list (space-y-1)
     },
     listItem: {
-        fontSize: 12,
-        marginBottom: 6,
-        color: '#374151', // gray-700
-        lineHeight: 1.8,
+        paddingLeft: 16, // ps-4
+        marginLeft: 16, // ml-4
+        color: '#374151', // text-gray-700
+        lineHeight: 1.625, // leading-relaxed
+        marginBottom: 4, // space-y-1
+        // list-disc would need custom bullet implementation
     },
     tagsContainer: {
+        display: 'flex',
         flexDirection: 'row',
         flexWrap: 'wrap',
-        marginTop: 12,
-        gap: 8,
+        gap: 8, // gap-2
+        marginTop: 8, // mt-2
     },
     tag: {
-        fontSize: 10,
-        backgroundColor: '#F3F4F6', // gray-100
-        color: '#374151', // gray-700
-        paddingVertical: 6,
-        paddingHorizontal: 12,
-        marginRight: 8,
-        marginBottom: 8,
-        borderRadius: 4,
-        lineHeight: 1.2,
+        paddingHorizontal: 12, // px-3
+        paddingVertical: 4, // py-1
+        backgroundColor: '#f3f4f6', // bg-gray-100
+        color: '#374151', // text-gray-700
+        borderRadius: 4, // rounded
+        fontSize: 10, // text-sm
     },
     cardsContainer: {
-        marginTop: 8,
+        // space-y-3 is handled by marginBottom on items
     },
     card: {
-        marginBottom: 16,
-        padding: 16,
-        backgroundColor: '#F9FAFB', // gray-50
-        borderRadius: 4,
+        padding: 16, // p-4
+        backgroundColor: '#f9fafb', // bg-gray-50
+        borderRadius: 4, // rounded
+        marginBottom: 12, // space-y-3
     },
     cardTitle: {
-        fontSize: 12,
-        fontWeight: 'bold',
-        marginBottom: 6,
-        color: '#111827', // gray-900
-        lineHeight: 1.4,
-    },
-    cardDescription: {
-        fontSize: 12,
-        color: '#374151', // gray-700
-        marginBottom: 8,
-        lineHeight: 1.8,
+        fontFamily: 'Helvetica-Bold', // font-semibold
+        color: '#111827', // text-gray-900
+        marginBottom: 4, // mb-1
     },
     cardMetadata: {
-        marginTop: 8,
-        fontSize: 10,
-        color: '#4B5563', // gray-600
-        lineHeight: 1.4,
+        display: 'flex',
+        flexDirection: 'row',
+        gap: 12, // gap-3
+        marginTop: 8, // mt-2
+        fontSize: 10, // text-sm
+        color: '#4b5563', // text-gray-600
     },
-    strong: {
-        fontWeight: 'bold',
-        color: '#111827', // gray-900
+    cardMetadataItem: {
+        // No specific styles
+    },
+    footer: {
+        position: 'absolute',
+        bottom: 40, // bottom-[40px]
+        left: 40, // left-[40px]
+        right: 40, // right-[40px]
+        textAlign: 'right', // text-right
+        fontSize: 10, // text-[10pt]
+        color: '#6b7280', // text-gray-500
     },
 });
 
@@ -176,6 +199,10 @@ export default function GenericDocumentPDF({ documentData }) {
     // In a real implementation, you would calculate page breaks based on content height
     const pageGroups = [sections.filter((section) => section.visible !== false)];
 
+    // Extract contact information from the first section if it's keyValue type
+    const contactSection = sections.find(section => section.id === 'personal-info' && section.type === 'keyValue');
+    const contactData = contactSection?.data || {};
+
     return (
         <Document>
             {pageGroups.map((pageSections, pageIndex) => (
@@ -187,25 +214,38 @@ export default function GenericDocumentPDF({ documentData }) {
 
                     {/* Page Content */}
                     <View style={styles.contentContainer}>
-                        {/* Document Title from metadata (only on first page) */}
-                        {pageIndex === 0 && metadata?.title && (
-                            <View style={{ marginBottom: 20, marginTop: 0 }}>
-                                <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 4 }}>
-                                    {metadata.title}
+                        {/* Name and Contact Info Header (only on first page) */}
+                        {pageIndex === 0 && (
+                            <View style={styles.nameSection}>
+                                {/* Name in large bold blue text */}
+                                <Text style={styles.name}>
+                                    {contactData.Name?.toUpperCase() || metadata?.author?.toUpperCase() || 'JOHN DOE'}
                                 </Text>
-                                {metadata.author && (
-                                    <Text style={{ fontSize: 10, color: '#666666' }}>By {metadata.author}</Text>
-                                )}
+
+                                {/* Contact Information */}
+                                <View style={styles.contactInfo}>
+                                    {contactData.Email && (
+                                        <Text style={styles.contactItem}>{contactData.Email}</Text>
+                                    )}
+                                    {contactData.Phone && (
+                                        <Text style={styles.contactItem}>{contactData.Phone}</Text>
+                                    )}
+                                    {contactData.LinkedIn && (
+                                        <Text style={styles.contactItem}>{contactData.LinkedIn}</Text>
+                                    )}
+                                </View>
                             </View>
                         )}
 
-                        {/* Render sections for this page */}
-                        {pageSections.map((section) => (
-                            <View key={section.id} style={styles.section} wrap={false}>
-                                {section.title && <Text style={styles.sectionTitle}>{section.title}</Text>}
-                                {renderSectionContent(section)}
-                            </View>
-                        ))}
+                        {/* Render sections for this page (skip contact info section as it's in header) */}
+                        {pageSections
+                            .filter(section => section.id !== 'personal-info')
+                            .map((section) => (
+                                <View key={section.id} style={styles.section} wrap={false}>
+                                    {section.title && <Text style={styles.sectionTitle}>{section.title}</Text>}
+                                    {renderSectionContent(section)}
+                                </View>
+                            ))}
                     </View>
 
                     {/* Footer with Page Numbers */}
@@ -282,22 +322,27 @@ function renderTimeline(data) {
         <View style={styles.timelineContainer}>
             {data.map((item, index) => (
                 <View key={index} style={styles.timelineItem}>
-                    <Text style={styles.timelineTitle}>{item.title}</Text>
-                    {item.organization && (
-                        <Text style={styles.timelineOrganization}>
-                            {item.organization}
-                            {item.location && ` | ${item.location}`}
-                        </Text>
-                    )}
-                    {(item.startDate || item.endDate) && (
-                        <Text style={styles.timelineDate}>
-                            {item.startDate} {item.endDate ? `- ${item.endDate}` : ''}
-                        </Text>
-                    )}
+                    {/* Title with organization and date on same line */}
+                    <Text style={styles.timelineTitle}>
+                        {item.title}
+                        {item.organization && (
+                            <Text style={styles.timelineOrganization}>
+                                {' @ '}
+                                {item.organization}
+                            </Text>
+                        )}
+                        {(item.startDate || item.endDate) && (
+                            <Text style={styles.timelineDate}>
+                                {' ('}
+                                {item.startDate}
+                                {item.endDate && ` - ${item.endDate}`}
+                                {')'}
+                            </Text>
+                        )}
+                    </Text>
+
                     {item.description && (
-                        <Text style={[styles.text, { marginBottom: 8, marginTop: 4 }]}>
-                            {item.description}
-                        </Text>
+                        <Text style={styles.timelineDescription}>{item.description}</Text>
                     )}
                     {item.highlights && item.highlights.length > 0 && (
                         <View style={styles.list}>
@@ -367,7 +412,7 @@ function renderCards(data) {
             {data.map((card, index) => (
                 <View key={index} style={styles.card}>
                     {card.title && <Text style={styles.cardTitle}>{card.title}</Text>}
-                    {card.description && <Text style={styles.cardDescription}>{card.description}</Text>}
+                    {card.description && <Text style={styles.text}>{card.description}</Text>}
                     {card.tags && card.tags.length > 0 && (
                         <View style={styles.tagsContainer}>
                             {card.tags.map((tag, idx) => (
@@ -380,7 +425,7 @@ function renderCards(data) {
                     {card.metadata && (
                         <View style={styles.cardMetadata}>
                             {Object.entries(card.metadata).map(([key, value]) => (
-                                <Text key={key}>
+                                <Text key={key} style={styles.cardMetadataItem}>
                                     {key}: {value}
                                 </Text>
                             ))}
