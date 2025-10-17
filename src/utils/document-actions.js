@@ -345,7 +345,7 @@ export function extractActionMetadata(actionData) {
     fileName: actionData.fileName || actionData.filename || 'document',
     fileType: actionData.fileType || actionData.filetype || DocumentFileType.PDF,
     fileSize: actionData.fileSize || actionData.size || 0,
-    data: actionData.data || actionData.resumeData || actionData.documentData,
+    data: actionData.data || actionData.documentData,
     blob: actionData.blob,
     metadata: actionData.metadata || {},
   };
