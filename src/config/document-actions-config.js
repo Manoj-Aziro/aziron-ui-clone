@@ -5,7 +5,7 @@
  */
 
 import { createDocumentActionRegistry, DocumentFileType } from '@/utils/document-actions';
-import resumePdfGenerator from '@/utils/generators/resume-pdf-generator';
+import documentPdfGenerator from '@/utils/generators/document-pdf-generator';
 
 /**
  * Create and configure the document action registry
@@ -25,9 +25,16 @@ export function createDocumentRegistry(context = {}) {
           try {
             if (setIsDownloading) setIsDownloading(true);
 
-            // Use the resume PDF generator
-            const blob = await resumePdfGenerator.generateBlob(data, options);
+            // Validate data
+            if (!data) {
+              throw new Error('Document data is required');
+            }
+
+            // Use the document PDF generator
+            const blob = await documentPdfGenerator.generateBlob(data, options);
             return blob;
+          } catch (error) {
+            throw new Error(`PDF generation failed: ${error.message}`);
           } finally {
             if (setIsDownloading) setIsDownloading(false);
           }
@@ -52,7 +59,7 @@ export function createDocumentRegistry(context = {}) {
     // Share action configuration
     share: {
       generators: {
-        [DocumentFileType.PDF]: resumePdfGenerator.generateBlob,
+        [DocumentFileType.PDF]: documentPdfGenerator.generateBlob,
       },
       onShare: (actionData) => {
         if (onShare) {

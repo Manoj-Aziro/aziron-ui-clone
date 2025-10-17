@@ -4,201 +4,712 @@
  * Currently using mock data for development
  */
 
-// Mock resume data generator
+import aziroSymbol from '@/assets/png/aziroSymbol.png';
+
+// Mock document data generator (generic structure)
 const generateMockResumeData = (fileName) => {
   return {
-    personal: {
-      name: 'John Doe',
-      title: 'Senior Software Engineer',
-      email: 'john.doe@email.com',
-      phone: '+1 (555) 123-4567',
-      location: 'San Francisco, CA',
-      linkedin: 'https://linkedin.com/in/johndoe',
-      github: 'https://github.com/johndoe',
-      website: 'https://johndoe.dev',
+    // Document metadata
+    metadata: {
+      type: 'resume',
+      title: 'John Doe - Senior Software Engineer',
+      author: 'John Doe',
+      createdDate: new Date().toISOString().split('T')[0],
+      version: '1.0',
+      template: 'professional',
     },
-    summary:
-      'Experienced software engineer with 8+ years of expertise in full-stack development, cloud architecture, and team leadership. Proven track record of delivering scalable solutions and mentoring engineering teams. Passionate about clean code, system design, and emerging technologies.',
-    experience: [
+
+    // Document header/branding
+    header: {
+      logo: aziroSymbol,
+      organizationName: 'John Doe',
+      tagline: 'Senior Software Engineer',
+    },
+
+    // Main content sections (flexible, order-agnostic)
+    sections: [
       {
-        position: 'Senior Software Engineer',
-        company: 'Tech Corp',
-        location: 'San Francisco, CA',
-        startDate: 'Jan 2020',
-        endDate: 'Present',
-        description: [
-          'Led development of microservices architecture serving 10M+ users across multiple geographic regions',
-          'Reduced API response time by 40% through optimization and caching strategies, implementing Redis and CDN solutions',
-          'Mentored team of 5 junior engineers in best practices and code reviews, conducting weekly training sessions',
-          'Implemented CI/CD pipelines using GitHub Actions and Docker, achieving 95% automated deployment success rate',
-          'Architected event-driven systems using Apache Kafka for real-time data processing',
-          'Collaborated with cross-functional teams to define technical roadmaps and system architecture decisions',
-          'Introduced performance monitoring tools (New Relic, DataDog) reducing incident response time by 60%',
-          'Spearheaded migration from monolithic to microservices architecture, improving scalability and maintainability',
+        id: 'personal-info',
+        type: 'keyValue',
+        title: 'Contact Information',
+        visible: true,
+        data: {
+          Name: 'John Doe',
+          Title: 'Senior Software Engineer',
+          Email: 'john.doe@email.com',
+          Phone: '+1 (555) 123-4567',
+          Location: 'San Francisco, CA',
+          LinkedIn: 'linkedin.com/in/johndoe',
+          GitHub: 'github.com/johndoe',
+          Website: 'johndoe.dev',
+        },
+      },
+      {
+        id: 'summary',
+        type: 'paragraph',
+        title: 'Professional Summary',
+        visible: true,
+        data: 'Experienced software engineer with 8+ years of expertise in full-stack development, cloud architecture, and team leadership. Proven track record of delivering scalable solutions and mentoring engineering teams. Passionate about clean code, system design, and emerging technologies.',
+      },
+      {
+        id: 'experience',
+        type: 'timeline',
+        title: 'Work Experience',
+        visible: true,
+        data: [
+          {
+            title: 'Senior Software Engineer',
+            organization: 'Tech Corp',
+            location: 'San Francisco, CA',
+            startDate: 'Jan 2020',
+            endDate: 'Present',
+            description:
+              'Led development of microservices architecture serving 10M+ users across multiple geographic regions.',
+            highlights: [
+              'Reduced API response time by 40% through optimization and caching strategies',
+              'Mentored team of 5 junior engineers in best practices and code reviews',
+              'Implemented CI/CD pipelines using GitHub Actions and Docker',
+              'Architected event-driven systems using Apache Kafka for real-time data processing',
+            ],
+          },
+          {
+            title: 'Software Engineer',
+            organization: 'StartupXYZ',
+            location: 'Remote',
+            startDate: 'Jun 2018',
+            endDate: 'Dec 2019',
+            description: 'Built responsive web applications using React and Node.js.',
+            highlights: [
+              'Built applications serving 500K+ monthly active users',
+              'Increased test coverage from 40% to 85%',
+              'Optimized database queries reducing load times by 50%',
+              'Integrated third-party payment gateways (Stripe, PayPal)',
+            ],
+          },
+          {
+            title: 'Junior Developer',
+            organization: 'Digital Agency',
+            location: 'New York, NY',
+            startDate: 'Jan 2016',
+            endDate: 'May 2018',
+            description: 'Developed client websites using modern JavaScript frameworks.',
+            highlights: [
+              'Maintained and improved 20+ client projects',
+              'Implemented SEO best practices resulting in 30% increase in organic traffic',
+              'Created responsive email templates achieving 98% cross-client compatibility',
+            ],
+          },
         ],
       },
       {
-        position: 'Software Engineer',
-        company: 'StartupXYZ',
-        location: 'Remote',
-        startDate: 'Jun 2018',
-        endDate: 'Dec 2019',
-        description: [
-          'Built responsive web applications using React and Node.js, serving 500K+ monthly active users',
-          'Designed and implemented RESTful APIs with Express.js, handling 1M+ requests per day',
-          'Collaborated with product team to define technical requirements and user stories',
-          'Increased test coverage from 40% to 85% by implementing comprehensive unit and integration tests',
-          'Optimized database queries reducing page load times by 50% through indexing and query optimization',
-          'Integrated third-party payment gateways (Stripe, PayPal) for seamless transaction processing',
-          'Developed real-time notification system using WebSockets for instant user updates',
-          'Implemented automated deployment workflows reducing deployment time from 2 hours to 15 minutes',
+        id: 'education',
+        type: 'timeline',
+        title: 'Education',
+        visible: true,
+        data: [
+          {
+            title: 'Master of Science in Computer Science',
+            organization: 'Stanford University',
+            location: 'Stanford, CA',
+            startDate: '2016',
+            endDate: '2018',
+            description: 'GPA: 3.9/4.0',
+            highlights: [
+              'Specialized in Distributed Systems and Machine Learning',
+              'Thesis: "Scalable Real-time Data Processing in Distributed Systems"',
+              'Teaching Assistant for Advanced Algorithms and Data Structures',
+            ],
+          },
+          {
+            title: 'Bachelor of Science in Computer Science',
+            organization: 'University of Technology',
+            location: 'Boston, MA',
+            startDate: '2012',
+            endDate: '2016',
+            description: 'GPA: 3.8/4.0',
+            highlights: [
+              'Minor in Mathematics',
+              "Dean's List all semesters",
+              'President of Computer Science Student Association',
+            ],
+          },
         ],
       },
       {
-        position: 'Junior Developer',
-        company: 'Digital Agency',
-        location: 'New York, NY',
-        startDate: 'Jan 2016',
-        endDate: 'May 2018',
-        description: [
-          'Developed client websites using modern JavaScript frameworks including React, Vue.js, and Angular',
-          'Maintained and improved existing codebases for 20+ client projects across various industries',
-          'Participated in agile development process and daily standups, contributing to sprint planning and retrospectives',
-          'Created responsive email templates achieving 98% cross-client compatibility',
-          'Implemented SEO best practices resulting in 30% increase in organic traffic for client websites',
-          'Collaborated with designers to translate Figma designs into pixel-perfect web experiences',
-          'Debugged and resolved production issues, providing timely support to clients',
+        id: 'skills',
+        type: 'tags',
+        title: 'Technical Skills',
+        visible: true,
+        data: [
+          'JavaScript',
+          'TypeScript',
+          'React',
+          'Node.js',
+          'Python',
+          'AWS',
+          'Docker',
+          'Kubernetes',
+          'PostgreSQL',
+          'MongoDB',
+          'GraphQL',
+          'Redis',
+          'Git',
+          'CI/CD',
+          'Microservices',
         ],
       },
       {
-        position: 'Software Development Intern',
-        company: 'Innovation Labs',
-        location: 'Boston, MA',
-        startDate: 'Jun 2015',
-        endDate: 'Dec 2015',
-        description: [
-          'Assisted in development of internal tools using Python and Django framework',
-          'Wrote automated test scripts using Selenium for web application testing',
-          'Participated in code reviews and learned industry best practices from senior developers',
-          'Created technical documentation for internal APIs and development processes',
+        id: 'certifications',
+        type: 'list',
+        title: 'Certifications',
+        visible: true,
+        data: [
+          {
+            name: 'AWS Certified Solutions Architect - Professional',
+            issuer: 'Amazon Web Services',
+            date: '2022',
+          },
+          {
+            name: 'Certified Kubernetes Administrator (CKA)',
+            issuer: 'Cloud Native Computing Foundation',
+            date: '2021',
+          },
+          {
+            name: 'Google Cloud Professional Cloud Architect',
+            issuer: 'Google Cloud',
+            date: '2021',
+          },
+        ],
+      },
+      {
+        id: 'projects',
+        type: 'cards',
+        title: 'Featured Projects',
+        visible: true,
+        data: [
+          {
+            title: 'E-commerce Platform',
+            description:
+              'Built a scalable e-commerce platform handling 100K+ daily transactions with real-time inventory management.',
+            tags: ['React', 'Node.js', 'PostgreSQL', 'AWS', 'Kubernetes'],
+            metadata: {
+              status: 'Production',
+              year: '2023',
+            },
+          },
+          {
+            title: 'Real-time Analytics Dashboard',
+            description:
+              'Developed real-time analytics dashboard with WebSocket integration for live data visualization.',
+            tags: ['React', 'D3.js', 'Socket.io', 'MongoDB'],
+            metadata: {
+              status: 'Production',
+              year: '2022',
+            },
+          },
+          {
+            title: 'Open Source CLI Tool',
+            description:
+              'Created and maintain an open-source CLI tool with 500+ GitHub stars for automated deployment workflows.',
+            tags: ['Node.js', 'GitHub Actions', 'Jest'],
+            metadata: {
+              status: 'Active',
+              year: '2021',
+            },
+          },
         ],
       },
     ],
-    education: [
+
+    // Footer information
+    footer: {
+      text: 'References available upon request',
+      contactInfo: 'john.doe@email.com | +1 (555) 123-4567',
+    },
+  };
+};
+
+// Mock invoice data generator (generic structure)
+const generateMockInvoiceData = (fileName) => {
+  return {
+    // Document metadata
+    metadata: {
+      type: 'invoice',
+      title: 'Invoice #INV-2025-001',
+      author: 'Aziron Corporation',
+      createdDate: new Date().toISOString().split('T')[0],
+      version: '1.0',
+      template: 'professional',
+    },
+
+    // Document header/branding
+    header: {
+      logo: aziroSymbol,
+      organizationName: 'Aziron Corporation',
+      tagline: 'Professional Services Invoice',
+    },
+
+    // Main content sections (flexible, order-agnostic)
+    sections: [
       {
-        degree: 'Master of Science in Computer Science',
-        institution: 'Stanford University',
-        startDate: '2016',
-        endDate: '2018',
-        gpa: '3.9',
-        description: [
-          'Specialized in Distributed Systems and Machine Learning',
-          'Thesis: "Scalable Real-time Data Processing in Distributed Systems"',
-          'Teaching Assistant for Advanced Algorithms and Data Structures',
-          'Member of Stanford AI Lab research group',
+        id: 'invoice-details',
+        type: 'keyValue',
+        title: 'Invoice Details',
+        visible: true,
+        data: {
+          'Invoice Number': 'INV-2025-001',
+          'Invoice Date': new Date().toISOString().split('T')[0],
+          'Due Date': new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+          'Payment Terms': 'Net 30 Days',
+          'PO Number': 'PO-12345',
+        },
+      },
+      {
+        id: 'bill-from',
+        type: 'keyValue',
+        title: 'Bill From',
+        visible: true,
+        data: {
+          Company: 'Aziron Corporation',
+          Address: '123 Tech Boulevard, Suite 500',
+          City: 'San Francisco, CA 94105',
+          Phone: '+1 (555) 123-4567',
+          Email: 'billing@aziron.com',
+          'Tax ID': 'TAX-123456789',
+        },
+      },
+      {
+        id: 'bill-to',
+        type: 'keyValue',
+        title: 'Bill To',
+        visible: true,
+        data: {
+          Company: 'Tech Solutions Inc.',
+          'Contact Person': 'John Doe',
+          Address: '456 Innovation Drive',
+          City: 'New York, NY 10001',
+          Phone: '+1 (555) 987-6543',
+          Email: 'john.doe@techsolutions.com',
+        },
+      },
+      {
+        id: 'services-rendered',
+        type: 'paragraph',
+        title: 'Project Description',
+        visible: true,
+        data: 'Professional software development and consulting services provided for Q4 2025. This includes custom application development, system architecture design, and technical consulting as per the Master Services Agreement dated October 1, 2025.',
+      },
+      {
+        id: 'line-items',
+        type: 'list',
+        title: 'Services & Line Items',
+        visible: true,
+        data: [
+          {
+            name: 'Software Development Services',
+            issuer: '120 hours @ $150/hour',
+            date: '$18,000.00',
+          },
+          {
+            name: 'System Architecture & Design',
+            issuer: '40 hours @ $200/hour',
+            date: '$8,000.00',
+          },
+          {
+            name: 'Technical Consulting',
+            issuer: '30 hours @ $175/hour',
+            date: '$5,250.00',
+          },
+          {
+            name: 'Code Review & Quality Assurance',
+            issuer: '20 hours @ $125/hour',
+            date: '$2,500.00',
+          },
+          {
+            name: 'Cloud Infrastructure Setup',
+            issuer: 'One-time fee',
+            date: '$3,500.00',
+          },
         ],
       },
       {
-        degree: 'Bachelor of Science in Computer Science',
-        institution: 'University of Technology',
-        startDate: '2012',
-        endDate: '2016',
-        gpa: '3.8',
-        description: [
-          'Minor in Mathematics',
-          "Dean's List all semesters",
-          'President of Computer Science Student Association',
-          'Led team project that won Best Innovation Award at annual tech showcase',
+        id: 'payment-summary',
+        type: 'keyValue',
+        title: 'Payment Summary',
+        visible: true,
+        data: {
+          Subtotal: '$37,250.00',
+          'Tax (8.5%)': '$3,166.25',
+          Discount: '-$1,000.00',
+          'Total Amount Due': '$39,416.25',
+        },
+      },
+      {
+        id: 'payment-instructions',
+        type: 'paragraph',
+        title: 'Payment Instructions',
+        visible: true,
+        data: 'Please make payment via wire transfer or check. Wire transfer details: Bank of America, Account #123456789, Routing #987654321. For check payments, please make payable to "Aziron Corporation" and mail to the address listed above.',
+      },
+      {
+        id: 'payment-terms',
+        type: 'list',
+        title: 'Terms & Conditions',
+        visible: true,
+        data: [
+          {
+            name: 'Payment is due within 30 days of invoice date',
+          },
+          {
+            name: 'Late payments subject to 1.5% monthly interest charge',
+          },
+          {
+            name: 'All amounts are in USD',
+          },
+          {
+            name: 'Services provided are non-refundable',
+          },
+        ],
+      },
+      {
+        id: 'project-timeline',
+        type: 'timeline',
+        title: 'Project Milestones',
+        visible: true,
+        data: [
+          {
+            title: 'Phase 1: Requirements & Design',
+            organization: 'Completed',
+            startDate: 'Oct 1, 2025',
+            endDate: 'Oct 15, 2025',
+            description: 'Initial requirements gathering and system architecture design.',
+            highlights: [
+              'Requirements documentation completed',
+              'System architecture approved',
+              'Technology stack finalized',
+            ],
+          },
+          {
+            title: 'Phase 2: Development & Implementation',
+            organization: 'Completed',
+            startDate: 'Oct 16, 2025',
+            endDate: 'Nov 30, 2025',
+            description: 'Core application development and feature implementation.',
+            highlights: [
+              'Backend API development completed',
+              'Frontend interface implemented',
+              'Database schema finalized',
+            ],
+          },
+          {
+            title: 'Phase 3: Testing & Deployment',
+            organization: 'Completed',
+            startDate: 'Dec 1, 2025',
+            endDate: 'Dec 15, 2025',
+            description: 'Quality assurance testing and production deployment.',
+            highlights: [
+              'Unit and integration tests passed',
+              'Production deployment successful',
+              'Documentation delivered',
+            ],
+          },
         ],
       },
     ],
-    skills: [
-      'JavaScript',
-      'TypeScript',
-      'React',
-      'Node.js',
-      'Python',
-      'AWS',
-      'Docker',
-      'Kubernetes',
-      'PostgreSQL',
-      'MongoDB',
-      'GraphQL',
-      'Redis',
-      'Git',
-      'CI/CD',
-      'Microservices',
+
+    // Footer information
+    footer: {
+      text: 'Thank you for your business!',
+      contactInfo: 'For questions, contact billing@aziron.com | +1 (555) 123-4567',
+    },
+  };
+};
+
+// Mock article/report data generator (generic structure)
+const generateMockArticleData = (fileName) => {
+  return {
+    // Document metadata
+    metadata: {
+      type: 'article',
+      title: 'The Future of AI in Software Development',
+      author: 'Dr. Sarah Chen',
+      createdDate: new Date().toISOString().split('T')[0],
+      version: '2.0',
+      template: 'modern',
+    },
+
+    // Document header/branding
+    header: {
+      logo: aziroSymbol,
+      organizationName: 'Aziron Tech Journal',
+      tagline: 'Innovation Through Technology',
+    },
+
+    // Main content sections (flexible, order-agnostic)
+    sections: [
+      {
+        id: 'article-info',
+        type: 'keyValue',
+        title: 'Article Information',
+        visible: true,
+        data: {
+          Author: 'Dr. Sarah Chen',
+          Published: new Date().toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric',
+          }),
+          Category: 'Artificial Intelligence',
+          'Reading Time': '12 minutes',
+          'Last Updated': new Date().toISOString().split('T')[0],
+        },
+      },
+      {
+        id: 'abstract',
+        type: 'paragraph',
+        title: 'Abstract',
+        visible: true,
+        data: 'Artificial Intelligence is revolutionizing the software development landscape. This comprehensive article explores the transformative impact of AI technologies on modern software engineering practices, from automated code generation to intelligent debugging. We examine current trends, emerging tools, and future possibilities that will shape how developers work in the coming decade.',
+      },
+      {
+        id: 'introduction',
+        type: 'paragraph',
+        title: 'Introduction',
+        visible: true,
+        data: 'The software development industry is experiencing a paradigm shift driven by artificial intelligence and machine learning technologies. As AI systems become more sophisticated, they are increasingly capable of performing tasks that once required human expertise. This article investigates how AI is transforming every stage of the software development lifecycle, from requirements gathering to deployment and maintenance.',
+      },
+      {
+        id: 'key-technologies',
+        type: 'tags',
+        title: 'Key Technologies Discussed',
+        visible: true,
+        data: [
+          'Large Language Models',
+          'Code Generation',
+          'Automated Testing',
+          'Bug Detection',
+          'Code Review',
+          'Natural Language Processing',
+          'Machine Learning',
+          'Neural Networks',
+          'Deep Learning',
+          'Computer Vision',
+        ],
+      },
+      {
+        id: 'ai-tools',
+        type: 'cards',
+        title: 'Leading AI Development Tools',
+        visible: true,
+        data: [
+          {
+            title: 'GitHub Copilot',
+            description:
+              'AI-powered code completion tool that suggests entire lines or blocks of code as you type. Uses OpenAI Codex to understand context and generate relevant suggestions.',
+            tags: ['Code Generation', 'IDE Integration', 'Machine Learning'],
+            metadata: {
+              Developer: 'GitHub/OpenAI',
+              Release: '2021',
+            },
+          },
+          {
+            title: 'Tabnine',
+            description:
+              'AI code completion assistant that learns from your codebase. Provides intelligent suggestions based on patterns in your code and industry best practices.',
+            tags: ['Code Completion', 'Privacy-Focused', 'Team Training'],
+            metadata: {
+              Developer: 'Tabnine',
+              Release: '2018',
+            },
+          },
+          {
+            title: 'Amazon CodeWhisperer',
+            description:
+              'ML-powered coding companion that generates code suggestions in real-time. Includes built-in security scanning and reference tracking for open-source code.',
+            tags: ['AWS Integration', 'Security Scanning', 'Multi-Language'],
+            metadata: {
+              Developer: 'Amazon',
+              Release: '2022',
+            },
+          },
+          {
+            title: 'Cursor AI',
+            description:
+              'AI-first code editor that puts AI at the center of the development experience. Features include natural language code editing and intelligent refactoring.',
+            tags: ['AI Editor', 'Refactoring', 'Natural Language'],
+            metadata: {
+              Developer: 'Anysphere',
+              Release: '2023',
+            },
+          },
+        ],
+      },
+      {
+        id: 'research-findings',
+        type: 'list',
+        title: 'Key Research Findings',
+        visible: true,
+        data: [
+          {
+            name: 'Productivity Increase',
+            issuer: 'Developers using AI tools report 30-50% faster code completion',
+            date: '2024',
+          },
+          {
+            name: 'Bug Detection Rate',
+            issuer: 'AI-powered static analysis catches 70% more bugs than traditional tools',
+            date: '2024',
+          },
+          {
+            name: 'Code Quality',
+            issuer: 'AI-assisted code review reduces code defects by 40%',
+            date: '2023',
+          },
+          {
+            name: 'Developer Satisfaction',
+            issuer: '85% of developers report increased job satisfaction with AI tools',
+            date: '2024',
+          },
+          {
+            name: 'Learning Curve',
+            issuer: 'Junior developers become productive 60% faster with AI assistance',
+            date: '2023',
+          },
+        ],
+      },
+      {
+        id: 'case-studies',
+        type: 'timeline',
+        title: 'Industry Case Studies',
+        visible: true,
+        data: [
+          {
+            title: 'Microsoft: AI-Powered DevOps',
+            organization: 'Microsoft Azure',
+            startDate: 'Jan 2023',
+            endDate: 'Dec 2023',
+            description:
+              'Implementation of AI-driven continuous integration and deployment pipeline.',
+            highlights: [
+              'Reduced build times by 45% using predictive caching',
+              'Automated 80% of code review comments',
+              'Decreased deployment failures by 65%',
+              'Saved 2000+ engineering hours per quarter',
+            ],
+          },
+          {
+            title: 'Google: ML-Enhanced Testing',
+            organization: 'Google Chrome Team',
+            startDate: 'Mar 2023',
+            endDate: 'Present',
+            description:
+              'Machine learning system for intelligent test selection and prioritization.',
+            highlights: [
+              'Cut testing time from 8 hours to 45 minutes',
+              'Maintained 99.9% bug detection rate',
+              'Identified flaky tests with 95% accuracy',
+              'Reduced infrastructure costs by 70%',
+            ],
+          },
+          {
+            title: 'Meta: Automated Code Migration',
+            organization: 'Meta Infrastructure',
+            startDate: 'Jun 2023',
+            endDate: 'Nov 2023',
+            description: 'AI system for automated codebase modernization and migration.',
+            highlights: [
+              'Migrated 50M+ lines of code automatically',
+              'Reduced migration errors by 90%',
+              'Completed in 6 months vs 2-year estimate',
+              'Zero production incidents during migration',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'challenges',
+        type: 'paragraph',
+        title: 'Challenges and Limitations',
+        visible: true,
+        data: "Despite the tremendous potential, AI in software development faces several challenges. Code hallucination remains a significant issue, where AI models generate plausible-looking but incorrect or insecure code. Privacy concerns arise when using cloud-based AI tools with proprietary codebases. There are also questions about code ownership, licensing, and liability when AI-generated code contains bugs or security vulnerabilities. Additionally, over-reliance on AI tools may impact developers' fundamental programming skills and problem-solving abilities.",
+      },
+      {
+        id: 'best-practices',
+        type: 'list',
+        title: 'Best Practices for AI Adoption',
+        visible: true,
+        data: [
+          {
+            name: 'Always review AI-generated code thoroughly before committing',
+          },
+          {
+            name: 'Use AI as an assistant, not a replacement for human judgment',
+          },
+          {
+            name: 'Implement proper security scanning for all code, AI-generated or not',
+          },
+          {
+            name: 'Train team members on effective AI tool usage and limitations',
+          },
+          {
+            name: 'Maintain coding standards and review processes regardless of AI usage',
+          },
+          {
+            name: 'Consider privacy implications when selecting AI tools for proprietary code',
+          },
+          {
+            name: 'Document AI tool usage in your development workflow',
+          },
+          {
+            name: 'Stay updated on licensing and legal implications of AI-generated code',
+          },
+        ],
+      },
+      {
+        id: 'future-outlook',
+        type: 'paragraph',
+        title: 'Future Outlook',
+        visible: true,
+        data: 'The future of AI in software development looks exceptionally promising. We can expect to see AI systems that understand entire codebases contextually, predict and prevent bugs before they occur, and automatically optimize code for performance and security. Natural language programming interfaces will make software development more accessible to non-programmers. AI pair programming will evolve from simple code completion to intelligent collaborative partners that understand project goals and architecture. The role of developers will shift from writing every line of code to orchestrating AI systems, reviewing generated code, and focusing on high-level architecture and creative problem-solving.',
+      },
+      {
+        id: 'conclusion',
+        type: 'paragraph',
+        title: 'Conclusion',
+        visible: true,
+        data: "AI is fundamentally transforming software development, offering unprecedented opportunities for increased productivity, code quality, and innovation. While challenges remain, the trajectory is clear: AI will become an integral part of every developer's toolkit. Success in this new era will require developers to adapt, embrace these tools thoughtfully, and focus on uniquely human skills like creativity, critical thinking, and ethical judgment. Organizations that effectively integrate AI into their development processes while maintaining strong engineering principles will lead the next generation of software innovation.",
+      },
+      {
+        id: 'references',
+        type: 'list',
+        title: 'References & Further Reading',
+        visible: true,
+        data: [
+          {
+            name: 'Chen, M. et al. (2024). "Evaluating Large Language Models Trained on Code"',
+            issuer: 'arXiv:2107.03374',
+          },
+          {
+            name: 'GitHub (2024). "The State of AI in Software Development"',
+            issuer: 'GitHub Research Report',
+          },
+          {
+            name: 'Microsoft Research (2023). "AI-Assisted Programming: A Comprehensive Study"',
+            issuer: 'MSR Technical Report',
+          },
+          {
+            name: 'Stack Overflow (2024). "Developer Survey Results: AI Tools Adoption"',
+            issuer: 'Stack Overflow Annual Survey',
+          },
+        ],
+      },
     ],
-    certifications: [
-      {
-        name: 'AWS Certified Solutions Architect - Professional',
-        issuer: 'Amazon Web Services',
-        date: '2022',
-      },
-      {
-        name: 'Certified Kubernetes Administrator (CKA)',
-        issuer: 'Cloud Native Computing Foundation',
-        date: '2021',
-      },
-      {
-        name: 'Google Cloud Professional Cloud Architect',
-        issuer: 'Google Cloud',
-        date: '2021',
-      },
-      {
-        name: 'Microsoft Certified: Azure Solutions Architect Expert',
-        issuer: 'Microsoft',
-        date: '2020',
-      },
-      {
-        name: 'Certified ScrumMaster (CSM)',
-        issuer: 'Scrum Alliance',
-        date: '2019',
-      },
-      {
-        name: 'MongoDB Certified Developer Associate',
-        issuer: 'MongoDB University',
-        date: '2019',
-      },
-    ],
-    projects: [
-      {
-        name: 'E-commerce Platform',
-        description:
-          'Built a scalable e-commerce platform handling 100K+ daily transactions with real-time inventory management, payment processing, and order tracking. Implemented microservices architecture for better scalability and maintainability.',
-        technologies: ['React', 'Node.js', 'PostgreSQL', 'Redis', 'AWS', 'Kubernetes', 'Docker'],
-      },
-      {
-        name: 'Real-time Analytics Dashboard',
-        description:
-          'Developed real-time analytics dashboard with WebSocket integration for live data visualization. Features include custom chart components, data filtering, export functionality, and role-based access control.',
-        technologies: ['React', 'D3.js', 'Socket.io', 'MongoDB', 'Express.js'],
-      },
-      {
-        name: 'Open Source CLI Tool',
-        description:
-          'Created and maintain an open-source CLI tool with 500+ GitHub stars for automated deployment workflows. Supports multiple cloud providers and includes comprehensive documentation and testing.',
-        technologies: ['Node.js', 'Commander.js', 'GitHub Actions', 'Jest'],
-      },
-      {
-        name: 'Mobile Health Tracking App',
-        description:
-          'Developed cross-platform mobile application for health tracking with features including activity monitoring, nutrition logging, and social sharing. Achieved 50K+ downloads on app stores.',
-        technologies: ['React Native', 'Firebase', 'Redux', 'TypeScript', 'Jest'],
-      },
-      {
-        name: 'AI-Powered Chatbot System',
-        description:
-          'Built intelligent chatbot system using natural language processing for customer support automation. Reduced support ticket volume by 35% while improving customer satisfaction scores.',
-        technologies: ['Python', 'TensorFlow', 'FastAPI', 'PostgreSQL', 'Docker'],
-      },
-      {
-        name: 'DevOps Automation Framework',
-        description:
-          'Created comprehensive DevOps automation framework for CI/CD pipelines, infrastructure provisioning, and monitoring. Reduced deployment time by 70% and improved system reliability.',
-        technologies: ['Python', 'Terraform', 'Ansible', 'Jenkins', 'Prometheus', 'Grafana'],
-      },
-    ],
+
+    // Footer information
+    footer: {
+      text: '© 2025 Aziron Tech Journal. All rights reserved.',
+      contactInfo: 'Contact: editor@aziron-journal.com | Visit: www.aziron-journal.com',
+    },
   };
 };
 
@@ -302,14 +813,14 @@ const processResume = async (formData, onProgress) => {
     await mockDelay(delay);
   }
 
-  // Generate mock resume data
-  const resumeData = generateMockResumeData(fileName);
+  // Generate mock resume data (testing generic implementation)
+  const documentData = generateMockResumeData(fileName);
 
   // Final progress update
   if (onProgress) {
     onProgress({
       stage: 'complete',
-      message: 'Resume processed successfully!',
+      message: 'Document processed successfully!',
       progress: 100,
       fileName,
       fileSize,
@@ -363,12 +874,12 @@ const processResume = async (formData, onProgress) => {
           {
             type: 'Action.Submit',
             title: 'Download',
-            data: { action: 'download', fileName, fileSize, resumeData },
+            data: { action: 'download', fileName, fileSize, resumeData: documentData },
           },
           {
             type: 'Action.Submit',
             title: 'Preview',
-            data: { action: 'preview', fileName, fileSize, resumeData },
+            data: { action: 'preview', fileName, fileSize, resumeData: documentData },
           },
         ],
       },
@@ -377,10 +888,10 @@ const processResume = async (formData, onProgress) => {
 
   return {
     success: true,
-    data: resumeData,
+    data: documentData,
     fileName,
     fileSize,
-    message: 'Resume processed successfully',
+    message: 'Document processed successfully',
     adaptiveCard,
   };
 };

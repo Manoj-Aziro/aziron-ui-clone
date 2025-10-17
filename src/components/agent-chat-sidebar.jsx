@@ -23,9 +23,9 @@ import {
 } from '@/redux/slices/chatSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import ResumeUploadCard from '@/components/resume/resume-upload-card';
-import ResumePage from '@/pages/resume/resumePage/ResumePage';
+import PaginatedDocument from '@/components/document/PaginatedDocument';
+import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
 import resumeService from '@/services/resumeService';
-import { transformToResumePageFormat } from '@/utils/resume-data-transformer';
 import { createDocumentRegistry } from '@/config/document-actions-config';
 import { handleAdaptiveCardAction as executeDocumentAction, extractActionMetadata } from '@/utils/document-actions';
 
@@ -539,20 +539,35 @@ export function AgentChatSidebar({
               {/* Preview content */}
               <div className="flex-1 overflow-auto">
                 {previewData && (
-                  <ResumePage
-                    resumeData={transformToResumePageFormat(previewData)}
+                  <PaginatedDocument
+                    Template={GenericDocumentTemplate}
+                    documentData={previewData}
                     styleConfig={{
-                      resumeWrapper: 'bg-gray-100 flex flex-col items-center',
-                      page: 'w-3xl mx-auto bg-white shadow-lg p-[40px] relative flex flex-col font-sans text-[12pt] leading-relaxed text-gray-700 my-5',
+                      documentWrapper: 'bg-gray-100 flex flex-col items-center py-5',
+                      page: 'w-[794px] bg-white shadow-lg p-[40px] relative flex flex-col font-sans text-[12pt] leading-relaxed text-gray-700 mb-5 min-h-[1122px]',
                       logoContainer: 'mb-4',
                       logo: 'h-24 w-24',
                       header: 'mb-1 pb-4 border-b border-gray-300',
-                      name: 'text-3xl font-bold text-[#05339C] mb-2 leading-relaxed font-sans',
-                      main: 'py-2',
-                      subHeader: 'text-xl font-semibold text-[#05339C] mt-4 mb-2 leading-relaxed font-sans',
+                      content: 'py-2',
+                      section: 'mb-6',
+                      sectionTitle: 'text-xl font-semibold text-[#05339C] mt-4 mb-2 leading-relaxed font-sans',
                       text: 'text-gray-700 mb-1 leading-relaxed font-sans',
+                      paragraph: 'text-gray-700 mb-2 leading-relaxed font-sans text-justify',
+                      keyValueContainer: 'mb-2',
+                      timelineContainer: 'space-y-4',
+                      timelineItem: 'mb-4',
+                      timelineTitle: 'font-semibold text-gray-900',
+                      timelineOrganization: 'text-gray-600',
+                      timelineDate: 'text-sm text-gray-500 italic',
+                      list: 'space-y-1',
                       listItem: 'ps-4 ml-4 list-disc text-gray-700 leading-relaxed font-sans',
-                      sectionSpacing: 'mb-6',
+                      tagsContainer: 'flex flex-wrap gap-2 mt-2',
+                      tag: 'px-3 py-1 bg-gray-100 text-gray-700 rounded text-sm',
+                      cardsContainer: 'space-y-3',
+                      card: 'p-4 bg-gray-50 rounded',
+                      cardTitle: 'font-semibold text-gray-900 mb-1',
+                      cardMetadata: 'flex gap-3 mt-2 text-sm text-gray-600',
+                      cardMetadataItem: '',
                       footer: 'absolute bottom-[40px] left-[40px] right-[40px] text-right text-[10pt] text-gray-500',
                     }}
                   />
@@ -589,20 +604,35 @@ export function AgentChatSidebar({
                   height: `${100 / resumeScale}%`,
                 }}
               >
-                <ResumePage
-                  resumeData={transformToResumePageFormat(previewData)}
+                <PaginatedDocument
+                  Template={GenericDocumentTemplate}
+                  documentData={previewData}
                   styleConfig={{
-                    resumeWrapper: 'flex flex-col',
-                    page: 'bg-white shadow-lg p-[40px] relative flex flex-col font-sans text-[12pt] leading-relaxed text-gray-700 mb-5',
+                    documentWrapper: 'flex flex-col',
+                    page: 'w-[794px] bg-white shadow-lg p-[40px] relative flex flex-col font-sans text-[12pt] leading-relaxed text-gray-700 mb-5 min-h-[1122px]',
                     logoContainer: 'mb-4',
                     logo: 'h-24 w-24',
                     header: 'mb-1 pb-4 border-b border-gray-300',
-                    name: 'text-3xl font-bold text-[#05339C] mb-2 leading-relaxed font-sans',
-                    main: 'py-2',
-                    subHeader: 'text-xl font-semibold text-[#05339C] mt-4 mb-2 leading-relaxed font-sans',
+                    content: 'py-2',
+                    section: 'mb-6',
+                    sectionTitle: 'text-xl font-semibold text-[#05339C] mt-4 mb-2 leading-relaxed font-sans',
                     text: 'text-gray-700 mb-1 leading-relaxed font-sans',
+                    paragraph: 'text-gray-700 mb-2 leading-relaxed font-sans text-justify',
+                    keyValueContainer: 'mb-2',
+                    timelineContainer: 'space-y-4',
+                    timelineItem: 'mb-4',
+                    timelineTitle: 'font-semibold text-gray-900',
+                    timelineOrganization: 'text-gray-600',
+                    timelineDate: 'text-sm text-gray-500 italic',
+                    list: 'space-y-1',
                     listItem: 'ps-4 ml-4 list-disc text-gray-700 leading-relaxed font-sans',
-                    sectionSpacing: 'mb-6',
+                    tagsContainer: 'flex flex-wrap gap-2 mt-2',
+                    tag: 'px-3 py-1 bg-gray-100 text-gray-700 rounded text-sm',
+                    cardsContainer: 'space-y-3',
+                    card: 'p-4 bg-gray-50 rounded',
+                    cardTitle: 'font-semibold text-gray-900 mb-1',
+                    cardMetadata: 'flex gap-3 mt-2 text-sm text-gray-600',
+                    cardMetadataItem: '',
                     footer: 'absolute bottom-[40px] left-[40px] right-[40px] text-right text-[10pt] text-gray-500',
                   }}
                 />

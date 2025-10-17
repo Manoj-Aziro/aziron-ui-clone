@@ -213,24 +213,36 @@ export function generateFileName(baseName = 'document', extension = 'pdf', data 
  * Utility function to create a PDF generator for a specific component type
  * This is useful for creating specialized generators (e.g., resume generator, report generator)
  * @param {Function} ComponentClass - The React PDF component class
- * @param {Function} dataTransformer - Function to transform data to component props
+ * @param {Object} componentProps - Props to pass to the component
  * @param {Object} defaultStyles - Default styles for this document type
- * @returns {Function} Generator function
+ * @returns {Object} Generator object with methods
  */
-export function createPdfGeneratorFor(ComponentClass, dataTransformer, defaultStyles = null) {
+export function createPdfGeneratorFor(ComponentClass, componentProps = {}, defaultStyles = null) {
   const generator = getPdfGenerator(defaultStyles ? { defaultStyles } : undefined);
 
-  return async (data, options = {}) => {
-    const transformedData = dataTransformer ? dataTransformer(data) : data;
-    const styles = generator.getStyles(options.styles);
+  return {
+    generateBlob: async (options = {}) => {
+      const styles = generator.getStyles(options.styles);
 
-    const component = React.createElement(ComponentClass, {
-      resumeData: transformedData, // ResumePDF expects resumeData prop
-      styles,
-      ...options.componentProps,
-    });
+      const component = React.createElement(ComponentClass, {
+        ...componentProps,
+        styles,
+        ...options.componentProps,
+      });
 
-    return await generator.generateBlob(component, options);
+      return await generator.generateBlob(component, options);
+    },
+    download: async (fileName = 'document.pdf', options = {}) => {
+      const styles = generator.getStyles(options.styles);
+
+      const component = React.createElement(ComponentClass, {
+        ...componentProps,
+        styles,
+        ...options.componentProps,
+      });
+
+      return await generator.download(component, fileName);
+    },
   };
 }
 

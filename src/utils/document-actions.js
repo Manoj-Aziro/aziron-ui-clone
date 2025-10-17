@@ -68,7 +68,15 @@ export class DownloadActionHandler extends DocumentActionHandler {
       throw new Error('Invalid action data for download');
     }
 
-    const { data, fileName, fileType = DocumentFileType.PDF, blob } = actionData;
+    const { data, fileType = DocumentFileType.PDF, blob } = actionData;
+    let { fileName } = actionData;
+
+    // Ensure fileName has proper extension
+    if (!fileName) {
+      fileName = `document.${fileType}`;
+    } else if (!fileName.toLowerCase().endsWith(`.${fileType}`)) {
+      fileName = `${fileName}.${fileType}`;
+    }
 
     // If blob is already provided, download it directly
     if (blob instanceof Blob) {
@@ -124,11 +132,7 @@ export class DownloadActionHandler extends DocumentActionHandler {
   }
 
   validate(actionData) {
-    return (
-      super.validate(actionData) &&
-      (actionData.blob instanceof Blob || actionData.data) &&
-      actionData.fileName
-    );
+    return super.validate(actionData) && (actionData.blob instanceof Blob || actionData.data);
   }
 }
 
