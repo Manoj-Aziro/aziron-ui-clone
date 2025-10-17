@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Send, Loader2, Eye, MessageSquare, X } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -25,8 +25,9 @@ import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import ResumeUploadCard from '@/components/resume/resume-upload-card';
 import ResumePage from '@/pages/resume/resumePage/ResumePage';
 import resumeService from '@/services/resumeService';
-import { downloadResumePDF } from '@/components/resume/resume-download-handler';
 import { transformToResumePageFormat } from '@/utils/resume-data-transformer';
+import { createDocumentRegistry } from '@/config/document-actions-config';
+import { handleAdaptiveCardAction as executeDocumentAction, extractActionMetadata } from '@/utils/document-actions';
 
 export function AgentChatSidebar({
   agent,
@@ -57,35 +58,61 @@ export function AgentChatSidebar({
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
 
+  // Create document action registry with callbacks
+  const documentRegistry = useMemo(
+    () =>
+      createDocumentRegistry({
+        onPreview: (actionData) => {
+          // Open preview in the sidebar panel
+          setPreviewData(actionData.data);
+          // On mobile, show overlay instead of expanding
+          const isMobile = window.innerWidth < 1024; // lg breakpoint
+          if (isMobile) {
+            setShowMobilePreview(true);
+          } else if (!isExpanded) {
+            onToggleExpand?.();
+          }
+        },
+        setIsDownloading: setIsDownloadingPDF,
+        dispatch,
+      }),
+    [isExpanded, onToggleExpand, dispatch]
+  );
+
   const handleAdaptiveCardAction = useCallback(
     async (actionData) => {
       if (!actionData || !actionData.action) return;
 
-      const { action, resumeData } = actionData;
+      try {
+        // Log the incoming action data for debugging
+        // eslint-disable-next-line no-console
+        console.log('Incoming action data:', actionData);
 
-      if (action === 'download' && resumeData) {
-        setIsDownloadingPDF(true);
-        try {
-          await downloadResumePDF(resumeData);
-        } catch (error) {
-          // eslint-disable-next-line no-console
-          console.error('Failed to download resume:', error);
-        } finally {
-          setIsDownloadingPDF(false);
-        }
-      } else if (action === 'preview' && resumeData) {
-        // Open preview in the sidebar panel instead of modal
-        setPreviewData(resumeData);
-        // On mobile, show overlay instead of expanding
-        const isMobile = window.innerWidth < 1024; // lg breakpoint
-        if (isMobile) {
-          setShowMobilePreview(true);
-        } else if (!isExpanded) {
-          onToggleExpand?.();
-        }
+        // Extract and normalize action metadata
+        const normalized = extractActionMetadata(actionData);
+
+        // eslint-disable-next-line no-console
+        console.log('Normalized action data:', normalized);
+
+        // Handle the action using the generic registry
+        await executeDocumentAction(normalized, documentRegistry);
+      } catch (error) {
+        // eslint-disable-next-line no-console
+        console.error('Failed to handle document action:', error);
+
+        // Optionally dispatch error message to chat
+        dispatch(
+          addAgentMessage({
+            agentId: agent.id,
+            response: {
+              content: `Failed to ${actionData.action} document. Please try again.`,
+              model: 'error',
+            },
+          })
+        );
       }
     },
-    [isExpanded, onToggleExpand]
+    [documentRegistry, dispatch, agent.id]
   );
 
   const handleResumeUpload = useCallback(
