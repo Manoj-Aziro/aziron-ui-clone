@@ -7,7 +7,7 @@
 import aziroSymbol from '@/assets/png/aziroSymbol.png';
 
 // Mock document data generator (generic structure)
-const generateMockResumeData = (fileName) => {
+const generateMockDocumentData = (fileName) => {
   return {
     // Document metadata
     metadata: {
@@ -814,7 +814,7 @@ const processResume = async (formData, onProgress) => {
   }
 
   // Generate mock resume data (testing generic implementation)
-  const documentData = generateMockResumeData(fileName);
+  const documentData = generateMockDocumentData(fileName);
 
   // Final progress update
   if (onProgress) {
@@ -874,12 +874,12 @@ const processResume = async (formData, onProgress) => {
           {
             type: 'Action.Submit',
             title: 'Download',
-            data: { action: 'download', fileName, fileSize, resumeData: documentData },
+            data: { action: 'download', fileName, fileSize, documentData: documentData },
           },
           {
             type: 'Action.Submit',
             title: 'Preview',
-            data: { action: 'preview', fileName, fileSize, resumeData: documentData },
+            data: { action: 'preview', fileName, fileSize, documentData: documentData },
           },
         ],
       },

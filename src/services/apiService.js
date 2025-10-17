@@ -202,7 +202,8 @@ const MOCK_AGENTS = [
   {
     id: 'f8a9c2d1-4e6b-4a8c-9f3d-7e2b8c5d6a9f',
     name: 'Resume Formatter',
-    description: 'AI agent specialized in formatting and optimizing resumes with professional templates and best practices',
+    description:
+      'AI agent specialized in formatting and optimizing resumes with professional templates and best practices',
     provider: 'openai',
     model: 'gpt-4',
     config: {
