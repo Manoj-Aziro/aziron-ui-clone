@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 export function FileUploadPreview({
     onFileSelect,
     onFileRemove,
-    acceptedFileTypes = '.pdf,.doc,.docx,.txt',
+    acceptedFileTypes = '.pdf,.docx,',
     disabled = false,
     className = '',
     hidePreview = false,

@@ -93,6 +93,9 @@ const styles = StyleSheet.create({
         lineHeight: 1.5, // leading-relaxed
         textAlign: 'justify', // text-justify
     },
+    strong: {
+        fontFamily: 'Helvetica-Bold',
+    },
     keyValueContainer: {
         marginBottom: 8, // mb-2
     },

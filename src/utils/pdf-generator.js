@@ -82,10 +82,9 @@ export class PdfGenerator {
   /**
    * Generate a PDF blob from a React component
    * @param {React.Component} component - The React PDF component
-   * @param {Object} options - Generation options
    * @returns {Promise<Blob>}
    */
-  async generateBlob(component, options = {}) {
+  async generateBlob(component) {
     try {
       const blob = await pdf(component).toBlob();
       return blob;
@@ -230,7 +229,7 @@ export function createPdfGeneratorFor(ComponentClass, componentProps = {}, defau
         ...options.componentProps,
       });
 
-      return await generator.generateBlob(component, options);
+      return await generator.generateBlob(component);
     },
     download: async (fileName = 'document.pdf', options = {}) => {
       const styles = generator.getStyles(options.styles);

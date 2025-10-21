@@ -553,7 +553,7 @@ export function AgentChatSidebar({
               <FileUploadPreview
                 onFileSelect={handleFileSelect}
                 onFileRemove={handleFileRemove}
-                acceptedFileTypes=".pdf,.doc,.docx,.txt"
+                acceptedFileTypes=".pdf,.docx,"
                 disabled={isSending}
                 hidePreview={true}
               >
