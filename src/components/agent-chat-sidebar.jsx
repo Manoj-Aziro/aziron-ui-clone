@@ -22,7 +22,6 @@ import {
   addAgentMessage,
 } from '@/redux/slices/chatSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
-import ResumeUploadCard from '@/components/resume/resume-upload-card';
 import PaginatedDocument from '@/components/document/PaginatedDocument';
 import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
 import mockDocumentService from '@/services/mockDocumentService';
@@ -407,19 +406,13 @@ export function AgentChatSidebar({
           <SidebarContent className={sidebarContentClasses}>
             <div ref={messagesContainerRef} className={contentContainerClasses}>
               {messages.length === 0 ? (
-                isResumeFormatter ? (
-                  <div className="flex flex-1 items-center justify-center">
-                    <ResumeUploadCard onUpload={handleResumeUpload} isProcessing={isSending} />
-                  </div>
-                ) : (
-                  <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                    <MessageSquare
-                      className="h-10 w-10 text-muted-foreground/60"
-                      aria-hidden="true"
-                    />
-                    <p className="text-sm font-medium">Start a conversation with {agentName}</p>
-                  </div>
-                )
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
+                  <MessageSquare
+                    className="h-10 w-10 text-muted-foreground/60"
+                    aria-hidden="true"
+                  />
+                  <p className="text-sm font-medium">Start a conversation with {agentName}</p>
+                </div>
               ) : (
                 messages.map((msg) => {
                   const isAgentMessage = msg.sender === 'agent';
@@ -502,113 +495,109 @@ export function AgentChatSidebar({
             </div>
           )}
 
-          {!(isResumeFormatter && hasMessages === false) && (
-            <>
-              <div
-                role="separator"
-                aria-orientation="vertical"
-                className="-mb-1 cursor-row-resize h-2 w-full bg-transparent"
-                onMouseDown={handleMouseDown}
-                onTouchStart={handleTouchStart}
-              />
-              {/* File preview - positioned above footer */}
-              {selectedFile && (
-                <div className={cn(
-                  'px-4 pb-2',
-                  isExpanded ? 'lg:px-8' : undefined
-                )}>
-                  <div className={cn(
-                    'mx-auto w-full max-w-5xl',
-                    shouldShowPreviewPanel ? 'lg:mx-0' : undefined
-                  )}>
-                    <div className="flex items-center gap-2 rounded-lg border border-border bg-card p-2">
-                      <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
-                        {selectedFile.type?.startsWith('image/') ? (
-                          <img
-                            // eslint-disable-next-line no-undef
-                            src={URL.createObjectURL(selectedFile)}
-                            alt={selectedFile.name}
-                            className="h-full w-full rounded object-cover"
-                          />
-                        ) : (
-                          <FileText className="h-5 w-5 text-muted-foreground" />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{selectedFile.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {(selectedFile.size / 1024).toFixed(1)} KB
-                        </p>
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 flex-shrink-0"
-                        onClick={handleFileRemove}
-                        aria-label="Remove file"
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              )}
-              <SidebarFooter
-                ref={footerRef}
-                className={footerClasses}
-                style={{ height: footerHeight }}
-              >
-                <div className={footerInnerClasses}>
-                  <FileUploadPreview
-                    onFileSelect={handleFileSelect}
-                    onFileRemove={handleFileRemove}
-                    acceptedFileTypes=".pdf,.doc,.docx,.txt"
-                    disabled={isSending}
-                    hidePreview={true}
-                  >
-                    {({ onClick, disabled }) => (
-                      <Button
-                        onClick={onClick}
-                        disabled={disabled}
-                        size="icon"
-                        variant="ghost"
-                        className="absolute bottom-2 right-12 h-8 w-8"
-                        aria-label="Attach file"
-                      >
-                        <Paperclip className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </FileUploadPreview>
-                  <Textarea
-                    value={message}
-                    onChange={(event) =>
-                      dispatch(setCurrentQuery({ agentId: agent.id, query: event.target.value }))
-                    }
-                    onKeyDown={handleKeyDown}
-                    placeholder={`Message ${agentName}...`}
-                    className={cn(
-                      'min-h-0 pr-24 border border-gray-500 overflow-auto resize-none',
-                      footerHeight > INITIAL_FOOTER_HEIGHT ? 'h-full flex-1' : 'h-auto'
-                    )}
-                    rows={3}
-                  />
-                  <Button
-                    onClick={handleSend}
-                    disabled={(!message.trim() && !selectedFile) || isSending}
-                    size="icon"
-                    className="absolute bottom-2 right-2 h-8 w-8"
-                    aria-label="Send message"
-                  >
-                    {isSending ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            className="-mb-1 cursor-row-resize h-2 w-full bg-transparent"
+            onMouseDown={handleMouseDown}
+            onTouchStart={handleTouchStart}
+          />
+          {/* File preview - positioned above footer */}
+          {selectedFile && (
+            <div className={cn(
+              'px-4 pb-2',
+              isExpanded ? 'lg:px-8' : undefined
+            )}>
+              <div className={cn(
+                'mx-auto w-full max-w-5xl',
+                shouldShowPreviewPanel ? 'lg:mx-0' : undefined
+              )}>
+                <div className="flex items-center gap-2 rounded-lg border border-border bg-card p-2">
+                  <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
+                    {selectedFile.type?.startsWith('image/') ? (
+                      <img
+                        // eslint-disable-next-line no-undef
+                        src={URL.createObjectURL(selectedFile)}
+                        alt={selectedFile.name}
+                        className="h-full w-full rounded object-cover"
+                      />
                     ) : (
-                      <Send className="h-4 w-4" />
+                      <FileText className="h-5 w-5 text-muted-foreground" />
                     )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{selectedFile.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {(selectedFile.size / 1024).toFixed(1)} KB
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 flex-shrink-0"
+                    onClick={handleFileRemove}
+                    aria-label="Remove file"
+                  >
+                    <X className="h-4 w-4" />
                   </Button>
                 </div>
-              </SidebarFooter>
-            </>
+              </div>
+            </div>
           )}
+          <SidebarFooter
+            ref={footerRef}
+            className={footerClasses}
+            style={{ height: footerHeight }}
+          >
+            <div className={footerInnerClasses}>
+              <FileUploadPreview
+                onFileSelect={handleFileSelect}
+                onFileRemove={handleFileRemove}
+                acceptedFileTypes=".pdf,.doc,.docx,.txt"
+                disabled={isSending}
+                hidePreview={true}
+              >
+                {({ onClick, disabled }) => (
+                  <Button
+                    onClick={onClick}
+                    disabled={disabled}
+                    size="icon"
+                    variant="ghost"
+                    className="absolute bottom-2 right-12 h-8 w-8"
+                    aria-label="Attach file"
+                  >
+                    <Paperclip className="h-4 w-4" />
+                  </Button>
+                )}
+              </FileUploadPreview>
+              <Textarea
+                value={message}
+                onChange={(event) =>
+                  dispatch(setCurrentQuery({ agentId: agent.id, query: event.target.value }))
+                }
+                onKeyDown={handleKeyDown}
+                placeholder={`Message ${agentName}...`}
+                className={cn(
+                  'min-h-0 pr-24 border border-gray-500 overflow-auto resize-none',
+                  footerHeight > INITIAL_FOOTER_HEIGHT ? 'h-full flex-1' : 'h-auto'
+                )}
+                rows={3}
+              />
+              <Button
+                onClick={handleSend}
+                disabled={(!message.trim() && !selectedFile) || isSending}
+                size="icon"
+                className="absolute bottom-2 right-2 h-8 w-8"
+                aria-label="Send message"
+              >
+                {isSending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+              </Button>
+            </div>
+          </SidebarFooter>
         </div>
 
         {shouldShowPreviewPanel ? (
