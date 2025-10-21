@@ -94,7 +94,7 @@ export class PdfGenerator {
   }
 
   /**
-   * Generate a PDF and return as data URL
+   * Generate a PDF and return as Object URL
    * @param {React.Component} component - The React PDF component
    * @returns {Promise<string>}
    */

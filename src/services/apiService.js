@@ -230,40 +230,6 @@ export const mockGetAgents = () =>
     }, 600);
   });
 
-const createMockLoginPayload = (credentials) => {
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + 60 * 60 * 1000);
-  const normalizedUsername = credentials.username?.trim() ?? 'admin';
-
-  return {
-    user: {
-      id: MOCK_USER_ID,
-      username: normalizedUsername,
-      email: `${normalizedUsername}@aziron.com`,
-      first_name: 'System',
-      last_name: 'Administrator',
-      role: 'admin',
-      status: 'active',
-      super_user: false,
-      primary_group_id: null,
-      metadata: {},
-      created_at: '2025-09-18T08:54:26.492249Z',
-      updated_at: now.toISOString(),
-      last_login_at: now.toISOString(),
-    },
-    token: 'SAMPLE_JWT_TOKEN',
-    expires_at: expiresAt.toISOString(),
-    refresh_token: 'SAMPLE_REFRESH_TOKEN',
-  };
-};
-
-const mockLogin = (credentials) =>
-  new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({ data: createMockLoginPayload(credentials) });
-    }, 750);
-  });
-
 export const login = (data) => {
   return apiClient.post(API_ENDPOINTS.AUTH.LOGIN, data, { skipAuth: true });
 };

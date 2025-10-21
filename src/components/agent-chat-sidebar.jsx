@@ -55,7 +55,7 @@ export function AgentChatSidebar({
   const [previewData, setPreviewData] = useState(null);
   const [isDownloadingPDF, setIsDownloadingPDF] = useState(false);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
-  const [resumeScale, setResumeScale] = useState(0.5);
+  const [documentScale, setDocumentScale] = useState(0.5);
   const [selectedFile, setSelectedFile] = useState(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
@@ -117,14 +117,14 @@ export function AgentChatSidebar({
     [documentRegistry, dispatch, agent.id]
   );
 
-  const handleResumeUpload = useCallback(
+  const handleFileUpload = useCallback(
     async (file) => {
       try {
         // Add user message showing file upload
         dispatch(
           addUserMessage({
             agentId: agent.id,
-            message: `📄 Uploaded resume: ${file.name}`,
+            message: `📄 Uploaded file: ${file.name}`,
           })
         );
 
@@ -144,14 +144,14 @@ export function AgentChatSidebar({
                 agentId: agent.id,
                 response: {
                   content: msg,
-                  model: 'resume-formatter-progress',
+                  model: 'document-processor-progress',
                 },
               })
             );
           }
         };
 
-        // Process the resume using the mock service with progress streaming
+        // Process the document using the mock service with progress streaming
         const result = await mockDocumentService.processResume(formData, onProgress);
 
         if (result.success && result.adaptiveCard) {
@@ -165,19 +165,19 @@ export function AgentChatSidebar({
               agentId: agent.id,
               response: {
                 content: adaptiveCardMessage,
-                model: 'resume-formatter',
+                model: 'document-processor',
               },
             })
           );
         }
       } catch (error) {
         // eslint-disable-next-line no-console
-        console.error('Failed to process resume:', error);
+        console.error('Failed to process document:', error);
         dispatch(
           addAgentMessage({
             agentId: agent.id,
             response: {
-              content: 'Failed to process resume. Please try again.',
+              content: 'Failed to process document. Please try again.',
               model: 'error',
             },
           })
@@ -194,12 +194,12 @@ export function AgentChatSidebar({
   useEffect(() => {
     const calculateScale = () => {
       const screenWidth = window.innerWidth;
-      const resumeWidth = 768; // 3xl width in pixels (approximate)
+      const documentWidth = 768; // 3xl width in pixels (approximate)
       const minWidth = 400;
 
-      // Calculate scale to fit resume width in screen width
-      const scale = Math.min(1, (screenWidth - 32) / resumeWidth); // 32px for padding
-      setResumeScale(Math.max(scale, minWidth / resumeWidth));
+      // Calculate scale to fit document width in screen width
+      const scale = Math.min(1, (screenWidth - 32) / documentWidth); // 32px for padding
+      setDocumentScale(Math.max(scale, minWidth / documentWidth));
     };
 
     calculateScale();
@@ -270,11 +270,6 @@ export function AgentChatSidebar({
   const avatar = getAgentAvatar(agent);
   const isSending = status === 'loading';
 
-  // Check if this is the Resume Formatter agent
-  const RESUME_FORMATTER_ID = 'f8a9c2d1-4e6b-4a8c-9f3d-7e2b8c5d6a9f';
-  const isResumeFormatter = agent.id === RESUME_FORMATTER_ID;
-  const hasMessages = messages.length > 0;
-
   const handleSend = () => {
     const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
 
@@ -310,7 +305,7 @@ export function AgentChatSidebar({
 
   const handleSendWithFile = async () => {
     if (selectedFile) {
-      await handleResumeUpload(selectedFile);
+      await handleFileUpload(selectedFile);
       setSelectedFile(null);
     }
     if (message.trim()) {
@@ -320,7 +315,7 @@ export function AgentChatSidebar({
   };
 
   const isPreviewEnabled = Boolean(agent?.isPreview ?? agent?.is_preview);
-  const shouldShowPreviewPanel = isExpanded && previewData && isResumeFormatter;
+  const shouldShowPreviewPanel = isExpanded && previewData;
 
   const headerContent = (
     <>
@@ -605,7 +600,7 @@ export function AgentChatSidebar({
             <div className={previewPanelClasses}>
               {/* Header with close button */}
               <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
-                <h2 className="text-lg font-semibold">Resume Preview</h2>
+                <h2 className="text-lg font-semibold">Document Preview</h2>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -663,12 +658,12 @@ export function AgentChatSidebar({
       </div>
 
       {/* Mobile Preview Overlay */}
-      {showMobilePreview && previewData && isResumeFormatter && (
+      {showMobilePreview && previewData && (
         <div className="fixed inset-0 z-50 bg-background lg:hidden">
           <div className="flex h-full flex-col">
             {/* Header with close button */}
             <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
-              <h2 className="text-lg font-semibold">Resume Preview</h2>
+              <h2 className="text-lg font-semibold">Document Preview</h2>
               <Button
                 variant="ghost"
                 size="icon"
@@ -682,10 +677,10 @@ export function AgentChatSidebar({
             <div className="flex-1 overflow-auto bg-gray-100">
               <div
                 style={{
-                  transform: `scale(${resumeScale})`,
+                  transform: `scale(${documentScale})`,
                   transformOrigin: 'top left',
                   width: '768px',
-                  height: `${100 / resumeScale}%`,
+                  height: `${100 / documentScale}%`,
                 }}
               >
                 <PaginatedDocument
