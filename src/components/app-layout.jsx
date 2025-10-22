@@ -24,7 +24,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Breadcrumb,
@@ -197,7 +197,6 @@ export function AppLayout({ children }) {
         >
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
             <header className="flex h-16 items-center gap-2 border-b px-4">
-              <SidebarTrigger className="md:hidden" />
               <div className="flex flex-1 items-center gap-3">
                 <SidebarCollapseToggle />
                 <div className="flex flex-1 flex-col gap-1">
