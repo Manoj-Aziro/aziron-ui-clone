@@ -26,7 +26,10 @@ import PaginatedDocument from '@/components/document/PaginatedDocument';
 import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
 import mockDocumentService from '@/services/mockDocumentService';
 import { createDocumentRegistry } from '@/config/document-actions-config';
-import { handleAdaptiveCardAction as executeDocumentAction, extractActionMetadata } from '@/utils/document-actions';
+import {
+  handleAdaptiveCardAction as executeDocumentAction,
+  extractActionMetadata,
+} from '@/utils/document-actions';
 import FileUploadPreview from '@/components/file-upload-preview';
 import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 
@@ -34,7 +37,7 @@ export function AgentChatSidebar({
   agent,
   onClose,
   isExpanded = false,
-  onToggleExpand = () => { },
+  onToggleExpand = () => {},
   style,
   ...props
 }) {
@@ -55,7 +58,7 @@ export function AgentChatSidebar({
   const [previewData, setPreviewData] = useState(null);
   const [isDownloadingPDF, setIsDownloadingPDF] = useState(false);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
-  const [documentScale, setDocumentScale] = useState(0.5);
+  const [resumeScale, setResumeScale] = useState(0.5);
   const [selectedFile, setSelectedFile] = useState(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
@@ -87,19 +90,17 @@ export function AgentChatSidebar({
 
       try {
         // Log the incoming action data for debugging
-        // eslint-disable-next-line no-console
+
         console.log('Incoming action data:', actionData);
 
         // Extract and normalize action metadata
         const normalized = extractActionMetadata(actionData);
 
-        // eslint-disable-next-line no-console
         console.log('Normalized action data:', normalized);
 
         // Handle the action using the generic registry
         await executeDocumentAction(normalized, documentRegistry);
       } catch (error) {
-        // eslint-disable-next-line no-console
         console.error('Failed to handle document action:', error);
 
         // Optionally dispatch error message to chat
@@ -171,7 +172,6 @@ export function AgentChatSidebar({
           );
         }
       } catch (error) {
-        // eslint-disable-next-line no-console
         console.error('Failed to process document:', error);
         dispatch(
           addAgentMessage({
@@ -199,7 +199,7 @@ export function AgentChatSidebar({
 
       // Calculate scale to fit document width in screen width
       const scale = Math.min(1, (screenWidth - 32) / documentWidth); // 32px for padding
-      setDocumentScale(Math.max(scale, minWidth / documentWidth));
+      setResumeScale(Math.max(scale, minWidth / documentWidth));
     };
 
     calculateScale();
@@ -322,9 +322,7 @@ export function AgentChatSidebar({
       {shouldShowPreviewPanel && <SidebarCollapseToggle />}
       <AgentIcon avatar={avatar} />
       <div className="flex min-w-0 flex-col">
-        <span className="text-xs font-medium uppercase text-muted-foreground">
-          Selected Agent
-        </span>
+        <span className="text-xs font-medium uppercase text-muted-foreground">Selected Agent</span>
         <span className="text-sm font-semibold text-foreground max-w-[180px] truncate">
           {agentName}
         </span>
@@ -332,18 +330,19 @@ export function AgentChatSidebar({
     </>
   );
 
-  const headerActions = !isExpanded && isPreviewEnabled ? (
-    <Button
-      variant="outline"
-      size="sm"
-      type="button"
-      onClick={() => onToggleExpand?.()}
-      aria-label="Show preview"
-      className="gap-2"
-    >
-      <Eye className="h-4 w-4" />
-    </Button>
-  ) : null;
+  const headerActions =
+    !isExpanded && isPreviewEnabled ? (
+      <Button
+        variant="outline"
+        size="sm"
+        type="button"
+        onClick={() => onToggleExpand?.()}
+        aria-label="Show preview"
+        className="gap-2"
+      >
+        <Eye className="h-4 w-4" />
+      </Button>
+    ) : null;
 
   const contentContainerClasses = cn(
     'flex flex-1 flex-col gap-4 mx-auto w-full max-w-5xl',
@@ -381,9 +380,7 @@ export function AgentChatSidebar({
     'flex min-h-0 flex-col overflow-y-auto border-l border-border/60',
     'flex-[3]'
   );
-  const previewPanelClasses = cn(
-    'flex flex-1 flex-col h-full bg-background'
-  );
+  const previewPanelClasses = cn('flex flex-1 flex-col h-full bg-background');
 
   return (
     <SidebarRight
@@ -499,14 +496,13 @@ export function AgentChatSidebar({
           />
           {/* File preview - positioned above footer */}
           {selectedFile && (
-            <div className={cn(
-              'px-4 pb-2',
-              isExpanded ? 'lg:px-8' : undefined
-            )}>
-              <div className={cn(
-                'mx-auto w-full max-w-5xl',
-                shouldShowPreviewPanel ? 'lg:mx-0' : undefined
-              )}>
+            <div className={cn('px-4 pb-2', isExpanded ? 'lg:px-8' : undefined)}>
+              <div
+                className={cn(
+                  'mx-auto w-full max-w-5xl',
+                  shouldShowPreviewPanel ? 'lg:mx-0' : undefined
+                )}
+              >
                 <div className="flex items-center gap-2 rounded-lg border border-border bg-card p-2">
                   <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
                     {selectedFile.type?.startsWith('image/') ? (
@@ -539,11 +535,7 @@ export function AgentChatSidebar({
               </div>
             </div>
           )}
-          <SidebarFooter
-            ref={footerRef}
-            className={footerClasses}
-            style={{ height: footerHeight }}
-          >
+          <SidebarFooter ref={footerRef} className={footerClasses} style={{ height: footerHeight }}>
             <div className={footerInnerClasses}>
               <FileUploadPreview
                 onFileSelect={handleFileSelect}
@@ -628,7 +620,8 @@ export function AgentChatSidebar({
                       contactItem: 'text-[11pt] text-gray-700 mb-0.5 leading-snug',
                       content: 'py-2',
                       section: 'mb-6',
-                      sectionTitle: 'text-xl font-semibold text-[#05339C] mt-4 mb-2 leading-relaxed font-sans',
+                      sectionTitle:
+                        'text-xl font-semibold text-[#05339C] mt-4 mb-2 leading-relaxed font-sans',
                       text: 'text-gray-700 mb-1 leading-relaxed font-sans',
                       paragraph: 'text-gray-700 mb-2 leading-relaxed font-sans text-justify',
                       keyValueContainer: 'mb-2',
@@ -647,7 +640,8 @@ export function AgentChatSidebar({
                       cardTitle: 'font-semibold text-gray-900 mb-1',
                       cardMetadata: 'flex gap-3 mt-2 text-sm text-gray-600',
                       cardMetadataItem: '',
-                      footer: 'absolute bottom-[40px] left-[40px] right-[40px] text-right text-[10pt] text-gray-500',
+                      footer:
+                        'absolute bottom-[40px] left-[40px] right-[40px] text-right text-[10pt] text-gray-500',
                     }}
                   />
                 )}
@@ -677,10 +671,10 @@ export function AgentChatSidebar({
             <div className="flex-1 overflow-auto bg-gray-100">
               <div
                 style={{
-                  transform: `scale(${documentScale})`,
+                  transform: `scale(${resumeScale})`,
                   transformOrigin: 'top left',
                   width: '768px',
-                  height: `${100 / documentScale}%`,
+                  height: `${100 / resumeScale}%`,
                 }}
               >
                 <PaginatedDocument
@@ -698,7 +692,8 @@ export function AgentChatSidebar({
                     contactItem: 'text-[11pt] text-gray-700 mb-0.5 leading-snug',
                     content: 'py-2',
                     section: 'mb-6',
-                    sectionTitle: 'text-xl font-semibold text-[#05339C] mt-4 mb-2 leading-relaxed font-sans',
+                    sectionTitle:
+                      'text-xl font-semibold text-[#05339C] mt-4 mb-2 leading-relaxed font-sans',
                     text: 'text-gray-700 mb-1 leading-relaxed font-sans',
                     paragraph: 'text-gray-700 mb-2 leading-relaxed font-sans text-justify',
                     keyValueContainer: 'mb-2',
@@ -717,7 +712,8 @@ export function AgentChatSidebar({
                     cardTitle: 'font-semibold text-gray-900 mb-1',
                     cardMetadata: 'flex gap-3 mt-2 text-sm text-gray-600',
                     cardMetadataItem: '',
-                    footer: 'absolute bottom-[40px] left-[40px] right-[40px] text-right text-[10pt] text-gray-500',
+                    footer:
+                      'absolute bottom-[40px] left-[40px] right-[40px] text-right text-[10pt] text-gray-500',
                   }}
                 />
               </div>
