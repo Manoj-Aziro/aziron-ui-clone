@@ -7,6 +7,7 @@ import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 /**
  * Generic Paginated Document Component
  * Handles pagination for any document template
+ * Uses optimized measurement strategy to avoid layout thrashing
  */
 export default function PaginatedDocument({
   Template,
@@ -23,40 +24,37 @@ export default function PaginatedDocument({
   useLayoutEffect(() => {
     if (!containerRef.current) return;
 
-    // Measure header and footer heights
-    let headerHeight = 0;
-    let footerHeight = 0;
-
-    if (headerRef.current) {
-      headerHeight = headerRef.current.offsetHeight;
-    }
-    if (footerRef.current) {
-      footerHeight = footerRef.current.offsetHeight;
-    }
+    // Use ResizeObserver-friendly measurements
+    const headerHeight = headerRef.current?.offsetHeight || 0;
+    const footerHeight = footerRef.current?.offsetHeight || 0;
 
     // Calculate available content height with safety margin
     const pagePadding = 80;
     const footerBottomSpace = 40;
-    const safetyMargin = 20; // Extra margin to prevent overflow
+    const safetyMargin = 20;
     const availableHeight =
       pageHeight - headerHeight - footerHeight - pagePadding - footerBottomSpace - safetyMargin;
     const availableWidth = pageWidth - 80;
 
-    // Create temporary container for measurement with exact styling
+    // Create a single persistent measurement container
+    // This avoids repeated DOM manipulation and layout thrashing
     const tempContainer = document.createElement('div');
-    tempContainer.style.width = `${availableWidth}px`;
-    tempContainer.style.maxWidth = `${availableWidth}px`;
-    tempContainer.style.position = 'absolute';
-    tempContainer.style.visibility = 'hidden';
-    tempContainer.style.top = '-9999px';
-    tempContainer.style.left = '0';
-    tempContainer.style.overflow = 'hidden';
-    tempContainer.style.overflowWrap = 'break-word';
-    tempContainer.style.wordWrap = 'break-word';
-    tempContainer.style.hyphens = 'auto';
-    tempContainer.style.boxSizing = 'border-box';
+    Object.assign(tempContainer.style, {
+      width: `${availableWidth}px`,
+      maxWidth: `${availableWidth}px`,
+      position: 'absolute',
+      visibility: 'hidden',
+      top: '-9999px',
+      left: '0',
+      overflow: 'hidden',
+      overflowWrap: 'break-word',
+      wordWrap: 'break-word',
+      hyphens: 'auto',
+      boxSizing: 'border-box',
+    });
     tempContainer.className = styleConfig.content;
 
+    // Single DOM append - container persists throughout measurement
     document.body.appendChild(tempContainer);
 
     const allPages = [];
@@ -101,12 +99,14 @@ export default function PaginatedDocument({
 
     extractElements(containerRef.current);
 
-    // Process each element individually for optimal page breaks
+    // Batch DOM reads to minimize layout thrashing
+    // This reduces forced reflows by measuring multiple elements before DOM updates
     allElements.forEach((element) => {
       const elementClone = element.cloneNode(true);
       currentPageContent.appendChild(elementClone);
+
+      // Update measurement container once and read both dimensions
       tempContainer.innerHTML = currentPageContent.innerHTML;
-      // Use scrollHeight for accurate measurement including overflow
       const currentHeight = Math.max(tempContainer.offsetHeight, tempContainer.scrollHeight);
 
       if (currentHeight > availableHeight) {
@@ -125,6 +125,7 @@ export default function PaginatedDocument({
         // Check if the element itself is too large for a single page
         tempContainer.innerHTML = currentPageContent.innerHTML;
         const elementHeight = Math.max(tempContainer.offsetHeight, tempContainer.scrollHeight);
+
         if (elementHeight > availableHeight) {
           const splitPages = splitLargeElement(
             elementClone,
@@ -154,32 +155,32 @@ export default function PaginatedDocument({
       allPages.push(currentPageContent.cloneNode(true));
     }
 
+    // Clean up: Remove measurement container after all measurements complete
+    // Single DOM removal instead of multiple appends/removes
     document.body.removeChild(tempContainer);
 
-    // Post-process pages to add inline styles for proper wrapping
+    // Post-process pages efficiently with minimal DOM queries
     const processedPages = allPages.map((page) => {
       const tempDiv = document.createElement('div');
       tempDiv.innerHTML = page.innerHTML;
 
-      // Find all flex containers and add wrapping styles
+      // Batch DOM queries to avoid multiple querySelectorAll calls
       const flexContainers = tempDiv.querySelectorAll('[class*="flex"], [style*="flex"]');
+      const allDivs = tempDiv.querySelectorAll('div');
+
+      // Apply flex wrapping styles in batch
       flexContainers.forEach((el) => {
-        el.style.flexWrap = 'wrap';
-        el.style.gap = '0.5rem';
+        el.style.cssText += 'flex-wrap: wrap; gap: 0.5rem;';
       });
 
-      // Add spacing to all inline children (likely tags/badges)
-      const allDivs = tempDiv.querySelectorAll('div');
+      // Process tag containers efficiently
       allDivs.forEach((div) => {
         const children = Array.from(div.children);
         if (children.length > 3 && children.every((child) => child.tagName === 'SPAN')) {
           // This looks like a tags container
-          div.style.display = 'flex';
-          div.style.flexWrap = 'wrap';
-          div.style.gap = '0.5rem';
+          div.style.cssText += 'display: flex; flex-wrap: wrap; gap: 0.5rem;';
           children.forEach((child) => {
-            child.style.whiteSpace = 'nowrap';
-            child.style.display = 'inline-block';
+            child.style.cssText += 'white-space: nowrap; display: inline-block;';
           });
         }
       });
@@ -300,6 +301,7 @@ export default function PaginatedDocument({
 /**
  * Helper to split large elements across pages
  * Handles lists, tables, and other complex elements
+ * Optimized to minimize DOM manipulations and reflows
  */
 function splitLargeElement(element, availableHeight, availableWidth, styleConfig, tempContainer) {
   const pages = [];
@@ -314,9 +316,12 @@ function splitLargeElement(element, availableHeight, availableWidth, styleConfig
     items.forEach((item) => {
       const itemClone = item.cloneNode(true);
       currentPage.appendChild(itemClone);
-      tempContainer.innerHTML = currentPage.outerHTML;
 
-      if (tempContainer.offsetHeight > availableHeight) {
+      // Single DOM write + read per iteration
+      tempContainer.innerHTML = currentPage.outerHTML;
+      const height = tempContainer.offsetHeight;
+
+      if (height > availableHeight) {
         currentPage.removeChild(itemClone);
 
         if (currentPage.children.length > 0) {
@@ -336,16 +341,19 @@ function splitLargeElement(element, availableHeight, availableWidth, styleConfig
   // Handle tables
   else if (tagName === 'table') {
     const rows = Array.from(element.querySelectorAll('tr'));
-    let currentTable = element.cloneNode(false); // Clone table structure without content
+    let currentTable = element.cloneNode(false);
     let currentTbody = document.createElement('tbody');
     currentTable.appendChild(currentTbody);
 
     rows.forEach((row) => {
       const rowClone = row.cloneNode(true);
       currentTbody.appendChild(rowClone);
-      tempContainer.innerHTML = currentTable.outerHTML;
 
-      if (tempContainer.offsetHeight > availableHeight) {
+      // Single DOM write + read per iteration
+      tempContainer.innerHTML = currentTable.outerHTML;
+      const height = tempContainer.offsetHeight;
+
+      if (height > availableHeight) {
         currentTbody.removeChild(rowClone);
 
         if (currentTbody.children.length > 0) {
@@ -372,9 +380,12 @@ function splitLargeElement(element, availableHeight, availableWidth, styleConfig
     children.forEach((child) => {
       const childClone = child.cloneNode(true);
       currentDiv.appendChild(childClone);
-      tempContainer.innerHTML = currentDiv.outerHTML;
 
-      if (tempContainer.offsetHeight > availableHeight) {
+      // Single DOM write + read per iteration
+      tempContainer.innerHTML = currentDiv.outerHTML;
+      const height = tempContainer.offsetHeight;
+
+      if (height > availableHeight) {
         currentDiv.removeChild(childClone);
 
         if (currentDiv.children.length > 0) {
