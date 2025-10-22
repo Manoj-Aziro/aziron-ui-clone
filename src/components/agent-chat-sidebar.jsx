@@ -526,7 +526,6 @@ export function AgentChatSidebar({
                   <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
                     {selectedFile.type?.startsWith('image/') ? (
                       <img
-                        // eslint-disable-next-line no-undef
                         src={URL.createObjectURL(selectedFile)}
                         alt={selectedFile.name}
                         className="h-full w-full rounded object-cover"

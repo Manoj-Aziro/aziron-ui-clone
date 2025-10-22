@@ -28,6 +28,7 @@ export default [
         clearTimeout: 'readonly',
         console: 'readonly',
         FormData: 'readonly',
+        URL: 'readonly',
       },
     },
     plugins: {

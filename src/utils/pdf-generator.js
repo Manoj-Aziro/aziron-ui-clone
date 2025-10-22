@@ -145,11 +145,8 @@ export class PdfGenerator {
       return this.config.defaultStyles;
     }
 
-    // Merge custom styles with defaults
-    return StyleSheet.create({
-      ...this.config.defaultStyles,
-      ...customStyles,
-    });
+    // Merge custom styles with defaults using StyleSheet.flatten
+    return StyleSheet.flatten([this.config.defaultStyles, customStyles]);
   }
 }
 

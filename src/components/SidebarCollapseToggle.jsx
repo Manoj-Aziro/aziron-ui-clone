@@ -1,19 +1,14 @@
 import { PanelLeftOpen, PanelLeftClose } from 'lucide-react';
+import PropTypes from 'prop-types';
 import { Button } from '@/components/ui/button';
 import { useSidebar } from '@/components/ui/sidebar';
 
 export function SidebarCollapseToggle({ customState, onCustomToggle }) {
-  // Always call the hook, but we might not use it if custom props are provided
-  let sidebarContext;
-  try {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    sidebarContext = useSidebar();
-  } catch {
-    // If not in sidebar context, that's okay when using custom props
-    sidebarContext = null;
-  }
+  // Always call the hook unconditionally at the top level
+  // The hook will return null if not within a SidebarProvider context
+  const sidebarContext = useSidebar();
 
-  // Use custom props if provided, otherwise use sidebar context
+  // Use custom props if provided, otherwise fallback to sidebar context
   const state = customState || sidebarContext?.state || 'expanded';
   const toggleSidebar = onCustomToggle || sidebarContext?.toggleSidebar;
 
@@ -33,5 +28,10 @@ export function SidebarCollapseToggle({ customState, onCustomToggle }) {
     </Button>
   );
 }
+
+SidebarCollapseToggle.propTypes = {
+  customState: PropTypes.oneOf(['collapsed', 'expanded']),
+  onCustomToggle: PropTypes.func,
+};
 
 export default SidebarCollapseToggle;

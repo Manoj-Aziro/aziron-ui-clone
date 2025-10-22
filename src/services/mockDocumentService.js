@@ -916,31 +916,9 @@ const updateResume = async (payload) => {
   };
 };
 
-/**
- * Download resume as PDF
- * @param {Object} payload - Download payload with messageId and data
- * @returns {Promise<void>}
- */
-const downloadResume = async (payload) => {
-  // Simulate API call delay
-  await mockDelay(1000);
-
-  // In a real implementation, this would call the backend to generate a PDF
-  // For now, we'll show an alert
-  alert(
-    'PDF download functionality is not yet implemented.\n\nIn production, this would generate and download a formatted PDF of your resume.'
-  );
-
-  return {
-    success: true,
-    message: 'Resume download initiated',
-  };
-};
-
 const mockDocumentService = {
   processResume,
   updateResume,
-  downloadResume,
 };
 
 export default mockDocumentService;
