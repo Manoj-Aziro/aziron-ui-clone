@@ -88,11 +88,14 @@ export function AgentChatSidebar({
     [isExpanded, onToggleExpand, dispatch]
   );
 
-  // Automatically collapse left sidebar when preview appears
+  // Automatically collapse/expand left sidebar based on preview state
   useEffect(() => {
     if (previewData && isExpanded) {
       // Collapse the left sidebar when document preview is shown
       setLeftSidebarOpen(false);
+    } else if (!previewData || !isExpanded) {
+      // Expand the left sidebar when preview is closed
+      setLeftSidebarOpen(true);
     }
   }, [previewData, isExpanded, setLeftSidebarOpen]);
 
