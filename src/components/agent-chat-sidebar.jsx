@@ -105,12 +105,15 @@ export function AgentChatSidebar({
       if (!actionData || !actionData.action) return;
 
       try {
-        // Log the incoming action data for debugging
-        console.log('Incoming action data:', actionData);
-
+        // Log the incoming action data for debugging (development only)
+        if (import.meta.env.DEV) {
+          console.log('Incoming action data:', actionData);
+        }
         // Extract and normalize action metadata
         const normalized = extractActionMetadata(actionData);
-        console.log('Normalized action data:', normalized);
+        if (import.meta.env.DEV) {
+          console.log('Normalized action data:', normalized);
+        }
 
         // Handle the action using the generic registry
         await executeDocumentAction(normalized, documentRegistry);
