@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import PropTypes from 'prop-types';
 import { Send, Loader2, Eye, MessageSquare, X, Paperclip, FileText } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -57,7 +58,7 @@ export function AgentChatSidebar({
   const [footerHeight, setFooterHeight] = useState(INITIAL_FOOTER_HEIGHT);
   const [maxFooterHeight, setMaxFooterHeight] = useState(240);
   const [previewData, setPreviewData] = useState(null);
-  const [isDownloadingPDF, setIsDownloadingPDF] = useState(false);
+  const [, setIsDownloadingPDF] = useState(false);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
   const [resumeScale, setResumeScale] = useState(0.5);
   const [selectedFile, setSelectedFile] = useState(null);
@@ -105,12 +106,10 @@ export function AgentChatSidebar({
 
       try {
         // Log the incoming action data for debugging
-
         console.log('Incoming action data:', actionData);
 
         // Extract and normalize action metadata
         const normalized = extractActionMetadata(actionData);
-
         console.log('Normalized action data:', normalized);
 
         // Handle the action using the generic registry
@@ -239,7 +238,7 @@ export function AgentChatSidebar({
     return () => window.removeEventListener('resize', updateHeights);
   }, [messages.length, isExpanded]);
 
-  const startResize = (clientY) => {
+  const startResize = () => {
     const sidebarEl = sidebarRef.current;
     if (!sidebarEl) return;
 
@@ -744,5 +743,21 @@ export function AgentChatSidebar({
     </SidebarRight>
   );
 }
+
+AgentChatSidebar.propTypes = {
+  agent: PropTypes.shape({
+    id: PropTypes.string.isRequired,
+    name: PropTypes.string,
+    config: PropTypes.shape({
+      quick_prompts: PropTypes.array,
+    }),
+    isPreview: PropTypes.bool,
+    is_preview: PropTypes.bool,
+  }).isRequired,
+  onClose: PropTypes.func.isRequired,
+  isExpanded: PropTypes.bool,
+  onToggleExpand: PropTypes.func,
+  style: PropTypes.object,
+};
 
 export default AgentChatSidebar;
