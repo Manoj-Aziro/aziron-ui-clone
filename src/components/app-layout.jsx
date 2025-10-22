@@ -41,46 +41,16 @@ import { APP_NAME } from '@/constants';
 import { cn } from '@/lib/utils';
 
 const ROUTE_BREADCRUMBS = {
-  '/dashboard': [
-    { title: 'Home', href: '/dashboard' },
-    { title: 'Dashboard' },
-  ],
-  '/agents': [
-    { title: 'Home', href: '/agents' },
-    { title: 'Agents' },
-  ],
-  '/flows': [
-    { title: 'Home', href: '/agents' },
-    { title: 'Flows' },
-  ],
-  '/storage': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Storage' },
-  ],
-  '/logs': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Logs' },
-  ],
-  '/environmental-variables': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Environmental' },
-  ],
-  '/connectors': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Connectors' },
-  ],
-  '/templates': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Templates' },
-  ],
-  '/usage': [
-    { title: 'Manage', href: '/usage' },
-    { title: 'Usage' },
-  ],
-  '/resources': [
-    { title: 'Manage', href: '/usage' },
-    { title: 'Resources' },
-  ],
+  '/dashboard': [{ title: 'Home', href: '/dashboard' }, { title: 'Dashboard' }],
+  '/agents': [{ title: 'Home', href: '/agents' }, { title: 'Agents' }],
+  '/flows': [{ title: 'Home', href: '/agents' }, { title: 'Flows' }],
+  '/storage': [{ title: 'Platform', href: '/storage' }, { title: 'Storage' }],
+  '/logs': [{ title: 'Platform', href: '/storage' }, { title: 'Logs' }],
+  '/environmental-variables': [{ title: 'Platform', href: '/storage' }, { title: 'Environmental' }],
+  '/connectors': [{ title: 'Platform', href: '/storage' }, { title: 'Connectors' }],
+  '/templates': [{ title: 'Platform', href: '/storage' }, { title: 'Templates' }],
+  '/usage': [{ title: 'Manage', href: '/usage' }, { title: 'Usage' }],
+  '/resources': [{ title: 'Manage', href: '/usage' }, { title: 'Resources' }],
 };
 
 const AgentSidebarContext = createContext(null);
@@ -90,7 +60,6 @@ export function useAgentSidebar() {
 
   if (context === null) {
     if (import.meta.env?.DEV) {
-      // eslint-disable-next-line no-console
       console.warn('useAgentSidebar called without AppLayout provider context.');
     }
 
@@ -98,12 +67,14 @@ export function useAgentSidebar() {
       selectedAgent: null,
       isAgentSidebarOpen: false,
       isAgentSidebarExpanded: false,
-      selectAgent: () => { },
-      clearAgentSelection: () => { },
-      toggleAgentSidebarExpand: () => { },
-      openCreateAgentDialog: () => { },
-      closeCreateAgentDialog: () => { },
+      selectAgent: () => {},
+      clearAgentSelection: () => {},
+      toggleAgentSidebarExpand: () => {},
+      openCreateAgentDialog: () => {},
+      closeCreateAgentDialog: () => {},
       rightSidebarContainerRef: { current: null },
+      leftSidebarOpen: true,
+      setLeftSidebarOpen: () => {},
     };
   }
 
@@ -129,6 +100,7 @@ export function AppLayout({ children }) {
   const [isAgentSidebarExpanded, setIsAgentSidebarExpanded] = useState(false);
   const [isCreateAgentDialogOpen, setIsCreateAgentDialogOpen] = useState(false);
   const rightSidebarContainerRef = useRef(null);
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
 
   const openCreateAgentDialog = useCallback(() => {
     setIsCreateAgentDialogOpen(true);
@@ -179,6 +151,8 @@ export function AppLayout({ children }) {
       openCreateAgentDialog,
       closeCreateAgentDialog,
       rightSidebarContainerRef,
+      leftSidebarOpen,
+      setLeftSidebarOpen,
     }),
     [
       selectedAgent,
@@ -190,6 +164,8 @@ export function AppLayout({ children }) {
       openCreateAgentDialog,
       closeCreateAgentDialog,
       rightSidebarContainerRef,
+      leftSidebarOpen,
+      setLeftSidebarOpen,
     ]
   );
 
@@ -203,12 +179,20 @@ export function AppLayout({ children }) {
 
   return (
     <AgentSidebarContext.Provider value={agentSidebarContextValue}>
-      <SidebarProvider className="h-svh overflow-hidden">
+      <SidebarProvider
+        className="h-svh overflow-hidden"
+        open={leftSidebarOpen}
+        onOpenChange={setLeftSidebarOpen}
+      >
         <SidebarLeft />
         <SidebarInset
           className={cn(
             'min-h-0 overflow-hidden',
-            isRightSidebarVisible ? (isRightSidebarExpanded ? 'hidden' : 'hidden lg:flex') : undefined
+            isRightSidebarVisible
+              ? isRightSidebarExpanded
+                ? 'hidden'
+                : 'hidden lg:flex'
+              : undefined
           )}
         >
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
@@ -281,7 +265,12 @@ export function AppLayout({ children }) {
                             Cancel
                           </Button>
                         </DialogClose>
-                        <Button type="submit" className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85">Create Agent</Button>
+                        <Button
+                          type="submit"
+                          className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
+                        >
+                          Create Agent
+                        </Button>
                       </DialogFooter>
                     </form>
                   </DialogContent>

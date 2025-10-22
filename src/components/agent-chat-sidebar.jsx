@@ -32,6 +32,7 @@ import {
 } from '@/utils/document-actions';
 import FileUploadPreview from '@/components/file-upload-preview';
 import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
+import { useAgentSidebar } from '@/components/app-layout';
 
 export function AgentChatSidebar({
   agent,
@@ -63,6 +64,9 @@ export function AgentChatSidebar({
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
 
+  // Get left sidebar controls from context
+  const { leftSidebarOpen, setLeftSidebarOpen } = useAgentSidebar();
+
   // Create document action registry with callbacks
   const documentRegistry = useMemo(
     () =>
@@ -83,6 +87,14 @@ export function AgentChatSidebar({
       }),
     [isExpanded, onToggleExpand, dispatch]
   );
+
+  // Automatically collapse left sidebar when preview appears
+  useEffect(() => {
+    if (previewData && isExpanded) {
+      // Collapse the left sidebar when document preview is shown
+      setLeftSidebarOpen(false);
+    }
+  }, [previewData, isExpanded, setLeftSidebarOpen]);
 
   const handleAdaptiveCardAction = useCallback(
     async (actionData) => {
@@ -319,7 +331,12 @@ export function AgentChatSidebar({
 
   const headerContent = (
     <>
-      {shouldShowPreviewPanel && <SidebarCollapseToggle />}
+      {shouldShowPreviewPanel && (
+        <SidebarCollapseToggle
+          customState={leftSidebarOpen ? 'expanded' : 'collapsed'}
+          onCustomToggle={() => setLeftSidebarOpen((prev) => !prev)}
+        />
+      )}
       <AgentIcon avatar={avatar} />
       <div className="flex min-w-0 flex-col">
         <span className="text-xs font-medium uppercase text-muted-foreground">Selected Agent</span>

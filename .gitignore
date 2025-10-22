@@ -7,3 +7,11 @@ dist/*
 .env.*.local
 .env.production
 package-lock.json
+
+# IDE and Editor Settings
+.vscode/*
+.claude/*
+
+# Keep workspace-specific VS Code settings if needed
+# !.vscode/settings.json
+# !.vscode/extensions.json
