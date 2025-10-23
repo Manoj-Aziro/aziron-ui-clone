@@ -286,7 +286,7 @@ const chatSlice = createSlice({
   initialState,
   reducers: {
     addUserMessage(state, action) {
-      const { agentId, message, fileAttachment } = action.payload;
+      const { agentId, message, fileAttachments } = action.payload;
       const agentState = ensureAgentState(state, agentId);
       agentState.messages.push({
         id: generateId(),
@@ -294,7 +294,7 @@ const chatSlice = createSlice({
         data: message,
         model: null,
         error: false,
-        fileAttachment: fileAttachment || null,
+        fileAttachments: fileAttachments || [],
       });
     },
     addAgentMessage(state, action) {
