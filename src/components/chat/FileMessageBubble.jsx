@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import PropTypes from 'prop-types';
 import { FileText, File, Image as ImageIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -8,6 +9,8 @@ import { cn } from '@/lib/utils';
  * Supports image previews for image files
  */
 export function FileMessageBubble({ fileAttachment, className }) {
+  const [imageError, setImageError] = useState(false);
+
   if (!fileAttachment) return null;
 
   const { name, size, type, preview } = fileAttachment;
@@ -43,24 +46,19 @@ export function FileMessageBubble({ fileAttachment, className }) {
     >
       {/* File icon or image preview */}
       <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-muted/80 to-muted overflow-hidden ring-1 ring-border/20 shadow-inner">
-        {isImage && preview ? (
+        {isImage && preview && !imageError ? (
           <img
             src={preview}
             alt={name}
             className="h-full w-full object-cover"
-            onError={(e) => {
+            onError={() => {
               // Fallback to icon if image fails to load
-              e.target.style.display = 'none';
-              e.target.nextSibling.style.display = 'flex';
+              setImageError(true);
             }}
           />
-        ) : null}
-        <div
-          className="flex h-full w-full items-center justify-center"
-          style={{ display: isImage && preview ? 'none' : 'flex' }}
-        >
-          {getFileIcon()}
-        </div>
+        ) : (
+          <div className="flex h-full w-full items-center justify-center">{getFileIcon()}</div>
+        )}
       </div>
 
       {/* File metadata */}
