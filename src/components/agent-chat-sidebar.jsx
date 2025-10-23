@@ -63,6 +63,7 @@ export function AgentChatSidebar({
   const [showMobilePreview, setShowMobilePreview] = useState(false);
   const [resumeScale, setResumeScale] = useState(0.5);
   const [selectedFiles, setSelectedFiles] = useState([]);
+  const previewUrlsRef = useRef(new Map()); // Track blob URLs for cleanup
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
 
@@ -214,7 +215,7 @@ export function AgentChatSidebar({
   // Cleanup preview URLs when component unmounts
   useEffect(() => {
     return () => {
-      // Revoke all preview URLs to prevent memory leaks
+      // Revoke blob URLs from messages - runs only once on unmount, not on every messages change
       messages.forEach((msg) => {
         if (msg.fileAttachments && Array.isArray(msg.fileAttachments)) {
           msg.fileAttachments.forEach((attachment) => {
@@ -224,8 +225,16 @@ export function AgentChatSidebar({
           });
         }
       });
+
+      // Revoke blob URLs from selectedFiles preview (in case user navigates away before sending)
+
+      previewUrlsRef.current.forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+      previewUrlsRef.current.clear();
     };
-  }, [messages]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Empty dependency array - only run on unmount
 
   useEffect(() => {
     const calculateScale = () => {
@@ -332,11 +341,25 @@ export function AgentChatSidebar({
   };
 
   const handleFileSelect = (file) => {
+    // Create blob URL for image preview and store it for cleanup
+    if (file.type?.startsWith('image/')) {
+      const url = URL.createObjectURL(file);
+      previewUrlsRef.current.set(file, url);
+    }
     setSelectedFiles((prev) => [...prev, file]);
   };
 
   const handleFileRemove = (index) => {
-    setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
+    setSelectedFiles((prev) => {
+      const fileToRemove = prev[index];
+      // Revoke blob URL if it exists
+      const url = previewUrlsRef.current.get(fileToRemove);
+      if (url) {
+        URL.revokeObjectURL(url);
+        previewUrlsRef.current.delete(fileToRemove);
+      }
+      return prev.filter((_, i) => i !== index);
+    });
   };
 
   const handleSendWithFile = async () => {
@@ -345,7 +368,8 @@ export function AgentChatSidebar({
         name: file.name,
         size: file.size,
         type: file.type,
-        preview: file.type?.startsWith('image/') ? URL.createObjectURL(file) : null,
+        // Use the stored preview URL instead of creating a new one
+        preview: previewUrlsRef.current.get(file) || null,
       }));
 
       const userMessage = message.trim();
@@ -362,6 +386,12 @@ export function AgentChatSidebar({
       // Clear the input and selected files
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
       const filesToSend = [...selectedFiles]; // Copy before clearing
+
+      // Clear preview URLs from ref since files are now sent
+      selectedFiles.forEach((file) => {
+        previewUrlsRef.current.delete(file);
+      });
+
       setSelectedFiles([]);
 
       // Send all files together to the backend in a single request
@@ -583,39 +613,42 @@ export function AgentChatSidebar({
                 )}
               >
                 <div className="flex flex-col gap-2 max-h-40 overflow-y-auto">
-                  {selectedFiles.map((file, index) => (
-                    <div
-                      key={`${file.name}-${index}`}
-                      className="flex items-center gap-2 rounded-lg border border-border bg-card p-2"
-                    >
-                      <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
-                        {file.type?.startsWith('image/') ? (
-                          <img
-                            src={URL.createObjectURL(file)}
-                            alt={file.name}
-                            className="h-full w-full rounded object-cover"
-                          />
-                        ) : (
-                          <FileText className="h-5 w-5 text-muted-foreground" />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{file.name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {(file.size / 1024).toFixed(1)} KB
-                        </p>
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 flex-shrink-0"
-                        onClick={() => handleFileRemove(index)}
-                        aria-label="Remove file"
+                  {selectedFiles.map((file, index) => {
+                    const previewUrl = previewUrlsRef.current.get(file);
+                    return (
+                      <div
+                        key={`${file.name}-${index}`}
+                        className="flex items-center gap-2 rounded-lg border border-border bg-card p-2"
                       >
-                        <X className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  ))}
+                        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
+                          {file.type?.startsWith('image/') && previewUrl ? (
+                            <img
+                              src={previewUrl}
+                              alt={file.name}
+                              className="h-full w-full rounded object-cover"
+                            />
+                          ) : (
+                            <FileText className="h-5 w-5 text-muted-foreground" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{file.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {(file.size / 1024).toFixed(1)} KB
+                          </p>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 flex-shrink-0"
+                          onClick={() => handleFileRemove(index)}
+                          aria-label="Remove file"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
