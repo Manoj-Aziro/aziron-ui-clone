@@ -49,7 +49,7 @@ export function AgentChatSidebar({
   const chatState = useAppSelector((state) =>
     agent ? state.chat.agentChats[agent.id] : undefined
   );
-  const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
+  const messages = chatState?.messages ?? [];
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
   const endRef = useRef(null);
