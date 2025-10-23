@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { AgentIcon } from '@/components/agent-icon';
 import AdaptiveCardHost from '@/components/chat/adaptive-card-host';
+import FileMessageBubble from '@/components/chat/FileMessageBubble';
 import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
 import { getLoadingMessage } from '@/utils/chat-loading';
 import {
@@ -48,7 +49,7 @@ export function AgentChatSidebar({
   const chatState = useAppSelector((state) =>
     agent ? state.chat.agentChats[agent.id] : undefined
   );
-  const messages = chatState?.messages ?? [];
+  const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
   const endRef = useRef(null);
@@ -138,14 +139,6 @@ export function AgentChatSidebar({
   const handleFileUpload = useCallback(
     async (file) => {
       try {
-        // Add user message showing file upload
-        dispatch(
-          addUserMessage({
-            agentId: agent.id,
-            message: `📄 Uploaded file: ${file.name}`,
-          })
-        );
-
         // Create FormData with the file
         const formData = new FormData();
         formData.append('file', file);
@@ -207,6 +200,18 @@ export function AgentChatSidebar({
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
+
+  // Cleanup preview URLs when component unmounts
+  useEffect(() => {
+    return () => {
+      // Revoke all preview URLs to prevent memory leaks
+      messages.forEach((msg) => {
+        if (msg.fileAttachment?.preview && msg.fileAttachment.preview.startsWith('blob:')) {
+          URL.revokeObjectURL(msg.fileAttachment.preview);
+        }
+      });
+    };
+  }, [messages]);
 
   useEffect(() => {
     const calculateScale = () => {
@@ -322,12 +327,36 @@ export function AgentChatSidebar({
 
   const handleSendWithFile = async () => {
     if (selectedFile) {
-      await handleFileUpload(selectedFile);
-      setSelectedFile(null);
-    }
-    if (message.trim()) {
+      const fileAttachment = {
+        name: selectedFile.name,
+        size: selectedFile.size,
+        type: selectedFile.type,
+        preview: selectedFile.type?.startsWith('image/') ? URL.createObjectURL(selectedFile) : null,
+      };
+
+      const userMessage = message.trim();
+
+      // Add user message with file attachment
+      dispatch(
+        addUserMessage({
+          agentId: agent.id,
+          message: userMessage,
+          fileAttachment,
+        })
+      );
+
+      // Clear the input and selected file
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
-      dispatch(sendAgentMessage({ agentId: agent.id, message: message.trim(), agent }));
+      setSelectedFile(null);
+
+      // Send the message with file to the agent endpoint
+      // For now, also process with mock service (will be removed later)
+      await handleFileUpload(selectedFile);
+
+      // TODO: When backend is ready, send file + message together to sendAgentMessage
+      // dispatch(
+      //   sendAgentMessage({ agentId: agent.id, message: userMessage, agent, file: selectedFile })
+      // );
     }
   };
 
@@ -467,6 +496,13 @@ export function AgentChatSidebar({
                               </ReactMarkdown>
                             </div>
                           )
+                        ) : msg.fileAttachment ? (
+                          <div className="flex flex-col gap-2">
+                            <FileMessageBubble fileAttachment={msg.fileAttachment} />
+                            {msg.data && (
+                              <div className="break-anywhere whitespace-pre-line">{msg.data}</div>
+                            )}
+                          </div>
                         ) : (
                           <div className="break-anywhere whitespace-pre-line">{msg.data}</div>
                         )}
@@ -561,7 +597,7 @@ export function AgentChatSidebar({
               <FileUploadPreview
                 onFileSelect={handleFileSelect}
                 onFileRemove={handleFileRemove}
-                acceptedFileTypes=".pdf,.docx,"
+                acceptedFileTypes=".pdf,.docx"
                 disabled={isSending}
                 hidePreview={true}
               >
