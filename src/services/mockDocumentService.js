@@ -879,7 +879,7 @@ const processResume = async (formData, onProgress) => {
               fileName,
               fileSize,
               documentData: documentData,
-              pdfComponentType: 'GenericDocumentPDF',
+              pdfComponentType: 'GenericDocumentTemplate',
             },
           },
           {

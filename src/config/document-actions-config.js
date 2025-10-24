@@ -6,14 +6,14 @@
 
 import { createDocumentActionRegistry, DocumentFileType } from '@/utils/document-actions';
 import documentPdfGenerator from '@/utils/generators/document-pdf-generator';
-import GenericDocumentPDF from '@/templates/pdf/GenericDocumentPDF';
+import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
 
-// PDF Component Registry - maps string identifiers to actual components
-const PDF_COMPONENTS = {
-  GenericDocumentPDF: GenericDocumentPDF,
-  // Add more PDF templates here as needed
-  // InvoicePDF: InvoicePDF,
-  // ReportPDF: ReportPDF,
+// Template Component Registry - maps string identifiers to actual template components
+const TEMPLATE_COMPONENTS = {
+  GenericDocumentTemplate: GenericDocumentTemplate,
+  // Add more templates here as needed
+  // InvoiceTemplate: InvoiceTemplate,
+  // ReportTemplate: ReportTemplate,
 };
 
 /**
@@ -39,16 +39,16 @@ export function createDocumentRegistry(context = {}) {
               throw new Error('Document data is required');
             }
 
-            // Resolve PDF component from type identifier
-            const componentType = options.pdfComponentType || 'GenericDocumentPDF';
-            const PdfComponent = PDF_COMPONENTS[componentType];
+            // Resolve template component from type identifier
+            const componentType = options.pdfComponentType || 'GenericDocumentTemplate';
+            const TemplateComponent = TEMPLATE_COMPONENTS[componentType];
 
-            if (!PdfComponent) {
-              throw new Error(`Unknown PDF component type: ${componentType}`);
+            if (!TemplateComponent) {
+              throw new Error(`Unknown template component type: ${componentType}`);
             }
 
-            // Use the document PDF generator
-            const blob = await documentPdfGenerator.generateBlob(data, PdfComponent);
+            // Use the document PDF generator (now uses HTML-to-PDF conversion)
+            const blob = await documentPdfGenerator.generateBlob(data, TemplateComponent);
             return blob;
           } catch (error) {
             throw new Error(`PDF generation failed: ${error.message}`);
@@ -77,14 +77,14 @@ export function createDocumentRegistry(context = {}) {
     share: {
       generators: {
         [DocumentFileType.PDF]: async (data, options = {}) => {
-          const componentType = options.pdfComponentType || 'GenericDocumentPDF';
-          const PdfComponent = PDF_COMPONENTS[componentType];
+          const componentType = options.pdfComponentType || 'GenericDocumentTemplate';
+          const TemplateComponent = TEMPLATE_COMPONENTS[componentType];
 
-          if (!PdfComponent) {
-            throw new Error(`Unknown PDF component type: ${componentType}`);
+          if (!TemplateComponent) {
+            throw new Error(`Unknown template component type: ${componentType}`);
           }
 
-          return await documentPdfGenerator.generateBlob(data, PdfComponent);
+          return await documentPdfGenerator.generateBlob(data, TemplateComponent);
         },
       },
       onShare: (actionData) => {
