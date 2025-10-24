@@ -874,7 +874,13 @@ const processResume = async (formData, onProgress) => {
           {
             type: 'Action.Submit',
             title: 'Download',
-            data: { action: 'download', fileName, fileSize, documentData: documentData },
+            data: {
+              action: 'download',
+              fileName,
+              fileSize,
+              documentData: documentData,
+              pdfComponentType: 'GenericDocumentPDF',
+            },
           },
           {
             type: 'Action.Submit',

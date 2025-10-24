@@ -6,6 +6,15 @@
 
 import { createDocumentActionRegistry, DocumentFileType } from '@/utils/document-actions';
 import documentPdfGenerator from '@/utils/generators/document-pdf-generator';
+import GenericDocumentPDF from '@/templates/pdf/GenericDocumentPDF';
+
+// PDF Component Registry - maps string identifiers to actual components
+const PDF_COMPONENTS = {
+  GenericDocumentPDF: GenericDocumentPDF,
+  // Add more PDF templates here as needed
+  // InvoicePDF: InvoicePDF,
+  // ReportPDF: ReportPDF,
+};
 
 /**
  * Create and configure the document action registry
@@ -30,8 +39,16 @@ export function createDocumentRegistry(context = {}) {
               throw new Error('Document data is required');
             }
 
+            // Resolve PDF component from type identifier
+            const componentType = options.pdfComponentType || 'GenericDocumentPDF';
+            const PdfComponent = PDF_COMPONENTS[componentType];
+
+            if (!PdfComponent) {
+              throw new Error(`Unknown PDF component type: ${componentType}`);
+            }
+
             // Use the document PDF generator
-            const blob = await documentPdfGenerator.generateBlob(data, options);
+            const blob = await documentPdfGenerator.generateBlob(data, PdfComponent);
             return blob;
           } catch (error) {
             throw new Error(`PDF generation failed: ${error.message}`);
@@ -59,7 +76,16 @@ export function createDocumentRegistry(context = {}) {
     // Share action configuration
     share: {
       generators: {
-        [DocumentFileType.PDF]: documentPdfGenerator.generateBlob,
+        [DocumentFileType.PDF]: async (data, options = {}) => {
+          const componentType = options.pdfComponentType || 'GenericDocumentPDF';
+          const PdfComponent = PDF_COMPONENTS[componentType];
+
+          if (!PdfComponent) {
+            throw new Error(`Unknown PDF component type: ${componentType}`);
+          }
+
+          return await documentPdfGenerator.generateBlob(data, PdfComponent);
+        },
       },
       onShare: (actionData) => {
         if (onShare) {

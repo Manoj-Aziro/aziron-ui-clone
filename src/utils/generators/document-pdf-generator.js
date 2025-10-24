@@ -3,17 +3,21 @@
  * Generic generator for any document using the generic PDF utilities
  */
 
-import GenericDocumentPDF from '@/templates/pdf/GenericDocumentPDF';
 import { createPdfGeneratorFor, generateFileName } from '@/utils/pdf-generator';
 
 /**
  * Generate PDF blob from document data
  * @param {Object} documentData - Generic document data with sections
+ * @param {React.Component} PdfComponent - PDF template component to use
  * @returns {Promise<Blob>} PDF blob
  */
-export async function generateDocumentPdfBlob(documentData) {
+export async function generateDocumentPdfBlob(documentData, PdfComponent) {
   if (!documentData) {
     throw new Error('Document data is required for PDF generation');
+  }
+
+  if (!PdfComponent) {
+    throw new Error('PDF component is required for PDF generation');
   }
 
   if (!documentData.sections || !Array.isArray(documentData.sections)) {
@@ -21,7 +25,7 @@ export async function generateDocumentPdfBlob(documentData) {
   }
 
   try {
-    const generator = createPdfGeneratorFor(GenericDocumentPDF, { documentData });
+    const generator = createPdfGeneratorFor(PdfComponent, { documentData });
     return await generator.generateBlob();
   } catch (error) {
     throw new Error(`Failed to generate PDF: ${error.message}`);
@@ -48,9 +52,14 @@ export function getDocumentFileName(documentData) {
  * Download document as PDF
  * @param {Object} documentData - Document data
  * @param {string} customFileName - Optional custom file name
+ * @param {React.Component} PdfComponent - PDF template component to use
  */
-export async function downloadDocumentPdf(documentData, customFileName = null) {
-  const generator = createPdfGeneratorFor(GenericDocumentPDF, { documentData });
+export async function downloadDocumentPdf(documentData, customFileName = null, PdfComponent) {
+  if (!PdfComponent) {
+    throw new Error('PDF component is required for PDF generation');
+  }
+
+  const generator = createPdfGeneratorFor(PdfComponent, { documentData });
   const fileName = customFileName || getDocumentFileName(documentData);
   await generator.download(fileName);
 }
