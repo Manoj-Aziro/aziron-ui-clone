@@ -710,7 +710,7 @@ export function AgentChatSidebar({
             <div className={previewPanelClasses}>
               {/* Header with close button */}
               <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
-                <h2 className="text-lg font-semibold">Document Preview</h2>
+                <h2 className="text-lg font-semibold">Preview</h2>
                 <Button
                   variant="ghost"
                   size="icon"
