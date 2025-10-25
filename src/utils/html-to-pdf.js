@@ -1,28 +1,29 @@
 /**
  * HTML to PDF Converter Utility
- * Converts HTML/React components to PDF using html2pdf.js
+ * Renders React components (especially PaginatedDocument) and converts to PDF
  */
 
-import html2pdf from 'html2pdf.js';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 
 /**
- * Render React component to HTML and convert to PDF blob
+ * Render a React component in a hidden container and capture as PDF
  * @param {React.Component} Component - React component to render
  * @param {Object} props - Props to pass to the component
- * @param {Object} options - PDF generation options
  * @returns {Promise<Blob>} PDF blob
  */
-export async function renderComponentToPdf(Component, props = {}, options = {}) {
+export async function renderComponentToPdf(Component, props = {}) {
   return new Promise((resolve, reject) => {
     try {
-      // Create a temporary container
+      // Create a hidden container
       const container = document.createElement('div');
-      container.style.position = 'absolute';
+      container.style.position = 'fixed';
       container.style.left = '-9999px';
-      container.style.top = '-9999px';
-      container.style.width = '794px'; // A4 width in pixels at 96 DPI
+      container.style.top = '0';
+      container.style.width = '100vw';
+      container.style.height = '100vh';
+      container.style.overflow = 'hidden';
+      container.style.zIndex = '-1000';
       document.body.appendChild(container);
 
       // Create root and render component
@@ -30,87 +31,89 @@ export async function renderComponentToPdf(Component, props = {}, options = {}) 
 
       root.render(React.createElement(Component, props));
 
-      // Wait for render to complete
+      // Wait for rendering and pagination to complete
       setTimeout(async () => {
         try {
-          // Debug: Check what was rendered
-          console.log('Container HTML length:', container.innerHTML.length);
-          console.log('Container first 1000 chars:', container.innerHTML.substring(0, 1000));
-          console.log('Container has children:', container.children.length);
+          // Find all rendered pages
+          const pages = container.querySelectorAll('[class*="w-[794px]"][class*="min-h-[1122px]"]');
 
-          // Default PDF options optimized for paginated documents
-          const pdfOptions = {
-            margin: [40, 40, 60, 40], // Top, Right, Bottom (extra for footer), Left
-            filename: 'document.pdf',
-            image: {
-              type: 'jpeg',
-              quality: 0.98,
-            },
-            html2canvas: {
+          if (pages.length === 0) {
+            throw new Error('No pages were rendered. Check component and data.');
+          }
+
+          console.log(`Rendering ${pages.length} pages to PDF...`);
+
+          // Dynamically import jsPDF and html2canvas
+          const { jsPDF } = await import('jspdf');
+          const html2canvas = (await import('html2canvas')).default;
+
+          // Create PDF
+          const pdf = new jsPDF({
+            orientation: 'portrait',
+            unit: 'pt',
+            format: 'a4',
+            compress: true,
+          });
+
+          const pdfWidth = pdf.internal.pageSize.getWidth();
+          const pdfHeight = pdf.internal.pageSize.getHeight();
+
+          // Process each page
+          for (let i = 0; i < pages.length; i++) {
+            const page = pages[i];
+
+            console.log(`Capturing page ${i + 1}/${pages.length}...`);
+
+            // Capture page as canvas with high quality
+            const canvas = await html2canvas(page, {
               scale: 2,
               useCORS: true,
               logging: false,
               letterRendering: true,
               allowTaint: true,
               backgroundColor: '#ffffff',
-            },
-            jsPDF: {
-              unit: 'pt',
-              format: 'a4',
-              orientation: 'portrait',
-              compress: true,
-            },
-            pagebreak: {
-              mode: ['css', 'legacy'],
-              before: '.page-break-before',
-              after: '.page-break-after',
-              avoid: '.page-break-avoid',
-            },
-            ...options,
-          };
+            });
 
-          // Get the first child element (the actual rendered component)
-          const elementToConvert = container.firstChild || container;
+            // Convert canvas to image
+            const imgData = canvas.toDataURL('image/jpeg', 0.98);
 
-          // Generate PDF with custom page handling
-          const worker = html2pdf().set(pdfOptions).from(elementToConvert);
+            // Add new page if not first
+            if (i > 0) {
+              pdf.addPage();
+            }
 
-          // Get the jsPDF instance to add headers/footers
-          const pdfDoc = await worker.toPdf().get('pdf');
-          const totalPages = pdfDoc.internal.getNumberOfPages();
+            // Calculate dimensions to fit PDF page while maintaining aspect ratio
+            const imgWidth = pdfWidth;
+            const imgHeight = (canvas.height * pdfWidth) / canvas.width;
 
-          // Add footer to each page
-          for (let i = 1; i <= totalPages; i++) {
-            pdfDoc.setPage(i);
+            // Center vertically if image is shorter than page
+            const yOffset = imgHeight < pdfHeight ? (pdfHeight - imgHeight) / 2 : 0;
 
-            // Add page number footer
-            pdfDoc.setFontSize(10);
-            pdfDoc.setTextColor(128, 128, 128);
-            const pageText = `Page ${i} of ${totalPages}`;
-            const pageWidth = pdfDoc.internal.pageSize.getWidth();
-            const pageHeight = pdfDoc.internal.pageSize.getHeight();
-            const textWidth = pdfDoc.getTextWidth(pageText);
-
-            // Position footer at bottom right
-            pdfDoc.text(pageText, pageWidth - textWidth - 40, pageHeight - 40);
+            // Add image to PDF
+            pdf.addImage(imgData, 'JPEG', 0, yOffset, imgWidth, imgHeight, undefined, 'FAST');
           }
 
-          // Get the blob
-          const blob = pdfDoc.output('blob');
+          console.log('PDF generation complete!');
 
           // Cleanup
           root.unmount();
           document.body.removeChild(container);
 
+          // Return as blob
+          const blob = pdf.output('blob');
           resolve(blob);
         } catch (error) {
-          console.error('Error in PDF generation:', error);
+          console.error('PDF generation error:', error);
           // Cleanup on error
-          root.unmount();
-          document.body.removeChild(container);
-          reject(error);
+          try {
+            root.unmount();
+            document.body.removeChild(container);
+          } catch {
+            // Ignore cleanup errors
+          }
+          reject(new Error(`Failed to generate PDF: ${error.message}`));
         }
-      }, 1500); // Shorter timeout since we're using static rendering
+      }, 2000); // Wait for component to complete rendering (especially for PaginatedDocument)
     } catch (error) {
       reject(error);
     }

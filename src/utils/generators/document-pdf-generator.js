@@ -1,19 +1,19 @@
 /**
  * Document PDF Generator
- * Generic generator for any document using HTML-to-PDF conversion
+ * Renders PaginatedDocument component and captures it as PDF
  */
 
-import { renderComponentToPdf } from '@/utils/html-to-pdf';
 import { generateFileName } from '@/utils/pdf-generator';
-import StaticDocumentPage from '@/components/document/StaticDocumentPage';
+import { renderComponentToPdf } from '@/utils/html-to-pdf';
+import PaginatedDocument from '@/components/document/PaginatedDocument';
+import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
 
 /**
- * Default style configuration for PDF documents
- * Uses Tailwind CSS classes for consistent styling
+ * Style configuration for PDF documents
  */
-const DEFAULT_STYLE_CONFIG = {
-  documentWrapper: 'flex flex-col',
-  page: 'w-[794px] bg-white shadow-lg p-[40px] relative flex flex-col font-sans text-[12pt] leading-relaxed text-gray-700 mb-5 min-h-[1122px]',
+const PDF_STYLE_CONFIG = {
+  documentWrapper: 'bg-white flex flex-col items-center py-5',
+  page: 'w-[794px] bg-white p-[40px] relative flex flex-col font-sans text-[12pt] leading-relaxed text-gray-700 mb-5 min-h-[1122px]',
   logoContainer: 'mb-4',
   logo: 'h-24 w-24',
   header: 'mb-1 pb-4 border-b border-gray-300',
@@ -28,8 +28,8 @@ const DEFAULT_STYLE_CONFIG = {
   paragraph: 'text-gray-700 mb-2 leading-relaxed font-sans text-justify',
   keyValueContainer: 'mb-2',
   timelineContainer: 'space-y-4',
-  timelineItem: 'mb-4',
-  timelineTitle: 'font-semibold text-gray-900 mb-1 text-[12pt] leading-snug',
+  timelineItem: 'mb-4 break-inside-avoid',
+  timelineTitle: 'font-semibold text-gray-900 mb-1 text-[12pt] leading-snug break-after-avoid',
   timelineOrganization: 'font-normal text-gray-900',
   timelineDate: 'font-normal text-gray-900',
   timelineDescription: 'text-gray-700 mb-1 leading-snug',
@@ -46,42 +46,25 @@ const DEFAULT_STYLE_CONFIG = {
 };
 
 /**
- * Generate PDF blob from document data
- * @param {Object} documentData - Generic document data with sections
- * @param {React.Component} TemplateComponent - HTML template component to use (e.g., GenericDocumentTemplate)
- * @param {Object} styleConfig - Optional custom style configuration (defaults to DEFAULT_STYLE_CONFIG)
+ * Generate PDF blob by rendering PaginatedDocument
+ * @param {Object} documentData - Generic document data
+ * @param {React.Component} TemplateComponent - Template component to use
  * @returns {Promise<Blob>} PDF blob
  */
 export async function generateDocumentPdfBlob(
   documentData,
-  TemplateComponent,
-  styleConfig = DEFAULT_STYLE_CONFIG
+  TemplateComponent = GenericDocumentTemplate
 ) {
   if (!documentData) {
     throw new Error('Document data is required for PDF generation');
   }
 
-  if (!TemplateComponent) {
-    throw new Error('Template component is required for PDF generation');
-  }
-
-  if (!documentData.sections || !Array.isArray(documentData.sections)) {
-    throw new Error('Document data must contain a sections array');
-  }
-
-  try {
-    // Use StaticDocumentPage to wrap the template with proper page structure
-    // This is a simplified version without dynamic pagination, optimized for PDF generation
-    const blob = await renderComponentToPdf(StaticDocumentPage, {
-      Template: TemplateComponent,
-      documentData,
-      styleConfig,
-      header: documentData.header || null,
-    });
-    return blob;
-  } catch (error) {
-    throw new Error(`Failed to generate PDF: ${error.message}`);
-  }
+  // Use renderComponentToPdf from html-to-pdf.js
+  return renderComponentToPdf(PaginatedDocument, {
+    Template: TemplateComponent,
+    documentData: documentData,
+    styleConfig: PDF_STYLE_CONFIG,
+  });
 }
 
 /**
@@ -101,18 +84,13 @@ export function getDocumentFileName(documentData) {
 }
 
 /**
- * Download document as PDF
- * @param {Object} documentData - Document data
+ * Download document as PDF by capturing the preview
+ * @param {Object} documentData - Document data (used for filename)
  * @param {string} customFileName - Optional custom file name
- * @param {React.Component} TemplateComponent - HTML template component to use
  */
-export async function downloadDocumentPdf(documentData, customFileName = null, TemplateComponent) {
-  if (!TemplateComponent) {
-    throw new Error('Template component is required for PDF generation');
-  }
-
-  // Generate PDF blob
-  const blob = await generateDocumentPdfBlob(documentData, TemplateComponent);
+export async function downloadDocumentPdf(documentData, customFileName = null) {
+  // Generate PDF blob from preview
+  const blob = await generateDocumentPdfBlob(documentData);
 
   // Create download link
   const fileName = customFileName || getDocumentFileName(documentData);

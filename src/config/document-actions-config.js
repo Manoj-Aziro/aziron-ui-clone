@@ -30,7 +30,7 @@ export function createDocumentRegistry(context = {}) {
     download: {
       generators: {
         // Register PDF generator for resumes
-        [DocumentFileType.PDF]: async (data, options = {}) => {
+        [DocumentFileType.PDF]: async (data) => {
           try {
             if (setIsDownloading) setIsDownloading(true);
 
@@ -39,16 +39,7 @@ export function createDocumentRegistry(context = {}) {
               throw new Error('Document data is required');
             }
 
-            // Resolve template component from type identifier
-            const componentType = options.pdfComponentType || 'GenericDocumentTemplate';
-            const TemplateComponent = TEMPLATE_COMPONENTS[componentType];
-
-            if (!TemplateComponent) {
-              throw new Error(`Unknown template component type: ${componentType}`);
-            }
-
-            // Use the document PDF generator (now uses HTML-to-PDF conversion)
-            const blob = await documentPdfGenerator.generateBlob(data, TemplateComponent);
+            const blob = await documentPdfGenerator.generateBlob(data);
             return blob;
           } catch (error) {
             throw new Error(`PDF generation failed: ${error.message}`);
