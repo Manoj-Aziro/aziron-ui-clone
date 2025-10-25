@@ -31,7 +31,7 @@ export function createDocumentRegistry(context = {}) {
               throw new Error('Document data is required');
             }
 
-            const componentType = options.pdfComponentType || 'GenericDocumentTemplate';
+            const componentType = options.templateType || 'GenericDocumentTemplate';
             const TemplateComponent = TEMPLATE_COMPONENTS_REGISTRY[componentType];
 
             if (!TemplateComponent) {
@@ -67,7 +67,7 @@ export function createDocumentRegistry(context = {}) {
     share: {
       generators: {
         [DocumentFileType.PDF]: async (data, options = {}) => {
-          const componentType = options.pdfComponentType || 'GenericDocumentTemplate';
+          const componentType = options.templateType || 'GenericDocumentTemplate';
           const TemplateComponent = TEMPLATE_COMPONENTS_REGISTRY[componentType];
 
           if (!TemplateComponent) {

@@ -348,6 +348,6 @@ export function extractActionMetadata(actionData) {
     data: actionData.data || actionData.documentData,
     blob: actionData.blob,
     metadata: actionData.metadata || {},
-    pdfComponentType: actionData.pdfComponentType, // Pass through PDF component type if provided
+    templateType: actionData.templateType, // Pass through PDF component type if provided
   };
 }

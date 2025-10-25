@@ -7,7 +7,7 @@
 import aziroSymbol from '@/assets/png/aziroSymbol.png';
 
 // Mock document data generator (generic structure)
-const generateMockDocumentData = (fileName) => {
+const generateMockDocumentData = () => {
   return {
     // Document metadata
     metadata: {
@@ -230,7 +230,7 @@ const generateMockDocumentData = (fileName) => {
 };
 
 // Mock invoice data generator (generic structure)
-const generateMockInvoiceData = (fileName) => {
+const generateMockInvoiceData = () => {
   return {
     // Document metadata
     metadata: {
@@ -426,7 +426,7 @@ const generateMockInvoiceData = (fileName) => {
 };
 
 // Mock article/report data generator (generic structure)
-const generateMockArticleData = (fileName) => {
+const generateMockArticleData = () => {
   return {
     // Document metadata
     metadata: {
@@ -879,7 +879,7 @@ const processResume = async (formData, onProgress) => {
               fileName,
               fileSize,
               documentData: documentData,
-              pdfComponentType: 'GenericDocumentTemplate',
+              templateType: 'GenericDocumentTemplate',
             },
           },
           {
