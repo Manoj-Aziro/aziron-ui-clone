@@ -6,15 +6,7 @@
 
 import { createDocumentActionRegistry, DocumentFileType } from '@/utils/document-actions';
 import documentPdfGenerator from '@/utils/generators/document-pdf-generator';
-import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
-
-// Template Component Registry - maps string identifiers to actual template components
-const TEMPLATE_COMPONENTS = {
-  GenericDocumentTemplate: GenericDocumentTemplate,
-  // Add more templates here as needed
-  // InvoiceTemplate: InvoiceTemplate,
-  // ReportTemplate: ReportTemplate,
-};
+import { TEMPLATE_COMPONENTS_REGISTRY } from '@/constants';
 
 /**
  * Create and configure the document action registry
@@ -30,7 +22,7 @@ export function createDocumentRegistry(context = {}) {
     download: {
       generators: {
         // Register PDF generator for resumes
-        [DocumentFileType.PDF]: async (data) => {
+        [DocumentFileType.PDF]: async (data, options = {}) => {
           try {
             if (setIsDownloading) setIsDownloading(true);
 
@@ -39,7 +31,14 @@ export function createDocumentRegistry(context = {}) {
               throw new Error('Document data is required');
             }
 
-            const blob = await documentPdfGenerator.generateBlob(data);
+            const componentType = options.pdfComponentType || 'GenericDocumentTemplate';
+            const TemplateComponent = TEMPLATE_COMPONENTS_REGISTRY[componentType];
+
+            if (!TemplateComponent) {
+              throw new Error(`Unknown template component type: ${componentType}`);
+            }
+
+            const blob = await documentPdfGenerator.generateBlob(data, TemplateComponent);
             return blob;
           } catch (error) {
             throw new Error(`PDF generation failed: ${error.message}`);
@@ -69,7 +68,7 @@ export function createDocumentRegistry(context = {}) {
       generators: {
         [DocumentFileType.PDF]: async (data, options = {}) => {
           const componentType = options.pdfComponentType || 'GenericDocumentTemplate';
-          const TemplateComponent = TEMPLATE_COMPONENTS[componentType];
+          const TemplateComponent = TEMPLATE_COMPONENTS_REGISTRY[componentType];
 
           if (!TemplateComponent) {
             throw new Error(`Unknown template component type: ${componentType}`);

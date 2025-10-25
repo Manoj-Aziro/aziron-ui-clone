@@ -3,6 +3,8 @@
  * Renders React components (especially PaginatedDocument) and converts to PDF
  */
 
+import PaginatedDocument from '@/components/document/PaginatedDocument';
+import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -12,7 +14,7 @@ import { createRoot } from 'react-dom/client';
  * @param {Object} props - Props to pass to the component
  * @returns {Promise<Blob>} PDF blob
  */
-export async function renderComponentToPdf(Component, props = {}) {
+export async function renderComponentToPdf(data, Template) {
   return new Promise((resolve, reject) => {
     try {
       // Create a hidden container
@@ -29,7 +31,12 @@ export async function renderComponentToPdf(Component, props = {}) {
       // Create root and render component
       const root = createRoot(container);
 
-      root.render(React.createElement(Component, props));
+      root.render(
+        React.createElement(PaginatedDocument, {
+          Template: Template,
+          documentData: data,
+        })
+      );
 
       // Wait for rendering and pagination to complete
       setTimeout(async () => {
@@ -113,7 +120,7 @@ export async function renderComponentToPdf(Component, props = {}) {
           }
           reject(new Error(`Failed to generate PDF: ${error.message}`));
         }
-      }, 2000); // Wait for component to complete rendering (especially for PaginatedDocument)
+      }, 1000); // Wait for component to complete rendering (especially for PaginatedDocument)
     } catch (error) {
       reject(error);
     }
