@@ -7,7 +7,7 @@
 import aziroSymbol from '@/assets/png/aziroSymbol.png';
 
 // Mock document data generator (generic structure)
-const generateMockDocumentData = (fileName) => {
+const generateMockDocumentData = () => {
   return {
     // Document metadata
     metadata: {
@@ -230,7 +230,7 @@ const generateMockDocumentData = (fileName) => {
 };
 
 // Mock invoice data generator (generic structure)
-const generateMockInvoiceData = (fileName) => {
+const generateMockInvoiceData = () => {
   return {
     // Document metadata
     metadata: {
@@ -426,7 +426,7 @@ const generateMockInvoiceData = (fileName) => {
 };
 
 // Mock article/report data generator (generic structure)
-const generateMockArticleData = (fileName) => {
+const generateMockArticleData = () => {
   return {
     // Document metadata
     metadata: {
@@ -726,7 +726,7 @@ const mockDelay = (ms = 1500) => new Promise((resolve) => setTimeout(resolve, ms
  */
 const processResume = async (formData, onProgress) => {
   const file = formData.get('file');
-  const fileName = file?.name || 'resume.pdf';
+  const fileName = file?.name || 'document.pdf';
   const fileSize = file?.size || 0;
 
   // Define processing stages with realistic delays
@@ -874,7 +874,13 @@ const processResume = async (formData, onProgress) => {
           {
             type: 'Action.Submit',
             title: 'Download',
-            data: { action: 'download', fileName, fileSize, documentData: documentData },
+            data: {
+              action: 'download',
+              fileName,
+              fileSize,
+              documentData: documentData,
+              templateType: 'GenericDocumentTemplate',
+            },
           },
           {
             type: 'Action.Submit',

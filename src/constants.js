@@ -9,6 +9,7 @@ import {
   UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
+import GenericDocumentTemplate from './templates/GenericDocumentTemplate';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -148,3 +149,11 @@ export const FLOWS_DATA = [
 export const PAGE_HEIGHT = 1122; // px for A4 at 96dpi
 export const PAGE_WIDTH = 794; // px for A4 at 96dpi (210mm)
 export const PAGE_PADDING = 160; // header + footer space
+
+// Template Component Registry - maps string identifiers to actual template components
+export const TEMPLATE_COMPONENTS_REGISTRY = {
+  GenericDocumentTemplate: GenericDocumentTemplate,
+  // Add more templates here as needed
+  // InvoiceTemplate: InvoiceTemplate,
+  // ReportTemplate: ReportTemplate,
+};

@@ -3,6 +3,9 @@
 import { useRef, useState, useLayoutEffect } from 'react';
 import PropTypes from 'prop-types';
 import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
+import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
+import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
+import { sanitizeHTML } from '@/utils';
 
 /**
  * Generic Paginated Document Component
@@ -10,9 +13,9 @@ import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
  * Uses optimized measurement strategy to avoid layout thrashing
  */
 export default function PaginatedDocument({
-  Template,
+  Template = GenericDocumentTemplate,
   documentData,
-  styleConfig,
+  styleConfig = PDF_STYLE_CONFIG,
   pageHeight = PAGE_HEIGHT,
   pageWidth = PAGE_WIDTH,
 }) {
@@ -185,8 +188,12 @@ export default function PaginatedDocument({
         }
       });
 
+      // Sanitize HTML to prevent XSS attacks when real backend data is used
+      // Currently using mock data (safe), but this protects against future user-uploaded content
+      const sanitizedHTML = sanitizeHTML(tempDiv.innerHTML);
+
       return {
-        __html: tempDiv.innerHTML,
+        __html: sanitizedHTML,
       };
     });
 
@@ -235,14 +242,6 @@ export default function PaginatedDocument({
       `}</style>
 
       <div className={styleConfig.documentWrapper}>
-        {/* Hidden source template for measurements */}
-        <div
-          ref={containerRef}
-          style={{ position: 'absolute', visibility: 'hidden', top: '-9999px' }}
-        >
-          <Template documentData={documentData} styleConfig={styleConfig} />
-        </div>
-
         {/* Header ref for measurement */}
         <div ref={headerRef} style={{ position: 'absolute', visibility: 'hidden', top: '-9999px' }}>
           {header && header.logo && (
@@ -252,6 +251,14 @@ export default function PaginatedDocument({
               </div>
             </header>
           )}
+        </div>
+
+        {/* Hidden source template for measurements */}
+        <div
+          ref={containerRef}
+          style={{ position: 'absolute', visibility: 'hidden', top: '-9999px' }}
+        >
+          <Template documentData={documentData} styleConfig={styleConfig} />
         </div>
 
         {/* Footer ref for measurement */}
@@ -413,7 +420,7 @@ function splitLargeElement(element, availableHeight, availableWidth, styleConfig
 PaginatedDocument.propTypes = {
   Template: PropTypes.elementType.isRequired,
   documentData: PropTypes.object.isRequired,
-  styleConfig: PropTypes.object.isRequired,
+  styleConfig: PropTypes.object,
   pageHeight: PropTypes.number,
   pageWidth: PropTypes.number,
 };

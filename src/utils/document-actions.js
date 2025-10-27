@@ -63,7 +63,7 @@ class DocumentActionHandler {
  * Handles downloading documents in various formats
  */
 export class DownloadActionHandler extends DocumentActionHandler {
-  async execute(actionData) {
+  async execute(actionData, messageId = null) {
     if (!this.validate(actionData)) {
       throw new Error('Invalid action data for download');
     }
@@ -84,7 +84,7 @@ export class DownloadActionHandler extends DocumentActionHandler {
     }
 
     // Otherwise, generate the file based on type
-    const fileBlob = await this.generateFile(data, fileType, actionData);
+    const fileBlob = await this.generateFile(data, fileType, actionData, messageId);
     return this.downloadBlob(fileBlob, fileName);
   }
 
@@ -93,9 +93,10 @@ export class DownloadActionHandler extends DocumentActionHandler {
    * @param {Object} data - Document data
    * @param {string} fileType - File type to generate
    * @param {Object} options - Additional options
+   * @param {string} messageId - Optional message ID for tracking
    * @returns {Promise<Blob>}
    */
-  async generateFile(data, fileType, options = {}) {
+  async generateFile(data, fileType, options = {}, messageId = null) {
     const generator = this.config.generators?.[fileType];
 
     if (!generator) {
@@ -106,7 +107,7 @@ export class DownloadActionHandler extends DocumentActionHandler {
       throw new Error(`Generator for ${fileType} is not a function`);
     }
 
-    return await generator(data, options);
+    return await generator(data, options, messageId);
   }
 
   /**
@@ -287,16 +288,17 @@ export class DocumentActionRegistry {
    * Execute an action using the registered handler
    * @param {string} actionType - The action type
    * @param {Object} actionData - The action data
+   * @param {string} messageId - Optional message ID for tracking
    * @returns {Promise<any>}
    */
-  async execute(actionType, actionData) {
+  async execute(actionType, actionData, messageId = null) {
     const handler = this.getHandler(actionType);
 
     if (!handler) {
       throw new Error(`No handler registered for action type: ${actionType}`);
     }
 
-    return await handler.execute(actionData);
+    return await handler.execute(actionData, messageId);
   }
 
   /**
@@ -323,15 +325,16 @@ export function createDocumentActionRegistry(config = {}) {
  * This is a convenience wrapper around the registry
  * @param {Object} actionData - Action data from adaptive card
  * @param {DocumentActionRegistry} registry - The action registry to use
+ * @param {string} messageId - Optional message ID for tracking
  * @returns {Promise<any>}
  */
-export async function handleAdaptiveCardAction(actionData, registry) {
+export async function handleAdaptiveCardAction(actionData, registry, messageId = null) {
   if (!actionData || !actionData.action) {
     throw new Error('Invalid action data: missing action type');
   }
 
   const actionType = actionData.action;
-  return await registry.execute(actionType, actionData);
+  return await registry.execute(actionType, actionData, messageId);
 }
 
 /**
@@ -348,5 +351,6 @@ export function extractActionMetadata(actionData) {
     data: actionData.data || actionData.documentData,
     blob: actionData.blob,
     metadata: actionData.metadata || {},
+    templateType: actionData.templateType, // Pass through PDF component type if provided
   };
 }

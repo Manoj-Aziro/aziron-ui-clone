@@ -1,31 +1,28 @@
 /**
  * Document PDF Generator
- * Generic generator for any document using the generic PDF utilities
+ * Renders PaginatedDocument component and captures it as PDF
  */
 
-import GenericDocumentPDF from '@/templates/pdf/GenericDocumentPDF';
-import { createPdfGeneratorFor, generateFileName } from '@/utils/pdf-generator';
+import { generateFileName } from '@/utils/pdf-generator';
+import { renderComponentToPdf } from '@/utils/html-to-pdf';
+import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
 
 /**
- * Generate PDF blob from document data
- * @param {Object} documentData - Generic document data with sections
+ * Generate PDF blob by rendering PaginatedDocument
+ * @param {Object} documentData - Generic document data
+ * @param {React.Component} TemplateComponent - Template component to use
  * @returns {Promise<Blob>} PDF blob
  */
-export async function generateDocumentPdfBlob(documentData) {
+export async function generateDocumentPdfBlob(
+  documentData,
+  TemplateComponent = GenericDocumentTemplate
+) {
   if (!documentData) {
     throw new Error('Document data is required for PDF generation');
   }
 
-  if (!documentData.sections || !Array.isArray(documentData.sections)) {
-    throw new Error('Document data must contain a sections array');
-  }
-
-  try {
-    const generator = createPdfGeneratorFor(GenericDocumentPDF, { documentData });
-    return await generator.generateBlob();
-  } catch (error) {
-    throw new Error(`Failed to generate PDF: ${error.message}`);
-  }
+  // Use renderComponentToPdf from html-to-pdf.js
+  return renderComponentToPdf(documentData, TemplateComponent);
 }
 
 /**
@@ -45,14 +42,28 @@ export function getDocumentFileName(documentData) {
 }
 
 /**
- * Download document as PDF
- * @param {Object} documentData - Document data
+ * Download document as PDF by capturing the preview
+ * @param {Object} documentData - Document data (used for filename)
  * @param {string} customFileName - Optional custom file name
  */
 export async function downloadDocumentPdf(documentData, customFileName = null) {
-  const generator = createPdfGeneratorFor(GenericDocumentPDF, { documentData });
+  // Generate PDF blob from preview
+  const blob = await generateDocumentPdfBlob(documentData);
+
+  // Create download link
   const fileName = customFileName || getDocumentFileName(documentData);
-  await generator.download(fileName);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.style.display = 'none';
+
+  document.body.appendChild(link);
+  link.click();
+
+  // Cleanup
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
 /**

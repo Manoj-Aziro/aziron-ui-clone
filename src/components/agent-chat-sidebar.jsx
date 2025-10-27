@@ -14,18 +14,13 @@ import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { AgentIcon } from '@/components/agent-icon';
 import AdaptiveCardHost from '@/components/chat/adaptive-card-host';
+import FileMessageBubble from '@/components/chat/FileMessageBubble';
 import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
 import { getLoadingMessage } from '@/utils/chat-loading';
-import {
-  setCurrentQuery,
-  sendAgentMessage,
-  addUserMessage,
-  addAgentMessage,
-} from '@/redux/slices/chatSlice';
+import { setCurrentQuery, sendAgentMessage, addAgentMessage } from '@/redux/slices/chatSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import PaginatedDocument from '@/components/document/PaginatedDocument';
 import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
-import mockDocumentService from '@/services/mockDocumentService';
 import { createDocumentRegistry } from '@/config/document-actions-config';
 import {
   handleAdaptiveCardAction as executeDocumentAction,
@@ -58,10 +53,11 @@ export function AgentChatSidebar({
   const [footerHeight, setFooterHeight] = useState(INITIAL_FOOTER_HEIGHT);
   const [maxFooterHeight, setMaxFooterHeight] = useState(240);
   const [previewData, setPreviewData] = useState(null);
-  const [, setIsDownloadingPDF] = useState(false);
+  const [downloadingMessageId, setDownloadingMessageId] = useState(null);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
   const [resumeScale, setResumeScale] = useState(0.5);
-  const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedFiles, setSelectedFiles] = useState([]);
+  const previewUrlsRef = useRef(new Map()); // Track blob URLs for cleanup
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
 
@@ -83,7 +79,9 @@ export function AgentChatSidebar({
             onToggleExpand?.();
           }
         },
-        setIsDownloading: setIsDownloadingPDF,
+        setIsDownloading: (isDownloading, messageId) => {
+          setDownloadingMessageId(isDownloading ? messageId : null);
+        },
         dispatch,
       }),
     [isExpanded, onToggleExpand, dispatch]
@@ -101,7 +99,7 @@ export function AgentChatSidebar({
   }, [previewData, isExpanded, setLeftSidebarOpen]);
 
   const handleAdaptiveCardAction = useCallback(
-    async (actionData) => {
+    async (actionData, messageId) => {
       if (!actionData || !actionData.action) return;
 
       try {
@@ -116,7 +114,7 @@ export function AgentChatSidebar({
         }
 
         // Handle the action using the generic registry
-        await executeDocumentAction(normalized, documentRegistry);
+        await executeDocumentAction(normalized, documentRegistry, messageId);
       } catch (error) {
         console.error('Failed to handle document action:', error);
 
@@ -135,78 +133,33 @@ export function AgentChatSidebar({
     [documentRegistry, dispatch, agent.id]
   );
 
-  const handleFileUpload = useCallback(
-    async (file) => {
-      try {
-        // Add user message showing file upload
-        dispatch(
-          addUserMessage({
-            agentId: agent.id,
-            message: `📄 Uploaded file: ${file.name}`,
-          })
-        );
-
-        // Create FormData with the file
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('agentId', agent.id);
-
-        // Provide an onProgress callback so we can stream progress messages
-        const onProgress = (progress) => {
-          if (!progress) return;
-          const msg = typeof progress.message === 'string' ? progress.message : '';
-          if (msg) {
-            // Dispatch each progress paragraph as an agent message so it appears in chat
-            dispatch(
-              addAgentMessage({
-                agentId: agent.id,
-                response: {
-                  content: msg,
-                  model: 'document-processor-progress',
-                },
-              })
-            );
-          }
-        };
-
-        // Process the document using the mock service with progress streaming
-        const result = await mockDocumentService.processResume(formData, onProgress);
-
-        if (result.success && result.adaptiveCard) {
-          // Send the adaptive card directly wrapped in the payload format
-          const adaptiveCardMessage = JSON.stringify({
-            payload: result.adaptiveCard,
-          });
-
-          dispatch(
-            addAgentMessage({
-              agentId: agent.id,
-              response: {
-                content: adaptiveCardMessage,
-                model: 'document-processor',
-              },
-            })
-          );
-        }
-      } catch (error) {
-        console.error('Failed to process document:', error);
-        dispatch(
-          addAgentMessage({
-            agentId: agent.id,
-            response: {
-              content: 'Failed to process document. Please try again.',
-              model: 'error',
-            },
-          })
-        );
-      }
-    },
-    [agent, dispatch]
-  );
-
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
+
+  // Cleanup preview URLs when component unmounts
+  useEffect(() => {
+    return () => {
+      // Revoke blob URLs from messages - runs only once on unmount, not on every messages change
+      messages.forEach((msg) => {
+        if (msg.fileAttachments && Array.isArray(msg.fileAttachments)) {
+          msg.fileAttachments.forEach((attachment) => {
+            if (attachment?.preview && attachment.preview.startsWith('blob:')) {
+              URL.revokeObjectURL(attachment.preview);
+            }
+          });
+        }
+      });
+
+      // Revoke blob URLs from selectedFiles preview (in case user navigates away before sending)
+
+      previewUrlsRef.current.forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+      previewUrlsRef.current.clear();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Empty dependency array - only run on unmount
 
   useEffect(() => {
     const calculateScale = () => {
@@ -290,9 +243,9 @@ export function AgentChatSidebar({
   const handleSend = () => {
     const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
 
-    if (!trimmed && !selectedFile) return;
+    if (!trimmed && selectedFiles.length === 0) return;
 
-    if (selectedFile) {
+    if (selectedFiles.length > 0) {
       handleSendWithFile();
       return;
     }
@@ -313,21 +266,62 @@ export function AgentChatSidebar({
   };
 
   const handleFileSelect = (file) => {
-    setSelectedFile(file);
+    // Create blob URL for image preview and store it for cleanup
+    if (file.type?.startsWith('image/')) {
+      const url = URL.createObjectURL(file);
+      previewUrlsRef.current.set(file, url);
+    }
+    setSelectedFiles((prev) => [...prev, file]);
   };
 
-  const handleFileRemove = () => {
-    setSelectedFile(null);
+  const handleFileRemove = (index) => {
+    setSelectedFiles((prev) => {
+      const fileToRemove = prev[index];
+      // Revoke blob URL if it exists
+      const url = previewUrlsRef.current.get(fileToRemove);
+      if (url) {
+        URL.revokeObjectURL(url);
+        previewUrlsRef.current.delete(fileToRemove);
+      }
+      return prev.filter((_, i) => i !== index);
+    });
   };
 
   const handleSendWithFile = async () => {
-    if (selectedFile) {
-      await handleFileUpload(selectedFile);
-      setSelectedFile(null);
-    }
-    if (message.trim()) {
+    if (selectedFiles.length > 0) {
+      const fileAttachments = selectedFiles.map((file) => ({
+        name: file.name,
+        size: file.size,
+        type: file.type,
+        // Use the stored preview URL instead of creating a new one
+        preview: previewUrlsRef.current.get(file) || null,
+      }));
+
+      const userMessage = message.trim();
+
+      // Clear the input and selected files
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
-      dispatch(sendAgentMessage({ agentId: agent.id, message: message.trim(), agent }));
+      const filesToSend = [...selectedFiles]; // Copy before clearing
+
+      // Clear preview URLs from ref since files are now sent
+      selectedFiles.forEach((file) => {
+        previewUrlsRef.current.delete(file);
+      });
+
+      setSelectedFiles([]);
+
+      // Send files + message together to sendAgentMessage
+      // The thunk handles adding the user message and calling the mock service
+      // File attachments will be added to the user message by the thunk
+      dispatch(
+        sendAgentMessage({
+          agentId: agent.id,
+          message: userMessage,
+          agent,
+          files: filesToSend,
+          fileAttachments, // Pass the attachment metadata for display
+        })
+      );
     }
   };
 
@@ -452,7 +446,11 @@ export function AgentChatSidebar({
                           hasAdaptiveCard ? (
                             <AdaptiveCardHost
                               payload={adaptiveCardPayload}
-                              onAction={handleAdaptiveCardAction}
+                              onAction={(actionData) =>
+                                handleAdaptiveCardAction(actionData, msg.id)
+                              }
+                              isLoading={downloadingMessageId === msg.id}
+                              loadingAction="download"
                             />
                           ) : isError ? (
                             <span>{msg.data}</span>
@@ -467,6 +465,18 @@ export function AgentChatSidebar({
                               </ReactMarkdown>
                             </div>
                           )
+                        ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
+                          <div className="flex flex-col gap-2">
+                            {msg.fileAttachments.map((fileAttachment, index) => (
+                              <FileMessageBubble
+                                key={`${msg.id}-file-${index}`}
+                                fileAttachment={fileAttachment}
+                              />
+                            ))}
+                            {msg.data && (
+                              <div className="break-anywhere whitespace-pre-line">{msg.data}</div>
+                            )}
+                          </div>
                         ) : (
                           <div className="break-anywhere whitespace-pre-line">{msg.data}</div>
                         )}
@@ -516,8 +526,8 @@ export function AgentChatSidebar({
             onMouseDown={handleMouseDown}
             onTouchStart={handleTouchStart}
           />
-          {/* File preview - positioned above footer */}
-          {selectedFile && (
+          {/* File previews - positioned above footer */}
+          {selectedFiles.length > 0 && (
             <div className={cn('px-4 pb-2', isExpanded ? 'lg:px-8' : undefined)}>
               <div
                 className={cn(
@@ -525,33 +535,43 @@ export function AgentChatSidebar({
                   shouldShowPreviewPanel ? 'lg:mx-0' : undefined
                 )}
               >
-                <div className="flex items-center gap-2 rounded-lg border border-border bg-card p-2">
-                  <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
-                    {selectedFile.type?.startsWith('image/') ? (
-                      <img
-                        src={URL.createObjectURL(selectedFile)}
-                        alt={selectedFile.name}
-                        className="h-full w-full rounded object-cover"
-                      />
-                    ) : (
-                      <FileText className="h-5 w-5 text-muted-foreground" />
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">{selectedFile.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {(selectedFile.size / 1024).toFixed(1)} KB
-                    </p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6 flex-shrink-0"
-                    onClick={handleFileRemove}
-                    aria-label="Remove file"
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
+                <div className="flex flex-col gap-2 max-h-40 overflow-y-auto">
+                  {selectedFiles.map((file, index) => {
+                    const previewUrl = previewUrlsRef.current.get(file);
+                    return (
+                      <div
+                        key={`${file.name}-${index}`}
+                        className="flex items-center gap-2 rounded-lg border border-border bg-card p-2"
+                      >
+                        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
+                          {file.type?.startsWith('image/') && previewUrl ? (
+                            <img
+                              src={previewUrl}
+                              alt={file.name}
+                              className="h-full w-full rounded object-cover"
+                            />
+                          ) : (
+                            <FileText className="h-5 w-5 text-muted-foreground" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{file.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {(file.size / 1024).toFixed(1)} KB
+                          </p>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 flex-shrink-0"
+                          onClick={() => handleFileRemove(index)}
+                          aria-label="Remove file"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -561,14 +581,14 @@ export function AgentChatSidebar({
               <FileUploadPreview
                 onFileSelect={handleFileSelect}
                 onFileRemove={handleFileRemove}
-                acceptedFileTypes=".pdf,.docx,"
+                acceptedFileTypes=".pdf,.docx"
                 disabled={isSending}
                 hidePreview={true}
               >
                 {({ onClick, disabled }) => (
                   <Button
                     onClick={onClick}
-                    disabled={disabled}
+                    disabled={disabled || isSending}
                     size="icon"
                     variant="ghost"
                     className="absolute bottom-2 right-12 h-8 w-8"
@@ -593,7 +613,7 @@ export function AgentChatSidebar({
               />
               <Button
                 onClick={handleSend}
-                disabled={(!message.trim() && !selectedFile) || isSending}
+                disabled={(!message.trim() && selectedFiles.length === 0) || isSending}
                 size="icon"
                 className="absolute bottom-2 right-2 h-8 w-8"
                 aria-label="Send message"
@@ -613,7 +633,7 @@ export function AgentChatSidebar({
             <div className={previewPanelClasses}>
               {/* Header with close button */}
               <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
-                <h2 className="text-lg font-semibold">Document Preview</h2>
+                <h2 className="text-lg font-semibold">Preview</h2>
                 <Button
                   variant="ghost"
                   size="icon"

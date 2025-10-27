@@ -6,6 +6,7 @@
 
 import { createDocumentActionRegistry, DocumentFileType } from '@/utils/document-actions';
 import documentPdfGenerator from '@/utils/generators/document-pdf-generator';
+import { TEMPLATE_COMPONENTS_REGISTRY } from '@/constants';
 
 /**
  * Create and configure the document action registry
@@ -21,22 +22,28 @@ export function createDocumentRegistry(context = {}) {
     download: {
       generators: {
         // Register PDF generator for resumes
-        [DocumentFileType.PDF]: async (data, options = {}) => {
+        [DocumentFileType.PDF]: async (data, options = {}, messageId = null) => {
           try {
-            if (setIsDownloading) setIsDownloading(true);
+            if (setIsDownloading) setIsDownloading(true, messageId);
 
             // Validate data
             if (!data) {
               throw new Error('Document data is required');
             }
 
-            // Use the document PDF generator
-            const blob = await documentPdfGenerator.generateBlob(data, options);
+            const componentType = options.templateType || 'GenericDocumentTemplate';
+            const TemplateComponent = TEMPLATE_COMPONENTS_REGISTRY[componentType];
+
+            if (!TemplateComponent) {
+              throw new Error(`Unknown template component type: ${componentType}`);
+            }
+
+            const blob = await documentPdfGenerator.generateBlob(data, TemplateComponent);
             return blob;
           } catch (error) {
             throw new Error(`PDF generation failed: ${error.message}`);
           } finally {
-            if (setIsDownloading) setIsDownloading(false);
+            if (setIsDownloading) setIsDownloading(false, messageId);
           }
         },
 
@@ -59,7 +66,16 @@ export function createDocumentRegistry(context = {}) {
     // Share action configuration
     share: {
       generators: {
-        [DocumentFileType.PDF]: documentPdfGenerator.generateBlob,
+        [DocumentFileType.PDF]: async (data, options = {}) => {
+          const componentType = options.templateType || 'GenericDocumentTemplate';
+          const TemplateComponent = TEMPLATE_COMPONENTS_REGISTRY[componentType];
+
+          if (!TemplateComponent) {
+            throw new Error(`Unknown template component type: ${componentType}`);
+          }
+
+          return await documentPdfGenerator.generateBlob(data, TemplateComponent);
+        },
       },
       onShare: (actionData) => {
         if (onShare) {
