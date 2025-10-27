@@ -51,7 +51,6 @@ export default function Dashboard() {
     if (!authUser) {
       return '';
     }
-		console.log("authUser",authUser)
 
     if (typeof authUser.full_name === 'string' && authUser.full_name.trim()) {
       return authUser.full_name.trim();
@@ -96,9 +95,7 @@ export default function Dashboard() {
             return '';
           }
 
-          const selectionExists = sections.some((section) =>
-            section.models.includes(previous)
-          );
+          const selectionExists = sections.some((section) => section.models.includes(previous));
 
           if (selectionExists && previous) {
             return previous;
