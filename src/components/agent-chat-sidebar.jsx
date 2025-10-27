@@ -582,7 +582,7 @@ export function AgentChatSidebar({
                 {({ onClick, disabled }) => (
                   <Button
                     onClick={onClick}
-                    disabled={disabled}
+                    disabled={disabled || isSending}
                     size="icon"
                     variant="ghost"
                     className="absolute bottom-2 right-12 h-8 w-8"
