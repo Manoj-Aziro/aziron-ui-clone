@@ -5,6 +5,7 @@ import PropTypes from 'prop-types';
 import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
 import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
+import { sanitizeHTML } from '@/utils';
 
 /**
  * Generic Paginated Document Component
@@ -187,8 +188,12 @@ export default function PaginatedDocument({
         }
       });
 
+      // Sanitize HTML to prevent XSS attacks when real backend data is used
+      // Currently using mock data (safe), but this protects against future user-uploaded content
+      const sanitizedHTML = sanitizeHTML(tempDiv.innerHTML);
+
       return {
-        __html: tempDiv.innerHTML,
+        __html: sanitizedHTML,
       };
     });
 
