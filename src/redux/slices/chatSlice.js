@@ -19,12 +19,45 @@ const ensureAgentState = (state, agentId) => {
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
   async (
-    { agentId, message, orchestration_mode = 'buffer', agent },
+    { agentId, message, orchestration_mode = 'buffer', agent, files = null, fileAttachments = null },
     { rejectWithValue, dispatch, getState }
   ) => {
     try {
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
       const token = getState().auth.token;
+
+      // TEMPORARY: Handle file uploads with mock service
+      // TODO: Remove this block when real backend is ready
+      if (files && files.length > 0) {
+        const mockDocumentService = (await import('@/services/mockDocumentService')).default;
+
+        // Create FormData with all files
+        const formData = new FormData();
+        files.forEach((file) => {
+          formData.append('files', file);
+        });
+        formData.append('agentId', agentId);
+
+        // Process the document using the mock service
+        const result = await mockDocumentService.processResume(formData);
+
+        if (result.success && result.adaptiveCard) {
+          // Return the adaptive card as the response
+          const adaptiveCardMessage = JSON.stringify({
+            payload: result.adaptiveCard,
+          });
+
+          return {
+            agentId,
+            response: {
+              content: adaptiveCardMessage,
+              model: 'document-processor',
+            },
+          };
+        } else {
+          throw new Error('Document processing failed');
+        }
+      }
 
       // Check if this is a flow
       if (agent?.isFlow) {
@@ -429,16 +462,17 @@ const chatSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(sendAgentMessage.pending, (state, action) => {
-        const { agentId, message } = action.meta.arg;
+        const { agentId, message, fileAttachments } = action.meta.arg;
         const agentState = ensureAgentState(state, agentId);
 
-        if (message?.trim()) {
+        if (message?.trim() || fileAttachments) {
           agentState.messages.push({
             id: generateId(),
             sender: 'user',
-            data: message,
+            data: message || '',
             model: null,
             error: false,
+            fileAttachments: fileAttachments || undefined,
           });
         }
 

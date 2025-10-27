@@ -17,16 +17,10 @@ import AdaptiveCardHost from '@/components/chat/adaptive-card-host';
 import FileMessageBubble from '@/components/chat/FileMessageBubble';
 import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
 import { getLoadingMessage } from '@/utils/chat-loading';
-import {
-  setCurrentQuery,
-  sendAgentMessage,
-  addUserMessage,
-  addAgentMessage,
-} from '@/redux/slices/chatSlice';
+import { setCurrentQuery, sendAgentMessage, addAgentMessage } from '@/redux/slices/chatSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import PaginatedDocument from '@/components/document/PaginatedDocument';
 import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
-import mockDocumentService from '@/services/mockDocumentService';
 import { createDocumentRegistry } from '@/config/document-actions-config';
 import {
   handleAdaptiveCardAction as executeDocumentAction,
@@ -135,77 +129,6 @@ export function AgentChatSidebar({
       }
     },
     [documentRegistry, dispatch, agent.id]
-  );
-
-  const handleFileUpload = useCallback(
-    async (files) => {
-      try {
-        // Create FormData with all files
-        const formData = new FormData();
-
-        // Append each file to FormData
-        if (Array.isArray(files)) {
-          files.forEach((file) => {
-            formData.append('files', file);
-          });
-        } else {
-          // Backward compatibility: single file
-          formData.append('file', files);
-        }
-
-        formData.append('agentId', agent.id);
-
-        // Provide an onProgress callback so we can stream progress messages
-        const onProgress = (progress) => {
-          if (!progress) return;
-          const msg = typeof progress.message === 'string' ? progress.message : '';
-          if (msg) {
-            // Dispatch each progress paragraph as an agent message so it appears in chat
-            dispatch(
-              addAgentMessage({
-                agentId: agent.id,
-                response: {
-                  content: msg,
-                  model: 'document-processor-progress',
-                },
-              })
-            );
-          }
-        };
-
-        // Process the document using the mock service with progress streaming
-        const result = await mockDocumentService.processResume(formData, onProgress);
-
-        if (result.success && result.adaptiveCard) {
-          // Send the adaptive card directly wrapped in the payload format
-          const adaptiveCardMessage = JSON.stringify({
-            payload: result.adaptiveCard,
-          });
-
-          dispatch(
-            addAgentMessage({
-              agentId: agent.id,
-              response: {
-                content: adaptiveCardMessage,
-                model: 'document-processor',
-              },
-            })
-          );
-        }
-      } catch (error) {
-        console.error('Failed to process document:', error);
-        dispatch(
-          addAgentMessage({
-            agentId: agent.id,
-            response: {
-              content: 'Failed to process document. Please try again.',
-              model: 'error',
-            },
-          })
-        );
-      }
-    },
-    [agent, dispatch]
   );
 
   useEffect(() => {
@@ -374,15 +297,6 @@ export function AgentChatSidebar({
 
       const userMessage = message.trim();
 
-      // Add user message with file attachments
-      dispatch(
-        addUserMessage({
-          agentId: agent.id,
-          message: userMessage,
-          fileAttachments,
-        })
-      );
-
       // Clear the input and selected files
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
       const filesToSend = [...selectedFiles]; // Copy before clearing
@@ -394,15 +308,18 @@ export function AgentChatSidebar({
 
       setSelectedFiles([]);
 
-      // Send all files together to the backend in a single request
-      // For now, also process with mock service (will be removed later)
-      await handleFileUpload(filesToSend);
-
-      // TODO: When backend is ready, send files + message together to sendAgentMessage
-      // This will replace the handleFileUpload call above
-      // dispatch(
-      //   sendAgentMessage({ agentId: agent.id, message: userMessage, agent, files: filesToSend })
-      // );
+      // Send files + message together to sendAgentMessage
+      // The thunk handles adding the user message and calling the mock service
+      // File attachments will be added to the user message by the thunk
+      dispatch(
+        sendAgentMessage({
+          agentId: agent.id,
+          message: userMessage,
+          agent,
+          files: filesToSend,
+          fileAttachments, // Pass the attachment metadata for display
+        })
+      );
     }
   };
 
