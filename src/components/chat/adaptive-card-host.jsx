@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
 import * as AdaptiveCards from 'adaptivecards';
 import { useTheme } from 'next-themes';
+import { Loader2 } from 'lucide-react';
 
 import createHostConfig from './adaptive-card-host-config';
 
@@ -111,9 +113,10 @@ if (typeof document !== 'undefined') {
   document.head.appendChild(styleSheet);
 }
 
-function AdaptiveCardHost({ payload, onAction }) {
+function AdaptiveCardHost({ payload, onAction, isLoading = false, loadingAction = null }) {
   const containerRef = useRef(null);
   const { resolvedTheme } = useTheme();
+  const [executingAction, setExecutingAction] = useState(null);
 
   const hostConfig = useMemo(
     () => createHostConfig(resolvedTheme === 'dark' ? 'dark' : 'light'),
@@ -132,7 +135,18 @@ function AdaptiveCardHost({ payload, onAction }) {
 
     card.onExecuteAction = (action) => {
       if (onAction && action.data) {
+        // Track which action is executing
+        setExecutingAction(action.data.action);
+
+        // Call the action handler
         onAction(action.data);
+
+        // Reset after a delay (will be cleared if parent updates loadingAction)
+        setTimeout(() => {
+          if (!isLoading) {
+            setExecutingAction(null);
+          }
+        }, 100);
       }
     };
 
@@ -225,7 +239,61 @@ function AdaptiveCardHost({ payload, onAction }) {
     return () => {
       container.innerHTML = '';
     };
-  }, [payload, hostConfig, onAction]);
+  }, [payload, hostConfig, onAction, resolvedTheme, isLoading, setExecutingAction]);
+
+  // Handle button loading states
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const currentAction = loadingAction || executingAction;
+
+    // Find all buttons
+    const buttonElements = container.querySelectorAll('.ac-action, .ac-pushButton, button');
+    buttonElements.forEach((button) => {
+      // Check if this button corresponds to the executing action
+      const buttonText = button.textContent?.toLowerCase();
+      const isDownloadButton = buttonText?.includes('download');
+      const isExecuting = currentAction === 'download' && isDownloadButton;
+
+      if (isLoading && isExecuting) {
+        // Disable button and show loading state
+        button.disabled = true;
+        button.style.opacity = '0.7';
+        button.style.cursor = 'not-allowed';
+
+        // Add loading spinner if not already present
+        if (!button.querySelector('.loading-spinner')) {
+          const spinnerContainer = document.createElement('span');
+          spinnerContainer.className = 'loading-spinner inline-flex items-center mr-2';
+
+          // Use React to render the Loader2 component
+          const root = createRoot(spinnerContainer);
+          root.render(<Loader2 className="h-4 w-4 animate-spin" />);
+
+          button.prepend(spinnerContainer);
+        }
+      } else {
+        // Re-enable button and remove loading state
+        button.disabled = false;
+        button.style.opacity = '';
+        button.style.cursor = '';
+
+        // Remove loading spinner
+        const spinner = button.querySelector('.loading-spinner');
+        if (spinner) {
+          spinner.remove();
+        }
+      }
+    });
+  }, [isLoading, loadingAction, executingAction]);
+
+  // Reset executing action when loading completes
+  useEffect(() => {
+    if (!isLoading && executingAction) {
+      setExecutingAction(null);
+    }
+  }, [isLoading, executingAction]);
 
   return (
     <div className="rounded-2xl border border-border/60 bg-card p-3 dark:border-zinc-800 w-fit max-w-full">

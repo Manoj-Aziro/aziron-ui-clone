@@ -53,7 +53,7 @@ export function AgentChatSidebar({
   const [footerHeight, setFooterHeight] = useState(INITIAL_FOOTER_HEIGHT);
   const [maxFooterHeight, setMaxFooterHeight] = useState(240);
   const [previewData, setPreviewData] = useState(null);
-  const [, setIsDownloadingPDF] = useState(false);
+  const [downloadingMessageId, setDownloadingMessageId] = useState(null);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
   const [resumeScale, setResumeScale] = useState(0.5);
   const [selectedFiles, setSelectedFiles] = useState([]);
@@ -79,7 +79,9 @@ export function AgentChatSidebar({
             onToggleExpand?.();
           }
         },
-        setIsDownloading: setIsDownloadingPDF,
+        setIsDownloading: (isDownloading, messageId) => {
+          setDownloadingMessageId(isDownloading ? messageId : null);
+        },
         dispatch,
       }),
     [isExpanded, onToggleExpand, dispatch]
@@ -97,7 +99,7 @@ export function AgentChatSidebar({
   }, [previewData, isExpanded, setLeftSidebarOpen]);
 
   const handleAdaptiveCardAction = useCallback(
-    async (actionData) => {
+    async (actionData, messageId) => {
       if (!actionData || !actionData.action) return;
 
       try {
@@ -112,7 +114,7 @@ export function AgentChatSidebar({
         }
 
         // Handle the action using the generic registry
-        await executeDocumentAction(normalized, documentRegistry);
+        await executeDocumentAction(normalized, documentRegistry, messageId);
       } catch (error) {
         console.error('Failed to handle document action:', error);
 
@@ -444,7 +446,11 @@ export function AgentChatSidebar({
                           hasAdaptiveCard ? (
                             <AdaptiveCardHost
                               payload={adaptiveCardPayload}
-                              onAction={handleAdaptiveCardAction}
+                              onAction={(actionData) =>
+                                handleAdaptiveCardAction(actionData, msg.id)
+                              }
+                              isLoading={downloadingMessageId === msg.id}
+                              loadingAction="download"
                             />
                           ) : isError ? (
                             <span>{msg.data}</span>

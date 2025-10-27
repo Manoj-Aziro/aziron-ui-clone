@@ -22,9 +22,9 @@ export function createDocumentRegistry(context = {}) {
     download: {
       generators: {
         // Register PDF generator for resumes
-        [DocumentFileType.PDF]: async (data, options = {}) => {
+        [DocumentFileType.PDF]: async (data, options = {}, messageId = null) => {
           try {
-            if (setIsDownloading) setIsDownloading(true);
+            if (setIsDownloading) setIsDownloading(true, messageId);
 
             // Validate data
             if (!data) {
@@ -43,7 +43,7 @@ export function createDocumentRegistry(context = {}) {
           } catch (error) {
             throw new Error(`PDF generation failed: ${error.message}`);
           } finally {
-            if (setIsDownloading) setIsDownloading(false);
+            if (setIsDownloading) setIsDownloading(false, messageId);
           }
         },
 
