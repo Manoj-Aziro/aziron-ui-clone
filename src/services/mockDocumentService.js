@@ -726,7 +726,7 @@ const mockDelay = (ms = 1500) => new Promise((resolve) => setTimeout(resolve, ms
  */
 const processResume = async (formData, onProgress) => {
   const file = formData.get('file');
-  const fileName = file?.name || 'resume.pdf';
+  const fileName = file?.name || 'document.pdf';
   const fileSize = file?.size || 0;
 
   // Define processing stages with realistic delays
