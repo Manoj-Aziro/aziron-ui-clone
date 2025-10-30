@@ -11,16 +11,15 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ChevronLeft, ChevronRight, SkipForward } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { cn } from '@/lib/utils';
 import { WizardStepper } from '@/components/form-wizard/WizardStepper';
 import { WizardFooter } from '@/components/form-wizard/WizardFooter';
+import { GeneralInfoStep } from '@/components/form-wizard/GeneralInfoStep';
+import { PersonaStep } from '@/components/form-wizard/PersonaStep';
+import { KnowledgeStep } from '@/components/form-wizard/KnowledgeStep';
+import { WorkflowStep } from '@/components/form-wizard/WorkflowStep';
+import { LaunchChecklistStep } from '@/components/form-wizard/LaunchChecklistStep';
 
 const CreateAgentWizardContext = createContext(null);
-const ACTIVE_COLOR = '#4468AE';
 
 export function useCreateAgentWizard() {
   const context = useContext(CreateAgentWizardContext);
@@ -36,29 +35,29 @@ export function useCreateAgentWizard() {
 }
 
 const initialWizardState = {
-  general: {
+  'agent-details': {
     name: '',
     tagline: '',
     description: '',
   },
-  persona: {
+  tools: {
     tone: 'balanced',
     language: 'en',
     responseLength: 'medium',
     audience: '',
   },
-  knowledge: {
+  vector: {
     enableKnowledge: false,
     primaryDataSource: 'none',
     knowledgeNotes: '',
   },
-  workflow: {
+  configurations: {
     enableTools: true,
     goal: '',
     handoff: '',
     escalationContact: '',
   },
-  launch: {
+  parameters: {
     notifyTeam: true,
     requireHumanReview: false,
     confirmLaunch: false,
@@ -186,432 +185,48 @@ function validateLaunch(values) {
   return errors;
 }
 
-function GeneralInfoStep({ values, errors, showValidation, onFieldChange }) {
-  return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <Label htmlFor="agent-name">Agent name</Label>
-        <Input
-          id="agent-name"
-          value={values.name}
-          onChange={(event) => onFieldChange('name', event.target.value)}
-          placeholder="Acme Support Concierge"
-          aria-invalid={Boolean(showValidation && errors.name)}
-        />
-        <StepFieldHint
-          message={errors.name}
-          showValidation={showValidation}
-          fallback="Give your agent a memorable, action-oriented name."
-        />
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="agent-tagline">Tagline</Label>
-        <Input
-          id="agent-tagline"
-          value={values.tagline}
-          onChange={(event) => onFieldChange('tagline', event.target.value)}
-          placeholder="Answers product questions instantly"
-          aria-invalid={Boolean(showValidation && errors.tagline)}
-        />
-        <StepFieldHint
-          message={errors.tagline}
-          showValidation={showValidation}
-          fallback="Summarize how this agent helps teammates or customers."
-        />
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="agent-description">Description</Label>
-        <Textarea
-          id="agent-description"
-          value={values.description}
-          onChange={(event) => onFieldChange('description', event.target.value)}
-          placeholder="Describe key responsibilities, workflows, and anything unique about this agent."
-          rows={6}
-          aria-invalid={Boolean(showValidation && errors.description)}
-        />
-        <StepFieldHint
-          message={errors.description}
-          showValidation={showValidation}
-          fallback="Include enough detail so collaborators can quickly understand scope and guardrails."
-        />
-      </div>
-    </div>
-  );
-}
-
-function PersonaStep({ values, errors, showValidation, onFieldChange }) {
-  return (
-    <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-3 lg:gap-8">
-        <div className="space-y-2">
-          <Label htmlFor="persona-tone">Tone</Label>
-          <select
-            id="persona-tone"
-            value={values.tone}
-            onChange={(event) => onFieldChange('tone', event.target.value)}
-            className={cn(
-              'h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-              showValidation && errors.tone
-                ? 'border-destructive focus-visible:ring-destructive'
-                : undefined
-            )}
-            aria-invalid={Boolean(showValidation && errors.tone)}
-          >
-            <option value="balanced">Balanced</option>
-            <option value="friendly">Friendly</option>
-            <option value="professional">Professional</option>
-            <option value="confident">Confident</option>
-            <option value="technical">Technical</option>
-          </select>
-          <StepFieldHint
-            message={errors.tone}
-            showValidation={showValidation}
-            fallback="Controls how formal or casual responses should be."
-          />
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="persona-language">Default language</Label>
-          <select
-            id="persona-language"
-            value={values.language}
-            onChange={(event) => onFieldChange('language', event.target.value)}
-            className={cn(
-              'h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-              showValidation && errors.language
-                ? 'border-destructive focus-visible:ring-destructive'
-                : undefined
-            )}
-            aria-invalid={Boolean(showValidation && errors.language)}
-          >
-            <option value="en">English (EN)</option>
-            <option value="es">Español (ES)</option>
-            <option value="de">Deutsch (DE)</option>
-            <option value="fr">Français (FR)</option>
-            <option value="ja">日本語 (JA)</option>
-          </select>
-          <StepFieldHint
-            message={errors.language}
-            showValidation={showValidation}
-            fallback="Choose the default language for automated replies."
-          />
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="persona-response-length">Response length</Label>
-          <select
-            id="persona-response-length"
-            value={values.responseLength}
-            onChange={(event) => onFieldChange('responseLength', event.target.value)}
-            className={cn(
-              'h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-              showValidation && errors.responseLength
-                ? 'border-destructive focus-visible:ring-destructive'
-                : undefined
-            )}
-            aria-invalid={Boolean(showValidation && errors.responseLength)}
-          >
-            <option value="concise">Concise</option>
-            <option value="medium">Balanced</option>
-            <option value="detailed">Detailed</option>
-          </select>
-          <StepFieldHint
-            message={errors.responseLength}
-            showValidation={showValidation}
-            fallback="Decide how much detail replies should include by default."
-          />
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="persona-audience">Intended audience</Label>
-        <Textarea
-          id="persona-audience"
-          value={values.audience}
-          onChange={(event) => onFieldChange('audience', event.target.value)}
-          placeholder="Outline who engages with this agent and what they need from it."
-          rows={5}
-          aria-invalid={Boolean(showValidation && errors.audience)}
-        />
-        <StepFieldHint
-          message={errors.audience}
-          showValidation={showValidation}
-          fallback="Knowing the audience helps tailor responses, permissions, and task guidance."
-        />
-      </div>
-    </div>
-  );
-}
-
-function KnowledgeStep({ values, errors, showValidation, onFieldChange }) {
-  return (
-    <div className="space-y-6">
-      <fieldset className="space-y-4 rounded-xl border border-border/60 bg-card/50 p-5 shadow-sm">
-        <legend className="text-sm font-medium text-muted-foreground">Knowledge & data</legend>
-        <label className="flex items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1 h-4 w-4 rounded border-border text-primary"
-            checked={values.enableKnowledge}
-            onChange={(event) => onFieldChange('enableKnowledge', event.target.checked)}
-          />
-          <span>
-            <span className="font-medium text-foreground">Enable knowledge base access</span>
-            <span className="block text-muted-foreground">
-              Allow the agent to ground responses using connected knowledge sources.
-            </span>
-          </span>
-        </label>
-
-        <div className="space-y-2">
-          <Label htmlFor="knowledge-data-source">Primary data source</Label>
-          <select
-            id="knowledge-data-source"
-            value={values.primaryDataSource}
-            onChange={(event) => onFieldChange('primaryDataSource', event.target.value)}
-            className={cn(
-              'h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-              showValidation && errors.primaryDataSource
-                ? 'border-destructive focus-visible:ring-destructive'
-                : undefined
-            )}
-            aria-invalid={Boolean(showValidation && errors.primaryDataSource)}
-          >
-            <option value="none">Select a data source</option>
-            <option value="knowledge-base">Knowledge Base</option>
-            <option value="crm">CRM Records</option>
-            <option value="product-catalog">Product Catalog</option>
-            <option value="documents">Document Workspace</option>
-            <option value="custom">Custom API feed</option>
-          </select>
-          <StepFieldHint
-            message={errors.primaryDataSource}
-            showValidation={showValidation}
-            fallback="Pick the primary resource the agent should consult for answers."
-          />
-        </div>
-      </fieldset>
-
-      <div className="space-y-2">
-        <Label htmlFor="knowledge-notes">Guidance & guardrails</Label>
-        <Textarea
-          id="knowledge-notes"
-          value={values.knowledgeNotes}
-          onChange={(event) => onFieldChange('knowledgeNotes', event.target.value)}
-          placeholder="Explain which scenarios require knowledge grounding or when to fall back to a human."
-          rows={5}
-          aria-invalid={Boolean(showValidation && errors.knowledgeNotes)}
-        />
-        <StepFieldHint
-          message={errors.knowledgeNotes}
-          showValidation={showValidation}
-          fallback="Share instructions so the agent knows when to reference specific sources."
-        />
-      </div>
-    </div>
-  );
-}
-
-function WorkflowStep({ values, errors, showValidation, onFieldChange }) {
-  return (
-    <div className="space-y-6">
-      <fieldset className="space-y-4 rounded-xl border border-border/60 bg-card/50 p-5 shadow-sm">
-        <legend className="text-sm font-medium text-muted-foreground">Automation & routing</legend>
-
-        <label className="flex items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1 h-4 w-4 rounded border-border text-primary"
-            checked={values.enableTools}
-            onChange={(event) => onFieldChange('enableTools', event.target.checked)}
-          />
-          <span>
-            <span className="font-medium text-foreground">Allow tool execution</span>
-            <span className="block text-muted-foreground">
-              Enable workflows, API calls, or scripted actions when the agent has enough context.
-            </span>
-          </span>
-        </label>
-
-        <div className="space-y-2">
-          <Label htmlFor="workflow-escalation">Escalation contact</Label>
-          <Input
-            id="workflow-escalation"
-            value={values.escalationContact}
-            onChange={(event) => onFieldChange('escalationContact', event.target.value)}
-            placeholder="billing@acme.co"
-            aria-invalid={Boolean(showValidation && errors.escalationContact)}
-          />
-          <StepFieldHint
-            message={errors.escalationContact}
-            showValidation={showValidation}
-            fallback="Who should step in when the conversation needs a human?"
-          />
-        </div>
-      </fieldset>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="workflow-goal">Primary goal</Label>
-          <Textarea
-            id="workflow-goal"
-            value={values.goal}
-            onChange={(event) => onFieldChange('goal', event.target.value)}
-            placeholder="Resolve billing questions, coordinate escalations, and capture feedback to improve future automations."
-            rows={5}
-            aria-invalid={Boolean(showValidation && errors.goal)}
-          />
-          <StepFieldHint
-            message={errors.goal}
-            showValidation={showValidation}
-            fallback="A clear goal keeps automations aligned with business outcomes."
-          />
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="workflow-handoff">Human hand-off instructions</Label>
-          <Textarea
-            id="workflow-handoff"
-            value={values.handoff}
-            onChange={(event) => onFieldChange('handoff', event.target.value)}
-            placeholder="Hand off to the finance queue when customer sentiment drops or after two unanswered follow-ups."
-            rows={5}
-            aria-invalid={Boolean(showValidation && errors.handoff)}
-          />
-          <StepFieldHint
-            message={errors.handoff}
-            showValidation={showValidation}
-            fallback="Clarify what should happen when the agent needs help or reaches the edge of scope."
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function LaunchChecklistStep({ values, errors, showValidation, onFieldChange }) {
-  return (
-    <div className="space-y-6">
-      <fieldset className="space-y-4 rounded-xl border border-border/60 bg-card/50 p-5 shadow-sm">
-        <legend className="text-sm font-medium text-muted-foreground">Launch preferences</legend>
-
-        <label className="flex items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1 h-4 w-4 rounded border-border text-primary"
-            checked={values.notifyTeam}
-            onChange={(event) => onFieldChange('notifyTeam', event.target.checked)}
-          />
-          <span>
-            <span className="font-medium text-foreground">Notify workspace members</span>
-            <span className="block text-muted-foreground">
-              Send an announcement when this agent becomes active.
-            </span>
-          </span>
-        </label>
-
-        <label className="flex items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1 h-4 w-4 rounded border-border text-primary"
-            checked={values.requireHumanReview}
-            onChange={(event) => onFieldChange('requireHumanReview', event.target.checked)}
-          />
-          <span>
-            <span className="font-medium text-foreground">Require human review for first week</span>
-            <span className="block text-muted-foreground">
-              Flag all conversations for manual review until you disable this setting.
-            </span>
-          </span>
-        </label>
-      </fieldset>
-
-      <div className="space-y-2">
-        <Label htmlFor="launch-notes">Launch notes</Label>
-        <Textarea
-          id="launch-notes"
-          value={values.launchNotes}
-          onChange={(event) => onFieldChange('launchNotes', event.target.value)}
-          placeholder="Share training resources, scripts, or reminders for the team."
-          rows={5}
-          aria-invalid={Boolean(showValidation && errors.launchNotes)}
-        />
-        <StepFieldHint
-          message={errors.launchNotes}
-          showValidation={showValidation}
-          fallback="Optional, but helpful for building context with collaborators."
-        />
-      </div>
-
-      <label className="flex items-start gap-3 rounded-lg border border-border/70 bg-muted/20 p-4 text-sm">
-        <input
-          type="checkbox"
-          className="mt-1 h-4 w-4 rounded border-border text-primary"
-          checked={values.confirmLaunch}
-          onChange={(event) => onFieldChange('confirmLaunch', event.target.checked)}
-        />
-        <span>
-          <span className="font-medium text-foreground">
-            Everything looks good — launch this agent.
-          </span>
-          <StepFieldHint
-            message={errors.confirmLaunch}
-            showValidation={showValidation}
-            fallback="Double-check details before activating in production."
-          />
-        </span>
-      </label>
-    </div>
-  );
-}
-
 const WIZARD_STEPS = [
   {
-    id: 'general',
-    title: 'General Info.',
-    description: 'Name and describe your new agent.',
+    id: 'agent-details',
+    title: 'Agent Details',
+    description:
+      'Provide the basic information for your agent, including name, description, and purpose.',
     validate: validateGeneral,
     render: GeneralInfoStep,
   },
   {
-    id: 'persona',
-    title: 'Persona',
-    description: 'Tailor tone, language, and audience fit.',
+    id: 'tools',
+    title: 'Tools',
+    description:
+      'Select and configure the tools your agent will use, such as integrations and utilities.',
     validate: validatePersona,
     render: PersonaStep,
   },
   {
-    id: 'knowledge',
-    title: 'Knowledge',
-    description: 'Connect data sources and guardrails.',
+    id: 'vector',
+    title: 'Vector DB',
+    description:
+      'Connect to a vector database and upload relevant documents or data sources for context.',
     validate: validateKnowledge,
     render: KnowledgeStep,
   },
   {
-    id: 'workflow',
-    title: 'Workflow',
-    description: 'Define automations and hand-offs.',
+    id: 'configurations',
+    title: 'Configurations',
+    description:
+      'Set up workflows, automations, and hand-off rules for your agent.',
     validate: validateWorkflow,
     render: WorkflowStep,
   },
   {
-    id: 'launch',
-    title: 'Launch',
-    description: 'Confirm launch settings and rollout.',
+    id: 'parameters',
+    title: 'Parameters',
+    description:
+      'Review and finalize launch parameters, including rollout and monitoring options.',
     validate: validateLaunch,
     render: LaunchChecklistStep,
   },
 ];
-
-function StepFieldHint({ message, showValidation, fallback }) {
-  if (showValidation && message) {
-    return <p className="text-sm text-destructive">{message}</p>;
-  }
-
-  return <p className="text-xs text-muted-foreground">{fallback}</p>;
-}
 
 export default function CreateAgent() {
   const navigate = useNavigate();
@@ -723,7 +338,7 @@ export default function CreateAgent() {
             data-direction={transitionDirection}
             className="wizard-step mx-auto flex max-w-5xl flex-col gap-6"
           >
-            <section className="rounded-xl p-6 shadow-none">
+            <section className="rounded-xl shadow-none">
               <StepComponent
                 values={currentValues}
                 errors={currentErrors}
