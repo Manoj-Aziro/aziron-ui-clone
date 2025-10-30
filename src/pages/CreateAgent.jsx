@@ -721,7 +721,7 @@ export default function CreateAgent() {
             data-direction={transitionDirection}
             className="wizard-step mx-auto flex max-w-5xl flex-col gap-6"
           >
-            <section className="rounded-xl bg-card/50 p-6 shadow-sm backdrop-blur">
+            <section className="rounded-xl p-6 shadow-none">
               <StepComponent
                 values={currentValues}
                 errors={currentErrors}
@@ -747,6 +747,11 @@ export default function CreateAgent() {
 function WizardStepper({ steps, currentStepIndex }) {
   const stepCount = steps.length;
   const currentStep = steps[currentStepIndex];
+  const stepStates = steps.map((step, index) => {
+    const status =
+      index < currentStepIndex ? 'complete' : index === currentStepIndex ? 'current' : 'upcoming';
+    return { step, status, index };
+  });
 
   const circleClassName =
     'flex h-4 w-4 items-center justify-center rounded-full border-[3px] transition-all duration-200 md:h-[18px] md:w-[18px]';
@@ -758,62 +763,60 @@ function WizardStepper({ steps, currentStepIndex }) {
           <span>
             Step {currentStepIndex + 1} of {stepCount}
           </span>
+          <span>Agent creation</span>
         </div>
 
-        <div className="hidden md:flex md:flex-col md:gap-4">
-          <div className="flex items-center justify-between gap-2">
-            {steps.map((step, index) => {
-              const status =
-                index < currentStepIndex
-                  ? 'complete'
-                  : index === currentStepIndex
-                    ? 'current'
-                    : 'upcoming';
-              const circleStyle =
-                status === 'complete'
-                  ? { borderColor: ACTIVE_COLOR, backgroundColor: ACTIVE_COLOR }
-                  : status === 'current'
-                    ? { borderColor: ACTIVE_COLOR }
-                    : undefined;
-
-              return (
-                <Fragment key={step.id}>
-                  <div className="flex min-w-[120px] max-w-[160px] flex-col items-center gap-3 text-center">
-                    <span
-                      className={cn(
-                        'text-sm font-medium transition-colors',
-                        status === 'complete' || status === 'current'
-                          ? 'text-[#4468AE] dark:text-[#E0E6FF]'
-                          : 'text-muted-foreground'
-                      )}
-                    >
-                      {step.title}
-                    </span>
-                    <span
-                      className={cn(
-                        circleClassName,
-                        status === 'upcoming'
-                          ? 'border-border/70 bg-background dark:bg-muted/40'
-                          : ''
-                      )}
-                      style={circleStyle}
-                    />
-                  </div>
-                  {index < steps.length - 1 ? (
+        <div className="hidden md:flex md:items-center md:justify-between md:gap-0">
+          {stepStates.map(({ step, status, index }) => {
+            const circleStyle =
+              status === 'complete'
+                ? { borderColor: ACTIVE_COLOR, backgroundColor: ACTIVE_COLOR }
+                : status === 'current'
+                  ? { borderColor: ACTIVE_COLOR }
+                  : undefined;
+            return (
+              <Fragment key={step.id}>
+                <div className="flex flex-col items-center min-w-[128px] text-center">
+                  <span
+                    className={cn(
+                      'text-sm font-medium mb-2',
+                      status === 'complete' || status === 'current'
+                        ? 'text-[#4468AE] dark:text-[#E0E6FF]'
+                        : 'text-muted-foreground'
+                    )}
+                  >
+                    {step.title}
+                  </span>
+                  <span
+                    className={cn(
+                      circleClassName,
+                      status === 'upcoming'
+                        ? 'border-border/70 bg-background dark:bg-muted/40'
+                        : ''
+                    )}
+                    style={circleStyle}
+                  />
+                </div>
+                {/* Connector line between steps */}
+                {index < steps.length - 1 && (
+                  <div
+                    className="flex-1 flex items-center justify-center"
+                    style={{ minWidth: 48 }}
+                  >
                     <div
                       className={cn(
-                        'flex-1 h-[2px] rounded-full transition-colors duration-300',
+                        'h-[2px] w-full rounded-full transition-colors duration-300',
                         index < currentStepIndex ? '' : 'bg-border/70'
                       )}
                       style={
                         index < currentStepIndex ? { backgroundColor: ACTIVE_COLOR } : undefined
                       }
                     />
-                  ) : null}
-                </Fragment>
-              );
-            })}
-          </div>
+                  </div>
+                )}
+              </Fragment>
+            );
+          })}
         </div>
 
         <div className="flex flex-col gap-3 md:hidden">
@@ -821,20 +824,13 @@ function WizardStepper({ steps, currentStepIndex }) {
             {currentStep.title}
           </p>
           <div className="flex items-center justify-between gap-2">
-            {steps.map((step, index) => {
-              const status =
-                index < currentStepIndex
-                  ? 'complete'
-                  : index === currentStepIndex
-                    ? 'current'
-                    : 'upcoming';
+            {stepStates.map(({ step, status, index }) => {
               const circleStyle =
                 status === 'complete'
                   ? { borderColor: ACTIVE_COLOR, backgroundColor: ACTIVE_COLOR }
                   : status === 'current'
                     ? { borderColor: ACTIVE_COLOR }
                     : undefined;
-
               return (
                 <Fragment key={step.id}>
                   <span
