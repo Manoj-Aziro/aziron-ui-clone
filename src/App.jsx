@@ -16,6 +16,7 @@ const AuthCallbackPage = lazy(() => import('@/pages/AuthCallback'));
 const NotFoundPage = lazy(() => import('@/pages/NotFound'));
 const DashboardPage = lazy(() => import('@/pages/Dashboard'));
 const AgentsPage = lazy(() => import('@/pages/Agents'));
+const CreateAgentPage = lazy(() => import('@/pages/CreateAgent'));
 const FlowsPage = lazy(() => import('@/pages/Flows'));
 const StoragePage = lazy(() => import('@/pages/Storage'));
 const LogsPage = lazy(() => import('@/pages/Logs'));
@@ -73,6 +74,7 @@ function App() {
                     <Route path=":conversationId" element={<DashboardPage />} />
                   </Route>
                   <Route path="agents" element={<AgentsPage />} />
+                  <Route path="create-agent" element={<CreateAgentPage />} />
                   <Route path="flows" element={<FlowsPage />} />
                   <Route path="storage" element={<StoragePage />} />
                   <Route path="logs" element={<LogsPage />} />
