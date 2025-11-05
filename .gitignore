@@ -7,3 +7,4 @@ dist/*
 .env.*.local
 .env.production
 package-lock.json
+pnpm-lock.yaml
