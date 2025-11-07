@@ -1,11 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import { LoginForm } from '@/components/login-form';
 import { useAuth } from '@/hooks/use-auth';
 import { useDispatch } from 'react-redux';
 import { login } from '@/redux/slices/authSlice';
+import {
+  extractRedirectUriFromSearch,
+  isVscodeRedirect,
+} from '@/utils/oauth';
 
 const initialFormValues = {
   username: '',
@@ -58,6 +62,7 @@ export default function Login() {
   const { isAuthenticated } = useAuth();
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
   const [formValues, setFormValues] = useState(initialFormValues);
   const [formErrors, setFormErrors] = useState(() => validateAll(initialFormValues));
   const [touched, setTouched] = useState({ username: false, password: false });
@@ -66,6 +71,10 @@ export default function Login() {
   const isSubmittingRef = useRef(false);
 
   const redirectPath = '/dashboard';
+  const requestedRedirectUri = useMemo(
+    () => extractRedirectUriFromSearch(location.search),
+    [location.search],
+  );
 
   const isFormValid = useMemo(() => {
     const errors = validateAll(formValues);
@@ -73,6 +82,10 @@ export default function Login() {
   }, [formValues]);
 
   if (isAuthenticated) {
+    if (isVscodeRedirect(requestedRedirectUri)) {
+      return <Navigate to={{ pathname: '/auth/callback', search: location.search }} replace />;
+    }
+
     return <Navigate to={redirectPath} replace />;
   }
 
@@ -164,6 +177,10 @@ export default function Login() {
       access_type: 'offline',
       prompt: 'consent'
     });
+
+    if (requestedRedirectUri) {
+      params.set('state', requestedRedirectUri);
+    }
 
     const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 
