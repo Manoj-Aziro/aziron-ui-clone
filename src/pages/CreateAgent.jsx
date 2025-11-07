@@ -51,6 +51,9 @@ const initialWizardState = {
     enableKnowledge: false,
     primaryDataSource: 'none',
     knowledgeNotes: '',
+    vectorDbId: '',
+    collectionIds: [],
+    databaseHasCollections: false,
   },
   configurations: {
     enableTools: true,
@@ -89,6 +92,11 @@ function wizardReducer(state, action) {
 function validateGeneral(values) {
   const errors = {};
 
+  // Defensive check: ensure values exists
+  if (!values) {
+    return errors;
+  }
+
   if (!values.name?.trim()) {
     errors.name = 'Agent name is required.';
   } else if (values.name.trim().length < 3) {
@@ -97,16 +105,12 @@ function validateGeneral(values) {
 
   if (!values.description?.trim()) {
     errors.description = 'Add a short description of what this agent does.';
-  } else if (values.description.trim().length < 20) {
-    errors.description = 'Help us out with at least twenty characters.';
   }
 
   if (!values.systemPrompt?.trim()) {
     errors.systemPrompt = 'System prompt is required.';
-  } else if (values.systemPrompt.trim().length < 20) {
-    errors.systemPrompt = 'Add at least twenty characters.';
-  }
-
+  } 
+	
   if (!values.llmProvider) {
     errors.llmProvider = 'Select an LLM provider.';
   }
@@ -117,81 +121,7 @@ function validateGeneral(values) {
   return errors;
 }
 
-function validatePersona(values) {
-  const errors = {};
 
-  if (!values.audience?.trim()) {
-    errors.audience = 'Share who will interact with this agent.';
-  } else if (values.audience.trim().length < 12) {
-    errors.audience = 'Audience description should be at least twelve characters.';
-  }
-
-  if (!values.tone) {
-    errors.tone = 'Select a conversation tone.';
-  }
-
-  if (!values.language) {
-    errors.language = 'Select a default language.';
-  }
-
-  if (!values.responseLength) {
-    errors.responseLength = 'Choose a preferred response length.';
-  }
-
-  return errors;
-}
-
-function validateKnowledge(values) {
-  const errors = {};
-
-  if (values.primaryDataSource === 'none' && !values.enableKnowledge) {
-    errors.primaryDataSource = 'Choose a data source or enable knowledge base.';
-  }
-
-  if (values.enableKnowledge && !values.knowledgeNotes?.trim()) {
-    errors.knowledgeNotes = 'Share how knowledge sources should be used.';
-  } else if (values.knowledgeNotes?.trim() && values.knowledgeNotes.trim().length < 15) {
-    errors.knowledgeNotes = 'Add at least fifteen characters of guidance.';
-  }
-
-  return errors;
-}
-
-function validateWorkflow(values) {
-  const errors = {};
-
-  if (!values.goal?.trim()) {
-    errors.goal = 'Outline the primary goal for this agent.';
-  } else if (values.goal.trim().length < 20) {
-    errors.goal = 'Goal should be about twenty characters or more.';
-  }
-
-  if (!values.handoff?.trim()) {
-    errors.handoff = 'Explain how conversations should be handed off.';
-  } else if (values.handoff.trim().length < 12) {
-    errors.handoff = 'Please add a bit more detail for hand-off.';
-  }
-
-  if (!values.escalationContact?.trim()) {
-    errors.escalationContact = 'Provide an escalation contact.';
-  }
-
-  return errors;
-}
-
-function validateLaunch(values) {
-  const errors = {};
-
-  if (!values.confirmLaunch) {
-    errors.confirmLaunch = 'Confirm everything looks good before launching.';
-  }
-
-  if (values.launchNotes?.trim() && values.launchNotes.trim().length < 10) {
-    errors.launchNotes = 'Add at least ten characters or clear the notes.';
-  }
-
-  return errors;
-}
 
 const WIZARD_STEPS = [
   {
@@ -207,15 +137,14 @@ const WIZARD_STEPS = [
     title: 'Attach Vector DB',
     description:
       'Connect to a vector database and configure knowledge sources for better grounding.',
-    validate: validateKnowledge,
     render: VectorDatabaseStep,
+    optional: true,
   },
   {
     id: 'tools',
     title: 'Tool Configuration',
     description:
       'Select and configure the tools your agent will use, such as integrations and utilities.',
-    validate: validatePersona,
     render: ToolConfigurationStep,
   },
   {
@@ -223,7 +152,6 @@ const WIZARD_STEPS = [
     title: 'Summary',
     description:
       'Review and finalize launch preferences before creating your agent.',
-    validate: validateLaunch,
     render: SummaryStep,
   },
 ];
@@ -240,13 +168,27 @@ export default function CreateAgent() {
   }, []);
 
   const currentStep = WIZARD_STEPS[currentStepIndex];
-  const currentValues = state[currentStep.id];
+  const currentValues = state[currentStep.id] || {};
   const currentErrors = useMemo(
-    () => (currentStep.validate ? currentStep.validate(currentValues) : {}),
-    [currentStep, currentValues]
+    () => {
+      const step = WIZARD_STEPS[currentStepIndex];
+      const values = state[step.id] || {};
+      if (!step.validate) {
+        return {};
+      }
+      try {
+        return step.validate(values) || {};
+      } catch (error) {
+        console.error('Validation error:', error);
+        return {};
+      }
+    },
+    [currentStepIndex, currentValues]
   );
   const isFinalStep = currentStepIndex === WIZARD_STEPS.length - 1;
   const isCurrentValid = Object.keys(currentErrors).length === 0;
+  const shouldEnforceValidation = !currentStep?.optional;
+  const isNextDisabled = shouldEnforceValidation ? !isCurrentValid : false;
 
   const moveToStep = useCallback((index, direction = 'forward') => {
     setTransitionDirection(direction);
@@ -305,7 +247,7 @@ export default function CreateAgent() {
       [currentStep.id]: true,
     }));
 
-    if (!isCurrentValid) {
+    if (!isCurrentValid && shouldEnforceValidation) {
       return;
     }
 
@@ -315,7 +257,15 @@ export default function CreateAgent() {
     }
 
     moveToStep(currentStepIndex + 1, 'forward');
-  }, [currentStep.id, currentStepIndex, handleFinish, isCurrentValid, isFinalStep, moveToStep]);
+  }, [
+    currentStep.id,
+    currentStepIndex,
+    handleFinish,
+    isCurrentValid,
+    isFinalStep,
+    moveToStep,
+    shouldEnforceValidation,
+  ]);
 
   const providerValue = useMemo(
     () => ({
@@ -354,7 +304,7 @@ export default function CreateAgent() {
           onBack={handleBack}
           onSkip={handleSkip}
           onNext={handleNext}
-          isNextDisabled={!isCurrentValid}
+          isNextDisabled={isNextDisabled}
         />
       </div>
     </CreateAgentWizardContext.Provider>

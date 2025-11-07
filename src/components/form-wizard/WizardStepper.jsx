@@ -25,7 +25,7 @@ export function WizardStepper({ steps, currentStepIndex }) {
           <span>Agent creation</span>
         </div>
 
-        <div className="hidden md:flex md:items-center md:justify-between md:gap-0">
+        <div className="hidden md:flex md:items-center md:justify-between">
           {stepStates.map(({ step, status, index }) => {
             const circleStyle =
               status === 'complete'
@@ -35,7 +35,7 @@ export function WizardStepper({ steps, currentStepIndex }) {
                   : undefined;
             return (
               <Fragment key={step.id}>
-                <div className="flex flex-col items-center min-w-[128px] text-center">
+                <div className="flex flex-1 flex-col items-center text-center">
                   <span
                     className={cn(
                       'text-sm font-medium mb-2',
@@ -58,10 +58,7 @@ export function WizardStepper({ steps, currentStepIndex }) {
                 </div>
                 {/* Connector line between steps */}
                 {index < steps.length - 1 && (
-                  <div
-                    className="flex-1 flex items-center justify-center"
-                    style={{ minWidth: 48 }}
-                  >
+                  <div className="flex flex-1 items-center justify-center px-6">
                     <div
                       className={cn(
                         'h-[2px] w-full rounded-full transition-colors duration-300',
