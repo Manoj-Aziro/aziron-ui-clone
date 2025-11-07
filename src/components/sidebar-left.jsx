@@ -1,0 +1,195 @@
+import { Command, LifeBuoy, Settings2, Sparkles, User2, ChevronUp } from 'lucide-react';
+
+import {
+  ComputerIcon,
+  ConnectorsIcon,
+  KeyIcon,
+  ResourcesIcon,
+  StorageIcon,
+  TemplatesIcon,
+  TextFileIcon,
+  UsageIcon,
+  WorkflowIcon,
+} from '@/components/icons/sidebar-icons';
+
+import { APP_NAME } from '@/constants';
+import { NavMain } from '@/components/nav-main';
+import { NavSecondary } from '@/components/nav-secondary';
+import { TeamSwitcher } from '@/components/team-switcher';
+import { useAuthUser, useAuthActions } from '@/hooks/use-auth';
+import { useNavigate } from 'react-router-dom';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
+} from '@/components/ui/sidebar';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+
+const DEFAULT_DATA = {
+  teams: [
+    {
+      name: APP_NAME,
+      logo: Command,
+      plan: 'Product',
+    },
+    {
+      name: 'Internal Tools',
+      logo: Sparkles,
+      plan: 'Preview',
+    },
+  ],
+  navMain: [
+    {
+      label: 'HOME',
+      items: [
+        {
+          title: 'Dashboard',
+          url: '/dashboard',
+          icon: Sparkles,
+          description: 'Overview of your automations and quick actions.',
+        },
+        {
+          title: 'Agents',
+          url: '/agents',
+          icon: ComputerIcon,
+          description: 'Create and oversee your team of virtual professionals.',
+        },
+        {
+          title: 'Flows',
+          url: '/flows',
+          icon: WorkflowIcon,
+          description: 'Create and manage your flows, run history and run issues',
+        },
+      ],
+    },
+    {
+      label: 'PLATFORM',
+      items: [
+        {
+          title: 'Storage',
+          url: '/storage',
+          icon: StorageIcon,
+        },
+        {
+          title: 'Logs',
+          url: '/logs',
+          icon: TextFileIcon,
+        },
+        {
+          title: 'Environmental Variables',
+          url: '/environmental-variables',
+          icon: KeyIcon,
+        },
+        {
+          title: 'Connectors',
+          url: '/connectors',
+          icon: ConnectorsIcon,
+        },
+        {
+          title: 'Templates',
+          url: '/templates',
+          icon: TemplatesIcon,
+        },
+      ],
+    },
+    {
+      label: 'MANAGE',
+      items: [
+        {
+          title: 'Usage',
+          url: '/usage',
+          icon: UsageIcon,
+        },
+        {
+          title: 'Resources',
+          url: '/resources',
+          icon: ResourcesIcon,
+        },
+      ],
+    },
+  ],
+  navSecondary: [
+    {
+      title: 'Settings',
+      url: '#settings',
+      icon: Settings2,
+    },
+    {
+      title: 'Support',
+      url: '#support',
+      icon: LifeBuoy,
+    },
+  ],
+  user: {
+    name: 'Hey User',
+    email: 'user@aziron.com',
+  },
+};
+
+export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
+  const authUser = useAuthUser();
+  // Use authenticated user if available, otherwise fall back to default
+  const user = authUser ?? data.user ?? DEFAULT_DATA.user;
+  const navigate = useNavigate();
+  const { logout } = useAuthActions();
+
+  const getUserLogo = (user) => {
+    const { first_name, last_name } = user || {};
+    const userLogo = `${first_name} ${last_name}`;
+
+    return userLogo;
+  }
+
+  const userName = getUserLogo(user);
+
+  const handleLogout = (event) => {
+    event.preventDefault();
+    logout();
+    navigate('/login', { replace: true });
+  };
+
+  return (
+    <Sidebar className="border-r-0 p-2 bg-sidebar" {...props}>
+      <SidebarHeader>
+        <TeamSwitcher />
+      </SidebarHeader>
+      <SidebarContent>
+        <NavMain items={data.navMain} />
+      </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <SidebarMenuButton className="h-auto py-2">
+                  <User2 />
+                  <div className="grid flex-1 text-left leading-tight">
+                    <span className="truncate text-sm font-medium">{userName}</span>
+                    <span className="truncate text-xs text-sidebar-foreground/70">{user.email}</span>
+                  </div >
+                  <ChevronUp className="ml-auto" />
+                </SidebarMenuButton >
+              </DropdownMenuTrigger >
+              <DropdownMenuContent side="top" className="w-[--radix-popper-anchor-width]">
+                <DropdownMenuItem onSelect={handleLogout}>
+                  <span>Log out</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu >
+          </SidebarMenuItem >
+        </SidebarMenu >
+      </SidebarFooter >
+      <SidebarRail />
+    </Sidebar >
+  );
+}

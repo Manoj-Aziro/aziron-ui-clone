@@ -1,0 +1,106 @@
+import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { FcGoogle } from 'react-icons/fc';
+
+import azironLogo from "@/assets/svg/azironLogo.svg"
+import azironName from "@/assets/svg/aziron.svg"
+
+export function LoginForm({
+  className,
+  values,
+  errors,
+  touched,
+  formError,
+  isSubmitting = false,
+  isValid = false,
+  onChange,
+  onBlur,
+  onSSOLogin,
+  ...props
+}) {
+  return (
+    <form className={cn('flex flex-col gap-6 px-4 sm:px-8 md:px-14', className)} noValidate {...props}>
+      <div className='space-y-12'>
+        <div className="flex flex-col items-center gap-2 text-center">
+          <img src={azironLogo} alt='Aziron symbol' className='h-[4rem] w-[4rem]' />
+          <img src={azironName} alt='Aziron Name' className='h-[1.25rem] w-auto' />
+        </div>
+        <div>
+          <h1 className="text-2xl font-bold">Welcome back</h1>
+          <p className="text-balance text-sm text-muted-foreground">
+            Sign in to your existing account
+          </p>
+        </div>
+      </div>
+      {formError ? (
+        <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+          {formError}
+        </div>
+      ) : null}
+
+      <div className="grid gap-6">
+        <div className="grid gap-2">
+          <Input
+            id="username"
+            name="username"
+            value={values.username}
+            onChange={onChange}
+            onBlur={onBlur}
+            autoComplete="username"
+            placeholder="Enter your username"
+            aria-invalid={Boolean(touched.username && errors.username)}
+            aria-describedby="username-error"
+          />
+          {touched.username && errors.username ? (
+            <p id="username-error" className="text-sm text-destructive">
+              {errors.username}
+            </p>
+          ) : null}
+        </div>
+        <div className="grid gap-2">
+          <div className="flex items-center">
+          </div>
+          <Input
+            id="password"
+            name="password"
+            type="password"
+            value={values.password}
+            onChange={onChange}
+            onBlur={onBlur}
+            autoComplete="current-password"
+            placeholder="••••••"
+            aria-invalid={Boolean(touched.password && errors.password)}
+            aria-describedby="password-error"
+          />
+          {touched.password && errors.password ? (
+            <p id="password-error" className="text-sm text-destructive">
+              {errors.password}
+            </p>
+          ) : null}
+        </div>
+        <Button type="submit" className="w-full bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85" disabled={!isValid || isSubmitting}>
+          {isSubmitting ? 'Logging in…' : 'Login'}
+        </Button>
+        <div className="relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t after:border-border">
+          <span className="relative z-10 bg-background px-2 text-muted-foreground">
+            Or continue with
+          </span>
+        </div>
+        <Button
+          variant="outline"
+          className="w-full"
+          type="button"
+          onClick={onSSOLogin}
+        >
+          <FcGoogle className="mr-2 h-4 w-4" />
+          Sign in with Google
+        </Button>
+      </div>
+      <a href="#" className="ml-auto text-sm underline-offset-4 hover:underline">
+        Forgot your password?
+      </a>
+    </form>
+  );
+}

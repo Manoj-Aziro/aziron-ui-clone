@@ -1,12 +1,46 @@
-# React + Vite
+# Aziron Starter
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Kickstart React projects with a batteries-included Vite setup featuring Hot Module Replacement, Tailwind CSS, ESLint + Prettier, and Redux Toolkit.
 
-Currently, two official plugins are available:
+## Getting Started
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+```bash
+npm install
+npm run dev
+```
 
-## Expanding the ESLint configuration
+- `npm run dev` – start the Vite dev server with HMR
+- `npm run build` – create an optimized production build
+- `npm run preview` – locally preview the production build
+- `npm run lint` – run ESLint with Prettier integration
+- `npm run format` – format source files using Prettier
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Project Structure
+
+```
+src/
+  assets/
+  components/
+  hooks/
+  lib/
+  pages/
+  redux/
+    actions/
+    slices/
+    reducer.js
+    store.js
+  utils/
+  App.jsx
+  App.css
+  constants.js
+  index.css
+  main.jsx
+```
+
+## Tooling
+
+- **Vite + React** with React SWC plugin for fast HMR.
+- **ESLint** (flat config) using the recommended React, React Hooks, and React Refresh rules plus Prettier compatibility.
+- **Prettier** for consistent code formatting.
+- **Tailwind CSS** for utility-first styling.
+- **Redux Toolkit** for predictable state management with async thunks and slice-based reducers.

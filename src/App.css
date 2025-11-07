@@ -1,0 +1,13 @@
+:root {
+  color-scheme: light dark;
+}
+
+main {
+  font-family:
+    'Inter',
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+}

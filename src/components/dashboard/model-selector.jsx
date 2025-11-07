@@ -1,0 +1,89 @@
+import PropTypes from 'prop-types';
+import { ChevronDown, Sparkles } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+
+function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading }) {
+  const hasOptions = modelSections.some((section) => section.models.length > 0);
+  const displayLabel = selectedModel
+    ? selectedModel
+    : isLoading
+      ? 'Loading models...'
+      : hasOptions
+        ? 'Select a model'
+        : 'No models';
+  const buttonTitle = selectedModel || displayLabel;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          className="flex h-10 flex-shrink-0 items-center gap-1 rounded-lg border border-border bg-background px-3 py-1 text-sm font-normal shadow-none hover:bg-background max-w-32 lg:max-w-none"
+          disabled={isLoading && !hasOptions}
+          title={buttonTitle}
+        >
+          <Sparkles className="h-3 w-3" />
+          <span className="truncate max-w-[8rem]">{displayLabel}</span>
+          <ChevronDown className="h-3 w-3" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="w-56 max-h-56 overflow-y-auto sm:w-64 sm:max-h-64"
+      >
+        {isLoading ? (
+          <div className="px-3 py-2 text-sm text-muted-foreground">Loading models...</div>
+        ) : hasOptions ? (
+          <DropdownMenuRadioGroup value={selectedModel} onValueChange={onSelectModel}>
+            {modelSections.map((section, index) => (
+              <div key={section.provider}>
+                <DropdownMenuLabel className="px-2 py-1.5 text-xs font-medium uppercase text-muted-foreground">
+                  {section.providerLabel}
+                </DropdownMenuLabel>
+                {section.models.map((model) => (
+                  <DropdownMenuRadioItem key={`${section.provider}-${model}`} value={model}>
+                    {model}
+                  </DropdownMenuRadioItem>
+                ))}
+                {index < modelSections.length - 1 && <DropdownMenuSeparator className="my-1" />}
+              </div>
+            ))}
+          </DropdownMenuRadioGroup>
+        ) : (
+          <div className="px-3 py-2 text-sm text-muted-foreground">No models available</div>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+ModelSelector.propTypes = {
+  selectedModel: PropTypes.string,
+  onSelectModel: PropTypes.func.isRequired,
+  modelSections: PropTypes.arrayOf(
+    PropTypes.shape({
+      provider: PropTypes.string.isRequired,
+      providerLabel: PropTypes.string.isRequired,
+      models: PropTypes.arrayOf(PropTypes.string).isRequired,
+    })
+  ).isRequired,
+  isLoading: PropTypes.bool,
+};
+
+ModelSelector.defaultProps = {
+  selectedModel: '',
+  isLoading: false,
+};
+
+export default ModelSelector;
