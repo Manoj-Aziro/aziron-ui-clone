@@ -1,0 +1,107 @@
+import * as React from 'react';
+import { cn } from '@/lib/utils';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+
+const SelectContext = React.createContext(null);
+
+export function Select({ value, defaultValue, onValueChange, children, disabled }) {
+  const [open, setOpen] = React.useState(false);
+  const [internalValue, setInternalValue] = React.useState(defaultValue ?? '');
+
+  const isControlled = value !== undefined;
+  const currentValue = isControlled ? value : internalValue;
+
+  const setValue = React.useCallback(
+    (val) => {
+      if (!isControlled) setInternalValue(val);
+      onValueChange?.(val);
+      setOpen(false);
+    },
+    [isControlled, onValueChange]
+  );
+
+  const context = React.useMemo(
+    () => ({ open, setOpen, value: currentValue, setValue, disabled }),
+    [open, currentValue, setValue, disabled]
+  );
+
+  return (
+    <SelectContext.Provider value={context}>
+      <Popover open={open} onOpenChange={setOpen}>{children}</Popover>
+    </SelectContext.Provider>
+  );
+}
+
+export const SelectTrigger = React.forwardRef(function SelectTrigger(
+  { className, children, ...props },
+  ref
+) {
+  const ctx = React.useContext(SelectContext);
+  return (
+    <PopoverTrigger asChild>
+      <button
+        ref={ref}
+        type="button"
+        disabled={ctx.disabled}
+        className={cn(
+          'flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+          'data-[state=open]:ring-2',
+          className
+        )}
+        {...props}
+      >
+        {children}
+      </button>
+    </PopoverTrigger>
+  );
+});
+
+export function SelectValue({ placeholder }) {
+  const ctx = React.useContext(SelectContext);
+  return (
+    <span className={cn('truncate text-left')}>{ctx.value || placeholder}</span>
+  );
+}
+
+export function SelectContent({ children }) {
+  return (
+    <PopoverContent className="w-[var(--trigger-width,16rem)] p-0" align="start">
+      <div className="max-h-64 overflow-auto py-1">{children}</div>
+    </PopoverContent>
+  );
+}
+
+export function SelectGroup({ children }) {
+  return <div className="py-1">{children}</div>;
+}
+
+export function SelectLabel({ children }) {
+  return (
+    <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+      {children}
+    </div>
+  );
+}
+
+export function SelectItem({ value, children, disabled }) {
+  const ctx = React.useContext(SelectContext);
+  const selected = ctx.value === value;
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      className={cn(
+        'flex w-full items-center gap-2 px-2 py-2 text-sm',
+        selected ? 'bg-accent text-accent-foreground' : 'hover:bg-muted',
+        disabled ? 'opacity-50' : ''
+      )}
+      onClick={() => ctx.setValue(value)}
+    >
+      <span className="truncate">{children}</span>
+    </button>
+  );
+}
+
+
+

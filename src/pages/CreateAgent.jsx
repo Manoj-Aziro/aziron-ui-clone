@@ -11,13 +11,12 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ChevronLeft, ChevronRight, SkipForward } from 'lucide-react';
 
-import { WizardStepper } from '@/components/form-wizard/WizardStepper';
-import { WizardFooter } from '@/components/form-wizard/WizardFooter';
-import { GeneralInfoStep } from '@/components/form-wizard/GeneralInfoStep';
-import { PersonaStep } from '@/components/form-wizard/PersonaStep';
-import { KnowledgeStep } from '@/components/form-wizard/KnowledgeStep';
-import { WorkflowStep } from '@/components/form-wizard/WorkflowStep';
-import { LaunchChecklistStep } from '@/components/form-wizard/LaunchChecklistStep';
+import { StepHeader } from '@/components/form-wizard/StepHeader';
+import { StepNavigator } from '@/components/form-wizard/StepNavigator';
+import { AgentDetailsStep } from '@/components/form-wizard/AgentDetailsStep';
+import { ToolConfigurationStep } from '@/components/form-wizard/ToolConfigurationStep';
+import { VectorDatabaseStep } from '@/components/form-wizard/VectorDatabaseStep';
+import { SummaryStep } from '@/components/form-wizard/SummaryStep';
 
 const CreateAgentWizardContext = createContext(null);
 
@@ -37,8 +36,10 @@ export function useCreateAgentWizard() {
 const initialWizardState = {
   'agent-details': {
     name: '',
-    tagline: '',
     description: '',
+    systemPrompt: '',
+    llmProvider: '',
+    llmModel: '',
   },
   tools: {
     tone: 'balanced',
@@ -94,16 +95,23 @@ function validateGeneral(values) {
     errors.name = 'Use at least three characters.';
   }
 
-  if (!values.tagline?.trim()) {
-    errors.tagline = 'Tagline helps teammates understand the agent at a glance.';
-  } else if (values.tagline.trim().length < 5) {
-    errors.tagline = 'Tagline should be five characters or longer.';
-  }
-
   if (!values.description?.trim()) {
     errors.description = 'Add a short description of what this agent does.';
   } else if (values.description.trim().length < 20) {
     errors.description = 'Help us out with at least twenty characters.';
+  }
+
+  if (!values.systemPrompt?.trim()) {
+    errors.systemPrompt = 'System prompt is required.';
+  } else if (values.systemPrompt.trim().length < 20) {
+    errors.systemPrompt = 'Add at least twenty characters.';
+  }
+
+  if (!values.llmProvider) {
+    errors.llmProvider = 'Select an LLM provider.';
+  }
+  if (!values.llmModel) {
+    errors.llmModel = 'Select an LLM model.';
   }
 
   return errors;
@@ -192,39 +200,31 @@ const WIZARD_STEPS = [
     description:
       'Provide the basic information for your agent, including name, description, and purpose.',
     validate: validateGeneral,
-    render: GeneralInfoStep,
-  },
-  {
-    id: 'tools',
-    title: 'Tools',
-    description:
-      'Select and configure the tools your agent will use, such as integrations and utilities.',
-    validate: validatePersona,
-    render: PersonaStep,
+    render: AgentDetailsStep,
   },
   {
     id: 'vector',
-    title: 'Vector DB',
+    title: 'Attach Vector DB',
     description:
-      'Connect to a vector database and upload relevant documents or data sources for context.',
+      'Connect to a vector database and configure knowledge sources for better grounding.',
     validate: validateKnowledge,
-    render: KnowledgeStep,
+    render: VectorDatabaseStep,
   },
   {
-    id: 'configurations',
-    title: 'Configurations',
+    id: 'tools',
+    title: 'Tool Configuration',
     description:
-      'Set up workflows, automations, and hand-off rules for your agent.',
-    validate: validateWorkflow,
-    render: WorkflowStep,
+      'Select and configure the tools your agent will use, such as integrations and utilities.',
+    validate: validatePersona,
+    render: ToolConfigurationStep,
   },
   {
     id: 'parameters',
-    title: 'Parameters',
+    title: 'Summary',
     description:
-      'Review and finalize launch parameters, including rollout and monitoring options.',
+      'Review and finalize launch preferences before creating your agent.',
     validate: validateLaunch,
-    render: LaunchChecklistStep,
+    render: SummaryStep,
   },
 ];
 
@@ -330,13 +330,13 @@ export default function CreateAgent() {
 
   return (
     <CreateAgentWizardContext.Provider value={providerValue}>
-      <div className="flex h-full min-h-0 flex-col bg-background">
-        <WizardStepper steps={WIZARD_STEPS} currentStepIndex={currentStepIndex} />
+      <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
+        <StepHeader steps={WIZARD_STEPS} currentStepIndex={currentStepIndex} />
         <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
           <div
             key={currentStep.id}
             data-direction={transitionDirection}
-            className="wizard-step mx-auto flex max-w-5xl flex-col gap-6"
+            className="wizard-step mx-auto flex max-w-5xl flex-col gap-6 transition-all duration-300 data-[direction=forward]:animate-in data-[direction=backward]:animate-in"
           >
             <section className="rounded-xl shadow-none">
               <StepComponent
@@ -348,7 +348,7 @@ export default function CreateAgent() {
             </section>
           </div>
         </main>
-        <WizardFooter
+        <StepNavigator
           isFirstStep={currentStepIndex === 0}
           isFinalStep={isFinalStep}
           onBack={handleBack}
