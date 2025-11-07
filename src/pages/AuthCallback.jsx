@@ -118,7 +118,7 @@ function AuthCallback() {
       if (showVscodeSuccess) {
         return (
           <div className="flex flex-col items-center gap-5">
-            <div className="text-lg font-semibold text-white">Signed in to AzironX</div>
+            <div className="text-lg font-semibold text-white">Signed in to FusionX</div>
             <p className="text-sm text-white/80 text-center">
               You can return to VS Code. If nothing happens automatically, click the button below.
             </p>
