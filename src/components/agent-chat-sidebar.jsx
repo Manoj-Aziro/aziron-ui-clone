@@ -19,8 +19,7 @@ import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
 import { getLoadingMessage } from '@/utils/chat-loading';
 import { setCurrentQuery, sendAgentMessage, addAgentMessage } from '@/redux/slices/chatSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
-import PaginatedDocument from '@/components/document/PaginatedDocument';
-import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
+import DocumentViewer from '@/components/document/DocumentViewer';
 import { createDocumentRegistry } from '@/config/document-actions-config';
 import {
   handleAdaptiveCardAction as executeDocumentAction,
@@ -29,6 +28,7 @@ import {
 import FileUploadPreview from '@/components/file-upload-preview';
 import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { useAgentSidebar } from '@/components/app-layout';
+import { convertToBase64 } from '@/utils';
 
 export function AgentChatSidebar({
   agent,
@@ -55,7 +55,6 @@ export function AgentChatSidebar({
   const [previewData, setPreviewData] = useState(null);
   const [downloadingMessageId, setDownloadingMessageId] = useState(null);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
-  const [resumeScale, setResumeScale] = useState(0.5);
   const [selectedFiles, setSelectedFiles] = useState([]);
   const previewUrlsRef = useRef(new Map()); // Track blob URLs for cleanup
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
@@ -69,10 +68,19 @@ export function AgentChatSidebar({
     () =>
       createDocumentRegistry({
         onPreview: (actionData) => {
-          // Open preview in the sidebar panel
-          setPreviewData(actionData.data);
-          // On mobile, show overlay instead of expanding
-          const isMobile = window.innerWidth < 1024; // lg breakpoint
+          // Extract from normalized structure
+          const originalFile = actionData.originalFile;
+
+          // Extract actual document data from parsedData
+          const documentData = actionData.parsedData?.data;
+
+          // Show preview in right panel - show converted document by default
+          setPreviewData({
+            originalFile,
+            convertedData: documentData,
+            showOriginal: false,
+          });
+          const isMobile = window.innerWidth < 1024;
           if (isMobile) {
             setShowMobilePreview(true);
           } else if (!isExpanded) {
@@ -82,9 +90,8 @@ export function AgentChatSidebar({
         setIsDownloading: (isDownloading, messageId) => {
           setDownloadingMessageId(isDownloading ? messageId : null);
         },
-        dispatch,
       }),
-    [isExpanded, onToggleExpand, dispatch]
+    [isExpanded, onToggleExpand]
   );
 
   // Automatically collapse/expand left sidebar based on preview state
@@ -160,22 +167,6 @@ export function AgentChatSidebar({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Empty dependency array - only run on unmount
-
-  useEffect(() => {
-    const calculateScale = () => {
-      const screenWidth = window.innerWidth;
-      const documentWidth = 768; // 3xl width in pixels (approximate)
-      const minWidth = 400;
-
-      // Calculate scale to fit document width in screen width
-      const scale = Math.min(1, (screenWidth - 32) / documentWidth); // 32px for padding
-      setResumeScale(Math.max(scale, minWidth / documentWidth));
-    };
-
-    calculateScale();
-    window.addEventListener('resize', calculateScale);
-    return () => window.removeEventListener('resize', calculateScale);
-  }, [showMobilePreview]);
 
   useLayoutEffect(() => {
     function updateHeights() {
@@ -289,13 +280,20 @@ export function AgentChatSidebar({
 
   const handleSendWithFile = async () => {
     if (selectedFiles.length > 0) {
-      const fileAttachments = selectedFiles.map((file) => ({
-        name: file.name,
-        size: file.size,
-        type: file.type,
-        // Use the stored preview URL instead of creating a new one
-        preview: previewUrlsRef.current.get(file) || null,
-      }));
+      // Await the Promise.all to get the actual file attachments with base64 data
+      const fileAttachments = await Promise.all(
+        selectedFiles.map(async (file) => {
+          const base64Data = await convertToBase64(file);
+
+          return {
+            name: file.name,
+            size: file.size,
+            type: file.type,
+            data: base64Data,
+            preview: previewUrlsRef.current.get(file) || null,
+          };
+        })
+      );
 
       const userMessage = message.trim();
 
@@ -312,14 +310,14 @@ export function AgentChatSidebar({
 
       // Send files + message together to sendAgentMessage
       // The thunk handles adding the user message and calling the mock service
-      // File attachments will be added to the user message by the thunk
+      // File attachments (with base64 data) will be sent to backend
       dispatch(
         sendAgentMessage({
           agentId: agent.id,
           message: userMessage,
           agent,
           files: filesToSend,
-          fileAttachments, // Pass the attachment metadata for display
+          fileAttachments, // This now contains the base64 data for backend
         })
       );
     }
@@ -471,6 +469,27 @@ export function AgentChatSidebar({
                               <FileMessageBubble
                                 key={`${msg.id}-file-${index}`}
                                 fileAttachment={fileAttachment}
+                                onClick={() => {
+                                  // Preview uploaded document
+                                  if (fileAttachment.data) {
+                                    setPreviewData({
+                                      originalFile: {
+                                        name: fileAttachment.name,
+                                        type: fileAttachment.type,
+                                        data: fileAttachment.data,
+                                        size: fileAttachment.size,
+                                      },
+                                      convertedData: null,
+                                      showOriginal: true,
+                                    });
+                                    const isMobile = window.innerWidth < 1024;
+                                    if (isMobile) {
+                                      setShowMobilePreview(true);
+                                    } else if (!isExpanded) {
+                                      onToggleExpand?.();
+                                    }
+                                  }
+                                }}
                               />
                             ))}
                             {msg.data && (
@@ -633,7 +652,9 @@ export function AgentChatSidebar({
             <div className={previewPanelClasses}>
               {/* Header with close button */}
               <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
-                <h2 className="text-lg font-semibold">Preview</h2>
+                <h2 className="text-lg font-semibold">
+                  {previewData?.showOriginal ? 'Original Document' : 'Converted Document'}
+                </h2>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -643,49 +664,13 @@ export function AgentChatSidebar({
                   <X className="h-5 w-5" />
                 </Button>
               </div>
-              {/* Preview content */}
-              <div className="flex-1 overflow-auto">
-                {previewData && (
-                  <PaginatedDocument
-                    Template={GenericDocumentTemplate}
-                    documentData={previewData}
-                    styleConfig={{
-                      documentWrapper: 'bg-gray-100 flex flex-col items-center py-5',
-                      page: 'w-[794px] bg-white shadow-lg p-[40px] relative flex flex-col font-sans text-[12pt] leading-relaxed text-gray-700 mb-5 min-h-[1122px]',
-                      logoContainer: 'mb-4',
-                      logo: 'h-24 w-24',
-                      header: 'mb-1 pb-4 border-b border-gray-300',
-                      nameSection: 'mb-5',
-                      name: 'text-[32pt] font-bold text-[#05339C] mb-2 tracking-wide',
-                      contactInfo: 'mt-1',
-                      contactItem: 'text-[11pt] text-gray-700 mb-0.5 leading-snug',
-                      content: 'py-2',
-                      section: 'mb-6',
-                      sectionTitle:
-                        'text-xl font-semibold text-[#05339C] mt-4 mb-2 leading-relaxed font-sans',
-                      text: 'text-gray-700 mb-1 leading-relaxed font-sans',
-                      paragraph: 'text-gray-700 mb-2 leading-relaxed font-sans text-justify',
-                      keyValueContainer: 'mb-2',
-                      timelineContainer: 'space-y-4',
-                      timelineItem: 'mb-4',
-                      timelineTitle: 'font-semibold text-gray-900 mb-1 text-[12pt] leading-snug',
-                      timelineOrganization: 'font-normal text-gray-900',
-                      timelineDate: 'font-normal text-gray-900',
-                      timelineDescription: 'text-gray-700 mb-1 leading-snug',
-                      list: 'space-y-1 mt-1',
-                      listItem: 'ps-4 ml-4 list-disc text-gray-700 leading-relaxed font-sans',
-                      tagsContainer: 'flex flex-wrap gap-2 mt-2',
-                      tag: 'px-3 py-1 bg-gray-100 text-gray-700 rounded text-sm',
-                      cardsContainer: 'space-y-3',
-                      card: 'p-4 bg-gray-50 rounded',
-                      cardTitle: 'font-semibold text-gray-900 mb-1',
-                      cardMetadata: 'flex gap-3 mt-2 text-sm text-gray-600',
-                      cardMetadataItem: '',
-                      footer:
-                        'absolute bottom-[40px] left-[40px] right-[40px] text-right text-[10pt] text-gray-500',
-                    }}
-                  />
-                )}
+              {/* Document Viewer */}
+              <div className="flex-1 overflow-hidden">
+                <DocumentViewer
+                  file={previewData?.originalFile}
+                  convertedData={previewData?.convertedData}
+                  showOriginal={previewData?.showOriginal}
+                />
               </div>
             </div>
           </div>
@@ -698,7 +683,9 @@ export function AgentChatSidebar({
           <div className="flex h-full flex-col">
             {/* Header with close button */}
             <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
-              <h2 className="text-lg font-semibold">Document Preview</h2>
+              <h2 className="text-lg font-semibold">
+                {previewData?.showOriginal ? 'Original Document' : 'Converted Document'}
+              </h2>
               <Button
                 variant="ghost"
                 size="icon"
@@ -709,55 +696,12 @@ export function AgentChatSidebar({
               </Button>
             </div>
             {/* Preview content */}
-            <div className="flex-1 overflow-auto bg-gray-100">
-              <div
-                style={{
-                  transform: `scale(${resumeScale})`,
-                  transformOrigin: 'top left',
-                  width: '768px',
-                  height: `${100 / resumeScale}%`,
-                }}
-              >
-                <PaginatedDocument
-                  Template={GenericDocumentTemplate}
-                  documentData={previewData}
-                  styleConfig={{
-                    documentWrapper: 'flex flex-col',
-                    page: 'w-[794px] bg-white shadow-lg p-[40px] relative flex flex-col font-sans text-[12pt] leading-relaxed text-gray-700 mb-5 min-h-[1122px]',
-                    logoContainer: 'mb-4',
-                    logo: 'h-24 w-24',
-                    header: 'mb-1 pb-4 border-b border-gray-300',
-                    nameSection: 'mb-5',
-                    name: 'text-[32pt] font-bold text-[#05339C] mb-2 tracking-wide',
-                    contactInfo: 'mt-1',
-                    contactItem: 'text-[11pt] text-gray-700 mb-0.5 leading-snug',
-                    content: 'py-2',
-                    section: 'mb-6',
-                    sectionTitle:
-                      'text-xl font-semibold text-[#05339C] mt-4 mb-2 leading-relaxed font-sans',
-                    text: 'text-gray-700 mb-1 leading-relaxed font-sans',
-                    paragraph: 'text-gray-700 mb-2 leading-relaxed font-sans text-justify',
-                    keyValueContainer: 'mb-2',
-                    timelineContainer: 'space-y-4',
-                    timelineItem: 'mb-4',
-                    timelineTitle: 'font-semibold text-gray-900 mb-1 text-[12pt] leading-snug',
-                    timelineOrganization: 'font-normal text-gray-900',
-                    timelineDate: 'font-normal text-gray-900',
-                    timelineDescription: 'text-gray-700 mb-1 leading-snug',
-                    list: 'space-y-1 mt-1',
-                    listItem: 'ps-4 ml-4 list-disc text-gray-700 leading-relaxed font-sans',
-                    tagsContainer: 'flex flex-wrap gap-2 mt-2',
-                    tag: 'px-3 py-1 bg-gray-100 text-gray-700 rounded text-sm',
-                    cardsContainer: 'space-y-3',
-                    card: 'p-4 bg-gray-50 rounded',
-                    cardTitle: 'font-semibold text-gray-900 mb-1',
-                    cardMetadata: 'flex gap-3 mt-2 text-sm text-gray-600',
-                    cardMetadataItem: '',
-                    footer:
-                      'absolute bottom-[40px] left-[40px] right-[40px] text-right text-[10pt] text-gray-500',
-                  }}
-                />
-              </div>
+            <div className="flex-1 overflow-hidden">
+              <DocumentViewer
+                file={previewData?.originalFile}
+                convertedData={previewData?.convertedData}
+                showOriginal={previewData?.showOriginal}
+              />
             </div>
           </div>
         </div>

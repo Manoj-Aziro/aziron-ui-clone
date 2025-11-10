@@ -53,3 +53,17 @@ export const sanitizeHTML = (html, options = {}) => {
 
   return DOMPurify.sanitize(html, defaultConfig);
 };
+
+/**
+ * Convert a file to a base64-encoded string
+ * @param {*} file - The file to convert
+ * @returns {Promise<string>} A promise that resolves to the base64-encoded string
+ */
+export const convertToBase64 = (file) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file); // returns "data:application/pdf;base64,JVBERi0xLjc..."
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = (error) => reject(error);
+  });
+};
