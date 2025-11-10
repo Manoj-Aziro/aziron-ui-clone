@@ -6,13 +6,7 @@ import { IconFolderCode, IconDotsVertical } from '@tabler/icons-react';
 
 import { useAgentSidebar } from '@/components/app-layout';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Empty,
@@ -117,7 +111,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
         // include a transparent border by default so hover/selected borders don't shift layout
         'min-w-[20rem] w-full flex h-full flex-col justify-between border border-border',
         onSelect &&
-        'cursor-pointer transition-shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-lg hover:border-primary/60 hover:ring-1 hover:ring-ring',
+          'cursor-pointer transition-shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-lg hover:border-primary/60 hover:ring-1 hover:ring-ring',
         isSelected && 'border-primary/60 shadow-lg ring-1 ring-ring'
       )}
     >
@@ -129,10 +123,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
             <TooltipTrigger asChild>
               <CardDescription
                 ref={descriptionRef}
-                className={cn(
-                  'line-clamp-3 leading-5 min-w-0 break-words',
-                  isDescriptionOverflowing ? 'cursor-help' : undefined
-                )}
+                className={cn('line-clamp-3 leading-5 min-w-0 break-words')}
                 tabIndex={isDescriptionOverflowing ? 0 : undefined}
               >
                 {agentDescription}
@@ -157,9 +148,13 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
       </CardHeader>
       <CardFooter className="flex items-center justify-between border-t border-border p-2 min-w-0">
         <span className="text-xs text-foreground truncate">
-          {createdDate ? <span className="text-xs text-muted-foreground">{createdDate}</span> : null}
+          {createdDate ? (
+            <span className="text-xs text-muted-foreground">{createdDate}</span>
+          ) : null}
         </span>
-        <span className="text-xs text-muted-foreground truncate"><b>{providerLabel}</b> - {modelLabel}</span>
+        <span className="text-xs text-muted-foreground truncate">
+          <b>{providerLabel}</b> - {modelLabel}
+        </span>
       </CardFooter>
     </Card>
   );
@@ -169,7 +164,10 @@ function AgentsSkeleton() {
   return (
     <div className="grid items-stretch gap-6 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
       {Array.from({ length: 10 }).map((_, index) => (
-        <Card key={index} className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border">
+        <Card
+          key={index}
+          className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border"
+        >
           <CardHeader className="flex flex-row items-start gap-3 p-2">
             <Skeleton className="h-10 w-10 rounded-xl" />
             <div className="flex-1 space-y-2 min-w-0">
@@ -202,8 +200,7 @@ function Agents() {
     isAgentSidebarExpanded,
     toggleAgentSidebarExpand,
     rightSidebarContainerRef,
-  } =
-    useAgentSidebar();
+  } = useAgentSidebar();
 
   useEffect(() => {
     let isMounted = true;
@@ -263,19 +260,17 @@ function Agents() {
   );
 
   const sidebarPortal =
-    isAgentSidebarOpen &&
-      selectedAgent &&
-      rightSidebarContainerRef?.current
+    isAgentSidebarOpen && selectedAgent && rightSidebarContainerRef?.current
       ? createPortal(
-        <AgentChatSidebar
-          key={selectedAgent.id}
-          agent={selectedAgent}
-          onClose={clearAgentSelection}
-          isExpanded={isAgentSidebarExpanded}
-          onToggleExpand={toggleAgentSidebarExpand}
-        />,
-        rightSidebarContainerRef.current
-      )
+          <AgentChatSidebar
+            key={selectedAgent.id}
+            agent={selectedAgent}
+            onClose={clearAgentSelection}
+            isExpanded={isAgentSidebarExpanded}
+            onToggleExpand={toggleAgentSidebarExpand}
+          />,
+          rightSidebarContainerRef.current
+        )
       : null;
 
   return (
@@ -320,7 +315,11 @@ function Agents() {
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-              <Button type="button" className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85" onClick={openCreateAgentDialog}>
+              <Button
+                type="button"
+                className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
+                onClick={openCreateAgentDialog}
+              >
                 Create Agent
               </Button>
             </EmptyContent>

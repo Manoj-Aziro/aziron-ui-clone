@@ -268,7 +268,11 @@ export default function PaginatedDocument({
 
         {/* Render paginated pages */}
         {pages.map((page, idx) => (
-          <div key={idx} className={styleConfig.page}>
+          <div
+            key={idx}
+            className={`${styleConfig.page} ${idx < pages.length - 1 ? 'mb-4' : ''}`}
+            data-page={idx + 1}
+          >
             {/* Header with logo only */}
             {header && header.logo && (
               <header className={styleConfig.header}>
