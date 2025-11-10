@@ -68,8 +68,18 @@ export class DownloadActionHandler extends DocumentActionHandler {
       throw new Error('Invalid action data for download');
     }
 
-    const { data, fileType = DocumentFileType.PDF, blob } = actionData;
-    let { fileName } = actionData;
+    const parsedData = actionData.parsedData;
+    const data = parsedData?.data;
+
+    let fileType = parsedData?.type;
+    const blob = actionData.blob;
+
+    // Normalize MIME type to file extension
+    // e.g., 'application/pdf' -> 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' -> 'docx'
+    fileType = this.normalizeFileType(fileType);
+
+    // Get fileName from parsedData.name or fallback to actionData.fileName
+    let fileName = parsedData?.name || actionData.fileName;
 
     // Ensure fileName has proper extension
     if (!fileName) {
@@ -86,6 +96,36 @@ export class DownloadActionHandler extends DocumentActionHandler {
     // Otherwise, generate the file based on type
     const fileBlob = await this.generateFile(data, fileType, actionData, messageId);
     return this.downloadBlob(fileBlob, fileName);
+  }
+
+  /**
+   * Normalize MIME type or file type to standard file extension
+   * @param {string} fileType - MIME type or file extension
+   * @returns {string} Normalized file extension
+   */
+  normalizeFileType(fileType) {
+    if (!fileType) return DocumentFileType.PDF;
+
+    // If already a simple extension, return as-is
+    if (!fileType.includes('/')) {
+      return fileType.toLowerCase();
+    }
+
+    // MIME type mapping to file extensions
+    const mimeTypeMap = {
+      'application/pdf': DocumentFileType.PDF,
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+        DocumentFileType.DOCX,
+      'application/msword': DocumentFileType.DOC,
+      'text/plain': DocumentFileType.TXT,
+      'text/html': DocumentFileType.HTML,
+      'application/json': DocumentFileType.JSON,
+      'application/xml': DocumentFileType.XML,
+      'text/xml': DocumentFileType.XML,
+      'text/csv': DocumentFileType.CSV,
+    };
+
+    return mimeTypeMap[fileType.toLowerCase()] || DocumentFileType.PDF;
   }
 
   /**
@@ -133,7 +173,8 @@ export class DownloadActionHandler extends DocumentActionHandler {
   }
 
   validate(actionData) {
-    return super.validate(actionData) && (actionData.blob instanceof Blob || actionData.data);
+    const hasData = actionData.parsedData?.data;
+    return super.validate(actionData) && (actionData.blob instanceof Blob || hasData);
   }
 }
 
@@ -157,7 +198,8 @@ export class PreviewActionHandler extends DocumentActionHandler {
   }
 
   validate(actionData) {
-    return super.validate(actionData) && actionData.data;
+    // Support both old structure (actionData.data) and new structure (actionData.parsedData)
+    return super.validate(actionData) && (actionData.data || actionData.parsedData);
   }
 }
 
@@ -345,12 +387,8 @@ export async function handleAdaptiveCardAction(actionData, registry, messageId =
 export function extractActionMetadata(actionData) {
   return {
     action: actionData.action,
-    fileName: actionData.fileName || actionData.filename || 'document',
-    fileType: actionData.fileType || actionData.filetype || DocumentFileType.PDF,
-    fileSize: actionData.fileSize || actionData.size || 0,
-    data: actionData.data || actionData.documentData,
-    blob: actionData.blob,
+    parsedData: actionData.parsedData,
     metadata: actionData.metadata || {},
-    templateType: actionData.templateType, // Pass through PDF component type if provided
+    originalFile: actionData.originalFile,
   };
 }

@@ -15,3 +15,21 @@ package-lock.json
 # Keep workspace-specific VS Code settings if needed
 # !.vscode/settings.json
 # !.vscode/extensions.json
+
+# Planning and temporary documentation files
+*_PLAN.md
+*_PLANNING.md
+IMPLEMENTATION_*.md
+FEATURE_*.md
+TODO_*.md
+NOTES_*.md
+cleanup-planning-docs.ps1
+
+# Documentation folder (keep local only, not in repo)
+docs/
+
+# But keep these important docs
+!README.md
+!CHANGELOG.md
+!CONTRIBUTING.md
+!LICENSE.md

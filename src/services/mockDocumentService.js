@@ -724,10 +724,23 @@ const mockDelay = (ms = 1500) => new Promise((resolve) => setTimeout(resolve, ms
  * @param {Function} onProgress - Optional callback for progress updates
  * @returns {Promise<{data: Object}>}
  */
-const processResume = async (formData, onProgress) => {
-  const file = formData.get('file');
+const processDocument = async (formData, onProgress) => {
+  const file = formData.get('files');
+
   const fileName = file?.name || 'document.pdf';
   const fileSize = file?.size || 0;
+  const fileType = file?.type || 'application/pdf';
+
+  // Convert file to base64 for storage in adaptive card
+  let fileBase64 = null;
+  if (file) {
+    fileBase64 = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = (error) => reject(error);
+    });
+  }
 
   // Define processing stages with realistic delays
   const stages = [
@@ -876,16 +889,34 @@ const processResume = async (formData, onProgress) => {
             title: 'Download',
             data: {
               action: 'download',
-              fileName,
-              fileSize,
-              documentData: documentData,
-              templateType: 'GenericDocumentTemplate',
+              parsedData: {
+                name: fileName,
+                type: fileType,
+                size: fileSize,
+                data: documentData,
+                templateType: 'GenericDocumentTemplate',
+              },
             },
           },
           {
             type: 'Action.Submit',
             title: 'Preview',
-            data: { action: 'preview', fileName, fileSize, documentData: documentData },
+            data: {
+              action: 'preview',
+              parsedData: {
+                name: fileName,
+                type: fileType,
+                size: fileSize,
+                data: documentData,
+                templateType: 'GenericDocumentTemplate',
+              },
+              originalFile: {
+                name: fileName,
+                type: fileType,
+                data: fileBase64,
+                size: fileSize,
+              },
+            },
           },
         ],
       },
@@ -923,7 +954,7 @@ const updateResume = async (payload) => {
 };
 
 const mockDocumentService = {
-  processResume,
+  processDocument,
   updateResume,
 };
 
