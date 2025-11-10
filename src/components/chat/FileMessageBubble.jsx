@@ -7,13 +7,15 @@ import { cn } from '@/lib/utils';
  * FileMessageBubble - Rich file display component for chat messages
  * Displays file icon/thumbnail, name, and size in a styled bubble
  * Supports image previews for image files
+ * Can be clicked to preview documents
  */
-export function FileMessageBubble({ fileAttachment, className }) {
+export function FileMessageBubble({ fileAttachment, className, onClick }) {
   const [imageError, setImageError] = useState(false);
 
   if (!fileAttachment) return null;
 
   const { name, size, type, preview } = fileAttachment;
+  const isClickable = typeof onClick === 'function';
   const isImage = type?.startsWith('image/');
   const isPDF = type === 'application/pdf' || name?.endsWith('.pdf');
   const isDocument = type?.includes('word') || name?.endsWith('.docx') || name?.endsWith('.doc');
@@ -39,10 +41,14 @@ export function FileMessageBubble({ fileAttachment, className }) {
       className={cn(
         'flex items-center gap-3 rounded-xl border border-border/40 bg-background/95 backdrop-blur-sm p-2 shadow-md transition-all duration-200 hover:shadow-lg hover:border-border/60 hover:bg-background',
         'dark:bg-card/80 dark:border-border/30 dark:hover:bg-card',
+        isClickable && 'cursor-pointer hover:scale-[1.02] active:scale-[0.98]',
         className
       )}
-      role="article"
+      role={isClickable ? 'button' : 'article'}
       aria-label={`Attached file: ${name}`}
+      onClick={onClick}
+      tabIndex={isClickable ? 0 : undefined}
+      onKeyDown={isClickable ? (e) => e.key === 'Enter' && onClick?.() : undefined}
     >
       {/* File icon or image preview */}
       <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-muted/80 to-muted overflow-hidden ring-1 ring-border/20 shadow-inner">
@@ -66,15 +72,17 @@ export function FileMessageBubble({ fileAttachment, className }) {
         <p className="text-sm font-semibold truncate text-foreground" title={name}>
           {name || 'Untitled file'}
         </p>
-        <p className="text-xs text-muted-foreground/80 mt-0.5 font-medium">
-          {formatFileSize(size)}
+        <div className="flex items-center text-xs text-muted-foreground/80 mt-0.5 font-medium min-w-0">
+          <span className="flex-shrink-0">{formatFileSize(size)}</span>
           {type && (
             <>
-              <span className="mx-1.5">•</span>
-              <span className="uppercase tracking-wide">{type.split('/')[1] || type}</span>
+              <span className="mx-1.5 flex-shrink-0">•</span>
+              <span className="uppercase tracking-wide truncate" title={`File type: ${type}`}>
+                {type.split('/')[1] || type}
+              </span>
             </>
           )}
-        </p>
+        </div>
       </div>
     </div>
   );
@@ -86,8 +94,10 @@ FileMessageBubble.propTypes = {
     size: PropTypes.number,
     type: PropTypes.string,
     preview: PropTypes.string,
+    data: PropTypes.string,
   }),
   className: PropTypes.string,
+  onClick: PropTypes.func,
 };
 
 export default FileMessageBubble;
