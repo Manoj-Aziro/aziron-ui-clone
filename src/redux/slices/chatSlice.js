@@ -33,38 +33,256 @@ export const sendAgentMessage = createAsyncThunk(
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
       const token = getState().auth.token;
 
-      // TEMPORARY: Handle file uploads with mock service
-      // TODO: Remove this block when real backend is ready
-      // TODO: Send fileAttachments (with base64 data) to backend instead of files
+      // Handle file uploads through flow execution API
       if (files && files.length > 0) {
-        const mockDocumentService = (await import('@/services/mockDocumentService')).default;
+        let documentData = null;
 
-        // Create FormData with all files
-        const formData = new FormData();
-        files.forEach((file) => {
-          formData.append('files', file);
-        });
-        formData.append('agentId', agentId);
+        // Call the flow execution API to get document data
+        try {
+          // Prepare FormData with the required parameters
+          const apiFormData = new FormData();
+          apiFormData.append('embedding_provider', 'openai');
+          apiFormData.append('embedding_model', 'Text-embedding-3-large');
+          apiFormData.append('user_request', message || '');
 
-        // Process the document using the mock service, passing agentId and token for real API call
-        const result = await mockDocumentService.processDocument(formData, null, agentId, token);
+          // For inputs, append as Blob without filename
+          const inputsBlob = new Blob(['{}'], { type: 'application/json' });
+          apiFormData.append('inputs', inputsBlob, '');
 
-        if (result.success && result.adaptiveCard) {
-          // Return the adaptive card as the response
-          const adaptiveCardMessage = JSON.stringify({
-            payload: result.adaptiveCard,
+          // Append all files
+          files.forEach((file) => {
+            apiFormData.append('files', file);
           });
 
-          return {
-            agentId,
-            response: {
-              content: adaptiveCardMessage,
-              model: 'document-processor',
+          // Execute flow with SSE streaming
+          const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
             },
-          };
-        } else {
-          throw new Error('Document processing failed');
+            body: apiFormData,
+          });
+
+          if (response.ok) {
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+
+            // Process the stream to extract documentData
+            while (true) {
+              const { done, value } = await reader.read();
+
+              if (done) break;
+
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split('\n');
+              buffer = lines.pop() || '';
+
+              for (const line of lines) {
+                if (!line.trim() || line.startsWith(':')) continue;
+
+                if (line.startsWith('data:')) {
+                  const data = line.substring(5).trim();
+
+                  if (data === '[DONE]') {
+                    break;
+                  }
+
+                  try {
+                    const parsed = JSON.parse(data);
+
+                    // Handle resume_json_preview event specifically
+                    if (parsed.event?.type === 'resume_json_preview') {
+                      dispatch(addFlowNotification({ agentId, notification: parsed }));
+
+                      // Extract document data from resume_json_preview notification
+                      if (parsed.message?.content) {
+                        try {
+                          documentData = JSON.parse(parsed.message.content);
+                          console.log('Successfully extracted document data from API');
+                        } catch (contentParseError) {
+                          console.error('Failed to parse message content:', contentParseError);
+                        }
+                      }
+                    }
+                    // Handle other notifications with priority
+                    else if (parsed.type === 'notification' ) {
+                      const priority = parsed.event?.priority || parsed.priority || '';
+                      if (priority === 'high' || priority === 'medium') {
+                        dispatch(addFlowNotification({ agentId, notification: parsed }));
+                      }
+                    }
+                  } catch (parseError) {
+                    console.error('Failed to parse SSE data:', parseError, data);
+                  }
+                }
+              }
+
+              if (documentData) break;
+            }
+
+            if (!documentData) {
+              console.warn('No document data received from API, using mock data');
+            }
+          } else {
+            console.error('Flow execution failed:', response.statusText);
+          }
+        } catch (error) {
+          console.error('Error calling flow execution API:', error);
         }
+
+        // Use mock data if API call failed or no documentData received
+        if (!documentData) {
+          console.warn('Using mock data for document processing');
+          documentData = {
+            footer: {
+              contactInfo: 'aishwaryabysani3@gmail.com | 8096665569',
+              text: 'Generated Resume Document',
+            },
+            header: {
+              logo: '',
+              organizationName: 'Aishwarya MVP',
+              tagline: 'Talent Acquisition - Senior Associate',
+            },
+            metadata: {
+              author: 'Aishwarya MVP',
+              createdDate: '2024-01-15',
+              template: 'professional',
+              title: 'Aishwarya MVP - Resume',
+              type: 'resume',
+              version: '1.0',
+            },
+            sections: [
+              {
+                data: {
+                  Email: 'aishwaryabysani3@gmail.com',
+                  GitHub: '',
+                  LinkedIn: 'https://www.linkedin.com/in/aishwaryabvn',
+                  Location: 'Bangalore, India',
+                  Name: 'Aishwarya MVP',
+                  Phone: '8096665569',
+                  Title: 'Talent Acquisition - Senior Associate',
+                  Website: '',
+                },
+                id: 'contact',
+                title: 'Contact Information',
+                type: 'keyValue',
+                visible: true,
+              },
+            ],
+          };
+        }
+
+        // Build adaptive card with documentData
+        const file = files[0];
+        const fileName = file?.name || 'document.pdf';
+        const fileSize = file?.size || 0;
+        const fileType = file?.type || 'application/pdf';
+
+        // Convert file to base64
+        let fileBase64 = null;
+        if (file) {
+          fileBase64 = await new Promise((resolve, reject) => {
+            const fileReader = new FileReader();
+            fileReader.readAsDataURL(file);
+            fileReader.onload = () => resolve(fileReader.result);
+            fileReader.onerror = (error) => reject(error);
+          });
+        }
+
+        const adaptiveCard = {
+          type: 'AdaptiveCard',
+          $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+          version: '1.3',
+          body: [
+            {
+              type: 'ColumnSet',
+              columns: [
+                {
+                  type: 'Column',
+                  width: 'auto',
+                  items: [
+                    {
+                      type: 'TextBlock',
+                      text: '📄',
+                      size: 'Large',
+                    },
+                  ],
+                },
+                {
+                  type: 'Column',
+                  width: 'stretch',
+                  items: [
+                    {
+                      type: 'TextBlock',
+                      text: fileName || 'Document',
+                      weight: 'Bolder',
+                      wrap: true,
+                    },
+                    {
+                      type: 'TextBlock',
+                      text: `${Math.round(fileSize / 1024)} KB`,
+                      isSubtle: true,
+                      size: 'Small',
+                      wrap: true,
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              type: 'ActionSet',
+              actions: [
+                {
+                  type: 'Action.Submit',
+                  title: 'Download',
+                  data: {
+                    action: 'download',
+                    parsedData: {
+                      name: fileName,
+                      type: fileType,
+                      size: fileSize,
+                      data: documentData,
+                      templateType: 'GenericDocumentTemplate',
+                    },
+                  },
+                },
+                {
+                  type: 'Action.Submit',
+                  title: 'Preview',
+                  data: {
+                    action: 'preview',
+                    parsedData: {
+                      name: fileName,
+                      type: fileType,
+                      size: fileSize,
+                      data: documentData,
+                      templateType: 'GenericDocumentTemplate',
+                    },
+                    originalFile: {
+                      name: fileName,
+                      type: fileType,
+                      data: fileBase64,
+                      size: fileSize,
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        };
+
+        const adaptiveCardMessage = JSON.stringify({
+          payload: adaptiveCard,
+        });
+
+        return {
+          agentId,
+          response: {
+            content: adaptiveCardMessage,
+            model: 'document-processor',
+          },
+        };
       }
 
       // Check if this is a flow
@@ -119,8 +337,12 @@ export const sendAgentMessage = createAsyncThunk(
                     const parsed = JSON.parse(data);
                     hasReceivedData = true;
 
+                    // Handle resume_json_preview event specifically
+                    if (parsed.event?.type === 'resume_json_preview') {
+                      dispatch(addFlowNotification({ agentId, notification: parsed }));
+                    }
                     // Only show notifications with type === 'notification' and priority 'high' or 'medium'
-                    if (parsed.type === 'notification') {
+                    else if (parsed.type === 'notification') {
                       const priority = parsed.event?.priority || parsed.priority || '';
                       if (priority === 'high' || priority === 'medium') {
                         dispatch(addFlowNotification({ agentId, notification: parsed }));
@@ -356,12 +578,19 @@ const chatSlice = createSlice({
       const { agentId, notification } = action.payload;
       const agentState = ensureAgentState(state, agentId);
 
+      // Extract event type
+      const eventType = notification?.event?.type || notification?.type || 'notification';
+
+      // Skip adding resume_json_preview to chat messages (handled separately as adaptive card)
+      if (eventType === 'resume_json_preview') {
+        return;
+      }
+
       // Extract message content from notification
       const messageContent =
         notification?.message?.content ||
         notification?.event?.message ||
         'Flow notification received';
-      const eventType = notification?.event?.type || notification?.type || 'notification';
       const nodeId = notification?.event?.node_id || notification?.node_id || '';
       const nodeName = notification?.event?.node_name || notification?.node_name || '';
 

@@ -832,7 +832,7 @@ const processDocument = async (formData, onProgress, agentId = null, token = nul
   let documentData = null;
 
   // If agentId is provided, call the real API
-  if (agentId && token) {
+  if (0) {
     try {
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:3000';
 
@@ -898,10 +898,8 @@ const processDocument = async (formData, onProgress, agentId = null, token = nul
             try {
               const parsed = JSON.parse(data);
 
-              // Extract document data from notification event
-              // Looking for type === 'notification' with event.type === 'resume_json_preview'
+              // Extract document data from resume_json_preview notification
               if (
-                parsed.type === 'notification' &&
                 parsed.event?.type === 'resume_json_preview' &&
                 parsed.message?.content
               ) {
