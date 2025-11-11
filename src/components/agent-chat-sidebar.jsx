@@ -428,13 +428,16 @@ export function AgentChatSidebar({
                   const hasAdaptiveCard = isAgentMessage && !msg.error && adaptiveCardPayload;
                   const isError = isAgentMessage && msg.error;
                   const messageAlignment = isAgentMessage ? 'justify-start' : 'justify-end';
+                  const hasFileAttachments = !isAgentMessage && msg.fileAttachments && msg.fileAttachments.length > 0;
                   const wrapperClass = cn(
                     'max-w-[85%] text-sm',
                     isAgentMessage
                       ? isError
                         ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
                         : 'text-foreground'
-                      : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
+                      : hasFileAttachments
+                        ? 'text-primary-foreground' // No background for file attachments
+                        : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
                   );
 
                   return (

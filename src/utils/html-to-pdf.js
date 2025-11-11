@@ -71,9 +71,9 @@ export async function renderComponentToPdf(data, Template) {
 
             console.log(`Capturing page ${i + 1}/${pages.length}...`);
 
-            // Capture page as canvas with high quality
+            // Capture page as canvas with optimized quality for smaller file size
             const canvas = await html2canvas(page, {
-              scale: 2,
+              scale: 1.5, // Reduced from 2 to 1.5 for smaller file size while maintaining quality
               useCORS: true,
               logging: false,
               letterRendering: true,
@@ -81,8 +81,8 @@ export async function renderComponentToPdf(data, Template) {
               backgroundColor: '#ffffff',
             });
 
-            // Convert canvas to image
-            const imgData = canvas.toDataURL('image/jpeg', 0.98);
+            // Convert canvas to image with optimized compression
+            const imgData = canvas.toDataURL('image/jpeg', 0.85); // Reduced from 0.98 to 0.85 for better compression
 
             // Add new page if not first
             if (i > 0) {
@@ -96,8 +96,8 @@ export async function renderComponentToPdf(data, Template) {
             // Center vertically if image is shorter than page
             const yOffset = imgHeight < pdfHeight ? (pdfHeight - imgHeight) / 2 : 0;
 
-            // Add image to PDF
-            pdf.addImage(imgData, 'JPEG', 0, yOffset, imgWidth, imgHeight, undefined, 'FAST');
+            // Add image to PDF with compression
+            pdf.addImage(imgData, 'JPEG', 0, yOffset, imgWidth, imgHeight, undefined, 'MEDIUM');
           }
 
           console.log('PDF generation complete!');

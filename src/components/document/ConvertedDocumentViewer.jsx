@@ -61,15 +61,17 @@ export default function ConvertedDocumentViewer({
         const pageElement = pages[i];
 
         const canvas = await html2canvas(pageElement, {
-          scale: 2,
+          scale: 1.5, // Reduced from 2 to 1.5 for smaller file size while maintaining quality
           useCORS: true,
           logging: false,
+          letterRendering: true,
+          allowTaint: true,
           backgroundColor: '#ffffff',
         });
 
-        // Convert canvas to base64 PNG
-        const imgData = canvas.toDataURL('image/png');
-        // Remove the data:image/png;base64, prefix
+        // Convert canvas to base64 JPEG with compression for smaller file size
+        const imgData = canvas.toDataURL('image/jpeg', 0.85);
+        // Remove the data:image/jpeg;base64, prefix
         const base64Data = imgData.split(',')[1];
 
         imageDataArray.push({
@@ -180,13 +182,16 @@ export default function ConvertedDocumentViewer({
         const pageElement = pages[i];
 
         const canvas = await html2canvas(pageElement, {
-          scale: 2,
+          scale: 1.5, // Reduced from 2 to 1.5 for smaller file size while maintaining quality
           useCORS: true,
           logging: false,
+          letterRendering: true,
+          allowTaint: true,
           backgroundColor: '#ffffff',
         });
 
-        const imgData = canvas.toDataURL('image/png');
+        // Use JPEG with compression instead of PNG for much smaller file size
+        const imgData = canvas.toDataURL('image/jpeg', 0.85);
         const imgWidth = PAGE_WIDTH;
         const imgHeight = PAGE_HEIGHT;
 
@@ -194,7 +199,8 @@ export default function ConvertedDocumentViewer({
           pdf.addPage();
         }
 
-        pdf.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight);
+        // Use JPEG format with MEDIUM compression
+        pdf.addImage(imgData, 'JPEG', 0, 0, imgWidth, imgHeight, undefined, 'MEDIUM');
       }
 
       // Restore original display states
