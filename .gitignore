@@ -33,3 +33,6 @@ docs/
 !CHANGELOG.md
 !CONTRIBUTING.md
 !LICENSE.md
+
+.vite/
+pnpm-lock.yaml

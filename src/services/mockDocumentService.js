@@ -722,9 +722,11 @@ const mockDelay = (ms = 1500) => new Promise((resolve) => setTimeout(resolve, ms
  * Process uploaded resume file with progress updates
  * @param {FormData} formData - FormData containing the resume file
  * @param {Function} onProgress - Optional callback for progress updates
+ * @param {String} agentId - The agent/flow ID to execute
+ * @param {String} token - Authorization token
  * @returns {Promise<{data: Object}>}
  */
-const processDocument = async (formData, onProgress) => {
+const processDocument = async (formData, onProgress, agentId = null, token = null) => {
   const file = formData.get('files');
 
   const fileName = file?.name || 'document.pdf';
@@ -826,8 +828,295 @@ const processDocument = async (formData, onProgress) => {
     await mockDelay(delay);
   }
 
-  // Generate mock resume data (testing generic implementation)
-  const documentData = generateMockDocumentData(fileName);
+  // Call the flow execution API to get document data (reusing chatSlice.js logic)
+  let documentData = null;
+
+  // If agentId is provided, call the real API
+  if (agentId && token) {
+    try {
+      const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:3000';
+
+      // Prepare FormData with the required parameters from curl command
+      const apiFormData = new FormData();
+      apiFormData.append('embedding_provider', 'openai');
+      apiFormData.append('embedding_model', 'Text-embedding-3-large');
+      apiFormData.append('user_request', '');
+
+      // For inputs, we need to append it as a Blob without a filename
+      // This matches: --form 'inputs="{}";type=application/json'
+      const inputsBlob = new Blob(['{}'], { type: 'application/json' });
+      apiFormData.append('inputs', inputsBlob, ''); // Empty string as filename to avoid "blob"
+
+      apiFormData.append('files', file);
+
+      // Execute flow with SSE streaming (same logic as chatSlice.js line 73)
+      const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: apiFormData,
+      });
+
+      if (!response.ok) {
+        // Try to get error details from response body
+        let errorMessage = `Flow execution failed: ${response.statusText}`;
+        try {
+          const errorText = await response.text();
+          console.error('API Error Response:', errorText);
+          errorMessage += ` - ${errorText}`;
+        } catch (e) {
+          // Ignore if we can't read the error body
+        }
+        throw new Error(errorMessage);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      // Process the stream (reusing chatSlice.js streaming logic)
+      while (true) {
+        const { done, value } = await reader.read();
+
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          if (!line.trim() || line.startsWith(':')) continue;
+
+          if (line.startsWith('data:')) {
+            const data = line.substring(5).trim();
+
+            if (data === '[DONE]') {
+              break;
+            }
+
+            try {
+              const parsed = JSON.parse(data);
+
+              // Extract document data from notification event
+              // Looking for type === 'notification' with event.type === 'resume_json_preview'
+              if (
+                parsed.type === 'notification' &&
+                parsed.event?.type === 'resume_json_preview' &&
+                parsed.message?.content
+              ) {
+                // The document data is inside message.content as a JSON string
+                try {
+                  documentData = JSON.parse(parsed.message.content);
+                  console.log('Successfully extracted document data from API');
+                  break;
+                } catch (contentParseError) {
+                  console.error('Failed to parse message content:', contentParseError);
+                }
+              }
+            } catch (parseError) {
+              console.error('Failed to parse SSE data:', parseError, data);
+            }
+          }
+        }
+
+        if (documentData) break;
+      }
+
+      if (!documentData) {
+        throw new Error('No document data received from API');
+      }
+
+      console.log('Document data from API:', JSON.stringify(documentData));
+    } catch (error) {
+      console.error('Error calling flow execution API:', error);
+      // Fall through to use mock data
+      documentData = null;
+    }
+  }
+
+  // Use mock data if API call failed or no agentId provided
+  if (!documentData) {
+    console.warn('Using mock data for document processing');
+    documentData = {
+      footer: {
+        contactInfo: 'aishwaryabysani3@gmail.com | 8096665569',
+        text: 'Generated Resume Document',
+      },
+      header: {
+        logo: '',
+        organizationName: 'Aishwarya MVP',
+        tagline: 'Talent Acquisition - Senior Associate',
+      },
+      metadata: {
+        author: 'Aishwarya MVP',
+        createdDate: '2024-01-15',
+        template: 'professional',
+        title: 'Aishwarya MVP - Resume',
+        type: 'resume',
+        version: '1.0',
+      },
+      sections: [
+        {
+          data: {
+            Email: 'aishwaryabysani3@gmail.com',
+            GitHub: '',
+            LinkedIn: 'https://www.linkedin.com/in/aishwaryabvn',
+            Location: 'Bangalore, India',
+            Name: 'Aishwarya MVP',
+            Phone: '8096665569',
+            Title: 'Talent Acquisition - Senior Associate',
+            Website: '',
+          },
+          id: 'contact',
+          title: 'Contact Information',
+          type: 'keyValue',
+          visible: true,
+        },
+        {
+          data: 'Talent Acquisition recruiter with 6 months of experience, helping with hiring and helping department managers improve employee performance. Organizing new hire training initiatives and ongoing training to adhere to workplace safety standards. A positive leader aiming to grow in a Leadership role with Talent Acquisition.',
+          id: 'summary',
+          title: 'Professional Summary',
+          type: 'paragraph',
+          visible: true,
+        },
+        {
+          data: [
+            {
+              description:
+                'Managed end-to-end recruitment process for EMEA region, handling full-cycle recruiting from job requirement identification to candidate onboarding.',
+              endDate: '2022-08',
+              highlights: [
+                'Managed end-to-end recruitment process for EMEA, from identifying job requirements to sourcing, screening, interviewing, and hiring candidates',
+                'Created and disseminated job advertising to various social media platforms',
+                'Sourced candidate profiles through job portals like Naukri, LinkedIn, and employee referrals to meet requirements within stipulated deadlines',
+                'Built and maintained relationships with hiring managers to understand recruitment needs and priorities',
+                'Coordinated and scheduled interviews with hiring managers',
+                'Managed candidate communications and ensured timely follow-up and feedback throughout the recruitment process',
+                'Negotiated salary, processed offers, initiated background checks (BGC) and managed onboarding',
+                'Maintained database of all candidates and necessary trackers for reporting closure positions across all levels',
+                'Utilized ATS to monitor requisitions, interviews, offers, and onboarding status',
+                'Rolled out offer letters, initiated BGV, and managed onboarding process including welcome mailers and DOJ confirmation',
+              ],
+              location: 'Bangalore, India',
+              organization: 'State Street Corporation',
+              startDate: '2022-03',
+              title: 'Talent Acquisition - Senior Associate',
+            },
+            {
+              description: 'Supported HR administrative functions and gained exposure to HR operations.',
+              endDate: '2021-08',
+              highlights: [
+                'Gained hands-on experience in HR administrative processes',
+                'Supported HR operations and learned organizational HR practices',
+              ],
+              location: 'India',
+              organization: 'Aditya Birla Health Insurance',
+              startDate: '2021-08',
+              title: 'HR Admin & Trainee',
+            },
+            {
+              description:
+                'Internship focused on helping customers meet their talent requirements through active engagement and recruitment support.',
+              endDate: '2021-05',
+              highlights: [
+                'Helped customers meet their talent requirements through active engagement',
+                "Documented selected candidates' resumes and carried out paperwork for recruitment processes",
+                'Initiated assessments before Personal Interviews',
+              ],
+              location: 'India',
+              organization: 'One Degree North HR Consultancy Services',
+              startDate: '2021-03',
+              title: 'Talent Acquisition Intern',
+            },
+          ],
+          id: 'experience',
+          title: 'Work Experience',
+          type: 'timeline',
+          visible: true,
+        },
+        {
+          data: [
+            {
+              description: 'Specialized in Human Resources Management',
+              endDate: '2022',
+              highlights: [],
+              location: 'India',
+              organization: 'ICFAI Business School',
+              startDate: '2020',
+              title: 'Post Graduate Program in Management (PGPM) - HR',
+            },
+            {
+              description: 'Business Administration',
+              endDate: '2019',
+              highlights: [],
+              location: 'India',
+              organization: 'Shri Gnanambika Degree College',
+              startDate: '2016',
+              title: 'Bachelor of Business Administration (BBA)',
+            },
+          ],
+          id: 'education',
+          title: 'Education',
+          type: 'timeline',
+          visible: true,
+        },
+        {
+          data: [
+            'Full-cycle recruiting',
+            'Global recruitment',
+            'Candidate sourcing',
+            'ATS (Applicant Tracking System)',
+            'Resume screening',
+            'Interview coordination',
+            'Salary & Benefits Negotiation',
+            'Offer management',
+            'Background verification (BGV)',
+            'Onboarding management',
+            'LinkedIn recruiting',
+            'Naukri portal',
+            'Social media recruiting',
+            'Database management',
+          ],
+          id: 'skills_core',
+          title: 'Core Competencies',
+          type: 'tags',
+          visible: true,
+        },
+        {
+          data: [
+            'Relationship building & management',
+            'Communication & interpersonal skills',
+            'Outstanding multitasking abilities',
+            'Superior written and oral communication',
+            'Time management',
+            'Positive approach',
+            'Learner & Developer mindset',
+            'Stakeholder management',
+            'Diversity initiatives',
+          ],
+          id: 'skills_soft',
+          title: 'Soft Skills',
+          type: 'tags',
+          visible: true,
+        },
+        {
+          data: ['English', 'Telugu'],
+          id: 'languages',
+          title: 'Languages',
+          type: 'tags',
+          visible: true,
+        },
+        {
+          data: [],
+          id: 'certifications',
+          title: 'Certifications',
+          type: 'list',
+          visible: false,
+        },
+      ],
+    };
+  }
 
   // Final progress update
   if (onProgress) {

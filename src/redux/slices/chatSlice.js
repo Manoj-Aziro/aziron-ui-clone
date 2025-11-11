@@ -46,8 +46,8 @@ export const sendAgentMessage = createAsyncThunk(
         });
         formData.append('agentId', agentId);
 
-        // Process the document using the mock service
-        const result = await mockDocumentService.processDocument(formData);
+        // Process the document using the mock service, passing agentId and token for real API call
+        const result = await mockDocumentService.processDocument(formData, null, agentId, token);
 
         if (result.success && result.adaptiveCard) {
           // Return the adaptive card as the response
