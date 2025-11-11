@@ -14,14 +14,14 @@ import { TEMPLATE_COMPONENTS_REGISTRY } from '@/constants';
  * @returns {DocumentActionRegistry}
  */
 export function createDocumentRegistry(context = {}) {
-  const { onPreview, onShare, onPrint, setIsDownloading, dispatch } = context;
+  const { onPreview, onShare, onPrint, setIsDownloading } = context;
 
   // Configuration for different action handlers
   const config = {
     // Download action configuration
     download: {
       generators: {
-        // Register PDF generator for resumes
+        // Register PDF generator for documents
         [DocumentFileType.PDF]: async (data, options = {}, messageId = null) => {
           try {
             if (setIsDownloading) setIsDownloading(true, messageId);

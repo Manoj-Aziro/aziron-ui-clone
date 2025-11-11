@@ -19,7 +19,14 @@ const ensureAgentState = (state, agentId) => {
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
   async (
-    { agentId, message, orchestration_mode = 'buffer', agent, files = null, fileAttachments = null },
+    {
+      agentId,
+      message,
+      orchestration_mode = 'buffer',
+      agent,
+      files = null,
+      fileAttachments = null,
+    },
     { rejectWithValue, dispatch, getState }
   ) => {
     try {
@@ -28,6 +35,7 @@ export const sendAgentMessage = createAsyncThunk(
 
       // TEMPORARY: Handle file uploads with mock service
       // TODO: Remove this block when real backend is ready
+      // TODO: Send fileAttachments (with base64 data) to backend instead of files
       if (files && files.length > 0) {
         const mockDocumentService = (await import('@/services/mockDocumentService')).default;
 
@@ -39,7 +47,7 @@ export const sendAgentMessage = createAsyncThunk(
         formData.append('agentId', agentId);
 
         // Process the document using the mock service
-        const result = await mockDocumentService.processResume(formData);
+        const result = await mockDocumentService.processDocument(formData);
 
         if (result.success && result.adaptiveCard) {
           // Return the adaptive card as the response

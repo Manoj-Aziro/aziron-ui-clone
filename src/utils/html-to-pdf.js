@@ -3,10 +3,10 @@
  * Renders React components (especially PaginatedDocument) and converts to PDF
  */
 
-import PaginatedDocument from '@/components/document/PaginatedDocument';
-import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+
+import PaginatedDocument from '@/components/document/PaginatedDocument';
 
 /**
  * Render a React component in a hidden container and capture as PDF
@@ -41,8 +41,8 @@ export async function renderComponentToPdf(data, Template) {
       // Wait for rendering and pagination to complete
       setTimeout(async () => {
         try {
-          // Find all rendered pages
-          const pages = container.querySelectorAll('[class*="w-[794px]"][class*="min-h-[1122px]"]');
+          // Find all rendered pages using the current data-page attribute
+          const pages = container.querySelectorAll('[data-page]');
 
           if (pages.length === 0) {
             throw new Error('No pages were rendered. Check component and data.');
