@@ -2,15 +2,14 @@ import { useState, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
-import { Document, Packer, Paragraph, ImageRun } from 'docx';
+import { Document, Packer } from 'docx';
 
 import PaginatedDocument from './PaginatedDocument';
 import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
 import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
 import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import DocumentControls from './DocumentControls';
-
-/* global atob */
+import { convertDataToDocxParagraphs } from '@/utils/document-helper';
 
 export default function ConvertedDocumentViewer({
   documentData,
@@ -25,96 +24,25 @@ export default function ConvertedDocumentViewer({
   const handleZoomIn = () => setZoom((prev) => Math.min(200, prev + 10));
   const handleZoomOut = () => setZoom((prev) => Math.max(50, prev - 10));
 
-  // Download converted document as DOCX with embedded images
+  // Download converted document as DOCX with editable text
   const handleDownloadAsDocx = async () => {
     try {
-      // Find the document wrapper
-      const wrapperElement = containerRef.current?.querySelector(
-        '[class*="flex flex-col items-center"]'
-      );
-      if (!wrapperElement) {
-        console.error('Could not find document element to download');
+      if (!documentData) {
+        console.error('No document data available for DOCX download');
         return;
       }
 
-      // Get all pages
-      const pages = wrapperElement.querySelectorAll('[data-page]');
+      // Convert document data to DOCX paragraphs with editable text
+      const paragraphs = convertDataToDocxParagraphs(documentData);
 
-      if (pages.length === 0) {
-        console.error('No pages found to download');
-        return;
-      }
-
-      // Temporarily show all pages
-      const originalDisplays = [];
-      pages.forEach((page, index) => {
-        originalDisplays[index] = page.style.display;
-        page.style.display = 'flex';
-      });
-
-      // Wait for layout
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      // Render each page to image
-      const imageDataArray = [];
-      for (let i = 0; i < pages.length; i++) {
-        const pageElement = pages[i];
-
-        const canvas = await html2canvas(pageElement, {
-          scale: 1.5, // Reduced from 2 to 1.5 for smaller file size while maintaining quality
-          useCORS: true,
-          logging: false,
-          letterRendering: true,
-          allowTaint: true,
-          backgroundColor: '#ffffff',
-        });
-
-        // Convert canvas to base64 JPEG with compression for smaller file size
-        const imgData = canvas.toDataURL('image/jpeg', 0.85);
-        // Remove the data:image/jpeg;base64, prefix
-        const base64Data = imgData.split(',')[1];
-
-        imageDataArray.push({
-          data: base64Data,
-          width: canvas.width,
-          height: canvas.height,
-        });
-      }
-
-      // Restore original display states
-      pages.forEach((page, index) => {
-        page.style.display = originalDisplays[index];
-      });
-
-      // Create DOCX document with images
-      const sections = imageDataArray.map((imgData) => {
-        // Convert base64 to Uint8Array
-        const binaryString = atob(imgData.data);
-        const bytes = new Uint8Array(binaryString.length);
-        for (let i = 0; i < binaryString.length; i++) {
-          bytes[i] = binaryString.charCodeAt(i);
-        }
-
-        return {
-          properties: {},
-          children: [
-            new Paragraph({
-              children: [
-                new ImageRun({
-                  data: bytes,
-                  transformation: {
-                    width: 600,
-                    height: Math.round((imgData.height / imgData.width) * 600),
-                  },
-                }),
-              ],
-            }),
-          ],
-        };
-      });
-
+      // Create DOCX document with text content
       const doc = new Document({
-        sections,
+        sections: [
+          {
+            properties: {},
+            children: paragraphs,
+          },
+        ],
       });
 
       // Generate and download
