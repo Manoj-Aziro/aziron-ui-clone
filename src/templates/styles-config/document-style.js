@@ -1,6 +1,3 @@
-/**
- * Style configuration for PDF documents
- */
 export const PDF_STYLE_CONFIG = {
   documentWrapper: 'flex flex-col items-center',
   page: 'w-[595px] bg-white p-[28px] relative flex flex-col font-sans text-[9pt] leading-snug text-gray-700 shadow-lg',
