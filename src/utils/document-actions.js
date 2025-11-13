@@ -213,7 +213,14 @@ export class ShareActionHandler extends DocumentActionHandler {
       throw new Error('Invalid action data for share');
     }
 
-    const { data, fileName, fileType = DocumentFileType.PDF } = actionData;
+    const parsedData = actionData.parsedData;
+    let fileType = parsedData?.type;
+
+    // Normalize MIME type to file extension (same as DownloadActionHandler)
+    fileType = this.normalizeFileType(fileType);
+
+    const data = parsedData?.data;
+    const fileName = parsedData?.name || actionData.fileName || `document.${fileType}`;
 
     // Check if Web Share API is available
     if (navigator.share) {
@@ -227,6 +234,36 @@ export class ShareActionHandler extends DocumentActionHandler {
     }
 
     throw new Error('Share functionality not available');
+  }
+
+  /**
+   * Normalize MIME type or file type to standard file extension
+   * @param {string} fileType - MIME type or file extension
+   * @returns {string} Normalized file extension
+   */
+  normalizeFileType(fileType) {
+    if (!fileType) return DocumentFileType.PDF;
+
+    // If already a simple extension, return as-is
+    if (!fileType.includes('/')) {
+      return fileType.toLowerCase();
+    }
+
+    // MIME type mapping to file extensions
+    const mimeTypeMap = {
+      'application/pdf': DocumentFileType.PDF,
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+        DocumentFileType.DOCX,
+      'application/msword': DocumentFileType.DOC,
+      'text/plain': DocumentFileType.TXT,
+      'text/html': DocumentFileType.HTML,
+      'application/json': DocumentFileType.JSON,
+      'application/xml': DocumentFileType.XML,
+      'text/xml': DocumentFileType.XML,
+      'text/csv': DocumentFileType.CSV,
+    };
+
+    return mimeTypeMap[fileType.toLowerCase()] || DocumentFileType.PDF;
   }
 
   async shareViaWebAPI(data, fileName, fileType) {

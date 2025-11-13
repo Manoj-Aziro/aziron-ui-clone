@@ -4,9 +4,12 @@
  * This file demonstrates how to configure the generic document action system
  */
 
+import { Document, Packer } from 'docx';
+
 import { createDocumentActionRegistry, DocumentFileType } from '@/utils/document-actions';
 import documentPdfGenerator from '@/utils/generators/document-pdf-generator';
 import { TEMPLATE_COMPONENTS_REGISTRY } from '@/constants';
+import { convertDataToDocxParagraphs } from '@/utils/document-helper';
 
 /**
  * Create and configure the document action registry
@@ -47,6 +50,39 @@ export function createDocumentRegistry(context = {}) {
           }
         },
 
+        // DOCX generator for documents
+        [DocumentFileType.DOCX]: async (data, _options, messageId = null) => {
+          try {
+            if (setIsDownloading) setIsDownloading(true, messageId);
+
+            // Validate data
+            if (!data) {
+              throw new Error('Document data is required');
+            }
+
+            // Convert document data to DOCX paragraphs
+            const paragraphs = convertDataToDocxParagraphs(data);
+
+            // Create DOCX document with text content
+            const doc = new Document({
+              sections: [
+                {
+                  properties: {},
+                  children: paragraphs,
+                },
+              ],
+            });
+
+            // Generate blob
+            const blob = await Packer.toBlob(doc);
+            return blob;
+          } catch (error) {
+            throw new Error(`DOCX generation failed: ${error.message}`);
+          } finally {
+            if (setIsDownloading) setIsDownloading(false, messageId);
+          }
+        },
+
         // Can add more generators for other file types
         // [DocumentFileType.DOCX]: async (data, options) => { ... },
         // [DocumentFileType.TXT]: async (data, options) => { ... },
@@ -75,6 +111,24 @@ export function createDocumentRegistry(context = {}) {
           }
 
           return await documentPdfGenerator.generateBlob(data, TemplateComponent);
+        },
+
+        [DocumentFileType.DOCX]: async (data) => {
+          // Convert document data to DOCX paragraphs
+          const paragraphs = convertDataToDocxParagraphs(data);
+
+          // Create DOCX document with text content
+          const doc = new Document({
+            sections: [
+              {
+                properties: {},
+                children: paragraphs,
+              },
+            ],
+          });
+
+          // Generate and return blob
+          return await Packer.toBlob(doc);
         },
       },
       onShare: (actionData) => {
