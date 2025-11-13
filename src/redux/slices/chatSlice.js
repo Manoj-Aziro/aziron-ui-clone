@@ -1,3 +1,4 @@
+import { generateMockDocumentData } from '@/services/mockDocumentService';
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 const generateId = () =>
@@ -106,7 +107,7 @@ export const sendAgentMessage = createAsyncThunk(
                       }
                     }
                     // Handle other notifications with priority
-                    else if (parsed.type === 'notification' ) {
+                    else if (parsed.type === 'notification') {
                       const priority = parsed.event?.priority || parsed.priority || '';
                       if (priority === 'high' || priority === 'medium') {
                         dispatch(addFlowNotification({ agentId, notification: parsed }));
@@ -134,43 +135,8 @@ export const sendAgentMessage = createAsyncThunk(
         // Use mock data if API call failed or no documentData received
         if (!documentData) {
           console.warn('Using mock data for document processing');
-          documentData = {
-            footer: {
-              contactInfo: 'aishwaryabysani3@gmail.com | 8096665569',
-              text: 'Generated Resume Document',
-            },
-            header: {
-              logo: '',
-              organizationName: 'Aishwarya MVP',
-              tagline: 'Talent Acquisition - Senior Associate',
-            },
-            metadata: {
-              author: 'Aishwarya MVP',
-              createdDate: '2024-01-15',
-              template: 'professional',
-              title: 'Aishwarya MVP - Resume',
-              type: 'resume',
-              version: '1.0',
-            },
-            sections: [
-              {
-                data: {
-                  Email: 'aishwaryabysani3@gmail.com',
-                  GitHub: '',
-                  LinkedIn: 'https://www.linkedin.com/in/aishwaryabvn',
-                  Location: 'Bangalore, India',
-                  Name: 'Aishwarya MVP',
-                  Phone: '8096665569',
-                  Title: 'Talent Acquisition - Senior Associate',
-                  Website: '',
-                },
-                id: 'contact',
-                title: 'Contact Information',
-                type: 'keyValue',
-                visible: true,
-              },
-            ],
-          };
+
+          documentData = generateMockDocumentData();
         }
 
         // Build adaptive card with documentData
