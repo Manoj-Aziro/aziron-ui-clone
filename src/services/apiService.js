@@ -250,6 +250,10 @@ export const getAgents = () => {
   return apiClient.get(API_ENDPOINTS.AGENTS.GET);
 };
 
+export const getFlows = () => {
+  return apiClient.get(API_ENDPOINTS.FLOWS.GET);
+};
+
 export const postMessage = (agentId, data) =>
   apiClient.post(API_ENDPOINTS.CHAT.POST_MESSAGE(agentId), data);
 

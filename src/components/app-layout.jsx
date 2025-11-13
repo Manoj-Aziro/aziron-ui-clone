@@ -182,7 +182,10 @@ export function AppLayout({ children }) {
   }, []);
 
   useEffect(() => {
-    if (!pathname.startsWith('/agents')) {
+    const canKeepSidebarOpen =
+      pathname.startsWith('/agents') || pathname.startsWith('/flows');
+
+    if (!canKeepSidebarOpen) {
       handleAgentSidebarClose();
     }
   }, [pathname, handleAgentSidebarClose]);
