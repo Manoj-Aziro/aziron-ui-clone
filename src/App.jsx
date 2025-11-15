@@ -59,7 +59,12 @@ function App() {
       <ErrorBoundary
         fallback={<LoadingScreen message="Something went wrong. Please refresh the page." />}
       >
-        <BrowserRouter>
+        <BrowserRouter
+          future={{
+            v7_startTransition: true,
+            v7_relativeSplatPath: true,
+          }}
+        >
           <Suspense fallback={<LoadingScreen />}>
             <Routes>
               <Route element={<RequireGuest />}>
