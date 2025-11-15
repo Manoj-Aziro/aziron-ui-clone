@@ -199,47 +199,35 @@ const MOCK_AGENTS = [
     timeout: 300,
     retry_count: 3,
   },
+  {
+    id: 'f8a9c2d1-4e6b-4a8c-9f3d-7e2b8c5d6a9f',
+    name: 'Resume Formatter',
+    description:
+      'AI agent specialized in formatting and optimizing resumes with professional templates and best practices',
+    provider: 'openai',
+    model: 'gpt-4',
+    config: {
+      temperature: 0.5,
+      max_tokens: 2000,
+      system_prompt:
+        'You are a professional resume formatter and career advisor. You help users create well-structured, ATS-friendly resumes by organizing their experience, skills, and education in a clear and compelling format.',
+      mcp_tools_enabled: false,
+    },
+    created_at: '2025-10-14T08:00:00.000000Z',
+    updated_at: '2025-10-14T08:00:00.000000Z',
+    status: 'active',
+    visibility: 'private',
+    max_iterations: 10,
+    timeout: 300,
+    retry_count: 3,
+  },
 ];
 
-const mockGetAgents = () =>
+export const mockGetAgents = () =>
   new Promise((resolve) => {
     setTimeout(() => {
       resolve({ data: MOCK_AGENTS });
     }, 600);
-  });
-
-const createMockLoginPayload = (credentials) => {
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + 60 * 60 * 1000);
-  const normalizedUsername = credentials.username?.trim() ?? 'admin';
-
-  return {
-    user: {
-      id: MOCK_USER_ID,
-      username: normalizedUsername,
-      email: `${normalizedUsername}@aziron.com`,
-      first_name: 'System',
-      last_name: 'Administrator',
-      role: 'admin',
-      status: 'active',
-      super_user: false,
-      primary_group_id: null,
-      metadata: {},
-      created_at: '2025-09-18T08:54:26.492249Z',
-      updated_at: now.toISOString(),
-      last_login_at: now.toISOString(),
-    },
-    token: 'SAMPLE_JWT_TOKEN',
-    expires_at: expiresAt.toISOString(),
-    refresh_token: 'SAMPLE_REFRESH_TOKEN',
-  };
-};
-
-const mockLogin = (credentials) =>
-  new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({ data: createMockLoginPayload(credentials) });
-    }, 750);
   });
 
 export const login = (data) => {
@@ -247,6 +235,8 @@ export const login = (data) => {
 };
 
 export const getAgents = () => {
+  // Temporarily use mock data
+  // return mockGetAgents();
   return apiClient.get(API_ENDPOINTS.AGENTS.GET);
 };
 

@@ -25,7 +25,8 @@ function ChatMessage({ message }) {
   const adaptiveCardPayload = !message.error ? parseAdaptiveCardPayload(message.content) : null;
   const showMarkdown = !message.error && !adaptiveCardPayload;
   const wrapperClass = cn(
-    'max-w-[85%] text-sm',
+    'text-sm',
+    'max-w-[85%]',
     message.error ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive' : 'text-foreground'
   );
 

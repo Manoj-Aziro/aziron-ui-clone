@@ -65,9 +65,7 @@ function App() {
             v7_relativeSplatPath: true,
           }}
         >
-          <Suspense
-            fallback={<LoadingScreen />}
-          >
+          <Suspense fallback={<LoadingScreen />}>
             <Routes>
               <Route element={<RequireGuest />}>
                 <Route path="/login" element={<LoginLayout />}>

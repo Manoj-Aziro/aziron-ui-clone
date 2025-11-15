@@ -31,7 +31,8 @@ const SidebarContext = React.createContext(null);
 function useSidebar() {
   const context = React.useContext(SidebarContext);
   if (!context) {
-    throw new Error('useSidebar must be used within a SidebarProvider.');
+    // Return null instead of throwing to allow components to handle missing context gracefully
+    return null;
   }
 
   return context;
@@ -144,7 +145,25 @@ const Sidebar = React.forwardRef(
     },
     ref
   ) => {
-    const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
+    const sidebar = useSidebar();
+
+    // If not within SidebarProvider, render as a static sidebar
+    if (!sidebar) {
+      return (
+        <div
+          className={cn(
+            'flex h-full w-[--sidebar-width] flex-col bg-sidebar text-sidebar-foreground',
+            className
+          )}
+          ref={ref}
+          {...props}
+        >
+          {children}
+        </div>
+      );
+    }
+
+    const { isMobile, state, openMobile, setOpenMobile } = sidebar;
 
     if (collapsible === 'none') {
       return (
@@ -231,7 +250,8 @@ const Sidebar = React.forwardRef(
 Sidebar.displayName = 'Sidebar';
 
 const SidebarTrigger = React.forwardRef(({ className, onClick, ...props }, ref) => {
-  const { toggleSidebar } = useSidebar();
+  const sidebar = useSidebar();
+  const toggleSidebar = sidebar?.toggleSidebar;
 
   return (
     <Button
@@ -254,7 +274,8 @@ const SidebarTrigger = React.forwardRef(({ className, onClick, ...props }, ref) 
 SidebarTrigger.displayName = 'SidebarTrigger';
 
 const SidebarRail = React.forwardRef(({ className, ...props }, ref) => {
-  const { toggleSidebar } = useSidebar();
+  const sidebar = useSidebar();
+  const toggleSidebar = sidebar?.toggleSidebar;
 
   return (
     <button
@@ -476,7 +497,9 @@ const SidebarMenuButton = React.forwardRef(
     ref
   ) => {
     const Comp = asChild ? Slot : 'button';
-    const { isMobile, state } = useSidebar();
+    const sidebar = useSidebar();
+    const isMobile = sidebar?.isMobile;
+    const state = sidebar?.state;
 
     const button = (
       <Comp

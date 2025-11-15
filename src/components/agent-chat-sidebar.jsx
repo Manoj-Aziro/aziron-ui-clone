@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Send, Loader2, Eye, MessageSquare } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import PropTypes from 'prop-types';
+import { Send, Loader2, Eye, MessageSquare, X, Paperclip, FileText } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
@@ -13,10 +14,21 @@ import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { AgentIcon } from '@/components/agent-icon';
 import AdaptiveCardHost from '@/components/chat/adaptive-card-host';
+import FileMessageBubble from '@/components/chat/FileMessageBubble';
 import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
 import { getLoadingMessage } from '@/utils/chat-loading';
-import { setCurrentQuery, sendAgentMessage } from '@/redux/slices/chatSlice';
+import { setCurrentQuery, sendAgentMessage, addAgentMessage } from '@/redux/slices/chatSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import DocumentViewer from '@/components/document/DocumentViewer';
+import { createDocumentRegistry } from '@/config/document-actions-config';
+import {
+  handleAdaptiveCardAction as executeDocumentAction,
+  extractActionMetadata,
+} from '@/utils/document-actions';
+import FileUploadPreview from '@/components/file-upload-preview';
+import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
+import { useAgentSidebar } from '@/components/app-layout';
+import { convertToBase64 } from '@/utils';
 
 export function AgentChatSidebar({
   agent,
@@ -40,12 +52,121 @@ export function AgentChatSidebar({
   const INITIAL_FOOTER_HEIGHT = 103;
   const [footerHeight, setFooterHeight] = useState(INITIAL_FOOTER_HEIGHT);
   const [maxFooterHeight, setMaxFooterHeight] = useState(240);
+  const [previewData, setPreviewData] = useState(null);
+  const [downloadingMessageId, setDownloadingMessageId] = useState(null);
+  const [showMobilePreview, setShowMobilePreview] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState([]);
+  const previewUrlsRef = useRef(new Map()); // Track blob URLs for cleanup
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
+
+  // Get left sidebar controls from context
+  const { leftSidebarOpen, setLeftSidebarOpen } = useAgentSidebar();
+
+  // Create document action registry with callbacks
+  const documentRegistry = useMemo(
+    () =>
+      createDocumentRegistry({
+        onPreview: (actionData) => {
+          // Extract from normalized structure
+          const originalFile = actionData.originalFile;
+
+          // Extract actual document data from parsedData
+          const documentData = actionData.parsedData?.data;
+
+          // Show preview in right panel - show converted document by default
+          setPreviewData({
+            originalFile,
+            convertedData: documentData,
+            showOriginal: false,
+          });
+          const isMobile = window.innerWidth < 1024;
+          if (isMobile) {
+            setShowMobilePreview(true);
+          } else if (!isExpanded) {
+            onToggleExpand?.();
+          }
+        },
+        setIsDownloading: (isDownloading, messageId) => {
+          setDownloadingMessageId(isDownloading ? messageId : null);
+        },
+      }),
+    [isExpanded, onToggleExpand]
+  );
+
+  // Automatically collapse/expand left sidebar based on preview state
+  useEffect(() => {
+    if (previewData && isExpanded) {
+      // Collapse the left sidebar when document preview is shown
+      setLeftSidebarOpen(false);
+    } else if (!previewData || !isExpanded) {
+      // Expand the left sidebar when preview is closed
+      setLeftSidebarOpen(true);
+    }
+  }, [previewData, isExpanded, setLeftSidebarOpen]);
+
+  const handleAdaptiveCardAction = useCallback(
+    async (actionData, messageId) => {
+      if (!actionData || !actionData.action) return;
+
+      try {
+        // Log the incoming action data for debugging (development only)
+        if (import.meta.env.DEV) {
+          console.log('Incoming action data:', actionData);
+        }
+        // Extract and normalize action metadata
+        const normalized = extractActionMetadata(actionData);
+        if (import.meta.env.DEV) {
+          console.log('Normalized action data:', normalized);
+        }
+
+        // Handle the action using the generic registry
+        await executeDocumentAction(normalized, documentRegistry, messageId);
+      } catch (error) {
+        console.error('Failed to handle document action:', error);
+
+        // Optionally dispatch error message to chat
+        dispatch(
+          addAgentMessage({
+            agentId: agent.id,
+            response: {
+              content: `Failed to ${actionData.action} document. Please try again.`,
+              model: 'error',
+            },
+          })
+        );
+      }
+    },
+    [documentRegistry, dispatch, agent.id]
+  );
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
+
+  // Cleanup preview URLs when component unmounts
+  useEffect(() => {
+    return () => {
+      // Revoke blob URLs from messages - runs only once on unmount, not on every messages change
+      messages.forEach((msg) => {
+        if (msg.fileAttachments && Array.isArray(msg.fileAttachments)) {
+          msg.fileAttachments.forEach((attachment) => {
+            if (attachment?.preview && attachment.preview.startsWith('blob:')) {
+              URL.revokeObjectURL(attachment.preview);
+            }
+          });
+        }
+      });
+
+      // Revoke blob URLs from selectedFiles preview (in case user navigates away before sending)
+
+      previewUrlsRef.current.forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+      previewUrlsRef.current.clear();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Empty dependency array - only run on unmount
 
   useLayoutEffect(() => {
     function updateHeights() {
@@ -64,7 +185,7 @@ export function AgentChatSidebar({
     return () => window.removeEventListener('resize', updateHeights);
   }, [messages.length, isExpanded]);
 
-  const startResize = (clientY) => {
+  const startResize = () => {
     const sidebarEl = sidebarRef.current;
     if (!sidebarEl) return;
 
@@ -113,7 +234,12 @@ export function AgentChatSidebar({
   const handleSend = () => {
     const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
 
-    if (!trimmed) return;
+    if (!trimmed && selectedFiles.length === 0) return;
+
+    if (selectedFiles.length > 0) {
+      handleSendWithFile();
+      return;
+    }
 
     dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
     dispatch(sendAgentMessage({ agentId: agent.id, message: trimmed, agent }));
@@ -130,16 +256,87 @@ export function AgentChatSidebar({
     dispatch(setCurrentQuery({ agentId: agent.id, query: promptText }));
   };
 
+  const handleFileSelect = (file) => {
+    // Create blob URL for image preview and store it for cleanup
+    if (file.type?.startsWith('image/')) {
+      const url = URL.createObjectURL(file);
+      previewUrlsRef.current.set(file, url);
+    }
+    setSelectedFiles((prev) => [...prev, file]);
+  };
+
+  const handleFileRemove = (index) => {
+    setSelectedFiles((prev) => {
+      const fileToRemove = prev[index];
+      // Revoke blob URL if it exists
+      const url = previewUrlsRef.current.get(fileToRemove);
+      if (url) {
+        URL.revokeObjectURL(url);
+        previewUrlsRef.current.delete(fileToRemove);
+      }
+      return prev.filter((_, i) => i !== index);
+    });
+  };
+
+  const handleSendWithFile = async () => {
+    if (selectedFiles.length > 0) {
+      // Await the Promise.all to get the actual file attachments with base64 data
+      const fileAttachments = await Promise.all(
+        selectedFiles.map(async (file) => {
+          const base64Data = await convertToBase64(file);
+
+          return {
+            name: file.name,
+            size: file.size,
+            type: file.type,
+            data: base64Data,
+            preview: previewUrlsRef.current.get(file) || null,
+          };
+        })
+      );
+
+      const userMessage = message.trim();
+
+      // Clear the input and selected files
+      dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
+      const filesToSend = [...selectedFiles]; // Copy before clearing
+
+      // Clear preview URLs from ref since files are now sent
+      selectedFiles.forEach((file) => {
+        previewUrlsRef.current.delete(file);
+      });
+
+      setSelectedFiles([]);
+
+      // Send files + message together to sendAgentMessage
+      // The thunk handles adding the user message and calling the mock service
+      // File attachments (with base64 data) will be sent to backend
+      dispatch(
+        sendAgentMessage({
+          agentId: agent.id,
+          message: userMessage,
+          agent,
+          files: filesToSend,
+          fileAttachments, // This now contains the base64 data for backend
+        })
+      );
+    }
+  };
+
   const isPreviewEnabled = Boolean(agent?.isPreview ?? agent?.is_preview);
-  const shouldShowPreviewPanel = isPreviewEnabled && isExpanded;
+  const shouldShowPreviewPanel = isExpanded && previewData;
 
   const headerContent = (
     <>
+      {shouldShowPreviewPanel && (
+        <SidebarCollapseToggle
+          customState={leftSidebarOpen ? 'expanded' : 'collapsed'}
+          onCustomToggle={() => setLeftSidebarOpen((prev) => !prev)}
+        />
+      )}
       <AgentIcon avatar={avatar} />
       <div className="flex min-w-0 flex-col">
-        <span className="text-xs font-medium uppercase text-muted-foreground">
-          Selected Agent
-        </span>
+        <span className="text-xs font-medium uppercase text-muted-foreground">Selected Agent</span>
         <span className="text-sm font-semibold text-foreground max-w-[180px] truncate">
           {agentName}
         </span>
@@ -147,26 +344,31 @@ export function AgentChatSidebar({
     </>
   );
 
-  const headerActions = !isExpanded && isPreviewEnabled ? (
-    <Button
-      variant="outline"
-      size="sm"
-      type="button"
-      onClick={() => onToggleExpand?.()}
-      aria-label="Show preview"
-      className="gap-2"
-    >
-      <Eye className="h-4 w-4" />
-    </Button>
-  ) : null;
+  const headerActions =
+    !isExpanded && isPreviewEnabled ? (
+      <Button
+        variant="outline"
+        size="sm"
+        type="button"
+        onClick={() => onToggleExpand?.()}
+        aria-label="Show preview"
+        className="gap-2"
+      >
+        <Eye className="h-4 w-4" />
+      </Button>
+    ) : null;
 
   const contentContainerClasses = cn(
     'flex flex-1 flex-col gap-4 mx-auto w-full max-w-5xl',
-    shouldShowPreviewPanel ? 'lg:mx-0 lg:flex-none' : undefined
+    shouldShowPreviewPanel ? 'lg:mx-0 lg:flex-none lg:w-auto' : undefined
   );
   const contentWrapperClasses = cn(
-    'flex flex-1 min-h-0 flex-col overflow-hidden',
-    shouldShowPreviewPanel ? 'lg:flex-row lg:items-stretch lg:gap-8' : undefined
+    'flex flex-1 min-h-0 overflow-hidden',
+    shouldShowPreviewPanel ? 'flex-row gap-0' : 'flex-col'
+  );
+  const chatSectionClasses = cn(
+    'flex flex-col overflow-hidden',
+    shouldShowPreviewPanel ? 'flex-1 min-w-0' : 'flex-1'
   );
   const sidebarContentClasses = cn(
     'flex-1 min-h-0 overflow-y-auto px-4 py-4',
@@ -189,14 +391,10 @@ export function AgentChatSidebar({
     shouldShowPreviewPanel ? 'lg:mx-0' : undefined
   );
   const previewSectionClasses = cn(
-    'flex min-h-0 flex-col overflow-hidden px-4 py-4',
-    isExpanded ? 'lg:pr-8' : undefined,
-    'lg:h-full lg:flex-1 lg:items-stretch'
+    'flex min-h-0 flex-col overflow-y-auto border-l border-border/60',
+    'flex-[3]'
   );
-  const previewPanelClasses = cn(
-    'flex flex-1 min-h-0 flex-col gap-4 rounded-2xl border border-border/60 bg-card/60 p-6',
-    shouldShowPreviewPanel ? 'lg:h-full' : undefined
-  );
+  const previewPanelClasses = cn('flex flex-1 flex-col h-full bg-background');
 
   return (
     <SidebarRight
@@ -210,12 +408,15 @@ export function AgentChatSidebar({
       {...props}
     >
       <div className={contentWrapperClasses}>
-        <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
+        <div className={chatSectionClasses}>
           <SidebarContent className={sidebarContentClasses}>
             <div ref={messagesContainerRef} className={contentContainerClasses}>
               {messages.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                  <MessageSquare className="h-10 w-10 text-muted-foreground/60" aria-hidden="true" />
+                  <MessageSquare
+                    className="h-10 w-10 text-muted-foreground/60"
+                    aria-hidden="true"
+                  />
                   <p className="text-sm font-medium">Start a conversation with {agentName}</p>
                 </div>
               ) : (
@@ -227,13 +428,16 @@ export function AgentChatSidebar({
                   const hasAdaptiveCard = isAgentMessage && !msg.error && adaptiveCardPayload;
                   const isError = isAgentMessage && msg.error;
                   const messageAlignment = isAgentMessage ? 'justify-start' : 'justify-end';
+                  const hasFileAttachments = !isAgentMessage && msg.fileAttachments && msg.fileAttachments.length > 0;
                   const wrapperClass = cn(
                     'max-w-[85%] text-sm',
                     isAgentMessage
                       ? isError
                         ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
                         : 'text-foreground'
-                      : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
+                      : hasFileAttachments
+                        ? 'text-primary-foreground' // No background for file attachments
+                        : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
                   );
 
                   return (
@@ -241,7 +445,14 @@ export function AgentChatSidebar({
                       <div className={wrapperClass}>
                         {isAgentMessage ? (
                           hasAdaptiveCard ? (
-                            <AdaptiveCardHost payload={adaptiveCardPayload} />
+                            <AdaptiveCardHost
+                              payload={adaptiveCardPayload}
+                              onAction={(actionData) =>
+                                handleAdaptiveCardAction(actionData, msg.id)
+                              }
+                              isLoading={downloadingMessageId === msg.id}
+                              loadingAction="download"
+                            />
                           ) : isError ? (
                             <span>{msg.data}</span>
                           ) : (
@@ -255,6 +466,39 @@ export function AgentChatSidebar({
                               </ReactMarkdown>
                             </div>
                           )
+                        ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
+                          <div className="flex flex-col gap-2">
+                            {msg.fileAttachments.map((fileAttachment, index) => (
+                              <FileMessageBubble
+                                key={`${msg.id}-file-${index}`}
+                                fileAttachment={fileAttachment}
+                                onClick={() => {
+                                  // Preview uploaded document
+                                  if (fileAttachment.data) {
+                                    setPreviewData({
+                                      originalFile: {
+                                        name: fileAttachment.name,
+                                        type: fileAttachment.type,
+                                        data: fileAttachment.data,
+                                        size: fileAttachment.size,
+                                      },
+                                      convertedData: null,
+                                      showOriginal: true,
+                                    });
+                                    const isMobile = window.innerWidth < 1024;
+                                    if (isMobile) {
+                                      setShowMobilePreview(true);
+                                    } else if (!isExpanded) {
+                                      onToggleExpand?.();
+                                    }
+                                  }
+                                }}
+                              />
+                            ))}
+                            {msg.data && (
+                              <div className="break-anywhere whitespace-pre-line">{msg.data}</div>
+                            )}
+                          </div>
                         ) : (
                           <div className="break-anywhere whitespace-pre-line">{msg.data}</div>
                         )}
@@ -304,8 +548,78 @@ export function AgentChatSidebar({
             onMouseDown={handleMouseDown}
             onTouchStart={handleTouchStart}
           />
+          {/* File previews - positioned above footer */}
+          {selectedFiles.length > 0 && (
+            <div className={cn('px-4 pb-2', isExpanded ? 'lg:px-8' : undefined)}>
+              <div
+                className={cn(
+                  'mx-auto w-full max-w-5xl',
+                  shouldShowPreviewPanel ? 'lg:mx-0' : undefined
+                )}
+              >
+                <div className="flex flex-col gap-2 max-h-40 overflow-y-auto">
+                  {selectedFiles.map((file, index) => {
+                    const previewUrl = previewUrlsRef.current.get(file);
+                    return (
+                      <div
+                        key={`${file.name}-${index}`}
+                        className="flex items-center gap-2 rounded-lg border border-border bg-card p-2"
+                      >
+                        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
+                          {file.type?.startsWith('image/') && previewUrl ? (
+                            <img
+                              src={previewUrl}
+                              alt={file.name}
+                              className="h-full w-full rounded object-cover"
+                            />
+                          ) : (
+                            <FileText className="h-5 w-5 text-muted-foreground" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{file.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {(file.size / 1024).toFixed(1)} KB
+                          </p>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 flex-shrink-0"
+                          onClick={() => handleFileRemove(index)}
+                          aria-label="Remove file"
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
           <SidebarFooter ref={footerRef} className={footerClasses} style={{ height: footerHeight }}>
             <div className={footerInnerClasses}>
+              <FileUploadPreview
+                onFileSelect={handleFileSelect}
+                onFileRemove={handleFileRemove}
+                acceptedFileTypes=".pdf,.docx"
+                disabled={isSending}
+                hidePreview={true}
+              >
+                {({ onClick, disabled }) => (
+                  <Button
+                    onClick={onClick}
+                    disabled={disabled || isSending}
+                    size="icon"
+                    variant="ghost"
+                    className="absolute bottom-2 right-12 h-8 w-8"
+                    aria-label="Attach file"
+                  >
+                    <Paperclip className="h-4 w-4" />
+                  </Button>
+                )}
+              </FileUploadPreview>
               <Textarea
                 value={message}
                 onChange={(event) =>
@@ -314,14 +628,14 @@ export function AgentChatSidebar({
                 onKeyDown={handleKeyDown}
                 placeholder={`Message ${agentName}...`}
                 className={cn(
-                  'min-h-0 pr-12 border border-gray-500 overflow-auto resize-none',
+                  'min-h-0 pr-24 border border-gray-500 overflow-auto resize-none',
                   footerHeight > INITIAL_FOOTER_HEIGHT ? 'h-full flex-1' : 'h-auto'
                 )}
                 rows={3}
               />
               <Button
                 onClick={handleSend}
-                disabled={!message.trim() || isSending}
+                disabled={(!message.trim() && selectedFiles.length === 0) || isSending}
                 size="icon"
                 className="absolute bottom-2 right-2 h-8 w-8"
                 aria-label="Send message"
@@ -339,29 +653,80 @@ export function AgentChatSidebar({
         {shouldShowPreviewPanel ? (
           <div className={previewSectionClasses}>
             <div className={previewPanelClasses}>
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                  Preview
+              {/* Header with close button */}
+              <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
+                <h2 className="text-lg font-semibold">
+                  {previewData?.showOriginal ? 'Original Document' : 'Converted Document'}
                 </h2>
-                <span className="text-xs text-muted-foreground/80">Live</span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setPreviewData(null)}
+                  aria-label="Close preview"
+                >
+                  <X className="h-5 w-5" />
+                </Button>
               </div>
-              <div className="flex-1 overflow-y-auto rounded-xl border border-dashed border-border/60 bg-background/60 p-4 text-sm text-muted-foreground">
-                {agent?.previewContent ? (
-                  <div>{agent.previewContent}</div>
-                ) : agent?.previewDescription ? (
-                  <p>{agent.previewDescription}</p>
-                ) : agent?.description ? (
-                  <p>{agent.description}</p>
-                ) : (
-                  <p>No preview content available yet for this agent.</p>
-                )}
+              {/* Document Viewer */}
+              <div className="flex-1 overflow-hidden">
+                <DocumentViewer
+                  file={previewData?.originalFile}
+                  convertedData={previewData?.convertedData}
+                  showOriginal={previewData?.showOriginal}
+                />
               </div>
             </div>
           </div>
         ) : null}
       </div>
+
+      {/* Mobile Preview Overlay */}
+      {showMobilePreview && previewData && (
+        <div className="fixed inset-0 z-50 bg-background lg:hidden">
+          <div className="flex h-full flex-col">
+            {/* Header with close button */}
+            <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
+              <h2 className="text-lg font-semibold">
+                {previewData?.showOriginal ? 'Original Document' : 'Converted Document'}
+              </h2>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowMobilePreview(false)}
+                aria-label="Close preview"
+              >
+                <X className="h-5 w-5" />
+              </Button>
+            </div>
+            {/* Preview content */}
+            <div className="flex-1 overflow-hidden">
+              <DocumentViewer
+                file={previewData?.originalFile}
+                convertedData={previewData?.convertedData}
+                showOriginal={previewData?.showOriginal}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </SidebarRight>
   );
 }
+
+AgentChatSidebar.propTypes = {
+  agent: PropTypes.shape({
+    id: PropTypes.string.isRequired,
+    name: PropTypes.string,
+    config: PropTypes.shape({
+      quick_prompts: PropTypes.array,
+    }),
+    isPreview: PropTypes.bool,
+    is_preview: PropTypes.bool,
+  }).isRequired,
+  onClose: PropTypes.func.isRequired,
+  isExpanded: PropTypes.bool,
+  onToggleExpand: PropTypes.func,
+  style: PropTypes.object,
+};
 
 export default AgentChatSidebar;
