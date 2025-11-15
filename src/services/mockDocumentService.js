@@ -4,228 +4,181 @@
  * Currently using mock data for development
  */
 
-import aziroSymbol from '@/assets/png/aziroSymbol.png';
-
 // Mock document data generator (generic structure)
-const generateMockDocumentData = () => {
+export const generateMockDocumentData = () => {
   return {
-    // Document metadata
-    metadata: {
-      type: 'resume',
-      title: 'John Doe - Senior Software Engineer',
-      author: 'John Doe',
-      createdDate: new Date().toISOString().split('T')[0],
-      version: '1.0',
-      template: 'professional',
+    // TODO: Why this footer?
+    footer: {
+      contactInfo: 'aishwaryabysani3@gmail.com | 8096665569',
+      text: 'Generated Resume Document',
     },
-
-    // Document header/branding
     header: {
-      logo: aziroSymbol,
-      organizationName: 'John Doe',
-      tagline: 'Senior Software Engineer',
+      logo: '',
+      organizationName: 'Aishwarya BVN',
+      tagline: 'Talent Acquisition - Senior Associate',
     },
-
-    // Main content sections (flexible, order-agnostic)
+    metadata: {
+      author: 'Aishwarya BVN',
+      createdDate: '2024-01-15',
+      template: 'professional',
+      title: 'Aishwarya BVN - Resume',
+      type: 'resume',
+      version: '1.0',
+    },
     sections: [
       {
-        id: 'personal-info',
-        type: 'keyValue',
-        title: 'Contact Information',
-        visible: true,
         data: {
-          Name: 'John Doe',
-          Title: 'Senior Software Engineer',
-          Email: 'john.doe@email.com',
-          Phone: '+1 (555) 123-4567',
-          Location: 'San Francisco, CA',
-          LinkedIn: 'linkedin.com/in/johndoe',
-          GitHub: 'github.com/johndoe',
-          Website: 'johndoe.dev',
+          Email: 'aishwaryabysani3@gmail.com',
+          GitHub: '',
+          LinkedIn: 'https://www.linkedin.com/in/aishwaryabvn',
+          Location: 'Bangalore, India',
+          Name: 'Aishwarya BVN',
+          Phone: '8096665569',
+          Title: 'Talent Acquisition - Senior Associate',
+          Website: '',
         },
+        id: 'contact',
+        title: 'Contact Information',
+        type: 'keyValue',
+        visible: true,
       },
       {
+        data: 'Talent Acquisition recruiter with 6 months of experience, helping with hiring and helping department managers improve employee performance. Organizing new hire training initiatives and ongoing training to adhere to workplace safety standards. A positive leader aiming to grow in a Leadership role with Talent Acquisition.',
         id: 'summary',
-        type: 'paragraph',
         title: 'Professional Summary',
+        type: 'paragraph',
         visible: true,
-        data: 'Experienced software engineer with 8+ years of expertise in full-stack development, cloud architecture, and team leadership. Proven track record of delivering scalable solutions and mentoring engineering teams. Passionate about clean code, system design, and emerging technologies.',
       },
       {
+        data: [
+          {
+            description:
+              'Managed end-to-end recruitment process for EMEA region, handling full-cycle recruiting from job requirement identification to candidate onboarding.',
+            endDate: '2022-08',
+            highlights: [
+              'Managed end-to-end recruitment process for EMEA, from identifying job requirements to sourcing, screening, interviewing, and hiring candidates',
+              'Created and disseminated job advertising to various social media platforms',
+              'Sourced candidate profiles through job portals like Naukri, LinkedIn, and employee referrals to meet requirements within stipulated deadlines',
+              'Built and maintained relationships with hiring managers to understand recruitment needs and priorities',
+              'Coordinated and scheduled interviews with hiring managers',
+              'Managed candidate communications and ensured timely follow-up and feedback throughout the recruitment process',
+              'Negotiated salary, processed offers, initiated background checks (BGC) and managed onboarding',
+              'Maintained database of all candidates and necessary trackers for reporting closure positions across all levels',
+              'Utilized ATS to monitor requisitions, interviews, offers, and onboarding status',
+              'Rolled out offer letters, initiated BGV, and managed onboarding process including welcome mailers and DOJ confirmation',
+            ],
+            location: 'Bangalore, India',
+            organization: 'State Street Corporation',
+            startDate: '2022-03',
+            title: 'Talent Acquisition - Senior Associate',
+          },
+          {
+            description:
+              'Supported HR administrative functions and gained exposure to HR operations.',
+            endDate: '2021-08',
+            highlights: [
+              'Gained hands-on experience in HR administrative processes',
+              'Supported HR operations and learned organizational HR practices',
+            ],
+            location: 'India',
+            organization: 'Aditya Birla Health Insurance',
+            startDate: '2021-08',
+            title: 'HR Admin & Trainee',
+          },
+          {
+            description:
+              'Internship focused on helping customers meet their talent requirements through active engagement and recruitment support.',
+            endDate: '2021-05',
+            highlights: [
+              'Helped customers meet their talent requirements through active engagement',
+              "Documented selected candidates' resumes and carried out paperwork for recruitment processes",
+              'Initiated assessments before Personal Interviews',
+            ],
+            location: 'India',
+            organization: 'One Degree North HR Consultancy Services',
+            startDate: '2021-03',
+            title: 'Talent Acquisition Intern',
+          },
+        ],
         id: 'experience',
-        type: 'timeline',
         title: 'Work Experience',
-        visible: true,
-        data: [
-          {
-            title: 'Senior Software Engineer',
-            organization: 'Tech Corp',
-            location: 'San Francisco, CA',
-            startDate: 'Jan 2020',
-            endDate: 'Present',
-            description:
-              'Led development of microservices architecture serving 10M+ users across multiple geographic regions.',
-            highlights: [
-              'Reduced API response time by 40% through optimization and caching strategies',
-              'Mentored team of 5 junior engineers in best practices and code reviews',
-              'Implemented CI/CD pipelines using GitHub Actions and Docker',
-              'Architected event-driven systems using Apache Kafka for real-time data processing',
-            ],
-          },
-          {
-            title: 'Software Engineer',
-            organization: 'StartupXYZ',
-            location: 'Remote',
-            startDate: 'Jun 2018',
-            endDate: 'Dec 2019',
-            description: 'Built responsive web applications using React and Node.js.',
-            highlights: [
-              'Built applications serving 500K+ monthly active users',
-              'Increased test coverage from 40% to 85%',
-              'Optimized database queries reducing load times by 50%',
-              'Integrated third-party payment gateways (Stripe, PayPal)',
-            ],
-          },
-          {
-            title: 'Junior Developer',
-            organization: 'Digital Agency',
-            location: 'New York, NY',
-            startDate: 'Jan 2016',
-            endDate: 'May 2018',
-            description: 'Developed client websites using modern JavaScript frameworks.',
-            highlights: [
-              'Maintained and improved 20+ client projects',
-              'Implemented SEO best practices resulting in 30% increase in organic traffic',
-              'Created responsive email templates achieving 98% cross-client compatibility',
-            ],
-          },
-        ],
-      },
-      {
-        id: 'education',
         type: 'timeline',
-        title: 'Education',
         visible: true,
+      },
+      {
         data: [
           {
-            title: 'Master of Science in Computer Science',
-            organization: 'Stanford University',
-            location: 'Stanford, CA',
+            description: 'Specialized in Human Resources Management',
+            endDate: '2022',
+            highlights: [],
+            location: 'India',
+            organization: 'ICFAI Business School',
+            startDate: '2020',
+            title: 'Post Graduate Program in Management (PGPM) - HR',
+          },
+          {
+            description: 'Business Administration',
+            endDate: '2019',
+            highlights: [],
+            location: 'India',
+            organization: 'Shri Gnanambika Degree College',
             startDate: '2016',
-            endDate: '2018',
-            description: 'GPA: 3.9/4.0',
-            highlights: [
-              'Specialized in Distributed Systems and Machine Learning',
-              'Thesis: "Scalable Real-time Data Processing in Distributed Systems"',
-              'Teaching Assistant for Advanced Algorithms and Data Structures',
-            ],
-          },
-          {
-            title: 'Bachelor of Science in Computer Science',
-            organization: 'University of Technology',
-            location: 'Boston, MA',
-            startDate: '2012',
-            endDate: '2016',
-            description: 'GPA: 3.8/4.0',
-            highlights: [
-              'Minor in Mathematics',
-              "Dean's List all semesters",
-              'President of Computer Science Student Association',
-            ],
+            title: 'Bachelor of Business Administration (BBA)',
           },
         ],
+        id: 'education',
+        title: 'Education',
+        type: 'timeline',
+        visible: true,
       },
       {
-        id: 'skills',
+        data: [
+          'Full-cycle recruiting',
+          'Global recruitment',
+          'Candidate sourcing',
+          'ATS (Applicant Tracking System)',
+          'Resume screening',
+          'Interview coordination',
+          'Salary & Benefits Negotiation',
+          'Offer management',
+          'Background verification (BGV)',
+          'Onboarding management',
+          'LinkedIn recruiting',
+          'Naukri portal',
+          'Social media recruiting',
+          'Database management',
+        ],
+        id: 'skills_core',
+        title: 'Core Competencies',
         type: 'tags',
-        title: 'Technical Skills',
         visible: true,
-        data: [
-          'JavaScript',
-          'TypeScript',
-          'React',
-          'Node.js',
-          'Python',
-          'AWS',
-          'Docker',
-          'Kubernetes',
-          'PostgreSQL',
-          'MongoDB',
-          'GraphQL',
-          'Redis',
-          'Git',
-          'CI/CD',
-          'Microservices',
-        ],
       },
       {
-        id: 'certifications',
-        type: 'list',
-        title: 'Certifications',
-        visible: true,
         data: [
-          {
-            name: 'AWS Certified Solutions Architect - Professional',
-            issuer: 'Amazon Web Services',
-            date: '2022',
-          },
-          {
-            name: 'Certified Kubernetes Administrator (CKA)',
-            issuer: 'Cloud Native Computing Foundation',
-            date: '2021',
-          },
-          {
-            name: 'Google Cloud Professional Cloud Architect',
-            issuer: 'Google Cloud',
-            date: '2021',
-          },
+          'Relationship building & management',
+          'Communication & interpersonal skills',
+          'Outstanding multitasking abilities',
+          'Superior written and oral communication',
+          'Time management',
+          'Positive approach',
+          'Learner & Developer mindset',
+          'Stakeholder management',
+          'Diversity initiatives',
         ],
+        id: 'skills_soft',
+        title: 'Soft Skills',
+        type: 'tags',
+        visible: true,
       },
       {
-        id: 'projects',
-        type: 'cards',
-        title: 'Featured Projects',
+        data: ['English', 'Telugu'],
+        id: 'languages',
+        title: 'Languages',
+        type: 'tags',
         visible: true,
-        data: [
-          {
-            title: 'E-commerce Platform',
-            description:
-              'Built a scalable e-commerce platform handling 100K+ daily transactions with real-time inventory management.',
-            tags: ['React', 'Node.js', 'PostgreSQL', 'AWS', 'Kubernetes'],
-            metadata: {
-              status: 'Production',
-              year: '2023',
-            },
-          },
-          {
-            title: 'Real-time Analytics Dashboard',
-            description:
-              'Developed real-time analytics dashboard with WebSocket integration for live data visualization.',
-            tags: ['React', 'D3.js', 'Socket.io', 'MongoDB'],
-            metadata: {
-              status: 'Production',
-              year: '2022',
-            },
-          },
-          {
-            title: 'Open Source CLI Tool',
-            description:
-              'Created and maintain an open-source CLI tool with 500+ GitHub stars for automated deployment workflows.',
-            tags: ['Node.js', 'GitHub Actions', 'Jest'],
-            metadata: {
-              status: 'Active',
-              year: '2021',
-            },
-          },
-        ],
       },
+      { data: [], id: 'certifications', title: 'Certifications', type: 'list', visible: false },
     ],
-
-    // Footer information
-    footer: {
-      text: 'References available upon request',
-      contactInfo: 'john.doe@email.com | +1 (555) 123-4567',
-    },
   };
 };
 
@@ -244,7 +197,7 @@ const generateMockInvoiceData = () => {
 
     // Document header/branding
     header: {
-      logo: aziroSymbol,
+      logo: '',
       organizationName: 'Aziron Corporation',
       tagline: 'Professional Services Invoice',
     },
@@ -440,7 +393,7 @@ const generateMockArticleData = () => {
 
     // Document header/branding
     header: {
-      logo: aziroSymbol,
+      logo: '',
       organizationName: 'Aziron Tech Journal',
       tagline: 'Innovation Through Technology',
     },
@@ -899,10 +852,7 @@ const processDocument = async (formData, onProgress, agentId = null, token = nul
               const parsed = JSON.parse(data);
 
               // Extract document data from resume_json_preview notification
-              if (
-                parsed.event?.type === 'resume_json_preview' &&
-                parsed.message?.content
-              ) {
+              if (parsed.event?.type === 'resume_json_preview' && parsed.message?.content) {
                 // The document data is inside message.content as a JSON string
                 try {
                   documentData = JSON.parse(parsed.message.content);
@@ -1002,7 +952,8 @@ const processDocument = async (formData, onProgress, agentId = null, token = nul
               title: 'Talent Acquisition - Senior Associate',
             },
             {
-              description: 'Supported HR administrative functions and gained exposure to HR operations.',
+              description:
+                'Supported HR administrative functions and gained exposure to HR operations.',
               endDate: '2021-08',
               highlights: [
                 'Gained hands-on experience in HR administrative processes',

@@ -6,6 +6,7 @@ import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
 import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
 import { sanitizeHTML } from '@/utils';
+import aziroSymbol from '@/assets/png/aziroSymbol.png';
 
 /**
  * Generic Paginated Document Component
@@ -202,6 +203,9 @@ export default function PaginatedDocument({
 
   const { header } = documentData;
 
+  // Use aziroSymbol as default logo if header.logo is not present
+  const logoSrc = header?.logo || aziroSymbol;
+
   return (
     <>
       {/* Inject styles to prevent horizontal overflow in all content */}
@@ -244,13 +248,11 @@ export default function PaginatedDocument({
       <div className={styleConfig.documentWrapper}>
         {/* Header ref for measurement */}
         <div ref={headerRef} style={{ position: 'absolute', visibility: 'hidden', top: '-9999px' }}>
-          {header && header.logo && (
-            <header className={styleConfig.header}>
-              <div className={styleConfig.logoContainer}>
-                <img src={header.logo} alt="Logo" className={styleConfig.logo} />
-              </div>
-            </header>
-          )}
+          <header className={styleConfig.header}>
+            <div className={styleConfig.logoContainer}>
+              <img src={logoSrc} alt="Logo" className={styleConfig.logo} />
+            </div>
+          </header>
         </div>
 
         {/* Hidden source template for measurements */}
@@ -273,14 +275,12 @@ export default function PaginatedDocument({
             className={`${styleConfig.page} ${idx < pages.length - 1 ? 'mb-4' : ''}`}
             data-page={idx + 1}
           >
-            {/* Header with logo only */}
-            {header && header.logo && (
-              <header className={styleConfig.header}>
-                <div className={styleConfig.logoContainer}>
-                  <img src={header.logo} alt="Logo" className={styleConfig.logo} />
-                </div>
-              </header>
-            )}
+            {/* Header with logo */}
+            <header className={styleConfig.header}>
+              <div className={styleConfig.logoContainer}>
+                <img src={logoSrc} alt="Logo" className={styleConfig.logo} />
+              </div>
+            </header>
 
             {/* Page content with overflow constraints */}
             <main
