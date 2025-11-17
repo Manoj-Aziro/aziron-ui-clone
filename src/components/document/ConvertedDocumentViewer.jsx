@@ -2,14 +2,14 @@ import { useState, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
-import { Document, Packer } from 'docx';
+import { Packer } from 'docx';
 
 import PaginatedDocument from './PaginatedDocument';
 import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
 import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
 import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import DocumentControls from './DocumentControls';
-import { convertDataToDocxParagraphs } from '@/utils/document-helper';
+import { convertDataToDocxWithHeader } from '@/utils/document-helper';
 
 export default function ConvertedDocumentViewer({
   documentData,
@@ -32,18 +32,8 @@ export default function ConvertedDocumentViewer({
         return;
       }
 
-      // Convert document data to DOCX paragraphs with editable text
-      const paragraphs = convertDataToDocxParagraphs(documentData);
-
-      // Create DOCX document with text content
-      const doc = new Document({
-        sections: [
-          {
-            properties: {},
-            children: paragraphs,
-          },
-        ],
-      });
+      // Convert document data to DOCX with header (same logic as template preview)
+      const doc = await convertDataToDocxWithHeader(documentData);
 
       // Generate and download
       const blob = await Packer.toBlob(doc);
