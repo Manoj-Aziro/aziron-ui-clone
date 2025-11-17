@@ -1,6 +1,6 @@
 export const PDF_STYLE_CONFIG = {
   documentWrapper: 'flex flex-col items-center',
-  page: 'w-[595px] h-[842px] min-h-[842px] bg-white p-[28px] relative flex flex-col text-[11pt] leading-[1.15] text-gray-700 shadow-lg font-[Calibri,sans-serif]',
+  page: 'w-[595px] h-[842px] min-h-[842px] bg-white p-[50px] relative flex flex-col text-[11pt] leading-[1.15] text-gray-700 shadow-lg font-[Calibri,sans-serif]',
   logoContainer: 'mb-2',
   logo: 'h-12 w-12',
   header: 'mb-1 pb-2 border-b border-gray-300',

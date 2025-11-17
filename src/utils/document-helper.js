@@ -288,7 +288,7 @@ export const convertSectionToDocx = (section) => {
       if (Array.isArray(data)) {
         paragraphs.push(
           new Paragraph({
-            text: data.join(' • '),
+            text: data.join(', '),
             spacing: { after: 150 },
           })
         );
