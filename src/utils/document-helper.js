@@ -17,7 +17,7 @@ import { DOCUMENT_STYLE } from '@/constants';
  * Convert documentData to DOCX Document with header (includes logo)
  * This mirrors the same logic used in GenericDocumentTemplate
  * @param {Object} documentData - The document data structure
- * @returns {Promise<Document>} DOCX Document object with header
+ * @returns {Promise<import('docx').Document>} DOCX Document object with header
  */
 export const convertDataToDocxWithHeader = async (documentData) => {
   // Get paragraphs
@@ -81,11 +81,10 @@ export const convertDataToDocxWithHeader = async (documentData) => {
         new Paragraph({
           alignment: AlignmentType.CENTER,
           children: [
-            new TextRun({
-              children: ['Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES],
-              size: 18,
-              font: 'Calibri',
-            }),
+            new TextRun({ text: 'Page ', size: 18, font: 'Calibri' }),
+            new TextRun({ children: [PageNumber.CURRENT], size: 18, font: 'Calibri' }),
+            new TextRun({ text: ' of ', size: 18, font: 'Calibri' }),
+            new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 18, font: 'Calibri' }),
           ],
         }),
       ],
