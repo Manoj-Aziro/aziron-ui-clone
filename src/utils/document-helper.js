@@ -1,4 +1,70 @@
-import { Paragraph, TextRun, HeadingLevel, AlignmentType } from 'docx';
+import { Document, Paragraph, TextRun, HeadingLevel, AlignmentType, Header, ImageRun } from 'docx';
+import aziroSymbol from '@/assets/png/aziroSymbol.png';
+
+/**
+ * Convert documentData to DOCX Document with header (includes logo)
+ * This mirrors the same logic used in GenericDocumentTemplate
+ * @param {Object} documentData - The document data structure
+ * @returns {Promise<Document>} DOCX Document object with header
+ */
+export const convertDataToDocxWithHeader = async (documentData) => {
+  // Get paragraphs
+  const paragraphs = convertDataToDocxParagraphs(documentData);
+
+  // Get logo source - use from documentData header or default aziroSymbol (same as template)
+  const logoSrc = documentData.header?.logo || aziroSymbol;
+
+  // Convert logo to base64 if needed
+  let logoBase64 = logoSrc;
+  if (logoSrc && !logoSrc.startsWith('data:')) {
+    try {
+      const response = await fetch(logoSrc);
+      const blob = await response.blob();
+      logoBase64 = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result);
+        reader.readAsDataURL(blob);
+      });
+    } catch (err) {
+      console.warn('Failed to fetch logo for DOCX header:', err);
+      logoBase64 = null;
+    }
+  }
+
+  // Create header with logo (same as visible in preview)
+  const headerConfig = logoBase64
+    ? {
+        default: new Header({
+          children: [
+            new Paragraph({
+              children: [
+                new ImageRun({
+                  data: logoBase64,
+                  transformation: {
+                    width: 48,
+                    height: 48,
+                  },
+                }),
+              ],
+              alignment: AlignmentType.LEFT,
+              spacing: { after: 100 },
+            }),
+          ],
+        }),
+      }
+    : undefined;
+
+  // Create DOCX document with header
+  return new Document({
+    sections: [
+      {
+        properties: {},
+        headers: headerConfig,
+        children: paragraphs,
+      },
+    ],
+  });
+};
 
 /**
  * Convert documentData to DOCX paragraphs with proper formatting
