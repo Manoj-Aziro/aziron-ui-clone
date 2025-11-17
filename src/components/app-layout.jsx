@@ -9,10 +9,10 @@ import {
   useState,
 } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
+import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
+import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -28,50 +28,17 @@ import { APP_NAME } from '@/constants';
 import { cn } from '@/lib/utils';
 
 const ROUTE_BREADCRUMBS = {
-  '/dashboard': [
-    { title: 'Home', href: '/dashboard' },
-    { title: 'Dashboard' },
-  ],
-  '/agents': [
-    { title: 'Home', href: '/agents' },
-    { title: 'Agents' },
-  ],
-  '/flows': [
-    { title: 'Home', href: '/agents' },
-    { title: 'Flows' },
-  ],
-  '/storage': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Storage' },
-  ],
-  '/logs': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Logs' },
-  ],
-  '/environmental-variables': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Environmental' },
-  ],
-  '/connectors': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Connectors' },
-  ],
-  '/templates': [
-    { title: 'Platform', href: '/storage' },
-    { title: 'Templates' },
-  ],
-  '/usage': [
-    { title: 'Manage', href: '/usage' },
-    { title: 'Usage' },
-  ],
-  '/resources': [
-    { title: 'Manage', href: '/usage' },
-    { title: 'Resources' },
-  ],
-  '/create-agent': [
-    { title: 'Agents', href: '/agents' },
-    { title: 'Create Agent' },
-  ],
+  '/dashboard': [{ title: 'Home', href: '/dashboard' }, { title: 'Dashboard' }],
+  '/agents': [{ title: 'Home', href: '/agents' }, { title: 'Agents' }],
+  '/flows': [{ title: 'Home', href: '/agents' }, { title: 'Flows' }],
+  '/storage': [{ title: 'Platform', href: '/storage' }, { title: 'Storage' }],
+  '/logs': [{ title: 'Platform', href: '/storage' }, { title: 'Logs' }],
+  '/environmental-variables': [{ title: 'Platform', href: '/storage' }, { title: 'Environmental' }],
+  '/connectors': [{ title: 'Platform', href: '/storage' }, { title: 'Connectors' }],
+  '/templates': [{ title: 'Platform', href: '/storage' }, { title: 'Templates' }],
+  '/usage': [{ title: 'Manage', href: '/usage' }, { title: 'Usage' }],
+  '/resources': [{ title: 'Manage', href: '/usage' }, { title: 'Resources' }],
+  '/create-agent': [{ title: 'Agents', href: '/agents' }, { title: 'Create Agent' }],
 };
 
 const AgentSidebarContext = createContext(null);
@@ -81,7 +48,6 @@ export function useAgentSidebar() {
 
   if (context === null) {
     if (import.meta.env?.DEV) {
-      // eslint-disable-next-line no-console
       console.warn('useAgentSidebar called without AppLayout provider context.');
     }
 
@@ -89,11 +55,13 @@ export function useAgentSidebar() {
       selectedAgent: null,
       isAgentSidebarOpen: false,
       isAgentSidebarExpanded: false,
-      selectAgent: () => { },
-      clearAgentSelection: () => { },
-      toggleAgentSidebarExpand: () => { },
-      openCreateAgentDialog: () => { },
+      selectAgent: () => {},
+      clearAgentSelection: () => {},
+      toggleAgentSidebarExpand: () => {},
+      openCreateAgentDialog: () => {},
       rightSidebarContainerRef: { current: null },
+      leftSidebarOpen: true,
+      setLeftSidebarOpen: () => {},
     };
   }
 
@@ -110,25 +78,6 @@ function getBreadcrumbItems(pathname) {
   return ROUTE_BREADCRUMBS[normalizedPath] ?? ROUTE_BREADCRUMBS['/dashboard'];
 }
 
-function SidebarCollapseToggle() {
-  const { state, toggleSidebar } = useSidebar();
-  const Icon = state === 'collapsed' ? PanelLeftOpen : PanelLeftClose;
-  const label = state === 'collapsed' ? 'Expand sidebar' : 'Collapse sidebar';
-
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="hidden h-9 w-9 rounded-lg border border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground md:inline-flex"
-      onClick={toggleSidebar}
-      aria-label={label}
-    >
-      <Icon className="h-4 w-4" />
-      <span className="sr-only">{label}</span>
-    </Button>
-  );
-}
-
 export function AppLayout({ children }) {
   const location = useLocation();
   const pathname = location.pathname;
@@ -138,6 +87,7 @@ export function AppLayout({ children }) {
   const [isAgentSidebarOpen, setIsAgentSidebarOpen] = useState(false);
   const [isAgentSidebarExpanded, setIsAgentSidebarExpanded] = useState(false);
   const rightSidebarContainerRef = useRef(null);
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
 
   const openCreateAgentDialog = useCallback(() => {
     navigate('/create-agent');
@@ -168,7 +118,10 @@ export function AppLayout({ children }) {
   }, []);
 
   useEffect(() => {
-    if (!pathname.startsWith('/agents')) {
+    const canKeepSidebarOpen =
+      pathname.startsWith('/agents') || pathname.startsWith('/flows');
+
+    if (!canKeepSidebarOpen) {
       handleAgentSidebarClose();
     }
   }, [pathname, handleAgentSidebarClose]);
@@ -183,6 +136,8 @@ export function AppLayout({ children }) {
       clearAgentSelection: handleAgentSidebarClose,
       openCreateAgentDialog,
       rightSidebarContainerRef,
+      leftSidebarOpen,
+      setLeftSidebarOpen,
     }),
     [
       selectedAgent,
@@ -193,6 +148,8 @@ export function AppLayout({ children }) {
       handleAgentSidebarExpandToggle,
       openCreateAgentDialog,
       rightSidebarContainerRef,
+      leftSidebarOpen,
+      setLeftSidebarOpen,
     ]
   );
 
@@ -206,17 +163,24 @@ export function AppLayout({ children }) {
 
   return (
     <AgentSidebarContext.Provider value={agentSidebarContextValue}>
-      <SidebarProvider className="h-svh overflow-hidden">
+      <SidebarProvider
+        className="h-svh overflow-hidden"
+        open={leftSidebarOpen}
+        onOpenChange={setLeftSidebarOpen}
+      >
         <SidebarLeft />
         <SidebarInset
           className={cn(
             'min-h-0 overflow-hidden',
-            isRightSidebarVisible ? (isRightSidebarExpanded ? 'hidden' : 'hidden lg:flex') : undefined
+            isRightSidebarVisible
+              ? isRightSidebarExpanded
+                ? 'hidden'
+                : 'hidden lg:flex'
+              : undefined
           )}
         >
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
             <header className="flex h-16 items-center gap-2 border-b px-4">
-              <SidebarTrigger className="md:hidden" />
               <div className="flex flex-1 items-center gap-3">
                 <SidebarCollapseToggle />
                 <div className="flex flex-1 flex-col gap-1">

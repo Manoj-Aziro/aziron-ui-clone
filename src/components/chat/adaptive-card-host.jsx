@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
 import * as AdaptiveCards from 'adaptivecards';
 import { useTheme } from 'next-themes';
+import { Loader2 } from 'lucide-react';
 
 import createHostConfig from './adaptive-card-host-config';
 
@@ -58,6 +60,39 @@ const adaptiveCardStyles = `
     color: #60a5fa !important;
   }
 
+  /* Buttons - prevent ALL text breaking and ellipsis */
+  .ac-container .ac-action,
+  .ac-container .ac-pushButton,
+  .ac-container button {
+    white-space: nowrap !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+    hyphens: none !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    width: auto !important;
+    max-width: none !important;
+    flex: 0 0 auto !important;
+  }
+  
+  /* Button text content - prevent breaking */
+  .ac-container .ac-action *,
+  .ac-container .ac-pushButton *,
+  .ac-container button * {
+    white-space: nowrap !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+    hyphens: none !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+  
+  /* Action sets should not constrain buttons */
+  .ac-container .ac-actionSet {
+    width: auto !important;
+    max-width: none !important;
+  }
+
   /* Buttons in dark mode */
   .dark .ac-container .ac-action {
     background-color: #3b82f6 !important;
@@ -78,9 +113,10 @@ if (typeof document !== 'undefined') {
   document.head.appendChild(styleSheet);
 }
 
-function AdaptiveCardHost({ payload }) {
+function AdaptiveCardHost({ payload, onAction, isLoading = false, loadingAction = null }) {
   const containerRef = useRef(null);
   const { resolvedTheme } = useTheme();
+  const [executingAction, setExecutingAction] = useState(null);
 
   const hostConfig = useMemo(
     () => createHostConfig(resolvedTheme === 'dark' ? 'dark' : 'light'),
@@ -97,7 +133,22 @@ function AdaptiveCardHost({ payload }) {
     const card = new AdaptiveCards.AdaptiveCard();
     card.hostConfig = new AdaptiveCards.HostConfig(hostConfig);
 
-    card.onExecuteAction = () => {};
+    card.onExecuteAction = (action) => {
+      if (onAction && action.data) {
+        // Track which action is executing
+        setExecutingAction(action.data.action);
+
+        // Call the action handler
+        onAction(action.data);
+
+        // Reset after a delay (will be cleared if parent updates loadingAction)
+        setTimeout(() => {
+          if (!isLoading) {
+            setExecutingAction(null);
+          }
+        }, 100);
+      }
+    };
 
     try {
       const clonedPayload = JSON.parse(JSON.stringify(payload));
@@ -107,24 +158,62 @@ function AdaptiveCardHost({ payload }) {
       container.innerHTML = '';
       container.appendChild(rendered);
 
-      // Apply additional text wrapping styles to all text elements
+      // Apply additional text wrapping styles to text elements (but NOT buttons or button content)
       const textElements = container.querySelectorAll('.ac-textblock, .ac-textrun, p, span, div');
       textElements.forEach((element) => {
+        // Skip if element is a button or inside a button
+        if (
+          element.classList.contains('ac-action') ||
+          element.classList.contains('ac-pushButton') ||
+          element.tagName === 'BUTTON' ||
+          element.closest('.ac-action, .ac-pushButton, button')
+        ) {
+          return;
+        }
         element.style.wordBreak = 'break-word';
         element.style.overflowWrap = 'break-word';
         element.style.whiteSpace = 'normal';
         element.style.maxWidth = '100%';
       });
 
+      // Explicitly protect button text from breaking and remove ellipsis
+      const buttonElements = container.querySelectorAll('.ac-action, .ac-pushButton, button');
+      buttonElements.forEach((button) => {
+        button.style.whiteSpace = 'nowrap';
+        button.style.wordBreak = 'normal';
+        button.style.overflowWrap = 'normal';
+        button.style.hyphens = 'none';
+        button.style.overflow = 'visible';
+        button.style.textOverflow = 'clip';
+        button.style.width = 'auto';
+        button.style.maxWidth = 'none';
+        button.style.flex = '0 0 auto';
+
+        // Protect all children inside buttons
+        const buttonChildren = button.querySelectorAll('*');
+        buttonChildren.forEach((child) => {
+          child.style.whiteSpace = 'nowrap';
+          child.style.wordBreak = 'normal';
+          child.style.overflowWrap = 'normal';
+          child.style.hyphens = 'none';
+          child.style.overflow = 'visible';
+          child.style.textOverflow = 'clip';
+        });
+      });
+
       // Apply dark mode text colors if in dark mode
       if (resolvedTheme === 'dark') {
-        const allTextElements = container.querySelectorAll('.ac-textblock, .ac-textrun, .ac-input, .ac-factset, .ac-columnset, .ac-column, .ac-actionset');
+        const allTextElements = container.querySelectorAll(
+          '.ac-textblock, .ac-textrun, .ac-input, .ac-factset, .ac-columnset, .ac-column, .ac-actionset'
+        );
         allTextElements.forEach((element) => {
           element.style.color = '#ffffff';
         });
 
         // Apply lighter colors to subtitles and labels
-        const subtitleElements = container.querySelectorAll('.ac-textblock[data-size="small"], .ac-factset .ac-fact .ac-fact-title, .ac-factset .ac-fact .ac-fact-value');
+        const subtitleElements = container.querySelectorAll(
+          '.ac-textblock[data-size="small"], .ac-factset .ac-fact .ac-fact-title, .ac-factset .ac-fact .ac-fact-value'
+        );
         subtitleElements.forEach((element) => {
           element.style.color = '#d1d5db';
         });
@@ -150,21 +239,65 @@ function AdaptiveCardHost({ payload }) {
     return () => {
       container.innerHTML = '';
     };
-  }, [payload, hostConfig]);
+  }, [payload, hostConfig, onAction, resolvedTheme, isLoading, setExecutingAction]);
+
+  // Handle button loading states
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const currentAction = loadingAction || executingAction;
+
+    // Find all buttons
+    const buttonElements = container.querySelectorAll('.ac-action, .ac-pushButton, button');
+    buttonElements.forEach((button) => {
+      // Check if this button corresponds to the executing action
+      const buttonText = button.textContent?.toLowerCase();
+      const isDownloadButton = buttonText?.includes('download');
+      const isExecuting = currentAction === 'download' && isDownloadButton;
+
+      if (isLoading && isExecuting) {
+        // Disable button and show loading state
+        button.disabled = true;
+        button.style.opacity = '0.7';
+        button.style.cursor = 'not-allowed';
+
+        // Add loading spinner if not already present
+        if (!button.querySelector('.loading-spinner')) {
+          const spinnerContainer = document.createElement('span');
+          spinnerContainer.className = 'loading-spinner inline-flex items-center mr-2';
+
+          // Use React to render the Loader2 component
+          const root = createRoot(spinnerContainer);
+          root.render(<Loader2 className="h-4 w-4 animate-spin" />);
+
+          button.prepend(spinnerContainer);
+        }
+      } else {
+        // Re-enable button and remove loading state
+        button.disabled = false;
+        button.style.opacity = '';
+        button.style.cursor = '';
+
+        // Remove loading spinner
+        const spinner = button.querySelector('.loading-spinner');
+        if (spinner) {
+          spinner.remove();
+        }
+      }
+    });
+  }, [isLoading, loadingAction, executingAction]);
+
+  // Reset executing action when loading completes
+  useEffect(() => {
+    if (!isLoading && executingAction) {
+      setExecutingAction(null);
+    }
+  }, [isLoading, executingAction]);
 
   return (
-    <div className="rounded-2xl border border-border/60 bg-card p-3 dark:border-zinc-800 max-w-full overflow-hidden">
-      <div 
-        ref={containerRef} 
-        className="prose max-w-none text-sm dark:prose-invert overflow-hidden break-words w-full"
-        style={{
-          wordBreak: 'break-word',
-          overflowWrap: 'break-word',
-          hyphens: 'auto',
-          maxWidth: '100%',
-          overflow: 'hidden'
-        }}
-      />
+    <div className="rounded-2xl border border-border/60 bg-card p-3 dark:border-zinc-800 w-fit max-w-full">
+      <div ref={containerRef} className="prose max-w-none text-sm dark:prose-invert" />
     </div>
   );
 }

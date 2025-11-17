@@ -26,6 +26,9 @@ export default [
         navigator: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',
+        console: 'readonly',
+        FormData: 'readonly',
+        URL: 'readonly',
       },
     },
     plugins: {

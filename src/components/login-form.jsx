@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FcGoogle } from 'react-icons/fc';
+import { Eye, EyeOff } from 'lucide-react';
 
 import azironLogo from "@/assets/svg/azironLogo.svg"
 import azironName from "@/assets/svg/aziron.svg"
@@ -20,6 +22,8 @@ export function LoginForm({
   onSSOLogin,
   ...props
 }) {
+  const [showPassword, setShowPassword] = useState(false);
+
   return (
     <form className={cn('flex flex-col gap-6 px-4 sm:px-8 md:px-14', className)} noValidate {...props}>
       <div className='space-y-12'>
@@ -62,18 +66,33 @@ export function LoginForm({
         <div className="grid gap-2">
           <div className="flex items-center">
           </div>
-          <Input
-            id="password"
-            name="password"
-            type="password"
-            value={values.password}
-            onChange={onChange}
-            onBlur={onBlur}
-            autoComplete="current-password"
-            placeholder="••••••"
-            aria-invalid={Boolean(touched.password && errors.password)}
-            aria-describedby="password-error"
-          />
+          <div className="relative">
+            <Input
+              id="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              value={values.password}
+              onChange={onChange}
+              onBlur={onBlur}
+              autoComplete="current-password"
+              placeholder="••••••"
+              aria-invalid={Boolean(touched.password && errors.password)}
+              aria-describedby="password-error"
+              className="pr-10"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+            >
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
+            </button>
+          </div>
           {touched.password && errors.password ? (
             <p id="password-error" className="text-sm text-destructive">
               {errors.password}

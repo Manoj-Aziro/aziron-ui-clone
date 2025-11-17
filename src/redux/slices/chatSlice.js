@@ -1,3 +1,4 @@
+import { generateMockDocumentData } from '@/services/mockDocumentService';
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 const generateId = () =>
@@ -19,12 +20,236 @@ const ensureAgentState = (state, agentId) => {
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
   async (
-    { agentId, message, orchestration_mode = 'buffer', agent },
+    {
+      agentId,
+      message,
+      orchestration_mode = 'buffer',
+      agent,
+      files = null,
+      fileAttachments = null,
+    },
     { rejectWithValue, dispatch, getState }
   ) => {
     try {
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
       const token = getState().auth.token;
+
+      // Handle file uploads through flow execution API
+      if (files && files.length > 0) {
+        let documentData = null;
+
+        // Call the flow execution API to get document data
+        try {
+          // Prepare FormData with the required parameters
+          const apiFormData = new FormData();
+          apiFormData.append('embedding_provider', 'openai');
+          apiFormData.append('embedding_model', 'Text-embedding-3-large');
+          apiFormData.append('user_request', message || '');
+
+          // For inputs, append as Blob without filename
+          const inputsBlob = new Blob(['{}'], { type: 'application/json' });
+          apiFormData.append('inputs', inputsBlob, '');
+
+          // Append all files
+          files.forEach((file) => {
+            apiFormData.append('files', file);
+          });
+
+          // Execute flow with SSE streaming
+          const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+            body: apiFormData,
+          });
+
+          if (response.ok) {
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+
+            // Process the stream to extract documentData
+            while (true) {
+              const { done, value } = await reader.read();
+
+              if (done) break;
+
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split('\n');
+              buffer = lines.pop() || '';
+
+              for (const line of lines) {
+                if (!line.trim() || line.startsWith(':')) continue;
+
+                if (line.startsWith('data:')) {
+                  const data = line.substring(5).trim();
+
+                  if (data === '[DONE]') {
+                    break;
+                  }
+
+                  try {
+                    const parsed = JSON.parse(data);
+
+                    // Handle resume_json_preview event specifically
+                    if (parsed.event?.type === 'resume_json_preview') {
+                      dispatch(addFlowNotification({ agentId, notification: parsed }));
+
+                      // Extract document data from resume_json_preview notification
+                      if (parsed.message?.content) {
+                        try {
+                          documentData = JSON.parse(parsed.message.content);
+                          console.log('Successfully extracted document data from API');
+                        } catch (contentParseError) {
+                          console.error('Failed to parse message content:', contentParseError);
+                        }
+                      }
+                    }
+                    // Handle other notifications with priority
+                    else if (parsed.type === 'notification') {
+                      const priority = parsed.event?.priority || parsed.priority || '';
+                      if (priority === 'high' || priority === 'medium') {
+                        dispatch(addFlowNotification({ agentId, notification: parsed }));
+                      }
+                    }
+                  } catch (parseError) {
+                    console.error('Failed to parse SSE data:', parseError, data);
+                  }
+                }
+              }
+
+              if (documentData) break;
+            }
+
+            if (!documentData) {
+              console.warn('No document data received from API, using mock data');
+            }
+          } else {
+            console.error('Flow execution failed:', response.statusText);
+          }
+        } catch (error) {
+          console.error('Error calling flow execution API:', error);
+        }
+
+        // Use mock data if API call failed or no documentData received
+        if (!documentData) {
+          console.warn('Using mock data for document processing');
+
+          documentData = generateMockDocumentData();
+        }
+
+        // Build adaptive card with documentData
+        const file = files[0];
+        const fileName = file?.name || 'document.pdf';
+        const fileSize = file?.size || 0;
+        const fileType = file?.type || 'application/pdf';
+
+        // Convert file to base64
+        let fileBase64 = null;
+        if (file) {
+          fileBase64 = await new Promise((resolve, reject) => {
+            const fileReader = new FileReader();
+            fileReader.readAsDataURL(file);
+            fileReader.onload = () => resolve(fileReader.result);
+            fileReader.onerror = (error) => reject(error);
+          });
+        }
+
+        const adaptiveCard = {
+          type: 'AdaptiveCard',
+          $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+          version: '1.3',
+          body: [
+            {
+              type: 'ColumnSet',
+              columns: [
+                {
+                  type: 'Column',
+                  width: 'auto',
+                  items: [
+                    {
+                      type: 'TextBlock',
+                      text: '📄',
+                      size: 'Large',
+                    },
+                  ],
+                },
+                {
+                  type: 'Column',
+                  width: 'stretch',
+                  items: [
+                    {
+                      type: 'TextBlock',
+                      text: fileName || 'Document',
+                      weight: 'Bolder',
+                      wrap: true,
+                    },
+                    {
+                      type: 'TextBlock',
+                      text: `${Math.round(fileSize / 1024)} KB`,
+                      isSubtle: true,
+                      size: 'Small',
+                      wrap: true,
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              type: 'ActionSet',
+              actions: [
+                {
+                  type: 'Action.Submit',
+                  title: 'Download',
+                  data: {
+                    action: 'download',
+                    parsedData: {
+                      name: fileName,
+                      type: fileType,
+                      size: fileSize,
+                      data: documentData,
+                      templateType: 'GenericDocumentTemplate',
+                    },
+                  },
+                },
+                {
+                  type: 'Action.Submit',
+                  title: 'Preview',
+                  data: {
+                    action: 'preview',
+                    parsedData: {
+                      name: fileName,
+                      type: fileType,
+                      size: fileSize,
+                      data: documentData,
+                      templateType: 'GenericDocumentTemplate',
+                    },
+                    originalFile: {
+                      name: fileName,
+                      type: fileType,
+                      data: fileBase64,
+                      size: fileSize,
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        };
+
+        const adaptiveCardMessage = JSON.stringify({
+          payload: adaptiveCard,
+        });
+
+        return {
+          agentId,
+          response: {
+            content: adaptiveCardMessage,
+            model: 'document-processor',
+          },
+        };
+      }
 
       // Check if this is a flow
       if (agent?.isFlow) {
@@ -78,8 +303,12 @@ export const sendAgentMessage = createAsyncThunk(
                     const parsed = JSON.parse(data);
                     hasReceivedData = true;
 
+                    // Handle resume_json_preview event specifically
+                    if (parsed.event?.type === 'resume_json_preview') {
+                      dispatch(addFlowNotification({ agentId, notification: parsed }));
+                    }
                     // Only show notifications with type === 'notification' and priority 'high' or 'medium'
-                    if (parsed.type === 'notification') {
+                    else if (parsed.type === 'notification') {
                       const priority = parsed.event?.priority || parsed.priority || '';
                       if (priority === 'high' || priority === 'medium') {
                         dispatch(addFlowNotification({ agentId, notification: parsed }));
@@ -286,7 +515,7 @@ const chatSlice = createSlice({
   initialState,
   reducers: {
     addUserMessage(state, action) {
-      const { agentId, message } = action.payload;
+      const { agentId, message, fileAttachments } = action.payload;
       const agentState = ensureAgentState(state, agentId);
       agentState.messages.push({
         id: generateId(),
@@ -294,6 +523,7 @@ const chatSlice = createSlice({
         data: message,
         model: null,
         error: false,
+        fileAttachments: fileAttachments || [],
       });
     },
     addAgentMessage(state, action) {
@@ -314,12 +544,19 @@ const chatSlice = createSlice({
       const { agentId, notification } = action.payload;
       const agentState = ensureAgentState(state, agentId);
 
+      // Extract event type
+      const eventType = notification?.event?.type || notification?.type || 'notification';
+
+      // Skip adding resume_json_preview to chat messages (handled separately as adaptive card)
+      if (eventType === 'resume_json_preview') {
+        return;
+      }
+
       // Extract message content from notification
       const messageContent =
         notification?.message?.content ||
         notification?.event?.message ||
         'Flow notification received';
-      const eventType = notification?.event?.type || notification?.type || 'notification';
       const nodeId = notification?.event?.node_id || notification?.node_id || '';
       const nodeName = notification?.event?.node_name || notification?.node_name || '';
 
@@ -428,16 +665,17 @@ const chatSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(sendAgentMessage.pending, (state, action) => {
-        const { agentId, message } = action.meta.arg;
+        const { agentId, message, fileAttachments } = action.meta.arg;
         const agentState = ensureAgentState(state, agentId);
 
-        if (message?.trim()) {
+        if (message?.trim() || fileAttachments) {
           agentState.messages.push({
             id: generateId(),
             sender: 'user',
-            data: message,
+            data: message || '',
             model: null,
             error: false,
+            fileAttachments: fileAttachments || undefined,
           });
         }
 

@@ -6,6 +6,7 @@ import { Toaster } from 'sonner';
 
 import { useAuth } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
+import { extractRedirectUriFromSearch, isVscodeRedirect } from '@/utils/oauth';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
@@ -39,8 +40,14 @@ function RequireAuth() {
 
 function RequireGuest() {
   const { isAuthenticated } = useAuth();
+  const location = useLocation();
 
   if (isAuthenticated) {
+    const redirectCandidate = extractRedirectUriFromSearch(location.search);
+    if (isVscodeRedirect(redirectCandidate)) {
+      return <Navigate to={{ pathname: '/auth/callback', search: location.search }} replace />;
+    }
+
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -53,10 +60,13 @@ function App() {
       <ErrorBoundary
         fallback={<LoadingScreen message="Something went wrong. Please refresh the page." />}
       >
-        <BrowserRouter>
-          <Suspense
-            fallback={<LoadingScreen />}
-          >
+        <BrowserRouter
+          future={{
+            v7_startTransition: true,
+            v7_relativeSplatPath: true,
+          }}
+        >
+          <Suspense fallback={<LoadingScreen />}>
             <Routes>
               <Route element={<RequireGuest />}>
                 <Route path="/login" element={<LoginLayout />}>

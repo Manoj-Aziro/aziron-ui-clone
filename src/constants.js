@@ -9,6 +9,7 @@ import {
   UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
+import GenericDocumentTemplate from './templates/GenericDocumentTemplate';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -20,6 +21,9 @@ export const API_ENDPOINTS = {
   },
   AGENTS: {
     GET: '/api/v1/agents',
+  },
+  FLOWS: {
+    GET: '/api/v1/flows',
   },
   CHAT: {
     POST_MESSAGE: (agentId) => `/api/v1/agents/${agentId}/message`,
@@ -38,73 +42,73 @@ export const API_ENDPOINTS = {
 
 export const SIDEBAR_ITEMS = {
   BUILD: {
-    GROUP_LABEL: "BUILD",
+    GROUP_LABEL: 'BUILD',
     ITEMS: [
       {
-        label: "Flows",
+        label: 'Flows',
         icon: WorkflowIcon,
         isActive: false,
-        to: "flows",
-        description: "Create and manage your flows, run history and run issues",
+        to: 'flows',
+        description: 'Create and manage your flows, run history and run issues',
       },
       {
-        label: "Agents",
+        label: 'Agents',
         icon: ComputerIcon,
         isActive: false,
-        to: "/dashboard",
-        description: "Create and oversee your team of virtual professionals.",
+        to: '/dashboard',
+        description: 'Create and oversee your team of virtual professionals.',
       },
     ],
   },
   PLATFORM: {
-    GROUP_LABEL: "PLATFORM",
+    GROUP_LABEL: 'PLATFORM',
     ITEMS: [
       {
-        label: "Storage",
+        label: 'Storage',
         icon: StorageIcon,
         isActive: false,
-        to: "storage",
+        to: 'storage',
       },
       {
-        label: "Logs",
+        label: 'Logs',
         icon: TextFileIcon,
         isActive: false,
-        to: "logs",
+        to: 'logs',
       },
       {
-        label: "Environmental Variables",
+        label: 'Environmental Variables',
         icon: KeyIcon,
         isActive: false,
-        to: "environmental-variables",
+        to: 'environmental-variables',
       },
       {
-        label: "Connectors",
+        label: 'Connectors',
         icon: ConnectorsIcon,
         isActive: false,
-        to: "connectors",
+        to: 'connectors',
       },
       {
-        label: "Templates",
+        label: 'Templates',
         icon: TemplatesIcon,
         isActive: false,
-        to: "templates",
+        to: 'templates',
       },
     ],
   },
   MANAGE: {
-    GROUP_LABEL: "MANAGE",
+    GROUP_LABEL: 'MANAGE',
     ITEMS: [
       {
-        label: "Usage",
+        label: 'Usage',
         icon: UsageIcon,
         isActive: false,
-        to: "usage",
+        to: 'usage',
       },
       {
-        label: "Resources",
+        label: 'Resources',
         icon: ResourcesIcon,
         isActive: false,
-        to: "resources",
+        to: 'resources',
       },
     ],
   },
@@ -113,34 +117,46 @@ export const SIDEBAR_ITEMS = {
 export const FLOWS_DATA = [
   {
     id: 1,
-    title: "Intelligent Log Analysis & Incident Response",
+    title: 'Intelligent Log Analysis & Incident Response',
     description:
-      "AI-powered log analysis with automated incident response — detect, prioritize, and resolve issues faster.",
-    date: "Aug 12, 2025",
-    icons: ["settings", "play", "logs"],
+      'AI-powered log analysis with automated incident response — detect, prioritize, and resolve issues faster.',
+    date: 'Aug 12, 2025',
+    icons: ['settings', 'play', 'logs'],
   },
   {
     id: 2,
-    title: "Enterprise Search & Knowledge Base",
+    title: 'Enterprise Search & Knowledge Base',
     description:
-      "Unified AI-powered search and knowledge base — instantly find answers, documents, and insights across your enterprise.",
-    date: "Aug 12, 2025",
-    icons: ["settings", "play", "logs"],
+      'Unified AI-powered search and knowledge base — instantly find answers, documents, and insights across your enterprise.',
+    date: 'Aug 12, 2025',
+    icons: ['settings', 'play', 'logs'],
   },
   {
     id: 3,
-    title: "Ceph Infrastructure Automation Flow",
+    title: 'Ceph Infrastructure Automation Flow',
     description:
-      "Chef automates infrastructure management by defining configurations as code, ensuring consistency, scalability, and faster deployments.",
-    date: "Aug 12, 2025",
-    icons: ["settings", "play", "logs"],
+      'Chef automates infrastructure management by defining configurations as code, ensuring consistency, scalability, and faster deployments.',
+    date: 'Aug 12, 2025',
+    icons: ['settings', 'play', 'logs'],
   },
   {
     id: 4,
-    title: "Chef & Kubernetes infrastructure deployment",
+    title: 'Chef & Kubernetes infrastructure deployment',
     description:
-      "Chef automates infrastructure provisioning and configuration, while Kubernetes orchestrates and scales containerized applications across clusters.",
-    date: "Aug 12, 2025",
-    icons: ["settings", "play", "logs"],
+      'Chef automates infrastructure provisioning and configuration, while Kubernetes orchestrates and scales containerized applications across clusters.',
+    date: 'Aug 12, 2025',
+    icons: ['settings', 'play', 'logs'],
   },
 ];
+
+export const PAGE_HEIGHT = 842; // px for reduced A4 display (~75% of full size)
+export const PAGE_WIDTH = 595; // px for reduced A4 display (~75% of full size)
+export const PAGE_PADDING = 160; // header + footer space
+
+// Template Component Registry - maps string identifiers to actual template components
+export const TEMPLATE_COMPONENTS_REGISTRY = {
+  GenericDocumentTemplate: GenericDocumentTemplate,
+  // Add more templates here as needed
+  // InvoiceTemplate: InvoiceTemplate,
+  // ReportTemplate: ReportTemplate,
+};
