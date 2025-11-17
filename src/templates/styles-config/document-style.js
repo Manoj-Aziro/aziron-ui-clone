@@ -35,5 +35,5 @@ export const PDF_STYLE_CONFIG = {
   cardTitle: 'font-semibold text-gray-900 mb-0.5 text-[11pt] font-[Calibri,sans-serif]',
   cardMetadata: 'flex gap-2 mt-0.5 text-[10pt] text-gray-600',
   cardMetadataItem: '',
-  footer: 'absolute bottom-[28px] left-[28px] right-[28px] text-right text-[7pt] text-gray-500',
+  footer: 'absolute bottom-[28px] left-[28px] right-[28px] text-center text-[7pt] text-gray-500',
 };

@@ -1,5 +1,17 @@
-import { Document, Paragraph, TextRun, HeadingLevel, AlignmentType, Header, ImageRun } from 'docx';
+import {
+  Document,
+  Paragraph,
+  TextRun,
+  HeadingLevel,
+  AlignmentType,
+  Header,
+  ImageRun,
+  Footer,
+  PageNumber,
+  BorderStyle,
+} from 'docx';
 import aziroSymbol from '@/assets/png/aziroSymbol.png';
+import { DOCUMENT_STYLE } from '@/constants';
 
 /**
  * Convert documentData to DOCX Document with header (includes logo)
@@ -31,7 +43,7 @@ export const convertDataToDocxWithHeader = async (documentData) => {
     }
   }
 
-  // Create header with logo (same as visible in preview)
+  // Create header with logo and horizontal line (same as visible in preview)
   const headerConfig = logoBase64
     ? {
         default: new Header({
@@ -47,19 +59,46 @@ export const convertDataToDocxWithHeader = async (documentData) => {
                 }),
               ],
               alignment: AlignmentType.LEFT,
-              spacing: { after: 100 },
+              spacing: { after: 200 },
+              border: {
+                bottom: {
+                  color: DOCUMENT_STYLE.headerBorder,
+                  space: 10,
+                  style: BorderStyle.SINGLE,
+                  size: 10,
+                },
+              },
             }),
           ],
         }),
       }
     : undefined;
 
-  // Create DOCX document with header
+  // Create footer with page numbers
+  const footerConfig = {
+    default: new Footer({
+      children: [
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [
+            new TextRun({
+              children: ['Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES],
+              size: 18,
+              font: 'Calibri',
+            }),
+          ],
+        }),
+      ],
+    }),
+  };
+
+  // Create DOCX document with header and footer
   return new Document({
     sections: [
       {
         properties: {},
         headers: headerConfig,
+        footers: footerConfig,
         children: paragraphs,
       },
     ],
@@ -86,7 +125,7 @@ export const convertDataToDocxParagraphs = (documentData) => {
   );
   const contactData = contactSection?.data || {};
 
-  // Add name as main heading
+  // Add name as main heading (left-aligned like PDF)
   const name = contactData.Name || metadata?.author || 'JOHN DOE';
   paragraphs.push(
     new Paragraph({
@@ -95,11 +134,11 @@ export const convertDataToDocxParagraphs = (documentData) => {
           text: name.toUpperCase(),
           bold: true,
           size: 32,
-          color: '05339C', // Blue color
+          color: `${DOCUMENT_STYLE.titleColor}`, // Blue color matching PDF
         }),
       ],
       heading: HeadingLevel.HEADING_1,
-      alignment: AlignmentType.CENTER,
+      alignment: AlignmentType.LEFT,
       spacing: { after: 200 },
     })
   );
@@ -130,7 +169,7 @@ export const convertDataToDocxParagraphs = (documentData) => {
   sections
     .filter((section) => section.visible !== false && section.id !== 'personal-info')
     .forEach((section) => {
-      // Add section title
+      // Add section title (blue color matching PDF)
       if (section.title) {
         paragraphs.push(
           new Paragraph({
@@ -139,7 +178,7 @@ export const convertDataToDocxParagraphs = (documentData) => {
                 text: section.title,
                 bold: true,
                 size: 24,
-                color: '1F2937',
+                color: `${DOCUMENT_STYLE.titleColor}`, // Blue color matching PDF
               }),
             ],
             heading: HeadingLevel.HEADING_2,
