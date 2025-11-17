@@ -151,6 +151,12 @@ export const FLOWS_DATA = [
 
 export const PAGE_HEIGHT = 842; // px for reduced A4 display (~75% of full size)
 export const PAGE_WIDTH = 595; // px for reduced A4 display (~75% of full size)
+
+export const DOCUMENT_STYLE = {
+  headerBorder: 'D1D5DB',
+  titleColor: '05339C',
+};
+
 export const PAGE_PADDING = 160; // header + footer space
 
 // Template Component Registry - maps string identifiers to actual template components

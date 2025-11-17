@@ -137,20 +137,12 @@ function renderTimeline(data, styleConfig) {
 }
 
 /**
- * Render tags/chips
+ * Render tags/chips as comma-separated text
  */
 function renderTags(data, styleConfig) {
   if (!Array.isArray(data)) return null;
 
-  return (
-    <div className={styleConfig.tagsContainer}>
-      {data.map((tag, index) => (
-        <span key={index} className={styleConfig.tag}>
-          {tag}
-        </span>
-      ))}
-    </div>
-  );
+  return <p className={styleConfig.text}>{data.join(', ')}</p>;
 }
 
 /**
