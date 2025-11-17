@@ -234,9 +234,7 @@ function extractPrimaryAgentFromFlow(flow) {
   }
 
   const nodes = Array.isArray(flow.nodes) ? flow.nodes : [];
-  const agentNode = nodes.find(
-    (node) => node?.type === 'agent_call' && node?.config?.agent_id
-  );
+  const agentNode = flow.id
 
   if (!agentNode) {
     return null;
@@ -245,7 +243,7 @@ function extractPrimaryAgentFromFlow(flow) {
   const config = agentNode.config ?? {};
 
   return {
-    id: config.agent_id,
+    id: flow.id,
     name: flow.name || agentNode.name || 'Flow agent',
     description: flow.description || config.message || '',
     provider: agentNode.provider,
