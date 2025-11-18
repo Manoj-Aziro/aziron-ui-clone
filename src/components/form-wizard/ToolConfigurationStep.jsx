@@ -45,7 +45,6 @@ const PREDEFINED_CATEGORY_FORMS = {
         label: 'Database name',
         type: 'text',
         required: true,
-        placeholder: 'analytics',
       },
       { name: 'user', label: 'User', type: 'text', required: true, placeholder: 'service_account' },
       {
@@ -53,9 +52,8 @@ const PREDEFINED_CATEGORY_FORMS = {
         label: 'Password',
         type: 'text',
         required: true,
-        placeholder: '••••••••',
       },
-      { name: 'host', label: 'Host', type: 'text', required: true, placeholder: 'db.internal' },
+      { name: 'host', label: 'Host', type: 'text', required: true },
       { name: 'port', label: 'Port', type: 'number', required: true, defaultValue: 5432 },
       {
         name: 'ssl_enabled',
@@ -70,15 +68,9 @@ const PREDEFINED_CATEGORY_FORMS = {
     title: 'MongoDB',
     description: 'Provide your MongoDB connection details to enable document access.',
     fields: [
-      {
-        name: 'connection_name',
-        label: 'Connection name',
-        type: 'text',
-        placeholder: 'Production Mongo',
-        required: true,
-      },
+			{ name: 'database', label: 'Database', type: 'text', required: true },
       { name: 'uri', label: 'Connection URI', type: 'text', required: true },
-      { name: 'database', label: 'Database', type: 'text', required: true },
+    
     ],
   },
   jira: {
@@ -460,7 +452,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
         open={dialogOpen}
         onOpenChange={(open) => (!open ? closeDialog() : setDialogOpen(true))}
       >
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           {activeCategory ? (
             <>
               <DialogHeader>

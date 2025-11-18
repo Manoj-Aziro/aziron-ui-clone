@@ -290,6 +290,7 @@ export default function CreateAgent() {
                 values={currentValues}
                 errors={currentErrors}
                 showValidation={showValidation}
+                wizardState={state}
                 onFieldChange={(field, value) => updateField(currentStep.id, field, value)}
               />
             </section>
