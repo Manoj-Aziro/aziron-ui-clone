@@ -42,10 +42,7 @@ const initialWizardState = {
     llmModel: '',
   },
   tools: {
-    tone: 'balanced',
-    language: 'en',
-    responseLength: 'medium',
-    audience: '',
+    categoryConfigurations: {},
   },
   vector: {
     enableKnowledge: false,
