@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import PropTypes from 'prop-types';
+import { useForm } from 'react-hook-form';
+
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
@@ -11,11 +13,31 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Form, FormControl, FormField, FormItem, FormLabel } from '@/components/ui/form';
 import { StepFieldHint } from './StepFieldHint';
 import apiClient from '@/lib/apiClient';
 
-export function AgentDetailsStep({ values, errors, showValidation, onFieldChange }) {
-  const provider = values.llmProvider || '';
+function normalizeValues(values = {}) {
+  return {
+    name: values.name || '',
+    description: values.description || '',
+    systemPrompt: values.systemPrompt || '',
+    llmProvider: values.llmProvider || '',
+    llmModel: values.llmModel || '',
+  };
+}
+
+export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
+  const normalizedValues = useMemo(() => normalizeValues(values), [values]);
+  const form = useForm({
+    defaultValues: normalizedValues,
+    mode: 'onChange',
+  });
+  const formErrors = form.formState.errors;
+  const touchedFields = form.formState.touchedFields;
+
+  const lastSyncedRef = useRef(normalizedValues);
+
   const [providers, setProviders] = useState([]);
   const [providerToModels, setProviderToModels] = useState({});
 
@@ -23,19 +45,16 @@ export function AgentDetailsStep({ values, errors, showValidation, onFieldChange
     let mounted = true;
     async function loadModels() {
       try {
-        const response = await apiClient.get('/api/v1/search/discovery/models', {
-          // if this endpoint is public in your setup, you can uncomment:
-          // skipAuth: true,
-        });
+        const response = await apiClient.get('/api/v1/search/discovery/models');
         const data = response?.data?.data || {};
         const providerNames = Object.keys(data);
         const mapping = {};
-        providerNames.forEach((p) => {
-          // Flatten arrays (per shape in prompt)
-          const list = data[p] || [];
+        providerNames.forEach((provider) => {
+          const list = data[provider] || [];
           const first = list[0];
-          mapping[p] = Array.isArray(first?.models) ? first.models : [];
+          mapping[provider] = Array.isArray(first?.models) ? first.models : [];
         });
+
         if (mounted) {
           setProviders(providerNames);
           setProviderToModels(mapping);
@@ -48,128 +67,248 @@ export function AgentDetailsStep({ values, errors, showValidation, onFieldChange
         }
       }
     }
+
     loadModels();
+
     return () => {
       mounted = false;
     };
   }, []);
 
+  useEffect(() => {
+    const hasChanges = Object.keys(normalizedValues).some(
+      (key) => lastSyncedRef.current[key] !== normalizedValues[key]
+    );
+
+    if (hasChanges) {
+      form.reset(normalizedValues);
+      lastSyncedRef.current = normalizedValues;
+    }
+  }, [form, normalizedValues]);
+
+  const provider = form.watch('llmProvider');
   const models = useMemo(() => {
     return provider ? providerToModels[provider] || [] : [];
   }, [provider, providerToModels]);
 
-  function handleProviderChange(nextProvider) {
-    onFieldChange('llmProvider', nextProvider);
-    // reset/clear model when provider changes
-    onFieldChange('llmModel', '');
-  }
+  const updateState = (field, value) => {
+    lastSyncedRef.current = {
+      ...lastSyncedRef.current,
+      [field]: value,
+    };
+    onFieldChange(field, value);
+  };
+
+  const handleProviderChange = (nextProvider) => {
+    form.setValue('llmProvider', nextProvider, {
+      shouldDirty: true,
+      shouldTouch: true,
+      shouldValidate: true,
+    });
+    updateState('llmProvider', nextProvider);
+
+    form.setValue('llmModel', '', {
+      shouldDirty: true,
+      shouldTouch: true,
+      shouldValidate: true,
+    });
+    updateState('llmModel', '');
+  };
+
+  const shouldShowValidation = (field) => showValidation || Boolean(touchedFields?.[field]);
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <Label htmlFor="agent-name">Agent name</Label>
-        <Input
-          id="agent-name"
-          value={values.name}
-          onChange={(event) => onFieldChange('name', event.target.value)}
-          aria-invalid={Boolean(showValidation && errors.name)}
-        />
-        <StepFieldHint
-          message={errors.name}
-          showValidation={showValidation}
-          fallback="Give your agent a memorable, action-oriented name."
-        />
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="agent-description">Description</Label>
-        <Textarea
-          id="agent-description"
-          value={values.description}
-          onChange={(event) => onFieldChange('description', event.target.value)}
-          rows={5}
-          aria-invalid={Boolean(showValidation && errors.description)}
-        />
-        <StepFieldHint
-          message={errors.description}
-          showValidation={showValidation}
-          fallback="Help collaborators quickly understand scope and guardrails."
-        />
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="agent-system-prompt">System prompt</Label>
-        <Textarea
-          id="agent-system-prompt"
-          value={values.systemPrompt}
-          onChange={(event) => onFieldChange('systemPrompt', event.target.value)}
-          rows={6}
-          aria-invalid={Boolean(showValidation && errors.systemPrompt)}
-        />
-        <StepFieldHint
-          message={errors.systemPrompt}
-          showValidation={showValidation}
-          fallback="This sets the default behavior and priorities for the agent."
-        />
-      </div>
-
-      <div className="flex flex-col gap-4 md:flex-row">
-        <div className="flex-1 space-y-2">
-          <Label htmlFor="llm-provider">LLM provider</Label>
-          <Select value={provider} onValueChange={handleProviderChange}>
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="Select provider" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectLabel>Providers</SelectLabel>
-                {providers.map((p) => (
-                  <SelectItem key={p} value={p}>
-                    {p}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-          <StepFieldHint
-            message={errors.llmProvider}
-            showValidation={showValidation}
-            fallback="Choose the default model provider for this agent."
-          />
-        </div>
-
-        <div className="flex-1 space-y-2">
-          <Label htmlFor="llm-model">LLM model</Label>
-          <Select
-            value={values.llmModel || ''}
-            onValueChange={(v) => onFieldChange('llmModel', v)}
-            disabled={!provider}
-          >
-            <SelectTrigger className="w-full">
-              <SelectValue
-                placeholder={provider ? 'Select model' : 'Select provider first'}
+    <Form {...form}>
+      <form className="space-y-6">
+        <FormField
+          control={form.control}
+          name="name"
+          rules={{
+            required: 'Agent name is required.',
+            minLength: {
+              value: 3,
+              message: 'Use at least three characters.',
+            },
+          }}
+          render={({ field }) => (
+            <FormItem className="space-y-2">
+              <FormLabel htmlFor="agent-name">Agent name</FormLabel>
+              <FormControl>
+                <Input
+                  id="agent-name"
+                  {...field}
+                  value={field.value || ''}
+                  onChange={(event) => {
+                    field.onChange(event);
+                    updateState('name', event.target.value);
+                  }}
+                  aria-invalid={Boolean(formErrors.name)}
+                />
+              </FormControl>
+              <StepFieldHint
+                message={formErrors.name?.message}
+                showValidation={shouldShowValidation('name')}
+                fallback="Give your agent a memorable, action-oriented name."
               />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectLabel>Models</SelectLabel>
-                {models.map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {m}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-          <StepFieldHint
-            message={errors.llmModel}
-            showValidation={showValidation}
-            fallback="Models are filtered based on the selected provider."
+            </FormItem>
+          )}
+        />
+
+        <FormField
+          control={form.control}
+          name="description"
+          rules={{
+            required: 'Add a short description of what this agent does.',
+          }}
+          render={({ field }) => (
+            <FormItem className="space-y-2">
+              <FormLabel htmlFor="agent-description">Description</FormLabel>
+              <FormControl>
+                <Textarea
+                  id="agent-description"
+                  rows={5}
+                  {...field}
+                  value={field.value || ''}
+                  onChange={(event) => {
+                    field.onChange(event);
+                    updateState('description', event.target.value);
+                  }}
+                  aria-invalid={Boolean(formErrors.description)}
+                />
+              </FormControl>
+              <StepFieldHint
+                message={formErrors.description?.message}
+                showValidation={shouldShowValidation('description')}
+                fallback="Help collaborators quickly understand scope and guardrails."
+              />
+            </FormItem>
+          )}
+        />
+
+        <FormField
+          control={form.control}
+          name="systemPrompt"
+          rules={{
+            required: 'System prompt is required.',
+          }}
+          render={({ field }) => (
+            <FormItem className="space-y-2">
+              <FormLabel htmlFor="agent-system-prompt">System prompt</FormLabel>
+              <FormControl>
+                <Textarea
+                  id="agent-system-prompt"
+                  rows={6}
+                  {...field}
+                  value={field.value || ''}
+                  onChange={(event) => {
+                    field.onChange(event);
+                    updateState('systemPrompt', event.target.value);
+                  }}
+                  aria-invalid={Boolean(formErrors.systemPrompt)}
+                />
+              </FormControl>
+              <StepFieldHint
+                message={formErrors.systemPrompt?.message}
+                showValidation={shouldShowValidation('systemPrompt')}
+                fallback="This sets the default behavior and priorities for the agent."
+              />
+            </FormItem>
+          )}
+        />
+
+        <div className="flex flex-col gap-4 md:flex-row">
+          <FormField
+            control={form.control}
+            name="llmProvider"
+            rules={{
+              required: 'Select an LLM provider.',
+            }}
+            render={({ field }) => (
+              <FormItem className="flex-1 space-y-2">
+                <FormLabel htmlFor="llm-provider">LLM provider</FormLabel>
+                <FormControl>
+                  <Select value={field.value || ''} onValueChange={handleProviderChange}>
+                    <SelectTrigger id="llm-provider" className="w-full">
+                      <SelectValue placeholder="Select provider" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectLabel>Providers</SelectLabel>
+                        {providers.map((provider) => (
+                          <SelectItem key={provider} value={provider}>
+                            {provider}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </FormControl>
+                <StepFieldHint
+                  message={formErrors.llmProvider?.message}
+                  showValidation={shouldShowValidation('llmProvider')}
+                  fallback="Choose the default model provider for this agent."
+                />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="llmModel"
+            rules={{
+              required: 'Select an LLM model.',
+            }}
+            render={({ field }) => (
+              <FormItem className="flex-1 space-y-2">
+                <FormLabel htmlFor="llm-model">LLM model</FormLabel>
+                <FormControl>
+                  <Select
+                    value={field.value || ''}
+                    onValueChange={(value) => {
+                      field.onChange(value);
+                      updateState('llmModel', value);
+                    }}
+                    disabled={!provider}
+                  >
+                    <SelectTrigger id="llm-model" className="w-full">
+                      <SelectValue
+                        placeholder={provider ? 'Select model' : 'Select provider first'}
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectLabel>Models</SelectLabel>
+                        {models.map((model) => (
+                          <SelectItem key={model} value={model}>
+                            {model}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </FormControl>
+                <StepFieldHint
+                  message={formErrors.llmModel?.message}
+                  showValidation={shouldShowValidation('llmModel')}
+                  fallback="Models are filtered based on the selected provider."
+                />
+              </FormItem>
+            )}
           />
         </div>
-      </div>
-    </div>
+      </form>
+    </Form>
   );
 }
 
-
+AgentDetailsStep.propTypes = {
+  values: PropTypes.shape({
+    name: PropTypes.string,
+    description: PropTypes.string,
+    systemPrompt: PropTypes.string,
+    llmProvider: PropTypes.string,
+    llmModel: PropTypes.string,
+  }).isRequired,
+  showValidation: PropTypes.bool,
+  onFieldChange: PropTypes.func.isRequired,
+};
