@@ -21,8 +21,6 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isCreateDbModalOpen, setIsCreateDbModalOpen] = useState(false);
-  const [tempCollectionIds, setTempCollectionIds] = useState([]);
-  const [modalError, setModalError] = useState('');
   const [createDbForm, setCreateDbForm] = useState({
     name: '',
     description: '',
@@ -97,12 +95,10 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
     [databases, onFieldChange, selectedDbId]
   );
 
-  // Open modal with current selections
+  // Open modal to view collections
   const handleOpenModal = useCallback(() => {
-    setTempCollectionIds([...selectedCollectionIds]);
-    setModalError('');
     setIsModalOpen(true);
-  }, [selectedCollectionIds]);
+  }, []);
 
   const handleOpenCreateModal = useCallback(() => {
     setCreateDbErrors({});
@@ -114,55 +110,6 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
     setIsCreateDbModalOpen(true);
   }, []);
 
-  // Handle collection toggle in modal
-  // Prevent deselecting if it's the last selected collection
-  const handleToggleCollection = useCallback(
-    (collectionId) => {
-      setModalError('');
-      setTempCollectionIds((prev) => {
-        if (prev.includes(collectionId)) {
-          // Trying to deselect - check if it's the last one
-          if (prev.length === 1) {
-            setModalError('At least one collection must be selected.');
-            return prev; // Don't change selection
-          }
-          return prev.filter((id) => id !== collectionId);
-        }
-        return [...prev, collectionId];
-      });
-    },
-    []
-  );
-
-  // Select all collections
-  const handleSelectAll = useCallback(() => {
-    if (selectedDatabase?.collections) {
-      const allCollectionIds = selectedDatabase.collections.map((col) => col.id);
-      setTempCollectionIds(allCollectionIds);
-    }
-  }, [selectedDatabase]);
-
-  // Deselect all collections (but keep at least one)
-  const handleDeselectAll = useCallback(() => {
-    if (selectedDatabase?.collections && selectedDatabase.collections.length > 0) {
-      // Keep only the first collection selected
-      const firstCollectionId = selectedDatabase.collections[0].id;
-      setTempCollectionIds([firstCollectionId]);
-      setModalError('');
-    }
-  }, [selectedDatabase]);
-
-  // Confirm collection selection changes
-  const handleConfirmCollections = useCallback(() => {
-    // Ensure at least one collection is selected
-    if (tempCollectionIds.length === 0) {
-      setModalError('At least one collection must be selected.');
-      return;
-    }
-    onFieldChange('collectionIds', tempCollectionIds);
-    setModalError('');
-    setIsModalOpen(false);
-  }, [tempCollectionIds, onFieldChange]);
 
   // Get selected collections count
   const selectedCount = selectedCollectionIds.length;
@@ -246,7 +193,6 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
         'collectionIds',
         hasCollections ? normalizedDb.collections.map((collection) => collection.id) : []
       );
-      setTempCollectionIds(hasCollections ? normalizedDb.collections.map((c) => c.id) : []);
       setIsCreateDbModalOpen(false);
       setCreateDbForm({
         name: '',
@@ -371,74 +317,36 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
         </div>
       </div>
 
-      {/* Collection Selection Modal */}
+      {/* Collection View Modal */}
       <Dialog
         open={isModalOpen}
         onOpenChange={(open) => {
           setIsModalOpen(open);
-          if (!open) {
-            setModalError('');
-          }
         }}
       >
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Select Collections</DialogTitle>
+            <DialogTitle>Collections</DialogTitle>
             <DialogDescription>
-              Choose which collections from {selectedDatabase?.name} to use for this agent.
+              Collections available in {selectedDatabase?.name}
             </DialogDescription>
           </DialogHeader>
-          {selectedDatabase?.collections && selectedDatabase.collections.length > 0 && (
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div className="text-sm text-muted-foreground">
-                Select at least one collection
-              </div>
-              <div className="flex items-center gap-2">
-                <Button variant="ghost" size="sm" onClick={handleSelectAll}>
-                  Select All
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleDeselectAll}
-                  disabled={tempCollectionIds.length <= 1}
-                >
-                  Deselect All (Min 1)
-                </Button>
-              </div>
-            </div>
-          )}
-          {modalError && (
-            <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
-              {modalError}
-            </div>
-          )}
           <div className="max-h-[400px] overflow-y-auto py-4">
             {selectedDatabase?.collections && selectedDatabase.collections.length > 0 ? (
               <div className="space-y-2">
-                {selectedDatabase.collections.map((collection) => {
-                  const isChecked = tempCollectionIds.includes(collection.id);
-                  return (
-                    <label
-                      key={collection.id}
-                      className="flex cursor-pointer items-center gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-accent"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={() => handleToggleCollection(collection.id)}
-                        disabled={isChecked && tempCollectionIds.length === 1}
-                        className="h-4 w-4 rounded border-border text-primary focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                      />
-                      <div className="flex-1">
-                        <div className="text-sm font-medium text-foreground">
-                          {collection.name}
-                        </div>
-                        <div className="text-xs text-muted-foreground">Collection ID: {collection.id}</div>
+                {selectedDatabase.collections.map((collection) => (
+                  <div
+                    key={collection.id}
+                    className="flex items-center gap-3 rounded-lg border border-border p-3"
+                  >
+                    <div className="flex-1">
+                      <div className="text-sm font-medium text-foreground">
+                        {collection.name}
                       </div>
-                    </label>
-                  );
-                })}
+                      <div className="text-xs text-muted-foreground">Collection ID: {collection.id}</div>
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : (
               <div className="py-8 text-center text-sm text-muted-foreground">
@@ -449,9 +357,6 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsModalOpen(false)}>
               Cancel
-            </Button>
-            <Button onClick={handleConfirmCollections}>
-              Confirm ({tempCollectionIds.length} selected)
             </Button>
           </DialogFooter>
         </DialogContent>
