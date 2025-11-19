@@ -35,7 +35,7 @@ export const sendAgentMessage = createAsyncThunk(
           // Prepare FormData with the required parameters
           const apiFormData = new FormData();
           apiFormData.append('embedding_provider', 'openai');
-          apiFormData.append('embedding_model', 'Text-embedding-3-large');
+          apiFormData.append('embedding_model', 'text-embedding-3-large');
           apiFormData.append('user_request', message || '');
 
           // For inputs, append as Blob without filename
