@@ -17,7 +17,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel } from '@/components/
 import { StepFieldHint } from './StepFieldHint';
 import apiClient from '@/lib/apiClient';
 
-// Mock responce for tokens
+// Mock response for tokens
 const PROVIDER_API_TOKENS = {
   anthropic: [
     { id: 'anthropic-token-1', label: 'Anthropic Default' },
