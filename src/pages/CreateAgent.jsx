@@ -183,7 +183,7 @@ function validateGeneral(values) {
   if (!values.systemPrompt?.trim()) {
     errors.systemPrompt = 'System prompt is required.';
   } 
-	
+  
   if (!values.llmProvider) {
     errors.llmProvider = 'Select an LLM provider.';
   }
