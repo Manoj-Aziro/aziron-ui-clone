@@ -20,14 +20,38 @@ import apiClient from '@/lib/apiClient';
 // Mock response for tokens
 const PROVIDER_API_TOKENS = {
   anthropic: [
-    { id: 'anthropic-token-1', label: 'Anthropic Default' },
-    { id: 'anthropic-token-2', label: 'Anthropic Tier 1' },
-    { id: 'anthropic-token-3', label: 'Anthropic R&D' },
+    {
+      id: 'anthropic-token-1',
+      label: 'Anthropic Default',
+      maskedValue: 'sk-ant-api03-cg2...aqAA',
+    },
+    {
+      id: 'anthropic-token-2',
+      label: 'Anthropic Tier 1',
+      maskedValue: 'sk-ant-api03-gqw...LgAA',
+    },
+    {
+      id: 'anthropic-token-3',
+      label: 'Anthropic R&D',
+      maskedValue: 'sk-ant-api03-Mz4...jwAA',
+    },
   ],
   openai: [
-    { id: 'openai-token-1', label: 'OpenAI Default' },
-    { id: 'openai-token-2', label: 'OpenAI Tier 1' },
-    { id: 'openai-token-3', label: 'OpenAI Labs' },
+    {
+      id: 'openai-token-1',
+      label: 'OpenAI Default',
+      maskedValue: 'sk-openai-api03-xks...mA0A',
+    },
+    {
+      id: 'openai-token-2',
+      label: 'OpenAI Tier 1',
+      maskedValue: 'sk-openai-api03-bn2...0QxA',
+    },
+    {
+      id: 'openai-token-3',
+      label: 'OpenAI Labs',
+      maskedValue: 'sk-openai-api03-pd9...vFHA',
+    },
   ],
 };
 
@@ -353,11 +377,31 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                       <SelectContent>
                         <SelectGroup>
                           <SelectLabel>API tokens</SelectLabel>
-                          {apiTokens.map((token) => (
-                            <SelectItem key={token.id} value={token.id}>
-                              {token.label}
-                            </SelectItem>
-                          ))}
+                          {apiTokens.map((token) => {
+                            const secondaryText =
+                              token.maskedValue ||
+                              token.masked_value ||
+                              token.subtitle ||
+                              token.hint ||
+                              token.description ||
+                              token.preview ||
+                              token.value;
+
+                            return (
+                              <SelectItem key={token.id} value={token.id} className="py-2">
+                                <div className="flex flex-col gap-0.5 text-left">
+                                  <span className="text-sm font-medium text-foreground">
+                                    {token.label}
+                                  </span>
+                                  {secondaryText ? (
+                                    <span className="text-xs text-muted-foreground font-mono truncate">
+                                      {secondaryText}
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </SelectItem>
+                            );
+                          })}
                         </SelectGroup>
                       </SelectContent>
                     </Select>
