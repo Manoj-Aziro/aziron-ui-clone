@@ -135,7 +135,6 @@ export const sendAgentMessage = createAsyncThunk(
         const fileName = file?.name || 'document.pdf';
         const fileSize = file?.size || 0;
         const fileType = file?.type || 'application/pdf';
-        console.log('documentData', documentData);
         if (!documentData || documentData.error) {
           const errorDetails = documentData?.error || 'No document data received from API';
           const isNetworkError = documentData?.isNetworkError || false;
