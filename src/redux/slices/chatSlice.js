@@ -1,4 +1,3 @@
-import { generateMockDocumentData } from '@/services/mockDocumentService';
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 const generateId = () =>
@@ -20,14 +19,7 @@ const ensureAgentState = (state, agentId) => {
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
   async (
-    {
-      agentId,
-      message,
-      orchestration_mode = 'buffer',
-      agent,
-      files = null,
-      fileAttachments = null,
-    },
+    { agentId, message, orchestration_mode = 'buffer', agent, files = null },
     { rejectWithValue, dispatch, getState }
   ) => {
     try {
@@ -123,27 +115,85 @@ export const sendAgentMessage = createAsyncThunk(
             }
 
             if (!documentData) {
-              console.warn('No document data received from API, using mock data');
+              console.warn('No document data received from API stream');
             }
           } else {
-            console.error('Flow execution failed:', response.statusText);
+            const errorMessage = `Flow execution failed: ${response.statusText}`;
+            console.error(errorMessage);
+            // Set documentData to special error state to distinguish from empty response
+            documentData = { error: errorMessage, statusCode: response.status };
           }
         } catch (error) {
-          console.error('Error calling flow execution API:', error);
+          const errorMessage = `Error calling flow execution API: ${error.message}`;
+          console.error(errorMessage, error);
+          // Set documentData to special error state for network/fetch errors
+          documentData = { error: errorMessage, isNetworkError: true };
         }
 
-        // Use mock data if API call failed or no documentData received
-        if (!documentData) {
-          console.warn('Using mock data for document processing');
-
-          documentData = generateMockDocumentData();
-        }
-
-        // Build adaptive card with documentData
+        // Handle missing or error document data by creating error response
         const file = files[0];
         const fileName = file?.name || 'document.pdf';
         const fileSize = file?.size || 0;
         const fileType = file?.type || 'application/pdf';
+        if (!documentData || documentData.error) {
+          const errorDetails = documentData?.error || 'No document data received from API';
+          const isNetworkError = documentData?.isNetworkError || false;
+          console.error('Document processing failed:', errorDetails);
+
+          // Determine appropriate error message based on error type
+          let errorMessage;
+          let helpText;
+
+          const docFailureMsg = `Failed to process "${fileName}".`;
+          if (isNetworkError) {
+            errorMessage = `${docFailureMsg} Network error occurred while communicating with the server.`;
+            helpText = 'Please check your internet connection and try again.';
+          } else if (documentData?.statusCode) {
+            errorMessage = `${docFailureMsg} Something went wrong!`;
+            helpText = 'Please try again or contact support if the issue persists.';
+          } else {
+            errorMessage = `${docFailureMsg} The document could not be parsed or no data was returned from the server.`;
+            helpText =
+              'Please try uploading the document again or contact support if the issue persists.';
+          }
+
+          // Return error adaptive card - simple structure to inherit parent styles
+          const errorCard = {
+            type: 'AdaptiveCard',
+            $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+            version: '1.3',
+            body: [
+              {
+                type: 'TextBlock',
+                text: '⚠️ Document Processing Failed',
+                weight: 'Bolder',
+                size: 'Medium',
+                wrap: true,
+              },
+              {
+                type: 'TextBlock',
+                text: errorMessage,
+                wrap: true,
+                spacing: 'Small',
+              },
+              {
+                type: 'TextBlock',
+                text: helpText,
+                wrap: true,
+                spacing: 'Small',
+                isSubtle: true,
+              },
+            ],
+          };
+
+          return {
+            agentId,
+            response: {
+              content: JSON.stringify({ payload: errorCard }),
+              model: 'document-processor-error',
+            },
+          };
+        }
 
         // Convert file to base64
         let fileBase64 = null;
