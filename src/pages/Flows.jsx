@@ -51,9 +51,7 @@ function FlowCard({ flow, isSelected = false, onSelect }) {
   const flowDescription = flow.description || 'No description available for this flow yet.';
   const version = flow.version ? `v${flow.version}` : '—';
   const startNode = flow.start_node || 'Not configured';
-  const nodes = Array.isArray(flow.nodes) ? flow.nodes : [];
-  const nodeCount = nodes.length;
-  const highlightedNodes = nodes.slice(0, 3);
+  const nodeCount = Array.isArray(flow.nodes) ? flow.nodes.length : 0;
   const lastUpdatedDate = formatDate(flow.updated_at || flow.created_at);
   const descriptionRef = useRef(null);
   const [isDescriptionOverflowing, setIsDescriptionOverflowing] = useState(false);
@@ -160,25 +158,6 @@ function FlowCard({ flow, isSelected = false, onSelect }) {
             </button>
           </div>
         </div>
-        {nodeCount > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
-            {highlightedNodes.map((node) => (
-              <span
-                key={node.id}
-                className="rounded-full border border-border/60 bg-accent/30 px-2 py-0.5 text-xs text-muted-foreground"
-              >
-                {node.name || node.id}
-              </span>
-            ))}
-            {nodeCount > highlightedNodes.length ? (
-              <span className="text-xs text-muted-foreground">
-                +{nodeCount - highlightedNodes.length} more
-              </span>
-            ) : null}
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground/80">No steps configured yet.</p>
-        )}
       </CardHeader>
       <CardFooter className="flex flex-wrap items-center gap-2 border-t border-border/60 p-3 text-xs text-muted-foreground">
         <span className="truncate">
@@ -234,9 +213,7 @@ function extractPrimaryAgentFromFlow(flow) {
   }
 
   const nodes = Array.isArray(flow.nodes) ? flow.nodes : [];
-  const agentNode = nodes.find(
-    (node) => node?.type === 'agent_call' && node?.config?.agent_id
-  );
+  const agentNode = flow.id
 
   if (!agentNode) {
     return null;
@@ -245,7 +222,7 @@ function extractPrimaryAgentFromFlow(flow) {
   const config = agentNode.config ?? {};
 
   return {
-    id: config.agent_id,
+    id: flow.id,
     name: flow.name || agentNode.name || 'Flow agent',
     description: flow.description || config.message || '',
     provider: agentNode.provider,
