@@ -478,7 +478,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                             >
                               <input
                                 type="checkbox"
-                              className="mt-1 h-4 w-4 rounded border-border text-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="mt-1 h-4 w-4 rounded border-border text-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                               checked={isChecked}
                               onChange={(event) =>
                                 toggleToolSelection(tool.id, event.target.checked)
