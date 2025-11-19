@@ -208,10 +208,20 @@ export function SummaryStep({
                       {(entry.selectedToolIds?.length || 0) === 1 ? 'tool enabled' : 'tools enabled'}
                     </span>
                   </div>
+                  {entry.selectedToolIds?.length ? (
+                    <div className="mt-3">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Selected tools
+                      </p>
+                      <p className="text-sm text-foreground">
+                        {entry.selectedToolIds.map((id) => humanizeKey(id)).join(', ')}
+                      </p>
+                    </div>
+                  ) : null}
                   {entry.configValues && Object.keys(entry.configValues).length > 0 ? (
-                    <dl className="mt-3 space-y-2">
+                    <dl className="mt-3 grid gap-3 md:grid-cols-2">
                       {Object.entries(entry.configValues).map(([fieldName, fieldValue]) => (
-                        <div key={fieldName}>
+                        <div key={fieldName} className="space-y-1">
                           <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                             {humanizeKey(fieldName)}
                           </dt>

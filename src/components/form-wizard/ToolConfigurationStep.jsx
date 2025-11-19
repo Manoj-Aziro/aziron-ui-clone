@@ -241,6 +241,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
   const [modalMode, setModalMode] = useState('create');
   const [selectedToolIds, setSelectedToolIds] = useState([]);
   const form = useForm({ defaultValues: {} });
+  const modalInputsDisabled = true;
 
   const categoryConfigurations = values?.categoryConfigurations;
   const configurations = useMemo(() => categoryConfigurations || {}, [categoryConfigurations]);
@@ -477,13 +478,13 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                             >
                               <input
                                 type="checkbox"
-                                className="mt-1 h-4 w-4 rounded border-border text-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                checked={isChecked}
-                                onChange={(event) =>
-                                  toggleToolSelection(tool.id, event.target.checked)
-                                }
-                                aria-label={`Select ${tool.name}`}
-                              />
+                              className="mt-1 h-4 w-4 rounded border-border text-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              checked={isChecked}
+                              onChange={(event) =>
+                                toggleToolSelection(tool.id, event.target.checked)
+                              }
+                              aria-label={`Select ${tool.name}`}
+                            />
                               <div>
                                 <div className="font-medium capitalize">{formatLabel(tool.name)}</div>
                                 <p className="text-xs text-muted-foreground">{tool.description}</p>
@@ -508,9 +509,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                             key={field.name}
                             control={form.control}
                             name={field.name}
-                            rules={
-                              field.required ? { required: `${field.label} is required.` } : undefined
-                            }
+                            rules={undefined}
                             render={({ field: controllerField, fieldState }) => (
                               <FormItem>
                                 <FormLabel>
@@ -522,7 +521,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                                     <Select
                                       value={controllerField.value ?? ''}
                                       onValueChange={controllerField.onChange}
-                                      disabled={field.disabled}
+                                      disabled={field.disabled || modalInputsDisabled}
                                     >
                                       <SelectTrigger aria-invalid={fieldState.invalid}>
                                         <SelectValue
@@ -543,6 +542,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                                       placeholder={field.placeholder}
                                       aria-invalid={fieldState.invalid}
                                       {...controllerField}
+                                      disabled={modalInputsDisabled}
                                     />
                                   ) : field.type === 'switch' ? (
                                     <div className="flex items-center gap-3">
@@ -550,6 +550,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                                         checked={Boolean(controllerField.value)}
                                         onCheckedChange={controllerField.onChange}
                                         aria-label={field.label}
+                                        disabled={modalInputsDisabled}
                                       />
                                       <span className="text-sm text-muted-foreground">
                                         {field.placeholder || 'Toggle'}
@@ -561,6 +562,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                                       placeholder={field.placeholder}
                                       aria-invalid={fieldState.invalid}
                                       {...controllerField}
+                                      disabled={modalInputsDisabled}
                                     />
                                   )}
                                 </FormControl>
