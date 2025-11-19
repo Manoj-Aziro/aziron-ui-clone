@@ -27,7 +27,7 @@ export function WizardFooter({ isFirstStep, isFinalStep, onBack, onSkip, onNext,
               className="gap-2 bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85 disabled:opacity-60"
             >
               {isFinalStep ? 'Create Agent' : 'Next'}
-							{!isFinalStep ? <ChevronRight className="h-4 w-4" /> : null}
+              {!isFinalStep ? <ChevronRight className="h-4 w-4" /> : null}
               
             </Button>
           </div>
