@@ -95,21 +95,50 @@ export default function ConvertedDocumentViewer({
       // Wait for layout
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      // Render each page separately
+      // Render each page separately with maximum quality
       for (let i = 0; i < pages.length; i++) {
         const pageElement = pages[i];
 
+        // Use 4x scale for ultra-high quality (higher than device pixel ratio)
+        const scale = 4;
+
         const canvas = await html2canvas(pageElement, {
-          scale: 1.5, // Reduced from 2 to 1.5 for smaller file size while maintaining quality
+          scale: scale,
           useCORS: true,
           logging: false,
           letterRendering: true,
-          allowTaint: true,
+          allowTaint: false,
           backgroundColor: '#ffffff',
+          windowWidth: pageElement.scrollWidth,
+          windowHeight: pageElement.scrollHeight,
+          imageTimeout: 0,
+          removeContainer: true,
+          foreignObjectRendering: false, // Use native rendering for better quality
+          onclone: (clonedDoc) => {
+            // Apply maximum quality text rendering
+            const clonedElement = clonedDoc.querySelector('[data-page]');
+            if (clonedElement) {
+              // Apply crisp text rendering
+              clonedElement.style.fontSmooth = 'always';
+              clonedElement.style.webkitFontSmoothing = 'antialiased';
+              clonedElement.style.mozOsxFontSmoothing = 'grayscale';
+              clonedElement.style.textRendering = 'optimizeLegibility';
+              clonedElement.style.imageRendering = 'high-quality';
+
+              // Ensure all text elements have maximum quality
+              const textElements = clonedElement.querySelectorAll('*');
+              textElements.forEach((el) => {
+                el.style.webkitFontSmoothing = 'antialiased';
+                el.style.mozOsxFontSmoothing = 'grayscale';
+              });
+            }
+          },
         });
 
-        // Use JPEG with compression instead of PNG for much smaller file size
-        const imgData = canvas.toDataURL('image/jpeg', 0.85);
+        // Create high-quality image data
+        const imgData = canvas.toDataURL('image/png', 1.0);
+
+        // Calculate dimensions to maintain aspect ratio
         const imgWidth = PAGE_WIDTH;
         const imgHeight = PAGE_HEIGHT;
 
@@ -117,8 +146,8 @@ export default function ConvertedDocumentViewer({
           pdf.addPage();
         }
 
-        // Use JPEG format with MEDIUM compression
-        pdf.addImage(imgData, 'JPEG', 0, 0, imgWidth, imgHeight, undefined, 'MEDIUM');
+        // Add image with no compression and high quality
+        pdf.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight, undefined, 'NONE');
       }
 
       // Restore original display states
