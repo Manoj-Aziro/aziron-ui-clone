@@ -21,6 +21,7 @@ export const API_ENDPOINTS = {
   },
   AGENTS: {
     GET: '/api/v1/agents',
+    CREATE: '/api/v1/agents',
   },
   FLOWS: {
     GET: '/api/v1/flows',

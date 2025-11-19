@@ -17,6 +17,20 @@ import { Form, FormControl, FormField, FormItem, FormLabel } from '@/components/
 import { StepFieldHint } from './StepFieldHint';
 import apiClient from '@/lib/apiClient';
 
+// Mock responce for tokens
+const PROVIDER_API_TOKENS = {
+  anthropic: [
+    { id: 'anthropic-token-1', label: 'Anthropic Default' },
+    { id: 'anthropic-token-2', label: 'Anthropic Tier 1' },
+    { id: 'anthropic-token-3', label: 'Anthropic R&D' },
+  ],
+  openai: [
+    { id: 'openai-token-1', label: 'OpenAI Default' },
+    { id: 'openai-token-2', label: 'OpenAI Tier 1' },
+    { id: 'openai-token-3', label: 'OpenAI Labs' },
+  ],
+};
+
 function normalizeValues(values = {}) {
   return {
     name: values.name || '',
@@ -24,6 +38,7 @@ function normalizeValues(values = {}) {
     systemPrompt: values.systemPrompt || '',
     llmProvider: values.llmProvider || '',
     llmModel: values.llmModel || '',
+    llmApiToken: values.llmApiToken || '',
   };
 }
 
@@ -90,6 +105,10 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
   const models = useMemo(() => {
     return provider ? providerToModels[provider] || [] : [];
   }, [provider, providerToModels]);
+  const apiTokens = useMemo(() => {
+    return provider && PROVIDER_API_TOKENS[provider] ? PROVIDER_API_TOKENS[provider] : [];
+  }, [provider]);
+  const showApiTokenField = apiTokens.length > 0;
 
   const updateState = (field, value) => {
     lastSyncedRef.current = {
@@ -113,6 +132,13 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
       shouldValidate: true,
     });
     updateState('llmModel', '');
+
+    form.setValue('llmApiToken', '', {
+      shouldDirty: true,
+      shouldTouch: true,
+      shouldValidate: true,
+    });
+    updateState('llmApiToken', '');
   };
 
   const shouldShowValidation = (field) => showValidation || Boolean(touchedFields?.[field]);
@@ -216,7 +242,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
           )}
         />
 
-        <div className="flex flex-col gap-4 md:flex-row">
+        <div className="flex flex-col gap-4 md:flex-row md:flex-wrap">
           <FormField
             control={form.control}
             name="llmProvider"
@@ -295,6 +321,56 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               </FormItem>
             )}
           />
+          {showApiTokenField && (
+            <FormField
+              control={form.control}
+              name="llmApiToken"
+              rules={{
+                validate: (value) => {
+                  if (!showApiTokenField) {
+                    return true;
+                  }
+                  if (!value) {
+                    return 'Select an API token.';
+                  }
+                  return true;
+                },
+              }}
+              render={({ field }) => (
+                <FormItem className="flex-1 space-y-2">
+                  <FormLabel htmlFor="llm-api-token">API token</FormLabel>
+                  <FormControl>
+                    <Select
+                      value={field.value || ''}
+                      onValueChange={(value) => {
+                        field.onChange(value);
+                        updateState('llmApiToken', value);
+                      }}
+                    >
+                      <SelectTrigger id="llm-api-token" className="w-full">
+                        <SelectValue placeholder="Select token" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectLabel>API tokens</SelectLabel>
+                          {apiTokens.map((token) => (
+                            <SelectItem key={token.id} value={token.id}>
+                              {token.label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                  </FormControl>
+                  <StepFieldHint
+                    message={formErrors.llmApiToken?.message}
+                    showValidation={shouldShowValidation('llmApiToken')}
+                    fallback="Choose the default API token for this agent."
+                  />
+                </FormItem>
+              )}
+            />
+          )}
         </div>
       </form>
     </Form>
@@ -308,6 +384,7 @@ AgentDetailsStep.propTypes = {
     systemPrompt: PropTypes.string,
     llmProvider: PropTypes.string,
     llmModel: PropTypes.string,
+    llmApiToken: PropTypes.string,
   }).isRequired,
   showValidation: PropTypes.bool,
   onFieldChange: PropTypes.func.isRequired,

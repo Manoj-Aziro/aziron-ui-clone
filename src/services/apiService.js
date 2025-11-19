@@ -240,6 +240,10 @@ export const getAgents = () => {
   return apiClient.get(API_ENDPOINTS.AGENTS.GET);
 };
 
+export const createAgent = (data) => {
+  return apiClient.post(API_ENDPOINTS.AGENTS.CREATE, data);
+};
+
 export const getFlows = () => {
   return apiClient.get(API_ENDPOINTS.FLOWS.GET);
 };

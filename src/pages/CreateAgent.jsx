@@ -17,6 +17,7 @@ import { AgentDetailsStep } from '@/components/form-wizard/AgentDetailsStep';
 import { ToolConfigurationStep } from '@/components/form-wizard/ToolConfigurationStep';
 import { VectorDatabaseStep } from '@/components/form-wizard/VectorDatabaseStep';
 import { SummaryStep } from '@/components/form-wizard/SummaryStep';
+import { createAgent } from '@/services/apiService';
 
 const CreateAgentWizardContext = createContext(null);
 
@@ -40,6 +41,7 @@ const initialWizardState = {
     systemPrompt: '',
     llmProvider: '',
     llmModel: '',
+    llmApiToken: '',
   },
   tools: {
     categoryConfigurations: {},
@@ -65,6 +67,80 @@ const initialWizardState = {
     launchNotes: '',
   },
 };
+
+const DEFAULT_AGENT_STATUS = 'active';
+const DEFAULT_AGENT_VISIBILITY = 'private';
+const DEFAULT_MAX_ITERATIONS = 5;
+const DEFAULT_TIMEOUT_SECONDS = 300;
+const DEFAULT_RETRY_COUNT = 3;
+const DEFAULT_TEMPERATURE = 0.7;
+
+function uniqueStrings(values = []) {
+  return Array.from(
+    new Set(
+      values
+        .map((value) => (typeof value === 'string' ? value.trim() : ''))
+        .filter(Boolean)
+    )
+  );
+}
+
+function buildCreateAgentPayload(state = initialWizardState) {
+  const agentDetails = state['agent-details'] || {};
+  const vectorState = state.vector || {};
+  const toolsState = state.tools || {};
+  const categoryConfigurations = toolsState.categoryConfigurations || {};
+
+  const toolCategoryKeys = Object.keys(categoryConfigurations);
+  const toolCategories = uniqueStrings(toolCategoryKeys);
+  const allowedTools = uniqueStrings(
+    toolCategoryKeys.flatMap((categoryName) => {
+      const selections = categoryConfigurations[categoryName]?.selectedToolIds;
+      return Array.isArray(selections) ? selections : [];
+    })
+  );
+
+  const payload = {
+    name: agentDetails.name?.trim(),
+    description: agentDetails.description?.trim(),
+    provider: agentDetails.llmProvider,
+    model: agentDetails.llmModel,
+    config: {
+      system_prompt: agentDetails.systemPrompt,
+      mcp_tools_enabled: toolCategories.length > 0 || allowedTools.length > 0,
+      tool_categories: toolCategories,
+      quick_prompts: [],
+      temperature: DEFAULT_TEMPERATURE,
+    },
+    status: DEFAULT_AGENT_STATUS,
+    visibility: DEFAULT_AGENT_VISIBILITY,
+    max_iterations: DEFAULT_MAX_ITERATIONS,
+    timeout: DEFAULT_TIMEOUT_SECONDS,
+    retry_count: DEFAULT_RETRY_COUNT,
+  };
+
+  if (allowedTools.length > 0) {
+    payload.config.allowed_tools = allowedTools;
+  }
+
+  if (vectorState.vectorDbId) {
+    payload.database_id = vectorState.vectorDbId;
+  }
+
+  if (Array.isArray(vectorState.collectionIds) && vectorState.collectionIds.length > 0) {
+    payload.vectordb_collections = vectorState.collectionIds;
+  }
+
+  if (Object.keys(categoryConfigurations).length > 0) {
+    payload.category_configurations = categoryConfigurations;
+  }
+
+  if (agentDetails.llmApiToken) {
+    payload.api_token = agentDetails.llmApiToken;
+  }
+
+  return payload;
+}
 
 function wizardReducer(state, action) {
   switch (action.type) {
@@ -114,6 +190,10 @@ function validateGeneral(values) {
   if (!values.llmModel) {
     errors.llmModel = 'Select an LLM model.';
   }
+  const providerRequiresToken = ['anthropic', 'openai'].includes(values.llmProvider);
+  if (providerRequiresToken && !values.llmApiToken) {
+    errors.llmApiToken = 'Select an API token.';
+  }
 
   return errors;
 }
@@ -159,6 +239,7 @@ export default function CreateAgent() {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [attemptedSteps, setAttemptedSteps] = useState({});
   const [transitionDirection, setTransitionDirection] = useState('forward');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const updateField = useCallback((stepId, field, value) => {
     dispatch({ type: 'UPDATE_FIELD', payload: { stepId, field, value } });
@@ -185,7 +266,7 @@ export default function CreateAgent() {
   const isFinalStep = currentStepIndex === WIZARD_STEPS.length - 1;
   const isCurrentValid = Object.keys(currentErrors).length === 0;
   const shouldEnforceValidation = !currentStep?.optional;
-  const isNextDisabled = shouldEnforceValidation ? !isCurrentValid : false;
+  const isNextDisabled = (shouldEnforceValidation ? !isCurrentValid : false) || isSubmitting;
 
   const moveToStep = useCallback((index, direction = 'forward') => {
     setTransitionDirection(direction);
@@ -208,7 +289,11 @@ export default function CreateAgent() {
     moveToStep(currentStepIndex + 1, 'forward');
   }, [currentStepIndex, isFinalStep, moveToStep]);
 
-  const handleFinish = useCallback(() => {
+  const handleFinish = useCallback(async () => {
+    if (isSubmitting) {
+      return;
+    }
+
     const stepErrors = WIZARD_STEPS.reduce((accumulator, step) => {
       const stepValues = state[step.id];
       const validation = step.validate ? step.validate(stepValues) : {};
@@ -234,9 +319,24 @@ export default function CreateAgent() {
       return;
     }
 
-    toast.success('Agent blueprint saved.');
-    navigate('/agents');
-  }, [moveToStep, navigate, state]);
+    const payload = buildCreateAgentPayload(state);
+
+    setIsSubmitting(true);
+    try {
+      await createAgent(payload);
+      toast.success('Agent created successfully.');
+      navigate('/agents');
+    } catch (error) {
+      const errorMessage =
+        error?.response?.data?.message ||
+        error?.response?.data?.error ||
+        error?.message ||
+        'Unable to create agent. Please try again.';
+      toast.error(errorMessage);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [isSubmitting, moveToStep, navigate, state]);
 
   const handleNext = useCallback(() => {
     setAttemptedSteps((previous) => ({
