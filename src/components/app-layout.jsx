@@ -8,24 +8,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
-import { Textarea } from '@/components/ui/textarea';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -51,6 +38,7 @@ const ROUTE_BREADCRUMBS = {
   '/templates': [{ title: 'Platform', href: '/storage' }, { title: 'Templates' }],
   '/usage': [{ title: 'Manage', href: '/usage' }, { title: 'Usage' }],
   '/resources': [{ title: 'Manage', href: '/usage' }, { title: 'Resources' }],
+  '/create-agent': [{ title: 'Agents', href: '/agents' }, { title: 'Create Agent' }],
 };
 
 const AgentSidebarContext = createContext(null);
@@ -71,7 +59,6 @@ export function useAgentSidebar() {
       clearAgentSelection: () => {},
       toggleAgentSidebarExpand: () => {},
       openCreateAgentDialog: () => {},
-      closeCreateAgentDialog: () => {},
       rightSidebarContainerRef: { current: null },
       leftSidebarOpen: true,
       setLeftSidebarOpen: () => {},
@@ -95,20 +82,16 @@ export function AppLayout({ children }) {
   const location = useLocation();
   const pathname = location.pathname;
   const breadcrumbItems = getBreadcrumbItems(pathname);
+  const navigate = useNavigate();
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [isAgentSidebarOpen, setIsAgentSidebarOpen] = useState(false);
   const [isAgentSidebarExpanded, setIsAgentSidebarExpanded] = useState(false);
-  const [isCreateAgentDialogOpen, setIsCreateAgentDialogOpen] = useState(false);
   const rightSidebarContainerRef = useRef(null);
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
 
   const openCreateAgentDialog = useCallback(() => {
-    setIsCreateAgentDialogOpen(true);
-  }, []);
-
-  const closeCreateAgentDialog = useCallback(() => {
-    setIsCreateAgentDialogOpen(false);
-  }, []);
+    navigate('/create-agent');
+  }, [navigate]);
 
   const handleAgentSidebarClose = useCallback(() => {
     setIsAgentSidebarOpen(false);
@@ -152,7 +135,6 @@ export function AppLayout({ children }) {
       selectAgent: handleAgentSelect,
       clearAgentSelection: handleAgentSidebarClose,
       openCreateAgentDialog,
-      closeCreateAgentDialog,
       rightSidebarContainerRef,
       leftSidebarOpen,
       setLeftSidebarOpen,
@@ -165,7 +147,6 @@ export function AppLayout({ children }) {
       handleAgentSidebarClose,
       handleAgentSidebarExpandToggle,
       openCreateAgentDialog,
-      closeCreateAgentDialog,
       rightSidebarContainerRef,
       leftSidebarOpen,
       setLeftSidebarOpen,
@@ -230,53 +211,14 @@ export function AppLayout({ children }) {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <Dialog open={isCreateAgentDialogOpen} onOpenChange={setIsCreateAgentDialogOpen}>
-                  <DialogTrigger asChild>
-                    <Button
-                      className="gap-2 bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
-                      onClick={openCreateAgentDialog}
-                      size="sm"
-                    >
-                      <Plus className="h-4 w-4" />
-                      Create Agent
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent>
-                    <DialogHeader>
-                      <DialogTitle>Create an Agent</DialogTitle>
-                      <DialogDescription>
-                        Describe your agent so we can prepare the right workspace.
-                      </DialogDescription>
-                    </DialogHeader>
-                    <form className="space-y-4" onSubmit={(event) => event.preventDefault()}>
-                      <div className="space-y-2">
-                        <Label htmlFor="agent-name">Agent name</Label>
-                        <Input id="agent-name" placeholder="Agent name" autoFocus />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="agent-description">Description</Label>
-                        <Textarea
-                          id="agent-description"
-                          placeholder="Share a short description"
-                          rows={4}
-                        />
-                      </div>
-                      <DialogFooter>
-                        <DialogClose asChild>
-                          <Button variant="outline" type="button">
-                            Cancel
-                          </Button>
-                        </DialogClose>
-                        <Button
-                          type="submit"
-                          className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
-                        >
-                          Create Agent
-                        </Button>
-                      </DialogFooter>
-                    </form>
-                  </DialogContent>
-                </Dialog>
+                <Button
+                  className="gap-2 bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
+                  onClick={openCreateAgentDialog}
+                  size="sm"
+                >
+                  <Plus className="h-4 w-4" />
+                  Create Agent
+                </Button>
                 <ThemeToggle />
               </div>
             </header>
