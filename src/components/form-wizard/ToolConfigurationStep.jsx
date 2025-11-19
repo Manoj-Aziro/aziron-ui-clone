@@ -68,7 +68,7 @@ const PREDEFINED_CATEGORY_FORMS = {
     title: 'MongoDB',
     description: 'Provide your MongoDB connection details to enable document access.',
     fields: [
-			{ name: 'database', label: 'Database', type: 'text', required: true },
+      { name: 'database', label: 'Database', type: 'text', required: true },
       { name: 'uri', label: 'Connection URI', type: 'text', required: true },
     
     ],
