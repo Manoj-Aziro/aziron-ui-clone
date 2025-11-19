@@ -452,7 +452,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
         open={dialogOpen}
         onOpenChange={(open) => (!open ? closeDialog() : setDialogOpen(true))}
       >
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
           {activeCategory ? (
             <>
               <DialogHeader>
@@ -464,111 +464,115 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
               </DialogHeader>
               <Form {...form}>
                 <form onSubmit={form.handleSubmit(handleSaveConfiguration)} className="space-y-6">
-                  <div className="grid gap-4 md:grid-cols-2">
-                    {currentDefinition.fields.map((field) => (
-                      <FormField
-                        key={field.name}
-                        control={form.control}
-                        name={field.name}
-                        rules={
-                          field.required ? { required: `${field.label} is required.` } : undefined
-                        }
-                        render={({ field: controllerField, fieldState }) => (
-                          <FormItem
-                            className={field.type === 'textarea' ? 'md:col-span-2' : undefined}
-                          >
-                            <FormLabel>
-                              {field.label}
-                              {field.required && <span className="ml-1 text-destructive">*</span>}
-                            </FormLabel>
-                            <FormControl>
-                              {field.type === 'select' ? (
-                                <Select
-                                  value={controllerField.value ?? ''}
-                                  onValueChange={controllerField.onChange}
-                                  disabled={field.disabled}
-                                >
-                                  <SelectTrigger aria-invalid={fieldState.invalid}>
-                                    <SelectValue
-                                      placeholder={field.placeholder || 'Select an option'}
-                                    />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {field.options?.map((option) => (
-                                      <SelectItem key={option.value} value={option.value}>
-                                        {option.label}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              ) : field.type === 'textarea' ? (
-                                <Textarea
-                                  rows={4}
-                                  placeholder={field.placeholder}
-                                  aria-invalid={fieldState.invalid}
-                                  {...controllerField}
-                                />
-                              ) : field.type === 'switch' ? (
-                                <div className="flex items-center gap-3">
-                                  <Switch
-                                    checked={Boolean(controllerField.value)}
-                                    onCheckedChange={controllerField.onChange}
-                                    aria-label={field.label}
-                                  />
-                                  <span className="text-sm text-muted-foreground">
-                                    {field.placeholder || 'Toggle'}
-                                  </span>
-                                </div>
-                              ) : (
-                                <Input
-                                  type={field.type === 'number' ? 'number' : 'text'}
-                                  placeholder={field.placeholder}
-                                  aria-invalid={fieldState.invalid}
-                                  {...controllerField}
-                                />
-                              )}
-                            </FormControl>
-                            {field.description && (
-                              <FormDescription>{field.description}</FormDescription>
-                            )}
-                            <FormMessage />
-                          </FormItem>
+                  <div className="flex flex-col gap-6 lg:flex-row">
+                    <div className="space-y-3 lg:w-5/12">
+                      <p className="text-sm font-semibold text-foreground">Selected tools</p>
+                      <div className="divide-y rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
+                        {activeCategory.tools.map((tool) => {
+                          const isChecked = selectedToolIds.includes(tool.id);
+                          return (
+                            <label
+                              key={tool.id}
+                              className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground"
+                            >
+                              <input
+                                type="checkbox"
+                                className="mt-1 h-4 w-4 rounded border-border text-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                checked={isChecked}
+                                onChange={(event) =>
+                                  toggleToolSelection(tool.id, event.target.checked)
+                                }
+                                aria-label={`Select ${tool.name}`}
+                              />
+                              <div>
+                                <div className="font-medium capitalize">{formatLabel(tool.name)}</div>
+                                <p className="text-xs text-muted-foreground">{tool.description}</p>
+                              </div>
+                            </label>
+                          );
+                        })}
+                        {activeCategory.tools.length === 0 && (
+                          <div className="px-4 py-3 text-sm text-muted-foreground">
+                            No tools found.
+                          </div>
                         )}
-                      />
-                    ))}
-                  </div>
+                      </div>
+                    </div>
 
-                  <div className="space-y-3">
-                    <p className="text-sm font-semibold text-foreground">Selected tools</p>
-                    <div className="divide-y rounded-xl border border-border/60">
-                      {activeCategory.tools.map((tool) => {
-                        const isChecked = selectedToolIds.includes(tool.id);
-                        return (
-                          <label
-                            key={tool.id}
-                            className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground"
-                          >
-                            <input
-                              type="checkbox"
-                              className="mt-1 h-4 w-4 rounded border-border text-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              checked={isChecked}
-                              onChange={(event) =>
-                                toggleToolSelection(tool.id, event.target.checked)
-                              }
-                              aria-label={`Select ${tool.name}`}
-                            />
-                            <div>
-                              <div className="font-medium capitalize">{formatLabel(tool.name)}</div>
-                              <p className="text-xs text-muted-foreground">{tool.description}</p>
-                            </div>
-                          </label>
-                        );
-                      })}
-                      {activeCategory.tools.length === 0 && (
-                        <div className="px-4 py-3 text-sm text-muted-foreground">
-                          No tools found.
-                        </div>
-                      )}
+                    <div className="hidden lg:block lg:h-auto lg:w-px lg:bg-border/60" aria-hidden="true" />
+
+                    <div className="flex-1 space-y-4">
+                      <div className="space-y-4">
+                        {currentDefinition.fields.map((field) => (
+                          <FormField
+                            key={field.name}
+                            control={form.control}
+                            name={field.name}
+                            rules={
+                              field.required ? { required: `${field.label} is required.` } : undefined
+                            }
+                            render={({ field: controllerField, fieldState }) => (
+                              <FormItem>
+                                <FormLabel>
+                                  {field.label}
+                                  {field.required && <span className="ml-1 text-destructive">*</span>}
+                                </FormLabel>
+                                <FormControl>
+                                  {field.type === 'select' ? (
+                                    <Select
+                                      value={controllerField.value ?? ''}
+                                      onValueChange={controllerField.onChange}
+                                      disabled={field.disabled}
+                                    >
+                                      <SelectTrigger aria-invalid={fieldState.invalid}>
+                                        <SelectValue
+                                          placeholder={field.placeholder || 'Select an option'}
+                                        />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        {field.options?.map((option) => (
+                                          <SelectItem key={option.value} value={option.value}>
+                                            {option.label}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  ) : field.type === 'textarea' ? (
+                                    <Textarea
+                                      rows={4}
+                                      placeholder={field.placeholder}
+                                      aria-invalid={fieldState.invalid}
+                                      {...controllerField}
+                                    />
+                                  ) : field.type === 'switch' ? (
+                                    <div className="flex items-center gap-3">
+                                      <Switch
+                                        checked={Boolean(controllerField.value)}
+                                        onCheckedChange={controllerField.onChange}
+                                        aria-label={field.label}
+                                      />
+                                      <span className="text-sm text-muted-foreground">
+                                        {field.placeholder || 'Toggle'}
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <Input
+                                      type={field.type === 'number' ? 'number' : 'text'}
+                                      placeholder={field.placeholder}
+                                      aria-invalid={fieldState.invalid}
+                                      {...controllerField}
+                                    />
+                                  )}
+                                </FormControl>
+                                {field.description && (
+                                  <FormDescription>{field.description}</FormDescription>
+                                )}
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        ))}
+                      </div>
                     </div>
                   </div>
 
