@@ -32,13 +32,13 @@ export default function PaginatedDocument({
     const headerHeight = headerRef.current?.offsetHeight || 0;
     const footerHeight = footerRef.current?.offsetHeight || 0;
 
-    // Calculate available content height with safety margin
-    const pagePadding = 80;
-    const footerBottomSpace = 40;
-    const safetyMargin = 20;
+    // Calculate available content height with minimal safety margin
+    const pagePadding = 100; // 50px top + 50px bottom (matching actual page padding)
+    const footerBottomSpace = 15; // Minimal space for footer positioning
+    const safetyMargin = 5; // Small buffer to prevent edge cases
     const availableHeight =
       pageHeight - headerHeight - footerHeight - pagePadding - footerBottomSpace - safetyMargin;
-    const availableWidth = pageWidth - 80;
+    const availableWidth = pageWidth - 100; // 50px left + 50px right
 
     // Create a single persistent measurement container
     // This avoids repeated DOM manipulation and layout thrashing
@@ -83,39 +83,115 @@ export default function PaginatedDocument({
         if (tagName === 'section') {
           extractElements(child);
         }
-        // For div containers, check if they have meaningful structure
-        else if (tagName === 'div' && hasChildren) {
-          // If div has multiple children, extract them individually
-          const childCount = child.children.length;
-          if (childCount > 1) {
-            extractElements(child);
-          } else {
-            // Single child div - keep as unit
-            allElements.push(child);
+        // For lists (ul/ol), extract individual list items with wrapper context
+        else if (tagName === 'ul' || tagName === 'ol') {
+          const listItems = Array.from(child.children).filter(
+            (li) => li.tagName?.toLowerCase() === 'li'
+          );
+
+          if (listItems.length > 0) {
+            // Store list wrapper info to maintain styling
+            const listContext = {
+              tag: tagName,
+              className: child.className,
+              style: child.getAttribute('style'),
+            };
+
+            // Add each list item individually with its list context
+            listItems.forEach((li) => {
+              allElements.push({
+                element: li,
+                listContext: listContext,
+              });
+            });
           }
         }
-        // All other elements (h1-h6, p, ul, ol, table, etc.)
+        // For div containers, check if they have meaningful structure
+        else if (tagName === 'div' && hasChildren) {
+          // Check if it contains lists
+          const hasLists = child.querySelector('ul, ol');
+          if (hasLists) {
+            extractElements(child);
+          } else {
+            // If div has multiple children (but no lists), extract them individually
+            const childCount = child.children.length;
+            if (childCount > 1) {
+              extractElements(child);
+            } else {
+              // Single child div - keep as unit
+              allElements.push({ element: child, listContext: null });
+            }
+          }
+        }
+        // All other elements (h1-h6, p, table, etc.)
         else {
-          allElements.push(child);
+          allElements.push({ element: child, listContext: null });
         }
       });
     }
 
     extractElements(containerRef.current);
 
+    // Track current list context to wrap list items properly
+    let currentListWrapper = null;
+
     // Batch DOM reads to minimize layout thrashing
     // This reduces forced reflows by measuring multiple elements before DOM updates
-    allElements.forEach((element) => {
-      const elementClone = element.cloneNode(true);
-      currentPageContent.appendChild(elementClone);
+    allElements.forEach((item) => {
+      const { element, listContext } = item;
 
-      // Update measurement container once and read both dimensions
+      // Handle list items with proper wrapper
+      let elementToAdd;
+      let listItemClone;
+      if (listContext) {
+        // Check if we need a new list wrapper
+        if (
+          !currentListWrapper ||
+          currentListWrapper.tagName.toLowerCase() !== listContext.tag ||
+          currentListWrapper.className !== listContext.className
+        ) {
+          // Create new list wrapper
+          currentListWrapper = document.createElement(listContext.tag);
+          currentListWrapper.className = listContext.className || '';
+          if (listContext.style) {
+            currentListWrapper.setAttribute('style', listContext.style);
+          }
+          currentPageContent.appendChild(currentListWrapper);
+        }
+
+        // Add list item to current wrapper
+        listItemClone = element.cloneNode(true);
+        currentListWrapper.appendChild(listItemClone);
+        elementToAdd = listItemClone;
+      } else {
+        // Reset list wrapper for non-list elements
+        currentListWrapper = null;
+        const elementClone = element.cloneNode(true);
+        currentPageContent.appendChild(elementClone);
+        elementToAdd = elementClone;
+      }
+
+      // Measure height AFTER adding new element
       tempContainer.innerHTML = currentPageContent.innerHTML;
       const currentHeight = Math.max(tempContainer.offsetHeight, tempContainer.scrollHeight);
 
       if (currentHeight > availableHeight) {
         // Current page is full, remove the element that caused overflow
-        currentPageContent.removeChild(elementClone);
+        if (listContext && currentListWrapper) {
+          // Remove the last list item from the wrapper
+          const lastItem = currentListWrapper.lastChild;
+          if (lastItem) {
+            currentListWrapper.removeChild(lastItem);
+          }
+
+          // If wrapper is now empty, remove it entirely
+          if (currentListWrapper.children.length === 0) {
+            currentPageContent.removeChild(currentListWrapper);
+            currentListWrapper = null;
+          }
+        } else {
+          currentPageContent.removeChild(elementToAdd);
+        }
 
         // Save current page if it has content
         if (currentPageContent.innerHTML.trim()) {
@@ -124,33 +200,52 @@ export default function PaginatedDocument({
 
         // Start a new page with the overflowing element
         currentPageContent = document.createElement('div');
-        currentPageContent.appendChild(elementClone);
+
+        if (listContext) {
+          // Create new list wrapper on new page
+          currentListWrapper = document.createElement(listContext.tag);
+          currentListWrapper.className = listContext.className || '';
+          if (listContext.style) {
+            currentListWrapper.setAttribute('style', listContext.style);
+          }
+          const listItemClone = element.cloneNode(true);
+          currentListWrapper.appendChild(listItemClone);
+          currentPageContent.appendChild(currentListWrapper);
+        } else {
+          currentListWrapper = null;
+          const elementClone = element.cloneNode(true);
+          currentPageContent.appendChild(elementClone);
+        }
 
         // Check if the element itself is too large for a single page
-        tempContainer.innerHTML = currentPageContent.innerHTML;
-        const elementHeight = Math.max(tempContainer.offsetHeight, tempContainer.scrollHeight);
+        // Skip splitting for list items - they should stay as single units
+        if (!listContext) {
+          tempContainer.innerHTML = currentPageContent.innerHTML;
+          const elementHeight = Math.max(tempContainer.offsetHeight, tempContainer.scrollHeight);
 
-        if (elementHeight > availableHeight) {
-          const splitPages = splitLargeElement(
-            elementClone,
-            availableHeight,
-            availableWidth,
-            styleConfig,
-            tempContainer
-          );
+          if (elementHeight > availableHeight) {
+            const lastChild = currentPageContent.lastChild;
+            const splitPages = splitLargeElement(
+              lastChild,
+              availableHeight,
+              availableWidth,
+              styleConfig,
+              tempContainer
+            );
 
-          splitPages.forEach((pagePart, index) => {
-            if (index === 0) {
-              currentPageContent.innerHTML = '';
-              currentPageContent.appendChild(pagePart);
-            } else {
-              if (currentPageContent.innerHTML.trim()) {
-                allPages.push(currentPageContent.cloneNode(true));
+            splitPages.forEach((pagePart, index) => {
+              if (index === 0) {
+                currentPageContent.innerHTML = '';
+                currentPageContent.appendChild(pagePart);
+              } else {
+                if (currentPageContent.innerHTML.trim()) {
+                  allPages.push(currentPageContent.cloneNode(true));
+                }
+                currentPageContent = document.createElement('div');
+                currentPageContent.appendChild(pagePart);
               }
-              currentPageContent = document.createElement('div');
-              currentPageContent.appendChild(pagePart);
-            }
-          });
+            });
+          }
         }
       }
     });
@@ -294,6 +389,7 @@ export default function PaginatedDocument({
                 hyphens: 'auto',
                 overflow: 'hidden',
                 lineHeight: '1.6',
+                height: '100%',
               }}
               dangerouslySetInnerHTML={page}
             />
