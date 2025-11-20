@@ -475,8 +475,8 @@ function VectorDatabaseDetailsDialog({
           </DialogDescription>
         </DialogHeader>
         {selectedDatabase ? (
-          <div className="grid gap-6 sm:grid-cols-[240px_minmax(0,1fr)]">
-            <div className="space-y-4">
+          <div className="grid gap-6 sm:grid-cols-[240px_minmax(0,1fr)] sm:gap-x-8">
+            <div className="space-y-4 border-b border-border/60 pb-4 sm:border-b-0 sm:border-r sm:pb-0 sm:pr-4 sm:border-border/60">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs uppercase text-muted-foreground">Collections</p>
