@@ -19,8 +19,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
-import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
 import { getVectorDatabases } from '@/services/apiService';
 import { CreateVectorDatabaseDialog } from '@/components/vectordb/CreateVectorDatabaseDialog';
 import apiClient from '@/lib/apiClient';
@@ -121,21 +119,15 @@ function VectorDatabaseCard({ database, onSelect }) {
       </CardHeader>
       <CardFooter className="flex flex-wrap items-center gap-3 border-t border-border/60 p-3 text-xs text-muted-foreground">
         <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-          <span className="font-semibold text-foreground capitalize">
-            {database.type || 'unknown'}
-          </span>
-          <span className="text-muted-foreground/70">•</span>
           <span>
             Provider:{' '}
             <span className="text-foreground font-medium">{database.provider || '—'}</span>
           </span>
-          <>
-            <span className="text-muted-foreground/70">•</span>
-            <span>
-              Collections:{' '}
-              <span className="text-foreground font-medium">{collectionsCount}</span>
-            </span>
-          </>
+          <span className="text-muted-foreground/70">•</span>
+          <span>
+            Collections:{' '}
+            <span className="text-foreground font-medium">{collectionsCount}</span>
+          </span>
         </div>
         {createdDate ? (
           <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">
@@ -149,7 +141,7 @@ function VectorDatabaseCard({ database, onSelect }) {
 
 function VectorDatabasesSkeleton() {
   return (
-    <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
+    <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
       {Array.from({ length: 6 }).map((_, index) => (
         <Card key={index} className="flex h-full flex-col justify-between border border-border">
           <CardHeader className="flex items-start gap-3 p-4">
@@ -321,7 +313,7 @@ function Storage() {
           </CardHeader>
         </Card>
       ) : hasVectorDatabases ? (
-        <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
+        <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
           {vectorDatabases.map((database) => (
             <VectorDatabaseCard key={database.id} database={database} onSelect={handleCardSelect} />
           ))}
@@ -356,9 +348,7 @@ function Storage() {
       <VectorDatabaseDetailsDialog
         open={isDetailsDialogOpen}
         onOpenChange={handleDetailsDialogChange}
-        databases={vectorDatabases}
         selectedDatabase={selectedDatabase}
-        onSelectDatabase={setSelectedDatabaseId}
         onUploadFiles={handleFilesUpload}
         uploadError={uploadError}
         isUploading={isUploadingFiles}
@@ -406,7 +396,7 @@ function CollectionsList({ collections, activeCollectionId, onSelectCollection }
               isActive ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/60'
             }`}
           >
-            <p className="text-sm font-semibold text-foreground">
+            <p className="text-sm font-semibold text-foreground break-all">
               {collection.name || collection.id || 'Untitled collection'}
             </p>
             <p className="text-xs text-muted-foreground">
@@ -422,22 +412,13 @@ function CollectionsList({ collections, activeCollectionId, onSelectCollection }
 function VectorDatabaseDetailsDialog({
   open,
   onOpenChange,
-  databases,
   selectedDatabase,
-  onSelectDatabase,
   onUploadFiles,
   uploadError,
   isUploading,
 }) {
   const fileInputRef = useRef(null);
-  const [searchTerm, setSearchTerm] = useState('');
   const [activeCollectionId, setActiveCollectionId] = useState(null);
-
-  useEffect(() => {
-    if (!open) {
-      setSearchTerm('');
-    }
-  }, [open]);
 
   useEffect(() => {
     if (!selectedDatabase?.collections?.length) {
@@ -456,185 +437,219 @@ function VectorDatabaseDetailsDialog({
     });
   }, [selectedDatabase]);
 
-  const filteredDatabases = useMemo(() => {
-    if (!searchTerm.trim()) {
-      return databases;
-    }
-    const lowered = searchTerm.toLowerCase();
-    return databases.filter((database) => {
-      const name = database.name?.toLowerCase() || '';
-      const description = database.description?.toLowerCase() || '';
-      return name.includes(lowered) || description.includes(lowered);
-    });
-  }, [databases, searchTerm]);
-
-  const activeCollection =
-    selectedDatabase?.collections?.find((collection, index) => {
-      const identifier = getCollectionIdentifier(collection, index);
-      return identifier === activeCollectionId;
-    }) ||
-    selectedDatabase?.collections?.[0] ||
-    null;
-
   const handleFileInputChange = (event) => {
     const files = Array.from(event.target.files || []);
 
     if (files.length && selectedDatabase) {
+      const activeCollection =
+        selectedDatabase.collections?.find((collection, index) => {
+          const identifier = getCollectionIdentifier(collection, index);
+          return identifier === activeCollectionId;
+        }) || null;
+
       onUploadFiles?.({ files, database: selectedDatabase, collection: activeCollection });
     }
 
     event.target.value = '';
   };
 
+  const handleUploadClick = () => fileInputRef.current?.click();
+
+  const activeCollection =
+    selectedDatabase?.collections?.find((collection, index) => {
+      const identifier = getCollectionIdentifier(collection, index);
+      return identifier === activeCollectionId;
+    }) || null;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl">
+      <DialogContent className="max-w-4xl">
         <DialogHeader className="space-y-1">
           <DialogTitle>Vector database details</DialogTitle>
           <DialogDescription>
-            Browse databases, inspect collections, and attach new files for embedding.
+            Review the collections stored in this database and upload new knowledge.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-6 sm:grid-cols-[280px_minmax(0,1fr)]">
-          <div className="space-y-4">
-            <Input
-              placeholder="Search vector databases..."
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-            />
-            <div className="space-y-2 overflow-y-auto pr-1 max-h-[60vh]">
-              {filteredDatabases.map((database) => {
-                const created = formatDateTime(database.created_at);
-                const isActive = database.id === selectedDatabase?.id;
-
-                return (
-                  <button
-                    key={database.id}
-                    type="button"
-                    onClick={() => onSelectDatabase?.(database.id)}
-                    className={`w-full rounded-xl border p-3 text-left transition ${
-                      isActive ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
-                    }`}
-                  >
-                    <p className="text-sm font-semibold text-foreground truncate">
-                      {database.name || 'Untitled store'}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{created || '—'}</p>
-                  </button>
-                );
-              })}
-              {filteredDatabases.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-border/70 p-4 text-sm text-muted-foreground">
-                  No databases match your search.
-                </div>
-              ) : null}
-            </div>
-          </div>
-          <div className="space-y-6">
-            {selectedDatabase ? (
-              <>
-                <div className="flex flex-col gap-1">
-                  <p className="text-xs uppercase text-muted-foreground">Vector database</p>
-                  <h2 className="text-2xl font-semibold text-foreground">
-                    {selectedDatabase.name || 'Untitled vector store'}
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    {selectedDatabase.description || 'No description available.'}
+        {selectedDatabase ? (
+          <div className="grid gap-6 sm:grid-cols-[240px_minmax(0,1fr)]">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs uppercase text-muted-foreground">Collections</p>
+                  <p className="text-xs text-muted-foreground/80">
+                    Select a collection to inspect its details.
                   </p>
                 </div>
-                <div className="grid gap-4 md:grid-cols-2">
-                  <InfoRow label="ID" value={selectedDatabase.id} />
-                  <InfoRow label="Provider" value={selectedDatabase.provider || '—'} />
-                  <InfoRow label="Status" value={selectedDatabase.status || 'unknown'} />
-                  <InfoRow
-                    label="Created"
-                    value={formatDateTime(selectedDatabase.created_at) || '—'}
-                  />
-                  <InfoRow
-                    label="Updated"
-                    value={formatDateTime(selectedDatabase.updated_at) || '—'}
-                  />
-                  <InfoRow
-                    label="Collections"
-                    value={
-                      Array.isArray(selectedDatabase.collections)
-                        ? selectedDatabase.collections.length
-                        : selectedDatabase.collections_count ?? '0'
-                    }
-                  />
+                {Array.isArray(selectedDatabase.collections) ? (
+                  <span className="text-xs text-muted-foreground">
+                    {selectedDatabase.collections.length} total
+                  </span>
+                ) : null}
+              </div>
+              {selectedDatabase.collections?.length ? (
+                <CollectionsList
+                  collections={selectedDatabase.collections}
+                  activeCollectionId={activeCollectionId}
+                  onSelectCollection={setActiveCollectionId}
+                />
+              ) : (
+                <div className="rounded-lg border border-dashed border-border/70 p-4 text-center text-sm text-muted-foreground space-y-3">
+                  <p>This database has no collections yet.</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="gap-2"
+                    onClick={handleUploadClick}
+                    disabled={isUploading}
+                  >
+                    {isUploading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Uploading…
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-4 w-4" />
+                        Add files
+                      </>
+                    )}
+                  </Button>
                 </div>
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      Collections
+              )}
+            </div>
+            <div className="space-y-5">
+              <div className="flex flex-col gap-1">
+                <p className="text-xs uppercase text-muted-foreground">Vector database</p>
+                <h2 className="text-2xl font-semibold text-foreground break-all">
+                  {selectedDatabase.name || 'Untitled vector store'}
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  {selectedDatabase.description || 'No description available.'}
+                </p>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <InfoRow label="ID" value={selectedDatabase.id} />
+                <InfoRow label="Provider" value={selectedDatabase.provider || '—'} />
+                <InfoRow label="Status" value={selectedDatabase.status || 'unknown'} />
+                <InfoRow
+                  label="Created"
+                  value={formatDateTime(selectedDatabase.created_at) || '—'}
+                />
+                <InfoRow
+                  label="Updated"
+                  value={formatDateTime(selectedDatabase.updated_at) || '—'}
+                />
+                <InfoRow
+                  label="Collections"
+                  value={
+                    Array.isArray(selectedDatabase.collections)
+                      ? selectedDatabase.collections.length
+                      : selectedDatabase.collections_count ?? '0'
+                  }
+                />
+              </div>
+              <div className="space-y-3 rounded-lg border border-border/70 p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs uppercase text-muted-foreground">Collection</p>
+                    <h3 className="text-lg font-semibold text-foreground break-all">
+                      {activeCollection?.name ||
+                        activeCollection?.id ||
+                        'Select or create a collection'}
                     </h3>
-                    <span className="text-xs text-muted-foreground">
-                      {activeCollection
-                        ? `Active: ${activeCollection.name || activeCollection.id}`
-                        : 'No collections yet'}
-                    </span>
                   </div>
-                  <CollectionsList
-                    collections={selectedDatabase.collections}
-                    activeCollectionId={activeCollectionId}
-                    onSelectCollection={setActiveCollectionId}
-                  />
                 </div>
-                <Separator />
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-sm font-semibold text-foreground">Files attached</h3>
-                      <p className="text-xs text-muted-foreground">
-                        Upload files to add new knowledge to this database.
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="gap-2"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={isUploading}
-                    >
-                      {isUploading ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          Uploading…
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="h-4 w-4" />
-                          Add files
-                        </>
-                      )}
-                    </Button>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      multiple
-                      className="hidden"
-                      onChange={handleFileInputChange}
+                {activeCollection ? (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <InfoRow
+                      label="Collection ID"
+                      value={activeCollection.id || activeCollection.name || '—'}
+                    />
+                    <InfoRow
+                      label="Documents"
+                      value={
+                        activeCollection.documents_count != null
+                          ? `${activeCollection.documents_count}`
+                          : 'Not available'
+                      }
+                    />
+                    <InfoRow
+                      label="Created"
+                      value={
+                        activeCollection.created_at
+                          ? formatDateTime(activeCollection.created_at)
+                          : '—'
+                      }
+                    />
+                    <InfoRow
+                      label="Updated"
+                      value={
+                        activeCollection.updated_at
+                          ? formatDateTime(activeCollection.updated_at)
+                          : '—'
+                      }
                     />
                   </div>
-                  {uploadError ? (
-                    <div className="rounded-lg border border-destructive/60 bg-destructive/10 p-3 text-sm text-destructive">
-                      {uploadError}
-                    </div>
-                  ) : null}
-                  <div className="rounded-lg border border-border/70 p-4 text-sm text-muted-foreground">
-                    {activeCollection
-                      ? 'Upload files to expand this collection. File-level metadata is not yet available.'
-                      : 'This database has no collections yet. Uploading files will create one automatically.'}
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-border/60 p-6 text-sm text-muted-foreground">
-                Select a database from the list to view its details.
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Collections will appear here as soon as files are uploaded.
+                  </p>
+                )}
               </div>
-            )}
+              <div className="space-y-3 rounded-lg border border-border/70 p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">Files attached</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Upload files to add new knowledge to this database.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="gap-2"
+                    onClick={handleUploadClick}
+                    disabled={isUploading}
+                  >
+                    {isUploading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Uploading…
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-4 w-4" />
+                        Add files
+                      </>
+                    )}
+                  </Button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    className="hidden"
+                    onChange={handleFileInputChange}
+                  />
+                </div>
+                {uploadError ? (
+                  <div className="rounded-lg border border-destructive/60 bg-destructive/10 p-3 text-sm text-destructive">
+                    {uploadError}
+                  </div>
+                ) : null}
+                <div className="rounded-lg border border-dashed border-border/60 p-3 text-sm text-muted-foreground">
+                  {activeCollection
+                    ? 'Upload files to expand this collection. File-level metadata is not yet available.'
+                    : 'This database has no collections yet. Uploading files will create one automatically.'}
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="rounded-lg border border-dashed border-border/60 p-6 text-center text-sm text-muted-foreground">
+            No database selected.
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
