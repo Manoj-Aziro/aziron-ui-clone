@@ -103,6 +103,7 @@ function renderTimeline(data, styleConfig) {
           {/* Title with organization and date on same line */}
           <h3 className={styleConfig.timelineTitle}>
             {item.title}
+            &nbsp;
             {item.organization && (
               <span className={styleConfig.timelineOrganization}>
                 {' @ '}

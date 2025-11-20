@@ -9,7 +9,7 @@ import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
 import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import DocumentControls from './DocumentControls';
 import { convertDataToDocxWithHeader } from '@/utils/document-helper';
-import CVTemplate from '@/templates/CVTemplate';
+import CVTemplate from '@/templates/downloads/CVTemplate';
 
 export default function ConvertedDocumentViewer({
   documentData,

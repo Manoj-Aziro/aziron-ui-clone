@@ -217,23 +217,45 @@ export const convertSectionToDocx = (section) => {
     case 'timeline':
       if (Array.isArray(data)) {
         data.forEach((item) => {
-          // Timeline item title with organization and date
-          const titleParts = [item.title];
-          if (item.organization) titleParts.push(`@ ${item.organization}`);
+          // Timeline item title with organization and date (organization in blue and bold)
+          const titleChildren = [
+            new TextRun({
+              text: item.title,
+              bold: true,
+              size: 22,
+            }),
+          ];
+
+          if (item.organization) {
+            titleChildren.push(
+              new TextRun({
+                text: ' @ ',
+                bold: true,
+                size: 22,
+                color: '05339C', // Blue color matching section titles
+              }),
+              new TextRun({
+                text: item.organization,
+                bold: true,
+                size: 22,
+                color: '05339C', // Blue color matching section titles
+              })
+            );
+          }
+
           if (item.startDate || item.endDate) {
             const dateRange = [item.startDate, item.endDate].filter(Boolean).join(' - ');
-            titleParts.push(`(${dateRange})`);
+            titleChildren.push(
+              new TextRun({
+                text: ` (${dateRange})`,
+                size: 22,
+              })
+            );
           }
 
           paragraphs.push(
             new Paragraph({
-              children: [
-                new TextRun({
-                  text: titleParts.join(' '),
-                  bold: true,
-                  size: 22,
-                }),
-              ],
+              children: titleChildren,
               spacing: { before: 150, after: 100 },
             })
           );

@@ -84,8 +84,8 @@ const styles = StyleSheet.create({
   },
   timelineOrganization: {
     fontSize: 11,
-    fontWeight: 'normal',
-    color: '#111827', // text-gray-900
+    fontWeight: 'bold',
+    color: '#05339C', // Blue color matching section titles
     lineHeight: 1.15,
   },
   timelineDate: {

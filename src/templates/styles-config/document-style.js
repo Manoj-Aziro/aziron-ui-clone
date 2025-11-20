@@ -54,7 +54,7 @@ export const PDF_STYLE_CONFIG = {
     'break-after-avoid',
     COMMON_FONT,
   ].join(' '),
-  timelineOrganization: ['font-normal text-gray-900', TEXT_11PT, COMMON_FONT, COMMON_LEADING].join(
+  timelineOrganization: ['font-bold text-[#05339C]', TEXT_11PT, COMMON_FONT, COMMON_LEADING].join(
     ' '
   ),
   timelineDate: ['font-normal text-gray-900', 'text-[10pt]', COMMON_FONT, COMMON_LEADING].join(' '),
