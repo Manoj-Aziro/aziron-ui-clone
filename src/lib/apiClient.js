@@ -31,6 +31,7 @@ apiClient.interceptors.request.use(
     const state = store.getState();
     const token = state.auth.token;
 
+
     if (!token) {
       store.dispatch(logout());
       redirectToLogin();
@@ -38,9 +39,15 @@ apiClient.interceptors.request.use(
       return Promise.reject(new Error('Missing authentication token'));
     }
 
-    const headers = restConfig.headers ?? {};
-    headers['Content-Type'] = 'application/json';
-    headers.Authorization = `Bearer ${token}`;
+    const headers = { ...(restConfig.headers ?? {}) };
+    const isFormData =
+      typeof FormData !== 'undefined' && restConfig.data instanceof FormData;
+
+    if (!isFormData && !headers['Content-Type'] && !headers['content-type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+
+    headers.Authorization = headers.Authorization || `Bearer ${token}`;
 
     return {
       ...restConfig,
