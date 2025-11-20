@@ -393,11 +393,6 @@ export default function PaginatedDocument({
               }}
               dangerouslySetInnerHTML={page}
             />
-
-            {/* Footer */}
-            <footer className={styleConfig.footer}>
-              Page {idx + 1} of {pages.length}
-            </footer>
           </div>
         ))}
       </div>

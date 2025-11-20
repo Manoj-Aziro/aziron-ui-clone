@@ -1,5 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
+import { sanitizeFileName } from '@/utils/document-helper';
+
 const generateId = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
     ? crypto.randomUUID()
@@ -132,9 +134,12 @@ export const sendAgentMessage = createAsyncThunk(
 
         // Handle missing or error document data by creating error response
         const file = files[0];
-        const fileName = file?.name || 'document.pdf';
+        const rawFileName = file?.name || 'document.pdf';
         const fileSize = file?.size || 0;
         const fileType = file?.type || 'application/pdf';
+
+        const fileName = sanitizeFileName(rawFileName);
+
         if (!documentData || documentData.error) {
           const errorDetails = documentData?.error || 'No document data received from API';
           const isNetworkError = documentData?.isNetworkError || false;

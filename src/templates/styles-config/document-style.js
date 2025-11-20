@@ -54,13 +54,13 @@ export const PDF_STYLE_CONFIG = {
     'break-after-avoid',
     COMMON_FONT,
   ].join(' '),
-  timelineOrganization: ['font-normal text-gray-900', TEXT_11PT, COMMON_FONT, COMMON_LEADING].join(
+  timelineOrganization: ['font-bold text-[#05339C]', TEXT_11PT, COMMON_FONT, COMMON_LEADING].join(
     ' '
   ),
   timelineDate: ['font-normal text-gray-900', 'text-[10pt]', COMMON_FONT, COMMON_LEADING].join(' '),
   timelineDescription: BASE_TEXT_STYLE,
   list: 'space-y-0 mt-0.5',
-  listItem: ['ps-2.5 ml-2.5 list-disc', TEXT_11PT, TEXT_GRAY_700, COMMON_LEADING, COMMON_FONT].join(
+  listItem: ['ps-2 ml-9 list-disc', TEXT_11PT, TEXT_GRAY_700, COMMON_LEADING, COMMON_FONT].join(
     ' '
   ),
   tagsContainer: 'flex flex-wrap gap-1 mt-1',

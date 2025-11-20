@@ -1,7 +1,6 @@
 import { useState, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { jsPDF } from 'jspdf';
-import html2canvas from 'html2canvas';
+import { pdf } from '@react-pdf/renderer';
 import { Packer } from 'docx';
 
 import PaginatedDocument from './PaginatedDocument';
@@ -10,6 +9,7 @@ import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
 import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import DocumentControls from './DocumentControls';
 import { convertDataToDocxWithHeader } from '@/utils/document-helper';
+import CVTemplate from '@/templates/downloads/CVTemplate';
 
 export default function ConvertedDocumentViewer({
   documentData,
@@ -59,72 +59,13 @@ export default function ConvertedDocumentViewer({
     }
   };
 
-  // Download converted document as PDF
+  // Download converted document as PDF using @react-pdf/renderer
   const handleDownloadAsPdf = async () => {
     try {
-      // Find the document wrapper
-      const wrapperElement = containerRef.current?.querySelector(
-        '[class*="flex flex-col items-center"]'
-      );
-      if (!wrapperElement) {
-        console.error('Could not find document element to download');
+      if (!documentData) {
+        console.error('No document data available for PDF download');
         return;
       }
-
-      // Get all pages
-      const pages = wrapperElement.querySelectorAll('[data-page]');
-
-      if (pages.length === 0) {
-        console.error('No pages found to download');
-        return;
-      }
-
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'pt',
-        format: [PAGE_WIDTH, PAGE_HEIGHT],
-      });
-
-      // Temporarily show all pages by setting display flex
-      const originalDisplays = [];
-      pages.forEach((page, index) => {
-        originalDisplays[index] = page.style.display;
-        page.style.display = 'flex';
-      });
-
-      // Wait for layout
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      // Render each page separately
-      for (let i = 0; i < pages.length; i++) {
-        const pageElement = pages[i];
-
-        const canvas = await html2canvas(pageElement, {
-          scale: 1.5, // Reduced from 2 to 1.5 for smaller file size while maintaining quality
-          useCORS: true,
-          logging: false,
-          letterRendering: true,
-          allowTaint: true,
-          backgroundColor: '#ffffff',
-        });
-
-        // Use JPEG with compression instead of PNG for much smaller file size
-        const imgData = canvas.toDataURL('image/jpeg', 0.85);
-        const imgWidth = PAGE_WIDTH;
-        const imgHeight = PAGE_HEIGHT;
-
-        if (i > 0) {
-          pdf.addPage();
-        }
-
-        // Use JPEG format with MEDIUM compression
-        pdf.addImage(imgData, 'JPEG', 0, 0, imgWidth, imgHeight, undefined, 'MEDIUM');
-      }
-
-      // Restore original display states
-      pages.forEach((page, index) => {
-        page.style.display = originalDisplays[index];
-      });
 
       // Generate filename: if original file exists, use its name with .pdf extension
       // Otherwise use 'converted-document.pdf'
@@ -134,7 +75,18 @@ export default function ConvertedDocumentViewer({
         filename = `${baseName}-converted.pdf`;
       }
 
-      pdf.save(filename);
+      // Generate PDF blob using @react-pdf/renderer
+      const blob = await pdf(<CVTemplate documentData={documentData} />).toBlob();
+
+      // Create download link
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
     } catch (error) {
       console.error('Failed to download as PDF:', error);
     }
