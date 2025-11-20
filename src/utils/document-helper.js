@@ -11,73 +11,53 @@ import {
 import aziroSymbol from '@/assets/png/aziroSymbol.png';
 import { DOCUMENT_STYLE } from '@/constants';
 
-/**
- * Convert base64 string to Uint8Array (browser-compatible replacement for Buffer)
- * @param {string} base64 - Base64 encoded string
- * @returns {Uint8Array} Byte array
- */
-const base64ToUint8Array = (base64) => {
-  const binaryString = atob(base64);
-  const bytes = new Uint8Array(binaryString.length);
-  for (let i = 0; i < binaryString.length; i++) {
-    bytes[i] = binaryString.charCodeAt(i);
-  }
-  return bytes;
-};
-
-/**
- * Convert documentData to DOCX Document with header (includes logo)
- * This mirrors the same logic used in GenericDocumentTemplate
- * @param {Object} documentData - The document data structure
- * @returns {Promise<import('docx').Document>} DOCX Document object with header
- */
 export const convertDataToDocxWithHeader = async (documentData) => {
-  // Get paragraphs
   const paragraphs = convertDataToDocxParagraphs(documentData);
 
-  // Get logo source - use from documentData header or default aziroSymbol (same as template)
+  // Get logo from user or fallback
   const logoSrc = documentData.header?.logo || aziroSymbol;
 
-  // Convert logo to base64 and extract clean payload for MS Word compatibility
-  let logoBase64 = null;
+  let imageUint8 = null;
+
   if (logoSrc) {
     try {
-      if (logoSrc.startsWith('data:')) {
-        // Already base64 - extract the payload only (remove data:image/png;base64, prefix)
-        logoBase64 = logoSrc.replace(/^data:image\/(png|jpg|jpeg);base64,/, '');
-      } else {
-        // Fetch and convert to base64
+      let dataUrl;
+
+      // CASE 1 — already base64
+      if (logoSrc.startsWith('data:image')) {
+        dataUrl = logoSrc;
+      }
+
+      // CASE 2 — URL (Vite asset or remote)
+      else {
         const response = await fetch(logoSrc);
         const blob = await response.blob();
-        const dataUrl = await new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onloadend = () => resolve(reader.result);
-          reader.readAsDataURL(blob);
+
+        dataUrl = await new Promise((resolve) => {
+          const r = new FileReader();
+          r.onloadend = () => resolve(r.result);
+          r.readAsDataURL(blob);
         });
-        // Extract only the base64 payload (remove data:image/png;base64, prefix)
-        logoBase64 = dataUrl.replace(/^data:image\/(png|jpg|jpeg);base64,/, '');
       }
+
+      // Convert base64 → Uint8Array (docx requires raw bytes)
+      const base64 = dataUrl.split(',')[1];
+      imageUint8 = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
     } catch (err) {
-      console.warn('Failed to process logo for DOCX header:', err);
-      logoBase64 = null;
+      console.warn('Failed to load logo for DOCX:', err);
     }
   }
 
-  // Create header with logo and horizontal line (same as visible in preview)
-  // Logo size: 60x60 pixels (matching h-12 w-12 in Tailwind = 48px, scaled up for better DOCX rendering)
-  // Always include headers config (even if empty) - MS Word requires consistent structure
+  // HEADER
   const headerConfig = {
     default: new Header({
-      children: logoBase64
+      children: imageUint8
         ? [
             new Paragraph({
               children: [
                 new ImageRun({
-                  data: base64ToUint8Array(logoBase64),
-                  transformation: {
-                    width: 60,
-                    height: 60,
-                  },
+                  data: imageUint8, // RAW BYTES — this is what MS Word expects
+                  transformation: { width: 60, height: 60 },
                 }),
               ],
               alignment: AlignmentType.LEFT,
@@ -92,21 +72,13 @@ export const convertDataToDocxWithHeader = async (documentData) => {
               },
             }),
           ]
-        : [
-            new Paragraph({
-              text: 'Aziro', // Empty header if no logo,
-              bord: true,
-              spacing: { after: 100 },
-            }),
-          ],
+        : [],
     }),
   };
 
-  // Create DOCX document with header only (no footer)
   return new Document({
     sections: [
       {
-        properties: {},
         headers: headerConfig,
         children: paragraphs,
       },
