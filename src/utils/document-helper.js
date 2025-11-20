@@ -6,8 +6,6 @@ import {
   AlignmentType,
   Header,
   ImageRun,
-  Footer,
-  PageNumber,
   BorderStyle,
 } from 'docx';
 import aziroSymbol from '@/assets/png/aziroSymbol.png';
@@ -74,30 +72,12 @@ export const convertDataToDocxWithHeader = async (documentData) => {
       }
     : undefined;
 
-  // Create footer with page numbers
-  const footerConfig = {
-    default: new Footer({
-      children: [
-        new Paragraph({
-          alignment: AlignmentType.CENTER,
-          children: [
-            new TextRun({ text: 'Page ', size: 18, font: 'Calibri' }),
-            new TextRun({ children: [PageNumber.CURRENT], size: 18, font: 'Calibri' }),
-            new TextRun({ text: ' of ', size: 18, font: 'Calibri' }),
-            new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 18, font: 'Calibri' }),
-          ],
-        }),
-      ],
-    }),
-  };
-
-  // Create DOCX document with header and footer
+  // Create DOCX document with header only (no footer)
   return new Document({
     sections: [
       {
         properties: {},
         headers: headerConfig,
-        footers: footerConfig,
         children: paragraphs,
       },
     ],
