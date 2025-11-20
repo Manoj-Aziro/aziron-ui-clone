@@ -12,6 +12,20 @@ import aziroSymbol from '@/assets/png/aziroSymbol.png';
 import { DOCUMENT_STYLE } from '@/constants';
 
 /**
+ * Convert base64 string to Uint8Array (browser-compatible replacement for Buffer)
+ * @param {string} base64 - Base64 encoded string
+ * @returns {Uint8Array} Byte array
+ */
+const base64ToUint8Array = (base64) => {
+  const binaryString = atob(base64);
+  const bytes = new Uint8Array(binaryString.length);
+  for (let i = 0; i < binaryString.length; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes;
+};
+
+/**
  * Convert documentData to DOCX Document with header (includes logo)
  * This mirrors the same logic used in GenericDocumentTemplate
  * @param {Object} documentData - The document data structure
@@ -24,33 +38,42 @@ export const convertDataToDocxWithHeader = async (documentData) => {
   // Get logo source - use from documentData header or default aziroSymbol (same as template)
   const logoSrc = documentData.header?.logo || aziroSymbol;
 
-  // Convert logo to base64 if needed
-  let logoBase64 = logoSrc;
-  if (logoSrc && !logoSrc.startsWith('data:')) {
+  // Convert logo to base64 and extract clean payload for MS Word compatibility
+  let logoBase64 = null;
+  if (logoSrc) {
     try {
-      const response = await fetch(logoSrc);
-      const blob = await response.blob();
-      logoBase64 = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result);
-        reader.readAsDataURL(blob);
-      });
+      if (logoSrc.startsWith('data:')) {
+        // Already base64 - extract the payload only (remove data:image/png;base64, prefix)
+        logoBase64 = logoSrc.replace(/^data:image\/(png|jpg|jpeg);base64,/, '');
+      } else {
+        // Fetch and convert to base64
+        const response = await fetch(logoSrc);
+        const blob = await response.blob();
+        const dataUrl = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result);
+          reader.readAsDataURL(blob);
+        });
+        // Extract only the base64 payload (remove data:image/png;base64, prefix)
+        logoBase64 = dataUrl.replace(/^data:image\/(png|jpg|jpeg);base64,/, '');
+      }
     } catch (err) {
-      console.warn('Failed to fetch logo for DOCX header:', err);
+      console.warn('Failed to process logo for DOCX header:', err);
       logoBase64 = null;
     }
   }
 
   // Create header with logo and horizontal line (same as visible in preview)
-  // Logo size: 64x64 pixels (matching h-12 w-12 in Tailwind = 48px, scaled up for better DOCX rendering)
-  const headerConfig = logoBase64
-    ? {
-        default: new Header({
-          children: [
+  // Logo size: 60x60 pixels (matching h-12 w-12 in Tailwind = 48px, scaled up for better DOCX rendering)
+  // Always include headers config (even if empty) - MS Word requires consistent structure
+  const headerConfig = {
+    default: new Header({
+      children: logoBase64
+        ? [
             new Paragraph({
               children: [
                 new ImageRun({
-                  data: logoBase64,
+                  data: base64ToUint8Array(logoBase64),
                   transformation: {
                     width: 60,
                     height: 60,
@@ -68,10 +91,16 @@ export const convertDataToDocxWithHeader = async (documentData) => {
                 },
               },
             }),
+          ]
+        : [
+            new Paragraph({
+              text: 'Aziro', // Empty header if no logo,
+              bord: true,
+              spacing: { after: 100 },
+            }),
           ],
-        }),
-      }
-    : undefined;
+    }),
+  };
 
   // Create DOCX document with header only (no footer)
   return new Document({
@@ -113,7 +142,8 @@ export const convertDataToDocxParagraphs = (documentData) => {
         new TextRun({
           text: name.toUpperCase(),
           bold: true,
-          size: 32,
+          size: 36, // 18pt in half-points
+          font: 'Calibri',
           color: `${DOCUMENT_STYLE.titleColor}`, // Blue color matching PDF
         }),
       ],
@@ -136,7 +166,8 @@ export const convertDataToDocxParagraphs = (documentData) => {
         children: [
           new TextRun({
             text: contactInfo.join(' | '),
-            size: 20,
+            size: 20, // 10pt in half-points
+            font: 'Calibri',
           }),
         ],
         alignment: AlignmentType.CENTER,
@@ -157,7 +188,8 @@ export const convertDataToDocxParagraphs = (documentData) => {
               new TextRun({
                 text: section.title,
                 bold: true,
-                size: 24,
+                size: 26, // 13pt in half-points
+                font: 'Calibri',
                 color: `${DOCUMENT_STYLE.titleColor}`, // Blue color matching PDF
               }),
             ],
@@ -192,8 +224,8 @@ export const convertSectionToDocx = (section) => {
             paragraphs.push(
               new Paragraph({
                 children: [
-                  new TextRun({ text: `${key}: `, bold: true }),
-                  new TextRun({ text: String(value) }),
+                  new TextRun({ text: `${key}: `, bold: true, size: 22, font: 'Calibri' }),
+                  new TextRun({ text: String(value), size: 22, font: 'Calibri' }),
                 ],
                 spacing: { after: 100 },
               })
@@ -207,7 +239,13 @@ export const convertSectionToDocx = (section) => {
       if (data && typeof data === 'string') {
         paragraphs.push(
           new Paragraph({
-            text: data,
+            children: [
+              new TextRun({
+                text: data,
+                size: 22, // 11pt in half-points
+                font: 'Calibri',
+              }),
+            ],
             spacing: { after: 150 },
           })
         );
@@ -222,7 +260,8 @@ export const convertSectionToDocx = (section) => {
             new TextRun({
               text: item.title,
               bold: true,
-              size: 22,
+              size: 22, // 11pt in half-points
+              font: 'Calibri',
             }),
           ];
 
@@ -231,14 +270,16 @@ export const convertSectionToDocx = (section) => {
               new TextRun({
                 text: ' @ ',
                 bold: true,
-                size: 22,
-                color: '05339C', // Blue color matching section titles
+                size: 22, // 11pt in half-points
+                font: 'Calibri',
+                color: '05339C', // Blue color matching section titles (no # prefix for docx library)
               }),
               new TextRun({
                 text: item.organization,
                 bold: true,
-                size: 22,
-                color: '05339C', // Blue color matching section titles
+                size: 22, // 11pt in half-points
+                font: 'Calibri',
+                color: '05339C', // Blue color matching section titles (no # prefix for docx library)
               })
             );
           }
@@ -248,7 +289,8 @@ export const convertSectionToDocx = (section) => {
             titleChildren.push(
               new TextRun({
                 text: ` (${dateRange})`,
-                size: 22,
+                size: 20, // 10pt in half-points
+                font: 'Calibri',
               })
             );
           }
@@ -264,7 +306,13 @@ export const convertSectionToDocx = (section) => {
           if (item.description) {
             paragraphs.push(
               new Paragraph({
-                text: item.description,
+                children: [
+                  new TextRun({
+                    text: item.description,
+                    size: 22, // 11pt in half-points
+                    font: 'Calibri',
+                  }),
+                ],
                 spacing: { after: 100 },
               })
             );
@@ -275,7 +323,13 @@ export const convertSectionToDocx = (section) => {
             item.highlights.forEach((highlight) => {
               paragraphs.push(
                 new Paragraph({
-                  children: [new TextRun({ text: `• ${highlight}` })],
+                  children: [
+                    new TextRun({
+                      text: `• ${highlight}`,
+                      size: 22, // 11pt in half-points
+                      font: 'Calibri',
+                    }),
+                  ],
                   spacing: { after: 80 },
                   indent: { left: 360 },
                 })
@@ -290,7 +344,13 @@ export const convertSectionToDocx = (section) => {
       if (Array.isArray(data)) {
         paragraphs.push(
           new Paragraph({
-            text: data.join(', '),
+            children: [
+              new TextRun({
+                text: data.join(', '),
+                size: 22, // 11pt in half-points
+                font: 'Calibri',
+              }),
+            ],
             spacing: { after: 150 },
           })
         );
@@ -312,7 +372,13 @@ export const convertSectionToDocx = (section) => {
 
           paragraphs.push(
             new Paragraph({
-              children: [new TextRun({ text: `• ${itemText}` })],
+              children: [
+                new TextRun({
+                  text: `• ${itemText}`,
+                  size: 22, // 11pt in half-points
+                  font: 'Calibri',
+                }),
+              ],
               spacing: { after: 80 },
               indent: { left: 360 },
             })
@@ -331,7 +397,8 @@ export const convertSectionToDocx = (section) => {
                   new TextRun({
                     text: card.title,
                     bold: true,
-                    size: 20,
+                    size: 20, // 10pt in half-points
+                    font: 'Calibri',
                   }),
                 ],
                 spacing: { before: 150, after: 100 },
@@ -342,7 +409,13 @@ export const convertSectionToDocx = (section) => {
           if (card.description) {
             paragraphs.push(
               new Paragraph({
-                text: card.description,
+                children: [
+                  new TextRun({
+                    text: card.description,
+                    size: 22, // 11pt in half-points
+                    font: 'Calibri',
+                  }),
+                ],
                 spacing: { after: 100 },
               })
             );
@@ -351,7 +424,13 @@ export const convertSectionToDocx = (section) => {
           if (card.tags && card.tags.length > 0) {
             paragraphs.push(
               new Paragraph({
-                text: `Tags: ${card.tags.join(', ')}`,
+                children: [
+                  new TextRun({
+                    text: `Tags: ${card.tags.join(', ')}`,
+                    size: 22, // 11pt in half-points
+                    font: 'Calibri',
+                  }),
+                ],
                 spacing: { after: 100 },
               })
             );
@@ -362,8 +441,8 @@ export const convertSectionToDocx = (section) => {
               paragraphs.push(
                 new Paragraph({
                   children: [
-                    new TextRun({ text: `${key}: `, bold: true }),
-                    new TextRun({ text: String(value) }),
+                    new TextRun({ text: `${key}: `, bold: true, size: 22, font: 'Calibri' }),
+                    new TextRun({ text: String(value), size: 22, font: 'Calibri' }),
                   ],
                   spacing: { after: 80 },
                 })
