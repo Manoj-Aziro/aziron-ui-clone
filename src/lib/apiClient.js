@@ -30,7 +30,6 @@ apiClient.interceptors.request.use(
 
     const state = store.getState();
     const token = state.auth.token;
-    // const token = "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoiMDI1NDI5MjItYmQ4ZS00ZTdhLWIxMzUtZDc1Yzg0YmZlMDI5IiwidXNlcm5hbWUiOiJhcmFtYWNoYW5kcmFuIiwicm9sZSI6InVzZXIiLCJpc3MiOiJhemlyb24iLCJzdWIiOiIwMjU0MjkyMi1iZDhlLTRlN2EtYjEzNS1kNzVjODRiZmUwMjkiLCJleHAiOjE3NjM2NjQ0MzcsIm5iZiI6MTc2MzU3ODAzNywiaWF0IjoxNzYzNTc4MDM3fQ.POmHRmAXo747IehVMnAQ7XYsJ4M5WcZpPYG1p1TFZzY";
 
 
     if (!token) {

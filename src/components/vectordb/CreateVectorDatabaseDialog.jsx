@@ -20,9 +20,11 @@ const DEFAULT_EMBEDDING_PROVIDER = 'openai';
 const DEFAULT_EMBEDDING_MODEL = 'text-embedding-3-small';
 const DEFAULT_CHUNK_SIZE = 1000;
 const DEFAULT_CHUNK_OVERLAP = 200;
+const COLLECTION_SUFFIX_MIN = 1_000_000_000;
+const COLLECTION_SUFFIX_RANGE = 9_000_000_000;
 
 function buildCollectionName(name) {
-  const randomDigits = Math.floor(1000000000 + Math.random() * 9000000000);
+  const randomDigits = Math.floor(COLLECTION_SUFFIX_MIN + Math.random() * COLLECTION_SUFFIX_RANGE);
   const slug = (name || '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')

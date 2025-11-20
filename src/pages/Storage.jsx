@@ -27,9 +27,13 @@ const DEFAULT_EMBEDDING_PROVIDER = 'openai';
 const DEFAULT_EMBEDDING_MODEL = 'text-embedding-3-small';
 const DEFAULT_CHUNK_SIZE = 1000;
 const DEFAULT_CHUNK_OVERLAP = 200;
+const STORAGE_COLLECTION_SUFFIX_MIN = 100_000;
+const STORAGE_COLLECTION_SUFFIX_RANGE = 900_000;
 
 function buildCollectionName(source) {
-  const randomDigits = Math.floor(100000 + Math.random() * 900000);
+  const randomDigits = Math.floor(
+    STORAGE_COLLECTION_SUFFIX_MIN + Math.random() * STORAGE_COLLECTION_SUFFIX_RANGE
+  );
   const slug = (source || '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
@@ -144,7 +148,7 @@ function VectorDatabasesSkeleton() {
     <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
       {Array.from({ length: 6 }).map((_, index) => (
         <Card key={index} className="flex h-full flex-col justify-between border border-border">
-          <CardHeader className="flex items-start gap-3 p-4">
+          <CardHeader className="flex flex-row items-start gap-3 p-4">
             <Skeleton className="h-10 w-10 rounded-xl" />
             <div className="flex-1 space-y-2">
               <Skeleton className="h-4 w-1/2" />
@@ -332,7 +336,7 @@ function Storage() {
           <EmptyContent>
             <Button
               type="button"
-              className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
+              className="bg-primary text-primary-foreground hover:bg-primary/85"
               onClick={() => setIsCreateDialogOpen(true)}
             >
               Create Vector DB
