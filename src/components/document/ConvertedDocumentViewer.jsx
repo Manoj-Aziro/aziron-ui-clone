@@ -1,7 +1,6 @@
 import { useState, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { jsPDF } from 'jspdf';
-import html2canvas from 'html2canvas';
+import { pdf } from '@react-pdf/renderer';
 import { Packer } from 'docx';
 
 import PaginatedDocument from './PaginatedDocument';
@@ -10,6 +9,7 @@ import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
 import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import DocumentControls from './DocumentControls';
 import { convertDataToDocxWithHeader } from '@/utils/document-helper';
+import CVTemplate from '@/templates/CVTemplate';
 
 export default function ConvertedDocumentViewer({
   documentData,
@@ -59,101 +59,13 @@ export default function ConvertedDocumentViewer({
     }
   };
 
-  // Download converted document as PDF
+  // Download converted document as PDF using @react-pdf/renderer
   const handleDownloadAsPdf = async () => {
     try {
-      // Find the document wrapper
-      const wrapperElement = containerRef.current?.querySelector(
-        '[class*="flex flex-col items-center"]'
-      );
-      if (!wrapperElement) {
-        console.error('Could not find document element to download');
+      if (!documentData) {
+        console.error('No document data available for PDF download');
         return;
       }
-
-      // Get all pages
-      const pages = wrapperElement.querySelectorAll('[data-page]');
-
-      if (pages.length === 0) {
-        console.error('No pages found to download');
-        return;
-      }
-
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'pt',
-        format: [PAGE_WIDTH, PAGE_HEIGHT],
-      });
-
-      // Temporarily show all pages by setting display flex
-      const originalDisplays = [];
-      pages.forEach((page, index) => {
-        originalDisplays[index] = page.style.display;
-        page.style.display = 'flex';
-      });
-
-      // Wait for layout
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      // Render each page separately with maximum quality
-      for (let i = 0; i < pages.length; i++) {
-        const pageElement = pages[i];
-
-        // Use 4x scale for ultra-high quality (higher than device pixel ratio)
-        const scale = 4;
-
-        const canvas = await html2canvas(pageElement, {
-          scale: scale,
-          useCORS: true,
-          logging: false,
-          letterRendering: true,
-          allowTaint: false,
-          backgroundColor: '#ffffff',
-          windowWidth: pageElement.scrollWidth,
-          windowHeight: pageElement.scrollHeight,
-          imageTimeout: 0,
-          removeContainer: true,
-          foreignObjectRendering: false, // Use native rendering for better quality
-          onclone: (clonedDoc) => {
-            // Apply maximum quality text rendering
-            const clonedElement = clonedDoc.querySelector('[data-page]');
-            if (clonedElement) {
-              // Apply crisp text rendering
-              clonedElement.style.fontSmooth = 'always';
-              clonedElement.style.webkitFontSmoothing = 'antialiased';
-              clonedElement.style.mozOsxFontSmoothing = 'grayscale';
-              clonedElement.style.textRendering = 'optimizeLegibility';
-              clonedElement.style.imageRendering = 'high-quality';
-
-              // Ensure all text elements have maximum quality
-              const textElements = clonedElement.querySelectorAll('*');
-              textElements.forEach((el) => {
-                el.style.webkitFontSmoothing = 'antialiased';
-                el.style.mozOsxFontSmoothing = 'grayscale';
-              });
-            }
-          },
-        });
-
-        // Create high-quality image data
-        const imgData = canvas.toDataURL('image/png', 1.0);
-
-        // Calculate dimensions to maintain aspect ratio
-        const imgWidth = PAGE_WIDTH;
-        const imgHeight = PAGE_HEIGHT;
-
-        if (i > 0) {
-          pdf.addPage();
-        }
-
-        // Add image with no compression and high quality
-        pdf.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight, undefined, 'NONE');
-      }
-
-      // Restore original display states
-      pages.forEach((page, index) => {
-        page.style.display = originalDisplays[index];
-      });
 
       // Generate filename: if original file exists, use its name with .pdf extension
       // Otherwise use 'converted-document.pdf'
@@ -163,7 +75,18 @@ export default function ConvertedDocumentViewer({
         filename = `${baseName}-converted.pdf`;
       }
 
-      pdf.save(filename);
+      // Generate PDF blob using @react-pdf/renderer
+      const blob = await pdf(<CVTemplate documentData={documentData} />).toBlob();
+
+      // Create download link
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
     } catch (error) {
       console.error('Failed to download as PDF:', error);
     }

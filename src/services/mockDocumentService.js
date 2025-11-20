@@ -8,10 +8,10 @@
 export const generateMockDocumentData = () => {
   return {
     // TODO: Why this footer?
-    footer: {
-      contactInfo: 'aishwaryabysani3@gmail.com | 8096665569',
-      text: 'Generated Resume Document',
-    },
+    // footer: {
+    //   contactInfo: 'aishwaryabysani3@gmail.com | 8096665569',
+    //   text: 'Generated Resume Document',
+    // },
     header: {
       logo: '',
       organizationName: 'Aishwarya BVN',
