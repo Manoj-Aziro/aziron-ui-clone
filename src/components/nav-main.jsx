@@ -45,21 +45,29 @@ export function NavMain({ items }) {
           {group.label ? <SidebarGroupLabel>{group.label}</SidebarGroupLabel> : null}
           <SidebarMenu>
             {(group.items ?? []).map((item) => {
-              const isActive = isPathActive(item);
+              const isExternal = Boolean(item.external);
+              const isActive = !isExternal && isPathActive(item);
+              const icon = item.icon
+                ? typeof item.icon === 'string'
+                  ? <img src={item.icon} alt="" className="h-4 w-4" />
+                  : <item.icon />
+                : null;
+              const content = isExternal ? (
+                <a href={item.url} target="_blank" rel="noopener noreferrer">
+                  {icon}
+                  <span>{item.title}</span>
+                </a>
+              ) : (
+                <Link to={item.url} aria-current={isActive ? 'page' : undefined}>
+                  {icon}
+                  <span>{item.title}</span>
+                </Link>
+              );
 
               return (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton asChild isActive={isActive}>
-                    <Link to={item.url} aria-current={isActive ? 'page' : undefined}>
-                      {item.icon ? (
-                        typeof item.icon === 'string' ? (
-                          <img src={item.icon} alt="" className="h-4 w-4" />
-                        ) : (
-                          <item.icon />
-                        )
-                      ) : null}
-                      <span>{item.title}</span>
-                    </Link>
+                    {content}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               );

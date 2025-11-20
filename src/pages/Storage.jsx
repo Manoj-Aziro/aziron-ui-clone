@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { IconDatabase } from '@tabler/icons-react';
 
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,7 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty';
 import { getVectorDatabases } from '@/services/apiService';
+import { CreateVectorDatabaseDialog } from '@/components/vectordb/CreateVectorDatabaseDialog';
 
 function formatDate(value) {
   if (!value) return null;
@@ -93,12 +94,13 @@ function Storage() {
   const [vectorDatabases, setVectorDatabases] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
 
-  useEffect(() => {
-    let isMounted = true;
-
-    const fetchVectorDatabases = async () => {
-      setIsLoading(true);
+  const fetchVectorDatabases = useCallback(
+    async ({ showLoading = true } = {}) => {
+      if (showLoading) {
+        setIsLoading(true);
+      }
       setError(null);
 
       try {
@@ -110,40 +112,48 @@ function Storage() {
             ? payload
             : [];
 
-        if (isMounted) {
-          setVectorDatabases(data);
-        }
+        setVectorDatabases(data);
       } catch (fetchError) {
-        if (isMounted) {
-          const message =
-            fetchError instanceof Error
-              ? fetchError.message
-              : 'Unable to load vector databases right now.';
-          setError(message);
-        }
+        const message =
+          fetchError instanceof Error
+            ? fetchError.message
+            : 'Unable to load vector databases right now.';
+        setError(message);
       } finally {
-        if (isMounted) {
+        if (showLoading) {
           setIsLoading(false);
         }
       }
-    };
+    },
+    []
+  );
 
+  useEffect(() => {
     fetchVectorDatabases();
+  }, [fetchVectorDatabases]);
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const handleDatabaseCreated = useCallback(() => {
+    fetchVectorDatabases({ showLoading: false });
+  }, [fetchVectorDatabases]);
 
   const hasVectorDatabases = vectorDatabases.length > 0;
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-semibold text-foreground">Storage</h1>
-        <p className="text-muted-foreground">
-          Manage and review vector databases available to your workspace.
-        </p>
+      <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="space-y-2">
+          <h1 className="text-3xl font-semibold text-foreground">Storage</h1>
+          <p className="text-muted-foreground">
+            Manage and review vector databases available to your workspace.
+          </p>
+        </div>
+        <Button
+          type="button"
+          className="md:w-auto"
+          onClick={() => setIsCreateDialogOpen(true)}
+        >
+          Create Database
+        </Button>
       </header>
 
       {isLoading ? (
@@ -176,12 +186,18 @@ function Storage() {
             <Button
               type="button"
               className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
+              onClick={() => setIsCreateDialogOpen(true)}
             >
               Create Vector DB
             </Button>
           </EmptyContent>
         </Empty>
       )}
+      <CreateVectorDatabaseDialog
+        open={isCreateDialogOpen}
+        onOpenChange={setIsCreateDialogOpen}
+        onDatabaseCreated={handleDatabaseCreated}
+      />
     </section>
   );
 }

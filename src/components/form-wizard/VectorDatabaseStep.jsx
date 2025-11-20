@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Database, Check, ChevronRight, Loader2 } from 'lucide-react';
+import { Database, Check, ChevronRight } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,23 +11,15 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { StepFieldHint } from './StepFieldHint';
 import apiClient from '@/lib/apiClient';
+import { CreateVectorDatabaseDialog } from '@/components/vectordb/CreateVectorDatabaseDialog';
 
 export function VectorDatabaseStep({ values, errors, showValidation, onFieldChange }) {
   const [databases, setDatabases] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isCreateDbModalOpen, setIsCreateDbModalOpen] = useState(false);
-  const [createDbForm, setCreateDbForm] = useState({
-    name: '',
-    description: '',
-    files: [],
-  });
-  const [createDbErrors, setCreateDbErrors] = useState({});
-  const [isCreatingDb, setIsCreatingDb] = useState(false);
 
   const selectedDbId = values.vectorDbId || '';
   const selectedCollectionIds = values.collectionIds || [];
@@ -35,37 +27,33 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
   // Find the selected database
   const selectedDatabase = databases.find((db) => db.id === selectedDbId);
 
-  // Fetch vector databases
-  useEffect(() => {
-    let mounted = true;
+  const fetchDatabases = useCallback(async ({ showLoading = true } = {}) => {
+    if (showLoading) {
+      setIsLoading(true);
+    }
 
-    async function loadDatabases() {
-      try {
-        setIsLoading(true);
-        const response = await apiClient.get('/api/v1/vectordb');
-        const data = response?.data?.data || [];
+    let data = [];
 
-        if (mounted) {
-          setDatabases(data);
-        }
-      } catch (error) {
-        console.error('Failed to load vector databases', error);
-        if (mounted) {
-          setDatabases([]);
-        }
-      } finally {
-        if (mounted) {
-          setIsLoading(false);
-        }
+    try {
+      const response = await apiClient.get('/api/v1/vectordb');
+      data = response?.data?.data || [];
+      setDatabases(data);
+    } catch (error) {
+      console.error('Failed to load vector databases', error);
+      setDatabases([]);
+    } finally {
+      if (showLoading) {
+        setIsLoading(false);
       }
     }
 
-    loadDatabases();
-
-    return () => {
-      mounted = false;
-    };
+    return data;
   }, []);
+
+  // Fetch vector databases
+  useEffect(() => {
+    fetchDatabases();
+  }, [fetchDatabases]);
 
   // When a database is selected, automatically select all collections
   // If clicking the same database, deselect it
@@ -101,114 +89,32 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
   }, []);
 
   const handleOpenCreateModal = useCallback(() => {
-    setCreateDbErrors({});
-    setCreateDbForm({
-      name: '',
-      description: '',
-      files: [],
-    });
     setIsCreateDbModalOpen(true);
   }, []);
-
 
   // Get selected collections count
   const selectedCount = selectedCollectionIds.length;
   const totalCollections = selectedDatabase?.collections?.length || 0;
 
-  const validateCreateDbForm = useCallback((formValues) => {
-    const validationErrors = {};
-    if (!formValues.name.trim()) {
-      validationErrors.name = 'Database name is required.';
-    }
-    if (!formValues.description.trim()) {
-      validationErrors.description = 'Description is required.';
-    }
-    return validationErrors;
-  }, []);
+  const handleDatabaseCreated = useCallback(
+    async ({ databaseId }) => {
+      if (!databaseId) {
+        return;
+      }
+      const latestDatabases = await fetchDatabases({ showLoading: false });
+      const newDb = latestDatabases.find((db) => db.id === databaseId);
+      const hasCollections = newDb?.collections && newDb.collections.length > 0;
 
-  const handleCreateDbFieldChange = useCallback((field, value) => {
-    setCreateDbForm((previous) => ({
-      ...previous,
-      [field]: value,
-    }));
-    setCreateDbErrors((previous) => ({
-      ...previous,
-      [field]: '',
-      form: '',
-    }));
-  }, []);
-
-  const handleFilesChange = useCallback((fileList) => {
-    const filesArray = Array.from(fileList || []);
-    setCreateDbForm((previous) => ({
-      ...previous,
-      files: filesArray,
-    }));
-  }, []);
-
-  const handleCreateDatabase = useCallback(async () => {
-    const errors = validateCreateDbForm(createDbForm);
-    if (Object.keys(errors).length > 0) {
-      setCreateDbErrors(errors);
-      return;
-    }
-
-    setIsCreatingDb(true);
-    setCreateDbErrors({});
-    try {
-      const formData = new FormData();
-      formData.append('name', createDbForm.name.trim());
-      formData.append('description', createDbForm.description.trim());
-      createDbForm.files.forEach((file) => {
-        formData.append('files', file);
-      });
-
-      const response = await apiClient.post('/api/v1/vectordb', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      });
-
-      const createdDb = response?.data?.data;
-      const fallbackId =
-        createdDb?.id ||
-        (typeof globalThis !== 'undefined' && globalThis?.crypto?.randomUUID
-          ? globalThis.crypto.randomUUID()
-          : `temp-${Date.now()}`);
-      const normalizedDb = {
-        id: fallbackId,
-        name: createdDb?.name || createDbForm.name.trim(),
-        description: createdDb?.description || createDbForm.description.trim(),
-        type: createdDb?.type || 'Custom',
-        status: createdDb?.status || 'ready',
-        collections: createdDb?.collections || [],
-      };
-
-      setDatabases((previous) => [normalizedDb, ...previous]);
-      const hasCollections = normalizedDb.collections && normalizedDb.collections.length > 0;
-
-      onFieldChange('vectorDbId', normalizedDb.id);
-      onFieldChange('databaseHasCollections', hasCollections);
+      onFieldChange('vectorDbId', databaseId);
+      onFieldChange('databaseHasCollections', Boolean(hasCollections));
       onFieldChange(
         'collectionIds',
-        hasCollections ? normalizedDb.collections.map((collection) => collection.id) : []
+        hasCollections ? newDb.collections.map((collection) => collection.id) : []
       );
       setIsCreateDbModalOpen(false);
-      setCreateDbForm({
-        name: '',
-        description: '',
-        files: [],
-      });
-    } catch (error) {
-      console.error('Failed to create vector database', error);
-      setCreateDbErrors((previous) => ({
-        ...previous,
-        form: 'Unable to create database. Please try again.',
-      }));
-    } finally {
-      setIsCreatingDb(false);
-    }
-  }, [createDbForm, onFieldChange, validateCreateDbForm]);
+    },
+    [fetchDatabases, onFieldChange]
+  );
 
   if (isLoading) {
     return (
@@ -362,103 +268,11 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
         </DialogContent>
       </Dialog>
 
-      <Dialog
+      <CreateVectorDatabaseDialog
         open={isCreateDbModalOpen}
-        onOpenChange={(open) => {
-          setIsCreateDbModalOpen(open);
-          if (!open) {
-            setCreateDbErrors({});
-            setCreateDbForm({
-              name: '',
-              description: '',
-              files: [],
-            });
-          }
-        }}
-      >
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Create Database</DialogTitle>
-            <DialogDescription>
-              Define a new vector database to attach to your agent&apos;s knowledge base.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="db-name">Database Name</Label>
-              <Input
-                id="db-name"
-                placeholder="Customer Support KB"
-                value={createDbForm.name}
-                onChange={(event) => handleCreateDbFieldChange('name', event.target.value)}
-              />
-              {createDbErrors.name && (
-                <p className="text-xs text-destructive">{createDbErrors.name}</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="db-description">Description</Label>
-              <Textarea
-                id="db-description"
-                placeholder="Short summary of the knowledge stored in this database."
-                value={createDbForm.description}
-                onChange={(event) => handleCreateDbFieldChange('description', event.target.value)}
-                rows={4}
-              />
-              {createDbErrors.description && (
-                <p className="text-xs text-destructive">{createDbErrors.description}</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="db-files">Upload Files</Label>
-              <Input
-                id="db-files"
-                type="file"
-                multiple
-                onChange={(event) => handleFilesChange(event.target.files)}
-              />
-              <p className="text-xs text-muted-foreground">
-                Attach one or more documents to seed this database (optional).
-              </p>
-              {createDbForm.files.length > 0 && (
-                <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-                  {createDbForm.files.map((file) => (
-                    <li key={file.name}>{file.name}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            {createDbErrors.form && (
-              <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
-                {createDbErrors.form}
-              </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setIsCreateDbModalOpen(false);
-                setCreateDbErrors({});
-              }}
-              disabled={isCreatingDb}
-            >
-              Cancel
-            </Button>
-            <Button type="button" onClick={handleCreateDatabase} disabled={isCreatingDb}>
-              {isCreatingDb ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Creating...
-                </>
-              ) : (
-                'Create'
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        onOpenChange={setIsCreateDbModalOpen}
+        onDatabaseCreated={handleDatabaseCreated}
+      />
     </div>
   );
 }

@@ -117,6 +117,17 @@ const DEFAULT_DATA = {
         },
       ],
     },
+    {
+      label: 'SUPPORT',
+      items: [
+        {
+          title: 'Support',
+          url: 'https://chat.google.com/room/AAQAkNrnzaM?cls=1',
+          icon: LifeBuoy,
+          external: true,
+        },
+      ],
+    },
   ],
   navSecondary: [
     {
