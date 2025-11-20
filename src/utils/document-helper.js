@@ -42,6 +42,7 @@ export const convertDataToDocxWithHeader = async (documentData) => {
   }
 
   // Create header with logo and horizontal line (same as visible in preview)
+  // Logo size: 64x64 pixels (matching h-12 w-12 in Tailwind = 48px, scaled up for better DOCX rendering)
   const headerConfig = logoBase64
     ? {
         default: new Header({
@@ -51,8 +52,8 @@ export const convertDataToDocxWithHeader = async (documentData) => {
                 new ImageRun({
                   data: logoBase64,
                   transformation: {
-                    width: 48,
-                    height: 48,
+                    width: 60,
+                    height: 60,
                   },
                 }),
               ],
