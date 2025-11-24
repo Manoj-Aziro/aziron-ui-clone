@@ -239,7 +239,7 @@ function AdaptiveCardHost({ payload, onAction, isLoading = false, loadingAction 
       const coloredElements = container.querySelectorAll('[style*="color"]');
       const replacementColor = resolvedTheme === 'dark' ? '#c1c2c3' : '#2a2a2a';
       coloredElements.forEach((element) => {
-        const inlineColor = element?.style?.color?.replace(/\s+/g, '');
+        const inlineColor = element?.style?.color?.replace?.(/\s+/g, '');
         if (inlineColor && inlineColor === sanitizedTarget) {
           element.style.color = replacementColor;
         }
