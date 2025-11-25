@@ -99,9 +99,6 @@ export function AgentChatSidebar({
     if (previewData && isExpanded) {
       // Collapse the left sidebar when document preview is shown
       setLeftSidebarOpen(false);
-    } else if (!previewData || !isExpanded) {
-      // Expand the left sidebar when preview is closed
-      setLeftSidebarOpen(true);
     }
   }, [previewData, isExpanded, setLeftSidebarOpen]);
 
@@ -661,7 +658,7 @@ export function AgentChatSidebar({
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => setPreviewData(null)}
+                  onClick={() => {setPreviewData(null); setLeftSidebarOpen(true)}}
                   aria-label="Close preview"
                 >
                   <X className="h-5 w-5" />
