@@ -658,7 +658,10 @@ export function AgentChatSidebar({
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => {setPreviewData(null); setLeftSidebarOpen(true)}}
+                  onClick={() => {
+                    setPreviewData(null);
+                    setLeftSidebarOpen(true);
+                  }}
                   aria-label="Close preview"
                 >
                   <X className="h-5 w-5" />
