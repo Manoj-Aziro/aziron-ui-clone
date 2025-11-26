@@ -178,7 +178,6 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
         uploadCollectionName = collectionName;
         uploadInfo = { databaseId, collectionName: uploadCollectionName };
       }
-      console.log(form.files);
       if (form.files.length > 0) {
         await Promise.all(
           form.files.map((file) => {
