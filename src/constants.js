@@ -167,3 +167,5 @@ export const TEMPLATE_COMPONENTS_REGISTRY = {
   // InvoiceTemplate: InvoiceTemplate,
   // ReportTemplate: ReportTemplate,
 };
+
+export const MAX_UPLOAD_SIZE_MB = 5
