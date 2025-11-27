@@ -168,4 +168,4 @@ export const TEMPLATE_COMPONENTS_REGISTRY = {
   // ReportTemplate: ReportTemplate,
 };
 
-export const MAX_UPLOAD_SIZE_MB = 5
+export const MAX_FILE_SIZE_MB = 5

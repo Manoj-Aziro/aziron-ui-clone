@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import apiClient from '@/lib/apiClient';
-import { MAX_UPLOAD_SIZE_MB } from '@/constants';
+import { MAX_FILE_SIZE_MB } from '@/constants';
 
 const DEFAULT_VECTOR_DB_PROVIDER = 'qdrant';
 const DEFAULT_EMBEDDING_PROVIDER = 'openai';
@@ -92,10 +92,12 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
   }, []);
 
   const handleFilesChange = useCallback((fileList) => {
+    // 🧹 Always clear old files first when new selection happens
     setForm((prev) => ({ ...prev, files: [] }));
+    setErrors((prev) => ({ ...prev, files: '' }));
+
     const filesArray = Array.from(fileList || []);
-    const maxUploadSizeMB = MAX_UPLOAD_SIZE_MB ?? 5;
-    const MAX_FILE_SIZE = maxUploadSizeMB * 1024 * 1024;
+    const MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024;
 
     const allowedTypes = [
       'application/pdf',
@@ -107,11 +109,10 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     ];
 
-    // Collect errors
     let fileError = null;
     for (const file of filesArray) {
       if (file.size > MAX_FILE_SIZE) {
-        fileError = `File "${file.name}" exceeds ${maxUploadSizeMB}MB size limit.`;
+        fileError = `File "${file.name}" exceeds ${MAX_FILE_SIZE_MB}MB size limit.`;
         break;
       }
       if (file.type && !allowedTypes.includes(file.type)) {
@@ -121,13 +122,13 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
     }
 
     if (fileError) {
+      // ❌ Show error and do NOT keep previous files
       setErrors((prev) => ({ ...prev, files: fileError }));
-      return; // stop adding invalid files
+      return;
     }
 
-    // ✅ Valid files → update state
+    // ✅ Valid → Save
     setForm((prev) => ({ ...prev, files: filesArray }));
-    setErrors((prev) => ({ ...prev, files: null }));
   }, []);
 
   const handleCreateDatabase = useCallback(async () => {
@@ -270,7 +271,7 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
             />
             <p className="text-xs text-muted-foreground">
               Attach one or more documents (optional). Allowed: PDF, TXT, CSV, Excel, DOC/DOCX. Max
-              size: {MAX_UPLOAD_SIZE_MB ?? 5}MB.
+              size: {MAX_FILE_SIZE_MB ?? 5}MB.
             </p>
 
             {form.files.length > 0 && (
