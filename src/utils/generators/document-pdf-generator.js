@@ -6,24 +6,37 @@
 import React from 'react';
 import { pdf } from '@react-pdf/renderer';
 import { generateFileName } from '@/utils/pdf-generator';
-import CVTemplate from '@/templates/downloads/CVTemplate';
+import { getTemplateComponent } from '@/constants';
 
 /**
  * Generate PDF blob by rendering with @react-pdf/renderer
  * @param {Object} documentData - Generic document data
- * @param {React.Component} TemplateComponent - Template component to use (ignored, uses CVTemplate)
+ * @param {React.Component} TemplateComponent - Template component to use for PDF generation
+ * @param {Object} options - Additional options (documentType, templateId)
  * @returns {Promise<Blob>} PDF blob
  */
 export async function generateDocumentPdfBlob(
   documentData,
-  TemplateComponent = null // Keep for backward compatibility but not used
+  TemplateComponent = null,
+  options = {}
 ) {
   if (!documentData) {
     throw new Error('Document data is required for PDF generation');
   }
 
+  // If no TemplateComponent provided, get from registry
+  if (!TemplateComponent) {
+    const documentType = options.documentType || 'cv';
+    const templateId = options.templateId || 'standard';
+    TemplateComponent = getTemplateComponent(documentType, templateId, 'download');
+
+    if (!TemplateComponent) {
+      throw new Error(`Template not found: ${documentType}.${templateId}.download`);
+    }
+  }
+
   // Use @react-pdf/renderer for consistent PDF generation (same as ConvertedDocumentViewer)
-  const blob = await pdf(React.createElement(CVTemplate, { documentData })).toBlob();
+  const blob = await pdf(React.createElement(TemplateComponent, { documentData })).toBlob();
   return blob;
 }
 

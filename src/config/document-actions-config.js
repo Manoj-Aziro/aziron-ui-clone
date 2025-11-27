@@ -8,7 +8,7 @@ import { Document, Packer } from 'docx';
 
 import { createDocumentActionRegistry, DocumentFileType } from '@/utils/document-actions';
 import documentPdfGenerator from '@/utils/generators/document-pdf-generator';
-import { TEMPLATE_COMPONENTS_REGISTRY } from '@/constants';
+import { getTemplateComponent } from '@/constants';
 import { convertDataToDocxParagraphs } from '@/utils/document-helper';
 
 /**
@@ -34,14 +34,19 @@ export function createDocumentRegistry(context = {}) {
               throw new Error('Document data is required');
             }
 
-            const componentType = options.templateType || 'GenericDocumentTemplate';
-            const TemplateComponent = TEMPLATE_COMPONENTS_REGISTRY[componentType];
+            // Get template from registry using backend-provided identifiers
+            const documentType = options.documentType || 'cv';
+            const templateId = options.templateId || 'standard';
+            const TemplateComponent = getTemplateComponent(documentType, templateId, 'download');
 
             if (!TemplateComponent) {
-              throw new Error(`Unknown template component type: ${componentType}`);
+              throw new Error(`Template not found: ${documentType}.${templateId}.download`);
             }
 
-            const blob = await documentPdfGenerator.generateBlob(data, TemplateComponent);
+            const blob = await documentPdfGenerator.generateBlob(data, TemplateComponent, {
+              documentType,
+              templateId,
+            });
             return blob;
           } catch (error) {
             throw new Error(`PDF generation failed: ${error.message}`);

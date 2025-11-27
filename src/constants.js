@@ -10,6 +10,7 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 import GenericDocumentTemplate from './templates/GenericDocumentTemplate';
+import CVTemplate from './templates/downloads/CVTemplate';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -160,12 +161,110 @@ export const DOCUMENT_STYLE = {
 
 export const PAGE_PADDING = 160; // header + footer space
 
-// Template Component Registry - maps string identifiers to actual template components
+/**
+ * Template Component Registry
+ * Centralized registry for all document templates with support for preview and download variants
+ *
+ * Structure:
+ * {
+ *   [documentType]: {
+ *     [templateId]: {
+ *       preview: Component,  // HTML-based component for in-app preview (React component)
+ *       download: Component, // PDF-optimized component for downloads (@react-pdf/renderer component)
+ *       metadata: {
+ *         name: string,
+ *         description: string,
+ *         category: string
+ *       }
+ *     }
+ *   }
+ * }
+ *
+ * Usage:
+ * - Backend sends: { documentType: 'cv', templateId: 'standard' }
+ * - Preview: TEMPLATE_REGISTRY['cv']['standard'].preview
+ * - Download: TEMPLATE_REGISTRY['cv']['standard'].download
+ */
+export const TEMPLATE_REGISTRY = {
+  cv: {
+    standard: {
+      preview: GenericDocumentTemplate,
+      download: CVTemplate,
+      metadata: {
+        name: 'Standard CV',
+        description: 'Professional CV template with clean layout',
+        category: 'resume',
+      },
+    },
+    // Future CV templates can be added here:
+    // modern: {
+    //   preview: ModernCVPreview,
+    //   download: ModernCVDownload,
+    //   metadata: { ... }
+    // },
+  },
+  // Future document types can be added here:
+  // invoice: {
+  //   standard: {
+  //     preview: InvoicePreview,
+  //     download: InvoiceDownload,
+  //     metadata: { ... }
+  //   }
+  // },
+  // report: {
+  //   technical: {
+  //     preview: TechnicalReportPreview,
+  //     download: TechnicalReportDownload,
+  //     metadata: { ... }
+  //   }
+  // }
+};
+
+/**
+ * Helper function to get template component
+ * @param {string} documentType - Type of document (e.g., 'cv', 'invoice')
+ * @param {string} templateId - Template identifier (e.g., 'standard', 'modern')
+ * @param {string} variant - 'preview' or 'download'
+ * @returns {Component|null} Template component or null if not found
+ */
+export function getTemplateComponent(documentType, templateId = 'standard', variant = 'preview') {
+  try {
+    return TEMPLATE_REGISTRY[documentType]?.[templateId]?.[variant] || null;
+  } catch (error) {
+    console.error(`Template not found: ${documentType}.${templateId}.${variant}`, error);
+    return null;
+  }
+}
+
+/**
+ * Helper function to get template metadata
+ * @param {string} documentType - Type of document
+ * @param {string} templateId - Template identifier
+ * @returns {Object|null} Template metadata or null if not found
+ */
+export function getTemplateMetadata(documentType, templateId = 'standard') {
+  return TEMPLATE_REGISTRY[documentType]?.[templateId]?.metadata || null;
+}
+
+/**
+ * Get all available templates for a document type
+ * @param {string} documentType - Type of document
+ * @returns {Array} Array of template info objects
+ */
+export function getAvailableTemplates(documentType) {
+  const templates = TEMPLATE_REGISTRY[documentType];
+  if (!templates) return [];
+
+  return Object.entries(templates).map(([templateId, config]) => ({
+    id: templateId,
+    ...config.metadata,
+  }));
+}
+
+// Legacy registry for backward compatibility - will be deprecated
 export const TEMPLATE_COMPONENTS_REGISTRY = {
   GenericDocumentTemplate: GenericDocumentTemplate,
-  // Add more templates here as needed
-  // InvoiceTemplate: InvoiceTemplate,
-  // ReportTemplate: ReportTemplate,
+  CVTemplate: CVTemplate,
 };
 
 export const MAX_FILE_SIZE_MB = 5;
