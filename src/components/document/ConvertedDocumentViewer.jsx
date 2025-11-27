@@ -4,17 +4,17 @@ import { pdf } from '@react-pdf/renderer';
 import { Packer } from 'docx';
 
 import PaginatedDocument from './PaginatedDocument';
-import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
 import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
-import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
+import { PAGE_HEIGHT, PAGE_WIDTH, getTemplateComponent } from '@/constants';
 import DocumentControls from './DocumentControls';
 import { convertDataToDocxWithHeader } from '@/utils/document-helper';
-import CVTemplate from '@/templates/downloads/CVTemplate';
 
 export default function ConvertedDocumentViewer({
   documentData,
   dataAttribute = null,
   originalFile = null,
+  documentType = 'cv',
+  templateId = 'standard',
 }) {
   // Local zoom state
   const [zoom, setZoom] = useState(100);
@@ -67,6 +67,13 @@ export default function ConvertedDocumentViewer({
         return;
       }
 
+      // Get download template from registry
+      const DownloadTemplate = getTemplateComponent(documentType, templateId, 'download');
+      if (!DownloadTemplate) {
+        console.error(`Download template not found: ${documentType}.${templateId}.download`);
+        return;
+      }
+
       // Generate filename: if original file exists, use its name with .pdf extension
       // Otherwise use 'converted-document.pdf'
       let filename = 'converted-document.pdf';
@@ -76,7 +83,7 @@ export default function ConvertedDocumentViewer({
       }
 
       // Generate PDF blob using @react-pdf/renderer
-      const blob = await pdf(<CVTemplate documentData={documentData} />).toBlob();
+      const blob = await pdf(<DownloadTemplate documentData={documentData} />).toBlob();
 
       // Create download link
       const url = window.URL.createObjectURL(blob);
@@ -96,6 +103,18 @@ export default function ConvertedDocumentViewer({
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground">
         <p className="text-sm">No converted data available</p>
+      </div>
+    );
+  }
+
+  // Get preview template from registry
+  const PreviewTemplate = getTemplateComponent(documentType, templateId, 'preview');
+  if (!PreviewTemplate) {
+    return (
+      <div className="flex items-center justify-center h-full text-muted-foreground">
+        <p className="text-sm">
+          Preview template not found: {documentType}.{templateId}
+        </p>
       </div>
     );
   }
@@ -123,7 +142,7 @@ export default function ConvertedDocumentViewer({
           style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}
         >
           <PaginatedDocument
-            Template={GenericDocumentTemplate}
+            Template={PreviewTemplate}
             documentData={documentData}
             styleConfig={PDF_STYLE_CONFIG}
             pageHeight={PAGE_HEIGHT}
@@ -138,6 +157,8 @@ export default function ConvertedDocumentViewer({
 ConvertedDocumentViewer.propTypes = {
   documentData: PropTypes.object,
   dataAttribute: PropTypes.string,
+  documentType: PropTypes.string,
+  templateId: PropTypes.string,
   originalFile: PropTypes.shape({
     name: PropTypes.string,
     type: PropTypes.string,
