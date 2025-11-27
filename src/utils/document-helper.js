@@ -12,7 +12,7 @@ import { DOCUMENT_STYLE } from '@/constants';
 import aziroSymbol from '@/assets/png/aziroSymbol.png';
 
 export const convertDataToDocxWithHeader = async (documentData) => {
-  const paragraphs = await convertDataToDocxParagraphs(documentData);
+  const paragraphs = convertDataToDocxParagraphs(documentData);
 
   // Load logo image as Uint8Array (required by docx library)
   // In Vite/browser environment, aziroSymbol is a URL string
@@ -63,7 +63,7 @@ export const convertDataToDocxWithHeader = async (documentData) => {
  * @param {Object} documentData - The document data structure
  * @returns {Array} Array of DOCX Paragraph objects
  */
-export const convertDataToDocxParagraphs = async (documentData) => {
+export const convertDataToDocxParagraphs = (documentData) => {
   const paragraphs = [];
 
   if (!documentData || !documentData.sections) {
