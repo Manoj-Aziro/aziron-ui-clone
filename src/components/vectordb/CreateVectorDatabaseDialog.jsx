@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import apiClient from '@/lib/apiClient';
+import { MAX_FILE_SIZE_MB } from '@/constants';
 
 const DEFAULT_VECTOR_DB_PROVIDER = 'qdrant';
 const DEFAULT_EMBEDDING_PROVIDER = 'openai';
@@ -87,25 +88,61 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
     setErrors((previous) => ({
       ...previous,
       [field]: '',
-      form: '',
     }));
   }, []);
 
   const handleFilesChange = useCallback((fileList) => {
+    // 🧹 Always clear old files first when new selection happens
+    setForm((prev) => ({ ...prev, files: [] }));
+    setErrors((prev) => ({ ...prev, files: '' }));
+
     const filesArray = Array.from(fileList || []);
-    setForm((previous) => ({
-      ...previous,
-      files: filesArray,
-    }));
+    const MAX_FILE_SIZE = MAX_FILE_SIZE_MB * 1024 * 1024;
+
+    const allowedTypes = [
+      'application/pdf',
+      'text/plain',
+      'text/csv',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ];
+
+    let fileError = null;
+    for (const file of filesArray) {
+      if (file.size > MAX_FILE_SIZE) {
+        fileError = `File "${file.name}" exceeds ${MAX_FILE_SIZE_MB}MB size limit.`;
+        break;
+      }
+      if (file.type && !allowedTypes.includes(file.type)) {
+        fileError = `Invalid file type. Allowed: PDF, TXT, CSV, Excel, DOC/DOCX`;
+        break;
+      }
+    }
+
+    if (fileError) {
+      // ❌ Show error and do NOT keep previous files
+      setErrors((prev) => ({ ...prev, files: fileError }));
+      return;
+    }
+
+    // ✅ Valid → Save
+    setForm((prev) => ({ ...prev, files: filesArray }));
   }, []);
 
   const handleCreateDatabase = useCallback(async () => {
     const validationErrors = validate(form);
-    if (Object.keys(validationErrors).length > 0) {
-      setErrors(validationErrors);
-      return;
-    }
 
+    // Merge with existing file error
+    const allErrors = {
+      ...validationErrors,
+      files: errors.files || null,
+    };
+    if (Object.values(allErrors).some(Boolean)) {
+      setErrors(allErrors);
+      return; // stop submit
+    }
     setIsCreating(true);
     setErrors({});
     let uploadInfo = pendingUploadInfo;
@@ -142,7 +179,6 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
         uploadCollectionName = collectionName;
         uploadInfo = { databaseId, collectionName: uploadCollectionName };
       }
-
       if (form.files.length > 0) {
         await Promise.all(
           form.files.map((file) => {
@@ -222,21 +258,22 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
               onChange={(event) => handleFieldChange('description', event.target.value)}
               rows={4}
             />
-            {errors.description && (
-              <p className="text-xs text-destructive">{errors.description}</p>
-            )}
+            {errors.description && <p className="text-xs text-destructive">{errors.description}</p>}
           </div>
           <div className="space-y-2">
             <Label htmlFor="vector-db-files">Upload Files</Label>
             <Input
               id="vector-db-files"
               type="file"
+              accept=".pdf,.txt,.csv,.xls,.xlsx,.doc,.docx"
               multiple
               onChange={(event) => handleFilesChange(event.target.files)}
             />
             <p className="text-xs text-muted-foreground">
-              Attach one or more documents to seed this database (optional).
+              Attach one or more documents (optional). Allowed: PDF, TXT, CSV, Excel, DOC/DOCX. Max
+              size: {MAX_FILE_SIZE_MB ?? 5}MB.
             </p>
+
             {form.files.length > 0 && (
               <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
                 {form.files.map((file) => (
@@ -245,9 +282,9 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
               </ul>
             )}
           </div>
-          {errors.form && (
+          {errors.files && (
             <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive">
-              {errors.form}
+              {errors.files}
             </div>
           )}
         </div>
