@@ -1138,7 +1138,7 @@ const processDocument = async (formData, onProgress, agentId = null, token = nul
                 type: fileType,
                 size: fileSize,
                 data: documentData,
-                templateType: 'GenericDocumentTemplate',
+                templateType: 'StandardCvTemplate',
               },
             },
           },
@@ -1152,7 +1152,7 @@ const processDocument = async (formData, onProgress, agentId = null, token = nul
                 type: fileType,
                 size: fileSize,
                 data: documentData,
-                templateType: 'GenericDocumentTemplate',
+                templateType: 'StandardCvTemplate',
               },
               originalFile: {
                 name: fileName,

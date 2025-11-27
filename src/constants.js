@@ -9,8 +9,8 @@ import {
   UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
-import GenericDocumentTemplate from './templates/GenericDocumentTemplate';
-import CVTemplate from './templates/downloads/CVTemplate';
+import StandardCvTemplate from './templates/preview/StandardCvTemplate';
+import StandardCvDlTemplate from './templates/downloads/StandardCvDlTemplate';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -188,8 +188,8 @@ export const PAGE_PADDING = 160; // header + footer space
 export const TEMPLATE_REGISTRY = {
   cv: {
     standard: {
-      preview: GenericDocumentTemplate,
-      download: CVTemplate,
+      preview: StandardCvTemplate,
+      download: StandardCvDlTemplate,
       metadata: {
         name: 'Standard CV',
         description: 'Professional CV template with clean layout',
@@ -228,12 +228,7 @@ export const TEMPLATE_REGISTRY = {
  * @returns {Component|null} Template component or null if not found
  */
 export function getTemplateComponent(documentType, templateId = 'standard', variant = 'preview') {
-  try {
-    return TEMPLATE_REGISTRY[documentType]?.[templateId]?.[variant] || null;
-  } catch (error) {
-    console.error(`Template not found: ${documentType}.${templateId}.${variant}`, error);
-    return null;
-  }
+  return TEMPLATE_REGISTRY[documentType]?.[templateId]?.[variant] || null;
 }
 
 /**
@@ -260,12 +255,6 @@ export function getAvailableTemplates(documentType) {
     ...config.metadata,
   }));
 }
-
-// Legacy registry for backward compatibility - will be deprecated
-export const TEMPLATE_COMPONENTS_REGISTRY = {
-  GenericDocumentTemplate: GenericDocumentTemplate,
-  CVTemplate: CVTemplate,
-};
 
 export const MAX_FILE_SIZE_MB = 5;
 
