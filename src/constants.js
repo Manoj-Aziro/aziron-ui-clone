@@ -10,7 +10,7 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 import StandardCvTemplate from './templates/preview/StandardCvTemplate';
-import StandardCvDlTemplate from './templates/downloads/StandardCvDlTemplate';
+import StandardCvDlTemplate from './templates/download/StandardCvDlTemplate';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
