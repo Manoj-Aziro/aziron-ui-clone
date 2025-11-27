@@ -8,78 +8,50 @@ import {
   ImageRun,
   BorderStyle,
 } from 'docx';
-import aziroSymbol from '@/assets/png/aziroSymbol.png';
 import { DOCUMENT_STYLE } from '@/constants';
+import aziroSymbol from '@/assets/png/aziroSymbol.png';
 
 export const convertDataToDocxWithHeader = async (documentData) => {
   const paragraphs = convertDataToDocxParagraphs(documentData);
 
-  // Get logo from user or fallback
-  const logoSrc = documentData.header?.logo || aziroSymbol;
-
-  let imageUint8 = null;
-
-  if (logoSrc) {
-    try {
-      let dataUrl;
-
-      // CASE 1 — already base64
-      if (logoSrc.startsWith('data:image')) {
-        dataUrl = logoSrc;
-      }
-
-      // CASE 2 — URL (Vite asset or remote)
-      else {
-        const response = await fetch(logoSrc);
-        const blob = await response.blob();
-
-        dataUrl = await new Promise((resolve) => {
-          const r = new FileReader();
-          r.onloadend = () => resolve(r.result);
-          r.readAsDataURL(blob);
-        });
-      }
-
-      // Convert base64 → Uint8Array (docx requires raw bytes)
-      const base64 = dataUrl.split(',')[1];
-      imageUint8 = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-    } catch (err) {
-      console.warn('Failed to load logo for DOCX:', err);
-    }
-  }
-
-  // HEADER
-  const headerConfig = {
-    default: new Header({
-      children: imageUint8
-        ? [
-            new Paragraph({
-              children: [
-                new ImageRun({
-                  data: imageUint8, // RAW BYTES — this is what MS Word expects
-                  transformation: { width: 60, height: 60 },
-                }),
-              ],
-              alignment: AlignmentType.LEFT,
-              spacing: { after: 200 },
-              border: {
-                bottom: {
-                  color: DOCUMENT_STYLE.headerBorder,
-                  space: 10,
-                  style: BorderStyle.SINGLE,
-                  size: 10,
-                },
-              },
-            }),
-          ]
-        : [],
-    }),
-  };
+  // Load logo image as Uint8Array (required by docx library)
+  // In Vite/browser environment, aziroSymbol is a URL string
+  const response = await window.fetch(aziroSymbol);
+  const arrayBuffer = await response.arrayBuffer();
+  const imageData = new Uint8Array(arrayBuffer);
 
   return new Document({
     sections: [
       {
-        headers: headerConfig,
+        headers: {
+          default: new Header({
+            children: [
+              new Paragraph({
+                children: [
+                  new ImageRun({
+                    type: 'png',
+                    data: imageData,
+                    transformation: {
+                      width: 60,
+                      height: 60,
+                    },
+                  }),
+                ],
+                border: {
+                  bottom: {
+                    color: DOCUMENT_STYLE.headerBorder,
+                    space: 10,
+                    style: BorderStyle.SINGLE,
+                    size: 10,
+                  },
+                },
+                spacing: {
+                  after: 200,
+                },
+              }),
+            ],
+          }),
+        },
         children: paragraphs,
       },
     ],
