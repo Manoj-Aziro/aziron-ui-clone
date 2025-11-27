@@ -1,17 +1,22 @@
 import { useRef, useState } from 'react';
-import { X, Paperclip, FileText } from 'lucide-react';
+import { X, Paperclip, FileText, AlertCircle } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { Button } from '@/components/ui/button';
+import { MAX_FILE_SIZE_MB, ALLOWED_FILE_TYPES, ALLOWED_FILE_EXTENSIONS } from '@/constants';
 
 /**
  * FileUploadPreview Component
  * A reusable file upload component with preview functionality
  * Displays a thumbnail preview for images and file icon for documents
+ * Includes file type and size validation
  */
 export function FileUploadPreview({
   onFileSelect,
   onFileRemove,
-  acceptedFileTypes = '.pdf,.docx',
+  onValidationError,
+  acceptedFileTypes = ALLOWED_FILE_EXTENSIONS,
+  allowedMimeTypes = ALLOWED_FILE_TYPES,
+  maxFileSizeMB = MAX_FILE_SIZE_MB,
   disabled = false,
   className = '',
   hidePreview = false,
@@ -20,6 +25,7 @@ export function FileUploadPreview({
   const fileInputRef = useRef(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [filePreview, setFilePreview] = useState(null);
+  const [validationError, setValidationError] = useState(null);
 
   const handleFileUploadClick = () => {
     if (disabled) return;
@@ -32,6 +38,35 @@ export function FileUploadPreview({
 
     // Reset the input so the same file can be uploaded again
     event.target.value = '';
+
+    // Validate file size
+    const maxSizeBytes = maxFileSizeMB * 1024 * 1024;
+    if (file.size > maxSizeBytes) {
+      const errorMsg = `File "${file.name}" exceeds ${maxFileSizeMB}MB size limit.`;
+      // Call parent callback first
+      if (onValidationError) {
+        onValidationError(errorMsg);
+      }
+      setValidationError(errorMsg);
+      return;
+    }
+
+    // Validate file type
+    if (file.type && !allowedMimeTypes.includes(file.type)) {
+      const errorMsg = 'Invalid file type. Allowed: PDF, TXT, CSV, Excel, DOC/DOCX';
+      // Call parent callback first
+      if (onValidationError) {
+        onValidationError(errorMsg);
+      }
+      setValidationError(errorMsg);
+      return;
+    }
+
+    // Clear any previous validation errors
+    setValidationError(null);
+    if (onValidationError) {
+      onValidationError(null);
+    }
 
     // Store the selected file
     setSelectedFile(file);
@@ -57,6 +92,7 @@ export function FileUploadPreview({
   const handleRemoveFile = () => {
     setSelectedFile(null);
     setFilePreview(null);
+    setValidationError(null);
 
     // Notify parent component
     if (onFileRemove) {
@@ -76,6 +112,25 @@ export function FileUploadPreview({
         aria-label="Upload file"
         disabled={disabled}
       />
+
+      {/* Validation error display - always show errors even when hidePreview is true */}
+      {validationError && !hidePreview && (
+        <div className={`absolute bottom-full left-0 right-0 mb-2 px-2 ${className}`}>
+          <div className="flex items-center gap-2 rounded-lg border border-destructive bg-destructive/10 p-2">
+            <AlertCircle className="h-4 w-4 flex-shrink-0 text-destructive" />
+            <p className="flex-1 text-xs text-destructive">{validationError}</p>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6 flex-shrink-0"
+              onClick={() => setValidationError(null)}
+              aria-label="Dismiss error"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* File preview - shown when a file is selected */}
       {!hidePreview && selectedFile && (
@@ -141,7 +196,10 @@ export function FileUploadPreview({
 FileUploadPreview.propTypes = {
   onFileSelect: PropTypes.func,
   onFileRemove: PropTypes.func,
+  onValidationError: PropTypes.func,
   acceptedFileTypes: PropTypes.string,
+  allowedMimeTypes: PropTypes.arrayOf(PropTypes.string),
+  maxFileSizeMB: PropTypes.number,
   disabled: PropTypes.bool,
   className: PropTypes.string,
   hidePreview: PropTypes.bool,
