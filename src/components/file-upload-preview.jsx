@@ -52,7 +52,7 @@ export function FileUploadPreview({
     }
 
     // Validate file type
-    if (file.type && !allowedMimeTypes.includes(file.type)) {
+    if (!file.type || !allowedMimeTypes.includes(file.type)) {
       const errorMsg = 'Invalid file type. Allowed: PDF, TXT, CSV, Excel, DOC/DOCX';
       // Call parent callback first
       if (onValidationError) {
