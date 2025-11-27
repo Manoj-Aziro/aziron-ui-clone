@@ -168,4 +168,18 @@ export const TEMPLATE_COMPONENTS_REGISTRY = {
   // ReportTemplate: ReportTemplate,
 };
 
-export const MAX_FILE_SIZE_MB = 5
+export const MAX_FILE_SIZE_MB = 5;
+
+// Allowed file types for upload (MIME types)
+export const ALLOWED_FILE_TYPES = [
+  'application/pdf',
+  'text/plain',
+  'text/csv',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+];
+
+// Allowed file extensions for upload (for input accept attribute)
+export const ALLOWED_FILE_EXTENSIONS = '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx';
