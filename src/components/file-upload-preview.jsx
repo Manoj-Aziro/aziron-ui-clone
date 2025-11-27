@@ -51,8 +51,31 @@ export function FileUploadPreview({
       return;
     }
 
-    // Validate file type
-    if (!file.type || !allowedMimeTypes.includes(file.type)) {
+    // Validate file type (with extension fallback for files with empty MIME type)
+    let isValidType = false;
+
+    // First, try MIME type validation if available
+    if (file.type && allowedMimeTypes.includes(file.type)) {
+      isValidType = true;
+    } else if (!file.type || file.type === '') {
+      // Fallback: validate by file extension when MIME type is unavailable
+      const getFileExtension = (filename) => {
+        const parts = filename.split('.');
+        return parts.length > 1 ? '.' + parts.pop().toLowerCase() : '';
+      };
+
+      const fileExt = getFileExtension(file.name);
+      const allowedExtensions = acceptedFileTypes
+        .toLowerCase()
+        .split(',')
+        .map((ext) => ext.trim());
+
+      if (allowedExtensions.includes(fileExt)) {
+        isValidType = true;
+      }
+    }
+
+    if (!isValidType) {
       const errorMsg = 'Invalid file type. Allowed: PDF, TXT, CSV, Excel, DOC/DOCX';
       // Call parent callback first
       if (onValidationError) {
