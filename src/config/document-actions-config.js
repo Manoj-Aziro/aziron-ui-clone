@@ -108,14 +108,19 @@ export function createDocumentRegistry(context = {}) {
     share: {
       generators: {
         [DocumentFileType.PDF]: async (data, options = {}) => {
-          const componentType = options.templateType || 'GenericDocumentTemplate';
-          const TemplateComponent = TEMPLATE_COMPONENTS_REGISTRY[componentType];
+          // Get template from registry using backend-provided identifiers
+          const documentType = options.documentType || 'cv';
+          const templateId = options.templateId || 'standard';
+          const TemplateComponent = getTemplateComponent(documentType, templateId, 'download');
 
           if (!TemplateComponent) {
-            throw new Error(`Unknown template component type: ${componentType}`);
+            throw new Error(`Template not found: ${documentType}.${templateId}.download`);
           }
 
-          return await documentPdfGenerator.generateBlob(data, TemplateComponent);
+          return await documentPdfGenerator.generateBlob(data, TemplateComponent, {
+            documentType,
+            templateId,
+          });
         },
 
         [DocumentFileType.DOCX]: async (data) => {
