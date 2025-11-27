@@ -67,3 +67,12 @@ export const convertToBase64 = (file) => {
     reader.onerror = (error) => reject(error);
   });
 };
+
+/** Get the file extension from a filename
+ * @param {string} filename - The name of the file
+ * @returns {string} The file extension (including the dot), or an empty string if none
+ */
+export const getFileExtension = (filename) => {
+  const parts = filename.split('.');
+  return parts.length > 1 ? '.' + parts.pop().toLowerCase() : '';
+};

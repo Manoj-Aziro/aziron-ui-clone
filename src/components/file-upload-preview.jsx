@@ -2,7 +2,9 @@ import { useRef, useState } from 'react';
 import { X, Paperclip, FileText, AlertCircle } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { Button } from '@/components/ui/button';
+
 import { MAX_FILE_SIZE_MB, ALLOWED_FILE_TYPES, ALLOWED_FILE_EXTENSIONS } from '@/constants';
+import { getFileExtension } from '@/utils';
 
 /**
  * FileUploadPreview Component
@@ -59,10 +61,6 @@ export function FileUploadPreview({
       isValidType = true;
     } else if (!file.type || file.type === '') {
       // Fallback: validate by file extension when MIME type is unavailable
-      const getFileExtension = (filename) => {
-        const parts = filename.split('.');
-        return parts.length > 1 ? '.' + parts.pop().toLowerCase() : '';
-      };
 
       const fileExt = getFileExtension(file.name);
       const allowedExtensions = acceptedFileTypes
