@@ -238,7 +238,7 @@ ListSection.propTypes = {
 };
 
 // Main PDF Document Template
-const CVTemplate = ({ documentData }) => {
+const StandardCvDlTemplate = ({ documentData }) => {
   if (!documentData) return null;
 
   const { sections = [], metadata = {}, header = {} } = documentData;
@@ -295,7 +295,7 @@ const CVTemplate = ({ documentData }) => {
   );
 };
 
-CVTemplate.propTypes = {
+StandardCvDlTemplate.propTypes = {
   documentData: PropTypes.shape({
     metadata: PropTypes.object,
     header: PropTypes.object,
@@ -304,4 +304,4 @@ CVTemplate.propTypes = {
   }).isRequired,
 };
 
-export default CVTemplate;
+export default StandardCvDlTemplate;
