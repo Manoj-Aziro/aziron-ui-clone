@@ -7,7 +7,7 @@
 // Mock document data generator (generic structure)
 export const generateMockDocumentData = () => {
   return {
-    // TODO: Why this footer?
+    // TODO: Why this footer in response?
     // footer: {
     //   contactInfo: 'aishwaryabysani3@gmail.com | 8096665569',
     //   text: 'Generated Resume Document',

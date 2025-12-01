@@ -5,9 +5,10 @@ import { Packer } from 'docx';
 
 import PaginatedDocument from './PaginatedDocument';
 import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
-import { PAGE_HEIGHT, PAGE_WIDTH, getTemplateComponent } from '@/constants';
+import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import DocumentControls from './DocumentControls';
 import { convertDataToDocxWithHeader } from '@/utils/document-helper';
+import { getTemplateComponent } from '@/utils/template-util';
 
 export default function ConvertedDocumentViewer({
   documentData,
