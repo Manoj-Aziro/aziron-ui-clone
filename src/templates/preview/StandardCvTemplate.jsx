@@ -5,7 +5,7 @@ import PropTypes from 'prop-types';
  * Renders any document based on sections array with different types
  * Supports: keyValue, paragraph, timeline, tags, list, cards
  */
-export default function GenericDocumentTemplate({ documentData, styleConfig }) {
+export default function StandardCvTemplate({ documentData, styleConfig }) {
   if (!documentData || !documentData.sections) return null;
 
   const { sections, metadata } = documentData;
@@ -207,7 +207,7 @@ function renderCards(data, styleConfig) {
   );
 }
 
-GenericDocumentTemplate.propTypes = {
+StandardCvTemplate.propTypes = {
   documentData: PropTypes.shape({
     metadata: PropTypes.object,
     header: PropTypes.object,

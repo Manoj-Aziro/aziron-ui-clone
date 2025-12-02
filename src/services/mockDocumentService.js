@@ -7,7 +7,7 @@
 // Mock document data generator (generic structure)
 export const generateMockDocumentData = () => {
   return {
-    // TODO: Why this footer?
+    // TODO: Why this footer in response?
     // footer: {
     //   contactInfo: 'aishwaryabysani3@gmail.com | 8096665569',
     //   text: 'Generated Resume Document',
@@ -1138,7 +1138,7 @@ const processDocument = async (formData, onProgress, agentId = null, token = nul
                 type: fileType,
                 size: fileSize,
                 data: documentData,
-                templateType: 'GenericDocumentTemplate',
+                templateType: 'StandardCvTemplate',
               },
             },
           },
@@ -1152,7 +1152,7 @@ const processDocument = async (formData, onProgress, agentId = null, token = nul
                 type: fileType,
                 size: fileSize,
                 data: documentData,
-                templateType: 'GenericDocumentTemplate',
+                templateType: 'StandardCvTemplate',
               },
               originalFile: {
                 name: fileName,

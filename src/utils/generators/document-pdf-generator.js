@@ -1,28 +1,43 @@
 /**
  * Document PDF Generator
- * Renders PaginatedDocument component and captures it as PDF
+ * Renders documents as PDF using @react-pdf/renderer for consistent, high-quality output
  */
 
+import React from 'react';
+import { pdf } from '@react-pdf/renderer';
 import { generateFileName } from '@/utils/pdf-generator';
-import { renderComponentToPdf } from '@/utils/html-to-pdf';
-import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
+import { getTemplateComponent } from '../template-util';
 
 /**
- * Generate PDF blob by rendering PaginatedDocument
+ * Generate PDF blob by rendering with @react-pdf/renderer
  * @param {Object} documentData - Generic document data
- * @param {React.Component} TemplateComponent - Template component to use
+ * @param {React.Component} TemplateComponent - Template component to use for PDF generation
+ * @param {Object} options - Additional options (documentType, templateId)
  * @returns {Promise<Blob>} PDF blob
  */
 export async function generateDocumentPdfBlob(
   documentData,
-  TemplateComponent = GenericDocumentTemplate
+  TemplateComponent = null,
+  options = {}
 ) {
   if (!documentData) {
     throw new Error('Document data is required for PDF generation');
   }
 
-  // Use renderComponentToPdf from html-to-pdf.js
-  return renderComponentToPdf(documentData, TemplateComponent);
+  // If no TemplateComponent provided, get from registry
+  if (!TemplateComponent) {
+    const documentType = options.documentType || 'cv';
+    const templateId = options.templateId || 'standard';
+    TemplateComponent = getTemplateComponent(documentType, templateId, 'download');
+
+    if (!TemplateComponent) {
+      throw new Error(`Template not found: ${documentType}.${templateId}.download`);
+    }
+  }
+
+  // Use @react-pdf/renderer for consistent PDF generation (same as ConvertedDocumentViewer)
+  const blob = await pdf(React.createElement(TemplateComponent, { documentData })).toBlob();
+  return blob;
 }
 
 /**

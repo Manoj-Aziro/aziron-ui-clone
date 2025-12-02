@@ -139,7 +139,6 @@ export const sendAgentMessage = createAsyncThunk(
         const fileType = file?.type || 'application/pdf';
 
         const fileName = sanitizeFileName(rawFileName);
-
         if (!documentData || documentData.error) {
           const errorDetails = documentData?.error || 'No document data received from API';
           const isNetworkError = documentData?.isNetworkError || false;
@@ -264,7 +263,7 @@ export const sendAgentMessage = createAsyncThunk(
                       type: fileType,
                       size: fileSize,
                       data: documentData,
-                      templateType: 'GenericDocumentTemplate',
+                      templateType: 'StandardCvTemplate',
                     },
                   },
                 },
@@ -278,7 +277,7 @@ export const sendAgentMessage = createAsyncThunk(
                       type: fileType,
                       size: fileSize,
                       data: documentData,
-                      templateType: 'GenericDocumentTemplate',
+                      templateType: 'StandardCvTemplate',
                     },
                     originalFile: {
                       name: fileName,

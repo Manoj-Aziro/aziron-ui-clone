@@ -9,7 +9,8 @@ import {
   UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
-import GenericDocumentTemplate from './templates/GenericDocumentTemplate';
+import StandardCvTemplate from './templates/preview/StandardCvTemplate';
+import StandardCvDlTemplate from './templates/download/StandardCvDlTemplate';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -160,12 +161,63 @@ export const DOCUMENT_STYLE = {
 
 export const PAGE_PADDING = 160; // header + footer space
 
-// Template Component Registry - maps string identifiers to actual template components
-export const TEMPLATE_COMPONENTS_REGISTRY = {
-  GenericDocumentTemplate: GenericDocumentTemplate,
-  // Add more templates here as needed
-  // InvoiceTemplate: InvoiceTemplate,
-  // ReportTemplate: ReportTemplate,
+/**
+ * Template Component Registry
+ * Centralized registry for all document templates with support for preview and download variants
+ *
+ * Structure:
+ * {
+ *   [documentType]: {
+ *     [templateId]: {
+ *       preview: Component,  // HTML-based component for in-app preview (React component)
+ *       download: Component, // PDF-optimized component for downloads (@react-pdf/renderer component)
+ *       metadata: {
+ *         name: string,
+ *         description: string,
+ *         category: string
+ *       }
+ *     }
+ *   }
+ * }
+ *
+ * Usage:
+ * - Backend sends: { documentType: 'cv', templateId: 'standard' }
+ * - Preview: TEMPLATE_REGISTRY['cv']['standard'].preview
+ * - Download: TEMPLATE_REGISTRY['cv']['standard'].download
+ */
+export const TEMPLATE_REGISTRY = {
+  cv: {
+    standard: {
+      preview: StandardCvTemplate,
+      download: StandardCvDlTemplate,
+      metadata: {
+        name: 'Standard CV',
+        description: 'Professional CV template with clean layout',
+        category: 'resume',
+      },
+    },
+    // Future CV templates can be added here:
+    // modern: {
+    //   preview: ModernCVPreview,
+    //   download: ModernCVDownload,
+    //   metadata: { ... }
+    // },
+  },
+  // Future document types can be added here:
+  // invoice: {
+  //   standard: {
+  //     preview: InvoicePreview,
+  //     download: InvoiceDownload,
+  //     metadata: { ... }
+  //   }
+  // },
+  // report: {
+  //   technical: {
+  //     preview: TechnicalReportPreview,
+  //     download: TechnicalReportDownload,
+  //     metadata: { ... }
+  //   }
+  // }
 };
 
 export const MAX_FILE_SIZE_MB = 5;
