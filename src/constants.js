@@ -9,8 +9,8 @@ import {
   UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
-import GenericDocumentTemplate from './templates/GenericDocumentTemplate';
-import CVTemplate from './templates/downloads/CVTemplate';
+import StandardCvTemplate from './templates/preview/StandardCvTemplate';
+import StandardCvDlTemplate from './templates/download/StandardCvDlTemplate';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -188,8 +188,8 @@ export const PAGE_PADDING = 160; // header + footer space
 export const TEMPLATE_REGISTRY = {
   cv: {
     standard: {
-      preview: GenericDocumentTemplate,
-      download: CVTemplate,
+      preview: StandardCvTemplate,
+      download: StandardCvDlTemplate,
       metadata: {
         name: 'Standard CV',
         description: 'Professional CV template with clean layout',
@@ -218,53 +218,6 @@ export const TEMPLATE_REGISTRY = {
   //     metadata: { ... }
   //   }
   // }
-};
-
-/**
- * Helper function to get template component
- * @param {string} documentType - Type of document (e.g., 'cv', 'invoice')
- * @param {string} templateId - Template identifier (e.g., 'standard', 'modern')
- * @param {string} variant - 'preview' or 'download'
- * @returns {Component|null} Template component or null if not found
- */
-export function getTemplateComponent(documentType, templateId = 'standard', variant = 'preview') {
-  try {
-    return TEMPLATE_REGISTRY[documentType]?.[templateId]?.[variant] || null;
-  } catch (error) {
-    console.error(`Template not found: ${documentType}.${templateId}.${variant}`, error);
-    return null;
-  }
-}
-
-/**
- * Helper function to get template metadata
- * @param {string} documentType - Type of document
- * @param {string} templateId - Template identifier
- * @returns {Object|null} Template metadata or null if not found
- */
-export function getTemplateMetadata(documentType, templateId = 'standard') {
-  return TEMPLATE_REGISTRY[documentType]?.[templateId]?.metadata || null;
-}
-
-/**
- * Get all available templates for a document type
- * @param {string} documentType - Type of document
- * @returns {Array} Array of template info objects
- */
-export function getAvailableTemplates(documentType) {
-  const templates = TEMPLATE_REGISTRY[documentType];
-  if (!templates) return [];
-
-  return Object.entries(templates).map(([templateId, config]) => ({
-    id: templateId,
-    ...config.metadata,
-  }));
-}
-
-// Legacy registry for backward compatibility - will be deprecated
-export const TEMPLATE_COMPONENTS_REGISTRY = {
-  GenericDocumentTemplate: GenericDocumentTemplate,
-  CVTemplate: CVTemplate,
 };
 
 export const MAX_FILE_SIZE_MB = 5;

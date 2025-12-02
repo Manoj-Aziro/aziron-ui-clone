@@ -8,8 +8,8 @@ import { Document, Packer } from 'docx';
 
 import { createDocumentActionRegistry, DocumentFileType } from '@/utils/document-actions';
 import documentPdfGenerator from '@/utils/generators/document-pdf-generator';
-import { getTemplateComponent } from '@/constants';
 import { convertDataToDocxParagraphs } from '@/utils/document-helper';
+import { getTemplateComponent } from '@/utils/template-util';
 
 /**
  * Create and configure the document action registry
