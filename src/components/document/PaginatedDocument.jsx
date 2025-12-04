@@ -3,7 +3,7 @@
 import { useRef, useState, useLayoutEffect } from 'react';
 import PropTypes from 'prop-types';
 import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
-import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
+import { PDF_STYLE_CONFIG } from '@/templates/resume/styles-config/document-style';
 import { sanitizeHTML } from '@/utils';
 import aziroSymbol from '@/assets/png/aziroSymbol.png';
 

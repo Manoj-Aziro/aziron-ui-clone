@@ -5,7 +5,7 @@ import PropTypes from 'prop-types';
  * Renders any document based on sections array with different types
  * Supports: keyValue, paragraph, timeline, tags, list, cards
  */
-export default function StandardCvTemplate({ documentData, styleConfig }) {
+export default function professionalTemplate({ documentData, styleConfig }) {
   if (!documentData || !documentData.sections) return null;
 
   const { sections, metadata } = documentData;
@@ -101,14 +101,21 @@ function renderTimeline(data, styleConfig) {
       {data.map((item, index) => (
         <div key={index} className={styleConfig.timelineItem}>
           {/* Title with organization and date on same line */}
-          <h3 className={styleConfig.timelineTitle}>
-            {item.title}
-            &nbsp;
+          <div>
+            <h3
+              className={styleConfig.timelineTitle}
+              style={{ display: 'inline-block', margin: 0 }}
+            >
+              {item.title}
+            </h3>
+            <div className="inline-block">&nbsp;at&nbsp;</div>
             {item.organization && (
-              <span className={styleConfig.timelineOrganization}>
-                {' @ '}
+              <h3
+                className={styleConfig.timelineOrganization}
+                style={{ display: 'inline-block', margin: 0 }}
+              >
                 {item.organization}
-              </span>
+              </h3>
             )}
             {(item.startDate || item.endDate) && (
               <span className={styleConfig.timelineDate}>
@@ -118,7 +125,7 @@ function renderTimeline(data, styleConfig) {
                 {')'}
               </span>
             )}
-          </h3>
+          </div>
           {item.description && (
             <p className={styleConfig.timelineDescription}>{item.description}</p>
           )}
@@ -207,7 +214,7 @@ function renderCards(data, styleConfig) {
   );
 }
 
-StandardCvTemplate.propTypes = {
+professionalTemplate.propTypes = {
   documentData: PropTypes.shape({
     metadata: PropTypes.object,
     header: PropTypes.object,

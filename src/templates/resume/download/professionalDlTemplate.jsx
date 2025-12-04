@@ -84,8 +84,7 @@ const styles = StyleSheet.create({
   },
   timelineOrganization: {
     fontSize: 11,
-    fontWeight: 'bold',
-    color: '#05339C', // Blue color matching section titles
+    color: '#111827', // text-gray-900
     lineHeight: 1.15,
   },
   timelineDate: {
@@ -163,10 +162,10 @@ const TimelineSection = ({ data }) => {
           <Text style={styles.timelineTitle}>
             {item.title}
             {item.organization && (
-              <Text style={styles.timelineOrganization}>
-                {' @ '}
-                {item.organization}
-              </Text>
+              <>
+                <Text style={{ fontWeight: 'normal' }}> at </Text>
+                <Text style={styles.timelineOrganization}>{item.organization}</Text>
+              </>
             )}
             {(item.startDate || item.endDate) && (
               <Text style={styles.timelineDate}>
@@ -238,7 +237,7 @@ ListSection.propTypes = {
 };
 
 // Main PDF Document Template
-const StandardCvDlTemplate = ({ documentData }) => {
+const professionalDlTemplate = ({ documentData }) => {
   if (!documentData) return null;
 
   const { sections = [], metadata = {}, header = {} } = documentData;
@@ -295,7 +294,7 @@ const StandardCvDlTemplate = ({ documentData }) => {
   );
 };
 
-StandardCvDlTemplate.propTypes = {
+professionalDlTemplate.propTypes = {
   documentData: PropTypes.shape({
     metadata: PropTypes.object,
     header: PropTypes.object,
@@ -304,4 +303,4 @@ StandardCvDlTemplate.propTypes = {
   }).isRequired,
 };
 
-export default StandardCvDlTemplate;
+export default professionalDlTemplate;

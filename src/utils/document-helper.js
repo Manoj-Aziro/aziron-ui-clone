@@ -212,11 +212,9 @@ export const convertSectionToDocx = (section) => {
           if (item.organization) {
             titleChildren.push(
               new TextRun({
-                text: ' @ ',
-                bold: true,
+                text: ' at ',
                 size: 22, // 11pt in half-points
                 font: 'Calibri',
-                color: '05339C', // Blue color matching section titles (no # prefix for docx library)
               }),
               new TextRun({
                 text: item.organization,

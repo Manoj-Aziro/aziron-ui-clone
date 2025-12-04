@@ -9,8 +9,8 @@ import {
   UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
-import StandardCvTemplate from './templates/preview/StandardCvTemplate';
-import StandardCvDlTemplate from './templates/download/StandardCvDlTemplate';
+import professionalTemplate from './templates/resume/preview/professionalTemplate';
+import professionalDlTemplate from './templates/resume/download/professionalDlTemplate';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -188,8 +188,8 @@ export const PAGE_PADDING = 160; // header + footer space
 export const TEMPLATE_REGISTRY = {
   resume: {
     professional: {
-      preview: StandardCvTemplate,
-      download: StandardCvDlTemplate,
+      preview: professionalTemplate,
+      download: professionalDlTemplate,
       metadata: {
         name: 'Professional Resume',
         description: 'Professional Resume template with clean layout',

@@ -4,7 +4,7 @@ import { pdf } from '@react-pdf/renderer';
 import { Packer } from 'docx';
 
 import PaginatedDocument from './PaginatedDocument';
-import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
+import { PDF_STYLE_CONFIG } from '@/templates/resume/styles-config/document-style';
 import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import DocumentControls from './DocumentControls';
 import { convertDataToDocxWithHeader } from '@/utils/document-helper';
