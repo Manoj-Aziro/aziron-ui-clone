@@ -422,10 +422,17 @@ export async function handleAdaptiveCardAction(actionData, registry, messageId =
  * @returns {Object} Normalized action metadata
  */
 export function extractActionMetadata(actionData) {
+  // Extract document type and template from parsedData.metadata
+  const metadata = actionData.parsedData?.metadata || {};
+  const documentType = metadata.type || 'resume';
+  const documentTemplate = metadata.template || 'professional';
+
   return {
     action: actionData.action,
     parsedData: actionData.parsedData,
     metadata: actionData.metadata || {},
     originalFile: actionData.originalFile,
+    documentType,
+    documentTemplate,
   };
 }

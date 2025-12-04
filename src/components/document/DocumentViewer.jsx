@@ -13,6 +13,8 @@ export default function DocumentViewer({
   file = null,
   convertedData = null,
   showOriginal = false,
+  documentType = 'resume',
+  documentTemplate = 'professional',
 }) {
   // Show original document
   if (showOriginal && file) {
@@ -26,6 +28,8 @@ export default function DocumentViewer({
         documentData={convertedData}
         originalFile={file}
         dataAttribute="data-converted-document"
+        type={documentType}
+        template={documentTemplate}
       />
     );
   }
@@ -47,4 +51,6 @@ DocumentViewer.propTypes = {
   }),
   convertedData: PropTypes.object,
   showOriginal: PropTypes.bool,
+  documentType: PropTypes.string,
+  documentTemplate: PropTypes.string,
 };

@@ -33,10 +33,11 @@ export function createDocumentRegistry(context = {}) {
             if (!data) {
               throw new Error('Document data is required');
             }
-
-            // Get template from registry using backend-provided identifiers
-            const type = options.type || 'resume';
-            const template = options.template || 'professional';
+            console.log('data', data);
+            console.log('options', options);
+            // Extract type and template from options (passed from extractActionMetadata)
+            const type = options.documentType || 'resume';
+            const template = options.documentTemplate || 'professional';
             const TemplateComponent = getTemplateComponent(type, template, 'download');
 
             if (!TemplateComponent) {
@@ -108,9 +109,9 @@ export function createDocumentRegistry(context = {}) {
     share: {
       generators: {
         [DocumentFileType.PDF]: async (data, options = {}) => {
-          // Get template from registry using backend-provided identifiers
-          const type = options.type || 'resume';
-          const template = options.template || 'professional';
+          // Extract type and template from options (passed from extractActionMetadata)
+          const type = options.documentType || 'resume';
+          const template = options.documentTemplate || 'professional';
           const TemplateComponent = getTemplateComponent(type, template, 'download');
 
           if (!TemplateComponent) {

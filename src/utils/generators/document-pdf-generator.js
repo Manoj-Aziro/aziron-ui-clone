@@ -15,24 +15,13 @@ import { getTemplateComponent } from '../template-util';
  * @param {Object} options - Additional options (type, template)
  * @returns {Promise<Blob>} PDF blob
  */
-export async function generateDocumentPdfBlob(
-  documentData,
-  TemplateComponent = null,
-  options = {}
-) {
+export async function generateDocumentPdfBlob(documentData, TemplateComponent, options = {}) {
   if (!documentData) {
     throw new Error('Document data is required for PDF generation');
   }
 
-  // If no TemplateComponent provided, get from registry
   if (!TemplateComponent) {
-    const type = options.type || 'resume';
-    const template = options.template || 'professional';
-    TemplateComponent = getTemplateComponent(type, template, 'download');
-
-    if (!TemplateComponent) {
-      throw new Error(`Template not found: ${type}.${template}.download`);
-    }
+    throw new Error('Template component is required for PDF generation');
   }
 
   // Use @react-pdf/renderer for consistent PDF generation (same as ConvertedDocumentViewer)
