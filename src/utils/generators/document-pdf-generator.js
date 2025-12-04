@@ -12,7 +12,7 @@ import { getTemplateComponent } from '../template-util';
  * Generate PDF blob by rendering with @react-pdf/renderer
  * @param {Object} documentData - Generic document data
  * @param {React.Component} TemplateComponent - Template component to use for PDF generation
- * @param {Object} options - Additional options (documentType, templateId)
+ * @param {Object} options - Additional options (type, template)
  * @returns {Promise<Blob>} PDF blob
  */
 export async function generateDocumentPdfBlob(
@@ -26,12 +26,12 @@ export async function generateDocumentPdfBlob(
 
   // If no TemplateComponent provided, get from registry
   if (!TemplateComponent) {
-    const documentType = options.documentType || 'cv';
-    const templateId = options.templateId || 'standard';
-    TemplateComponent = getTemplateComponent(documentType, templateId, 'download');
+    const type = options.type || 'resume';
+    const template = options.template || 'professional';
+    TemplateComponent = getTemplateComponent(type, template, 'download');
 
     if (!TemplateComponent) {
-      throw new Error(`Template not found: ${documentType}.${templateId}.download`);
+      throw new Error(`Template not found: ${type}.${template}.download`);
     }
   }
 

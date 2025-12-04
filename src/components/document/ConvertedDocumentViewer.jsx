@@ -14,8 +14,8 @@ export default function ConvertedDocumentViewer({
   documentData,
   dataAttribute = null,
   originalFile = null,
-  documentType = 'cv',
-  templateId = 'standard',
+  type = 'resume',
+  template = 'professional',
 }) {
   // Local zoom state
   const [zoom, setZoom] = useState(100);
@@ -69,9 +69,9 @@ export default function ConvertedDocumentViewer({
       }
 
       // Get download template from registry
-      const DownloadTemplate = getTemplateComponent(documentType, templateId, 'download');
+      const DownloadTemplate = getTemplateComponent(type, template, 'download');
       if (!DownloadTemplate) {
-        console.error(`Download template not found: ${documentType}.${templateId}.download`);
+        console.error(`Download template not found: ${type}.${template}.download`);
         return;
       }
 
@@ -109,12 +109,12 @@ export default function ConvertedDocumentViewer({
   }
 
   // Get preview template from registry
-  const PreviewTemplate = getTemplateComponent(documentType, templateId, 'preview');
+  const PreviewTemplate = getTemplateComponent(type, template, 'preview');
   if (!PreviewTemplate) {
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground">
         <p className="text-sm">
-          Preview template not found: {documentType}.{templateId}
+          Preview template not found: {type}.{template}
         </p>
       </div>
     );
@@ -158,8 +158,8 @@ export default function ConvertedDocumentViewer({
 ConvertedDocumentViewer.propTypes = {
   documentData: PropTypes.object,
   dataAttribute: PropTypes.string,
-  documentType: PropTypes.string,
-  templateId: PropTypes.string,
+  type: PropTypes.string,
+  template: PropTypes.string,
   originalFile: PropTypes.shape({
     name: PropTypes.string,
     type: PropTypes.string,

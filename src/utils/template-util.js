@@ -2,16 +2,16 @@ import { TEMPLATE_REGISTRY } from '@/constants';
 
 /**
  * Helper function to get template component
- * @param {string} documentType - Type of document (e.g., 'cv', 'invoice')
- * @param {string} templateId - Template identifier (e.g., 'standard', 'modern')
+ * @param {string} type - Type of document (e.g., 'resume', 'invoice')
+ * @param {string} template - Template identifier (e.g., 'professional', 'modern')
  * @param {string} variant - 'preview' or 'download'
  * @returns {Component|null} Template component or null if not found
  */
-export function getTemplateComponent(documentType, templateId = 'standard', variant = 'preview') {
-  const component = TEMPLATE_REGISTRY[documentType]?.[templateId]?.[variant] || null;
+export function getTemplateComponent(type, template = 'professional', variant = 'preview') {
+  const component = TEMPLATE_REGISTRY[type]?.[template]?.[variant] || null;
   if (component === null) {
     console.warn(
-      `[getTemplateComponent] Template not found: documentType="${documentType}", templateId="${templateId}", variant="${variant}"`
+      `[getTemplateComponent] Template not found: type="${type}", template="${template}", variant="${variant}"`
     );
   }
   return component;
@@ -19,25 +19,25 @@ export function getTemplateComponent(documentType, templateId = 'standard', vari
 
 /**
  * Helper function to get template metadata
- * @param {string} documentType - Type of document
- * @param {string} templateId - Template identifier
+ * @param {string} type - Type of document
+ * @param {string} template - Template identifier
  * @returns {Object|null} Template metadata or null if not found
  */
-export function getTemplateMetadata(documentType, templateId = 'standard') {
-  return TEMPLATE_REGISTRY[documentType]?.[templateId]?.metadata || null;
+export function getTemplateMetadata(type, template = 'professional') {
+  return TEMPLATE_REGISTRY[type]?.[template]?.metadata || null;
 }
 
 /**
  * Get all available templates for a document type
- * @param {string} documentType - Type of document
+ * @param {string} type - Type of document
  * @returns {Array} Array of template info objects
  */
-export function getAvailableTemplates(documentType) {
-  const templates = TEMPLATE_REGISTRY[documentType];
+export function getAvailableTemplates(type) {
+  const templates = TEMPLATE_REGISTRY[type];
   if (!templates) return [];
 
-  return Object.entries(templates).map(([templateId, config]) => ({
-    id: templateId,
+  return Object.entries(templates).map(([template, config]) => ({
+    id: template,
     ...config.metadata,
   }));
 }

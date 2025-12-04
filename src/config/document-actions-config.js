@@ -35,17 +35,17 @@ export function createDocumentRegistry(context = {}) {
             }
 
             // Get template from registry using backend-provided identifiers
-            const documentType = options.documentType || 'cv';
-            const templateId = options.templateId || 'standard';
-            const TemplateComponent = getTemplateComponent(documentType, templateId, 'download');
+            const type = options.type || 'resume';
+            const template = options.template || 'professional';
+            const TemplateComponent = getTemplateComponent(type, template, 'download');
 
             if (!TemplateComponent) {
-              throw new Error(`Template not found: ${documentType}.${templateId}.download`);
+              throw new Error(`Template not found: ${type}.${template}.download`);
             }
 
             const blob = await documentPdfGenerator.generateBlob(data, TemplateComponent, {
-              documentType,
-              templateId,
+              type,
+              template,
             });
             return blob;
           } catch (error) {
@@ -109,17 +109,17 @@ export function createDocumentRegistry(context = {}) {
       generators: {
         [DocumentFileType.PDF]: async (data, options = {}) => {
           // Get template from registry using backend-provided identifiers
-          const documentType = options.documentType || 'cv';
-          const templateId = options.templateId || 'standard';
-          const TemplateComponent = getTemplateComponent(documentType, templateId, 'download');
+          const type = options.type || 'resume';
+          const template = options.template || 'professional';
+          const TemplateComponent = getTemplateComponent(type, template, 'download');
 
           if (!TemplateComponent) {
-            throw new Error(`Template not found: ${documentType}.${templateId}.download`);
+            throw new Error(`Template not found: ${type}.${template}.download`);
           }
 
           return await documentPdfGenerator.generateBlob(data, TemplateComponent, {
-            documentType,
-            templateId,
+            type,
+            template,
           });
         },
 

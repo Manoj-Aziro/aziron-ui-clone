@@ -167,8 +167,8 @@ export const PAGE_PADDING = 160; // header + footer space
  *
  * Structure:
  * {
- *   [documentType]: {
- *     [templateId]: {
+ *   [type]: {
+ *     [template]: {
  *       preview: Component,  // HTML-based component for in-app preview (React component)
  *       download: Component, // PDF-optimized component for downloads (@react-pdf/renderer component)
  *       metadata: {
@@ -181,22 +181,22 @@ export const PAGE_PADDING = 160; // header + footer space
  * }
  *
  * Usage:
- * - Backend sends: { documentType: 'cv', templateId: 'standard' }
- * - Preview: TEMPLATE_REGISTRY['cv']['standard'].preview
- * - Download: TEMPLATE_REGISTRY['cv']['standard'].download
+ * - Backend sends: { type: 'resume', template: 'professional' }
+ * - Preview: TEMPLATE_REGISTRY['resume']['professional'].preview
+ * - Download: TEMPLATE_REGISTRY['resume']['professional'].download
  */
 export const TEMPLATE_REGISTRY = {
-  cv: {
-    standard: {
+  resume: {
+    professional: {
       preview: StandardCvTemplate,
       download: StandardCvDlTemplate,
       metadata: {
-        name: 'Standard CV',
-        description: 'Professional CV template with clean layout',
+        name: 'Professional Resume',
+        description: 'Professional Resume template with clean layout',
         category: 'resume',
       },
     },
-    // Future CV templates can be added here:
+    // Future Resume templates can be added here:
     // modern: {
     //   preview: ModernCVPreview,
     //   download: ModernCVDownload,
@@ -205,7 +205,7 @@ export const TEMPLATE_REGISTRY = {
   },
   // Future document types can be added here:
   // invoice: {
-  //   standard: {
+  //   professional: {
   //     preview: InvoicePreview,
   //     download: InvoiceDownload,
   //     metadata: { ... }
