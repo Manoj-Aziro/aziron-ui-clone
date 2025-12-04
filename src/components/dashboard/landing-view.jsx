@@ -39,12 +39,10 @@ function LandingView({
   isDatabaseLoading,
 }) {
   return (
-    <div className="relative flex min-h-screen w-full flex-col items-center px-4 py-6 lg:px-8">
-      <div className="mt-36 flex w-full max-w-4xl flex-col items-center gap-8 text-center">
-        <div className="space-y-6">
-          <h1 className="text-3xl text-foreground">
-            {`Good Day, ${fullName || 'there'}`}
-          </h1>
+    <div className="relative flex h-full w-full flex-col items-center justify-center px-4 lg:px-8 overflow-hidden">
+      <div className="flex w-full max-w-4xl flex-col items-center gap-4 text-center">
+        <div className="space-y-4">
+          <h1 className="text-3xl text-foreground">{`Good Day, ${fullName || 'there'}`}</h1>
         </div>
 
         <form onSubmit={onSubmit} className="w-full max-w-2xl">
@@ -111,8 +109,8 @@ function LandingView({
         </div>
       </div>
 
-      <div className="pointer-events-none absolute bottom-0 left-0 right-0 flex w-full justify-center">
-        <div className="w-full">
+      <div className="pointer-events-none absolute bottom-0 left-0 right-0 flex w-full justify-center overflow-hidden">
+        <div className="w-full translate-y-1/3">
           <img src={cityIllustration} alt="City skyline" className="h-auto w-full opacity-70" />
         </div>
       </div>
