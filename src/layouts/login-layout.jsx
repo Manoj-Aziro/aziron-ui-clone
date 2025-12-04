@@ -1,8 +1,6 @@
 import { Outlet } from 'react-router-dom';
 
-import { APP_DESCRIPTION, APP_NAME } from '@/constants';
-import { ThemeToggle } from '@/components/theme-toggle';
-import azironGroupedLogo from '@/assets/svg/azironGroupedLogo.svg';
+import { APP_DESCRIPTION } from '@/constants';
 import loginLeft from '@/assets/svg/login-left.svg';
 import loginRight from '@/assets/svg/login-right.svg';
 
@@ -16,11 +14,14 @@ export default function LoginLayout() {
           alt=""
           aria-hidden="true"
           className="w-[520px] max-w-none opacity-80"
-          style={{ filter: 'brightness(0) saturate(100%) invert(25%) sepia(0%) saturate(0%) hue-rotate(0deg) brightness(100%) contrast(100%)' }}
+          style={{
+            filter:
+              'brightness(0) saturate(100%) invert(25%) sepia(0%) saturate(0%) hue-rotate(0deg) brightness(100%) contrast(100%)',
+          }}
           draggable="false"
         />
       </div>
-      
+
       {/* Bottom-right SVG - login-right.svg */}
       <div className="pointer-events-none absolute -bottom-32 -right-24 hidden select-none lg:block z-0">
         <img
@@ -28,7 +29,10 @@ export default function LoginLayout() {
           alt=""
           aria-hidden="true"
           className="w-[520px] max-w-none opacity-60"
-          style={{ filter: 'brightness(0) saturate(100%) invert(25%) sepia(0%) saturate(0%) hue-rotate(0deg) brightness(100%) contrast(100%)' }}
+          style={{
+            filter:
+              'brightness(0) saturate(100%) invert(25%) sepia(0%) saturate(0%) hue-rotate(0deg) brightness(100%) contrast(100%)',
+          }}
           draggable="false"
         />
       </div>
@@ -43,7 +47,7 @@ export default function LoginLayout() {
           <p className="max-w-md">{APP_DESCRIPTION}</p>
         </div>
       </aside>
-      
+
       {/* Main content with higher z-index to ensure form stays above SVGs - full width on mobile, 50% on large screens */}
       <main className="z-20 flex w-full flex-col justify-center px-4 py-16 sm:px-8 lg:w-1/2 lg:px-12">
         <div className="w-full space-y-8 relative pb-10 flex flex-col items-center justify-center">
@@ -55,6 +59,5 @@ export default function LoginLayout() {
         </div>
       </main>
     </div>
-
   );
 }
