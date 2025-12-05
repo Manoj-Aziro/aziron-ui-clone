@@ -6,7 +6,6 @@
 import React from 'react';
 import { pdf } from '@react-pdf/renderer';
 import { generateFileName } from '@/utils/pdf-generator';
-import { getTemplateComponent } from '../template-util';
 
 /**
  * Generate PDF blob by rendering with @react-pdf/renderer
