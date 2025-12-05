@@ -61,9 +61,10 @@ export function createDocumentRegistry(context = {}) {
             }
 
             // Extract type and template from options
-            const type = options.documentType || 'resume';
-            const template = options.documentTemplate || 'professional';
-            downloadDocx(data, type, template, options.originalFileName);
+            // TODO: Use type and template after organising docx templates.
+            // const type = options.documentType || 'resume';
+            // const template = options.documentTemplate || 'professional';
+            downloadDocx(data, options.originalFileName);
           } catch (error) {
             throw new Error(`DOCX generation failed: ${error.message}`);
           } finally {
