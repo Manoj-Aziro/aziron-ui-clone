@@ -9,6 +9,7 @@ import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import DocumentControls from './DocumentControls';
 import { convertDataToDocxWithHeader } from '@/templates/resume/download/docx/professionalDlTemplate';
 import { getTemplateComponent } from '@/utils/template-util';
+import { getConvertedFilename } from '@/utils';
 
 export default function ConvertedDocumentViewer({
   documentData,
@@ -42,13 +43,7 @@ export default function ConvertedDocumentViewer({
       const link = document.createElement('a');
       link.href = url;
 
-      // Generate filename: if original file exists, use its name with .docx extension
-      // Otherwise use 'converted-document.docx'
-      let filename = 'converted-document.docx';
-      if (originalFile?.name) {
-        const baseName = originalFile.name.replace(/\.[^/.]+$/, '');
-        filename = `${baseName}-converted.docx`;
-      }
+      const filename = getConvertedFilename(originalFile?.name, 'docx');
 
       link.download = filename;
       document.body.appendChild(link);
@@ -75,13 +70,7 @@ export default function ConvertedDocumentViewer({
         return;
       }
 
-      // Generate filename: if original file exists, use its name with .pdf extension
-      // Otherwise use 'converted-document.pdf'
-      let filename = 'converted-document.pdf';
-      if (originalFile?.name) {
-        const baseName = originalFile.name.replace(/\.[^/.]+$/, '');
-        filename = `${baseName}-converted.pdf`;
-      }
+      const filename = getConvertedFilename(originalFile?.name);
 
       // Generate PDF blob using @react-pdf/renderer
       const blob = await pdf(<DownloadTemplate documentData={documentData} />).toBlob();

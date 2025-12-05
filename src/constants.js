@@ -10,7 +10,7 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
-import professionalDlTemplate from './templates/resume/download/professionalDlTemplate';
+import professionalDlTemplate from './templates/resume/download/pdf/professionalDlTemplate';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -235,3 +235,31 @@ export const ALLOWED_FILE_TYPES = [
 
 // Allowed file extensions for upload (for input accept attribute)
 export const ALLOWED_FILE_EXTENSIONS = '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx';
+
+/**
+ * Document file types enumeration
+ */
+export const DOCUMENT_FILE_TYPES = {
+  PDF: 'pdf',
+  DOCX: 'docx',
+  DOC: 'doc',
+  TXT: 'txt',
+  HTML: 'html',
+  JSON: 'json',
+  XML: 'xml',
+  CSV: 'csv',
+};
+
+// MIME type mapping to file extensions
+export const MIME_TYPES_MAP = {
+  'application/pdf': DOCUMENT_FILE_TYPES.PDF,
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+    DOCUMENT_FILE_TYPES.DOCX,
+  'application/msword': DOCUMENT_FILE_TYPES.DOC,
+  'text/plain': DOCUMENT_FILE_TYPES.TXT,
+  'text/html': DOCUMENT_FILE_TYPES.HTML,
+  'application/json': DOCUMENT_FILE_TYPES.JSON,
+  'application/xml': DOCUMENT_FILE_TYPES.XML,
+  'text/xml': DOCUMENT_FILE_TYPES.XML,
+  'text/csv': DOCUMENT_FILE_TYPES.CSV,
+};
