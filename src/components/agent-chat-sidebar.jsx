@@ -38,6 +38,7 @@ import FileUploadPreview from '@/components/file-upload-preview';
 import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { useAgentSidebar } from '@/components/app-layout';
 import { convertToBase64 } from '@/utils';
+import { DEV_ENV } from '@/constants';
 
 export function AgentChatSidebar({
   agent,
@@ -125,12 +126,12 @@ export function AgentChatSidebar({
 
       try {
         // Log the incoming action data for debugging (development only)
-        if (import.meta.env.DEV) {
+        if (DEV_ENV) {
           console.log('Incoming action data:', actionData);
         }
         // Extract and normalize action metadata
         const normalized = extractActionMetadata(actionData);
-        if (import.meta.env.DEV) {
+        if (DEV_ENV) {
           console.log('Normalized action data:', normalized);
         }
 

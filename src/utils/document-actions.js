@@ -4,6 +4,9 @@
  * Supports multiple file types (PDF, DOCX, etc.) and action types (download, preview, share, etc.)
  */
 
+import { DEV_ENV } from '@/constants';
+import { getConvertedFilename } from '.';
+
 /**
  * Document action types enumeration
  */
@@ -64,6 +67,13 @@ class DocumentActionHandler {
  */
 export class DownloadActionHandler extends DocumentActionHandler {
   async execute(actionData, messageId = null) {
+    if (DEV_ENV) {
+      console.log('🔴 DownloadActionHandler.execute called:', {
+        action: actionData.action,
+        messageId,
+      });
+    }
+
     if (!this.validate(actionData)) {
       throw new Error('Invalid action data for download');
     }
@@ -78,15 +88,7 @@ export class DownloadActionHandler extends DocumentActionHandler {
     // e.g., 'application/pdf' -> 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' -> 'docx'
     fileType = this.normalizeFileType(fileType);
 
-    // Get fileName from parsedData.name or fallback to actionData.fileName
-    let fileName = parsedData?.name || actionData.fileName;
-
-    // Ensure fileName has proper extension
-    if (!fileName) {
-      fileName = `document.${fileType}`;
-    } else if (!fileName.toLowerCase().endsWith(`.${fileType}`)) {
-      fileName = `${fileName}.${fileType}`;
-    }
+    const fileName = getConvertedFilename(parsedData?.name, fileType);
 
     // If blob is already provided, download it directly
     if (blob instanceof Blob) {
@@ -137,6 +139,14 @@ export class DownloadActionHandler extends DocumentActionHandler {
    * @returns {Promise<Blob>}
    */
   async generateFile(data, fileType, options = {}, messageId = null) {
+    if (DEV_ENV) {
+      console.log('⚡ DownloadActionHandler.generateFile called:', {
+        fileType,
+        hasData: !!data,
+        options,
+      });
+    }
+
     const generator = this.config.generators?.[fileType];
 
     if (!generator) {
@@ -147,6 +157,7 @@ export class DownloadActionHandler extends DocumentActionHandler {
       throw new Error(`Generator for ${fileType} is not a function`);
     }
 
+    console.log('⚡ Calling generator for file type:', fileType);
     return await generator(data, options, messageId);
   }
 

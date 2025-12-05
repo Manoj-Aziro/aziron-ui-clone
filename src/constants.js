@@ -263,3 +263,5 @@ export const MIME_TYPES_MAP = {
   'text/xml': DOCUMENT_FILE_TYPES.XML,
   'text/csv': DOCUMENT_FILE_TYPES.CSV,
 };
+
+export const DEV_ENV = import.meta.env.DEV;

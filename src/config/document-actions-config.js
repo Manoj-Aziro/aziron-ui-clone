@@ -10,6 +10,7 @@ import { createDocumentActionRegistry, DocumentFileType } from '@/utils/document
 import documentPdfGenerator from '@/utils/generators/document-pdf-generator';
 import { convertDataToDocxParagraphs } from '@/templates/resume/download/docx/professionalDlTemplate';
 import { getTemplateComponent } from '@/utils/template-util';
+import { DEV_ENV } from '@/constants';
 
 /**
  * Create and configure the document action registry
@@ -58,6 +59,9 @@ export function createDocumentRegistry(context = {}) {
         // DOCX generator for documents
         [DocumentFileType.DOCX]: async (data, _options, messageId = null) => {
           try {
+            if (DEV_ENV) {
+              console.log('🔵 DOWNLOAD DOCX Generator called with data:', data);
+            }
             if (setIsDownloading) setIsDownloading(true, messageId);
 
             // Validate data
@@ -124,9 +128,11 @@ export function createDocumentRegistry(context = {}) {
         },
 
         [DocumentFileType.DOCX]: async (data) => {
+          if (DEV_ENV) {
+            console.log('🟢 SHARE DOCX Generator called with data:', data);
+          }
           // Convert document data to DOCX paragraphs
           const paragraphs = convertDataToDocxParagraphs(data);
-
           // Create DOCX document with text content
           const doc = new Document({
             sections: [
