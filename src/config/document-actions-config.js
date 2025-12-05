@@ -8,7 +8,7 @@ import { Document, Packer } from 'docx';
 
 import { createDocumentActionRegistry, DocumentFileType } from '@/utils/document-actions';
 import documentPdfGenerator from '@/utils/generators/document-pdf-generator';
-import { convertDataToDocxParagraphs } from '@/utils/document-helper';
+import { convertDataToDocxParagraphs } from '@/templates/resume/download/docx/professionalDlTemplate';
 import { getTemplateComponent } from '@/utils/template-util';
 
 /**
@@ -33,8 +33,7 @@ export function createDocumentRegistry(context = {}) {
             if (!data) {
               throw new Error('Document data is required');
             }
-            console.log('data', data);
-            console.log('options', options);
+
             // Extract type and template from options (passed from extractActionMetadata)
             const type = options.documentType || 'resume';
             const template = options.documentTemplate || 'professional';

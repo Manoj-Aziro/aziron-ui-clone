@@ -7,7 +7,7 @@ import PaginatedDocument from './PaginatedDocument';
 import { PDF_STYLE_CONFIG } from '@/templates/resume/styles-config/document-style';
 import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import DocumentControls from './DocumentControls';
-import { convertDataToDocxWithHeader } from '@/utils/document-helper';
+import { convertDataToDocxWithHeader } from '@/templates/resume/download/docx/professionalDlTemplate';
 import { getTemplateComponent } from '@/utils/template-util';
 
 export default function ConvertedDocumentViewer({

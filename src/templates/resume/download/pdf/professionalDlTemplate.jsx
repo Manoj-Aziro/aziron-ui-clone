@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
   },
   timelineOrganization: {
     fontSize: 11,
-    color: '#111827', // text-gray-900
+    color: '#05339C', // Blue color from config
     lineHeight: 1.15,
   },
   timelineDate: {

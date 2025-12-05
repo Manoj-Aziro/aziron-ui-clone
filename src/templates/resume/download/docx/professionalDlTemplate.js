@@ -406,21 +406,3 @@ export const convertSectionToDocx = (section) => {
 
   return paragraphs;
 };
-
-// Sanitize and truncate fileName to prevent rendering issues
-export const sanitizeFileName = (name) => {
-  if (!name) return 'document.pdf';
-
-  // Remove potentially harmful characters (keep alphanumeric, spaces, dots, dashes, underscores)
-  let sanitized = name.replace(/[^a-zA-Z0-9.\-_ ]/g, '_');
-
-  // Truncate if too long (max 50 characters, preserve extension)
-  if (sanitized.length > 50) {
-    const extMatch = sanitized.match(/\.[^.]+$/);
-    const ext = extMatch ? extMatch[0] : '';
-    const nameWithoutExt = sanitized.substring(0, sanitized.length - ext.length);
-    sanitized = nameWithoutExt.substring(0, 47 - ext.length) + '...' + ext;
-  }
-
-  return sanitized;
-};
