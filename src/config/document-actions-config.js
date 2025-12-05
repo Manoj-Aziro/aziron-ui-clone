@@ -4,13 +4,14 @@
  * This file demonstrates how to configure the generic document action system
  */
 
-import { Document, Packer } from 'docx';
+import { Packer } from 'docx';
 
-import { createDocumentActionRegistry, DocumentFileType } from '@/utils/document-actions';
-import documentPdfGenerator from '@/utils/generators/document-pdf-generator';
-import { convertDataToDocxParagraphs } from '@/templates/resume/download/docx/professionalDlTemplate';
+import { createDocumentActionRegistry } from '@/utils/document-actions';
+import { generateDocumentPdfBlob } from '@/utils/generators/document-pdf-generator';
+import { createDownloadableDocx } from '@/templates/resume/download/docx/professionalDlTemplate';
 import { getTemplateComponent } from '@/utils/template-util';
-import { DEV_ENV } from '@/constants';
+import { DEV_ENV, DOCUMENT_FILE_TYPES } from '@/constants';
+import { downloadDocx, downloadPdf } from '@/utils/download-util';
 
 /**
  * Create and configure the document action registry
@@ -26,7 +27,7 @@ export function createDocumentRegistry(context = {}) {
     download: {
       generators: {
         // Register PDF generator for documents
-        [DocumentFileType.PDF]: async (data, options = {}, messageId = null) => {
+        [DOCUMENT_FILE_TYPES.PDF]: async (data, options = {}, messageId = null) => {
           try {
             if (setIsDownloading) setIsDownloading(true, messageId);
 
@@ -35,20 +36,10 @@ export function createDocumentRegistry(context = {}) {
               throw new Error('Document data is required');
             }
 
-            // Extract type and template from options (passed from extractActionMetadata)
+            // Extract type and template from options
             const type = options.documentType || 'resume';
             const template = options.documentTemplate || 'professional';
-            const TemplateComponent = getTemplateComponent(type, template, 'download');
-
-            if (!TemplateComponent) {
-              throw new Error(`Template not found: ${type}.${template}.download`);
-            }
-
-            const blob = await documentPdfGenerator.generateBlob(data, TemplateComponent, {
-              type,
-              template,
-            });
-            return blob;
+            downloadPdf(data, type, template, options.originalFileName);
           } catch (error) {
             throw new Error(`PDF generation failed: ${error.message}`);
           } finally {
@@ -57,7 +48,7 @@ export function createDocumentRegistry(context = {}) {
         },
 
         // DOCX generator for documents
-        [DocumentFileType.DOCX]: async (data, _options, messageId = null) => {
+        [DOCUMENT_FILE_TYPES.DOCX]: async (data, options, messageId = null) => {
           try {
             if (DEV_ENV) {
               console.log('🔵 DOWNLOAD DOCX Generator called with data:', data);
@@ -69,22 +60,10 @@ export function createDocumentRegistry(context = {}) {
               throw new Error('Document data is required');
             }
 
-            // Convert document data to DOCX paragraphs
-            const paragraphs = convertDataToDocxParagraphs(data);
-
-            // Create DOCX document with text content
-            const doc = new Document({
-              sections: [
-                {
-                  properties: {},
-                  children: paragraphs,
-                },
-              ],
-            });
-
-            // Generate blob
-            const blob = await Packer.toBlob(doc);
-            return blob;
+            // Extract type and template from options
+            const type = options.documentType || 'resume';
+            const template = options.documentTemplate || 'professional';
+            downloadDocx(data, type, template, options.originalFileName);
           } catch (error) {
             throw new Error(`DOCX generation failed: ${error.message}`);
           } finally {
@@ -93,8 +72,8 @@ export function createDocumentRegistry(context = {}) {
         },
 
         // Can add more generators for other file types
-        // [DocumentFileType.DOCX]: async (data, options) => { ... },
-        // [DocumentFileType.TXT]: async (data, options) => { ... },
+        // [DOCUMENT_FILE_TYPES.DOCX]: async (data, options) => { ... },
+        // [DOCUMENT_FILE_TYPES.TXT]: async (data, options) => { ... },
       },
     },
 
@@ -111,7 +90,7 @@ export function createDocumentRegistry(context = {}) {
     // Share action configuration
     share: {
       generators: {
-        [DocumentFileType.PDF]: async (data, options = {}) => {
+        [DOCUMENT_FILE_TYPES.PDF]: async (data, options = {}) => {
           // Extract type and template from options (passed from extractActionMetadata)
           const type = options.documentType || 'resume';
           const template = options.documentTemplate || 'professional';
@@ -121,27 +100,18 @@ export function createDocumentRegistry(context = {}) {
             throw new Error(`Template not found: ${type}.${template}.download`);
           }
 
-          return await documentPdfGenerator.generateBlob(data, TemplateComponent, {
+          return await generateDocumentPdfBlob(data, TemplateComponent, {
             type,
             template,
           });
         },
 
-        [DocumentFileType.DOCX]: async (data) => {
+        [DOCUMENT_FILE_TYPES.DOCX]: async (data) => {
           if (DEV_ENV) {
             console.log('🟢 SHARE DOCX Generator called with data:', data);
           }
-          // Convert document data to DOCX paragraphs
-          const paragraphs = convertDataToDocxParagraphs(data);
-          // Create DOCX document with text content
-          const doc = new Document({
-            sections: [
-              {
-                properties: {},
-                children: paragraphs,
-              },
-            ],
-          });
+          // Convert document data to DOCX with header
+          const doc = await createDownloadableDocx(data);
 
           // Generate and return blob
           return await Packer.toBlob(doc);

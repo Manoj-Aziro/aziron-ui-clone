@@ -11,7 +11,7 @@ import {
 import { DOCUMENT_STYLE } from '@/constants';
 import aziroSymbol from '@/assets/png/aziroSymbol.png';
 
-export const convertDataToDocxWithHeader = async (documentData) => {
+export const createDownloadableDocx = async (documentData) => {
   const paragraphs = convertDataToDocxParagraphs(documentData);
 
   // Load logo image as Uint8Array (required by docx library)

@@ -5,7 +5,7 @@
  */
 
 import { DEV_ENV } from '@/constants';
-import { getConvertedFilename } from '.';
+import { normalizeFileType } from '.';
 
 /**
  * Document action types enumeration
@@ -17,20 +17,6 @@ export const DocumentActionType = {
   PRINT: 'print',
   EDIT: 'edit',
   DELETE: 'delete',
-};
-
-/**
- * Document file types enumeration
- */
-export const DocumentFileType = {
-  PDF: 'pdf',
-  DOCX: 'docx',
-  DOC: 'doc',
-  TXT: 'txt',
-  HTML: 'html',
-  JSON: 'json',
-  XML: 'xml',
-  CSV: 'csv',
 };
 
 /**
@@ -78,56 +64,16 @@ export class DownloadActionHandler extends DocumentActionHandler {
       throw new Error('Invalid action data for download');
     }
 
-    const parsedData = actionData.parsedData;
-    const data = parsedData?.data;
+    const parsedData = actionData?.parsedData?.data;
 
-    let fileType = parsedData?.type;
-    const blob = actionData.blob;
-
-    // Normalize MIME type to file extension
-    // e.g., 'application/pdf' -> 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' -> 'docx'
-    fileType = this.normalizeFileType(fileType);
-
-    const fileName = getConvertedFilename(parsedData?.name, fileType);
-
-    // If blob is already provided, download it directly
-    if (blob instanceof Blob) {
-      return this.downloadBlob(blob, fileName);
-    }
-
-    // Otherwise, generate the file based on type
-    const fileBlob = await this.generateFile(data, fileType, actionData, messageId);
-    return this.downloadBlob(fileBlob, fileName);
-  }
-
-  /**
-   * Normalize MIME type or file type to standard file extension
-   * @param {string} fileType - MIME type or file extension
-   * @returns {string} Normalized file extension
-   */
-  normalizeFileType(fileType) {
-    if (!fileType) return DocumentFileType.PDF;
-
-    // If already a simple extension, return as-is
-    if (!fileType.includes('/')) {
-      return fileType.toLowerCase();
-    }
-
-    // MIME type mapping to file extensions
-    const mimeTypeMap = {
-      'application/pdf': DocumentFileType.PDF,
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
-        DocumentFileType.DOCX,
-      'application/msword': DocumentFileType.DOC,
-      'text/plain': DocumentFileType.TXT,
-      'text/html': DocumentFileType.HTML,
-      'application/json': DocumentFileType.JSON,
-      'application/xml': DocumentFileType.XML,
-      'text/xml': DocumentFileType.XML,
-      'text/csv': DocumentFileType.CSV,
+    const options = {
+      originalFileName: actionData?.parsedData?.name,
+      originalFileType: normalizeFileType(actionData?.parsedData?.type),
+      documentType: actionData.documentType,
+      documentTemplate: actionData.documentTemplate,
     };
 
-    return mimeTypeMap[fileType.toLowerCase()] || DocumentFileType.PDF;
+    await this.getGenerator(parsedData, options, messageId);
   }
 
   /**
@@ -138,14 +84,15 @@ export class DownloadActionHandler extends DocumentActionHandler {
    * @param {string} messageId - Optional message ID for tracking
    * @returns {Promise<Blob>}
    */
-  async generateFile(data, fileType, options = {}, messageId = null) {
+  async getGenerator(data, options = {}, messageId = null) {
     if (DEV_ENV) {
-      console.log('⚡ DownloadActionHandler.generateFile called:', {
-        fileType,
+      console.log('⚡ DownloadActionHandler.getGenerator called:', {
         hasData: !!data,
         options,
       });
     }
+
+    const fileType = options.originalFileType || 'pdf';
 
     const generator = this.config.generators?.[fileType];
 
@@ -157,30 +104,11 @@ export class DownloadActionHandler extends DocumentActionHandler {
       throw new Error(`Generator for ${fileType} is not a function`);
     }
 
-    console.log('⚡ Calling generator for file type:', fileType);
+    if (DEV_ENV) {
+      console.log('⚡ Calling generator for file type:', fileType);
+    }
+
     return await generator(data, options, messageId);
-  }
-
-  /**
-   * Download a blob to user's device
-   * @param {Blob} blob - The blob to download
-   * @param {string} fileName - The file name
-   */
-  downloadBlob(blob, fileName) {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    link.style.display = 'none';
-
-    document.body.appendChild(link);
-    link.click();
-
-    // Cleanup
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-
-    return { success: true, fileName };
   }
 
   validate(actionData) {
@@ -228,7 +156,7 @@ export class ShareActionHandler extends DocumentActionHandler {
     let fileType = parsedData?.type;
 
     // Normalize MIME type to file extension (same as DownloadActionHandler)
-    fileType = this.normalizeFileType(fileType);
+    fileType = normalizeFileType(fileType);
 
     const data = parsedData?.data;
     const fileName = parsedData?.name || actionData.fileName || `document.${fileType}`;
@@ -245,36 +173,6 @@ export class ShareActionHandler extends DocumentActionHandler {
     }
 
     throw new Error('Share functionality not available');
-  }
-
-  /**
-   * Normalize MIME type or file type to standard file extension
-   * @param {string} fileType - MIME type or file extension
-   * @returns {string} Normalized file extension
-   */
-  normalizeFileType(fileType) {
-    if (!fileType) return DocumentFileType.PDF;
-
-    // If already a simple extension, return as-is
-    if (!fileType.includes('/')) {
-      return fileType.toLowerCase();
-    }
-
-    // MIME type mapping to file extensions
-    const mimeTypeMap = {
-      'application/pdf': DocumentFileType.PDF,
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
-        DocumentFileType.DOCX,
-      'application/msword': DocumentFileType.DOC,
-      'text/plain': DocumentFileType.TXT,
-      'text/html': DocumentFileType.HTML,
-      'application/json': DocumentFileType.JSON,
-      'application/xml': DocumentFileType.XML,
-      'text/xml': DocumentFileType.XML,
-      'text/csv': DocumentFileType.CSV,
-    };
-
-    return mimeTypeMap[fileType.toLowerCase()] || DocumentFileType.PDF;
   }
 
   async shareViaWebAPI(data, fileName, fileType) {

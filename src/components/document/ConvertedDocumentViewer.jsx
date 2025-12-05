@@ -1,15 +1,12 @@
 import { useState, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { pdf } from '@react-pdf/renderer';
-import { Packer } from 'docx';
 
 import PaginatedDocument from './PaginatedDocument';
 import { PDF_STYLE_CONFIG } from '@/templates/resume/styles-config/document-style';
 import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import DocumentControls from './DocumentControls';
-import { convertDataToDocxWithHeader } from '@/templates/resume/download/docx/professionalDlTemplate';
 import { getTemplateComponent } from '@/utils/template-util';
-import { getConvertedFilename } from '@/utils';
+import { downloadDocx, downloadPdf } from '@/utils/download-util';
 
 export default function ConvertedDocumentViewer({
   documentData,
@@ -29,27 +26,7 @@ export default function ConvertedDocumentViewer({
   // Download converted document as DOCX with editable text
   const handleDownloadAsDocx = async () => {
     try {
-      if (!documentData) {
-        console.error('No document data available for DOCX download');
-        return;
-      }
-
-      // Convert document data to DOCX with header (same logic as template preview)
-      const doc = await convertDataToDocxWithHeader(documentData);
-
-      // Generate and download
-      const blob = await Packer.toBlob(doc);
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-
-      const filename = getConvertedFilename(originalFile?.name, 'docx');
-
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
+      downloadDocx(documentData, originalFile?.name);
     } catch (error) {
       console.error('Failed to download as DOCX:', error);
     }
@@ -58,32 +35,7 @@ export default function ConvertedDocumentViewer({
   // Download converted document as PDF using @react-pdf/renderer
   const handleDownloadAsPdf = async () => {
     try {
-      if (!documentData) {
-        console.error('No document data available for PDF download');
-        return;
-      }
-
-      // Get download template from registry
-      const DownloadTemplate = getTemplateComponent(type, template, 'download');
-      if (!DownloadTemplate) {
-        console.error(`Download template not found: ${type}.${template}.download`);
-        return;
-      }
-
-      const filename = getConvertedFilename(originalFile?.name);
-
-      // Generate PDF blob using @react-pdf/renderer
-      const blob = await pdf(<DownloadTemplate documentData={documentData} />).toBlob();
-
-      // Create download link
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
+      downloadPdf(documentData, type, template, originalFile?.name);
     } catch (error) {
       console.error('Failed to download as PDF:', error);
     }
