@@ -1,4 +1,3 @@
-/* eslint-disable react/prop-types */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -22,6 +21,13 @@ import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { AgentIcon } from '@/components/agent-icon';
 import { AgentChatSidebar } from '@/components/agent-chat-sidebar';
+import { useNavigate } from 'react-router-dom';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 function formatCreatedDate(value) {
   if (!value) {
@@ -46,11 +52,12 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
   const agentDescription = agent.description || 'No description available for this agent yet.';
   const providerLabel = agent.provider || 'unknown';
   const modelLabel = agent.model || '—';
+  const agentId = agent.id;
   const avatar = getAgentAvatar(agent);
   const createdDate = formatCreatedDate(agent.created_at);
   const descriptionRef = useRef(null);
   const [isDescriptionOverflowing, setIsDescriptionOverflowing] = useState(false);
-
+  const navigate = useNavigate();
   useEffect(() => {
     const element = descriptionRef.current;
 
@@ -117,33 +124,48 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
     >
       <CardHeader className="flex flex-row items-start gap-3 p-2">
         <AgentIcon avatar={avatar} />
+
         <div className="space-y-2 min-w-0">
           <CardTitle className="text-lg font-semibold">{agentName}</CardTitle>
+
           <Tooltip>
             <TooltipTrigger asChild>
-              <CardDescription
-                ref={descriptionRef}
-                className={cn('line-clamp-3 leading-5 min-w-0 break-words')}
-                tabIndex={isDescriptionOverflowing ? 0 : undefined}
-              >
+              <CardDescription className={cn('line-clamp-3 leading-5 min-w-0 break-words')}>
                 {agentDescription}
               </CardDescription>
             </TooltipTrigger>
-            {isDescriptionOverflowing ? (
-              <TooltipContent className="max-w-xs whitespace-pre-line leading-6">
-                {agentDescription}
-              </TooltipContent>
-            ) : null}
           </Tooltip>
         </div>
+
+        {/* RIGHT SIDE OPTIONS MENU */}
         <div className="ml-auto flex items-start">
-          <button
-            type="button"
-            aria-label="More options"
-            className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <IconDotsVertical className="h-4 w-4" />
-          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label="More options"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <IconDotsVertical className="h-4 w-4" />
+              </button>
+            </DropdownMenuTrigger>
+
+            <DropdownMenuContent
+              align="end"
+              className="rounded-md bg-neutral-900 border border-neutral-800 text-center"
+            >
+              <DropdownMenuItem
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate(`/agents/${agentId}/edit`);
+                }}
+                className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
+              >
+                Edit
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </CardHeader>
       <CardFooter className="flex items-center justify-between border-t border-border p-2 min-w-0">

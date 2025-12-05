@@ -237,7 +237,11 @@ export const login = (data) => {
 export const getAgents = () => {
   // Temporarily use mock data
   // return mockGetAgents();
-  return apiClient.get(API_ENDPOINTS.AGENTS.GET);
+  return apiClient.get(API_ENDPOINTS.AGENTS.GET_ALL);
+};
+
+export const getAgent = (agentId) => {
+  return apiClient.get(API_ENDPOINTS.AGENTS.GET_ONE(agentId));
 };
 
 export const createAgent = (data) => {

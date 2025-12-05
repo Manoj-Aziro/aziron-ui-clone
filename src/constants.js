@@ -20,8 +20,10 @@ export const API_ENDPOINTS = {
     LOGIN: '/api/v1/auth/login',
   },
   AGENTS: {
-    GET: '/api/v1/agents',
     CREATE: '/api/v1/agents',
+    GET_ALL: '/api/v1/agents', // GET all agents
+    GET_ONE: (agentId) => `/api/v1/agents/${agentId}`, // GET single agent
+    UPDATE: (agentId) => `/api/v1/agents/${agentId}`, // PUT/PATCH update agent
   },
   FLOWS: {
     GET: '/api/v1/flows',
@@ -168,4 +170,4 @@ export const TEMPLATE_COMPONENTS_REGISTRY = {
   // ReportTemplate: ReportTemplate,
 };
 
-export const MAX_FILE_SIZE_MB = 5
+export const MAX_FILE_SIZE_MB = 5;
