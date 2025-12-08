@@ -8,7 +8,6 @@ import { Packer } from 'docx';
 
 import { createDocumentActionRegistry } from '@/utils/document-actions';
 import { generateDocumentPdfBlob } from '@/utils/generators/document-pdf-generator';
-import { createDownloadableDocx } from '@/templates/resume/download/docx/professionalDlTemplate';
 import { getTemplateComponent } from '@/utils/template-util';
 import { DEV_ENV, DOCUMENT_FILE_TYPES } from '@/constants';
 import { downloadDocx, downloadPdf } from '@/utils/download-util';
@@ -48,7 +47,7 @@ export function createDocumentRegistry(context = {}) {
         },
 
         // DOCX generator for documents
-        [DOCUMENT_FILE_TYPES.DOCX]: async (data, options, messageId = null) => {
+        [DOCUMENT_FILE_TYPES.DOCX]: async (data, options = {}, messageId = null) => {
           try {
             if (DEV_ENV) {
               console.log('🔵 DOWNLOAD DOCX Generator called with data:', data);
@@ -61,10 +60,9 @@ export function createDocumentRegistry(context = {}) {
             }
 
             // Extract type and template from options
-            // TODO: Use type and template after organising docx templates.
-            // const type = options.documentType || 'resume';
-            // const template = options.documentTemplate || 'professional';
-            downloadDocx(data, options.originalFileName);
+            const type = options.documentType || 'resume';
+            const template = options.documentTemplate || 'professional';
+            downloadDocx(data, type, template, options.originalFileName);
           } catch (error) {
             throw new Error(`DOCX generation failed: ${error.message}`);
           } finally {
@@ -107,12 +105,22 @@ export function createDocumentRegistry(context = {}) {
           });
         },
 
-        [DOCUMENT_FILE_TYPES.DOCX]: async (data) => {
+        [DOCUMENT_FILE_TYPES.DOCX]: async (data, options = {}) => {
           if (DEV_ENV) {
             console.log('🟢 SHARE DOCX Generator called with data:', data);
           }
-          // Convert document data to DOCX with header
-          const doc = await createDownloadableDocx(data);
+
+          // Extract type and template from options
+          const type = options.documentType || 'resume';
+          const template = options.documentTemplate || 'professional';
+          const DocxTemplate = getTemplateComponent(type, template, 'docx');
+
+          if (!DocxTemplate) {
+            throw new Error(`DOCX template not found: ${type}.${template}.docx`);
+          }
+
+          // Generate DOCX document using template
+          const doc = await DocxTemplate({ documentData: data });
 
           // Generate and return blob
           return await Packer.toBlob(doc);

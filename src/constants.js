@@ -11,6 +11,7 @@ import {
 } from '@/components/icons/sidebar-icons';
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
 import professionalDlTemplate from './templates/resume/download/pdf/professionalDlTemplate';
+import professionalDlDocxTemplate from './templates/resume/download/docx/professionalDlTemplate';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -169,12 +170,14 @@ export const PAGE_PADDING = 160; // header + footer space
  * {
  *   [type]: {
  *     [template]: {
- *       preview: Component,  // HTML-based component for in-app preview (React component)
- *       download: Component, // PDF-optimized component for downloads (@react-pdf/renderer component)
+ *       preview: Component,     // HTML-based component for in-app preview (React component)
+ *       download: Component,    // PDF-optimized component for downloads (@react-pdf/renderer component)
+ *       docx: AsyncFunction,    // DOCX generator function for downloads (docx library)
  *       metadata: {
  *         name: string,
  *         description: string,
- *         category: string
+ *         category: string,
+ *         supportedFormats: string[] // e.g., ['pdf', 'docx']
  *       }
  *     }
  *   }
@@ -183,17 +186,22 @@ export const PAGE_PADDING = 160; // header + footer space
  * Usage:
  * - Backend sends: { type: 'resume', template: 'professional' }
  * - Preview: TEMPLATE_REGISTRY['resume']['professional'].preview
- * - Download: TEMPLATE_REGISTRY['resume']['professional'].download
+ * - PDF Download: TEMPLATE_REGISTRY['resume']['professional'].download
+ * - DOCX Download: TEMPLATE_REGISTRY['resume']['professional'].docx
  */
 export const TEMPLATE_REGISTRY = {
   resume: {
     professional: {
       preview: professionalTemplate,
-      download: professionalDlTemplate,
+      download: {
+        pdf: professionalDlTemplate, // PDF download
+        docx: professionalDlDocxTemplate, // DOCX download
+      },
       metadata: {
         name: 'Professional Resume',
         description: 'Professional Resume template with clean layout',
         category: 'resume',
+        supportedFormats: ['pdf', 'docx'],
       },
     },
     // Future Resume templates can be added here:

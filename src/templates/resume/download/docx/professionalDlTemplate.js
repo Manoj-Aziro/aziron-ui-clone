@@ -8,10 +8,16 @@ import {
   ImageRun,
   BorderStyle,
 } from 'docx';
+import PropTypes from 'prop-types';
 import { DOCUMENT_STYLE } from '@/constants';
 import aziroSymbol from '@/assets/png/aziroSymbol.png';
 
-export const createDownloadableDocx = async (documentData) => {
+/**
+ * Professional DOCX Template (Download variant)
+ * Generates a DOCX Document object for resume downloads
+ * This is a template component that follows the same pattern as PDF templates
+ */
+export default async function professionalDlTemplate({ documentData }) {
   const paragraphs = convertDataToDocxParagraphs(documentData);
 
   // Load logo image as Uint8Array (required by docx library)
@@ -56,6 +62,29 @@ export const createDownloadableDocx = async (documentData) => {
       },
     ],
   });
+}
+
+professionalDlTemplate.propTypes = {
+  documentData: PropTypes.shape({
+    metadata: PropTypes.object,
+    sections: PropTypes.arrayOf(
+      PropTypes.shape({
+        id: PropTypes.string.isRequired,
+        type: PropTypes.string.isRequired,
+        title: PropTypes.string,
+        visible: PropTypes.bool,
+        data: PropTypes.any.isRequired,
+      })
+    ).isRequired,
+  }).isRequired,
+};
+
+/**
+ * Legacy export for backward compatibility
+ * @deprecated Use the default export (template component) instead
+ */
+export const createDownloadableDocx = async (documentData) => {
+  return await professionalDlTemplate({ documentData });
 };
 
 /**

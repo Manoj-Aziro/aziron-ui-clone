@@ -7,11 +7,23 @@ import { TEMPLATE_REGISTRY } from '@/constants';
  * @param {string} variant - 'preview' or 'download'
  * @returns {Component|null} Template component or null if not found
  */
-export function getTemplateComponent(type, template = 'professional', variant = 'preview') {
-  const component = TEMPLATE_REGISTRY[type]?.[template]?.[variant] || null;
+export function getTemplateComponent(
+  type,
+  template = 'professional',
+  variant = 'preview',
+  format = 'pdf'
+) {
+  let component = null;
+
+  if (variant === 'download') {
+    component = TEMPLATE_REGISTRY[type]?.[template]?.download?.[format] || null;
+  } else {
+    component = TEMPLATE_REGISTRY[type]?.[template]?.[variant] || null;
+  }
+
   if (component === null) {
     console.warn(
-      `[getTemplateComponent] Template not found: type="${type}", template="${template}", variant="${variant}"`
+      `[getTemplateComponent] Template not found: type="${type}", template="${template}", variant="${variant}", format="${format}"`
     );
   }
   return component;

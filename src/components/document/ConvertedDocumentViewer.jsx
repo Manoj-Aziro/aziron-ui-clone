@@ -26,7 +26,7 @@ export default function ConvertedDocumentViewer({
   // Download converted document as DOCX with editable text
   const handleDownloadAsDocx = async () => {
     try {
-      downloadDocx(documentData, originalFile?.name);
+      downloadDocx(documentData, type, template, originalFile?.name);
     } catch (error) {
       console.error('Failed to download as DOCX:', error);
     }
@@ -49,8 +49,9 @@ export default function ConvertedDocumentViewer({
     );
   }
 
-  // Get preview template from registry
+  // * Get the template for preview from the registry
   const PreviewTemplate = getTemplateComponent(type, template, 'preview');
+
   if (!PreviewTemplate) {
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground">

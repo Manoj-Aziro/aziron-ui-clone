@@ -4,7 +4,6 @@ import { Packer } from 'docx';
 
 import { getConvertedFilename } from '.';
 import { getTemplateComponent } from './template-util';
-import { createDownloadableDocx } from '@/templates/resume/download/docx/professionalDlTemplate';
 
 export const downloadPdf = async (documentData, type, template, originalFileName) => {
   try {
@@ -13,14 +12,15 @@ export const downloadPdf = async (documentData, type, template, originalFileName
       return;
     }
 
+    const fileName = getConvertedFilename(originalFileName);
+
     // Get download template from registry
-    const DownloadTemplate = getTemplateComponent(type, template, 'download');
+    const DownloadTemplate = getTemplateComponent(type, template, 'download', 'pdf');
+
     if (!DownloadTemplate) {
-      console.error(`Download template not found: ${type}.${template}.download`);
+      console.error(`Download template not found: ${type}.${template}.download.pdf`);
       return;
     }
-
-    const fileName = getConvertedFilename(originalFileName);
 
     // Generate PDF blob using @react-pdf/renderer
     const blob = await pdf(React.createElement(DownloadTemplate, { documentData })).toBlob();
@@ -32,20 +32,30 @@ export const downloadPdf = async (documentData, type, template, originalFileName
   }
 };
 
-export const downloadDocx = async (documentData, originalFileName) => {
+export const downloadDocx = async (documentData, type, template, originalFileName) => {
   try {
     if (!documentData) {
       console.error('No document data available for DOCX download');
       return;
     }
 
-    // Convert document data to DOCX with header (same logic as template preview)
-    const doc = await createDownloadableDocx(documentData);
-
     const fileName = getConvertedFilename(originalFileName, 'docx');
 
-    // Generate and download
+    // Get DOCX template from registry (using 'docx' variant)
+    const DocxTemplate = getTemplateComponent(type, template, 'download', 'docx');
+
+    if (!DocxTemplate) {
+      console.error(`DOCX template not found: ${type}.${template}.download.docx`);
+      return;
+    }
+
+    // Generate DOCX document using template
+    const doc = await DocxTemplate({ documentData });
+
+    // Generate docx blob
     const blob = await Packer.toBlob(doc);
+
+    // Create download link
     downloadBlob(blob, fileName);
   } catch (error) {
     console.error('Failed to download as DOCX:', error);
