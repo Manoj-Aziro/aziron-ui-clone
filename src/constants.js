@@ -273,3 +273,15 @@ export const MIME_TYPES_MAP = {
 };
 
 export const DEV_ENV = import.meta.env.DEV;
+
+/**
+ * Document action types enumeration
+ */
+export const DOCUMENT_ACTION_TYPES = {
+  DOWNLOAD: 'download',
+  PREVIEW: 'preview',
+  SHARE: 'share',
+  PRINT: 'print',
+  EDIT: 'edit',
+  DELETE: 'delete',
+};

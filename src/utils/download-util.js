@@ -4,6 +4,7 @@ import { Packer } from 'docx';
 
 import { getConvertedFilename } from '.';
 import { getTemplateComponent } from './template-util';
+import { DOCUMENT_ACTION_TYPES } from '@/constants';
 
 export const downloadPdf = async (documentData, type, template, originalFileName) => {
   try {
@@ -15,10 +16,17 @@ export const downloadPdf = async (documentData, type, template, originalFileName
     const fileName = getConvertedFilename(originalFileName);
 
     // Get download template from registry
-    const DownloadTemplate = getTemplateComponent(type, template, 'download', 'pdf');
+    const DownloadTemplate = getTemplateComponent(
+      type,
+      template,
+      DOCUMENT_ACTION_TYPES.DOWNLOAD,
+      'pdf'
+    );
 
     if (!DownloadTemplate) {
-      console.error(`Download template not found: ${type}.${template}.download.pdf`);
+      console.error(
+        `Download template not found: ${type}.${template}.${DOCUMENT_ACTION_TYPES.DOWNLOAD}.pdf`
+      );
       return;
     }
 
@@ -42,10 +50,17 @@ export const downloadDocx = async (documentData, type, template, originalFileNam
     const fileName = getConvertedFilename(originalFileName, 'docx');
 
     // Get DOCX template from registry (using 'docx' variant)
-    const DocxTemplate = getTemplateComponent(type, template, 'download', 'docx');
+    const DocxTemplate = getTemplateComponent(
+      type,
+      template,
+      DOCUMENT_ACTION_TYPES.DOWNLOAD,
+      'docx'
+    );
 
     if (!DocxTemplate) {
-      console.error(`DOCX template not found: ${type}.${template}.download.docx`);
+      console.error(
+        `DOCX template not found: ${type}.${template}.${DOCUMENT_ACTION_TYPES.DOWNLOAD}.docx`
+      );
       return;
     }
 

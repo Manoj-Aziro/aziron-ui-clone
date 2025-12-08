@@ -4,20 +4,8 @@
  * Supports multiple file types (PDF, DOCX, etc.) and action types (download, preview, share, etc.)
  */
 
-import { DEV_ENV } from '@/constants';
+import { DEV_ENV, DOCUMENT_ACTION_TYPES } from '@/constants';
 import { normalizeFileType } from '.';
-
-/**
- * Document action types enumeration
- */
-export const DocumentActionType = {
-  DOWNLOAD: 'download',
-  PREVIEW: 'preview',
-  SHARE: 'share',
-  PRINT: 'print',
-  EDIT: 'edit',
-  DELETE: 'delete',
-};
 
 /**
  * Base class for document action handlers
@@ -235,12 +223,15 @@ export class DocumentActionRegistry {
    */
   registerDefaultHandlers() {
     this.register(
-      DocumentActionType.DOWNLOAD,
+      DOCUMENT_ACTION_TYPES.DOWNLOAD,
       new DownloadActionHandler(this.config.download || {})
     );
-    this.register(DocumentActionType.PREVIEW, new PreviewActionHandler(this.config.preview || {}));
-    this.register(DocumentActionType.SHARE, new ShareActionHandler(this.config.share || {}));
-    this.register(DocumentActionType.PRINT, new PrintActionHandler(this.config.print || {}));
+    this.register(
+      DOCUMENT_ACTION_TYPES.PREVIEW,
+      new PreviewActionHandler(this.config.preview || {})
+    );
+    this.register(DOCUMENT_ACTION_TYPES.SHARE, new ShareActionHandler(this.config.share || {}));
+    this.register(DOCUMENT_ACTION_TYPES.PRINT, new PrintActionHandler(this.config.print || {}));
   }
 
   /**
