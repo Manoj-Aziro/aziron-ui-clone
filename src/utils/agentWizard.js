@@ -160,7 +160,6 @@ export function buildAgentPayload(state, isUpdate = false) {
    Map API → Wizard State
 ---------------------------------------------- */
 export function mapApiToWizardState(agent) {
-  console.log(agent)
   return {
     'agent-details': {
       name: agent.name || '',
@@ -168,7 +167,8 @@ export function mapApiToWizardState(agent) {
       systemPrompt: agent.config?.system_prompt || '',
       llmProvider: agent.provider || '',
       llmModel: agent.model || '',
-      llmApiToken: agent.api_token || agent.provider !== 'openai' ?'anthropic-token-1' : 'openai-token-1',
+      llmApiToken:
+        agent.api_token || agent.provider !== 'openai' ? 'anthropic-token-1' : 'openai-token-1',
     },
     tools: {
       categoryConfigurations: agent.category_configurations || {},

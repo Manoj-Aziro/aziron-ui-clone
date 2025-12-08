@@ -127,11 +127,10 @@ export default function EditAgent() {
       return;
     }
 
-    const payload = buildAgentPayload(state);
-
     setIsLoading(true);
     try {
-      console.log(payload);
+      // const payload = buildAgentPayload(state);
+
       toast.success('Agent updated successfully.');
       navigate(`/agents`);
     } catch (error) {
@@ -139,7 +138,7 @@ export default function EditAgent() {
         error?.response?.data?.message ||
         error?.response?.data?.error ||
         error?.message ||
-        'Unable to create agent. Please try again.';
+        'Unable to update agent. Please try again.';
       toast.error(errorMessage);
     } finally {
       setIsLoading(false);

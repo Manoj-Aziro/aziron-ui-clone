@@ -15,7 +15,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip';
 import { getAgents } from '@/services/apiService';
 import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
@@ -130,7 +130,11 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
 
           <Tooltip>
             <TooltipTrigger asChild>
-              <CardDescription className={cn('line-clamp-3 leading-5 min-w-0 break-words')}>
+              <CardDescription
+                ref={descriptionRef}
+                tabIndex={0}
+                className={cn('line-clamp-3 leading-5 min-w-0 break-words')}
+              >
                 {agentDescription}
               </CardDescription>
             </TooltipTrigger>
