@@ -6,14 +6,12 @@ import { Toaster } from 'sonner';
 
 import { useAuth } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
-import { extractRedirectUriFromSearch, isVscodeRedirect } from '@/utils/oauth';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
 );
 const LoginLayout = lazy(() => import('@/layouts/login-layout'));
 const LoginPage = lazy(() => import('@/pages/Login'));
-const AuthCallbackPage = lazy(() => import('@/pages/AuthCallback'));
 const NotFoundPage = lazy(() => import('@/pages/NotFound'));
 const DashboardPage = lazy(() => import('@/pages/Dashboard'));
 const AgentsPage = lazy(() => import('@/pages/Agents'));
@@ -42,16 +40,38 @@ function RequireGuest() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
 
-  if (isAuthenticated) {
-    const redirectCandidate = extractRedirectUriFromSearch(location.search);
-    if (isVscodeRedirect(redirectCandidate)) {
-      return <Navigate to={{ pathname: '/auth/callback', search: location.search }} replace />;
-    }
+  // Decode from state like Login page
+  const params = new URLSearchParams(location.search);
+  const stateParam = params.get('state');
+  let isVscodeFlow = false;
 
+  if (stateParam) {
+    const decoded = JSON.parse(window.atob(stateParam));
+    isVscodeFlow = decoded.vscode === true;
+  }
+
+  if (isVscodeFlow) {
+    // Always allow showing login page
+    return <Outlet />;
+  }
+
+  if (isAuthenticated) {
     return <Navigate to="/dashboard" replace />;
   }
 
   return <Outlet />;
+}
+
+function AuthCallbackRedirect() {
+  const { isAuthenticated } = useAuth();
+  const location = useLocation();
+
+  // Already logged in = skip login page entirely
+  if (isAuthenticated) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Navigate to={`/login${location.search}`} replace />;
 }
 
 function App() {
@@ -74,7 +94,7 @@ function App() {
                 </Route>
               </Route>
 
-              <Route path="/auth/callback" element={<AuthCallbackPage />} />
+              <Route path="/auth/callback" element={<AuthCallbackRedirect />} />
 
               <Route element={<RequireAuth />}>
                 <Route path="/" element={<AppLayout />}>
