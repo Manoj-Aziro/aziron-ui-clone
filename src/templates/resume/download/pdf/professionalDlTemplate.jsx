@@ -36,6 +36,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     lineHeight: 1.15,
   },
+  basic: {
+    fontWeight: 'normal',
+  },
   // Section title
   sectionTitle: {
     fontSize: 13,
@@ -163,7 +166,7 @@ const TimelineSection = ({ data }) => {
             {item.title}
             {item.organization && (
               <>
-                <Text style={{ fontWeight: 'normal' }}> at </Text>
+                <Text style={styles.basic}> at </Text>
                 <Text style={styles.timelineOrganization}>{item.organization}</Text>
               </>
             )}
