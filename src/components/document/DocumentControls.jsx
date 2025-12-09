@@ -8,10 +8,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 /**
  * Reusable controls bar for document viewers
- * Provides zoom controls and download functionality with format selector
+ * Provides zoom controls, page navigation, and download functionality with format selector
  */
 export default function DocumentControls({
   zoom,
@@ -22,8 +23,14 @@ export default function DocumentControls({
   onDownloadDocx,
   showFormatSelector = false,
   downloadLabel = 'Download',
+  // Page navigation props
+  currentPage = null,
+  totalPages = null,
+  onPageChange = null,
 }) {
   const [selectedFormat, setSelectedFormat] = useState('PDF');
+  const [pageInput, setPageInput] = useState('');
+  const [pageError, setPageError] = useState('');
 
   const handleDownloadClick = () => {
     if (showFormatSelector) {
@@ -42,6 +49,64 @@ export default function DocumentControls({
     setSelectedFormat(format);
   };
 
+  // Handle page input change
+  const handlePageInputChange = (e) => {
+    const value = e.target.value;
+    setPageInput(value);
+    setPageError('');
+  };
+
+  // Handle page input submission (Enter key or blur)
+  const handlePageSubmit = (shouldBlur = false) => {
+    if (!pageInput.trim() || !onPageChange || !totalPages) {
+      if (shouldBlur) {
+        document.activeElement?.blur();
+      }
+      return;
+    }
+
+    const pageNum = parseInt(pageInput, 10);
+
+    // Validation
+    if (isNaN(pageNum)) {
+      setPageError('Please enter a valid number');
+      return;
+    }
+
+    if (pageNum < 1) {
+      setPageError('Page number must be at least 1');
+      return;
+    }
+
+    if (pageNum > totalPages) {
+      setPageError(`Page number cannot exceed ${totalPages}`);
+      return;
+    }
+
+    // Valid page number - navigate
+    setPageError('');
+    onPageChange(pageNum);
+
+    // Remove focus from input
+    if (shouldBlur) {
+      document.activeElement?.blur();
+    }
+  };
+
+  // Handle Enter key press
+  const handlePageInputKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      handlePageSubmit(true);
+    } else if (e.key === 'Escape') {
+      setPageInput('');
+      setPageError('');
+      e.target.blur();
+    }
+  };
+
+  // Update input placeholder when current page changes
+  const pagePlaceholder = currentPage ? currentPage.toString() : '1';
+
   return (
     <div className="flex items-center justify-between px-4 py-2 border-b bg-background">
       {/* Zoom Controls */}
@@ -54,6 +119,33 @@ export default function DocumentControls({
           <ZoomIn className="h-4 w-4" />
         </Button>
       </div>
+
+      {/* Page Navigation */}
+      {totalPages !== null && totalPages > 0 && (
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-muted-foreground">Page</span>
+          <TooltipProvider>
+            <Tooltip open={!!pageError}>
+              <TooltipTrigger asChild>
+                <input
+                  type="text"
+                  value={pageInput}
+                  placeholder={pagePlaceholder}
+                  onChange={handlePageInputChange}
+                  onKeyDown={handlePageInputKeyDown}
+                  onBlur={() => handlePageSubmit(false)}
+                  className="w-12 h-8 px-2 text-sm text-center border rounded focus:outline-none focus:ring-1 focus:ring-primary"
+                  aria-label="Current page number"
+                />
+              </TooltipTrigger>
+              <TooltipContent side="top" className="bg-red-500 text-white border-red-600">
+                {pageError}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+          <span className="text-sm text-muted-foreground">of {totalPages}</span>
+        </div>
+      )}
 
       {/* Download Button with Format Selector */}
       {showFormatSelector ? (
@@ -103,4 +195,7 @@ DocumentControls.propTypes = {
   onDownloadDocx: PropTypes.func,
   showFormatSelector: PropTypes.bool,
   downloadLabel: PropTypes.string,
+  currentPage: PropTypes.number,
+  totalPages: PropTypes.number,
+  onPageChange: PropTypes.func,
 };

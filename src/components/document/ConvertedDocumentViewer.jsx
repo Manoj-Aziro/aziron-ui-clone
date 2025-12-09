@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
 
 import PaginatedDocument from './PaginatedDocument';
@@ -17,11 +17,71 @@ export default function ConvertedDocumentViewer({
 }) {
   // Local zoom state
   const [zoom, setZoom] = useState(100);
+  // Page navigation state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(0);
   const containerRef = useRef(null);
+
+  // Helper function to get page elements
+  const getPages = () => {
+    if (!containerRef.current) return [];
+    return containerRef.current.querySelectorAll('[data-page]');
+  };
+
+  // Calculate total pages on mount and when document changes
+  useEffect(() => {
+    // Use a small delay to ensure DOM is fully rendered
+    const timer = setTimeout(() => {
+      const pages = getPages();
+      if (pages.length > 0) {
+        setTotalPages(pages.length);
+      }
+    }, 100);
+
+    return () => clearTimeout(timer);
+  }, [documentData, documentType, templateId]);
 
   // Zoom controls
   const handleZoomIn = () => setZoom((prev) => Math.min(200, prev + 10));
   const handleZoomOut = () => setZoom((prev) => Math.max(50, prev - 10));
+
+  // Page navigation handler
+  const handlePageChange = (pageNumber) => {
+    const pageElement = containerRef.current?.querySelector(`[data-page="${pageNumber}"]`);
+    if (pageElement) {
+      // Scroll to the page
+      pageElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setCurrentPage(pageNumber);
+    }
+  };
+
+  // Track current page on scroll
+  const handleScroll = () => {
+    const pages = getPages();
+    if (pages.length === 0) return;
+
+    // Find which page is currently in view
+    const scrollContainer = containerRef.current;
+    const scrollTop = scrollContainer.scrollTop;
+    const containerTop = scrollContainer.getBoundingClientRect().top;
+
+    let closestPage = 1;
+    let minDistance = Infinity;
+
+    pages.forEach((page) => {
+      const pageTop = page.getBoundingClientRect().top - containerTop + scrollTop;
+      const distance = Math.abs(scrollTop - pageTop);
+
+      if (distance < minDistance) {
+        minDistance = distance;
+        closestPage = parseInt(page.getAttribute('data-page'), 10);
+      }
+    });
+
+    if (closestPage !== currentPage) {
+      setCurrentPage(closestPage);
+    }
+  };
 
   // Download converted document as DOCX with editable text
   const handleDownloadAsDocx = async () => {
@@ -72,12 +132,16 @@ export default function ConvertedDocumentViewer({
         showFormatSelector={true}
         onDownloadPdf={handleDownloadAsPdf}
         onDownloadDocx={handleDownloadAsDocx}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        onPageChange={handlePageChange}
       />
 
       {/* Document Content - Vertical Scroll */}
       <div
         ref={containerRef}
         className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4"
+        onScroll={handleScroll}
         {...(dataAttribute && { [dataAttribute]: true })}
       >
         <div
