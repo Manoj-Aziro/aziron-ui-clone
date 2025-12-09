@@ -4,7 +4,6 @@ import { useRef, useState, useLayoutEffect } from 'react';
 import PropTypes from 'prop-types';
 import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
-import GenericDocumentTemplate from '@/templates/GenericDocumentTemplate';
 import { sanitizeHTML } from '@/utils';
 import aziroSymbol from '@/assets/png/aziroSymbol.png';
 
@@ -14,7 +13,7 @@ import aziroSymbol from '@/assets/png/aziroSymbol.png';
  * Uses optimized measurement strategy to avoid layout thrashing
  */
 export default function PaginatedDocument({
-  Template = GenericDocumentTemplate,
+  Template,
   documentData,
   styleConfig = PDF_STYLE_CONFIG,
   pageHeight = PAGE_HEIGHT,

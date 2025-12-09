@@ -232,6 +232,18 @@ function AdaptiveCardHost({ payload, onAction, isLoading = false, loadingAction 
           element.style.borderColor = '#3b82f6';
         });
       }
+
+      // Force change of the specific inline text color if present
+      const targetColor = 'rgb(51, 51, 51)';
+      const sanitizedTarget = targetColor.replace(/\s+/g, '');
+      const coloredElements = container.querySelectorAll('[style*="color"]');
+      const replacementColor = resolvedTheme === 'dark' ? '#c1c2c3' : '#2a2a2a';
+      coloredElements.forEach((element) => {
+        const inlineColor = element?.style?.color?.replace?.(/\s+/g, '');
+        if (inlineColor && inlineColor === sanitizedTarget) {
+          element.style.color = replacementColor;
+        }
+      });
     } catch {
       // Ignore rendering errors and leave the message fallback.
     }

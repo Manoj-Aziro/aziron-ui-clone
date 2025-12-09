@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Send, Loader2, Eye, MessageSquare, X, Paperclip, FileText } from 'lucide-react';
+import {
+  Send,
+  Loader2,
+  Eye,
+  MessageSquare,
+  X,
+  Paperclip,
+  FileText,
+  AlertCircle,
+} from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
@@ -56,6 +65,7 @@ export function AgentChatSidebar({
   const [downloadingMessageId, setDownloadingMessageId] = useState(null);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState([]);
+  const [uploadError, setUploadError] = useState(null);
   const previewUrlsRef = useRef(new Map()); // Track blob URLs for cleanup
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
@@ -99,9 +109,6 @@ export function AgentChatSidebar({
     if (previewData && isExpanded) {
       // Collapse the left sidebar when document preview is shown
       setLeftSidebarOpen(false);
-    } else if (!previewData || !isExpanded) {
-      // Expand the left sidebar when preview is closed
-      setLeftSidebarOpen(true);
     }
   }, [previewData, isExpanded, setLeftSidebarOpen]);
 
@@ -220,6 +227,10 @@ export function AgentChatSidebar({
     startResize(event.touches?.[0]?.clientY);
   };
 
+  const handleValidationError = (errorMessage) => {
+    setUploadError(errorMessage);
+  };
+
   if (!agent) {
     return null;
   }
@@ -257,6 +268,9 @@ export function AgentChatSidebar({
   };
 
   const handleFileSelect = (file) => {
+    // Clear any previous upload errors
+    setUploadError(null);
+
     // Create blob URL for image preview and store it for cleanup
     if (file.type?.startsWith('image/')) {
       const url = URL.createObjectURL(file);
@@ -428,7 +442,8 @@ export function AgentChatSidebar({
                   const hasAdaptiveCard = isAgentMessage && !msg.error && adaptiveCardPayload;
                   const isError = isAgentMessage && msg.error;
                   const messageAlignment = isAgentMessage ? 'justify-start' : 'justify-end';
-                  const hasFileAttachments = !isAgentMessage && msg.fileAttachments && msg.fileAttachments.length > 0;
+                  const hasFileAttachments =
+                    !isAgentMessage && msg.fileAttachments && msg.fileAttachments.length > 0;
                   const wrapperClass = cn(
                     'max-w-[85%] text-sm',
                     isAgentMessage
@@ -548,6 +563,32 @@ export function AgentChatSidebar({
             onMouseDown={handleMouseDown}
             onTouchStart={handleTouchStart}
           />
+          {/* Upload error message */}
+          {uploadError && (
+            <div className={cn('px-4 pb-2', isExpanded ? 'lg:px-8' : undefined)}>
+              <div
+                className={cn(
+                  'mx-auto w-full max-w-5xl',
+                  shouldShowPreviewPanel ? 'lg:mx-0' : undefined
+                )}
+              >
+                <div className="flex items-center gap-2 rounded-lg border border-destructive bg-destructive/10 p-3">
+                  <AlertCircle className="h-4 w-4 flex-shrink-0 text-destructive" />
+                  <p className="flex-1 text-sm text-destructive">{uploadError}</p>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 flex-shrink-0"
+                    onClick={() => setUploadError(null)}
+                    aria-label="Dismiss error"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* File previews - positioned above footer */}
           {selectedFiles.length > 0 && (
             <div className={cn('px-4 pb-2', isExpanded ? 'lg:px-8' : undefined)}>
@@ -603,7 +644,7 @@ export function AgentChatSidebar({
               <FileUploadPreview
                 onFileSelect={handleFileSelect}
                 onFileRemove={handleFileRemove}
-                acceptedFileTypes=".pdf,.docx"
+                onValidationError={handleValidationError}
                 disabled={isSending}
                 hidePreview={true}
               >
@@ -661,7 +702,10 @@ export function AgentChatSidebar({
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => setPreviewData(null)}
+                  onClick={() => {
+                    setPreviewData(null);
+                    setLeftSidebarOpen(true);
+                  }}
                   aria-label="Close preview"
                 >
                   <X className="h-5 w-5" />
