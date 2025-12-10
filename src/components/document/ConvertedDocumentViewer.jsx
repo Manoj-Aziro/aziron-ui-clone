@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
 
 import PaginatedDocument from './PaginatedDocument';
@@ -7,6 +7,9 @@ import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import DocumentControls from './DocumentControls';
 import { getTemplateComponent } from '@/utils/template-util';
 import { downloadDocx, downloadPdf } from '@/utils/download-util';
+import { Spinner } from '@/components/ui/spinner';
+
+const DOM_RENDER_DELAY = 1000;
 
 export default function ConvertedDocumentViewer({
   documentData,
@@ -17,11 +20,100 @@ export default function ConvertedDocumentViewer({
 }) {
   // Local zoom state
   const [zoom, setZoom] = useState(100);
+  // Page navigation state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(0);
+  // Loading state
+  const [isLoading, setIsLoading] = useState(true);
   const containerRef = useRef(null);
+  const scrollTimeoutRef = useRef(null);
+
+  // Helper function to get page elements
+  const getPages = () => {
+    if (!containerRef.current) return [];
+    return containerRef.current.querySelectorAll('[data-page]');
+  };
+
+  // Calculate total pages on mount and when document changes
+  useEffect(() => {
+    setIsLoading(true);
+
+    // Use a small delay to ensure DOM is fully rendered
+    const timer = setTimeout(() => {
+      const pages = getPages();
+      if (pages.length > 0) {
+        setTotalPages(pages.length);
+        setIsLoading(false);
+      } else {
+        // If no pages found, wait a bit longer
+        setTimeout(() => {
+          const retryPages = getPages();
+          if (retryPages.length > 0) {
+            setTotalPages(retryPages.length);
+          }
+          setIsLoading(false);
+        }, 200);
+      }
+    }, DOM_RENDER_DELAY);
+
+    return () => {
+      clearTimeout(timer);
+      // Clean up scroll timeout on unmount
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current);
+      }
+    };
+  }, [documentData, type, template]);
 
   // Zoom controls
   const handleZoomIn = () => setZoom((prev) => Math.min(200, prev + 10));
   const handleZoomOut = () => setZoom((prev) => Math.max(50, prev - 10));
+
+  // Page navigation handler
+  const handlePageChange = (pageNumber) => {
+    const pageElement = containerRef.current?.querySelector(`[data-page="${pageNumber}"]`);
+    if (pageElement) {
+      // Scroll to the page
+      pageElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setCurrentPage(pageNumber);
+    }
+  };
+
+  // Track current page on scroll (throttled)
+  const handleScroll = () => {
+    // Clear existing timeout
+    if (scrollTimeoutRef.current) {
+      clearTimeout(scrollTimeoutRef.current);
+    }
+
+    // Throttle scroll updates to once every 100ms
+    scrollTimeoutRef.current = setTimeout(() => {
+      const pages = getPages();
+      if (pages.length === 0) return;
+
+      // Find which page is currently in view
+      const scrollContainer = containerRef.current;
+      const scrollTop = scrollContainer.scrollTop;
+      const containerTop = scrollContainer.getBoundingClientRect().top;
+
+      let closestPage = 1;
+      let minDistance = Infinity;
+
+      pages.forEach((page) => {
+        const pageTop = page.getBoundingClientRect().top - containerTop + scrollTop;
+        const distance = Math.abs(scrollTop - pageTop);
+
+        if (distance < minDistance) {
+          minDistance = distance;
+          closestPage = parseInt(page.getAttribute('data-page'), 10);
+        }
+      });
+
+      if (closestPage !== currentPage) {
+        setCurrentPage(closestPage);
+      }
+    }, 100);
+  };
 
   // Download converted document as DOCX with editable text
   const handleDownloadAsDocx = async () => {
@@ -41,10 +133,13 @@ export default function ConvertedDocumentViewer({
     }
   };
 
-  if (!documentData) {
+  if (!documentData || Object.keys(documentData).length === 0) {
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground">
-        <p className="text-sm">No converted data available</p>
+        <div className="text-center">
+          <p className="text-sm font-medium">No converted data available</p>
+          <p className="text-xs mt-1">The document conversion did not produce any data</p>
+        </div>
       </div>
     );
   }
@@ -72,17 +167,34 @@ export default function ConvertedDocumentViewer({
         showFormatSelector={true}
         onDownloadPdf={handleDownloadAsPdf}
         onDownloadDocx={handleDownloadAsDocx}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        onPageChange={handlePageChange}
       />
 
       {/* Document Content - Vertical Scroll */}
       <div
         ref={containerRef}
-        className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4"
+        className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4 relative"
+        onScroll={handleScroll}
         {...(dataAttribute && { [dataAttribute]: true })}
       >
+        {isLoading && (
+          <div className="absolute inset-0 flex items-center justify-center bg-gray-100/80 z-10">
+            <div className="flex items-center gap-3">
+              <Spinner variant="circle" className="h-6 w-6 text-blue-600" />
+              <p className="text-sm text-gray-600 font-medium">Loading document...</p>
+            </div>
+          </div>
+        )}
         <div
           className="w-full max-w-[595px]"
-          style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}
+          style={{
+            transform: `scale(${zoom / 100})`,
+            transformOrigin: 'top center',
+            opacity: isLoading ? 0 : 1,
+            transition: 'opacity 0.2s ease-in-out',
+          }}
         >
           <PaginatedDocument
             Template={PreviewTemplate}
