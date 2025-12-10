@@ -62,7 +62,6 @@ export const sendAgentMessage = createAsyncThunk(
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
             let buffer = '';
-
             // Process the stream to extract documentData
             while (true) {
               const { done, value } = await reader.read();
@@ -70,6 +69,7 @@ export const sendAgentMessage = createAsyncThunk(
               if (done) break;
 
               buffer += decoder.decode(value, { stream: true });
+
               const lines = buffer.split('\n');
               buffer = lines.pop() || '';
 
@@ -263,7 +263,7 @@ export const sendAgentMessage = createAsyncThunk(
                       type: fileType,
                       size: fileSize,
                       data: documentData,
-                      templateType: 'StandardCvTemplate',
+                      metadata: documentData?.metadata,
                     },
                   },
                 },
@@ -277,7 +277,7 @@ export const sendAgentMessage = createAsyncThunk(
                       type: fileType,
                       size: fileSize,
                       data: documentData,
-                      templateType: 'StandardCvTemplate',
+                      metadata: documentData?.metadata,
                     },
                     originalFile: {
                       name: fileName,

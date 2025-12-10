@@ -38,6 +38,7 @@ import FileUploadPreview from '@/components/file-upload-preview';
 import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { useAgentSidebar } from '@/components/app-layout';
 import { convertToBase64 } from '@/utils';
+import { DEV_ENV } from '@/constants';
 
 export function AgentChatSidebar({
   agent,
@@ -84,11 +85,18 @@ export function AgentChatSidebar({
           // Extract actual document data from parsedData
           const documentData = actionData.parsedData?.data;
 
+          // Extract type and template from parsedData.metadata
+          const metadata = actionData.parsedData?.metadata || {};
+          const documentType = metadata.type || 'resume';
+          const documentTemplate = metadata.template || 'professional';
+
           // Show preview in right panel - show converted document by default
           setPreviewData({
             originalFile,
             convertedData: documentData,
             showOriginal: false,
+            documentType,
+            documentTemplate,
           });
           const isMobile = window.innerWidth < 1024;
           if (isMobile) {
@@ -118,12 +126,12 @@ export function AgentChatSidebar({
 
       try {
         // Log the incoming action data for debugging (development only)
-        if (import.meta.env.DEV) {
+        if (DEV_ENV) {
           console.log('Incoming action data:', actionData);
         }
         // Extract and normalize action metadata
         const normalized = extractActionMetadata(actionData);
-        if (import.meta.env.DEV) {
+        if (DEV_ENV) {
           console.log('Normalized action data:', normalized);
         }
 
@@ -717,6 +725,8 @@ export function AgentChatSidebar({
                   file={previewData?.originalFile}
                   convertedData={previewData?.convertedData}
                   showOriginal={previewData?.showOriginal}
+                  documentType={previewData?.documentType}
+                  documentTemplate={previewData?.documentTemplate}
                 />
               </div>
             </div>
@@ -748,6 +758,8 @@ export function AgentChatSidebar({
                 file={previewData?.originalFile}
                 convertedData={previewData?.convertedData}
                 showOriginal={previewData?.showOriginal}
+                documentType={previewData?.documentType}
+                documentTemplate={previewData?.documentTemplate}
               />
             </div>
           </div>

@@ -1,21 +1,19 @@
 import { useState, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { pdf } from '@react-pdf/renderer';
-import { Packer } from 'docx';
 
 import PaginatedDocument from './PaginatedDocument';
-import { PDF_STYLE_CONFIG } from '@/templates/styles-config/document-style';
+import { PDF_STYLE_CONFIG } from '@/templates/resume/styles-config/document-style';
 import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import DocumentControls from './DocumentControls';
-import { convertDataToDocxWithHeader } from '@/utils/document-helper';
 import { getTemplateComponent } from '@/utils/template-util';
+import { downloadDocx, downloadPdf } from '@/utils/download-util';
 
 export default function ConvertedDocumentViewer({
   documentData,
   dataAttribute = null,
   originalFile = null,
-  documentType = 'cv',
-  templateId = 'standard',
+  type = 'resume',
+  template = 'professional',
 }) {
   // Local zoom state
   const [zoom, setZoom] = useState(100);
@@ -28,33 +26,7 @@ export default function ConvertedDocumentViewer({
   // Download converted document as DOCX with editable text
   const handleDownloadAsDocx = async () => {
     try {
-      if (!documentData) {
-        console.error('No document data available for DOCX download');
-        return;
-      }
-
-      // Convert document data to DOCX with header (same logic as template preview)
-      const doc = await convertDataToDocxWithHeader(documentData);
-
-      // Generate and download
-      const blob = await Packer.toBlob(doc);
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-
-      // Generate filename: if original file exists, use its name with .docx extension
-      // Otherwise use 'converted-document.docx'
-      let filename = 'converted-document.docx';
-      if (originalFile?.name) {
-        const baseName = originalFile.name.replace(/\.[^/.]+$/, '');
-        filename = `${baseName}-converted.docx`;
-      }
-
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
+      downloadDocx(documentData, type, template, originalFile?.name);
     } catch (error) {
       console.error('Failed to download as DOCX:', error);
     }
@@ -63,38 +35,7 @@ export default function ConvertedDocumentViewer({
   // Download converted document as PDF using @react-pdf/renderer
   const handleDownloadAsPdf = async () => {
     try {
-      if (!documentData) {
-        console.error('No document data available for PDF download');
-        return;
-      }
-
-      // Get download template from registry
-      const DownloadTemplate = getTemplateComponent(documentType, templateId, 'download');
-      if (!DownloadTemplate) {
-        console.error(`Download template not found: ${documentType}.${templateId}.download`);
-        return;
-      }
-
-      // Generate filename: if original file exists, use its name with .pdf extension
-      // Otherwise use 'converted-document.pdf'
-      let filename = 'converted-document.pdf';
-      if (originalFile?.name) {
-        const baseName = originalFile.name.replace(/\.[^/.]+$/, '');
-        filename = `${baseName}-converted.pdf`;
-      }
-
-      // Generate PDF blob using @react-pdf/renderer
-      const blob = await pdf(<DownloadTemplate documentData={documentData} />).toBlob();
-
-      // Create download link
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
+      downloadPdf(documentData, type, template, originalFile?.name);
     } catch (error) {
       console.error('Failed to download as PDF:', error);
     }
@@ -108,13 +49,14 @@ export default function ConvertedDocumentViewer({
     );
   }
 
-  // Get preview template from registry
-  const PreviewTemplate = getTemplateComponent(documentType, templateId, 'preview');
+  // * Get the template for preview from the registry
+  const PreviewTemplate = getTemplateComponent(type, template, 'preview');
+
   if (!PreviewTemplate) {
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground">
         <p className="text-sm">
-          Preview template not found: {documentType}.{templateId}
+          Preview template not found: {type}.{template}
         </p>
       </div>
     );
@@ -158,8 +100,8 @@ export default function ConvertedDocumentViewer({
 ConvertedDocumentViewer.propTypes = {
   documentData: PropTypes.object,
   dataAttribute: PropTypes.string,
-  documentType: PropTypes.string,
-  templateId: PropTypes.string,
+  type: PropTypes.string,
+  template: PropTypes.string,
   originalFile: PropTypes.shape({
     name: PropTypes.string,
     type: PropTypes.string,

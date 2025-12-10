@@ -8,10 +8,16 @@ import {
   ImageRun,
   BorderStyle,
 } from 'docx';
+import PropTypes from 'prop-types';
 import { DOCUMENT_STYLE } from '@/constants';
 import aziroSymbol from '@/assets/png/aziroSymbol.png';
 
-export const convertDataToDocxWithHeader = async (documentData) => {
+/**
+ * Professional DOCX Template (Download variant)
+ * Generates a DOCX Document object for resume downloads
+ * This is a template component that follows the same pattern as PDF templates
+ */
+export default async function professionalDlTemplate({ documentData }) {
   const paragraphs = convertDataToDocxParagraphs(documentData);
 
   // Load logo image as Uint8Array (required by docx library)
@@ -56,6 +62,29 @@ export const convertDataToDocxWithHeader = async (documentData) => {
       },
     ],
   });
+}
+
+professionalDlTemplate.propTypes = {
+  documentData: PropTypes.shape({
+    metadata: PropTypes.object,
+    sections: PropTypes.arrayOf(
+      PropTypes.shape({
+        id: PropTypes.string.isRequired,
+        type: PropTypes.string.isRequired,
+        title: PropTypes.string,
+        visible: PropTypes.bool,
+        data: PropTypes.any.isRequired,
+      })
+    ).isRequired,
+  }).isRequired,
+};
+
+/**
+ * Legacy export for backward compatibility
+ * @deprecated Use the default export (template component) instead
+ */
+export const createDownloadableDocx = async (documentData) => {
+  return await professionalDlTemplate({ documentData });
 };
 
 /**
@@ -212,11 +241,9 @@ export const convertSectionToDocx = (section) => {
           if (item.organization) {
             titleChildren.push(
               new TextRun({
-                text: ' @ ',
-                bold: true,
+                text: ' at ',
                 size: 22, // 11pt in half-points
                 font: 'Calibri',
-                color: '05339C', // Blue color matching section titles (no # prefix for docx library)
               }),
               new TextRun({
                 text: item.organization,
@@ -407,22 +434,4 @@ export const convertSectionToDocx = (section) => {
   }
 
   return paragraphs;
-};
-
-// Sanitize and truncate fileName to prevent rendering issues
-export const sanitizeFileName = (name) => {
-  if (!name) return 'document.pdf';
-
-  // Remove potentially harmful characters (keep alphanumeric, spaces, dots, dashes, underscores)
-  let sanitized = name.replace(/[^a-zA-Z0-9.\-_ ]/g, '_');
-
-  // Truncate if too long (max 50 characters, preserve extension)
-  if (sanitized.length > 50) {
-    const extMatch = sanitized.match(/\.[^.]+$/);
-    const ext = extMatch ? extMatch[0] : '';
-    const nameWithoutExt = sanitized.substring(0, sanitized.length - ext.length);
-    sanitized = nameWithoutExt.substring(0, 47 - ext.length) + '...' + ext;
-  }
-
-  return sanitized;
 };

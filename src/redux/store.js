@@ -1,7 +1,8 @@
 import { configureStore } from '@reduxjs/toolkit';
 
-import rootReducer from './reducer';
 import { clearAuthState, loadAuthState, persistAuthState } from '@/lib/authStorage';
+import rootReducer from './reducer';
+import { DEV_ENV } from '@/constants';
 
 const getPreloadedState = () => {
   if (typeof window === 'undefined') {
@@ -28,7 +29,7 @@ const selectPersistableAuth = (authState) => ({
 
 const store = configureStore({
   reducer: rootReducer,
-  devTools: import.meta.env.DEV,
+  devTools: DEV_ENV,
   preloadedState: getPreloadedState(),
 });
 

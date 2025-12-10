@@ -9,8 +9,9 @@ import {
   UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
-import StandardCvTemplate from './templates/preview/StandardCvTemplate';
-import StandardCvDlTemplate from './templates/download/StandardCvDlTemplate';
+import professionalTemplate from './templates/resume/preview/professionalTemplate';
+import professionalDlTemplate from './templates/resume/download/pdf/professionalDlTemplate';
+import professionalDlDocxTemplate from './templates/resume/download/docx/professionalDlTemplate';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -167,36 +168,43 @@ export const PAGE_PADDING = 160; // header + footer space
  *
  * Structure:
  * {
- *   [documentType]: {
- *     [templateId]: {
- *       preview: Component,  // HTML-based component for in-app preview (React component)
- *       download: Component, // PDF-optimized component for downloads (@react-pdf/renderer component)
+ *   [type]: {
+ *     [template]: {
+ *       preview: Component,     // HTML-based component for in-app preview (React component)
+ *       download: Component,    // PDF-optimized component for downloads (@react-pdf/renderer component)
+ *       docx: AsyncFunction,    // DOCX generator function for downloads (docx library)
  *       metadata: {
  *         name: string,
  *         description: string,
- *         category: string
+ *         category: string,
+ *         supportedFormats: string[] // e.g., ['pdf', 'docx']
  *       }
  *     }
  *   }
  * }
  *
  * Usage:
- * - Backend sends: { documentType: 'cv', templateId: 'standard' }
- * - Preview: TEMPLATE_REGISTRY['cv']['standard'].preview
- * - Download: TEMPLATE_REGISTRY['cv']['standard'].download
+ * - Backend sends: { type: 'resume', template: 'professional' }
+ * - Preview: TEMPLATE_REGISTRY['resume']['professional'].preview
+ * - PDF Download: TEMPLATE_REGISTRY['resume']['professional'].download
+ * - DOCX Download: TEMPLATE_REGISTRY['resume']['professional'].docx
  */
 export const TEMPLATE_REGISTRY = {
-  cv: {
-    standard: {
-      preview: StandardCvTemplate,
-      download: StandardCvDlTemplate,
+  resume: {
+    professional: {
+      preview: professionalTemplate,
+      download: {
+        pdf: professionalDlTemplate, // PDF download
+        docx: professionalDlDocxTemplate, // DOCX download
+      },
       metadata: {
-        name: 'Standard CV',
-        description: 'Professional CV template with clean layout',
+        name: 'Professional Resume',
+        description: 'Professional Resume template with clean layout',
         category: 'resume',
+        supportedFormats: ['pdf', 'docx'],
       },
     },
-    // Future CV templates can be added here:
+    // Future Resume templates can be added here:
     // modern: {
     //   preview: ModernCVPreview,
     //   download: ModernCVDownload,
@@ -205,7 +213,7 @@ export const TEMPLATE_REGISTRY = {
   },
   // Future document types can be added here:
   // invoice: {
-  //   standard: {
+  //   professional: {
   //     preview: InvoicePreview,
   //     download: InvoiceDownload,
   //     metadata: { ... }
@@ -235,3 +243,45 @@ export const ALLOWED_FILE_TYPES = [
 
 // Allowed file extensions for upload (for input accept attribute)
 export const ALLOWED_FILE_EXTENSIONS = '.pdf,.txt,.csv,.xls,.xlsx,.doc,.docx';
+
+/**
+ * Document file types enumeration
+ */
+export const DOCUMENT_FILE_TYPES = {
+  PDF: 'pdf',
+  DOCX: 'docx',
+  DOC: 'doc',
+  TXT: 'txt',
+  HTML: 'html',
+  JSON: 'json',
+  XML: 'xml',
+  CSV: 'csv',
+};
+
+// MIME type mapping to file extensions
+export const MIME_TYPES_MAP = {
+  'application/pdf': DOCUMENT_FILE_TYPES.PDF,
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+    DOCUMENT_FILE_TYPES.DOCX,
+  'application/msword': DOCUMENT_FILE_TYPES.DOC,
+  'text/plain': DOCUMENT_FILE_TYPES.TXT,
+  'text/html': DOCUMENT_FILE_TYPES.HTML,
+  'application/json': DOCUMENT_FILE_TYPES.JSON,
+  'application/xml': DOCUMENT_FILE_TYPES.XML,
+  'text/xml': DOCUMENT_FILE_TYPES.XML,
+  'text/csv': DOCUMENT_FILE_TYPES.CSV,
+};
+
+export const DEV_ENV = import.meta.env.DEV;
+
+/**
+ * Document action types enumeration
+ */
+export const DOCUMENT_ACTION_TYPES = {
+  DOWNLOAD: 'download',
+  PREVIEW: 'preview',
+  SHARE: 'share',
+  PRINT: 'print',
+  EDIT: 'edit',
+  DELETE: 'delete',
+};
