@@ -11,11 +11,11 @@ import 'react-pdf/dist/Page/TextLayer.css';
 
 /* global atob */
 
-// Configure PDF.js worker (recommended approach from react-pdf docs)
-pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
-  import.meta.url
-).toString();
+// Configure PDF.js worker - use the file from public folder
+// This serves the worker from your own server, not from any external CDN
+// In dev: http://localhost:5173/pdf.worker.min.mjs
+// In prod: https://yourdomain.com/pdf.worker.min.mjs
+pdfjs.GlobalWorkerOptions.workerSrc = `${window.location.origin}/pdf.worker.min.mjs`;
 
 export default function OriginalDocumentViewer({ file }) {
   // Local zoom state
