@@ -7,6 +7,7 @@ import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
 import DocumentControls from './DocumentControls';
 import { getTemplateComponent } from '@/utils/template-util';
 import { downloadDocx, downloadPdf } from '@/utils/download-util';
+import { Spinner } from '@/components/ui/spinner';
 
 export default function ConvertedDocumentViewer({
   documentData,
@@ -20,6 +21,8 @@ export default function ConvertedDocumentViewer({
   // Page navigation state
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
+  // Loading state
+  const [isLoading, setIsLoading] = useState(true);
   const containerRef = useRef(null);
 
   // Helper function to get page elements
@@ -30,16 +33,28 @@ export default function ConvertedDocumentViewer({
 
   // Calculate total pages on mount and when document changes
   useEffect(() => {
+    setIsLoading(true);
+
     // Use a small delay to ensure DOM is fully rendered
     const timer = setTimeout(() => {
       const pages = getPages();
       if (pages.length > 0) {
         setTotalPages(pages.length);
+        setIsLoading(false);
+      } else {
+        // If no pages found, wait a bit longer
+        setTimeout(() => {
+          const retryPages = getPages();
+          if (retryPages.length > 0) {
+            setTotalPages(retryPages.length);
+          }
+          setIsLoading(false);
+        }, 200);
       }
-    }, 100);
+    }, 1000);
 
     return () => clearTimeout(timer);
-  }, [documentData, documentType, templateId]);
+  }, [documentData, type, template]);
 
   // Zoom controls
   const handleZoomIn = () => setZoom((prev) => Math.min(200, prev + 10));
@@ -101,10 +116,13 @@ export default function ConvertedDocumentViewer({
     }
   };
 
-  if (!documentData) {
+  if (!documentData || Object.keys(documentData).length === 0) {
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground">
-        <p className="text-sm">No converted data available</p>
+        <div className="text-center">
+          <p className="text-sm font-medium">No converted data available</p>
+          <p className="text-xs mt-1">The document conversion did not produce any data</p>
+        </div>
       </div>
     );
   }
@@ -140,22 +158,32 @@ export default function ConvertedDocumentViewer({
       {/* Document Content - Vertical Scroll */}
       <div
         ref={containerRef}
-        className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4"
+        className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4 relative"
         onScroll={handleScroll}
         {...(dataAttribute && { [dataAttribute]: true })}
       >
-        <div
-          className="w-full max-w-[595px]"
-          style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}
-        >
-          <PaginatedDocument
-            Template={PreviewTemplate}
-            documentData={documentData}
-            styleConfig={PDF_STYLE_CONFIG}
-            pageHeight={PAGE_HEIGHT}
-            pageWidth={PAGE_WIDTH}
-          />
-        </div>
+        {isLoading && (
+          <div className="absolute inset-0 flex items-center justify-center bg-gray-100/80 z-10">
+            <div className="flex flex-col items-center gap-2">
+              <Spinner variant="circle" className="h-8 w-8 text-primary text-white" />
+              <p className="text-sm text-muted-foreground">Loading document...</p>
+            </div>
+          </div>
+        )}
+        {!isLoading && (
+          <div
+            className="w-full max-w-[595px]"
+            style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}
+          >
+            <PaginatedDocument
+              Template={PreviewTemplate}
+              documentData={documentData}
+              styleConfig={PDF_STYLE_CONFIG}
+              pageHeight={PAGE_HEIGHT}
+              pageWidth={PAGE_WIDTH}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
