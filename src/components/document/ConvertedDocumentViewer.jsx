@@ -9,6 +9,8 @@ import { getTemplateComponent } from '@/utils/template-util';
 import { downloadDocx, downloadPdf } from '@/utils/download-util';
 import { Spinner } from '@/components/ui/spinner';
 
+const DOM_RENDER_DELAY = 1000;
+
 export default function ConvertedDocumentViewer({
   documentData,
   dataAttribute = null,
@@ -24,6 +26,7 @@ export default function ConvertedDocumentViewer({
   // Loading state
   const [isLoading, setIsLoading] = useState(true);
   const containerRef = useRef(null);
+  const scrollTimeoutRef = useRef(null);
 
   // Helper function to get page elements
   const getPages = () => {
@@ -51,9 +54,15 @@ export default function ConvertedDocumentViewer({
           setIsLoading(false);
         }, 200);
       }
-    }, 1000);
+    }, DOM_RENDER_DELAY);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      // Clean up scroll timeout on unmount
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current);
+      }
+    };
   }, [documentData, type, template]);
 
   // Zoom controls
@@ -70,32 +79,40 @@ export default function ConvertedDocumentViewer({
     }
   };
 
-  // Track current page on scroll
+  // Track current page on scroll (throttled)
   const handleScroll = () => {
-    const pages = getPages();
-    if (pages.length === 0) return;
-
-    // Find which page is currently in view
-    const scrollContainer = containerRef.current;
-    const scrollTop = scrollContainer.scrollTop;
-    const containerTop = scrollContainer.getBoundingClientRect().top;
-
-    let closestPage = 1;
-    let minDistance = Infinity;
-
-    pages.forEach((page) => {
-      const pageTop = page.getBoundingClientRect().top - containerTop + scrollTop;
-      const distance = Math.abs(scrollTop - pageTop);
-
-      if (distance < minDistance) {
-        minDistance = distance;
-        closestPage = parseInt(page.getAttribute('data-page'), 10);
-      }
-    });
-
-    if (closestPage !== currentPage) {
-      setCurrentPage(closestPage);
+    // Clear existing timeout
+    if (scrollTimeoutRef.current) {
+      clearTimeout(scrollTimeoutRef.current);
     }
+
+    // Throttle scroll updates to once every 100ms
+    scrollTimeoutRef.current = setTimeout(() => {
+      const pages = getPages();
+      if (pages.length === 0) return;
+
+      // Find which page is currently in view
+      const scrollContainer = containerRef.current;
+      const scrollTop = scrollContainer.scrollTop;
+      const containerTop = scrollContainer.getBoundingClientRect().top;
+
+      let closestPage = 1;
+      let minDistance = Infinity;
+
+      pages.forEach((page) => {
+        const pageTop = page.getBoundingClientRect().top - containerTop + scrollTop;
+        const distance = Math.abs(scrollTop - pageTop);
+
+        if (distance < minDistance) {
+          minDistance = distance;
+          closestPage = parseInt(page.getAttribute('data-page'), 10);
+        }
+      });
+
+      if (closestPage !== currentPage) {
+        setCurrentPage(closestPage);
+      }
+    }, 100);
   };
 
   // Download converted document as DOCX with editable text
@@ -164,26 +181,29 @@ export default function ConvertedDocumentViewer({
       >
         {isLoading && (
           <div className="absolute inset-0 flex items-center justify-center bg-gray-100/80 z-10">
-            <div className="flex flex-col items-center gap-2">
-              <Spinner variant="circle" className="h-8 w-8 text-primary text-white" />
-              <p className="text-sm text-muted-foreground">Loading document...</p>
+            <div className="flex items-center gap-3">
+              <Spinner variant="circle" className="h-6 w-6 text-blue-600" />
+              <p className="text-sm text-gray-600 font-medium">Loading document...</p>
             </div>
           </div>
         )}
-        {!isLoading && (
-          <div
-            className="w-full max-w-[595px]"
-            style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}
-          >
-            <PaginatedDocument
-              Template={PreviewTemplate}
-              documentData={documentData}
-              styleConfig={PDF_STYLE_CONFIG}
-              pageHeight={PAGE_HEIGHT}
-              pageWidth={PAGE_WIDTH}
-            />
-          </div>
-        )}
+        <div
+          className="w-full max-w-[595px]"
+          style={{
+            transform: `scale(${zoom / 100})`,
+            transformOrigin: 'top center',
+            opacity: isLoading ? 0 : 1,
+            transition: 'opacity 0.2s ease-in-out',
+          }}
+        >
+          <PaginatedDocument
+            Template={PreviewTemplate}
+            documentData={documentData}
+            styleConfig={PDF_STYLE_CONFIG}
+            pageHeight={PAGE_HEIGHT}
+            pageWidth={PAGE_WIDTH}
+          />
+        </div>
       </div>
     </div>
   );

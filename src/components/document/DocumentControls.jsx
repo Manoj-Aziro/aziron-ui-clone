@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { Button } from '@/components/ui/button';
 import { ZoomIn, ZoomOut, Download, ChevronDown } from 'lucide-react';
@@ -104,8 +104,11 @@ export default function DocumentControls({
     }
   };
 
-  // Update input placeholder when current page changes
-  const pagePlaceholder = currentPage ? currentPage.toString() : '1';
+  // Memoize placeholder to avoid recalculation on every render
+  const pagePlaceholder = useMemo(
+    () => (currentPage ? currentPage.toString() : '1'),
+    [currentPage]
+  );
 
   return (
     <div className="flex items-center justify-between px-4 py-2 border-b bg-background">
