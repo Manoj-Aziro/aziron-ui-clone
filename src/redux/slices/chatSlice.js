@@ -1,6 +1,6 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
-import { sanitizeFileName } from '@/utils/document-helper';
+import { sanitizeFileName } from '@/utils';
 
 const generateId = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
