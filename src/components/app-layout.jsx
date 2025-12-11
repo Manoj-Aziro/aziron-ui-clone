@@ -26,6 +26,7 @@ import { SidebarLeft } from '@/components/sidebar-left';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { APP_NAME } from '@/constants';
 import { cn } from '@/lib/utils';
+import PropTypes from 'prop-types';
 
 const ROUTE_BREADCRUMBS = {
   '/dashboard': [{ title: 'Home', href: '/dashboard' }, { title: 'Dashboard' }],
@@ -39,6 +40,7 @@ const ROUTE_BREADCRUMBS = {
   '/usage': [{ title: 'Manage', href: '/usage' }, { title: 'Usage' }],
   '/resources': [{ title: 'Manage', href: '/usage' }, { title: 'Resources' }],
   '/create-agent': [{ title: 'Agents', href: '/agents' }, { title: 'Create Agent' }],
+  '/knowledge-hub': [{ title: 'Knowledge Hub', href: '/knowledge-hub' }],
 };
 
 const AgentSidebarContext = createContext(null);
@@ -118,8 +120,7 @@ export function AppLayout({ children }) {
   }, []);
 
   useEffect(() => {
-    const canKeepSidebarOpen =
-      pathname.startsWith('/agents') || pathname.startsWith('/flows');
+    const canKeepSidebarOpen = pathname.startsWith('/agents') || pathname.startsWith('/flows');
 
     if (!canKeepSidebarOpen) {
       handleAgentSidebarClose();
@@ -232,3 +233,7 @@ export function AppLayout({ children }) {
     </AgentSidebarContext.Provider>
   );
 }
+
+AppLayout.propTypes = {
+  children: PropTypes.node,
+};
