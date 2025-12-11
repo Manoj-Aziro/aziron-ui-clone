@@ -340,7 +340,7 @@ export const convertSectionToDocx = (section) => {
                       font: 'Calibri',
                     }),
                   ],
-                  spacing: { after: 100 },
+                  spacing: { after: 25 },
                 })
               );
             }
