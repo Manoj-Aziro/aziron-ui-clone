@@ -58,7 +58,7 @@ function renderSectionContent(section, styleConfig) {
     case 'cards':
       return renderCards(data, styleConfig);
     default:
-      return <p className={styleConfig.text}>Unsupported section type: {type}</p>;
+      return <p className={styleConfig.baseText}>Unsupported section type: {type}</p>;
   }
 }
 
@@ -73,7 +73,7 @@ function renderKeyValue(data, styleConfig) {
       {Object.entries(data).map(([key, value]) => {
         if (!value) return null;
         return (
-          <p key={key} className={styleConfig.text}>
+          <p key={key} className={styleConfig.baseText}>
             <strong>{key}:</strong> {value}
           </p>
         );
@@ -145,12 +145,28 @@ function renderTimeline(data, styleConfig) {
 }
 
 /**
- * Render tags/chips as comma-separated text
+ * Render tags/chips with grouping support
  */
 function renderTags(data, styleConfig) {
   if (!Array.isArray(data)) return null;
 
-  return <p className={styleConfig.text}>{data.join(', ')}</p>;
+  // Check if data is array of objects with title and highlights (grouped format)
+  const isGrouped = data.length > 0 && typeof data[0] === 'object' && data[0].highlights;
+
+  if (isGrouped) {
+    return (
+      <div className={styleConfig.tagsGroupContainer}>
+        {data.map((group, index) => (
+          <p key={index} className={styleConfig.baseText}>
+            <strong>{group.title}:</strong> {group.highlights.join(', ')}
+          </p>
+        ))}
+      </div>
+    );
+  }
+
+  // Fallback: render as simple comma-separated list
+  return <p className={styleConfig.baseText}>{data.join(', ')}</p>;
 }
 
 /**
@@ -189,7 +205,7 @@ function renderCards(data, styleConfig) {
       {data.map((card, index) => (
         <div key={index} className={styleConfig.card}>
           {card.title && <h4 className={styleConfig.cardTitle}>{card.title}</h4>}
-          {card.description && <p className={styleConfig.text}>{card.description}</p>}
+          {card.description && <p className={styleConfig.baseText}>{card.description}</p>}
           {card.tags && card.tags.length > 0 && (
             <div className={styleConfig.tagsContainer}>
               {card.tags.map((tag, idx) => (

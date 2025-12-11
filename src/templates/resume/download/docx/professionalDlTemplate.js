@@ -80,14 +80,6 @@ professionalDlTemplate.propTypes = {
 };
 
 /**
- * Legacy export for backward compatibility
- * @deprecated Use the default export (template component) instead
- */
-export const createDownloadableDocx = async (documentData) => {
-  return await professionalDlTemplate({ documentData });
-};
-
-/**
  * Convert documentData to DOCX paragraphs with proper formatting
  * @param {Object} documentData - The document data structure
  * @returns {Array} Array of DOCX Paragraph objects
@@ -313,18 +305,61 @@ export const convertSectionToDocx = (section) => {
 
     case 'tags':
       if (Array.isArray(data)) {
-        paragraphs.push(
-          new Paragraph({
-            children: [
-              new TextRun({
-                text: data.join(', '),
-                size: 22, // 11pt in half-points
-                font: 'Calibri',
-              }),
-            ],
-            spacing: { after: 150 },
-          })
-        );
+        // Check if data is array of objects with title and highlights (grouped format)
+        const isGrouped = data.length > 0 && typeof data[0] === 'object' && data[0].highlights;
+
+        if (isGrouped) {
+          // Render grouped tags with titles
+          data.forEach((group) => {
+            if (group.title) {
+              paragraphs.push(
+                new Paragraph({
+                  children: [
+                    new TextRun({
+                      text: `${group.title}: `,
+                      size: 22, // 11pt in half-points
+                      font: 'Calibri',
+                      bold: true,
+                    }),
+                    new TextRun({
+                      text: group.highlights.join(', '),
+                      size: 22,
+                      font: 'Calibri',
+                    }),
+                  ],
+                  spacing: { after: 25 },
+                })
+              );
+            } else {
+              paragraphs.push(
+                new Paragraph({
+                  children: [
+                    new TextRun({
+                      text: group.highlights.join(', '),
+                      size: 22,
+                      font: 'Calibri',
+                    }),
+                  ],
+                  spacing: { after: 100 },
+                })
+              );
+            }
+          });
+        } else {
+          // Fallback: render as simple comma-separated list
+          paragraphs.push(
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: data.join(', '),
+                  size: 22, // 11pt in half-points
+                  font: 'Calibri',
+                }),
+              ],
+              spacing: { after: 150 },
+            })
+          );
+        }
       }
       break;
 
