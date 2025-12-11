@@ -57,11 +57,14 @@ export default function Login() {
             window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, finalToken);
           }, VS_CODE_REDIRECT_DELAY_MS);
         } else {
-          setTimeout(() => navigate('/dashboard', { replace: true }), DASHBOARD_REDIRECT_DELAY_MS);
+          navigate('/dashboard', { replace: true });
         }
       })
       .catch((err) => {
-        toast.error(err?.message || 'SSO Login failed.');
+        toast.error(
+          err?.message ||
+            'SSO Login failed. Please try again or contact support if the issue persists.'
+        );
         navigate('/login', { replace: true });
       });
   }, [authCode, dispatch, isVscodeFlow, vscodeRedirectUri, navigate]);
@@ -143,7 +146,8 @@ export default function Login() {
   // -----------------------------
   const handleSSOLogin = () => {
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-    if (!clientId) return toast.error('Google OAuth is not configured.');
+    if (!clientId)
+      return toast.error('Google OAuth is not properly configured. Please contact support.');
 
     const redirectUri = `${window.location.origin}/auth/callback`;
 

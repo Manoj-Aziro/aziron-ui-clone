@@ -46,8 +46,12 @@ function RequireGuest() {
   let isVscodeFlow = false;
 
   if (stateParam) {
-    const decoded = JSON.parse(window.atob(stateParam));
-    isVscodeFlow = decoded.vscode === true;
+    try {
+      const decoded = JSON.parse(window.atob(stateParam));
+      isVscodeFlow = decoded.vscode === true;
+    } catch (e) {
+      // Ignore malformed state param
+    }
   }
 
   if (isVscodeFlow) {
