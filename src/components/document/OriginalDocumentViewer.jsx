@@ -35,6 +35,8 @@ export default function OriginalDocumentViewer({ file }) {
     file.name?.endsWith('.docx');
   const isImage = file.type?.startsWith('image/');
 
+  const isValidFileType = isPdf || isDocx || isImage;
+
   const renderDocx = useCallback(async () => {
     const container = docxContainerRef.current;
     if (!container || !file || !isDocx) return;
@@ -95,9 +97,6 @@ export default function OriginalDocumentViewer({ file }) {
   useEffect(() => {
     if (file && isDocx) {
       renderDocx();
-    } else if (file && !isDocx) {
-      // For non-DOCX files, show loading until the document handlers clear it
-      setLoading(true);
     }
   }, [file, isDocx, renderDocx]);
 
@@ -145,116 +144,109 @@ export default function OriginalDocumentViewer({ file }) {
   }
 
   // Render PDF - All pages with vertical scroll
-  const renderPdf = () => {
-    console.log('load pdf');
-    return (
-      <div className="flex flex-col h-full">
-        {/* Controls Bar */}
-        <DocumentControls
-          zoom={zoom}
-          onZoomIn={handleZoomIn}
-          onZoomOut={handleZoomOut}
-          onDownload={handleDownload}
-        />
+  const renderPdf = () => (
+    <div className="flex flex-col h-full">
+      {/* Controls Bar */}
+      <DocumentControls
+        zoom={zoom}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+        onDownload={handleDownload}
+      />
 
-        {/* PDF Viewer - All Pages */}
-        <div className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4">
-          <div style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}>
-            <Document
-              file={file.data}
-              onLoadSuccess={onDocumentLoadSuccess}
-              onLoadError={onDocumentLoadError}
-              loading={
-                <div className="flex items-center justify-center p-8">
-                  <Loader2 className="h-8 w-8 animate-spin" />
-                </div>
-              }
-            >
-              {Array.from(new Array(numPages), (el, index) => (
-                <div key={`page_${index + 1}`} className="mb-4">
-                  <Page
-                    pageNumber={index + 1}
-                    scale={1}
-                    renderTextLayer={true}
-                    renderAnnotationLayer={true}
-                    className="shadow-lg"
-                  />
-                </div>
-              ))}
-            </Document>
-          </div>
+      {/* PDF Viewer - All Pages */}
+      <div className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4">
+        <div style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}>
+          <Document
+            file={file.data}
+            onLoadSuccess={onDocumentLoadSuccess}
+            onLoadError={onDocumentLoadError}
+            loading={
+              <div className="flex items-center justify-center p-8">
+                <Loader2 className="h-8 w-8 animate-spin" />
+              </div>
+            }
+          >
+            {Array.from(new Array(numPages), (el, index) => (
+              <div key={`page_${index + 1}`} className="mb-4">
+                <Page
+                  pageNumber={index + 1}
+                  scale={1}
+                  renderTextLayer={true}
+                  renderAnnotationLayer={true}
+                  className="shadow-lg"
+                />
+              </div>
+            ))}
+          </Document>
         </div>
       </div>
-    );
-  };
+    </div>
+  );
 
   // Render DOCX
-  const renderDocxFile = () => {
-    return (
-      <div className="flex flex-col h-full">
-        {/* Controls Bar */}
-        <DocumentControls
-          zoom={zoom}
-          onZoomIn={handleZoomIn}
-          onZoomOut={handleZoomOut}
-          onDownload={handleDownload}
-        />
-        <div className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4">
+  const renderDocxFile = () => (
+    <div className="flex flex-col h-full">
+      {/* Controls Bar */}
+      <DocumentControls
+        zoom={zoom}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+        onDownload={handleDownload}
+      />
+      <div className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4">
+        <div
+          className="relative w-full max-w-[800px]"
+          style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}
+        >
           <div
-            className="relative w-full max-w-[800px]"
-            style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}
-          >
-            <div
-              ref={docxContainerRef}
-              className="p-4 sm:p-8"
-              style={{
-                minWidth: '100%',
-                minHeight: '400px',
-              }}
-            />
-            {loading && (
-              <div className="absolute inset-0 flex items-center justify-center bg-gray-100/90">
-                <div className="flex items-center gap-3">
-                  <Spinner variant="circle" className="h-6 w-6 text-blue-600" />
-                  <p className="text-sm text-gray-600 font-medium">Loading document...</p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // Render images
-  const renderImage = () => {
-    return (
-      <div className="flex flex-col h-full">
-        {/* Controls Bar */}
-        <DocumentControls
-          zoom={zoom}
-          onZoomIn={handleZoomIn}
-          onZoomOut={handleZoomOut}
-          onDownload={handleDownload}
-        />
-        <div className="flex-1 overflow-auto bg-gray-100 flex items-center justify-center p-4">
-          <img
-            src={file.data}
-            alt={file.name}
-            style={{ transform: `scale(${zoom / 100})` }}
-            className="max-w-full h-auto shadow-lg"
-            onLoad={() => setLoading(false)}
-            onError={() => {
-              setError('Failed to load image.');
-              setLoading(false);
+            ref={docxContainerRef}
+            className="p-4 sm:p-8"
+            style={{
+              minWidth: '100%',
+              minHeight: '400px',
             }}
           />
+          {loading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-gray-100/90">
+              <div className="flex items-center gap-3">
+                <Spinner variant="circle" className="h-6 w-6 text-blue-600" />
+                <p className="text-sm text-gray-600 font-medium">Loading document...</p>
+              </div>
+            </div>
+          )}
         </div>
       </div>
-    );
-  };
+    </div>
+  );
 
-  if (file) {
+  // Render images
+  const renderImage = () => (
+    <div className="flex flex-col h-full">
+      {/* Controls Bar */}
+      <DocumentControls
+        zoom={zoom}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+        onDownload={handleDownload}
+      />
+      <div className="flex-1 overflow-auto bg-gray-100 flex items-center justify-center p-4">
+        <img
+          src={file.data}
+          alt={file.name}
+          style={{ transform: `scale(${zoom / 100})` }}
+          className="max-w-full h-auto shadow-lg"
+          onLoad={() => setLoading(false)}
+          onError={() => {
+            setError('Failed to load image.');
+            setLoading(false);
+          }}
+        />
+      </div>
+    </div>
+  );
+
+  if (file && isValidFileType) {
     return (
       <>
         {isPdf && renderPdf()}
@@ -263,6 +255,7 @@ export default function OriginalDocumentViewer({ file }) {
       </>
     );
   }
+
   return (
     <div className="flex items-center justify-center h-full text-muted-foreground">
       <p className="text-sm">Unsupported file type: {file.type}</p>
