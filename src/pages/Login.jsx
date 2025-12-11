@@ -79,15 +79,39 @@ export default function Login() {
   const [formError, setFormError] = useState('');
   const [isSubmitting, setSubmitting] = useState(false);
 
-  const runValidation = (field, val) => {
-    if (field === 'username') {
-      if (!val.trim()) return 'Username is required';
-      if (val.trim().length < 3) return 'Username must be at least 3 characters';
-      if (!/^[a-zA-Z0-9_]+$/.test(val)) return 'Only letters, numbers, underscores';
+  const validationRules = {
+    username: [
+      (value) => (!value?.trim() ? 'Username is required' : ''),
+      (value) => (value?.trim().length < 3 ? 'Username must be at least 3 characters' : ''),
+      (value) =>
+        !/^[a-zA-Z0-9_]+$/.test(value?.trim() ?? '')
+          ? 'Username must contain only letters, numbers and underscores'
+          : '',
+    ],
+    password: [
+      (value) => (!value ? 'Password is required' : ''),
+      // (value) => (value?.length < 6 ? 'Password must be at least 6 characters' : ''),
+      // (value) =>
+      //   !/(?=.*[A-Z])/.test(value) ? 'Password must contain at least one uppercase letter' : '',
+      // (value) =>
+      //   !/(?=.*[a-z])/.test(value) ? 'Password must contain at least one lowercase letter' : '',
+      // (value) => (!/(?=.*[0-9])/.test(value) ? 'Password must contain at least one number' : ''),
+      // (value) =>
+      //   !/(?=.*[!@#$%^&*])/.test(value) ? 'Password must contain at least one special character' : '',
+    ],
+  };
+
+  const runValidation = (fieldName, value) => {
+    const rules = validationRules[fieldName] ?? [];
+
+    for (const validate of rules) {
+      const result = validate(value);
+
+      if (result) {
+        return result;
+      }
     }
-    if (field === 'password') {
-      if (!val) return 'Password is required';
-    }
+
     return '';
   };
 
