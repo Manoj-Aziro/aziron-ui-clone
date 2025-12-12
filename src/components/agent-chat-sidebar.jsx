@@ -317,14 +317,17 @@ export function AgentChatSidebar({
     }
 
     // All files valid, add them
-    files.forEach((file) => {
-      // Create blob URL for image preview and store it for cleanup
+    // Create blob URLs for images and add all files at once
+    const validFiles = files.map((file) => {
       if (file.type?.startsWith('image/')) {
         const url = URL.createObjectURL(file);
         previewUrlsRef.current.set(file, url);
       }
-      setSelectedFiles((prev) => [...prev, file]);
+      return file;
     });
+
+    // Update state once with all files to avoid race conditions
+    setSelectedFiles((prev) => [...prev, ...validFiles]);
   };
 
   if (!agent) {
