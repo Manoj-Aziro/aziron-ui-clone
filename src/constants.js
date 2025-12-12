@@ -285,3 +285,5 @@ export const DOCUMENT_ACTION_TYPES = {
   EDIT: 'edit',
   DELETE: 'delete',
 };
+
+export const MB = 1 * 1024 * 1024;

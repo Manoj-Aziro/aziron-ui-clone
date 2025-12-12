@@ -38,7 +38,7 @@ import FileUploadPreview from '@/components/file-upload-preview';
 import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { useAgentSidebar } from '@/components/app-layout';
 import { convertToBase64 } from '@/utils';
-import { DEV_ENV } from '@/constants';
+import { DEV_ENV, MB } from '@/constants';
 
 export function AgentChatSidebar({
   agent,
@@ -242,7 +242,7 @@ export function AgentChatSidebar({
 
   // Validate a single file
   const validateFile = (file) => {
-    const MAX_SIZE = 10 * 1024 * 1024; // 10MB
+    const MAX_SIZE = 5 * MB; // 5MB
     const ALLOWED_TYPES = [
       'application/pdf',
       'text/plain',

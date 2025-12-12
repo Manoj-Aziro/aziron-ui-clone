@@ -3,7 +3,7 @@ import { X, Paperclip, FileText, AlertCircle } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { Button } from '@/components/ui/button';
 
-import { MAX_FILE_SIZE_MB, ALLOWED_FILE_TYPES, ALLOWED_FILE_EXTENSIONS } from '@/constants';
+import { MAX_FILE_SIZE_MB, ALLOWED_FILE_TYPES, ALLOWED_FILE_EXTENSIONS, MB } from '@/constants';
 import { getFileExtension } from '@/utils';
 
 /**
@@ -42,7 +42,7 @@ export function FileUploadPreview({
     event.target.value = '';
 
     // Validate file size
-    const maxSizeBytes = maxFileSizeMB * 1024 * 1024;
+    const maxSizeBytes = maxFileSizeMB * MB;
     if (file.size > maxSizeBytes) {
       const errorMsg = `File "${file.name}" exceeds ${maxFileSizeMB}MB size limit.`;
       // Call parent callback first
