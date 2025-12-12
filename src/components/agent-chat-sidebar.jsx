@@ -65,11 +65,11 @@ export function AgentChatSidebar({
   const [previewData, setPreviewData] = useState(null);
   const [downloadingMessageId, setDownloadingMessageId] = useState(null);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
-  const [selectedFiles, setSelectedFiles] = useState([]);
+  const [selectedFile, setSelectedFile] = useState(null);
   const [uploadError, setUploadError] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const dragCounterRef = useRef(0); // Track drag enter/leave for nested elements
-  const previewUrlsRef = useRef(new Map()); // Track blob URLs for cleanup
+  const previewUrlRef = useRef(null); // Track blob URL for cleanup
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
 
@@ -175,12 +175,11 @@ export function AgentChatSidebar({
         }
       });
 
-      // Revoke blob URLs from selectedFiles preview (in case user navigates away before sending)
-
-      previewUrlsRef.current.forEach((url) => {
-        URL.revokeObjectURL(url);
-      });
-      previewUrlsRef.current.clear();
+      // Revoke blob URL from selectedFile preview (in case user navigates away before sending)
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Empty dependency array - only run on unmount
@@ -304,30 +303,35 @@ export function AgentChatSidebar({
     const files = Array.from(e.dataTransfer.files);
     if (files.length === 0) return;
 
+    // Only accept single file - take the first one
+    const file = files[0];
+
     // Clear any previous upload errors
     setUploadError(null);
 
-    // Validate and add files
-    for (const file of files) {
-      const error = validateFile(file);
-      if (error) {
-        setUploadError(error);
-        return; // Stop on first error
+    // Validate the file
+    const error = validateFile(file);
+    if (error) {
+      setUploadError(error);
+      return;
+    }
+
+    // Clear previous file if exists
+    if (selectedFile) {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
       }
     }
 
-    // All files valid, add them
-    // Create blob URLs for images and add all files at once
-    const validFiles = files.map((file) => {
-      if (file.type?.startsWith('image/')) {
-        const url = URL.createObjectURL(file);
-        previewUrlsRef.current.set(file, url);
-      }
-      return file;
-    });
+    // Create blob URL for image preview
+    if (file.type?.startsWith('image/')) {
+      const url = URL.createObjectURL(file);
+      previewUrlRef.current = url;
+    }
 
-    // Update state once with all files to avoid race conditions
-    setSelectedFiles((prev) => [...prev, ...validFiles]);
+    // Set new file (single file only)
+    setSelectedFile(file);
   };
 
   if (!agent) {
@@ -344,9 +348,9 @@ export function AgentChatSidebar({
   const handleSend = () => {
     const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
 
-    if (!trimmed && selectedFiles.length === 0) return;
+    if (!trimmed && !selectedFile) return;
 
-    if (selectedFiles.length > 0) {
+    if (selectedFile) {
       handleSendWithFile();
       return;
     }
@@ -370,67 +374,71 @@ export function AgentChatSidebar({
     // Clear any previous upload errors
     setUploadError(null);
 
+    // Clear previous file if exists
+    if (selectedFile) {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+    }
+
     // Create blob URL for image preview and store it for cleanup
     if (file.type?.startsWith('image/')) {
       const url = URL.createObjectURL(file);
-      previewUrlsRef.current.set(file, url);
+      previewUrlRef.current = url;
     }
-    setSelectedFiles((prev) => [...prev, file]);
+
+    // Set new file (single file only)
+    setSelectedFile(file);
   };
 
-  const handleFileRemove = (index) => {
-    setSelectedFiles((prev) => {
-      const fileToRemove = prev[index];
+  const handleFileRemove = () => {
+    if (selectedFile) {
       // Revoke blob URL if it exists
-      const url = previewUrlsRef.current.get(fileToRemove);
-      if (url) {
-        URL.revokeObjectURL(url);
-        previewUrlsRef.current.delete(fileToRemove);
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
       }
-      return prev.filter((_, i) => i !== index);
-    });
+      setSelectedFile(null);
+    }
   };
 
   const handleSendWithFile = async () => {
-    if (selectedFiles.length > 0) {
-      // Await the Promise.all to get the actual file attachments with base64 data
-      const fileAttachments = await Promise.all(
-        selectedFiles.map(async (file) => {
-          const base64Data = await convertToBase64(file);
+    if (selectedFile) {
+      // Convert file to base64
+      const base64Data = await convertToBase64(selectedFile);
 
-          return {
-            name: file.name,
-            size: file.size,
-            type: file.type,
-            data: base64Data,
-            preview: previewUrlsRef.current.get(file) || null,
-          };
-        })
-      );
+      const fileAttachment = {
+        name: selectedFile.name,
+        size: selectedFile.size,
+        type: selectedFile.type,
+        data: base64Data,
+        preview: previewUrlRef.current || null,
+      };
 
       const userMessage = message.trim();
 
-      // Clear the input and selected files
+      // Clear the input and selected file
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
-      const filesToSend = [...selectedFiles]; // Copy before clearing
+      const fileToSend = selectedFile; // Copy before clearing
 
-      // Clear preview URLs from ref since files are now sent
-      selectedFiles.forEach((file) => {
-        previewUrlsRef.current.delete(file);
-      });
+      // Clear preview URL from ref since file is now sent
+      if (previewUrlRef.current) {
+        previewUrlRef.current = null;
+      }
 
-      setSelectedFiles([]);
+      setSelectedFile(null);
 
-      // Send files + message together to sendAgentMessage
+      // Send file + message together to sendAgentMessage
       // The thunk handles adding the user message and calling the mock service
-      // File attachments (with base64 data) will be sent to backend
+      // File attachment (with base64 data) will be sent to backend
       dispatch(
         sendAgentMessage({
           agentId: agent.id,
           message: userMessage,
           agent,
-          files: filesToSend,
-          fileAttachments, // This now contains the base64 data for backend
+          file: fileToSend,
+          fileAttachments: [fileAttachment], // This now contains the base64 data for backend
         })
       );
     }
@@ -688,8 +696,8 @@ export function AgentChatSidebar({
             </div>
           )}
 
-          {/* File previews - positioned above footer */}
-          {selectedFiles.length > 0 && (
+          {/* File preview - positioned above footer */}
+          {selectedFile && (
             <div className={cn('px-4 pb-2', isExpanded ? 'lg:px-8' : undefined)}>
               <div
                 className={cn(
@@ -697,43 +705,33 @@ export function AgentChatSidebar({
                   shouldShowPreviewPanel ? 'lg:mx-0' : undefined
                 )}
               >
-                <div className="flex flex-col gap-2 max-h-40 overflow-y-auto">
-                  {selectedFiles.map((file, index) => {
-                    const previewUrl = previewUrlsRef.current.get(file);
-                    return (
-                      <div
-                        key={`${file.name}-${index}`}
-                        className="flex items-center gap-2 rounded-lg border border-border bg-card p-2"
-                      >
-                        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
-                          {file.type?.startsWith('image/') && previewUrl ? (
-                            <img
-                              src={previewUrl}
-                              alt={file.name}
-                              className="h-full w-full rounded object-cover"
-                            />
-                          ) : (
-                            <FileText className="h-5 w-5 text-muted-foreground" />
-                          )}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium truncate">{file.name}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {(file.size / 1024).toFixed(1)} KB
-                          </p>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-6 w-6 flex-shrink-0"
-                          onClick={() => handleFileRemove(index)}
-                          aria-label="Remove file"
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    );
-                  })}
+                <div className="flex items-center gap-2 rounded-lg border border-border bg-card p-2">
+                  <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
+                    {selectedFile.type?.startsWith('image/') && previewUrlRef.current ? (
+                      <img
+                        src={previewUrlRef.current}
+                        alt={selectedFile.name}
+                        className="h-full w-full rounded object-cover"
+                      />
+                    ) : (
+                      <FileText className="h-5 w-5 text-muted-foreground" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{selectedFile.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {(selectedFile.size / 1024).toFixed(1)} KB
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 flex-shrink-0"
+                    onClick={handleFileRemove}
+                    aria-label="Remove file"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
                 </div>
               </div>
             </div>
@@ -783,7 +781,7 @@ export function AgentChatSidebar({
               />
               <Button
                 onClick={handleSend}
-                disabled={(!message.trim() && selectedFiles.length === 0) || isSending}
+                disabled={(!message.trim() && !selectedFile) || isSending}
                 size="icon"
                 className="absolute bottom-2 right-2 h-8 w-8"
                 aria-label="Send message"

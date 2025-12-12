@@ -21,15 +21,15 @@ const ensureAgentState = (state, agentId) => {
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
   async (
-    { agentId, message, orchestration_mode = 'buffer', agent, files = null },
+    { agentId, message, orchestration_mode = 'buffer', agent, file = null },
     { rejectWithValue, dispatch, getState }
   ) => {
     try {
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
       const token = getState().auth.token;
 
-      // Handle file uploads through flow execution API
-      if (files && files.length > 0) {
+      // Handle file upload through flow execution API
+      if (file) {
         let documentData = null;
 
         // Call the flow execution API to get document data
@@ -44,10 +44,8 @@ export const sendAgentMessage = createAsyncThunk(
           const inputsBlob = new Blob(['{}'], { type: 'application/json' });
           apiFormData.append('inputs', inputsBlob, '');
 
-          // Append all files
-          files.forEach((file) => {
-            apiFormData.append('files', file);
-          });
+          // Append the single file
+          apiFormData.append('files', file);
 
           // Execute flow with SSE streaming
           const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
@@ -133,7 +131,6 @@ export const sendAgentMessage = createAsyncThunk(
         }
 
         // Handle missing or error document data by creating error response
-        const file = files[0];
         const rawFileName = file?.name || 'document.pdf';
         const fileSize = file?.size || 0;
         const fileType = file?.type || 'application/pdf';
