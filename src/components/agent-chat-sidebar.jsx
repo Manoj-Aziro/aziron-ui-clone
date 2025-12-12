@@ -67,6 +67,8 @@ export function AgentChatSidebar({
   const [showMobilePreview, setShowMobilePreview] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [uploadError, setUploadError] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragCounterRef = useRef(0); // Track drag enter/leave for nested elements
   const previewUrlsRef = useRef(new Map()); // Track blob URLs for cleanup
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
@@ -237,6 +239,92 @@ export function AgentChatSidebar({
 
   const handleValidationError = (errorMessage) => {
     setUploadError(errorMessage);
+  };
+
+  // Validate a single file
+  const validateFile = (file) => {
+    const MAX_SIZE = 10 * 1024 * 1024; // 10MB
+    const ALLOWED_TYPES = [
+      'application/pdf',
+      'text/plain',
+      'text/csv',
+      'application/vnd.ms-excel',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'image/jpeg',
+      'image/png',
+      'image/gif',
+      'image/webp',
+    ];
+
+    if (file.size > MAX_SIZE) {
+      return `File "${file.name}" exceeds 10MB size limit.`;
+    }
+
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      return 'Invalid file type. Allowed: PDF, TXT, CSV, Excel, DOC/DOCX, Images';
+    }
+
+    return null;
+  };
+
+  // Drag and drop handlers
+  const handleDragEnter = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current++;
+    if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
+      setIsDragging(true);
+    }
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current--;
+    if (dragCounterRef.current === 0) {
+      setIsDragging(false);
+    }
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    dragCounterRef.current = 0;
+
+    if (isSending) return;
+
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length === 0) return;
+
+    // Clear any previous upload errors
+    setUploadError(null);
+
+    // Validate and add files
+    for (const file of files) {
+      const error = validateFile(file);
+      if (error) {
+        setUploadError(error);
+        return; // Stop on first error
+      }
+    }
+
+    // All files valid, add them
+    files.forEach((file) => {
+      // Create blob URL for image preview and store it for cleanup
+      if (file.type?.startsWith('image/')) {
+        const url = URL.createObjectURL(file);
+        previewUrlsRef.current.set(file, url);
+      }
+      setSelectedFiles((prev) => [...prev, file]);
+    });
   };
 
   if (!agent) {
@@ -647,7 +735,15 @@ export function AgentChatSidebar({
               </div>
             </div>
           )}
-          <SidebarFooter ref={footerRef} className={footerClasses} style={{ height: footerHeight }}>
+          <SidebarFooter
+            ref={footerRef}
+            className={footerClasses}
+            style={{ height: footerHeight }}
+            onDragEnter={handleDragEnter}
+            onDragLeave={handleDragLeave}
+            onDragOver={handleDragOver}
+            onDrop={handleDrop}
+          >
             <div className={footerInnerClasses}>
               <FileUploadPreview
                 onFileSelect={handleFileSelect}
@@ -696,6 +792,16 @@ export function AgentChatSidebar({
                 )}
               </Button>
             </div>
+
+            {/* Drag and drop overlay */}
+            {isDragging && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5 backdrop-blur-sm">
+                <div className="flex flex-col items-center gap-2 text-primary">
+                  <Paperclip className="h-8 w-8" />
+                  <p className="text-sm font-medium">Drop file(s) here</p>
+                </div>
+              </div>
+            )}
           </SidebarFooter>
         </div>
 
