@@ -32,7 +32,9 @@ export default function ConvertedDocumentViewer({
   const { containerRef, contentRef, isPanning, handlers } = usePanZoom({
     zoom,
     enabled: true,
-  }); // Helper function to get page elements
+  });
+
+  // Helper function to get page elements
   const getPages = () => {
     if (!contentRef.current) return [];
     return contentRef.current.querySelectorAll('[data-page]');
