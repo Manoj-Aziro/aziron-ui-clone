@@ -37,8 +37,8 @@ import {
 import FileUploadPreview from '@/components/file-upload-preview';
 import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { useAgentSidebar } from '@/components/app-layout';
-import { convertToBase64 } from '@/utils';
-import { DEV_ENV, MB } from '@/constants';
+import { convertToBase64, validateFile } from '@/utils';
+import { ALLOWED_FILE_TYPES, ALLOWED_FILE_EXTENSIONS, DEV_ENV } from '@/constants';
 
 export function AgentChatSidebar({
   agent,
@@ -240,34 +240,6 @@ export function AgentChatSidebar({
     setUploadError(errorMessage);
   };
 
-  // Validate a single file
-  const validateFile = (file) => {
-    const MAX_SIZE = 5 * MB; // 5MB
-    const ALLOWED_TYPES = [
-      'application/pdf',
-      'text/plain',
-      'text/csv',
-      'application/vnd.ms-excel',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'application/msword',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'image/jpeg',
-      'image/png',
-      'image/gif',
-      'image/webp',
-    ];
-
-    if (file.size > MAX_SIZE) {
-      return `File "${file.name}" exceeds 10MB size limit.`;
-    }
-
-    if (!ALLOWED_TYPES.includes(file.type)) {
-      return 'Invalid file type. Allowed: PDF, TXT, CSV, Excel, DOC/DOCX, Images';
-    }
-
-    return null;
-  };
-
   // Drag and drop handlers
   const handleDragEnter = (e) => {
     e.preventDefault();
@@ -310,7 +282,11 @@ export function AgentChatSidebar({
     setUploadError(null);
 
     // Validate the file
-    const error = validateFile(file);
+    const error = validateFile(file, {
+      maxSizeMB: 5,
+      allowedMimeTypes: ALLOWED_FILE_TYPES,
+      acceptedExtensions: ALLOWED_FILE_EXTENSIONS,
+    });
     if (error) {
       setUploadError(error);
       return;
@@ -799,7 +775,7 @@ export function AgentChatSidebar({
               <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5 backdrop-blur-sm">
                 <div className="flex flex-col items-center gap-2 text-primary">
                   <Paperclip className="h-8 w-8" />
-                  <p className="text-sm font-medium">Drop file(s) here</p>
+                  <p className="text-sm font-medium">Drop file here</p>
                 </div>
               </div>
             )}
