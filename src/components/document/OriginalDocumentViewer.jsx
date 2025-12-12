@@ -6,6 +6,7 @@ import { renderAsync } from 'docx-preview';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import DocumentControls from './DocumentControls';
+import { usePanZoom } from '@/hooks/usePanZoom';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
@@ -22,6 +23,11 @@ export default function OriginalDocumentViewer({ file }) {
   const [zoom, setZoom] = useState(100);
   const [numPages, setNumPages] = useState(null);
   const docxContainerRef = useRef(null);
+
+  // Pan/zoom hooks for each document type
+  const pdfPanZoom = usePanZoom({ zoom, enabled: true });
+  const docxPanZoom = usePanZoom({ zoom, enabled: true });
+  const imagePanZoom = usePanZoom({ zoom, enabled: true });
 
   // Set initial loading state based on file type
   const [loading, setLoading] = useState(false);
@@ -161,8 +167,22 @@ export default function OriginalDocumentViewer({ file }) {
         />
 
         {/* PDF Viewer - All Pages */}
-        <div className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4">
-          <div style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}>
+        <div
+          ref={pdfPanZoom.containerRef}
+          className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4"
+          {...pdfPanZoom.handlers}
+          style={{
+            userSelect: pdfPanZoom.isPanning ? 'none' : 'auto',
+          }}
+        >
+          <div
+            ref={pdfPanZoom.contentRef}
+            style={{
+              transform: `scale(${zoom / 100})`,
+              transformOrigin: 'top center',
+              pointerEvents: pdfPanZoom.isPanning ? 'none' : 'auto',
+            }}
+          >
             <Document
               file={file.data}
               onLoadSuccess={onDocumentLoadSuccess}
@@ -203,10 +223,22 @@ export default function OriginalDocumentViewer({ file }) {
           onDownload={handleDownload}
         />
 
-        <div className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4">
+        <div
+          ref={docxPanZoom.containerRef}
+          className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4"
+          {...docxPanZoom.handlers}
+          style={{
+            userSelect: docxPanZoom.isPanning ? 'none' : 'auto',
+          }}
+        >
           <div
+            ref={docxPanZoom.contentRef}
             className="relative w-full max-w-[800px]"
-            style={{ transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }}
+            style={{
+              transform: `scale(${zoom / 100})`,
+              transformOrigin: 'top center',
+              pointerEvents: docxPanZoom.isPanning ? 'none' : 'auto',
+            }}
           >
             <div
               ref={docxContainerRef}
@@ -239,13 +271,28 @@ export default function OriginalDocumentViewer({ file }) {
           onDownload={handleDownload}
         />
 
-        <div className="flex-1 overflow-auto bg-gray-100 flex items-center justify-center p-4">
-          <img
-            src={file.data}
-            alt={file.name}
-            style={{ transform: `scale(${zoom / 100})` }}
-            className="max-w-full h-auto shadow-lg"
-          />
+        <div
+          ref={imagePanZoom.containerRef}
+          className="flex-1 overflow-auto bg-gray-100 flex items-center justify-center p-4"
+          {...imagePanZoom.handlers}
+          style={{
+            userSelect: imagePanZoom.isPanning ? 'none' : 'auto',
+          }}
+        >
+          <div
+            ref={imagePanZoom.contentRef}
+            style={{
+              pointerEvents: imagePanZoom.isPanning ? 'none' : 'auto',
+            }}
+          >
+            <img
+              src={file.data}
+              alt={file.name}
+              style={{ transform: `scale(${zoom / 100})` }}
+              className="max-w-full h-auto shadow-lg"
+              onLoad={() => setLoading(false)}
+            />
+          </div>
         </div>
       </div>
     );
