@@ -59,6 +59,7 @@ export const PDF_STYLE_CONFIG = {
   ),
   timelineDate: ['font-normal text-gray-900', 'text-[10pt]', COMMON_FONT, COMMON_LEADING].join(' '),
   timelineDescription: BASE_TEXT_STYLE,
+  baseText: `${TEXT_11PT} ${TEXT_GRAY_700} ${COMMON_LEADING} ${COMMON_FONT}`,
   list: 'space-y-0 mt-0.5',
   listItem: ['ps-2 ml-9 list-disc', TEXT_11PT, TEXT_GRAY_700, COMMON_LEADING, COMMON_FONT].join(
     ' '

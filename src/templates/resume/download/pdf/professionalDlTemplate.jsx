@@ -118,6 +118,16 @@ const styles = StyleSheet.create({
     marginLeft: 20,
     lineHeight: 1.15,
   },
+  tagsGroup: {
+    marginBottom: 2,
+  },
+  // Tags group styling
+  tagsGroupTitle: {
+    fontSize: 11,
+    fontWeight: 'bold',
+    color: '#111827',
+    lineHeight: 1.15,
+  },
 });
 
 // Component to render key-value section
@@ -199,18 +209,36 @@ TimelineSection.propTypes = {
   data: PropTypes.arrayOf(PropTypes.object),
 };
 
-// Component to render tags section (skills, languages)
+// Component to render tags section (skills, languages) with grouping support
 const TagsSection = ({ data }) => {
   if (!Array.isArray(data)) return null;
 
-  // Join all tags into a single text string to avoid extra line spacing
-  const tagsText = data.join(', ');
+  // Check if data is array of objects with title and highlights (grouped format)
+  const isGrouped = data.length > 0 && typeof data[0] === 'object' && data[0].highlights;
 
+  if (isGrouped) {
+    return (
+      <View>
+        {data.map((group, index) => (
+          <Text key={index} style={styles.tagsGroup}>
+            <Text style={styles.tagsGroupTitle}>{group.title}: </Text>
+            <Text>{group.highlights.join(', ')}</Text>
+          </Text>
+        ))}
+      </View>
+    );
+  }
+
+  // Fallback: render as simple comma-separated list
+  const tagsText = data.join(', ');
   return <Text style={styles.paragraph}>{tagsText}</Text>;
 };
 
 TagsSection.propTypes = {
-  data: PropTypes.arrayOf(PropTypes.string),
+  data: PropTypes.oneOfType([
+    PropTypes.arrayOf(PropTypes.string),
+    PropTypes.arrayOf(PropTypes.object),
+  ]),
 };
 
 // Component to render list section (certifications, references)
