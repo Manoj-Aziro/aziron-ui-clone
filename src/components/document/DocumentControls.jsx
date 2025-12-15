@@ -121,7 +121,7 @@ export default function DocumentControls({
       }
 
       // Help modal toggle
-      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         setShowHelp((prev) => !prev);
         return;
@@ -156,12 +156,12 @@ export default function DocumentControls({
 
       // Page navigation shortcuts (only if page navigation is available)
       if (onPageChange && totalPages && currentPage) {
-        if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        if (e.key === 'PageUp') {
           e.preventDefault();
           if (currentPage > 1) {
             onPageChange(currentPage - 1);
           }
-        } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+        } else if (e.key === 'PageDown') {
           e.preventDefault();
           if (currentPage < totalPages) {
             onPageChange(currentPage + 1);

@@ -24,8 +24,10 @@ export default function KeyboardShortcutsHelp({ open, onOpenChange }) {
     {
       category: 'Navigation',
       items: [
-        { keys: ['Arrow Keys'], description: 'Pan document view' },
-        { keys: ['←', '→'], description: 'Navigate between pages (paginated docs)' },
+        {
+          keys: ['Arrow Keys'],
+          description: 'Scroll/pan document view',
+        },
         { keys: ['Page Up'], description: 'Previous page' },
         { keys: ['Page Down'], description: 'Next page' },
         { keys: ['Home'], description: 'Go to first page' },
