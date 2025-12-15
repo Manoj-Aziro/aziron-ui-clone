@@ -55,6 +55,8 @@ Button.propTypes = {
     'link',
     'primary',
     'az-outline',
+    'az-secondary',
+    'az-ring',
   ]),
   size: PropTypes.oneOf(['default', 'sm', 'lg', 'icon']),
   asChild: PropTypes.bool,

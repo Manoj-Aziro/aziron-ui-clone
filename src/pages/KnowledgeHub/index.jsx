@@ -79,8 +79,8 @@ export default function Index() {
             </div>
 
             <section className="grid grid-cols-2 md:grid-cols-3 gap-2.5 justify-center">
-              {iconsArr.map((service, idx, arr) => (
-                <Button key={service} variant="outline" className={cn('bg-transparent')}>
+              {iconsArr.map((service) => (
+                <Button key={service.alt} variant="outline" className={cn('bg-transparent')}>
                   <img src={service.src} alt={service.alt} />
                 </Button>
               ))}
