@@ -1,11 +1,15 @@
-import { useReducer, useState } from 'react';
+import { useState } from 'react';
 
 import {
   createColumnHelper,
   flexRender,
   getCoreRowModel,
+  getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
+import Flex from '@/components/ui/flex';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 const defaultData = [
   {
@@ -67,12 +71,17 @@ const columns = [
 
 export default function KnowHubResources() {
   const [data] = useState(() => [...defaultData]);
-  const rerender = useReducer(() => ({}), {})[1];
+  const [sorting, setSorting] = useState([]);
 
   const table = useReactTable({
     data,
     columns,
+    state: {
+      sorting,
+    },
+    onSortingChange: setSorting,
     getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
   });
 
   return (
@@ -81,13 +90,36 @@ export default function KnowHubResources() {
         <thead className="border border-gray-700 text-center">
           {table.getHeaderGroups().map((headerGroup) => (
             <tr key={headerGroup.id}>
-              {headerGroup.headers.map((header) => (
-                <th key={header.id} className="p-2">
-                  {header.isPlaceholder
-                    ? null
-                    : flexRender(header.column.columnDef.header, header.getContext())}
-                </th>
-              ))}
+              {headerGroup.headers.map((header) => {
+                return (
+                  <th key={header.id} colSpan={header.colSpan}>
+                    {header.isPlaceholder ? null : (
+                      <div
+                        className={cn(
+                          header.column.getCanSort() && 'cursor-pointer select-none',
+                          'py-2'
+                        )}
+                        onClick={header.column.getToggleSortingHandler()}
+                        title={
+                          header.column.getCanSort()
+                            ? header.column.getNextSortingOrder() === 'asc'
+                              ? 'Sort ascending'
+                              : header.column.getNextSortingOrder() === 'desc'
+                                ? 'Sort descending'
+                                : 'Clear sort'
+                            : undefined
+                        }
+                      >
+                        {flexRender(header.column.columnDef.header, header.getContext())}
+                        {{
+                          asc: ' 🔼',
+                          desc: ' 🔽',
+                        }[header.column.getIsSorted()] ?? null}
+                      </div>
+                    )}
+                  </th>
+                );
+              })}
             </tr>
           ))}
         </thead>
@@ -103,10 +135,30 @@ export default function KnowHubResources() {
           ))}
         </tbody>
       </table>
+
       <div className="h-4" />
-      <button onClick={() => rerender()} className="border p-2">
-        Rerender
-      </button>
+
+      <Flex className="w-full justify-between">
+        <p>Need to show selected items</p>
+
+        <Flex className="gap-2">
+          <Button
+            variant="az-outline"
+            onClick={() => table.previousPage()}
+            disabled={!table.getCanPreviousPage()}
+          >
+            Previous
+          </Button>
+
+          <Button
+            variant="az-outline"
+            onClick={() => table.nextPage()}
+            disabled={!table.getCanNextPage()}
+          >
+            Next
+          </Button>
+        </Flex>
+      </Flex>
     </div>
   );
 }

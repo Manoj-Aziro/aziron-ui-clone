@@ -26,8 +26,8 @@ const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
 const TemplatesPage = lazy(() => import('@/pages/Templates'));
 const UsagePage = lazy(() => import('@/pages/Usage'));
 const ResourcesPage = lazy(() => import('@/pages/Resources'));
-const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
-const KnowHubResources = lazy(() => import('@/pages/KnowledgeHub/resources'));
+const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub/Index'));
+const KnowHubResources = lazy(() => import('@/pages/KnowledgeHub/Resources'));
 
 function RequireAuth() {
   const { isAuthenticated } = useAuth();
