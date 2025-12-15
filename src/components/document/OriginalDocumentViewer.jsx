@@ -22,6 +22,7 @@ export default function OriginalDocumentViewer({ file }) {
   // Local zoom state
   const [zoom, setZoom] = useState(100);
   const [numPages, setNumPages] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
   const docxContainerRef = useRef(null);
 
   // Pan/zoom hooks for each document type
@@ -107,6 +108,27 @@ export default function OriginalDocumentViewer({ file }) {
   const handleZoomIn = () => setZoom((prev) => Math.min(200, prev + 10));
   const handleZoomOut = () => setZoom((prev) => Math.max(50, prev - 10));
 
+  // Page navigation handler for PDF
+  const handlePageChange = (pageNumber) => {
+    if (!isPdf || !pdfPanZoom.containerRef.current) return;
+
+    const pageElement = pdfPanZoom.containerRef.current.querySelector(
+      `[data-page-number="${pageNumber}"]`
+    );
+    if (pageElement) {
+      const container = pdfPanZoom.containerRef.current;
+      const containerRect = container.getBoundingClientRect();
+      const pageRect = pageElement.getBoundingClientRect();
+      const scrollTop = container.scrollTop + pageRect.top - containerRect.top;
+
+      container.scrollTo({
+        top: scrollTop,
+        behavior: 'smooth',
+      });
+      setCurrentPage(pageNumber);
+    }
+  };
+
   // Download handler
   const handleDownload = () => {
     if (!file) return;
@@ -125,9 +147,39 @@ export default function OriginalDocumentViewer({ file }) {
     setError('Failed to load PDF document.');
   };
 
+  // Track current page on scroll for PDF
+  const handlePdfScroll = () => {
+    if (!isPdf || !pdfPanZoom.containerRef.current || pdfPanZoom.isPanning) return;
+
+    const container = pdfPanZoom.containerRef.current;
+    const containerRect = container.getBoundingClientRect();
+    const pages = container.querySelectorAll('[data-page-number]');
+
+    let closestPage = 1;
+    let minDistance = Infinity;
+
+    pages.forEach((pageElement) => {
+      const pageRect = pageElement.getBoundingClientRect();
+      const distance = Math.abs(pageRect.top - containerRect.top);
+
+      if (distance < minDistance) {
+        minDistance = distance;
+        closestPage = parseInt(pageElement.getAttribute('data-page-number'), 10);
+      }
+    });
+
+    if (closestPage !== currentPage) {
+      setCurrentPage(closestPage);
+    }
+  };
+
   if (!file) {
     return (
-      <div className="flex items-center justify-center h-full text-muted-foreground">
+      <div
+        className="flex items-center justify-center h-full text-muted-foreground"
+        role="alert"
+        aria-live="polite"
+      >
         <p className="text-sm">No document selected.</p>
       </div>
     );
@@ -135,9 +187,13 @@ export default function OriginalDocumentViewer({ file }) {
 
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center gap-4 h-full text-center">
+      <div
+        className="flex flex-col items-center justify-center gap-4 h-full text-center"
+        role="alert"
+        aria-live="assertive"
+      >
         <p className="text-sm text-muted-foreground max-w-md">{error}</p>
-        <Button variant="default" onClick={handleDownload}>
+        <Button variant="default" onClick={handleDownload} aria-label="Download file as fallback">
           Download file
         </Button>
       </div>
@@ -148,8 +204,14 @@ export default function OriginalDocumentViewer({ file }) {
   // Images and PDF handle their own loading states
   if (loading && !error && !isDocx) {
     return (
-      <div className="flex items-center justify-center h-full">
+      <div
+        className="flex items-center justify-center h-full"
+        role="status"
+        aria-live="polite"
+        aria-label="Loading document"
+      >
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <span className="sr-only">Loading document, please wait...</span>
       </div>
     );
   }
@@ -164,6 +226,9 @@ export default function OriginalDocumentViewer({ file }) {
           onZoomIn={handleZoomIn}
           onZoomOut={handleZoomOut}
           onDownload={handleDownload}
+          currentPage={currentPage}
+          totalPages={numPages}
+          onPageChange={handlePageChange}
         />
 
         {/* PDF Viewer - All Pages */}
@@ -171,6 +236,10 @@ export default function OriginalDocumentViewer({ file }) {
           ref={pdfPanZoom.containerRef}
           className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4"
           {...pdfPanZoom.handlers}
+          onScroll={handlePdfScroll}
+          role="document"
+          aria-label={`PDF document: ${file.name || 'Untitled'}`}
+          tabIndex={0}
           style={{
             userSelect: pdfPanZoom.isPanning ? 'none' : 'auto',
           }}
@@ -194,7 +263,7 @@ export default function OriginalDocumentViewer({ file }) {
               }
             >
               {Array.from(new Array(numPages), (el, index) => (
-                <div key={`page_${index + 1}`} className="mb-4">
+                <div key={`page_${index + 1}`} className="mb-4" data-page-number={index + 1}>
                   <Page
                     pageNumber={index + 1}
                     scale={1}
@@ -227,6 +296,9 @@ export default function OriginalDocumentViewer({ file }) {
           ref={docxPanZoom.containerRef}
           className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4"
           {...docxPanZoom.handlers}
+          role="document"
+          aria-label={`Word document: ${file.name || 'Untitled'}`}
+          tabIndex={0}
           style={{
             userSelect: docxPanZoom.isPanning ? 'none' : 'auto',
           }}
@@ -249,8 +321,14 @@ export default function OriginalDocumentViewer({ file }) {
               }}
             />
             {loading && (
-              <div className="absolute inset-0 flex items-center justify-center bg-white/90">
+              <div
+                className="absolute inset-0 flex items-center justify-center bg-white/90"
+                role="status"
+                aria-live="polite"
+                aria-label="Loading Word document"
+              >
                 <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                <span className="sr-only">Loading Word document, please wait...</span>
               </div>
             )}
           </div>
@@ -275,6 +353,9 @@ export default function OriginalDocumentViewer({ file }) {
           ref={imagePanZoom.containerRef}
           className="flex-1 overflow-auto bg-gray-100 flex items-center justify-center p-4"
           {...imagePanZoom.handlers}
+          role="img"
+          aria-label={`Image preview: ${file.name || 'Untitled image'}`}
+          tabIndex={0}
           style={{
             userSelect: imagePanZoom.isPanning ? 'none' : 'auto',
           }}
@@ -287,7 +368,7 @@ export default function OriginalDocumentViewer({ file }) {
           >
             <img
               src={file.data}
-              alt={file.name}
+              alt={`Preview of ${file.name || 'uploaded image'}`}
               style={{ transform: `scale(${zoom / 100})` }}
               className="max-w-full h-auto shadow-lg"
               onLoad={() => setLoading(false)}
@@ -299,7 +380,11 @@ export default function OriginalDocumentViewer({ file }) {
   }
 
   return (
-    <div className="flex items-center justify-center h-full text-muted-foreground">
+    <div
+      className="flex items-center justify-center h-full text-muted-foreground"
+      role="alert"
+      aria-live="polite"
+    >
       <p className="text-sm">Unsupported file type: {file.type}</p>
     </div>
   );

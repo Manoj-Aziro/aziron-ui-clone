@@ -1,4 +1,4 @@
-import { DOCUMENT_FILE_TYPES, MIME_TYPES_MAP } from '@/constants';
+import { DOCUMENT_FILE_TYPES, MB, MIME_TYPES_MAP } from '@/constants';
 import DOMPurify from 'dompurify';
 
 export const formatStatus = (status) => status.charAt(0).toUpperCase() + status.slice(1);
@@ -130,4 +130,50 @@ export const getConvertedFilename = (rawFileName, requiredType) => {
     : `document-converted.${validFileType}`;
 
   return filename;
+};
+
+/**
+ * Validate a file for upload
+ * Checks file size and type with MIME type + extension fallback
+ *
+ * @param {File} file - The file to validate
+ * @param {Object} options - Validation options
+ * @param {number} options.maxSizeMB - Maximum file size in MB (default: 5)
+ * @param {string[]} options.allowedMimeTypes - Allowed MIME types
+ * @param {string} options.acceptedExtensions - Comma-separated file extensions (e.g., ".pdf,.docx")
+ * @returns {string|null} Error message if validation fails, null if valid
+ */
+export const validateFile = (file, options = {}) => {
+  const { maxSizeMB = 5, allowedMimeTypes = [], acceptedExtensions = '' } = options;
+
+  // Validate file size
+  const maxSizeBytes = maxSizeMB * MB; // Convert MB to bytes
+  if (file.size > maxSizeBytes) {
+    return `File "${file.name}" exceeds ${maxSizeMB}MB size limit.`;
+  }
+
+  // Validate file type (with extension fallback for files with empty MIME type)
+  let isValidType = false;
+
+  // First, try MIME type validation if available
+  if (file.type && allowedMimeTypes.includes(file.type)) {
+    isValidType = true;
+  } else if (!file.type || file.type === '') {
+    // Fallback: validate by file extension when MIME type is unavailable
+    const fileExt = getFileExtension(file.name);
+    const allowedExtensions = acceptedExtensions
+      .toLowerCase()
+      .split(',')
+      .map((ext) => ext.trim());
+
+    if (allowedExtensions.includes(fileExt)) {
+      isValidType = true;
+    }
+  }
+
+  if (!isValidType) {
+    return 'Invalid file type. Allowed: PDF, TXT, CSV, Excel, DOC/DOCX, Images';
+  }
+
+  return null; // No errors
 };

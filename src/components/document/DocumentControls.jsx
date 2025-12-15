@@ -1,7 +1,7 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { Button } from '@/components/ui/button';
-import { ZoomIn, ZoomOut, Download, ChevronDown } from 'lucide-react';
+import { ZoomIn, ZoomOut, Download, ChevronDown, HelpCircle } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import KeyboardShortcutsHelp from './KeyboardShortcutsHelp';
 
 /**
  * Reusable controls bar for document viewers
@@ -31,6 +32,7 @@ export default function DocumentControls({
   const [selectedFormat, setSelectedFormat] = useState('PDF');
   const [pageInput, setPageInput] = useState('');
   const [pageError, setPageError] = useState('');
+  const [showHelp, setShowHelp] = useState(false);
 
   const handleDownloadClick = () => {
     if (showFormatSelector) {
@@ -110,23 +112,129 @@ export default function DocumentControls({
     [currentPage]
   );
 
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Ignore if user is typing in an input field
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+        return;
+      }
+
+      // Help modal toggle
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setShowHelp((prev) => !prev);
+        return;
+      }
+
+      // Zoom shortcuts
+      if ((e.ctrlKey || e.metaKey) && e.key === '+') {
+        e.preventDefault();
+        if (onZoomIn && zoom < 200) onZoomIn();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '-') {
+        e.preventDefault();
+        if (onZoomOut && zoom > 50) onZoomOut();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+        e.preventDefault();
+        // Reset to 100% - need to calculate steps
+        const currentZoom = zoom;
+        const targetZoom = 100;
+        if (currentZoom !== targetZoom && onZoomIn && onZoomOut) {
+          // Call the appropriate function enough times to reach 100%
+          const diff = targetZoom - currentZoom;
+          const steps = Math.abs(diff / 10);
+          const zoomFunc = diff > 0 ? onZoomIn : onZoomOut;
+          for (let i = 0; i < steps; i++) {
+            setTimeout(() => zoomFunc(), i * 10);
+          }
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '=') {
+        // Ctrl+= is alternate for Ctrl++ on some keyboards
+        e.preventDefault();
+        if (onZoomIn && zoom < 200) onZoomIn();
+      }
+
+      // Page navigation shortcuts (only if page navigation is available)
+      if (onPageChange && totalPages && currentPage) {
+        if (e.key === 'PageUp') {
+          e.preventDefault();
+          if (currentPage > 1) {
+            onPageChange(currentPage - 1);
+          }
+        } else if (e.key === 'PageDown') {
+          e.preventDefault();
+          if (currentPage < totalPages) {
+            onPageChange(currentPage + 1);
+          }
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          onPageChange(1);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          onPageChange(totalPages);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [zoom, onZoomIn, onZoomOut, currentPage, totalPages, onPageChange]);
+
   return (
-    <div className="flex items-center justify-between px-4 py-2 border-b bg-background">
+    <div
+      className="flex items-center justify-between px-4 py-2 border-b bg-background"
+      role="toolbar"
+      aria-label="Document controls"
+    >
       {/* Zoom Controls */}
-      <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" onClick={onZoomOut} disabled={zoom <= 50}>
-          <ZoomOut className="h-4 w-4" />
-        </Button>
-        <span className="text-sm font-medium min-w-[60px] text-center">{zoom}%</span>
-        <Button variant="outline" size="sm" onClick={onZoomIn} disabled={zoom >= 200}>
-          <ZoomIn className="h-4 w-4" />
-        </Button>
+      <div className="flex items-center gap-2" role="group" aria-label="Zoom controls">
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onZoomOut}
+                disabled={zoom <= 50}
+                aria-label="Zoom out (Ctrl -)"
+              >
+                <ZoomOut className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Zoom out (Ctrl -)</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+        <span
+          className="text-sm font-medium min-w-[60px] text-center"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {zoom}%
+        </span>
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onZoomIn}
+                disabled={zoom >= 200}
+                aria-label="Zoom in (Ctrl +)"
+              >
+                <ZoomIn className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Zoom in (Ctrl +)</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       </div>
 
       {/* Page Navigation */}
       {totalPages !== null && totalPages > 0 && (
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Page</span>
+        <div className="flex items-center gap-2" role="group" aria-label="Page navigation">
+          <span className="text-sm text-muted-foreground" id="page-label">
+            Page
+          </span>
           <TooltipProvider>
             <Tooltip open={!!pageError}>
               <TooltipTrigger asChild>
@@ -137,8 +245,10 @@ export default function DocumentControls({
                   onChange={handlePageInputChange}
                   onKeyDown={handlePageInputKeyDown}
                   onBlur={() => handlePageSubmit(false)}
-                  className="w-12 h-8 px-2 text-sm text-center border rounded focus:outline-none focus:ring-1 focus:ring-primary"
-                  aria-label="Current page number"
+                  className="w-12 h-8 px-2 text-sm text-center border rounded focus:outline-none focus:ring-2 focus:ring-primary"
+                  aria-label="Go to page number"
+                  aria-describedby="page-label page-total"
+                  aria-invalid={!!pageError}
                 />
               </TooltipTrigger>
               <TooltipContent side="top" className="bg-red-500 text-white border-red-600">
@@ -146,18 +256,49 @@ export default function DocumentControls({
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
-          <span className="text-sm text-muted-foreground">of {totalPages}</span>
+          <span className="text-sm text-muted-foreground" id="page-total" aria-live="polite">
+            of {totalPages}
+          </span>
+          <span className="sr-only" aria-live="polite" aria-atomic="true">
+            Page {currentPage} of {totalPages}
+          </span>
         </div>
+      )}
+
+      {/* Help Button */}
+      {totalPages !== null && totalPages > 0 && (
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowHelp(true)}
+                aria-label="Show keyboard shortcuts (Press ?)"
+                className="gap-1.5"
+              >
+                <HelpCircle className="h-4 w-4" />
+                <span className="sr-only">Keyboard shortcuts</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Keyboard shortcuts (?)</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       )}
 
       {/* Download Button with Format Selector */}
       {showFormatSelector ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="default" size="sm" className="gap-2">
-              <Download className="h-4 w-4" />
+            <Button
+              variant="default"
+              size="sm"
+              className="gap-2"
+              aria-label={`Download document as ${selectedFormat}`}
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
               Download {selectedFormat}
-              <ChevronDown className="h-3 w-3" />
+              <ChevronDown className="h-3 w-3" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -166,6 +307,7 @@ export default function DocumentControls({
                 handleFormatSelect('PDF');
                 if (onDownloadPdf) onDownloadPdf();
               }}
+              aria-label="Download as PDF"
             >
               Download as PDF
             </DropdownMenuItem>
@@ -174,17 +316,27 @@ export default function DocumentControls({
                 handleFormatSelect('DOCX');
                 if (onDownloadDocx) onDownloadDocx();
               }}
+              aria-label="Download as DOCX"
             >
               Download as DOCX
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <Button variant="default" size="sm" onClick={handleDownloadClick} className="gap-2">
-          <Download className="h-4 w-4" />
+        <Button
+          variant="default"
+          size="sm"
+          onClick={handleDownloadClick}
+          className="gap-2"
+          aria-label={`Download document - ${downloadLabel}`}
+        >
+          <Download className="h-4 w-4" aria-hidden="true" />
           {downloadLabel}
         </Button>
       )}
+
+      {/* Keyboard Shortcuts Help Modal */}
+      <KeyboardShortcutsHelp open={showHelp} onOpenChange={setShowHelp} />
     </div>
   );
 }

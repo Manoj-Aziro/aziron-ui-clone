@@ -154,7 +154,11 @@ export default function ConvertedDocumentViewer({
 
   if (!documentData || Object.keys(documentData).length === 0) {
     return (
-      <div className="flex items-center justify-center h-full text-muted-foreground">
+      <div
+        className="flex items-center justify-center h-full text-muted-foreground"
+        role="alert"
+        aria-live="polite"
+      >
         <div className="text-center">
           <p className="text-sm font-medium">No converted data available</p>
           <p className="text-xs mt-1">The document conversion did not produce any data</p>
@@ -168,7 +172,11 @@ export default function ConvertedDocumentViewer({
 
   if (!PreviewTemplate) {
     return (
-      <div className="flex items-center justify-center h-full text-muted-foreground">
+      <div
+        className="flex items-center justify-center h-full text-muted-foreground"
+        role="alert"
+        aria-live="polite"
+      >
         <p className="text-sm">
           Preview template not found: {type}.{template}
         </p>
@@ -198,16 +206,26 @@ export default function ConvertedDocumentViewer({
         onScroll={handleScroll}
         {...handlers}
         {...(dataAttribute && { [dataAttribute]: true })}
+        role="document"
+        aria-label={`Converted ${type} document${originalFile?.name ? `: ${originalFile.name}` : ''}`}
+        aria-busy={isLoading}
+        tabIndex={0}
         style={{
           userSelect: isPanning ? 'none' : 'auto',
         }}
       >
         {isLoading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-gray-100/80 z-10">
+          <div
+            className="absolute inset-0 flex items-center justify-center bg-gray-100/80 z-10"
+            role="status"
+            aria-live="polite"
+            aria-label="Loading converted document"
+          >
             <div className="flex items-center gap-3">
               <Spinner variant="circle" className="h-6 w-6 text-blue-600" />
               <p className="text-sm text-gray-600 font-medium">Loading document...</p>
             </div>
+            <span className="sr-only">Loading converted document, please wait...</span>
           </div>
         )}
         <div
