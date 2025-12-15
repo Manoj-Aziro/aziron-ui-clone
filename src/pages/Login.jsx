@@ -1,204 +1,261 @@
-import { useMemo, useRef, useState } from 'react';
-import { Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDispatch } from 'react-redux';
+import { useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
+import { Spinner } from '@/components/ui/spinner';
 import { LoginForm } from '@/components/login-form';
 import { useAuth } from '@/hooks/use-auth';
-import { useDispatch } from 'react-redux';
-import { login } from '@/redux/slices/authSlice';
-import {
-  extractRedirectUriFromSearch,
-  isVscodeRedirect,
-} from '@/utils/oauth';
+import { login, ssoLogin } from '@/redux/slices/authSlice';
+import { buildVscodeCallbackUrl, extractRedirectUriFromSearch } from '@/utils/oauth';
 
-const initialFormValues = {
-  username: '',
-  password: '',
-};
-
-const validationRules = {
-  username: [
-    (value) => (!value?.trim() ? 'Username is required' : ''),
-    (value) => (value?.trim().length < 3 ? 'Username must be at least 3 characters' : ''),
-    (value) =>
-      !/^[a-zA-Z0-9_]+$/.test(value?.trim() ?? '')
-        ? 'Username must contain only letters, numbers and underscores'
-        : '',
-  ],
-  password: [
-    (value) => (!value ? 'Password is required' : ''),
-    // (value) => (value?.length < 6 ? 'Password must be at least 6 characters' : ''),
-    // (value) =>
-    //   !/(?=.*[A-Z])/.test(value) ? 'Password must contain at least one uppercase letter' : '',
-    // (value) =>
-    //   !/(?=.*[a-z])/.test(value) ? 'Password must contain at least one lowercase letter' : '',
-    // (value) => (!/(?=.*[0-9])/.test(value) ? 'Password must contain at least one number' : ''),
-    // (value) =>
-    //   !/(?=.*[!@#$%^&*])/.test(value) ? 'Password must contain at least one special character' : '',
-  ],
-};
-
-const runValidation = (fieldName, value) => {
-  const rules = validationRules[fieldName] ?? [];
-
-  for (const validate of rules) {
-    const result = validate(value);
-
-    if (result) {
-      return result;
-    }
-  }
-
-  return '';
-};
-
-const validateAll = (values) =>
-  Object.keys(validationRules).reduce((acc, fieldName) => {
-    acc[fieldName] = runValidation(fieldName, values[fieldName]);
-    return acc;
-  }, {});
+const VS_CODE_REDIRECT_DELAY_MS = 800;
+const DASHBOARD_REDIRECT_DELAY_MS = 2000;
 
 export default function Login() {
-  const { isAuthenticated } = useAuth();
-  const dispatch = useDispatch();
-  const navigate = useNavigate();
   const location = useLocation();
-  const [formValues, setFormValues] = useState(initialFormValues);
-  const [formErrors, setFormErrors] = useState(() => validateAll(initialFormValues));
-  const [touched, setTouched] = useState({ username: false, password: false });
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const { isAuthenticated, token } = useAuth();
+
+  const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const authCode = params.get('code');
+  const stateParam = params.get('state');
+  // -----------------------------
+  // Decode VS Code flow from state
+  // -----------------------------
+  const { isVscodeFlow, vscodeRedirectUri } = useMemo(() => {
+    if (!stateParam) return { isVscodeFlow: false, vscodeRedirectUri: null };
+    try {
+      const decoded = JSON.parse(window.atob(stateParam));
+      return {
+        isVscodeFlow: decoded.vscode || false,
+        vscodeRedirectUri: decoded.redirectUri || null,
+      };
+    } catch {
+      return { isVscodeFlow: false, vscodeRedirectUri: null };
+    }
+  }, [stateParam]);
+  const hasProcessedRef = useRef(false);
+  const [vscodeDone, setVscodeDone] = useState(false);
+
+  // -----------------------------
+  // Handle Google / VS Code OAuth callback
+  // -----------------------------
+  useEffect(() => {
+    if (!authCode || hasProcessedRef.current) return;
+    hasProcessedRef.current = true;
+
+    dispatch(ssoLogin(authCode))
+      .unwrap()
+      .then((res) => {
+        const finalToken = res?.token;
+
+        if (isVscodeFlow && finalToken) {
+          setVscodeDone(true);
+          setTimeout(() => {
+            window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, finalToken);
+          }, VS_CODE_REDIRECT_DELAY_MS);
+        } else {
+          navigate('/dashboard', { replace: true });
+        }
+      })
+      .catch((err) => {
+        toast.error(
+          err?.message ||
+            'SSO Login failed. Please try again or contact support if the issue persists.'
+        );
+        navigate('/login', { replace: true });
+      });
+  }, [authCode, dispatch, isVscodeFlow, vscodeRedirectUri, navigate]);
+
+  // -----------------------------
+  // Normal username/password form
+  // -----------------------------
+  const initialValues = { username: '', password: '' };
+  const [values, setValues] = useState(initialValues);
+  const [touched, setTouched] = useState({});
+  const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const isSubmittingRef = useRef(false);
+  const [isSubmitting, setSubmitting] = useState(false);
 
-  const redirectPath = '/dashboard';
-  const requestedRedirectUri = useMemo(
-    () => extractRedirectUriFromSearch(location.search),
-    [location.search],
-  );
-
-  const isFormValid = useMemo(() => {
-    const errors = validateAll(formValues);
-    return Object.values(errors).every((message) => !message);
-  }, [formValues]);
-
-  if (isAuthenticated) {
-    if (isVscodeRedirect(requestedRedirectUri)) {
-      return <Navigate to={{ pathname: '/auth/callback', search: location.search }} replace />;
-    }
-
-    return <Navigate to={redirectPath} replace />;
-  }
-
-  const handleChange = (event) => {
-    const { name, value } = event.target;
-
-    if (!(name in formValues)) {
-      return;
-    }
-
-    setFormValues((prev) => ({ ...prev, [name]: value }));
-    setFormErrors((prev) => ({ ...prev, [name]: runValidation(name, value) }));
+  const validationRules = {
+    username: [
+      (value) => (!value?.trim() ? 'Username is required' : ''),
+      (value) => (value?.trim().length < 3 ? 'Username must be at least 3 characters' : ''),
+      (value) =>
+        !/^[a-zA-Z0-9_]+$/.test(value?.trim() ?? '')
+          ? 'Username must contain only letters, numbers and underscores'
+          : '',
+    ],
+    password: [
+      (value) => (!value ? 'Password is required' : ''),
+      // (value) => (value?.length < 6 ? 'Password must be at least 6 characters' : ''),
+      // (value) =>
+      //   !/(?=.*[A-Z])/.test(value) ? 'Password must contain at least one uppercase letter' : '',
+      // (value) =>
+      //   !/(?=.*[a-z])/.test(value) ? 'Password must contain at least one lowercase letter' : '',
+      // (value) => (!/(?=.*[0-9])/.test(value) ? 'Password must contain at least one number' : ''),
+      // (value) =>
+      //   !/(?=.*[!@#$%^&*])/.test(value) ? 'Password must contain at least one special character' : '',
+    ],
   };
 
-  const handleBlur = (event) => {
-    const { name } = event.target;
+  const runValidation = (fieldName, value) => {
+    const rules = validationRules[fieldName] ?? [];
 
-    if (!(name in formValues)) {
-      return;
+    for (const validate of rules) {
+      const result = validate(value);
+
+      if (result) {
+        return result;
+      }
     }
 
-    setTouched((prev) => ({ ...prev, [name]: true }));
-    setFormErrors((prev) => ({ ...prev, [name]: runValidation(name, formValues[name]) }));
+    return '';
   };
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-
-    // Prevent duplicate submissions
-    if (isSubmitting) {
-      return;
+  const validateAll = (vals) => {
+    const out = {};
+    for (const key of Object.keys(vals)) {
+      out[key] = runValidation(key, vals[key]);
     }
+    return out;
+  };
 
-    setFormError('');
+  const isValid = useMemo(() => Object.values(validateAll(values)).every((m) => !m), [values]);
 
-    const nextErrors = validateAll(formValues);
-    setFormErrors(nextErrors);
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+
+    const errs = validateAll(values);
+    setErrors(errs);
     setTouched({ username: true, password: true });
 
-    const hasErrors = Object.values(nextErrors).some(Boolean);
+    if (Object.values(errs).some(Boolean)) return;
 
-    if (hasErrors) {
-      return;
-    }
-
-    isSubmittingRef.current = true;
-    setIsSubmitting(true);
+    setFormError('');
+    setSubmitting(true);
 
     try {
       const result = await dispatch(
-        login({
-          username: formValues.username.trim(),
-          password: formValues.password,
-        })
+        login({ username: values.username.trim(), password: values.password })
       );
-
       if (login.fulfilled.match(result)) {
-        navigate(redirectPath, { replace: true });
+        navigate('/dashboard', { replace: true });
       } else {
         throw new Error(result.error?.message || 'Login failed');
       }
-    } catch (error) {
-      const message = error?.message || 'Unable to login. Please try again later.';
-      setFormError(message);
+    } catch (err) {
+      setFormError(err.message);
     } finally {
-      isSubmittingRef.current = false;
-      setIsSubmitting(false);
+      setSubmitting(false);
     }
   };
 
-  const handleSSOLogin = () => {
-    const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  const handleOnChange = (e) => {
+    const { name, value } = e.target;
+    setValues((prev) => ({ ...prev, [name]: value }));
+    setErrors((prev) => ({ ...prev, [name]: runValidation(name, value) }));
+  };
 
-    // Validate environment variables
-    if (!googleClientId) {
-      toast.error('Google OAuth is not properly configured. Please contact support.');
-      return;
-    }
+  const handleOnBlur = (e) => {
+    const { name } = e.target;
+    setTouched((prev) => ({ ...prev, [name]: true }));
+  };
+
+  // -----------------------------
+  // Handle Google SSO login
+  // -----------------------------
+  const handleSSOLogin = () => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    if (!clientId)
+      return toast.error('Google OAuth is not properly configured. Please contact support.');
 
     const redirectUri = `${window.location.origin}/auth/callback`;
-    const scope = 'email profile';
 
-    // Properly encode URL parameters
+    const vscodeCandidate = extractRedirectUriFromSearch(location.search);
+    const stateObj = vscodeCandidate
+      ? { vscode: true, redirectUri: vscodeCandidate }
+      : { vscode: false };
+
+    const state = window.btoa(JSON.stringify(stateObj));
+
     const params = new URLSearchParams({
-      client_id: googleClientId,
+      client_id: clientId,
       redirect_uri: redirectUri,
       response_type: 'code',
-      scope: scope,
+      scope: 'email profile',
       access_type: 'offline',
-      prompt: 'consent'
+      prompt: 'consent',
+      state,
     });
 
-    if (requestedRedirectUri) {
-      params.set('state', requestedRedirectUri);
-    }
-
-    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
-
-    window.location.href = authUrl;
+    window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
   };
 
+  // -----------------------------
+  // Already logged in → redirect
+  // -----------------------------
+  if (!authCode && isAuthenticated) return <Navigate to="/dashboard" replace />;
+
+  // -----------------------------
+  // OAuth loading UI
+  // -----------------------------
+  if (authCode || vscodeDone) {
+    return (
+      <div className="h-full p-2">
+        <div className="h-full flex items-center justify-center gap-2 border-[1px] rounded-sm p-4">
+          {isVscodeFlow ? (
+            vscodeDone ? (
+              <div className="flex flex-col items-center gap-4 text-white">
+                <div className="text-lg font-semibold">Signed in to FusionX</div>
+                <p className="text-sm text-white/70 text-center">
+                  You can return to VS Code. If nothing happens automatically, click the button
+                  below.
+                </p>
+                <button
+                  onClick={() =>
+                    (window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, token))
+                  }
+                  className="px-4 py-2 rounded bg-[#1F3B6F] text-white hover:bg-[#23447f]"
+                >
+                  Open VS Code
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-2 text-white">
+                <Spinner variant="circle" />
+                <p>Finishing sign-in...</p>
+              </div>
+            )
+          ) : (
+            <>
+              <Spinner className="text-white" variant="circle" />
+              <p className="text-center text-white">Authenticating...</p>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // -----------------------------
+  // Normal login form
+  // -----------------------------
   return (
     <LoginForm
       onSubmit={handleSubmit}
-      values={formValues}
-      errors={formErrors}
+      values={values}
+      errors={errors}
       touched={touched}
       formError={formError}
-      onChange={handleChange}
-      onBlur={handleBlur}
-      onSSOLogin={handleSSOLogin}
       isSubmitting={isSubmitting}
-      isValid={isFormValid}
+      isValid={isValid}
+      onChange={handleOnChange}
+      onBlur={handleOnBlur}
+      onSSOLogin={handleSSOLogin}
     />
   );
 }

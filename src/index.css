@@ -8,6 +8,10 @@ body,
   height: 100%;
 }
 
+* {
+  scrollbar-width: thin;
+}
+
 @layer base {
   :root {
     --background: 0 0% 100%;
@@ -102,12 +106,10 @@ body,
 @layer utilities {
   .shimmer-text {
     display: inline-block;
-    background-image: linear-gradient(
-      90deg,
-      hsl(var(--muted-foreground) / 0.4),
-      hsl(var(--foreground)),
-      hsl(var(--muted-foreground) / 0.4)
-    );
+    background-image: linear-gradient(90deg,
+        hsl(var(--muted-foreground) / 0.4),
+        hsl(var(--foreground)),
+        hsl(var(--muted-foreground) / 0.4));
     background-size: 200% 100%;
     background-repeat: no-repeat;
     color: transparent;
@@ -164,17 +166,17 @@ body,
     /* Base angle for the conic gradient border */
     --border-angle: 0deg;
     /* Only paint gradient in the border box */
-    background: conic-gradient(
-      from var(--border-angle),
-      hsl(var(--border) / 0.48) 80%,
-      #6366f1 86%,
-      #a5b4fc 90%,
-      #6366f1 94%,
-      hsl(var(--border) / 0.48)
-    ) border-box;
-    border: 1px solid transparent; /* lets the border-box gradient show through */
+    background: conic-gradient(from var(--border-angle),
+        hsl(var(--border) / 0.48) 80%,
+        #6366f1 86%,
+        #a5b4fc 90%,
+        #6366f1 94%,
+        hsl(var(--border) / 0.48)) border-box;
+    border: 1px solid transparent;
+    /* lets the border-box gradient show through */
     background-origin: border-box;
-    background-clip: border-box; /* keep gradient out of the padding/content */
+    background-clip: border-box;
+    /* keep gradient out of the padding/content */
   }
 
   .animate-border {
@@ -192,28 +194,28 @@ body,
   .gradient-border-ring {
     position: relative;
     /* Customize the focused border color if needed */
-    --focus-border-color: #457BE5; /* indigo-500 */
+    --focus-border-color: #457BE5;
+    /* indigo-500 */
   }
 
   .gradient-border-ring::before {
     content: '';
     position: absolute;
     inset: 0;
-    padding: 1px; /* border width */
+    padding: 1px;
+    /* border width */
     border-radius: inherit;
-    background: conic-gradient(
-      from var(--border-angle),
-      hsl(var(--border) / 0.48) 80%,
-      #6366f1 86%,
-      #a5b4fc 90%,
-      #6366f1 94%,
-      hsl(var(--border) / 0.48)
-    );
+    background: conic-gradient(from var(--border-angle),
+        hsl(var(--border) / 0.48) 80%,
+        #6366f1 86%,
+        #a5b4fc 90%,
+        #6366f1 94%,
+        hsl(var(--border) / 0.48));
     /* Mask out the center so only the ring remains */
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
-            mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-            mask-composite: exclude;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
     pointer-events: none;
     animation: animated-border-rotate 4s linear infinite;
   }
@@ -251,6 +253,7 @@ body,
   0% {
     background-position: 200% 0;
   }
+
   100% {
     background-position: -200% 0;
   }
@@ -260,6 +263,7 @@ body,
   0% {
     transform: rotate(0deg);
   }
+
   100% {
     transform: rotate(360deg);
   }
@@ -270,6 +274,7 @@ body,
     opacity: 0;
     transform: translateX(24px);
   }
+
   to {
     opacity: 1;
     transform: translateX(0);
@@ -281,6 +286,7 @@ body,
     opacity: 0;
     transform: translateX(-24px);
   }
+
   to {
     opacity: 1;
     transform: translateX(0);
