@@ -230,6 +230,7 @@ function extractPrimaryAgentFromFlow(flow) {
     config,
     flow_id: flow.id,
     flow_name: flow.name,
+    isFlow: true,
   };
 }
 
