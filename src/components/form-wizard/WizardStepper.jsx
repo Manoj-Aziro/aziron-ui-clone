@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 
 const ACTIVE_COLOR = '#4468AE';
 
-export function WizardStepper({ steps, currentStepIndex }) {
+export function WizardStepper({ steps, currentStepIndex, title }) {
   const stepCount = steps.length;
   const currentStep = steps[currentStepIndex];
   const stepStates = steps.map((step, index) => {
@@ -22,7 +22,7 @@ export function WizardStepper({ steps, currentStepIndex }) {
           <span>
             Step {currentStepIndex + 1} of {stepCount}
           </span>
-          <span>Agent creation</span>
+          <span>{title}</span>
         </div>
 
         <div className="hidden md:flex md:items-center md:justify-between">
