@@ -36,7 +36,11 @@ export default function DocumentViewer({
 
   // No data to display
   return (
-    <div className="flex items-center justify-center h-full text-muted-foreground">
+    <div
+      className="flex items-center justify-center h-full text-muted-foreground"
+      role="alert"
+      aria-live="polite"
+    >
       <p className="text-sm">No document available</p>
     </div>
   );
