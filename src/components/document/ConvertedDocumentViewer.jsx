@@ -8,6 +8,7 @@ import DocumentControls from './DocumentControls';
 import { getTemplateComponent } from '@/utils/template-util';
 import { downloadDocx, downloadPdf } from '@/utils/download-util';
 import { Spinner } from '@/components/ui/spinner';
+import { usePanZoom } from '@/hooks/usePanZoom';
 
 const DOM_RENDER_DELAY = 1000;
 
@@ -25,13 +26,18 @@ export default function ConvertedDocumentViewer({
   const [totalPages, setTotalPages] = useState(0);
   // Loading state
   const [isLoading, setIsLoading] = useState(true);
-  const containerRef = useRef(null);
   const scrollTimeoutRef = useRef(null);
+
+  // Pan and zoom functionality
+  const { containerRef, contentRef, isPanning, handlers } = usePanZoom({
+    zoom,
+    enabled: true,
+  });
 
   // Helper function to get page elements
   const getPages = () => {
-    if (!containerRef.current) return [];
-    return containerRef.current.querySelectorAll('[data-page]');
+    if (!contentRef.current) return [];
+    return contentRef.current.querySelectorAll('[data-page]');
   };
 
   // Calculate total pages on mount and when document changes
@@ -71,16 +77,29 @@ export default function ConvertedDocumentViewer({
 
   // Page navigation handler
   const handlePageChange = (pageNumber) => {
-    const pageElement = containerRef.current?.querySelector(`[data-page="${pageNumber}"]`);
-    if (pageElement) {
-      // Scroll to the page
-      pageElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const pageElement = contentRef.current?.querySelector(`[data-page="${pageNumber}"]`);
+    if (pageElement && containerRef.current) {
+      // Get container and page positions
+      const container = containerRef.current;
+      const containerRect = container.getBoundingClientRect();
+      const pageRect = pageElement.getBoundingClientRect();
+
+      // Calculate scroll position to center the page
+      const scrollTop = container.scrollTop + pageRect.top - containerRect.top;
+
+      container.scrollTo({
+        top: scrollTop,
+        behavior: 'smooth',
+      });
       setCurrentPage(pageNumber);
     }
   };
 
   // Track current page on scroll (throttled)
   const handleScroll = () => {
+    // Skip during panning to avoid conflicts
+    if (isPanning) return;
+
     // Clear existing timeout
     if (scrollTimeoutRef.current) {
       clearTimeout(scrollTimeoutRef.current);
@@ -177,7 +196,11 @@ export default function ConvertedDocumentViewer({
         ref={containerRef}
         className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4 relative"
         onScroll={handleScroll}
+        {...handlers}
         {...(dataAttribute && { [dataAttribute]: true })}
+        style={{
+          userSelect: isPanning ? 'none' : 'auto',
+        }}
       >
         {isLoading && (
           <div className="absolute inset-0 flex items-center justify-center bg-gray-100/80 z-10">
@@ -188,12 +211,14 @@ export default function ConvertedDocumentViewer({
           </div>
         )}
         <div
+          ref={contentRef}
           className="w-full max-w-[595px]"
           style={{
             transform: `scale(${zoom / 100})`,
             transformOrigin: 'top center',
             opacity: isLoading ? 0 : 1,
             transition: 'opacity 0.2s ease-in-out',
+            pointerEvents: isPanning ? 'none' : 'auto',
           }}
         >
           <PaginatedDocument
