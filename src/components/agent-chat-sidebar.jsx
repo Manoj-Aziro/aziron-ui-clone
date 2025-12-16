@@ -68,7 +68,7 @@ export function AgentChatSidebar({
   const messagesContainerRef = useRef(null);
   const footerRef = useRef(null);
   const textareaRef = useRef(null);
-  const INITIAL_FOOTER_HEIGHT = 103;
+  const INITIAL_FOOTER_HEIGHT = 150;
   const [footerHeight, setFooterHeight] = useState(INITIAL_FOOTER_HEIGHT);
   const [maxFooterHeight, setMaxFooterHeight] = useState(240);
   const [previewData, setPreviewData] = useState(null);
@@ -527,7 +527,7 @@ export function AgentChatSidebar({
     shouldShowPreviewPanel ? 'lg:mx-0' : undefined
   );
   const footerClasses = cn(
-    'border-t border-border/60 px-4 py-3 lg:border-sidebar-border',
+    'border-t border-b border-l border-r border-border/60 rounded-lg lg:border-sidebar-border m-2',
     isExpanded ? 'lg:px-8' : undefined
   );
   const footerInnerClasses = cn(
@@ -762,7 +762,7 @@ export function AgentChatSidebar({
           <SidebarFooter
             ref={footerRef}
             className={footerClasses}
-            style={{ height: footerHeight }}
+            style={{ height: footerHeight, position: 'relative' }}
             onDragEnter={handleDragEnter}
             onDragLeave={handleDragLeave}
             onDragOver={handleDragOver}
@@ -843,10 +843,10 @@ export function AgentChatSidebar({
                 onKeyDown={handleKeyDown}
                 placeholder={`Message ${agentName}...`}
                 className={cn(
-                  'min-h-0 pl-3 pr-24 pb-10 border border-gray-500 overflow-auto resize-none',
+                  'min-h-0 pl-3 pr-3 pb-12 border-0 overflow-auto resize-none max-h-[6rem] focus-visible:ring-0',
                   footerHeight > INITIAL_FOOTER_HEIGHT ? 'h-full flex-1' : 'h-auto'
                 )}
-                rows={3}
+                rows={4}
               />
               <Button
                 onClick={handleSend}
