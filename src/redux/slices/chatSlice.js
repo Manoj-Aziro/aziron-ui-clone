@@ -930,6 +930,17 @@ const chatSlice = createSlice({
       .addCase(sendAgentMessage.fulfilled, (state, action) => {
         const { agentId, response, conversationId } = action.payload;
         const agentState = ensureAgentState(state, agentId);
+        const requestedConversationId = action.meta?.arg?.conversationId ?? null;
+        const targetConversationId = conversationId ?? requestedConversationId ?? null;
+        const currentConversationId = agentState.conversationId ?? null;
+
+        if (
+          currentConversationId &&
+          targetConversationId &&
+          currentConversationId !== targetConversationId
+        ) {
+          return;
+        }
 
         agentState.messages.push({
           id: response?.id ?? generateId(),
@@ -941,8 +952,8 @@ const chatSlice = createSlice({
         agentState.currentQuery = '';
         agentState.status = 'succeeded';
         agentState.error = null;
-        if (typeof conversationId !== 'undefined') {
-          agentState.conversationId = conversationId;
+        if (targetConversationId !== null) {
+          agentState.conversationId = targetConversationId;
         }
       })
       .addCase(sendAgentMessage.rejected, (state, action) => {
