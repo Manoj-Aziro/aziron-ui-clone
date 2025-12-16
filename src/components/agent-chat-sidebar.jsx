@@ -39,6 +39,7 @@ import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { useAgentSidebar } from '@/components/app-layout';
 import { convertToBase64, validateFile } from '@/utils';
 import { ALLOWED_FILE_TYPES, ALLOWED_FILE_EXTENSIONS, DEV_ENV } from '@/constants';
+import { Streamdown } from 'streamdown';
 
 export function AgentChatSidebar({
   agent,
@@ -53,6 +54,8 @@ export function AgentChatSidebar({
   const chatState = useAppSelector((state) =>
     agent ? state.chat.agentChats[agent.id] : undefined
   );
+  // todo delete this console log
+  console.log(chatState, 'chatState----');
   const messages = chatState?.messages ?? [];
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
@@ -538,69 +541,13 @@ export function AgentChatSidebar({
                         : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
                   );
 
+                  // todo remove this clg
+                  console.log(msg.data, 'msg-data----');
+
                   return (
                     <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
-                      <div className={wrapperClass}>
-                        {isAgentMessage ? (
-                          hasAdaptiveCard ? (
-                            <AdaptiveCardHost
-                              payload={adaptiveCardPayload}
-                              onAction={(actionData) =>
-                                handleAdaptiveCardAction(actionData, msg.id)
-                              }
-                              isLoading={downloadingMessageId === msg.id}
-                              loadingAction="download"
-                            />
-                          ) : isError ? (
-                            <span>{msg.data}</span>
-                          ) : (
-                            <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800">
-                              <ReactMarkdown
-                                className="prose max-w-none text-sm dark:prose-invert"
-                                remarkPlugins={[remarkGfm]}
-                                rehypePlugins={[rehypeHighlight]}
-                              >
-                                {msg.data}
-                              </ReactMarkdown>
-                            </div>
-                          )
-                        ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
-                          <div className="flex flex-col gap-2">
-                            {msg.fileAttachments.map((fileAttachment, index) => (
-                              <FileMessageBubble
-                                key={`${msg.id}-file-${index}`}
-                                fileAttachment={fileAttachment}
-                                onClick={() => {
-                                  // Preview uploaded document
-                                  if (fileAttachment.data) {
-                                    setPreviewData({
-                                      originalFile: {
-                                        name: fileAttachment.name,
-                                        type: fileAttachment.type,
-                                        data: fileAttachment.data,
-                                        size: fileAttachment.size,
-                                      },
-                                      convertedData: null,
-                                      showOriginal: true,
-                                    });
-                                    const isMobile = window.innerWidth < 1024;
-                                    if (isMobile) {
-                                      setShowMobilePreview(true);
-                                    } else if (!isExpanded) {
-                                      onToggleExpand?.();
-                                    }
-                                  }
-                                }}
-                              />
-                            ))}
-                            {msg.data && (
-                              <div className="break-anywhere whitespace-pre-line">{msg.data}</div>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="break-anywhere whitespace-pre-line">{msg.data}</div>
-                        )}
-                      </div>
+                      <Streamdown>{TEST}</Streamdown>
+                      {/* <Streamdown>{msg.data}</Streamdown> */}
                     </div>
                   );
                 })
@@ -869,3 +816,254 @@ AgentChatSidebar.propTypes = {
 };
 
 export default AgentChatSidebar;
+
+const TEST = `
+This tells the renderer: > “Don’t interpret this — just show it exactly as-is.” That’s why:
+- Spacing is preserved
+- Alignment works
+- It looks like a terminal / dashboard
+
+---
+
+### Is it valid Markdown? ✅ **Yes**
+But the **visual layout comes from ASCII art**, not Markdown features. Markdown is only doing:
+- Fencing the content
+- Adding emojis
+- Basic formatting
+
+---
+
+### What this is *not*
+❌ Not HTML  
+❌ Not CSS  
+❌ Not a UI component  
+❌ Not MDX  
+It **cannot be styled or animated** beyond monospaced text.
+
+---
+
+### When people use this style
+- CLI-style dashboards
+- Chat responses
+- Readme files
+- Terminal apps
+- Fun “retro” displays
+
+---
+
+### If you want graphics / animation instead
+Depending on where you render it:
+
+| Goal                | Better choice           |
+|---------------------|------------------------|
+| Animated weather UI | React components + CSS |
+| Icons               | \`react-icons\`         |
+| Markdown + React    | **MDX**                |
+| Real charts         | Canvas / SVG / Chart libs |
+| Chat-only visuals   | ASCII (what you saw)   |
+
+---
+
+### TL;DR
+> **This response is Markdown containing a fenced code block with ASCII art.**
+> Markdown provides the container — ASCII provides the visuals.
+
+If you want, tell me **where you’re rendering this** (React app, chat UI, README, terminal), and I’ll suggest the **right format** for weather graphics or animations.
+Sure 🙂
+Here’s a **classic and widely used mathematical formula**:
+
+### 🔢 Quadratic Formula
+
+$$
+x = frac{-b pm sqrt{b^2 - 4ac}}{2a}
+$$
+
+**What it’s used for:**
+Solves any quadratic equation of the form:
+
+$$
+ax^2 + bx + c = 0
+$$
+
+---
+
+If you want something more specific, I can give you:
+
+* a **physics formula**
+* a **calculus formula**
+* a **probability/statistics formula**
+* a **computer-science formula**
+* or a **simple/advanced** one
+
+Just tell me 👍
+
+Here’s a **clean, simple sample JSON** you can use as a reference 👇
+
+\`\`\`json
+{
+  "id": "weather_001",
+  "city": "Chennai",
+  "country": "India",
+  "timestamp": "2025-12-16T09:30:00Z",
+  "weather": {
+    "condition": "Partly Cloudy",
+    "temperature": {
+      "value": 32,
+      "unit": "C"
+    },
+    "humidity": 78,
+    "wind": {
+      "speed": 14,
+      "unit": "km/h",
+      "direction": "NE"
+    }
+  },
+  "forecast": [
+    {
+      "day": "Today",
+      "high": 35,
+      "low": 28,
+      "chanceOfRain": 20
+    },
+    {
+      "day": "Tomorrow",
+      "high": 34,
+      "low": 27,
+      "chanceOfRain": 40
+    }
+  ],
+  "alerts": [],
+  "source": "sample-data"
+}
+\`\`\`
+
+If you want, I can also provide:
+
+* a **minimal JSON**
+* a **nested complex JSON**
+* a **JSON for UI cards (Adaptive-card-like)**
+* a **JSON for API response**
+* or a **schema (JSON Schema)**
+
+Just tell me what you need next.
+
+Got it 👍 — here’s a **simple Python sample that includes a code block** and does something useful.
+
+### 🐍 Sample Python Code
+
+\`\`\`python
+def calculate_average(numbers):
+    """
+    Calculate the average of a list of numbers.
+    """
+    if not numbers:
+        return 0
+
+    total = sum(numbers)
+    return total / len(numbers)
+
+
+if __name__ == "__main__":
+    values = [10, 20, 30, 40, 50]
+    avg = calculate_average(values)
+    print(f"Average value: {avg}")
+\`\`\`
+
+### What this demonstrates
+
+* Function definition
+* Docstring
+* Basic error handling
+* List processing
+* \`__main__\` guard
+
+If you want, I can also give you:
+
+* an **async Python example**
+* a **class-based example**
+* a **real-world example (API, file handling)**
+* or a **Python example formatted for Markdown rendering**
+
+Just tell me what you want next.
+
+Here’s a **clean sample HTML file** with a card-style layout and a code block 👇
+
+\`\`\`html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sample HTML</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0f172a;
+      color: #e5e7eb;
+      padding: 40px;
+    }
+
+    .card {
+      background: #020617;
+      border-radius: 12px;
+      padding: 20px;
+      max-width: 600px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    h1 {
+      margin-top: 0;
+      font-size: 1.5rem;
+    }
+
+    pre {
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      padding: 16px;
+      overflow-x: auto;
+    }
+
+    code {
+      font-family: "Fira Code", monospace;
+      color: #38bdf8;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h1>📄 Sample HTML Card</h1>
+    <p>This is a simple card-style layout with a code block:</p>
+
+    <pre><code>
+function greet(name) {
+  return \`Hello, ${name}!\`;
+}
+
+console.log(greet("World"));
+    </code></pre>
+  </div>
+
+</body>
+</html>
+\`\`\`
+
+### What this demonstrates
+
+* Semantic HTML
+* Card-style UI (similar to Adaptive Cards look)
+* Monospace code block
+* Embedded CSS (no frameworks)
+
+If you want, I can also:
+
+* convert this to **React / JSX**
+* style it using **Tailwind**
+* add **syntax highlighting**
+* make it **responsive / animated**
+
+Just tell me 👍
+
+
+`;
