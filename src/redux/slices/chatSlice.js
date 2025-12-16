@@ -510,18 +510,24 @@ export const sendAgentMessage = createAsyncThunk(
         }
 
         if (hasPreviewViewType) {
+          // Extract common file metadata
+          const metadata = documentData?.metadata || {};
+          let fileName = metadata?.title || file?.name || 'document.pdf';
+          const fileSize = file?.size || 0;
+          const fileType =
+            metadata?.type === 'resume' ? 'application/pdf' : file?.type || 'application/pdf';
+
           // Check if documentData has error indicators
           let hasError = false;
           let errorDetails = null;
 
-          if (documentData?.error || !documentData) {
+          if (documentData?.error) {
             hasError = true;
-            errorDetails = documentData?.error || 'No document data received';
+            errorDetails = documentData?.error;
           }
 
           // Handle error case - create error adaptive card
           if (hasError) {
-            const fileName = documentData?.metadata?.title || file?.name || 'document';
             const isNetworkError = documentData?.isNetworkError || false;
             const statusCode = documentData?.statusCode;
 
@@ -582,11 +588,6 @@ export const sendAgentMessage = createAsyncThunk(
           }
 
           // Success case - create adaptive card with download and preview buttons
-          const metadata = documentData?.metadata || {};
-          const fileName = metadata?.title || file?.name || 'document.pdf';
-          const fileSize = file?.size || 0;
-          const fileType =
-            metadata?.type === 'resume' ? 'application/pdf' : file?.type || 'application/pdf';
 
           // Get original file base64 if available from file object
           let fileBase64 = null;
