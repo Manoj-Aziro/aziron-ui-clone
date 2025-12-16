@@ -63,6 +63,13 @@ export function AgentChatSidebar({
   const chatState = useAppSelector((state) =>
     agent ? state.chat.agentChats[agent.id] : undefined
   );
+  const authenticatedUserId = useAppSelector(
+    (state) =>
+      state.auth?.user?.id ||
+      state.auth?.user?.user_id ||
+      state.auth?.user?.userId ||
+      null
+  );
   const messages = chatState?.messages ?? [];
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
@@ -154,7 +161,7 @@ export function AgentChatSidebar({
   useEffect(() => {
     setHistoryLoadingId(null);
     setHistoryError(null);
-  }, [agent?.id]);
+  }, [agent?.id, authenticatedUserId]);
 
   const normalizeConversationMessages = useCallback((conversationData) => {
     if (!conversationData || !Array.isArray(conversationData.messages)) {
@@ -218,7 +225,13 @@ export function AgentChatSidebar({
             : [];
 
         const sorted = conversationsData
-          .filter((conversation) => conversation?.agent_id === agent.id)
+          .filter((conversation) => {
+            const matchesAgent = conversation?.agent_id === agent.id;
+            const matchesUser = authenticatedUserId
+              ? conversation?.user_id === authenticatedUserId
+              : true;
+            return matchesAgent && matchesUser;
+          })
           .sort((a, b) => {
             const aTime = new Date(a?.updated_at ?? a?.created_at ?? 0).getTime();
             const bTime = new Date(b?.updated_at ?? b?.created_at ?? 0).getTime();
@@ -459,7 +472,14 @@ export function AgentChatSidebar({
     }
 
     dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
-    dispatch(sendAgentMessage({ agentId: agent.id, message: trimmed, agent }));
+    dispatch(
+      sendAgentMessage({
+        agentId: agent.id,
+        message: trimmed,
+        agent,
+        conversationId,
+      })
+    );
   };
 
   const handleKeyDown = (event) => {
@@ -478,12 +498,16 @@ export function AgentChatSidebar({
       return;
     }
     setHistoryError(null);
-    setHistoryLoadingId("16e98931-852f-42d1-bf88-63d3fb5fea15");
+    setHistoryLoadingId(historyItem.id);
 
     try {
       const response = await getConversationDetail(historyItem.id);
       const conversationData = response?.data ?? response;
-      if (!conversationData || conversationData.agent_id !== agent.id) {
+      const isAgentMatch = conversationData?.agent_id === agent.id;
+      const isUserMatch = authenticatedUserId
+        ? conversationData?.user_id === authenticatedUserId
+        : true;
+      if (!conversationData || !isAgentMatch || !isUserMatch) {
         throw new Error('Conversation not available for this agent.');
       }
       const normalizedMessages = normalizeConversationMessages(conversationData);
@@ -590,6 +614,7 @@ export function AgentChatSidebar({
           agent,
           file: fileToSend,
           fileAttachments: [fileAttachment], // This now contains the base64 data for backend
+          conversationId,
         })
       );
     }
