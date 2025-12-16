@@ -255,9 +255,10 @@ export const getFlows = () => {
 export const postMessage = (agentId, data) =>
   apiClient.post(API_ENDPOINTS.CHAT.POST_MESSAGE(agentId), data);
 
-export const getConversationHistory = () => {
-  return apiClient.get(API_ENDPOINTS.CONVERSATIONS.LIST);
-};
+export const getConversationHistory = () => apiClient.get(API_ENDPOINTS.CONVERSATIONS.LIST);
+
+export const getConversationDetail = (conversationId) =>
+  apiClient.get(API_ENDPOINTS.CONVERSATIONS.GET_ONE(conversationId));
 
 export const getDiscoveryModels = () => apiClient.get(API_ENDPOINTS.DISCOVERY.MODELS);
 export const getDiscoveryTools = () => apiClient.get(API_ENDPOINTS.DISCOVERY.TOOLS);

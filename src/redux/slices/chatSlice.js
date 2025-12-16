@@ -656,6 +656,20 @@ const chatSlice = createSlice({
       const agentState = ensureAgentState(state, agentId);
       agentState.currentQuery = query;
     },
+    setAgentConversationHistory(state, action) {
+      const { agentId, messages = [], conversationId = null } = action.payload ?? {};
+      if (!agentId) {
+        return;
+      }
+      const agentState = ensureAgentState(state, agentId);
+      agentState.messages = Array.isArray(messages) ? messages : [];
+      agentState.currentQuery = '';
+      agentState.status = 'idle';
+      agentState.error = null;
+      if (conversationId) {
+        agentState.conversationId = conversationId;
+      }
+    },
     resetChat(state, action) {
       const { agentId } = action.payload;
       state.agentChats[agentId] = {
@@ -743,6 +757,7 @@ export const {
   updateAgentStreamingMessage,
   addErrorMessage,
   setCurrentQuery,
+  setAgentConversationHistory,
   resetChat,
   setAgentConversationId,
 } = chatSlice.actions;

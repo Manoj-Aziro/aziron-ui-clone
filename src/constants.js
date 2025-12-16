@@ -45,6 +45,7 @@ export const API_ENDPOINTS = {
   },
   CONVERSATIONS: {
     LIST: '/api/v1/conversations',
+    GET_ONE: (conversationId) => `/api/v1/conversations/${conversationId}`,
   },
 };
 
