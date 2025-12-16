@@ -6,7 +6,6 @@ import store from './redux/store';
 import { ThemeProvider } from '@/components/theme-provider';
 import './index.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -24,7 +23,6 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <App />
         </ThemeProvider>
       </Provider>
-      <ReactQueryDevtools initialIsOpen={false} />
     </QueryClientProvider>
   </React.StrictMode>
 );

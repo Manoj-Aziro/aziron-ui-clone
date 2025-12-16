@@ -81,10 +81,10 @@ export const SIDEBAR_ITEMS = {
         to: 'logs',
       },
       {
-        label: 'Environmental Variables',
+        label: 'Vaults',
         icon: KeyIcon,
         isActive: false,
-        to: 'environmental-variables',
+        to: 'vaults',
       },
       {
         label: 'Connectors',

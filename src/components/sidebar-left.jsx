@@ -86,8 +86,8 @@ const DEFAULT_DATA = {
           icon: TextFileIcon,
         },
         {
-          title: 'Environmental Variables',
-          url: '/environmental-variables',
+          title: 'Vaults',
+          url: '/vaults',
           icon: KeyIcon,
         },
         {
@@ -159,7 +159,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
     const userLogo = `${first_name} ${last_name}`;
 
     return userLogo;
-  }
+  };
 
   const userName = getUserLogo(user);
 
@@ -186,21 +186,23 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                   <User2 />
                   <div className="grid flex-1 text-left leading-tight">
                     <span className="truncate text-sm font-medium">{userName}</span>
-                    <span className="truncate text-xs text-sidebar-foreground/70">{user.email}</span>
-                  </div >
+                    <span className="truncate text-xs text-sidebar-foreground/70">
+                      {user.email}
+                    </span>
+                  </div>
                   <ChevronUp className="ml-auto" />
-                </SidebarMenuButton >
-              </DropdownMenuTrigger >
+                </SidebarMenuButton>
+              </DropdownMenuTrigger>
               <DropdownMenuContent side="top" className="w-[--radix-popper-anchor-width]">
                 <DropdownMenuItem onSelect={handleLogout}>
                   <span>Log out</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
-            </DropdownMenu >
-          </SidebarMenuItem >
-        </SidebarMenu >
-      </SidebarFooter >
+            </DropdownMenu>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
       <SidebarRail />
-    </Sidebar >
+    </Sidebar>
   );
 }
