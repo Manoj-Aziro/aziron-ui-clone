@@ -21,7 +21,7 @@ const ensureAgentState = (state, agentId) => {
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
   async (
-    { agentId, message, orchestration_mode = 'buffer', agent, files = null },
+    { agentId, message, orchestration_mode = 'buffer', agent, file = null },
     { rejectWithValue, dispatch, getState }
   ) => {
     try {
@@ -30,7 +30,7 @@ export const sendAgentMessage = createAsyncThunk(
       const isFlowAgent = agent?.isFlow === true;
 
       // Handle file uploads through flow execution API
-      if (isFlowAgent && files && files.length > 0) {
+      if (isFlowAgent && file) {
         let documentData = null;
 
         // Call the flow execution API to get document data
@@ -45,10 +45,8 @@ export const sendAgentMessage = createAsyncThunk(
           const inputsBlob = new Blob(['{}'], { type: 'application/json' });
           apiFormData.append('inputs', inputsBlob, '');
 
-          // Append all files
-          files.forEach((file) => {
-            apiFormData.append('files', file);
-          });
+          // Append all file
+          apiFormData.append('file', file);
 
           // Execute flow with SSE streaming
           const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
