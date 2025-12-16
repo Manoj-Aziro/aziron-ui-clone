@@ -4,7 +4,7 @@ import PropTypes from 'prop-types';
 import { Button } from '@/components/ui/button';
 
 import { MAX_FILE_SIZE_MB, ALLOWED_FILE_TYPES, ALLOWED_FILE_EXTENSIONS } from '@/constants';
-import { getFileExtension } from '@/utils';
+import { validateFile } from '@/utils';
 
 /**
  * FileUploadPreview Component
@@ -41,40 +41,14 @@ export function FileUploadPreview({
     // Reset the input so the same file can be uploaded again
     event.target.value = '';
 
-    // Validate file size
-    const maxSizeBytes = maxFileSizeMB * 1024 * 1024;
-    if (file.size > maxSizeBytes) {
-      const errorMsg = `File "${file.name}" exceeds ${maxFileSizeMB}MB size limit.`;
-      // Call parent callback first
-      if (onValidationError) {
-        onValidationError(errorMsg);
-      }
-      setValidationError(errorMsg);
-      return;
-    }
+    // Validate file using shared utility
+    const errorMsg = validateFile(file, {
+      maxSizeMB: maxFileSizeMB,
+      allowedMimeTypes,
+      acceptedExtensions: acceptedFileTypes,
+    });
 
-    // Validate file type (with extension fallback for files with empty MIME type)
-    let isValidType = false;
-
-    // First, try MIME type validation if available
-    if (file.type && allowedMimeTypes.includes(file.type)) {
-      isValidType = true;
-    } else if (!file.type || file.type === '') {
-      // Fallback: validate by file extension when MIME type is unavailable
-
-      const fileExt = getFileExtension(file.name);
-      const allowedExtensions = acceptedFileTypes
-        .toLowerCase()
-        .split(',')
-        .map((ext) => ext.trim());
-
-      if (allowedExtensions.includes(fileExt)) {
-        isValidType = true;
-      }
-    }
-
-    if (!isValidType) {
-      const errorMsg = 'Invalid file type. Allowed: PDF, TXT, CSV, Excel, DOC/DOCX';
+    if (errorMsg) {
       // Call parent callback first
       if (onValidationError) {
         onValidationError(errorMsg);

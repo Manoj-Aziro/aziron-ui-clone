@@ -15,8 +15,8 @@ const LoginPage = lazy(() => import('@/pages/Login'));
 const NotFoundPage = lazy(() => import('@/pages/NotFound'));
 const DashboardPage = lazy(() => import('@/pages/Dashboard'));
 const AgentsPage = lazy(() => import('@/pages/Agents'));
-const CreateAgentPage = lazy(() => import('@/pages/CreateAgent'));
-const EditAgentPage = lazy(() => import('@/pages/EditAgent'));
+const CreateAgentPage = lazy(() => import('@/components/agent/CreateAgent'));
+const EditAgentPage = lazy(() => import('@/components/agent/EditAgent'));
 const FlowsPage = lazy(() => import('@/pages/Flows'));
 const StoragePage = lazy(() => import('@/pages/Storage'));
 const LogsPage = lazy(() => import('@/pages/Logs'));
@@ -25,8 +25,8 @@ const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
 const TemplatesPage = lazy(() => import('@/pages/Templates'));
 const UsagePage = lazy(() => import('@/pages/Usage'));
 const ResourcesPage = lazy(() => import('@/pages/Resources'));
-const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
-const KnowHubResources = lazy(() => import('@/pages/KnowledgeHub/resources'));
+const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub/Index'));
+const KnowHubResources = lazy(() => import('@/pages/KnowledgeHub/Resources'));
 
 function RequireAuth() {
   const { isAuthenticated } = useAuth();

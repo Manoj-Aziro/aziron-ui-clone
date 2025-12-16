@@ -140,6 +140,47 @@ export const usePanZoom = ({ zoom, enabled = true }) => {
     setIsPanning(false);
   }, []);
 
+  // Keyboard navigation for scrolling (arrow keys)
+  const handleKeyDown = useCallback(
+    (e) => {
+      if (!enabled || !containerRef.current) return;
+
+      const container = containerRef.current;
+      const scrollAmount = 50; // pixels to scroll per key press
+
+      // Only handle arrow keys when document viewer is focused
+      if (
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight'
+      ) {
+        // Don't interfere if user is in an input field
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+          return;
+        }
+
+        e.preventDefault();
+
+        switch (e.key) {
+          case 'ArrowUp':
+            container.scrollTop -= scrollAmount;
+            break;
+          case 'ArrowDown':
+            container.scrollTop += scrollAmount;
+            break;
+          case 'ArrowLeft':
+            container.scrollLeft -= scrollAmount;
+            break;
+          case 'ArrowRight':
+            container.scrollLeft += scrollAmount;
+            break;
+        }
+      }
+    },
+    [enabled]
+  );
+
   // Update cursor based on zoom level and panning availability
   useEffect(() => {
     const container = containerRef.current;
@@ -182,6 +223,7 @@ export const usePanZoom = ({ zoom, enabled = true }) => {
       onTouchStart: handleTouchStart,
       onTouchMove: handleTouchMove,
       onTouchEnd: handleTouchEnd,
+      onKeyDown: handleKeyDown,
     },
   };
 };
