@@ -8,12 +8,18 @@ const generateId = () =>
     : `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
 const initialState = {
-  agentChats: {}, // { [agentId]: { messages: [], currentQuery: '', status: 'idle', error: null } }
+  agentChats: {}, // { [agentId]: { messages: [], currentQuery: '', status: 'idle', error: null, conversationId: null } }
 };
 
 const ensureAgentState = (state, agentId) => {
   if (!state.agentChats[agentId]) {
-    state.agentChats[agentId] = { messages: [], currentQuery: '', status: 'idle', error: null };
+    state.agentChats[agentId] = {
+      messages: [],
+      currentQuery: '',
+      status: 'idle',
+      error: null,
+      conversationId: null,
+    };
   }
   return state.agentChats[agentId];
 };
@@ -26,7 +32,10 @@ export const sendAgentMessage = createAsyncThunk(
   ) => {
     try {
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
-      const token = getState().auth.token;
+      const state = getState();
+      const token = state.auth.token;
+      const existingConversationId =
+        state.chat?.agentChats?.[agentId]?.conversationId ?? null;
       const isFlowAgent = agent?.isFlow === true;
 
       // Handle file uploads through flow execution API
@@ -160,7 +169,7 @@ export const sendAgentMessage = createAsyncThunk(
           }
 
           // Return error adaptive card - simple structure to inherit parent styles
-          const errorCard = {
+        const errorCard = {
             type: 'AdaptiveCard',
             $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
             version: '1.3',
@@ -194,6 +203,7 @@ export const sendAgentMessage = createAsyncThunk(
               content: JSON.stringify({ payload: errorCard }),
               model: 'document-processor-error',
             },
+            conversationId: existingConversationId,
           };
         }
 
@@ -300,6 +310,7 @@ export const sendAgentMessage = createAsyncThunk(
             content: adaptiveCardMessage,
             model: 'document-processor',
           },
+          conversationId: existingConversationId,
         };
       }
 
@@ -374,6 +385,7 @@ export const sendAgentMessage = createAsyncThunk(
                           model: 'flow',
                           data: parsed,
                         },
+                        conversationId: existingConversationId,
                       };
                     } else if (parsed.type === 'error') {
                       throw new Error(parsed.error || 'Flow execution failed');
@@ -395,6 +407,7 @@ export const sendAgentMessage = createAsyncThunk(
                   : '⚠️ Flow execution completed without notifications',
                 model: 'flow',
               },
+              conversationId: existingConversationId,
             };
           } catch (error) {
             console.error('Stream processing error:', error);
@@ -404,153 +417,83 @@ export const sendAgentMessage = createAsyncThunk(
             return {
               agentId,
               response: { content: '⚠️ Flow execution completed with errors', model: 'flow' },
+              conversationId: existingConversationId,
             };
           }
         };
 
         return await processStream();
       } else {
-        // Regular agent message with enhanced streaming
-        const response = await fetch(`${baseUrl}/api/v1/agents/${agentId}/stream`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            message,
-            orchestration_mode,
-            stream: true,
-          }),
-        });
+        // Regular agent message
+        const baseMessageUrl = `${baseUrl}/api/v1/agents/${agentId}/message`;
+        const endpoint = existingConversationId
+          ? `${baseMessageUrl}/${existingConversationId}`
+          : baseMessageUrl;
 
-        if (!response.ok) {
-          throw new Error(`Agent streaming failed: ${response.statusText}`);
-        }
-
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        let fullResponse = '';
-        let lastMessageId = null;
-        let lastModel = null;
-
-        const processAgentStream = async () => {
-          try {
-            while (true) {
-              const { done, value } = await reader.read();
-
-              if (done) break;
-
-              buffer += decoder.decode(value, { stream: true });
-              const lines = buffer.split('\n');
-              buffer = lines.pop() || ''; // Keep incomplete line in buffer
-
-              for (const line of lines) {
-                if (!line.trim() || line.startsWith(':')) continue;
-
-                if (line.startsWith('data:')) {
-                  const data = line.substring(5).trim();
-
-                  if (data === '[DONE]') {
-                    // Stream completed
-                    break;
-                  }
-
-                  try {
-                    const parsed = JSON.parse(data);
-
-                    // Update message ID and model if available
-                    if (parsed.id) lastMessageId = parsed.id;
-                    if (parsed.model) lastModel = parsed.model;
-
-                    // Handle different event types
-                    const eventType = parsed.event_type || parsed.type;
-
-                    // Show adaptive card notifications for specific events
-                    if (
-                      eventType === 'agent_thinking' ||
-                      eventType === 'tool_execution_start' ||
-                      eventType === 'tool_start' ||
-                      eventType === 'tool_complete' ||
-                      eventType === 'tool_execution_complete' ||
-                      eventType === 'vector_search_start' ||
-                      eventType === 'vector_search_progress' ||
-                      eventType === 'vector_search_complete'
-                    ) {
-                      // Dispatch adaptive card event
-                      dispatch(
-                        addAgentStreamEvent({
-                          agentId,
-                          event: {
-                            ...parsed,
-                            eventType,
-                          },
-                        })
-                      );
-                    }
-
-                    // Accumulate response content
-                    if (parsed.content) {
-                      fullResponse += parsed.content;
-
-                      // For agent response chunks, update the message in real-time
-                      if (eventType === 'agent_response_chunk') {
-                        dispatch(
-                          updateAgentStreamingMessage({
-                            agentId,
-                            content: fullResponse,
-                            id: lastMessageId,
-                            model: lastModel,
-                          })
-                        );
-                      }
-                    }
-
-                    // Handle final response
-                    if (
-                      eventType === 'final_response' ||
-                      eventType === 'stream_complete' ||
-                      parsed.done === true
-                    ) {
-                      return {
-                        agentId,
-                        response: {
-                          id: lastMessageId,
-                          content: fullResponse || parsed.content || '✅ Agent response completed',
-                          model: lastModel,
-                          usage: parsed.usage,
-                        },
-                      };
-                    }
-
-                    // Handle errors
-                    if (eventType === 'error' || parsed.error) {
-                      throw new Error(parsed.error || parsed.content || 'Agent streaming failed');
-                    }
-                  } catch (parseError) {
-                    console.error('Failed to parse agent stream data:', parseError, data);
-                  }
-                }
-              }
-            }
-
-            // Stream ended normally
-            return {
-              agentId,
-              response: {
-                id: lastMessageId,
-                content: fullResponse || '✅ Agent response completed',
-                model: lastModel,
-              },
-            };
-          } catch (error) {
-            console.error('Agent stream processing error:', error);
-            throw error;
-          }
+        const hasFileUpload = Boolean(file);
+        let requestBody;
+        const headers = {
+          Authorization: `Bearer ${token}`,
         };
 
-        return await processAgentStream();
+        if (hasFileUpload) {
+          const formData = new FormData();
+          if (message) {
+            formData.append('message', message);
+          }
+          formData.append('orchestration_mode', orchestration_mode);
+          formData.append('files', file, sanitizeFileName(file.name));
+          requestBody = formData;
+        } else {
+          headers['Content-Type'] = 'application/json';
+          requestBody = JSON.stringify({
+            message,
+            orchestration_mode,
+          });
+        }
+
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          body: requestBody,
+        });
+
+        const rawBody = await response.text();
+        let parsedBody = null;
+        if (rawBody) {
+          try {
+            parsedBody = JSON.parse(rawBody);
+          } catch (parseError) {
+            console.error('Failed to parse agent response JSON:', parseError, rawBody);
+          }
+        }
+
+        if (!response.ok) {
+          const errorMessage =
+            parsedBody?.message || parsedBody?.error || `Agent message failed: ${response.statusText}`;
+          throw new Error(errorMessage);
+        }
+
+        const content =
+          typeof parsedBody?.content === 'string'
+            ? parsedBody.content
+            : parsedBody?.content
+              ? JSON.stringify(parsedBody.content)
+              : '';
+
+        const newConversationId =
+          parsedBody?.conversation_id ?? existingConversationId ?? null;
+
+        return {
+          agentId,
+          response: {
+            id: parsedBody?.id ?? generateId(),
+            content: content || '✅ Agent response completed',
+            model: parsedBody?.model,
+            usage: parsedBody?.usage,
+          },
+          conversationId: newConversationId,
+        };
       }
     } catch (error) {
       const messageText =
@@ -591,6 +534,10 @@ const chatSlice = createSlice({
       agentState.currentQuery = '';
       agentState.status = 'succeeded';
       agentState.error = null;
+      const nextConversationId = response?.conversation_id ?? response?.conversationId;
+      if (nextConversationId) {
+        agentState.conversationId = nextConversationId;
+      }
     },
     addFlowNotification(state, action) {
       const { agentId, notification } = action.payload;
@@ -711,7 +658,18 @@ const chatSlice = createSlice({
     },
     resetChat(state, action) {
       const { agentId } = action.payload;
-      state.agentChats[agentId] = { messages: [], currentQuery: '', status: 'idle', error: null };
+      state.agentChats[agentId] = {
+        messages: [],
+        currentQuery: '',
+        status: 'idle',
+        error: null,
+        conversationId: null,
+      };
+    },
+    setAgentConversationId(state, action) {
+      const { agentId, conversationId = null } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+      agentState.conversationId = conversationId;
     },
   },
   extraReducers: (builder) => {
@@ -735,7 +693,7 @@ const chatSlice = createSlice({
         agentState.error = null;
       })
       .addCase(sendAgentMessage.fulfilled, (state, action) => {
-        const { agentId, response } = action.payload;
+        const { agentId, response, conversationId } = action.payload;
         const agentState = ensureAgentState(state, agentId);
 
         agentState.messages.push({
@@ -748,6 +706,9 @@ const chatSlice = createSlice({
         agentState.currentQuery = '';
         agentState.status = 'succeeded';
         agentState.error = null;
+        if (typeof conversationId !== 'undefined') {
+          agentState.conversationId = conversationId;
+        }
       })
       .addCase(sendAgentMessage.rejected, (state, action) => {
         const {
@@ -783,6 +744,7 @@ export const {
   addErrorMessage,
   setCurrentQuery,
   resetChat,
+  setAgentConversationId,
 } = chatSlice.actions;
 
 export default chatSlice.reducer;

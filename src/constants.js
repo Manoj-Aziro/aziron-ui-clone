@@ -43,6 +43,9 @@ export const API_ENDPOINTS = {
   SEARCH: {
     MESSAGE: '/api/v1/search',
   },
+  CONVERSATIONS: {
+    LIST: '/api/v1/conversations',
+  },
 };
 
 export const SIDEBAR_ITEMS = {

@@ -34,6 +34,7 @@ import {
   sendAgentMessage,
   addAgentMessage,
   resetChat,
+  setAgentConversationId,
 } from '@/redux/slices/chatSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import DocumentViewer from '@/components/document/DocumentViewer';
@@ -47,6 +48,7 @@ import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { useAgentSidebar } from '@/components/app-layout';
 import { convertToBase64, validateFile } from '@/utils';
 import { ALLOWED_FILE_TYPES, ALLOWED_FILE_EXTENSIONS, DEV_ENV } from '@/constants';
+import { getConversationHistory } from '@/services/apiService';
 
 export function AgentChatSidebar({
   agent,
@@ -64,6 +66,7 @@ export function AgentChatSidebar({
   const messages = chatState?.messages ?? [];
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
+  const conversationId = chatState?.conversationId ?? null;
   const endRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const footerRef = useRef(null);
@@ -78,21 +81,24 @@ export function AgentChatSidebar({
   const [uploadError, setUploadError] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [conversationHistory, setConversationHistory] = useState({
+    items: [],
+    isLoading: false,
+    error: null,
+  });
   const dragCounterRef = useRef(0); // Track drag enter/leave for nested elements
   const previewUrlRef = useRef(null); // Track blob URL for cleanup
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
-  const recentHistory = useMemo(() => {
-    const history = [];
-    for (let index = messages.length - 1; index >= 0 && history.length < 3; index -= 1) {
-      const candidate = messages[index];
-      if (candidate.sender !== 'user') continue;
-      const content = typeof candidate.data === 'string' ? candidate.data.trim() : '';
-      if (!content) continue;
-      history.push({ id: candidate.id, text: content });
+  const activeConversationLabel = useMemo(() => {
+    if (!conversationId) return null;
+    const matchedHistory = conversationHistory.items.find((item) => item.id === conversationId);
+    if (matchedHistory?.text) {
+      return matchedHistory.text;
     }
-    return history;
-  }, [messages]);
+    const idLabel = String(conversationId);
+    return `Conversation ${idLabel.slice(0, 6)}...`;
+  }, [conversationId, conversationHistory.items]);
 
   // Get left sidebar controls from context
   const { leftSidebarOpen, setLeftSidebarOpen } = useAgentSidebar();
@@ -142,6 +148,62 @@ export function AgentChatSidebar({
       setLeftSidebarOpen(false);
     }
   }, [previewData, isExpanded, setLeftSidebarOpen]);
+
+  // Fetch top conversation history for selected agent
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchHistory = async () => {
+      if (!agent?.id) {
+        if (isMounted) {
+          setConversationHistory({ items: [], isLoading: false, error: null });
+        }
+        return;
+      }
+
+      setConversationHistory({ items: [], isLoading: true, error: null });
+
+      try {
+        const response = await getConversationHistory();
+        if (!isMounted) return;
+        const payload = response?.data ?? response;
+        const conversationsData = Array.isArray(payload?.conversations)
+          ? payload.conversations
+          : Array.isArray(payload)
+            ? payload
+            : [];
+
+        const sorted = conversationsData
+          .filter((conversation) => conversation?.agent_id === agent.id)
+          .sort((a, b) => {
+            const aTime = new Date(a?.updated_at ?? a?.created_at ?? 0).getTime();
+            const bTime = new Date(b?.updated_at ?? b?.created_at ?? 0).getTime();
+            return bTime - aTime;
+          })
+          .slice(0, 3)
+          .map((conversation) => ({
+            id: conversation.id,
+            text: conversation.title || 'New Chat',
+          }));
+
+        setConversationHistory({ items: sorted, isLoading: false, error: null });
+      } catch (error) {
+        if (!isMounted) return;
+        console.error('Failed to fetch conversation history', error);
+        setConversationHistory({
+          items: [],
+          isLoading: false,
+          error: 'Unable to load conversation history.',
+        });
+      }
+    };
+
+    fetchHistory();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [agent?.id]);
 
   const handleAdaptiveCardAction = useCallback(
     async (actionData, messageId) => {
@@ -367,11 +429,12 @@ export function AgentChatSidebar({
     dispatch(setCurrentQuery({ agentId: agent.id, query: promptText }));
   };
 
-  const handleHistorySelect = (historyText) => {
-    if (!historyText) {
+  const handleHistorySelect = (historyItem) => {
+    if (!historyItem?.id) {
       return;
     }
-    dispatch(setCurrentQuery({ agentId: agent.id, query: historyText }));
+    dispatch(resetChat({ agentId: agent.id }));
+    dispatch(setAgentConversationId({ agentId: agent.id, conversationId: historyItem.id }));
     setIsHistoryOpen(false);
     textareaRef.current?.focus();
   };
@@ -769,7 +832,7 @@ export function AgentChatSidebar({
             onDrop={handleDrop}
           >
             <div className={footerInnerClasses}>
-              <div className="absolute bottom-2 left-2 flex gap-1">
+              <div className="absolute bottom-2 left-2 flex flex-wrap items-center gap-1 pr-4">
                 <Button
                   size="icon"
                   variant="ghost"
@@ -794,13 +857,17 @@ export function AgentChatSidebar({
                       <p className="text-xs font-semibold uppercase text-muted-foreground">
                         Recent Topics
                       </p>
-                      {recentHistory.length > 0 ? (
+                      {conversationHistory.isLoading ? (
+                        <p className="text-sm text-muted-foreground">Loading history...</p>
+                      ) : conversationHistory.error ? (
+                        <p className="text-sm text-destructive">{conversationHistory.error}</p>
+                      ) : conversationHistory.items.length > 0 ? (
                         <div className="space-y-1">
-                          {recentHistory.map((historyItem, index) => (
+                          {conversationHistory.items.map((historyItem, index) => (
                             <button
                               key={`${historyItem.id ?? 'history'}-${index}`}
                               type="button"
-                              onClick={() => handleHistorySelect(historyItem.text)}
+                              onClick={() => handleHistorySelect(historyItem)}
                               className="w-full rounded-md border border-transparent p-2 text-left text-sm transition hover:border-border hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                               <span className="line-clamp-2">{historyItem.text}</span>
@@ -813,6 +880,14 @@ export function AgentChatSidebar({
                     </div>
                   </PopoverContent>
                 </Popover>
+                {conversationId && (
+                  <span
+                    className="mt-1 inline-flex max-w-[12rem] items-center truncate rounded-full border border-border bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground"
+                    title={activeConversationLabel || conversationId}
+                  >
+                    Continuing: {activeConversationLabel}
+                  </span>
+                )}
               </div>
               <FileUploadPreview
                 onFileSelect={handleFileSelect}
