@@ -1,7 +1,12 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { sanitizeFileName } from '@/utils';
-import { createDocumentPreviewAdaptiveCard } from '@/utils/document-preview';
+import {
+  parsePreviewContent,
+  createPreviewAdaptiveCard,
+  createErrorAdaptiveCard,
+  transformMessageToPreviewCard,
+} from '@/utils/preview-transform';
 
 const generateId = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
@@ -490,23 +495,10 @@ export const sendAgentMessage = createAsyncThunk(
         let hasPreviewViewType = false;
 
         if (content) {
-          try {
-            // Remove markdown code block syntax (```json ... ```) if present
-            let cleanedContent = content.trim();
-            cleanedContent = cleanedContent.replace(/^```json\s*/i, '').replace(/\s*```$/, '');
-
-            let contentObj = JSON.parse(cleanedContent);
-
-            if (contentObj?.metadata?.viewType === 'preview') {
-              hasPreviewViewType = true;
-              documentData = contentObj;
-            }
-          } catch (parseError) {
-            // Content is not JSON or doesn't have the structure, treat as regular message
-            console.log(
-              'Content is not JSON with preview metadata, treating as regular message',
-              parseError
-            );
+          const { hasPreview, documentData: parsedData } = parsePreviewContent(content);
+          if (hasPreview) {
+            hasPreviewViewType = true;
+            documentData = parsedData;
           }
         }
 
@@ -548,33 +540,12 @@ export const sendAgentMessage = createAsyncThunk(
                 'Please try uploading the document again or contact support if the issue persists.';
             }
 
-            const errorCard = {
-              type: 'AdaptiveCard',
-              $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
-              version: '1.3',
-              body: [
-                {
-                  type: 'TextBlock',
-                  text: '⚠️ Document Processing Failed',
-                  weight: 'Bolder',
-                  size: 'Medium',
-                  wrap: true,
-                },
-                {
-                  type: 'TextBlock',
-                  text: errorMessage,
-                  wrap: true,
-                  spacing: 'Small',
-                },
-                {
-                  type: 'TextBlock',
-                  text: helpText,
-                  wrap: true,
-                  spacing: 'Small',
-                  isSubtle: true,
-                },
-              ],
-            };
+            const errorCard = createErrorAdaptiveCard({
+              fileName,
+              errorDetails,
+              isNetworkError,
+              statusCode,
+            });
 
             return {
               agentId,
@@ -605,13 +576,10 @@ export const sendAgentMessage = createAsyncThunk(
             }
           }
 
-          const adaptiveCard = createDocumentPreviewAdaptiveCard({
+          const adaptiveCard = createPreviewAdaptiveCard({
             documentData,
-            metadata,
-            fileName,
-            fileSize,
-            fileType,
-            originalFileBase64: fileBase64,
+            file: file ? { name: file.name, size: fileSize, type: file.type } : null,
+            fileBase64,
           });
 
           const adaptiveCardMessage = JSON.stringify({
@@ -809,7 +777,13 @@ const chatSlice = createSlice({
         return;
       }
       const agentState = ensureAgentState(state, agentId);
-      agentState.messages = Array.isArray(messages) ? messages : [];
+
+      // Process messages to transform preview viewType content into adaptive cards
+      const processedMessages = Array.isArray(messages)
+        ? messages.map((msg) => transformMessageToPreviewCard(msg))
+        : [];
+
+      agentState.messages = processedMessages;
       agentState.currentQuery = '';
       agentState.status = 'idle';
       agentState.error = null;
