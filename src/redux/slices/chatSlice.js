@@ -34,8 +34,7 @@ export const sendAgentMessage = createAsyncThunk(
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
       const state = getState();
       const token = state.auth.token;
-      const existingConversationId =
-        state.chat?.agentChats?.[agentId]?.conversationId ?? null;
+      const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
       const isFlowAgent = agent?.isFlow === true;
 
       // Handle file uploads through flow execution API
@@ -169,7 +168,7 @@ export const sendAgentMessage = createAsyncThunk(
           }
 
           // Return error adaptive card - simple structure to inherit parent styles
-        const errorCard = {
+          const errorCard = {
             type: 'AdaptiveCard',
             $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
             version: '1.3',
@@ -470,7 +469,9 @@ export const sendAgentMessage = createAsyncThunk(
 
         if (!response.ok) {
           const errorMessage =
-            parsedBody?.message || parsedBody?.error || `Agent message failed: ${response.statusText}`;
+            parsedBody?.message ||
+            parsedBody?.error ||
+            `Agent message failed: ${response.statusText}`;
           throw new Error(errorMessage);
         }
 
@@ -481,9 +482,229 @@ export const sendAgentMessage = createAsyncThunk(
               ? JSON.stringify(parsedBody.content)
               : '';
 
-        const newConversationId =
-          parsedBody?.conversation_id ?? existingConversationId ?? null;
+        const newConversationId = parsedBody?.conversation_id ?? existingConversationId ?? null;
 
+        // Check if content string has viewType: "preview" in metadata
+        let documentData = null;
+        let hasPreviewViewType = false;
+
+        if (content) {
+          try {
+            // Remove markdown code block syntax (```json ... ```) if present
+            let cleanedContent = content.trim();
+            cleanedContent = cleanedContent.replace(/^```json\s*/i, '').replace(/\s*```$/, '');
+
+            let contentObj = JSON.parse(cleanedContent);
+
+            if (contentObj?.metadata?.viewType === 'preview') {
+              hasPreviewViewType = true;
+              documentData = contentObj;
+            }
+          } catch (parseError) {
+            // Content is not JSON or doesn't have the structure, treat as regular message
+            console.log(
+              'Content is not JSON with preview metadata, treating as regular message',
+              parseError
+            );
+          }
+        }
+
+        if (hasPreviewViewType) {
+          // Extract common file metadata
+          const metadata = documentData?.metadata || {};
+          let fileName = metadata?.title || file?.name || 'document.pdf';
+          const fileSize = file?.size || 0;
+          const fileType =
+            metadata?.type === 'resume' ? 'application/pdf' : file?.type || 'application/pdf';
+
+          // Check if documentData has error indicators
+          let hasError = false;
+          let errorDetails = null;
+
+          if (documentData?.error) {
+            hasError = true;
+            errorDetails = documentData?.error;
+          }
+
+          // Handle error case - create error adaptive card
+          if (hasError) {
+            const isNetworkError = documentData?.isNetworkError || false;
+            const statusCode = documentData?.statusCode;
+
+            let errorMessage;
+            let helpText;
+
+            const docFailureMsg = `Failed to process "${fileName}".`;
+            if (isNetworkError) {
+              errorMessage = `${docFailureMsg} Network error occurred while communicating with the server.`;
+              helpText = 'Please check your internet connection and try again.';
+            } else if (statusCode) {
+              errorMessage = `${docFailureMsg} Something went wrong!`;
+              helpText = 'Please try again or contact support if the issue persists.';
+            } else {
+              errorMessage = `${docFailureMsg} ${errorDetails || 'The document could not be parsed.'}`;
+              helpText =
+                'Please try uploading the document again or contact support if the issue persists.';
+            }
+
+            const errorCard = {
+              type: 'AdaptiveCard',
+              $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+              version: '1.3',
+              body: [
+                {
+                  type: 'TextBlock',
+                  text: '⚠️ Document Processing Failed',
+                  weight: 'Bolder',
+                  size: 'Medium',
+                  wrap: true,
+                },
+                {
+                  type: 'TextBlock',
+                  text: errorMessage,
+                  wrap: true,
+                  spacing: 'Small',
+                },
+                {
+                  type: 'TextBlock',
+                  text: helpText,
+                  wrap: true,
+                  spacing: 'Small',
+                  isSubtle: true,
+                },
+              ],
+            };
+
+            return {
+              agentId,
+              response: {
+                id: parsedBody?.id ?? generateId(),
+                content: JSON.stringify({ payload: errorCard }),
+                model: 'document-processor-error',
+                usage: parsedBody?.usage,
+              },
+              conversationId: newConversationId,
+            };
+          }
+
+          // Success case - create adaptive card with download and preview buttons
+
+          // Get original file base64 if available from file object
+          let fileBase64 = null;
+          if (file) {
+            try {
+              fileBase64 = await new Promise((resolve, reject) => {
+                const fileReader = new FileReader();
+                fileReader.readAsDataURL(file);
+                fileReader.onload = () => resolve(fileReader.result);
+                fileReader.onerror = (error) => reject(error);
+              });
+            } catch (readError) {
+              console.error('Failed to read file as base64:', readError);
+            }
+          }
+
+          const adaptiveCard = {
+            type: 'AdaptiveCard',
+            $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+            version: '1.3',
+            body: [
+              {
+                type: 'ColumnSet',
+                columns: [
+                  {
+                    type: 'Column',
+                    width: 'auto',
+                    items: [
+                      {
+                        type: 'TextBlock',
+                        text: '📄',
+                        size: 'Large',
+                      },
+                    ],
+                  },
+                  {
+                    type: 'Column',
+                    width: 'stretch',
+                    items: [
+                      {
+                        type: 'TextBlock',
+                        text: fileName || 'Document',
+                        weight: 'Bolder',
+                        wrap: true,
+                      },
+                      {
+                        type: 'TextBlock',
+                        text: `${Math.round(fileSize / 1024)} KB`,
+                        isSubtle: true,
+                        size: 'Small',
+                        wrap: true,
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                type: 'ActionSet',
+                actions: [
+                  {
+                    type: 'Action.Submit',
+                    title: 'Download',
+                    data: {
+                      action: 'download',
+                      parsedData: {
+                        name: fileName,
+                        type: fileType,
+                        size: fileSize,
+                        data: documentData,
+                        metadata: documentData?.metadata,
+                      },
+                    },
+                  },
+                  {
+                    type: 'Action.Submit',
+                    title: 'Preview',
+                    data: {
+                      action: 'preview',
+                      parsedData: {
+                        name: fileName,
+                        type: fileType,
+                        size: fileSize,
+                        data: documentData,
+                        metadata: documentData?.metadata,
+                      },
+                      originalFile: fileBase64
+                        ? {
+                            name: fileName,
+                            type: fileType,
+                            data: fileBase64,
+                            size: fileSize,
+                          }
+                        : undefined,
+                    },
+                  },
+                ],
+              },
+            ],
+          };
+
+          const adaptiveCardMessage = JSON.stringify({
+            payload: adaptiveCard,
+          });
+
+          return {
+            agentId,
+            response: {
+              id: parsedBody?.id ?? generateId(),
+              content: adaptiveCardMessage,
+              model: parsedBody?.model || 'document-processor',
+              usage: parsedBody?.usage,
+            },
+            conversationId: newConversationId,
+          };
+        }
+
+        // Default case - return regular agent response
         return {
           agentId,
           response: {

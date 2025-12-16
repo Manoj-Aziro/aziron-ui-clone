@@ -180,8 +180,8 @@ export function AgentChatSidebar({
       .map((messageItem) => {
         const isAssistant = messageItem.role === 'assistant';
         const text = isAssistant
-          ? messageItem.content ?? ''
-          : messageItem.message ?? messageItem.content ?? '';
+          ? (messageItem.content ?? '')
+          : (messageItem.message ?? messageItem.content ?? '');
 
         if (!text) {
           return null;
@@ -500,6 +500,7 @@ export function AgentChatSidebar({
     setHistoryError(null);
     setHistoryLoadingId(historyItem.id);
 
+
     try {
       const response = await getConversationDetail(historyItem.id);
       const conversationData = response?.data ?? response;
@@ -734,7 +735,7 @@ export function AgentChatSidebar({
                         ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
                         : 'text-foreground'
                       : hasFileAttachments
-                        ? 'text-primary-foreground' // No background for file attachments
+                        ? 'rounded-lg bg-muted p-3 text-foreground' // Unified background for file + text
                         : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
                   );
 
@@ -793,7 +794,7 @@ export function AgentChatSidebar({
                                 }}
                               />
                             ))}
-                            {msg.data && (
+                            {msg.data?.trim() && (
                               <div className="break-anywhere whitespace-pre-line">{msg.data}</div>
                             )}
                           </div>
