@@ -9,6 +9,8 @@ import {
   Paperclip,
   FileText,
   AlertCircle,
+  History,
+  Plus,
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -19,6 +21,7 @@ import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
 import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
 import { Textarea } from '@/components/ui/textarea';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { AgentIcon } from '@/components/agent-icon';
@@ -26,7 +29,12 @@ import AdaptiveCardHost from '@/components/chat/adaptive-card-host';
 import FileMessageBubble from '@/components/chat/FileMessageBubble';
 import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
 import { getLoadingMessage } from '@/utils/chat-loading';
-import { setCurrentQuery, sendAgentMessage, addAgentMessage } from '@/redux/slices/chatSlice';
+import {
+  setCurrentQuery,
+  sendAgentMessage,
+  addAgentMessage,
+  resetChat,
+} from '@/redux/slices/chatSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import { createDocumentRegistry } from '@/config/document-actions-config';
@@ -59,6 +67,7 @@ export function AgentChatSidebar({
   const endRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const footerRef = useRef(null);
+  const textareaRef = useRef(null);
   const INITIAL_FOOTER_HEIGHT = 103;
   const [footerHeight, setFooterHeight] = useState(INITIAL_FOOTER_HEIGHT);
   const [maxFooterHeight, setMaxFooterHeight] = useState(240);
@@ -68,10 +77,22 @@ export function AgentChatSidebar({
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploadError, setUploadError] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const dragCounterRef = useRef(0); // Track drag enter/leave for nested elements
   const previewUrlRef = useRef(null); // Track blob URL for cleanup
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
+  const recentHistory = useMemo(() => {
+    const history = [];
+    for (let index = messages.length - 1; index >= 0 && history.length < 3; index -= 1) {
+      const candidate = messages[index];
+      if (candidate.sender !== 'user') continue;
+      const content = typeof candidate.data === 'string' ? candidate.data.trim() : '';
+      if (!content) continue;
+      history.push({ id: candidate.id, text: content });
+    }
+    return history;
+  }, [messages]);
 
   // Get left sidebar controls from context
   const { leftSidebarOpen, setLeftSidebarOpen } = useAgentSidebar();
@@ -344,6 +365,32 @@ export function AgentChatSidebar({
 
   const handleQuickPromptClick = (promptText) => {
     dispatch(setCurrentQuery({ agentId: agent.id, query: promptText }));
+  };
+
+  const handleHistorySelect = (historyText) => {
+    if (!historyText) {
+      return;
+    }
+    dispatch(setCurrentQuery({ agentId: agent.id, query: historyText }));
+    setIsHistoryOpen(false);
+    textareaRef.current?.focus();
+  };
+
+  const handleNewConversation = () => {
+    if (!agent) {
+      return;
+    }
+    dispatch(resetChat({ agentId: agent.id }));
+    setSelectedFile(null);
+    setPreviewData(null);
+    setUploadError(null);
+    setIsHistoryOpen(false);
+    setShowMobilePreview(false);
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    textareaRef.current?.focus();
   };
 
   const handleFileSelect = (file) => {
@@ -722,6 +769,51 @@ export function AgentChatSidebar({
             onDrop={handleDrop}
           >
             <div className={footerInnerClasses}>
+              <div className="absolute bottom-2 left-2 flex gap-1">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={handleNewConversation}
+                  aria-label="Start new conversation"
+                >
+                  <Plus className="h-4 w-4" />
+                </Button>
+                <Popover open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
+                  <PopoverTrigger asChild>
+                    <Button size="icon" variant="ghost" aria-label="Show history">
+                      <History className="h-4 w-4" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="start"
+                    side="top"
+                    className="w-64 p-3"
+                    aria-label="Recent chat history"
+                  >
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold uppercase text-muted-foreground">
+                        Recent Topics
+                      </p>
+                      {recentHistory.length > 0 ? (
+                        <div className="space-y-1">
+                          {recentHistory.map((historyItem, index) => (
+                            <button
+                              key={`${historyItem.id ?? 'history'}-${index}`}
+                              type="button"
+                              onClick={() => handleHistorySelect(historyItem.text)}
+                              className="w-full rounded-md border border-transparent p-2 text-left text-sm transition hover:border-border hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <span className="line-clamp-2">{historyItem.text}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">No history yet.</p>
+                      )}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              </div>
               <FileUploadPreview
                 onFileSelect={handleFileSelect}
                 onFileRemove={handleFileRemove}
@@ -743,6 +835,7 @@ export function AgentChatSidebar({
                 )}
               </FileUploadPreview>
               <Textarea
+                ref={textareaRef}
                 value={message}
                 onChange={(event) =>
                   dispatch(setCurrentQuery({ agentId: agent.id, query: event.target.value }))
@@ -750,7 +843,7 @@ export function AgentChatSidebar({
                 onKeyDown={handleKeyDown}
                 placeholder={`Message ${agentName}...`}
                 className={cn(
-                  'min-h-0 pr-24 border border-gray-500 overflow-auto resize-none',
+                  'min-h-0 pl-3 pr-24 pb-10 border border-gray-500 overflow-auto resize-none',
                   footerHeight > INITIAL_FOOTER_HEIGHT ? 'h-full flex-1' : 'h-auto'
                 )}
                 rows={3}
