@@ -168,7 +168,7 @@ export function AgentChatSidebar({
       return [];
     }
 
-    return [...conversationData.messages]
+    const normalized = [...conversationData.messages]
       .sort((a, b) => {
         if (typeof a.sequence === 'number' && typeof b.sequence === 'number') {
           return a.sequence - b.sequence;
@@ -177,27 +177,46 @@ export function AgentChatSidebar({
         const bTime = new Date(b?.created_at ?? 0).getTime();
         return aTime - bTime;
       })
-      .map((messageItem) => {
+      .flatMap((messageItem) => {
         const isAssistant = messageItem.role === 'assistant';
-        const text = isAssistant
-          ? (messageItem.content ?? '')
-          : (messageItem.message ?? messageItem.content ?? '');
+        const rawContent = isAssistant
+          ? messageItem.content ?? ''
+          : messageItem.message ?? messageItem.content ?? '';
+        const contentPieces = Array.isArray(rawContent) ? rawContent : [rawContent];
 
-        if (!text) {
-          return null;
-        }
+        return contentPieces
+          .map((contentPiece, index) => {
+            let text = contentPiece;
 
-        return {
-          id:
-            messageItem.id ||
-            `${conversationData.id}-${messageItem.sequence ?? messageItem.created_at ?? Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          sender: isAssistant ? 'agent' : 'user',
-          data: text,
-          model: messageItem.metadata?.model,
-          error: false,
-        };
-      })
-      .filter(Boolean);
+            if (typeof text === 'object' && text !== null) {
+              try {
+                text = JSON.stringify(text);
+              } catch (error) {
+                console.error('Failed to stringify conversation message content', error);
+                text = '';
+              }
+            } else if (typeof text !== 'string') {
+              text = text == null ? '' : String(text);
+            }
+
+            if (!text) {
+              return null;
+            }
+
+            return {
+              id:
+                (contentPieces.length === 1 ? messageItem.id : `${messageItem.id || conversationData.id}-${index}`) ||
+                `${conversationData.id}-${messageItem.sequence ?? messageItem.created_at ?? Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              sender: isAssistant ? 'agent' : 'user',
+              data: text,
+              model: messageItem.metadata?.model,
+              error: false,
+            };
+          })
+          .filter(Boolean);
+      });
+
+    return normalized;
   }, []);
 
   // Fetch top conversation history for selected agent

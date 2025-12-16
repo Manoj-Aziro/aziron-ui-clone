@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { sanitizeFileName } from '@/utils';
+import { createDocumentPreviewAdaptiveCard } from '@/utils/document-preview';
 
 const generateId = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
@@ -604,89 +605,14 @@ export const sendAgentMessage = createAsyncThunk(
             }
           }
 
-          const adaptiveCard = {
-            type: 'AdaptiveCard',
-            $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
-            version: '1.3',
-            body: [
-              {
-                type: 'ColumnSet',
-                columns: [
-                  {
-                    type: 'Column',
-                    width: 'auto',
-                    items: [
-                      {
-                        type: 'TextBlock',
-                        text: '📄',
-                        size: 'Large',
-                      },
-                    ],
-                  },
-                  {
-                    type: 'Column',
-                    width: 'stretch',
-                    items: [
-                      {
-                        type: 'TextBlock',
-                        text: fileName || 'Document',
-                        weight: 'Bolder',
-                        wrap: true,
-                      },
-                      {
-                        type: 'TextBlock',
-                        text: `${Math.round(fileSize / 1024)} KB`,
-                        isSubtle: true,
-                        size: 'Small',
-                        wrap: true,
-                      },
-                    ],
-                  },
-                ],
-              },
-              {
-                type: 'ActionSet',
-                actions: [
-                  {
-                    type: 'Action.Submit',
-                    title: 'Download',
-                    data: {
-                      action: 'download',
-                      parsedData: {
-                        name: fileName,
-                        type: fileType,
-                        size: fileSize,
-                        data: documentData,
-                        metadata: documentData?.metadata,
-                      },
-                    },
-                  },
-                  {
-                    type: 'Action.Submit',
-                    title: 'Preview',
-                    data: {
-                      action: 'preview',
-                      parsedData: {
-                        name: fileName,
-                        type: fileType,
-                        size: fileSize,
-                        data: documentData,
-                        metadata: documentData?.metadata,
-                      },
-                      originalFile: fileBase64
-                        ? {
-                            name: fileName,
-                            type: fileType,
-                            data: fileBase64,
-                            size: fileSize,
-                          }
-                        : undefined,
-                    },
-                  },
-                ],
-              },
-            ],
-          };
+          const adaptiveCard = createDocumentPreviewAdaptiveCard({
+            documentData,
+            metadata,
+            fileName,
+            fileSize,
+            fileType,
+            originalFileBase64: fileBase64,
+          });
 
           const adaptiveCardMessage = JSON.stringify({
             payload: adaptiveCard,
