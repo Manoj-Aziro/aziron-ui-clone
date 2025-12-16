@@ -45,7 +45,7 @@ export const sendAgentMessage = createAsyncThunk(
           const inputsBlob = new Blob(['{}'], { type: 'application/json' });
           apiFormData.append('inputs', inputsBlob, '');
 
-          // Append all file
+          // Append file
           apiFormData.append('file', file);
 
           // Execute flow with SSE streaming
