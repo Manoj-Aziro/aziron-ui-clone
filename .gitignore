@@ -9,7 +9,7 @@ dist/*
 package-lock.json
 
 # IDE and Editor Settings
-.vscode/*
+# .vscode/*
 .claude/*
 
 # Keep workspace-specific VS Code settings if needed
