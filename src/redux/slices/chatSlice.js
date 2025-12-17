@@ -28,7 +28,7 @@ const ensureAgentState = (state, agentId) => {
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
   async (
-    { agentId, message, orchestration_mode = 'buffer', agent, file = null},
+    { agentId, message, orchestration_mode = 'buffer', agent, file = null },
     { rejectWithValue, dispatch, getState }
   ) => {
     try {
@@ -37,7 +37,6 @@ export const sendAgentMessage = createAsyncThunk(
       const token = state.auth.token;
       const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
       const isFlowAgent = agent?.isFlow === true;
-console.log(file);
       // Handle file uploads through flow execution API
       if (isFlowAgent && file) {
         let documentData = null;
@@ -143,7 +142,7 @@ console.log(file);
         // Handle missing or error document data by creating error response
         const rawFileName = file?.name || 'document.pdf';
         const fileType = file?.type || 'application/pdf';
-          const fileSize = file?.size || 0;
+        const fileSize = file?.size || 0;
 
         const fileName = sanitizeFileName(rawFileName);
         if (!documentData || documentData.error) {
