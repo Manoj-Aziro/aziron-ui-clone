@@ -57,9 +57,6 @@ export function createPreviewAdaptiveCard({ documentData, file = null, fileBase6
   const fileType =
     metadata?.type === 'resume' ? 'application/pdf' : file?.type || 'application/pdf';
 
-  console.log('check file size - documentData', documentData);
-  console.log('check file size - file', file);
-
   const adaptiveCard = {
     type: 'AdaptiveCard',
     $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
