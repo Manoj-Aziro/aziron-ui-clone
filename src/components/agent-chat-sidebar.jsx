@@ -49,6 +49,37 @@ import { useAgentSidebar } from '@/components/app-layout';
 import { convertToBase64, validateFile } from '@/utils';
 import { ALLOWED_FILE_TYPES, ALLOWED_FILE_EXTENSIONS, DEV_ENV } from '@/constants';
 import { getConversationHistory, getConversationDetail } from '@/services/apiService';
+import { signal } from '@preact/signals';
+import { Streamdown } from 'streamdown';
+
+const messages = signal([]);
+
+function handleKeyDown(event, agent) {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    const message = event.target.value;
+    const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
+
+    const msgObj = [
+      {
+        agentId: window.crypto.randomUUID(),
+        message: trimmed,
+        sender: 'user',
+      },
+      {
+        agentId: window.crypto.randomUUID(),
+        message: '',
+        sender: 'agent',
+      },
+    ];
+
+    messages.value = [...messages.value, ...msgObj];
+
+    const ta = document.getElementById('side-agent-ta');
+
+    ta.value = '';
+  }
+}
 
 export function AgentChatSidebar({
   agent,
@@ -64,13 +95,10 @@ export function AgentChatSidebar({
     agent ? state.chat.agentChats[agent.id] : undefined
   );
   const authenticatedUserId = useAppSelector(
-    (state) =>
-      state.auth?.user?.id ||
-      state.auth?.user?.user_id ||
-      state.auth?.user?.userId ||
-      null
+    (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
   );
-  const messages = chatState?.messages ?? [];
+  // const messages = chatState?.messages ?? [];
+  console.log(messages.value, 'messages----');
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
   const conversationId = chatState?.conversationId ?? null;
@@ -97,7 +125,7 @@ export function AgentChatSidebar({
   const [historyError, setHistoryError] = useState(null);
   const dragCounterRef = useRef(0); // Track drag enter/leave for nested elements
   const previewUrlRef = useRef(null); // Track blob URL for cleanup
-  const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
+  const userMessageCount = messages.value.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
   const activeConversationLabel = useMemo(() => {
     if (!conversationId) return null;
@@ -180,8 +208,8 @@ export function AgentChatSidebar({
       .flatMap((messageItem) => {
         const isAssistant = messageItem.role === 'assistant';
         const rawContent = isAssistant
-          ? messageItem.content ?? ''
-          : messageItem.message ?? messageItem.content ?? '';
+          ? (messageItem.content ?? '')
+          : (messageItem.message ?? messageItem.content ?? '');
         const contentPieces = Array.isArray(rawContent) ? rawContent : [rawContent];
 
         return contentPieces
@@ -205,7 +233,9 @@ export function AgentChatSidebar({
 
             return {
               id:
-                (contentPieces.length === 1 ? messageItem.id : `${messageItem.id || conversationData.id}-${index}`) ||
+                (contentPieces.length === 1
+                  ? messageItem.id
+                  : `${messageItem.id || conversationData.id}-${index}`) ||
                 `${conversationData.id}-${messageItem.sequence ?? messageItem.created_at ?? Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               sender: isAssistant ? 'agent' : 'user',
               data: text,
@@ -324,7 +354,7 @@ export function AgentChatSidebar({
   useEffect(() => {
     return () => {
       // Revoke blob URLs from messages - runs only once on unmount, not on every messages change
-      messages.forEach((msg) => {
+      messages.value.forEach((msg) => {
         if (msg.fileAttachments && Array.isArray(msg.fileAttachments)) {
           msg.fileAttachments.forEach((attachment) => {
             if (attachment?.preview && attachment.preview.startsWith('blob:')) {
@@ -491,6 +521,7 @@ export function AgentChatSidebar({
     }
 
     dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
+
     dispatch(
       sendAgentMessage({
         agentId: agent.id,
@@ -499,13 +530,6 @@ export function AgentChatSidebar({
         conversationId,
       })
     );
-  };
-
-  const handleKeyDown = (event) => {
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault();
-      handleSend();
-    }
   };
 
   const handleQuickPromptClick = (promptText) => {
@@ -518,7 +542,6 @@ export function AgentChatSidebar({
     }
     setHistoryError(null);
     setHistoryLoadingId(historyItem.id);
-
 
     try {
       const response = await getConversationDetail(historyItem.id);
@@ -737,7 +760,7 @@ export function AgentChatSidebar({
                   <p className="text-sm font-medium">Start a conversation with {agentName}</p>
                 </div>
               ) : (
-                messages.map((msg) => {
+                messages.value.map((msg) => {
                   const isAgentMessage = msg.sender === 'agent';
                   const adaptiveCardPayload = isAgentMessage
                     ? parseAdaptiveCardPayload(msg.data)
@@ -760,79 +783,12 @@ export function AgentChatSidebar({
 
                   return (
                     <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
-                      <div className={wrapperClass}>
-                        {isAgentMessage ? (
-                          hasAdaptiveCard ? (
-                            <AdaptiveCardHost
-                              payload={adaptiveCardPayload}
-                              onAction={(actionData) =>
-                                handleAdaptiveCardAction(actionData, msg.id)
-                              }
-                              isLoading={downloadingMessageId === msg.id}
-                              loadingAction="download"
-                            />
-                          ) : isError ? (
-                            <span>{msg.data}</span>
-                          ) : (
-                            <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800">
-                              <ReactMarkdown
-                                className="prose max-w-none text-sm dark:prose-invert"
-                                remarkPlugins={[remarkGfm]}
-                                rehypePlugins={[rehypeHighlight]}
-                              >
-                                {msg.data}
-                              </ReactMarkdown>
-                            </div>
-                          )
-                        ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
-                          <div className="flex flex-col gap-2">
-                            {msg.fileAttachments.map((fileAttachment, index) => (
-                              <FileMessageBubble
-                                key={`${msg.id}-file-${index}`}
-                                fileAttachment={fileAttachment}
-                                onClick={() => {
-                                  // Preview uploaded document
-                                  if (fileAttachment.data) {
-                                    setPreviewData({
-                                      originalFile: {
-                                        name: fileAttachment.name,
-                                        type: fileAttachment.type,
-                                        data: fileAttachment.data,
-                                        size: fileAttachment.size,
-                                      },
-                                      convertedData: null,
-                                      showOriginal: true,
-                                    });
-                                    const isMobile = window.innerWidth < 1024;
-                                    if (isMobile) {
-                                      setShowMobilePreview(true);
-                                    } else if (!isExpanded) {
-                                      onToggleExpand?.();
-                                    }
-                                  }
-                                }}
-                              />
-                            ))}
-                            {msg.data?.trim() && (
-                              <div className="break-anywhere whitespace-pre-line">{msg.data}</div>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="break-anywhere whitespace-pre-line">{msg.data}</div>
-                        )}
+                      <div className={cn(wrapperClass, 'px-2')}>
+                        <MessageThread key={msg.id} msg={msg} />
                       </div>
                     </div>
                   );
                 })
-              )}
-              {status === 'loading' && (
-                <div className="flex w-full justify-start">
-                  <div className="max-w-[85%]">
-                    <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm text-muted-foreground dark:border-zinc-800">
-                      <span className="shimmer-text font-medium">{loadingMessage}</span>
-                    </div>
-                  </div>
-                </div>
               )}
               <div ref={endRef} />
             </div>
@@ -1028,17 +984,25 @@ export function AgentChatSidebar({
               </FileUploadPreview>
               <Textarea
                 ref={textareaRef}
-                value={message}
-                onChange={(event) =>
-                  dispatch(setCurrentQuery({ agentId: agent.id, query: event.target.value }))
-                }
-                onKeyDown={handleKeyDown}
+                // value={message}
+                // onChange={(event) => {
+                //   // dispatch(setCurrentQuery({ agentId: agent.id, query: event.target.value }))
+                //   const msgObj = {
+                //     id: `temp-${Date.now()}`,
+                //     sender: 'user',
+                //     content: event.target.value,
+                //   };
+                //   messages.value = [...messages.value, msgObj];
+                // }}
+                // defaultValue={message}
+                onKeyDown={(e) => handleKeyDown(e, agent)}
                 placeholder={`Message ${agentName}...`}
                 className={cn(
                   'min-h-0 pl-3 pr-3 pb-12 border-0 overflow-auto resize-none max-h-[6rem] focus-visible:ring-0',
                   footerHeight > INITIAL_FOOTER_HEIGHT ? 'h-full flex-1' : 'h-auto'
                 )}
                 rows={4}
+                id={'side-agent-ta'}
               />
               <Button
                 onClick={handleSend}
@@ -1151,6 +1115,93 @@ AgentChatSidebar.propTypes = {
   isExpanded: PropTypes.bool,
   onToggleExpand: PropTypes.func,
   style: PropTypes.object,
+};
+
+function MessageThread({ msg }) {
+  const [agMsg, setAgMsg] = useState(() => msg.message);
+  const [loading, setLoading] = useState(false);
+  // const [userMsg, setUserMsg] = useState(() => msg.message);
+
+  useEffect(() => {
+    if (msg.sender === 'user') {
+      setAgMsg(msg.message);
+      return;
+    }
+
+    async function getSse() {
+      try {
+        setLoading(true);
+        const resp = await fetch('http://localhost:4242/sse', {
+          method: 'GET',
+        });
+
+        setLoading(false);
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+
+        let chunk = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          // console.log(value, 'checking value --------');
+          // console.log(done, 'checking is it done ------');
+
+          if (done) break;
+          const buff = decoder.decode(value, { stream: true });
+          const { data, con } = JSON.parse(buff);
+
+          // console.log(data, 'checking for parsed json data-------------------------');
+
+          if (data !== 'done') {
+            chunk += con;
+            // console.log(chunk, 'the chunkkkkkkkkkkkkk');
+            setAgMsg(chunk);
+          } else {
+            messages.value[messages.value.length - 1].message = chunk;
+
+            messages.value = [...messages.value];
+            // console.log(messages.value[messages.value.length - 1], 'again msg-------');
+
+            // message.value = []
+          }
+
+          // if(data === ){}
+
+          // const lines = chunk.split('\n');
+
+          // lines.pop();
+
+          // for(const line of lines){
+
+          // }
+        }
+      } catch (e) {
+        console.log(e);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    getSse();
+    // setAgMsg(msg.message);
+  }, []);
+
+  return (
+    <div>
+      {/* <Streamdown>{userMsg}</Streamdown>*/}
+      {loading && <div>loading....</div>}
+      {!loading && <Streamdown>{agMsg}</Streamdown>}
+    </div>
+  );
+}
+
+MessageThread.propTypes = {
+  msg: PropTypes.shape({
+    id: PropTypes.string.isRequired,
+    sender: PropTypes.string.isRequired,
+    message: PropTypes.string.isRequired,
+  }).isRequired,
 };
 
 export default AgentChatSidebar;
