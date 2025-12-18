@@ -43,7 +43,7 @@ export default function ConvertedDocumentViewer({
 
       const containerWidth = containerRef.current.offsetWidth;
       const documentWidth = PAGE_WIDTH; // 595px
-      const padding = 16; // Account for horizontal padding (px-2 = 8px each side)
+      const padding = 16; // Account for horizontal padding/margins in the container
 
       // Calculate scale to fit document within container
       const availableWidth = containerWidth - padding;

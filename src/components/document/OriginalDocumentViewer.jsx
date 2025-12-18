@@ -39,7 +39,7 @@ export default function OriginalDocumentViewer({ file }) {
       if (!container) return;
 
       const containerWidth = container.offsetWidth;
-      const padding = 32; // Account for horizontal padding (px-2 = 8px each side) + some buffer
+      const padding = 32; // Account for horizontal padding (px-2 = 4px each side, 8px total) + extra buffer
 
       // Set fixed width that fits in container
       const availableWidth = containerWidth - padding;
@@ -269,7 +269,7 @@ export default function OriginalDocumentViewer({ file }) {
           aria-label={`PDF document: ${file.name || 'Untitled'}`}
           tabIndex={0}
           style={{
-            userSelect: pdfPanZoom.panModeActive ? 'none' : 'auto',
+            userSelect: pdfPanZoom.isPanning ? 'none' : 'auto',
             alignItems: 'flex-start',
           }}
         >
@@ -330,7 +330,7 @@ export default function OriginalDocumentViewer({ file }) {
           aria-label={`Word document: ${file.name || 'Untitled'}`}
           tabIndex={0}
           style={{
-            userSelect: docxPanZoom.panModeActive ? 'none' : 'auto',
+            userSelect: docxPanZoom.isPanning ? 'none' : 'auto',
             alignItems: 'flex-start',
           }}
         >
@@ -389,7 +389,7 @@ export default function OriginalDocumentViewer({ file }) {
           aria-label={`Image preview: ${file.name || 'Untitled image'}`}
           tabIndex={0}
           style={{
-            userSelect: imagePanZoom.panModeActive ? 'none' : 'auto',
+            userSelect: imagePanZoom.isPanning ? 'none' : 'auto',
             alignItems: 'flex-start',
           }}
         >
