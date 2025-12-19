@@ -6,14 +6,14 @@ import { getConvertedFilename } from '.';
 import { getTemplateComponent } from './template-util';
 import { DOCUMENT_ACTION_TYPES } from '@/constants';
 
-export const downloadPdf = async (documentData, type, template, originalFileName) => {
+export const downloadPdf = async (documentData, type, template) => {
   try {
     if (!documentData) {
       console.error('No document data available for PDF download');
       return;
     }
 
-    const fileName = getConvertedFilename(originalFileName);
+    const fileName = getConvertedFilename(documentData?.metadata?.filename, 'pdf');
 
     // Get download template from registry
     const DownloadTemplate = getTemplateComponent(
@@ -40,15 +40,14 @@ export const downloadPdf = async (documentData, type, template, originalFileName
   }
 };
 
-export const downloadDocx = async (documentData, type, template, originalFileName) => {
+export const downloadDocx = async (documentData, type, template) => {
   try {
     if (!documentData) {
       console.error('No document data available for DOCX download');
       return;
     }
 
-    const fileName = getConvertedFilename(originalFileName, 'docx');
-
+    const fileName = getConvertedFilename(documentData?.metadata?.filename, 'docx');
     // Get DOCX template from registry (using 'docx' variant)
     const DocxTemplate = getTemplateComponent(
       type,
