@@ -623,7 +623,7 @@ export function AgentChatSidebar({
   const handleSendWithFile = async () => {
     if (selectedFile) {
       const userMessage = message.trim();
-
+      
       // Require message text when sending a file
       if (!userMessage) {
         setUploadError('Please enter a message with your file');
