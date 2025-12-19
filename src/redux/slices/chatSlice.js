@@ -7,6 +7,7 @@ import {
   createErrorAdaptiveCard,
   transformMessageToPreviewCard,
 } from '@/utils/preview-transform';
+import { createDocumentPreviewAdaptiveCard } from '@/utils/document-preview';
 
 const generateId = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
@@ -28,6 +29,178 @@ const ensureAgentState = (state, agentId) => {
     };
   }
   return state.agentChats[agentId];
+};
+
+const tryParseJson = (value) => {
+  if (typeof value !== 'string') return null;
+  try {
+    return JSON.parse(value);
+  } catch (e) {
+    return null;
+  }
+};
+
+const extractJsonSubstring = (content) => {
+  if (typeof content !== 'string') return null;
+  const start = content.indexOf('{');
+  if (start === -1) return null;
+  let depth = 0;
+  let end = -1;
+  for (let i = start; i < content.length; i += 1) {
+    const char = content[i];
+    if (char === '{') depth += 1;
+    if (char === '}') depth -= 1;
+    if (depth === 0) {
+      end = i;
+      break;
+    }
+  }
+  if (end === -1) return null;
+  return content.slice(start, end + 1);
+};
+
+const normalizePreviewContent = (rawContent) => {
+  if (!rawContent) return { documentData: null, cleanedContent: '' };
+  const candidates = [];
+  const trimmed = rawContent.trim();
+  const containsPreviewFlag =
+    typeof rawContent === 'string' &&
+    rawContent.includes('"viewType"') &&
+    rawContent.includes('"preview"');
+
+  // Full string parse
+  const parsedFull = tryParseJson(trimmed);
+  if (parsedFull) {
+    candidates.push(parsedFull);
+  }
+
+  // Code block matches
+  const codeBlockRegex = /```json\s*([\s\S]*?)```/gi;
+  let match = codeBlockRegex.exec(rawContent);
+  while (match) {
+    const block = match[1]?.trim();
+    const parsedBlock = tryParseJson(block);
+    if (parsedBlock) {
+      candidates.push(parsedBlock);
+    }
+    match = codeBlockRegex.exec(rawContent);
+  }
+
+  // Substring between first/last brace
+  const braceSubstring = extractJsonSubstring(rawContent);
+  const parsedSubstring = tryParseJson(braceSubstring);
+  if (parsedSubstring) {
+    candidates.push(parsedSubstring);
+  }
+
+  // Fallback: attempt to parse the last code block with trailing backticks stripped
+  if (!parsedFull && !parsedSubstring && candidates.length === 0) {
+    const cleaned = trimmed.replace(/^```json\s*/i, '').replace(/\s*```$/, '');
+    const parsedCleaned = tryParseJson(cleaned);
+    if (parsedCleaned) {
+      candidates.push(parsedCleaned);
+    }
+  }
+
+  if (!candidates.length) {
+    // Last-resort recovery: if the string clearly contains preview markers, try a permissive cleanup.
+    if (containsPreviewFlag) {
+      const stripped = rawContent
+        .replace(/```json\s*/gi, '')
+        .replace(/```\s*$/g, '')
+        .replace(/\\"/g, '"')
+        .replace(/\\n/g, '\n')
+        .trim();
+      const recovered = tryParseJson(stripped);
+      if (recovered) {
+        candidates.push(recovered);
+      }
+    }
+  }
+
+  if (!candidates.length) {
+    return { documentData: null, cleanedContent: rawContent };
+  }
+
+  const previewCandidate = candidates.find((c) => c?.metadata?.viewType === 'preview');
+  if (previewCandidate) {
+    return { documentData: previewCandidate, cleanedContent: rawContent };
+  }
+
+  return { documentData: null, cleanedContent: rawContent };
+};
+
+const EMPTY_RESPONSE_FALLBACK =
+  '⚠️ The agent did not return any content. Please try again or adjust your request.';
+
+const convertFileToBase64 = async (file) => {
+  if (!file) return null;
+  return new Promise((resolve, reject) => {
+    const fileReader = new FileReader();
+    fileReader.readAsDataURL(file);
+    fileReader.onload = () => resolve(fileReader.result);
+    fileReader.onerror = (error) => reject(error);
+  });
+};
+
+const parseSseLikeEvents = (rawBody) => {
+  if (typeof rawBody !== 'string' || !rawBody.includes('data:')) return [];
+  const events = [];
+  rawBody.split('\n').forEach((line) => {
+    const trimmedLine = line.trim();
+    if (trimmedLine.startsWith('data:')) {
+      const dataStr = trimmedLine.substring(5).trim();
+      if (!dataStr) return;
+      try {
+        events.push(JSON.parse(dataStr));
+      } catch (eventParseError) {
+        console.error('Failed to parse SSE data line:', eventParseError, dataStr);
+      }
+    }
+  });
+  return events;
+};
+
+const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) => {
+  const result = {
+    content: '',
+    model: undefined,
+    conversationId: undefined,
+    usage: undefined,
+  };
+  if (!Array.isArray(events) || events.length === 0) return result;
+
+  const contentEvents = events.filter((ev) => typeof ev?.content === 'string' && ev.content.trim());
+
+  // Prefer preview-bearing event content
+  for (const ev of contentEvents) {
+    const { documentData } = normalizeFn(ev.content);
+    if (documentData?.metadata?.viewType === 'preview') {
+      result.content = ev.content;
+      result.model = ev.model || result.model;
+      break;
+    }
+  }
+
+  if (!result.content && contentEvents.length > 0) {
+    const nonCompleteEvents = contentEvents.filter((ev) => ev.event_type !== 'stream_complete');
+    const chosenEvent =
+      nonCompleteEvents[nonCompleteEvents.length - 1] || contentEvents[contentEvents.length - 1];
+    result.content = chosenEvent?.content || result.content;
+    result.model = chosenEvent?.model || result.model;
+  }
+
+  const convEvent = events.find((ev) => ev?.conversation_id);
+  if (convEvent?.conversation_id) {
+    result.conversationId = convEvent.conversation_id;
+  }
+
+  const usageEvent = events.find((ev) => ev?.usage);
+  if (usageEvent?.usage) {
+    result.usage = usageEvent.usage;
+  }
+
+  return result;
 };
 
 export const sendAgentMessage = createAsyncThunk(
@@ -213,15 +386,7 @@ export const sendAgentMessage = createAsyncThunk(
         }
 
         // Convert file to base64
-        let fileBase64 = null;
-        if (file) {
-          fileBase64 = await new Promise((resolve, reject) => {
-            const fileReader = new FileReader();
-            fileReader.readAsDataURL(file);
-            fileReader.onload = () => resolve(fileReader.result);
-            fileReader.onerror = (error) => reject(error);
-          });
-        }
+        const fileBase64 = await convertFileToBase64(file);
 
         const adaptiveCard = {
           type: 'AdaptiveCard',
@@ -321,6 +486,7 @@ export const sendAgentMessage = createAsyncThunk(
 
       // Check if this is a flow
       if (isFlowAgent) {
+        console.log('is flow agent');
         // Execute flow with SSE streaming using fetch
         const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
           method: 'POST',
@@ -430,10 +596,11 @@ export const sendAgentMessage = createAsyncThunk(
         return await processStream();
       } else {
         // Regular agent message
-        const baseMessageUrl = `${baseUrl}/api/v1/agents/${agentId}/message`;
-        const endpoint = existingConversationId
-          ? `${baseMessageUrl}/${existingConversationId}`
-          : baseMessageUrl;
+        console.log('entered else part');
+        const baseStreamUrl = `${baseUrl}/api/v1/agents/${agentId}/stream`;
+        const streamEndpoint = existingConversationId
+          ? `${baseStreamUrl}/${existingConversationId}`
+          : baseStreamUrl;
 
         const hasFileUpload = Boolean(file);
         let requestBody;
@@ -457,158 +624,381 @@ export const sendAgentMessage = createAsyncThunk(
           });
         }
 
-        const response = await fetch(endpoint, {
+        // Streamed responses for text-only requests, regular POST (stream endpoint) for file uploads
+        if (!hasFileUpload) {
+          const response = await fetch(streamEndpoint, {
+            method: 'POST',
+            headers,
+            body: requestBody,
+          });
+
+          if (!response.ok) {
+            throw new Error(`Agent streaming failed: ${response.statusText}`);
+          }
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let fullResponse = '';
+          let lastMessageId = null;
+          let lastModel = null;
+          let usageData = null;
+          let newConversationId = existingConversationId;
+
+          const processAgentStream = async () => {
+            try {
+              while (true) {
+                const { done, value } = await reader.read();
+
+                if (done) break;
+
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop() || ''; // Keep incomplete line in buffer
+
+                for (const line of lines) {
+                  if (!line.trim() || line.startsWith(':')) continue;
+
+                  if (line.startsWith('data:')) {
+                    const data = line.substring(5).trim();
+
+                    if (data === '[DONE]') {
+                      break;
+                    }
+
+                    try {
+                      const parsed = JSON.parse(data);
+
+                      if (parsed.id) lastMessageId = parsed.id;
+                      if (parsed.model) lastModel = parsed.model;
+                      if (parsed.conversation_id) newConversationId = parsed.conversation_id;
+                      if (parsed.usage) usageData = parsed.usage;
+
+                      const eventType = parsed.event_type || parsed.type;
+
+                      // Show adaptive card notifications for specific events
+                      if (
+                        eventType === 'agent_thinking' ||
+                        eventType === 'tool_execution_start' ||
+                        eventType === 'tool_start' ||
+                        eventType === 'tool_complete' ||
+                        eventType === 'tool_execution_complete' ||
+                        eventType === 'vector_search_start' ||
+                        eventType === 'vector_search_progress' ||
+                        eventType === 'vector_search_complete'
+                      ) {
+                        dispatch(
+                          addAgentStreamEvent({
+                            agentId,
+                            event: {
+                              ...parsed,
+                              eventType,
+                            },
+                          })
+                        );
+                      }
+
+                      const chunkContent =
+                        typeof parsed.content === 'string'
+                          ? parsed.content
+                          : typeof parsed.message === 'string'
+                            ? parsed.message
+                            : '';
+
+                      if (chunkContent) {
+                        fullResponse += chunkContent;
+                      }
+
+                      if (eventType === 'agent_response_chunk' && parsed.content) {
+                        dispatch(
+                          updateAgentStreamingMessage({
+                            agentId,
+                            content: fullResponse,
+                            id: lastMessageId,
+                            model: lastModel,
+                          })
+                        );
+                      }
+
+                      if (
+                        eventType === 'agent_response_complete' ||
+                        eventType === 'final_response' ||
+                        parsed.done === true
+                      ) {
+                        const { documentData } = normalizePreviewContent(fullResponse);
+                        console.log('here isthe documentData', documentData);
+                        if (documentData?.metadata?.viewType === 'preview') {
+                          const metadata = documentData?.metadata || {};
+                          const adaptiveCard = createDocumentPreviewAdaptiveCard({
+                            documentData,
+                            metadata,
+                          });
+
+                          return {
+                            agentId,
+                            response: {
+                              id: lastMessageId ?? generateId(),
+                              content: JSON.stringify({ payload: adaptiveCard }),
+                              model: lastModel || 'document-processor',
+                              usage: usageData,
+                            },
+                            conversationId: newConversationId,
+                          };
+                        }
+                        console.log('here isthe content', fullResponse);
+                        return {
+                          agentId,
+                          response: {
+                            id: lastMessageId ?? generateId(),
+                            content:
+                              fullResponse ||
+                              chunkContent ||
+                              parsed.content ||
+                              parsed.message ||
+                              EMPTY_RESPONSE_FALLBACK,
+                            model: lastModel,
+                            usage: usageData,
+                          },
+                          conversationId: newConversationId,
+                        };
+                      }
+
+                      if (eventType === 'error' || parsed.error) {
+                        throw new Error(parsed.error || parsed.content || 'Agent streaming failed');
+                      }
+                    } catch (parseError) {
+                      console.error('Failed to parse agent stream data:', parseError, data);
+                    }
+                  }
+                }
+              }
+
+              // Stream ended normally
+              const { documentData } = normalizePreviewContent(fullResponse);
+              if (documentData?.metadata?.viewType === 'preview') {
+                const metadata = documentData?.metadata || {};
+                const adaptiveCard = createDocumentPreviewAdaptiveCard({
+                  documentData,
+                  metadata,
+                });
+
+                return {
+                  agentId,
+                  response: {
+                    id: lastMessageId ?? generateId(),
+                    content: JSON.stringify({ payload: adaptiveCard }),
+                    model: lastModel || 'document-processor',
+                    usage: usageData,
+                  },
+                  conversationId: newConversationId,
+                };
+              }
+
+              return {
+                agentId,
+                response: {
+                  id: lastMessageId ?? generateId(),
+                  content: fullResponse || EMPTY_RESPONSE_FALLBACK,
+                  model: lastModel,
+                  usage: usageData,
+                },
+                conversationId: newConversationId,
+              };
+            } catch (error) {
+              console.error('Agent stream processing error:', error);
+              throw error;
+            }
+          };
+
+          return await processAgentStream();
+        }
+
+        // File upload - also use streaming
+        const response = await fetch(streamEndpoint, {
           method: 'POST',
           headers,
           body: requestBody,
         });
 
-        const rawBody = await response.text();
-        let parsedBody = null;
-        if (rawBody) {
-          try {
-            parsedBody = JSON.parse(rawBody);
-          } catch (parseError) {
-            console.error('Failed to parse agent response JSON:', parseError, rawBody);
-          }
-        }
-
         if (!response.ok) {
-          const errorMessage =
-            parsedBody?.message ||
-            parsedBody?.error ||
-            `Agent message failed: ${response.statusText}`;
-          throw new Error(errorMessage);
+          throw new Error(`Agent streaming failed: ${response.statusText}`);
         }
 
-        const content =
-          typeof parsedBody?.content === 'string'
-            ? parsedBody.content
-            : parsedBody?.content
-              ? JSON.stringify(parsedBody.content)
-              : '';
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let fullResponse = '';
+        let lastMessageId = null;
+        let lastModel = null;
+        let usageData = null;
+        let newConversationId = existingConversationId;
 
-        const newConversationId = parsedBody?.conversation_id ?? existingConversationId ?? null;
+        const processFileUploadStream = async () => {
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
 
-        // Check if content string has viewType: "preview" in metadata
-        let documentData = null;
-        let hasPreviewViewType = false;
+              if (done) break;
 
-        if (content) {
-          const { hasPreview, documentData: parsedData } = parsePreviewContent(content);
-          if (hasPreview) {
-            hasPreviewViewType = true;
-            documentData = parsedData;
-          }
-        }
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split('\n');
+              buffer = lines.pop() || ''; // Keep incomplete line in buffer
 
-        if (hasPreviewViewType) {
-          // Extract common file metadata
-          const metadata = documentData?.metadata || {};
-          let fileName = metadata?.title || file?.name || 'document.pdf';
-          const fileSize = file?.size || 0;
-          const fileType =
-            metadata?.type === 'resume' ? 'application/pdf' : file?.type || 'application/pdf';
+              for (const line of lines) {
+                if (!line.trim() || line.startsWith(':')) continue;
 
-          // Check if documentData has error indicators
-          let hasError = false;
-          let errorDetails = null;
+                if (line.startsWith('data:')) {
+                  const data = line.substring(5).trim();
 
-          if (documentData?.error) {
-            hasError = true;
-            errorDetails = documentData?.error;
-          }
+                  if (data === '[DONE]') {
+                    break;
+                  }
 
-          // Handle error case - create error adaptive card
-          if (hasError) {
-            const isNetworkError = documentData?.isNetworkError || false;
-            const statusCode = documentData?.statusCode;
+                  try {
+                    const parsed = JSON.parse(data);
 
-            let errorMessage;
-            let helpText;
+                    if (parsed.id) lastMessageId = parsed.id;
+                    if (parsed.model) lastModel = parsed.model;
+                    if (parsed.conversation_id) newConversationId = parsed.conversation_id;
+                    if (parsed.usage) usageData = parsed.usage;
 
-            const docFailureMsg = `Failed to process "${fileName}".`;
-            if (isNetworkError) {
-              errorMessage = `${docFailureMsg} Network error occurred while communicating with the server.`;
-              helpText = 'Please check your internet connection and try again.';
-            } else if (statusCode) {
-              errorMessage = `${docFailureMsg} Something went wrong!`;
-              helpText = 'Please try again or contact support if the issue persists.';
-            } else {
-              errorMessage = `${docFailureMsg} ${errorDetails || 'The document could not be parsed.'}`;
-              helpText =
-                'Please try uploading the document again or contact support if the issue persists.';
+                    const eventType = parsed.event_type || parsed.type;
+
+                    // Show adaptive card notifications for specific events
+                    if (
+                      eventType === 'agent_thinking' ||
+                      eventType === 'tool_execution_start' ||
+                      eventType === 'tool_start' ||
+                      eventType === 'tool_complete' ||
+                      eventType === 'tool_execution_complete' ||
+                      eventType === 'vector_search_start' ||
+                      eventType === 'vector_search_progress' ||
+                      eventType === 'vector_search_complete'
+                    ) {
+                      dispatch(
+                        addAgentStreamEvent({
+                          agentId,
+                          event: {
+                            ...parsed,
+                            eventType,
+                          },
+                        })
+                      );
+                    }
+
+                    const chunkContent =
+                      typeof parsed.content === 'string'
+                        ? parsed.content
+                        : typeof parsed.message === 'string'
+                          ? parsed.message
+                          : '';
+
+                    if (chunkContent) {
+                      fullResponse += chunkContent;
+                    }
+
+                    if (eventType === 'agent_response_chunk' && parsed.content) {
+                      dispatch(
+                        updateAgentStreamingMessage({
+                          agentId,
+                          content: fullResponse,
+                          id: lastMessageId,
+                          model: lastModel,
+                        })
+                      );
+                    }
+
+                    if (
+                      eventType === 'agent_response_complete' ||
+                      eventType === 'final_response' ||
+                      parsed.done === true
+                    ) {
+                      const { documentData } = normalizePreviewContent(fullResponse);
+
+                      if (documentData?.metadata?.viewType === 'preview') {
+                        const metadata = documentData?.metadata || {};
+                        const adaptiveCard = createDocumentPreviewAdaptiveCard({
+                          documentData,
+                          metadata,
+                        });
+
+                        return {
+                          agentId,
+                          response: {
+                            id: lastMessageId ?? generateId(),
+                            content: JSON.stringify({ payload: adaptiveCard }),
+                            model: lastModel || 'document-processor',
+                            usage: usageData,
+                          },
+                          conversationId: newConversationId,
+                        };
+                      }
+
+                      return {
+                        agentId,
+                        response: {
+                          id: lastMessageId ?? generateId(),
+                          content:
+                            fullResponse ||
+                            chunkContent ||
+                            parsed.content ||
+                            parsed.message ||
+                            EMPTY_RESPONSE_FALLBACK,
+                          model: lastModel,
+                          usage: usageData,
+                        },
+                        conversationId: newConversationId,
+                      };
+                    }
+
+                    if (eventType === 'error' || parsed.error) {
+                      throw new Error(parsed.error || parsed.content || 'Agent streaming failed');
+                    }
+                  } catch (parseError) {
+                    console.error('Failed to parse agent stream data:', parseError, data);
+                  }
+                }
+              }
             }
 
-            const errorCard = createErrorAdaptiveCard({
-              fileName,
-              errorDetails,
-              isNetworkError,
-              statusCode,
-            });
+            // Stream ended normally
+            const { documentData } = normalizePreviewContent(fullResponse);
+            if (documentData?.metadata?.viewType === 'preview') {
+              const metadata = documentData?.metadata || {};
+              const adaptiveCard = createDocumentPreviewAdaptiveCard({
+                documentData,
+                metadata,
+              });
+
+              return {
+                agentId,
+                response: {
+                  id: lastMessageId ?? generateId(),
+                  content: JSON.stringify({ payload: adaptiveCard }),
+                  model: lastModel || 'document-processor',
+                  usage: usageData,
+                },
+                conversationId: newConversationId,
+              };
+            }
 
             return {
               agentId,
               response: {
-                id: parsedBody?.id ?? generateId(),
-                content: JSON.stringify({ payload: errorCard }),
-                model: 'document-processor-error',
-                usage: parsedBody?.usage,
+                id: lastMessageId ?? generateId(),
+                content: fullResponse || EMPTY_RESPONSE_FALLBACK,
+                model: lastModel,
+                usage: usageData,
               },
               conversationId: newConversationId,
             };
+          } catch (error) {
+            console.error('File upload stream processing error:', error);
+            throw error;
           }
-
-          // Success case - create adaptive card with download and preview buttons
-
-          // Get original file base64 if available from file object
-          let fileBase64 = null;
-          if (file) {
-            try {
-              fileBase64 = await new Promise((resolve, reject) => {
-                const fileReader = new FileReader();
-                fileReader.readAsDataURL(file);
-                fileReader.onload = () => resolve(fileReader.result);
-                fileReader.onerror = (error) => reject(error);
-              });
-            } catch (readError) {
-              console.error('Failed to read file as base64:', readError);
-            }
-          }
-
-          const adaptiveCard = createPreviewAdaptiveCard({
-            documentData,
-            file: file ? { name: file.name, size: fileSize, type: file.type } : null,
-            fileBase64,
-          });
-
-          const adaptiveCardMessage = JSON.stringify({
-            payload: adaptiveCard,
-          });
-
-          return {
-            agentId,
-            response: {
-              id: parsedBody?.id ?? generateId(),
-              content: adaptiveCardMessage,
-              model: parsedBody?.model || 'document-processor',
-              usage: parsedBody?.usage,
-            },
-            conversationId: newConversationId,
-          };
-        }
-
-        // Default case - return regular agent response
-        return {
-          agentId,
-          response: {
-            id: parsedBody?.id ?? generateId(),
-            content: content || '✅ Agent response completed',
-            model: parsedBody?.model,
-            usage: parsedBody?.usage,
-          },
-          conversationId: newConversationId,
         };
+
+        return await processFileUploadStream();
       }
     } catch (error) {
       const messageText =
