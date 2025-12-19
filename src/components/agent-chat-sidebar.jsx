@@ -623,6 +623,14 @@ export function AgentChatSidebar({
 
   const handleSendWithFile = async () => {
     if (selectedFile) {
+      const userMessage = message.trim();
+      
+      // Require message text when sending a file
+      if (!userMessage) {
+        setUploadError('Please enter a message with your file');
+        return;
+      }
+
       // Convert file to base64
       const base64Data = await convertToBase64(selectedFile);
 
@@ -633,8 +641,6 @@ export function AgentChatSidebar({
         data: base64Data,
         preview: previewUrlRef.current || null,
       };
-
-      const userMessage = message.trim();
 
       // Clear the input and selected file
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));

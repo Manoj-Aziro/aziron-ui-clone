@@ -209,7 +209,6 @@ export const sendAgentMessage = createAsyncThunk(
       const token = state.auth.token;
       const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
       const isFlowAgent = agent?.isFlow === true;
-
       // Handle file uploads through flow execution API
       if (isFlowAgent && file) {
         let documentData = null;
@@ -314,8 +313,8 @@ export const sendAgentMessage = createAsyncThunk(
 
         // Handle missing or error document data by creating error response
         const rawFileName = file?.name || 'document.pdf';
-        const fileSize = file?.size || 0;
         const fileType = file?.type || 'application/pdf';
+        const fileSize = file?.size || 0;
 
         const fileName = sanitizeFileName(rawFileName);
         if (!documentData || documentData.error) {
@@ -859,7 +858,7 @@ export const sendAgentMessage = createAsyncThunk(
         if (documentData?.metadata?.viewType === 'preview') {
           const metadata = documentData?.metadata || {};
           let fileName = metadata?.title || file?.name || 'document.pdf';
-          const fileSize = file?.size || 0;
+          const fileSize = metadata?.size || 0;
           const fileType =
             metadata?.type === 'resume' ? 'application/pdf' : file?.type || 'application/pdf';
 
