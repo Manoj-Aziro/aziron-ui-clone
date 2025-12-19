@@ -370,7 +370,6 @@ export function AgentChatSidebar({
         previewUrlRef.current = null;
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Empty dependency array - only run on unmount
 
   useLayoutEffect(() => {
