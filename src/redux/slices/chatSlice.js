@@ -480,7 +480,6 @@ export const sendAgentMessage = createAsyncThunk(
 
       // Check if this is a flow
       if (isFlowAgent) {
-        console.log('is flow agent');
         // Execute flow with SSE streaming using fetch
         const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
           method: 'POST',
@@ -590,7 +589,6 @@ export const sendAgentMessage = createAsyncThunk(
         return await processStream();
       } else {
         // Regular agent message
-        console.log('entered else part');
         const baseStreamUrl = `${baseUrl}/api/v1/agents/${agentId}/stream`;
 
         const streamEndpoint = existingConversationId
@@ -721,7 +719,6 @@ export const sendAgentMessage = createAsyncThunk(
                         parsed.done === true
                       ) {
                         const { documentData } = normalizePreviewContent(fullResponse);
-                        console.log('here isthe documentData', documentData);
                         if (documentData?.metadata?.viewType === 'preview') {
                           const metadata = documentData?.metadata || {};
                           const adaptiveCard = createDocumentPreviewAdaptiveCard({
@@ -740,7 +737,7 @@ export const sendAgentMessage = createAsyncThunk(
                             conversationId: newConversationId,
                           };
                         }
-                        console.log('here isthe content', fullResponse);
+
                         return {
                           agentId,
                           response: {
