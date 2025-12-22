@@ -6,13 +6,7 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
-  plugins: [
-    react({
-      babel: {
-        plugins: [['module:@preact/signals-react-transform']],
-      },
-    }),
-  ],
+  plugins: [react()],
   server: {
     port: 3000,
     host: true,
