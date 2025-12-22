@@ -27,6 +27,9 @@ export default async function professionalDlTemplate({ documentData }) {
   const imageData = new Uint8Array(arrayBuffer);
 
   return new Document({
+    background: {
+      color: 'FFFFFF', // White background (MS Word default)
+    },
     sections: [
       {
         headers: {
