@@ -16,6 +16,11 @@ export const initialWizardState = {
     llmProvider: '',
     llmModel: '',
     llmApiToken: '',
+    vectorSearchEnabled: false,
+    isRag: false,
+    category: 'recruitment',
+    useCase: 'cv_processing',
+    quickPrompts: [],
   },
   tools: {
     categoryConfigurations: {},
@@ -57,7 +62,7 @@ export const WIZARD_STEPS = [
     description:
       'Connect to a vector database and configure knowledge sources for better grounding.',
     render: VectorDatabaseStep,
-    optional: true,
+    validate: validateVectorDatabase,
   },
   {
     id: 'tools',
@@ -107,6 +112,30 @@ export function validateGeneral(values) {
   const providerNeedsToken = ['anthropic', 'openai'].includes(values.llmProvider);
   if (providerNeedsToken && !values.llmApiToken) errors.llmApiToken = 'Select an API token.';
 
+  // Validate quick prompts - only validate non-empty prompts
+  if (values?.quickPrompts && values.quickPrompts.length > 0) {
+    for (let i = 0; i < values.quickPrompts.length; i++) {
+      const hasLabel = values.quickPrompts[i].label?.trim();
+      const hasPrompt = values.quickPrompts[i].prompt?.trim();
+
+      // If either field has content, both must be filled
+      if ((hasLabel || hasPrompt) && (!hasLabel || !hasPrompt)) {
+        errors.quickPrompts = `Quick prompt ${i + 1}: Both label and prompt are required`;
+        break;
+      }
+    }
+  }
+
+  return errors;
+}
+
+export function validateVectorDatabase(values) {
+  const errors = {};
+
+  if (!values?.vectorDbId?.trim()) {
+    errors.vectorDbId = 'Please select a vector database.';
+  }
+
   return errors;
 }
 
@@ -136,14 +165,24 @@ export function buildAgentPayload(state, isUpdate = false) {
       system_prompt: agentDetails.systemPrompt,
       mcp_tools_enabled: toolCategories.length > 0 || allowedTools.length > 0,
       tool_categories: toolCategories,
-      quick_prompts: [],
+      quick_prompts: agentDetails.quickPrompts || [],
       temperature: DEFAULT_TEMPERATURE,
+      vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
+      is_rag: agentDetails.isRag ?? false,
     },
     status: DEFAULT_AGENT_STATUS,
     visibility: DEFAULT_AGENT_VISIBILITY,
     max_iterations: DEFAULT_MAX_ITERATIONS,
     timeout: DEFAULT_TIMEOUT_SECONDS,
     retry_count: DEFAULT_RETRY_COUNT,
+    metadata: {
+      category: agentDetails.category,
+      use_case: agentDetails.useCase,
+      version: '2.0.0',
+      supports_conversation: true,
+      supports_file_processing: true,
+      supports_structured_output: true,
+    },
   };
 
   if (allowedTools.length > 0) payload.config.allowed_tools = allowedTools;
@@ -169,6 +208,11 @@ export function mapApiToWizardState(agent) {
       llmModel: agent.model || '',
       llmApiToken:
         agent.api_token || agent.provider !== 'openai' ? 'anthropic-token-1' : 'openai-token-1',
+      vectorSearchEnabled: agent.vector_search_enabled ?? false,
+      isRag: agent.is_rag ?? false,
+      category: agent.category || 'recruitment',
+      useCase: agent.use_case || 'cv_processing',
+      quickPrompts: agent.config?.quick_prompts || [],
     },
     tools: {
       categoryConfigurations: agent.category_configurations || {},

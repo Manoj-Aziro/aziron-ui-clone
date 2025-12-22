@@ -315,9 +315,7 @@ export function AgentChatSidebar({
   }
 
   const agentName = agent.name || 'Untitled agent';
-  const quickPrompts = Array.isArray(agent?.config?.quick_prompts)
-    ? agent.config.quick_prompts
-    : [];
+  const quickPrompts = Array.isArray(agent?.quick_prompts) ? agent.quick_prompts : [];
   const avatar = getAgentAvatar(agent);
   const isSending = status === 'loading';
 
@@ -856,9 +854,7 @@ AgentChatSidebar.propTypes = {
   agent: PropTypes.shape({
     id: PropTypes.string.isRequired,
     name: PropTypes.string,
-    config: PropTypes.shape({
-      quick_prompts: PropTypes.array,
-    }),
+    quick_prompts: PropTypes.array,
     isPreview: PropTypes.bool,
     is_preview: PropTypes.bool,
   }).isRequired,

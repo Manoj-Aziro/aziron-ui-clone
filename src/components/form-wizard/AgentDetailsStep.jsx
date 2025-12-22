@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useForm } from 'react-hook-form';
+import { Plus, Trash2 } from 'lucide-react';
 
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -13,7 +14,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Form, FormControl, FormField, FormItem, FormLabel } from '@/components/ui/form';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormDescription,
+} from '@/components/ui/form';
+import { Switch } from '@/components/ui/switch';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Button } from '@/components/ui/button';
 import { StepFieldHint } from './StepFieldHint';
 import apiClient from '@/lib/apiClient';
 
@@ -63,6 +74,11 @@ function normalizeValues(values = {}) {
     llmProvider: values.llmProvider || '',
     llmModel: values.llmModel || '',
     llmApiToken: values.llmApiToken || '',
+    vectorSearchEnabled: values.vectorSearchEnabled ?? false,
+    isRag: values.isRag ?? false,
+    category: values.category || 'recruitment',
+    useCase: values.useCase || 'cv_processing',
+    quickPrompts: values.quickPrompts || [],
   };
 }
 
@@ -76,6 +92,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
   const touchedFields = form.formState.touchedFields;
 
   const lastSyncedRef = useRef(normalizedValues);
+  const [quickPromptsTouched, setQuickPromptsTouched] = useState([]);
 
   const [providers, setProviders] = useState([]);
   const [providerToModels, setProviderToModels] = useState({});
@@ -416,6 +433,238 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
             />
           )}
         </div>
+
+        <div className="border-t border-border pt-6 mt-6">
+          <h3 className="text-sm font-semibold mb-4">Advanced Configuration</h3>
+          <div className="space-y-4">
+            <div className="flex flex-col gap-4 md:flex-row md:gap-4">
+              <FormField
+                control={form.control}
+                name="category"
+                render={({ field }) => (
+                  <FormItem className="flex-1 space-y-2">
+                    <FormLabel htmlFor="agent-category">Category</FormLabel>
+                    <FormControl>
+                      <Input id="agent-category" {...field} disabled className="bg-muted" />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="useCase"
+                render={({ field }) => (
+                  <FormItem className="flex-1 space-y-2">
+                    <FormLabel htmlFor="agent-use-case">Use Case</FormLabel>
+                    <FormControl>
+                      <Input id="agent-use-case" {...field} disabled className="bg-muted" />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+            </div>
+
+            <FormField
+              control={form.control}
+              name="vectorSearchEnabled"
+              render={({ field }) => (
+                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                  <label
+                    htmlFor="vector-search-switch"
+                    className="flex-1 space-y-0.5 cursor-pointer"
+                  >
+                    <FormLabel className="text-base cursor-pointer">Vector Search</FormLabel>
+                    <FormDescription>
+                      Enable vector search capabilities for this agent
+                    </FormDescription>
+                  </label>
+                  <FormControl>
+                    <Switch
+                      id="vector-search-switch"
+                      checked={field.value}
+                      onCheckedChange={(checked) => {
+                        field.onChange(checked);
+                        updateState('vectorSearchEnabled', checked);
+                      }}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="isRag"
+              render={({ field }) => (
+                <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-lg border p-4">
+                  <FormControl>
+                    <Checkbox
+                      id="is-rag-checkbox"
+                      checked={field.value}
+                      onCheckedChange={(checked) => {
+                        field.onChange(checked);
+                        updateState('isRag', checked);
+                      }}
+                    />
+                  </FormControl>
+                  <label
+                    htmlFor="is-rag-checkbox"
+                    className="flex-1 space-y-1 leading-none cursor-pointer"
+                  >
+                    <FormLabel className="cursor-pointer">RAG Mode</FormLabel>
+                    <FormDescription>
+                      Enable Retrieval-Augmented Generation for enhanced context
+                    </FormDescription>
+                  </label>
+                </FormItem>
+              )}
+            />
+
+            {/* Quick Prompts Section */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <FormLabel>Quick Prompts</FormLabel>
+                  <FormDescription>
+                    Add up to 5 quick prompts for common tasks (optional)
+                  </FormDescription>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const prompts = form.getValues('quickPrompts') || [];
+                    if (prompts.length < 5) {
+                      const updated = [...prompts, { label: '', prompt: '' }];
+                      form.setValue('quickPrompts', updated, { shouldTouch: false });
+                      updateState('quickPrompts', updated);
+                      form.clearErrors('quickPrompts');
+                      setQuickPromptsTouched([
+                        ...quickPromptsTouched,
+                        { label: false, prompt: false },
+                      ]);
+                    }
+                  }}
+                  disabled={(form.getValues('quickPrompts') || []).length >= 5}
+                >
+                  <Plus className="h-4 w-4 mr-1" />
+                  Add Prompt
+                </Button>
+              </div>
+
+              {(form.getValues('quickPrompts') || []).length > 0 && (
+                <div className="border rounded-lg pb-6 pt-2">
+                  {(form.getValues('quickPrompts') || []).map((item, index) => (
+                    <div key={index} className='px-3 py-3'>
+                      <div className="flex flex-col md:flex-row items-start gap-2 relative">
+                        <div className="w-full md:w-40 relative min-h-[60px]">
+                          <Input
+                            placeholder="Label"
+                            value={item.label}
+                            onChange={(e) => {
+                              const prompts = form.getValues('quickPrompts') || [];
+                              const updated = prompts.map((p, i) =>
+                                i === index ? { ...p, label: e.target.value } : p
+                              );
+                              form.setValue('quickPrompts', updated, { shouldDirty: true });
+                              updateState('quickPrompts', updated);
+
+                              // Mark prompt as touched if label has content
+                              if (e.target.value.trim()) {
+                                const newTouched = [...quickPromptsTouched];
+                                if (!newTouched[index]) newTouched[index] = {};
+                                newTouched[index].label = true;
+                                newTouched[index].prompt = true;
+                                setQuickPromptsTouched(newTouched);
+                              }
+                            }}
+                            onBlur={(e) => {
+                              const newTouched = [...quickPromptsTouched];
+                              if (!newTouched[index]) newTouched[index] = {};
+                              newTouched[index].label = true;
+                              if (e.target.value.trim()) {
+                                newTouched[index].prompt = true;
+                              }
+                              setQuickPromptsTouched(newTouched);
+                              form.trigger('quickPrompts');
+                            }}
+                          />
+                          {quickPromptsTouched[index]?.label && !item.label?.trim() && (
+                            <p className="absolute px-1 text-sm text-destructive mt-1">
+                              Label is required
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex-1 w-full relative min-h-[60px]">
+                          <Input
+                            placeholder="Prompt text"
+                            value={item.prompt}
+                            onChange={(e) => {
+                              const prompts = form.getValues('quickPrompts') || [];
+                              const updated = prompts.map((p, i) =>
+                                i === index ? { ...p, prompt: e.target.value } : p
+                              );
+                              form.setValue('quickPrompts', updated, { shouldDirty: true });
+                              updateState('quickPrompts', updated);
+
+                              // Mark label as touched if prompt has content
+                              if (e.target.value.trim()) {
+                                const newTouched = [...quickPromptsTouched];
+                                if (!newTouched[index]) newTouched[index] = {};
+                                newTouched[index].label = true;
+                                newTouched[index].prompt = true;
+                                setQuickPromptsTouched(newTouched);
+                              }
+                            }}
+                            onBlur={(e) => {
+                              const newTouched = [...quickPromptsTouched];
+                              if (!newTouched[index]) newTouched[index] = {};
+                              newTouched[index].prompt = true;
+                              if (e.target.value.trim()) {
+                                newTouched[index].label = true;
+                              }
+                              setQuickPromptsTouched(newTouched);
+                              form.trigger('quickPrompts');
+                            }}
+                          />
+                          {quickPromptsTouched[index]?.prompt && !item.prompt?.trim() && (
+                            <p className="absolute px-1 text-sm text-destructive mt-1">
+                              Prompt is required
+                            </p>
+                          )}
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            const prompts = form.getValues('quickPrompts') || [];
+                            const updated = prompts.filter((_, i) => i !== index);
+                            form.setValue('quickPrompts', updated, { shouldTouch: false });
+                            updateState('quickPrompts', updated);
+
+                            // Remove touched state for the deleted row
+                            const newTouched = quickPromptsTouched.filter((_, i) => i !== index);
+                            setQuickPromptsTouched(newTouched);
+
+                            if (updated.length === 0) {
+                              form.clearErrors('quickPrompts');
+                            }
+                          }}
+                          className="flex-shrink-0 w-full md:w-auto self-center"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       </form>
     </Form>
   );
@@ -429,6 +678,16 @@ AgentDetailsStep.propTypes = {
     llmProvider: PropTypes.string,
     llmModel: PropTypes.string,
     llmApiToken: PropTypes.string,
+    vectorSearchEnabled: PropTypes.bool,
+    isRag: PropTypes.bool,
+    category: PropTypes.string,
+    useCase: PropTypes.string,
+    quickPrompts: PropTypes.arrayOf(
+      PropTypes.shape({
+        label: PropTypes.string,
+        prompt: PropTypes.string,
+      })
+    ),
   }).isRequired,
   showValidation: PropTypes.bool,
   onFieldChange: PropTypes.func.isRequired,

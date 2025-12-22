@@ -218,7 +218,7 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
           <StepFieldHint
             message={errors.vectorDbId || errors.collectionIds}
             showValidation={showValidation}
-            fallback="Select a vector database to connect to your knowledge base (optional)."
+            fallback="Select a vector database to connect to your knowledge base."
           />
         </div>
       </div>
