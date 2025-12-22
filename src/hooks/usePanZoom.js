@@ -8,7 +8,6 @@ export const usePanZoom = ({ zoom, enabled = true }) => {
   const containerRef = useRef(null);
   const contentRef = useRef(null);
   const [isPanning, setIsPanning] = useState(false);
-  const [panModeActive, setPanModeActive] = useState(false);
   const [startPos, setStartPos] = useState({ x: 0, y: 0 });
   const [scrollPos, setScrollPos] = useState({ x: 0, y: 0 });
 
@@ -30,26 +29,10 @@ export const usePanZoom = ({ zoom, enabled = true }) => {
     );
   }, [zoom]);
 
-  // Handle double-click to toggle pan mode
-  const handleDoubleClick = useCallback(
-    (e) => {
-      if (!enabled || !needsPanning()) return;
-
-      e.preventDefault();
-      setPanModeActive((prev) => !prev);
-
-      const container = containerRef.current;
-      if (container) {
-        container.style.cursor = !panModeActive ? 'grab' : 'default';
-      }
-    },
-    [enabled, needsPanning, panModeActive]
-  );
-
-  // Handle mouse down - start panning (only if pan mode is active)
+  // Handle mouse down - start panning
   const handleMouseDown = useCallback(
     (e) => {
-      if (!enabled || !needsPanning() || !panModeActive) return;
+      if (!enabled || !needsPanning()) return;
 
       // Only pan with left mouse button
       if (e.button !== 0) return;
@@ -73,7 +56,7 @@ export const usePanZoom = ({ zoom, enabled = true }) => {
       // Change cursor immediately
       container.style.cursor = 'grabbing';
     },
-    [enabled, needsPanning, panModeActive]
+    [enabled, needsPanning]
   );
 
   // Handle mouse move - perform panning
@@ -100,10 +83,9 @@ export const usePanZoom = ({ zoom, enabled = true }) => {
 
     const container = containerRef.current;
     if (container && needsPanning()) {
-      // Restore cursor based on pan mode state
-      container.style.cursor = panModeActive ? 'grab' : 'default';
+      container.style.cursor = 'grab';
     }
-  }, [isPanning, needsPanning, panModeActive]);
+  }, [isPanning, needsPanning]);
 
   // Handle mouse leave - stop panning if dragging outside
   const handleMouseLeave = useCallback(() => {
@@ -111,10 +93,10 @@ export const usePanZoom = ({ zoom, enabled = true }) => {
       setIsPanning(false);
       const container = containerRef.current;
       if (container && needsPanning()) {
-        container.style.cursor = panModeActive ? 'grab' : 'default';
+        container.style.cursor = 'grab';
       }
     }
-  }, [isPanning, needsPanning, panModeActive]);
+  }, [isPanning, needsPanning]);
 
   // Touch support for mobile devices
   const handleTouchStart = useCallback(
@@ -199,17 +181,17 @@ export const usePanZoom = ({ zoom, enabled = true }) => {
     [enabled]
   );
 
-  // Update cursor based on zoom level, panning availability, and pan mode
+  // Update cursor based on zoom level and panning availability
   useEffect(() => {
     const container = containerRef.current;
     if (!container || !enabled) return;
 
-    if (needsPanning() && panModeActive) {
+    if (needsPanning()) {
       container.style.cursor = isPanning ? 'grabbing' : 'grab';
     } else {
       container.style.cursor = 'default';
     }
-  }, [zoom, enabled, isPanning, needsPanning, panModeActive]);
+  }, [zoom, enabled, isPanning, needsPanning]);
 
   // Add/remove global mouse event listeners
   useEffect(() => {
@@ -235,9 +217,7 @@ export const usePanZoom = ({ zoom, enabled = true }) => {
     containerRef,
     contentRef,
     isPanning,
-    panModeActive,
     handlers: {
-      onDoubleClick: handleDoubleClick,
       onMouseDown: handleMouseDown,
       onMouseLeave: handleMouseLeave,
       onTouchStart: handleTouchStart,

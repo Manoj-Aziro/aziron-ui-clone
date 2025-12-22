@@ -29,7 +29,7 @@ export default function ConvertedDocumentViewer({
   const scrollTimeoutRef = useRef(null);
 
   // Pan and zoom functionality
-  const { containerRef, contentRef, isPanning, panModeActive, handlers } = usePanZoom({
+  const { containerRef, contentRef, isPanning, handlers } = usePanZoom({
     zoom,
     enabled: true,
   });
@@ -211,7 +211,7 @@ export default function ConvertedDocumentViewer({
         aria-busy={isLoading}
         tabIndex={0}
         style={{
-          userSelect: panModeActive ? 'none' : 'auto',
+          userSelect: isPanning ? 'none' : 'auto',
         }}
       >
         {isLoading && (
