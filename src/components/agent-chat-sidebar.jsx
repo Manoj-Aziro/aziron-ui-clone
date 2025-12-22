@@ -836,9 +836,6 @@ export function AgentChatSidebar({
           {quickPrompts.length > 0 && (
             <div className={quickPromptsOuterClasses}>
               <div className={quickPromptsInnerClasses}>
-                <h3 className="text-xs font-semibold uppercase text-muted-foreground">
-                  Quick Prompts
-                </h3>
                 <div className="flex flex-wrap gap-2">
                   {quickPrompts.map((prompt) => (
                     <button
