@@ -19,11 +19,7 @@ export function EmptyState({
       </div>
 
       {buttonLabel && onButtonClick && (
-        <Button
-        variant='primary'
-          size="sm"
-          onClick={onButtonClick}
-        >
+        <Button variant="primary" size="sm" onClick={onButtonClick}>
           {Icon && <Icon className="h-4 w-4" />}
           {buttonLabel}
         </Button>

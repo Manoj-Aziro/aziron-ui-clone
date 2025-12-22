@@ -43,5 +43,5 @@ export const MOCK_VAULT_DATA = [
 
 export const MOCK_VAULT_RESPONSE = {
   data: MOCK_VAULT_DATA,
-  total: MOCK_VAULT_DATA.reduce((total, data) => total + data.tool_count, 0),
+  total: MOCK_VAULT_DATA.length,
 };

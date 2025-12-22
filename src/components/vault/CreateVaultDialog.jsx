@@ -30,7 +30,13 @@ const initialFormState = {
 
 const CATEGORY_OPTIONS = ['workspace', 'project', 'agent'];
 
-export function CreateVaultDialog({ open, onOpenChange, onVaultCreated }) {
+export function CreateVaultDialog({
+  open,
+  onOpenChange,
+  onSecretCreated,
+  onVaultCreated: onVaultCreatedProp,
+}) {
+  const onVaultCreated = onSecretCreated ?? onVaultCreatedProp;
   const [form, setForm] = useState(initialFormState);
   const [errors, setErrors] = useState({});
   const [isCreating, setIsCreating] = useState(false);
