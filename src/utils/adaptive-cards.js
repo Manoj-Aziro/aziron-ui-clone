@@ -1,4 +1,29 @@
+import { createDocumentPreviewAdaptiveCard } from './document-preview';
+
 const isObject = (value) => typeof value === 'object' && value !== null;
+
+const tryParseJson = (text) => {
+  if (typeof text !== 'string') return null;
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    return null;
+  }
+};
+
+const findJsonCodeBlocks = (text) => {
+  if (typeof text !== 'string') return [];
+  const regex = /```json\s*([\s\S]*?)```/gi;
+  const blocks = [];
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    const block = match[1]?.trim();
+    if (block) {
+      blocks.push(block);
+    }
+  }
+  return blocks;
+};
 
 export const parseAdaptiveCardPayload = (raw) => {
   if (raw === null || raw === undefined) {
@@ -14,45 +39,47 @@ export const parseAdaptiveCardPayload = (raw) => {
       return null;
     }
 
-    // First, try to parse as direct JSON
-    try {
-      parsed = JSON.parse(trimmed);
-    } catch (e) {
-      // If direct parsing fails, look for JSON in markdown code blocks
-      const codeBlockMatch = trimmed.match(/```json\s*\n([\s\S]*?)\n```/i);
-      const candidateText = codeBlockMatch ? codeBlockMatch[1].trim() : trimmed;
+    // Collect possible JSON candidates: direct parse plus every ```json ``` block.
+    const candidates = [];
+    const direct = tryParseJson(trimmed);
+    if (isObject(direct)) {
+      candidates.push(direct);
+    }
 
-      // If we found a json code block, ensure it starts with an AdaptiveCard type.
-      if (codeBlockMatch) {
-        // Match leading whitespace then { then optional whitespace/newlines then "type" : "AdaptiveCard"
-        const startsWithAdaptive = /^\s*\{[\s\S]*?"type"\s*:\s*"AdaptiveCard"/i.test(candidateText);
-        if (!startsWithAdaptive) {
-          // Not an adaptive card payload, ignore the code block.
-          return null;
+    const blocks = findJsonCodeBlocks(trimmed);
+    for (const block of blocks) {
+      const parsedBlock = tryParseJson(block);
+      if (isObject(parsedBlock)) {
+        candidates.push(parsedBlock);
+      }
+    }
+
+    // Fallback: try to heuristically parse the first JSON-like substring
+    if (candidates.length === 0) {
+      const first = trimmed.indexOf('{');
+      const last = trimmed.lastIndexOf('}');
+      if (first !== -1 && last !== -1 && last > first) {
+        const sub = trimmed.slice(first, last + 1);
+        const parsedSub = tryParseJson(sub);
+        if (isObject(parsedSub)) {
+          candidates.push(parsedSub);
         }
       }
+    }
 
-      // If the candidate is still wrapped in backticks, strip them
-      const stripped = candidateText.replace(/^`+|`+$/g, '').trim();
+    if (candidates.length === 0) {
+      return null;
+    }
 
-      // Try to parse the stripped candidate as JSON. If that fails, attempt to
-      // heuristically extract a JSON object substring (from first '{' to last '}').
-      try {
-        parsed = JSON.parse(stripped);
-      } catch (e2) {
-        const first = stripped.indexOf('{');
-        const last = stripped.lastIndexOf('}');
-        if (first !== -1 && last !== -1 && last > first) {
-          const sub = stripped.slice(first, last + 1);
-          try {
-            parsed = JSON.parse(sub);
-          } catch (e3) {
-            return null;
-          }
-        } else {
-          return null;
-        }
-      }
+    // Prefer preview metadata, otherwise adaptive cards.
+    const previewCandidate = candidates.find((c) => c?.metadata?.viewType === 'preview');
+    if (previewCandidate) {
+      parsed = previewCandidate;
+    } else {
+      const adaptiveCandidate = candidates.find(
+        (c) => typeof c?.type === 'string' && c.type.toLowerCase() === 'adaptivecard'
+      );
+      parsed = adaptiveCandidate || candidates[0];
     }
   }
 
@@ -65,7 +92,7 @@ export const parseAdaptiveCardPayload = (raw) => {
     for (const item of parsed.body) {
       if (item.type === 'TextBlock' && typeof item.text === 'string') {
         // Look for JSON code block in the text content
-        const codeBlockMatch = item.text.match(/```json\s*\n([\s\S]*?)\n```/i);
+        const codeBlockMatch = item.text.match(/```json\s*\n?([\s\S]*?)```/i);
         if (codeBlockMatch) {
           const jsonText = codeBlockMatch[1].trim();
           try {
@@ -81,7 +108,16 @@ export const parseAdaptiveCardPayload = (raw) => {
     }
   }
 
-  const candidate = isObject(parsed.payload) ? parsed.payload : parsed;
+  let candidate = isObject(parsed.payload) ? parsed.payload : parsed;
+
+  if (candidate?.metadata?.viewType === 'preview') {
+    return createDocumentPreviewAdaptiveCard({ documentData: candidate });
+  }
+
+  if (parsed?.metadata?.viewType === 'preview') {
+    return createDocumentPreviewAdaptiveCard({ documentData: parsed });
+  }
+
   const type = typeof candidate.type === 'string' ? candidate.type.toLowerCase() : '';
 
   if (type !== 'adaptivecard') {
