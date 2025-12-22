@@ -269,7 +269,7 @@ export default function OriginalDocumentViewer({ file }) {
           aria-label={`PDF document: ${file.name || 'Untitled'}`}
           tabIndex={0}
           style={{
-            userSelect: pdfPanZoom.isPanning ? 'none' : 'auto',
+            userSelect: pdfPanZoom.panModeActive ? 'none' : 'auto',
             alignItems: 'flex-start',
           }}
         >
@@ -330,7 +330,7 @@ export default function OriginalDocumentViewer({ file }) {
           aria-label={`Word document: ${file.name || 'Untitled'}`}
           tabIndex={0}
           style={{
-            userSelect: docxPanZoom.isPanning ? 'none' : 'auto',
+            userSelect: docxPanZoom.panModeActive ? 'none' : 'auto',
             alignItems: 'flex-start',
           }}
         >
@@ -389,7 +389,7 @@ export default function OriginalDocumentViewer({ file }) {
           aria-label={`Image preview: ${file.name || 'Untitled image'}`}
           tabIndex={0}
           style={{
-            userSelect: imagePanZoom.isPanning ? 'none' : 'auto',
+            userSelect: imagePanZoom.panModeActive ? 'none' : 'auto',
             alignItems: 'flex-start',
           }}
         >

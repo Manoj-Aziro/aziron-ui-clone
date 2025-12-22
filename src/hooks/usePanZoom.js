@@ -12,31 +12,16 @@ export const usePanZoom = ({ zoom, enabled = true }) => {
   const [startPos, setStartPos] = useState({ x: 0, y: 0 });
   const [scrollPos, setScrollPos] = useState({ x: 0, y: 0 });
 
-  // Check if content is larger than container (needs panning)
-  const needsPanning = useCallback(() => {
-    if (!containerRef.current || !contentRef.current) return false;
-
-    const container = containerRef.current;
-    const content = contentRef.current;
-
-    const containerRect = container.getBoundingClientRect();
-    const contentRect = content.getBoundingClientRect();
-
-    // Content needs panning if it's larger than container or zoomed
-    return (
-      contentRect.width > containerRect.width ||
-      contentRect.height > containerRect.height ||
-      zoom > 100
-    );
-  }, [zoom]);
-
   // Handle double click - toggle pan mode
   const handleDoubleClick = useCallback((e) => {
     e.preventDefault();
+    e.stopPropagation();
+
     setPanModeActive((prev) => {
       const newState = !prev;
       const container = containerRef.current;
       if (container) {
+        // Update cursor based on new state
         container.style.cursor = newState ? 'grab' : 'default';
       }
       return newState;
@@ -46,6 +31,7 @@ export const usePanZoom = ({ zoom, enabled = true }) => {
   // Handle mouse down - start panning
   const handleMouseDown = useCallback(
     (e) => {
+      // If pan mode is not active, don't interfere - allow normal text selection
       if (!enabled || !panModeActive) return;
 
       // Only pan with left mouse button
@@ -53,6 +39,7 @@ export const usePanZoom = ({ zoom, enabled = true }) => {
 
       // Prevent text selection during pan
       e.preventDefault();
+      e.stopPropagation();
 
       const container = containerRef.current;
       if (!container) return;
