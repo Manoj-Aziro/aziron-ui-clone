@@ -19,8 +19,10 @@ import 'react-pdf/dist/Page/TextLayer.css';
 pdfjs.GlobalWorkerOptions.workerSrc = `${window.location.origin}/pdf.worker.min.mjs`;
 
 export default function OriginalDocumentViewer({ file }) {
-  // Local zoom state
+  // Local zoom state - represents user's zoom level (100% = fit to width)
   const [zoom, setZoom] = useState(100);
+  // Fixed page width for consistent rendering across all PDFs
+  const [pageWidth, setPageWidth] = useState(595);
   const [numPages, setNumPages] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const docxContainerRef = useRef(null);
@@ -29,6 +31,32 @@ export default function OriginalDocumentViewer({ file }) {
   const pdfPanZoom = usePanZoom({ zoom, enabled: true });
   const docxPanZoom = usePanZoom({ zoom, enabled: true });
   const imagePanZoom = usePanZoom({ zoom, enabled: true });
+
+  // Calculate fixed page width to fit in container
+  useEffect(() => {
+    const calculatePageWidth = () => {
+      const container = pdfPanZoom.containerRef.current || docxPanZoom.containerRef.current;
+      if (!container) return;
+
+      const containerWidth = container.offsetWidth;
+      const padding = 32; // Account for horizontal padding (px-2 = 4px each side, 8px total) + extra buffer
+
+      // Set fixed width that fits in container
+      const availableWidth = containerWidth - padding;
+      // Use standard A4 width in pixels at 72 DPI as base (595px)
+      // Ensure it fits in the container but doesn't exceed 800px for readability
+      const standardWidth = 595;
+      setPageWidth(Math.min(availableWidth, standardWidth));
+    };
+
+    calculatePageWidth();
+
+    // Recalculate on window resize
+    const handleResize = () => calculatePageWidth();
+    window.addEventListener('resize', handleResize);
+
+    return () => window.removeEventListener('resize', handleResize);
+  }, [pdfPanZoom.containerRef, docxPanZoom.containerRef]);
 
   // Set initial loading state based on file type
   const [loading, setLoading] = useState(false);
@@ -234,7 +262,7 @@ export default function OriginalDocumentViewer({ file }) {
         {/* PDF Viewer - All Pages */}
         <div
           ref={pdfPanZoom.containerRef}
-          className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4"
+          className="flex-1 overflow-auto bg-gray-100 px-2 py-4 flex justify-center"
           {...pdfPanZoom.handlers}
           onScroll={handlePdfScroll}
           role="document"
@@ -242,14 +270,16 @@ export default function OriginalDocumentViewer({ file }) {
           tabIndex={0}
           style={{
             userSelect: pdfPanZoom.isPanning ? 'none' : 'auto',
+            alignItems: 'flex-start',
           }}
         >
           <div
             ref={pdfPanZoom.contentRef}
             style={{
               transform: `scale(${zoom / 100})`,
-              transformOrigin: 'top center',
+              transformOrigin: 'top left',
               pointerEvents: pdfPanZoom.isPanning ? 'none' : 'auto',
+              minWidth: 'min-content',
             }}
           >
             <Document
@@ -266,7 +296,7 @@ export default function OriginalDocumentViewer({ file }) {
                 <div key={`page_${index + 1}`} className="mb-4" data-page-number={index + 1}>
                   <Page
                     pageNumber={index + 1}
-                    scale={1}
+                    width={pageWidth}
                     renderTextLayer={true}
                     renderAnnotationLayer={true}
                     className="shadow-lg"
@@ -294,13 +324,14 @@ export default function OriginalDocumentViewer({ file }) {
 
         <div
           ref={docxPanZoom.containerRef}
-          className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4"
+          className="flex-1 overflow-auto bg-gray-100 px-2 py-4 flex justify-center"
           {...docxPanZoom.handlers}
           role="document"
           aria-label={`Word document: ${file.name || 'Untitled'}`}
           tabIndex={0}
           style={{
             userSelect: docxPanZoom.isPanning ? 'none' : 'auto',
+            alignItems: 'flex-start',
           }}
         >
           <div
@@ -308,8 +339,9 @@ export default function OriginalDocumentViewer({ file }) {
             className="relative w-full max-w-[800px]"
             style={{
               transform: `scale(${zoom / 100})`,
-              transformOrigin: 'top center',
+              transformOrigin: 'top left',
               pointerEvents: docxPanZoom.isPanning ? 'none' : 'auto',
+              minWidth: 'min-content',
             }}
           >
             <div
@@ -351,25 +383,28 @@ export default function OriginalDocumentViewer({ file }) {
 
         <div
           ref={imagePanZoom.containerRef}
-          className="flex-1 overflow-auto bg-gray-100 flex items-center justify-center p-4"
+          className="flex-1 overflow-auto bg-gray-100 p-2 sm:p-4 flex justify-center"
           {...imagePanZoom.handlers}
           role="img"
           aria-label={`Image preview: ${file.name || 'Untitled image'}`}
           tabIndex={0}
           style={{
             userSelect: imagePanZoom.isPanning ? 'none' : 'auto',
+            alignItems: 'flex-start',
           }}
         >
           <div
             ref={imagePanZoom.contentRef}
             style={{
               pointerEvents: imagePanZoom.isPanning ? 'none' : 'auto',
+              transform: `scale(${zoom / 100})`,
+              transformOrigin: 'top left',
+              minWidth: 'min-content',
             }}
           >
             <img
               src={file.data}
               alt={`Preview of ${file.name || 'uploaded image'}`}
-              style={{ transform: `scale(${zoom / 100})` }}
               className="max-w-full h-auto shadow-lg"
               onLoad={() => setLoading(false)}
             />
