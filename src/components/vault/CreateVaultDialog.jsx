@@ -134,9 +134,9 @@ export function CreateVaultDialog({
         <div className="space-y-4">
           {/* Key Name */}
           <div className="space-y-2">
-            <Label htmlFor="Vault-key-name">Key Name</Label>
+            <Label htmlFor="vault-key-name">Key Name</Label>
             <Input
-              id="Vault-key-name"
+              id="vault-key-name"
               placeholder="your_access_key_id"
               value={form.keyName}
               onChange={(e) => handleFieldChange('keyName', e.target.value)}
@@ -150,9 +150,9 @@ export function CreateVaultDialog({
 
           {/* Value */}
           <div className="space-y-2">
-            <Label htmlFor="Vault-value">Value</Label>
+            <Label htmlFor="vault-value">Value</Label>
             <Textarea
-              id="Vault-value"
+              id="vault-value"
               placeholder="Enter Vault value"
               value={form.value}
               onChange={(e) => handleFieldChange('value', e.target.value)}
