@@ -241,7 +241,7 @@ export default function OriginalDocumentViewer({ file }) {
           aria-label={`PDF document: ${file.name || 'Untitled'}`}
           tabIndex={0}
           style={{
-            userSelect: pdfPanZoom.panModeActive ? 'none' : 'auto',
+            userSelect: pdfPanZoom.isPanning ? 'none' : 'auto',
           }}
         >
           <div
@@ -300,7 +300,7 @@ export default function OriginalDocumentViewer({ file }) {
           aria-label={`Word document: ${file.name || 'Untitled'}`}
           tabIndex={0}
           style={{
-            userSelect: docxPanZoom.panModeActive ? 'none' : 'auto',
+            userSelect: docxPanZoom.isPanning ? 'none' : 'auto',
           }}
         >
           <div
@@ -357,7 +357,7 @@ export default function OriginalDocumentViewer({ file }) {
           aria-label={`Image preview: ${file.name || 'Untitled image'}`}
           tabIndex={0}
           style={{
-            userSelect: imagePanZoom.panModeActive ? 'none' : 'auto',
+            userSelect: imagePanZoom.isPanning ? 'none' : 'auto',
           }}
         >
           <div
