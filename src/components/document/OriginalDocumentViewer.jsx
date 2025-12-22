@@ -269,7 +269,7 @@ export default function OriginalDocumentViewer({ file }) {
           aria-label={`PDF document: ${file.name || 'Untitled'}`}
           tabIndex={0}
           style={{
-            userSelect: pdfPanZoom.isPanning ? 'none' : 'auto',
+            userSelect: pdfPanZoom.panModeActive ? 'none' : 'auto',
             alignItems: 'flex-start',
           }}
         >
@@ -277,7 +277,7 @@ export default function OriginalDocumentViewer({ file }) {
             ref={pdfPanZoom.contentRef}
             style={{
               transform: `scale(${zoom / 100})`,
-              transformOrigin: 'top left',
+              transformOrigin: 'top center',
               pointerEvents: pdfPanZoom.isPanning ? 'none' : 'auto',
               minWidth: 'min-content',
             }}
@@ -330,7 +330,7 @@ export default function OriginalDocumentViewer({ file }) {
           aria-label={`Word document: ${file.name || 'Untitled'}`}
           tabIndex={0}
           style={{
-            userSelect: docxPanZoom.isPanning ? 'none' : 'auto',
+            userSelect: docxPanZoom.panModeActive ? 'none' : 'auto',
             alignItems: 'flex-start',
           }}
         >
@@ -339,7 +339,7 @@ export default function OriginalDocumentViewer({ file }) {
             className="relative w-full max-w-[800px]"
             style={{
               transform: `scale(${zoom / 100})`,
-              transformOrigin: 'top left',
+              transformOrigin: 'top center',
               pointerEvents: docxPanZoom.isPanning ? 'none' : 'auto',
               minWidth: 'min-content',
             }}
@@ -389,7 +389,7 @@ export default function OriginalDocumentViewer({ file }) {
           aria-label={`Image preview: ${file.name || 'Untitled image'}`}
           tabIndex={0}
           style={{
-            userSelect: imagePanZoom.isPanning ? 'none' : 'auto',
+            userSelect: imagePanZoom.panModeActive ? 'none' : 'auto',
             alignItems: 'flex-start',
           }}
         >
@@ -398,7 +398,7 @@ export default function OriginalDocumentViewer({ file }) {
             style={{
               pointerEvents: imagePanZoom.isPanning ? 'none' : 'auto',
               transform: `scale(${zoom / 100})`,
-              transformOrigin: 'top left',
+              transformOrigin: 'top center',
               minWidth: 'min-content',
             }}
           >

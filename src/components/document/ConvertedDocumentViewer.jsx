@@ -31,7 +31,7 @@ export default function ConvertedDocumentViewer({
   const scrollTimeoutRef = useRef(null);
 
   // Pan and zoom functionality
-  const { containerRef, contentRef, isPanning, handlers } = usePanZoom({
+  const { containerRef, contentRef, isPanning, panModeActive, handlers } = usePanZoom({
     zoom,
     enabled: true,
   });
@@ -239,7 +239,7 @@ export default function ConvertedDocumentViewer({
         aria-busy={isLoading}
         tabIndex={0}
         style={{
-          userSelect: isPanning ? 'none' : 'auto',
+          userSelect: panModeActive ? 'none' : 'auto',
         }}
       >
         {isLoading && (
@@ -261,7 +261,7 @@ export default function ConvertedDocumentViewer({
           className="inline-block"
           style={{
             transform: `scale(${(displayScale * zoom) / 100})`,
-            transformOrigin: 'top left',
+            transformOrigin: 'top center',
             opacity: isLoading ? 0 : 1,
             transition: 'opacity 0.2s ease-in-out',
             pointerEvents: isPanning ? 'none' : 'auto',
