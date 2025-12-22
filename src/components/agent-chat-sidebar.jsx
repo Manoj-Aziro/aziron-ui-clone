@@ -277,7 +277,7 @@ export function AgentChatSidebar({
     return () => {
       isMounted = false;
     };
-  }, [agent?.id]);
+  }, [agent?.id, authenticatedUserId]);
 
   const handleAdaptiveCardAction = useCallback(
     async (actionData, messageId) => {
@@ -810,7 +810,7 @@ export function AgentChatSidebar({
                                 }}
                               />
                             ))}
-                            {msg.data?.trim() && (
+                            {typeof msg.data === 'string' && msg.data.trim() && (
                               <div className="break-anywhere whitespace-pre-line">{msg.data}</div>
                             )}
                           </div>
