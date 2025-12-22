@@ -182,12 +182,13 @@ export default function DocumentControls({
 
   return (
     <div
-      className="flex items-center justify-between px-4 py-2 border-b bg-background"
+      className="flex flex-wrap items-center justify-between gap-2 px-2 sm:px-4 py-2 border-b bg-background"
       role="toolbar"
       aria-label="Document controls"
+      data-document-controls="true"
     >
       {/* Zoom Controls */}
-      <div className="flex items-center gap-2" role="group" aria-label="Zoom controls">
+      <div className="flex items-center gap-1 sm:gap-2" role="group" aria-label="Zoom controls">
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -231,8 +232,8 @@ export default function DocumentControls({
 
       {/* Page Navigation */}
       {totalPages !== null && totalPages > 0 && (
-        <div className="flex items-center gap-2" role="group" aria-label="Page navigation">
-          <span className="text-sm text-muted-foreground" id="page-label">
+        <div className="flex items-center gap-1 sm:gap-2" role="group" aria-label="Page navigation">
+          <span className="hidden sm:inline text-sm text-muted-foreground" id="page-label">
             Page
           </span>
           <TooltipProvider>

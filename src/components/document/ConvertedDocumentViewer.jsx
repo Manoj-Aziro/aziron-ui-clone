@@ -19,8 +19,10 @@ export default function ConvertedDocumentViewer({
   type = 'resume',
   template = 'professional',
 }) {
-  // Local zoom state
+  // Local zoom state - represents user's zoom level (100% = fit to width)
   const [zoom, setZoom] = useState(100);
+  // Calculated scale based on container width
+  const [displayScale, setDisplayScale] = useState(1);
   // Page navigation state
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
@@ -33,6 +35,32 @@ export default function ConvertedDocumentViewer({
     zoom,
     enabled: true,
   });
+
+  // Calculate display scale to fit document width in container
+  useEffect(() => {
+    const calculateScale = () => {
+      if (!containerRef.current) return;
+
+      const containerWidth = containerRef.current.offsetWidth;
+      const documentWidth = PAGE_WIDTH; // 595px
+      const padding = 16; // Account for horizontal padding/margins in the container
+
+      // Calculate scale to fit document within container
+      const availableWidth = containerWidth - padding;
+      const fitScale = availableWidth / documentWidth;
+
+      // Use fit scale if document is wider than container, otherwise use 1 (100%)
+      setDisplayScale(Math.min(fitScale, 1));
+    };
+
+    calculateScale();
+
+    // Recalculate on window resize
+    const handleResize = () => calculateScale();
+    window.addEventListener('resize', handleResize);
+
+    return () => window.removeEventListener('resize', handleResize);
+  }, [containerRef]);
 
   // Helper function to get page elements
   const getPages = () => {
@@ -202,7 +230,7 @@ export default function ConvertedDocumentViewer({
       {/* Document Content - Vertical Scroll */}
       <div
         ref={containerRef}
-        className="flex-1 overflow-auto bg-gray-100 flex items-start justify-center px-2 sm:px-4 py-4 relative"
+        className="flex-1 overflow-auto bg-gray-100 flex items-start justify-start px-2 py-4 relative"
         onScroll={handleScroll}
         {...handlers}
         {...(dataAttribute && { [dataAttribute]: true })}
@@ -230,13 +258,17 @@ export default function ConvertedDocumentViewer({
         )}
         <div
           ref={contentRef}
-          className="w-full max-w-[595px]"
+          className="inline-block"
           style={{
-            transform: `scale(${zoom / 100})`,
-            transformOrigin: 'top center',
+            transform: `scale(${(displayScale * zoom) / 100})`,
+            transformOrigin: 'top left',
             opacity: isLoading ? 0 : 1,
             transition: 'opacity 0.2s ease-in-out',
             pointerEvents: isPanning ? 'none' : 'auto',
+            width: '595px',
+            maxWidth: '595px',
+            marginLeft: 'auto',
+            marginRight: 'auto',
           }}
         >
           <PaginatedDocument
