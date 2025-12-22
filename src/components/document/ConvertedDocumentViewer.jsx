@@ -261,7 +261,7 @@ export default function ConvertedDocumentViewer({
           className="inline-block"
           style={{
             transform: `scale(${(displayScale * zoom) / 100})`,
-            transformOrigin: 'top left',
+            transformOrigin: 'top center',
             opacity: isLoading ? 0 : 1,
             transition: 'opacity 0.2s ease-in-out',
             pointerEvents: isPanning ? 'none' : 'auto',

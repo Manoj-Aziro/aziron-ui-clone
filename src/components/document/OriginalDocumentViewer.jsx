@@ -277,7 +277,7 @@ export default function OriginalDocumentViewer({ file }) {
             ref={pdfPanZoom.contentRef}
             style={{
               transform: `scale(${zoom / 100})`,
-              transformOrigin: 'top left',
+              transformOrigin: 'top center',
               pointerEvents: pdfPanZoom.isPanning ? 'none' : 'auto',
               minWidth: 'min-content',
             }}
@@ -339,7 +339,7 @@ export default function OriginalDocumentViewer({ file }) {
             className="relative w-full max-w-[800px]"
             style={{
               transform: `scale(${zoom / 100})`,
-              transformOrigin: 'top left',
+              transformOrigin: 'top center',
               pointerEvents: docxPanZoom.isPanning ? 'none' : 'auto',
               minWidth: 'min-content',
             }}
@@ -398,7 +398,7 @@ export default function OriginalDocumentViewer({ file }) {
             style={{
               pointerEvents: imagePanZoom.isPanning ? 'none' : 'auto',
               transform: `scale(${zoom / 100})`,
-              transformOrigin: 'top left',
+              transformOrigin: 'top center',
               minWidth: 'min-content',
             }}
           >
