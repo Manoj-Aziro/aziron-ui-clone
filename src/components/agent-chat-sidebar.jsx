@@ -644,10 +644,10 @@ export function AgentChatSidebar({
         }
       });
 
-      setSelectedFiles([]);
-
       // Extract File objects from selectedFiles
       const filesToSend = selectedFiles.map((fileObj) => fileObj.file);
+
+      setSelectedFiles([]);
 
       // Send files + message together to sendAgentMessage
       // The thunk handles adding the user message and calling the service
