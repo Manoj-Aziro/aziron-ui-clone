@@ -438,10 +438,28 @@ export function AgentChatSidebar({
     const validFiles = [];
     const errors = [];
 
-    // Validate each file
+    // Calculate current total size of already selected files
+    const currentTotalSize = selectedFiles.reduce((sum, fileObj) => sum + fileObj.file.size, 0);
+
+    // Calculate total size of new files
+    const newFilesSize = files.reduce((sum, file) => sum + file.size, 0);
+
+    // Check if combined total exceeds 5MB
+    const totalSize = currentTotalSize + newFilesSize;
+    const maxTotalSize = 5 * 1024 * 1024; // 5MB in bytes
+
+    if (totalSize > maxTotalSize) {
+      const totalMB = (totalSize / (1024 * 1024)).toFixed(2);
+      setUploadError(
+        `Total file size (${totalMB} MB) exceeds the 5 MB limit. Please remove some files or select smaller files.`
+      );
+      return;
+    }
+
+    // Validate each file for type and individual constraints
     files.forEach((file) => {
       const error = validateFile(file, {
-        maxSizeMB: 5,
+        maxSizeMB: 5, // Individual file still can't exceed 5MB
         allowedMimeTypes: ALLOWED_FILE_TYPES,
         acceptedExtensions: ALLOWED_FILE_EXTENSIONS,
       });
@@ -564,6 +582,21 @@ export function AgentChatSidebar({
   const handleFileSelect = (file) => {
     // Clear any previous upload errors
     setUploadError(null);
+
+    // Calculate current total size of already selected files
+    const currentTotalSize = selectedFiles.reduce((sum, fileObj) => sum + fileObj.file.size, 0);
+
+    // Check if adding this file would exceed 5MB total
+    const totalSize = currentTotalSize + file.size;
+    const maxTotalSize = 5 * 1024 * 1024; // 5MB in bytes
+
+    if (totalSize > maxTotalSize) {
+      const totalMB = (totalSize / (1024 * 1024)).toFixed(2);
+      setUploadError(
+        `Total file size (${totalMB} MB) exceeds the 5 MB limit. Please remove some files before adding more.`
+      );
+      return;
+    }
 
     // Create blob URL for image preview
     const preview = file.type?.startsWith('image/') ? URL.createObjectURL(file) : null;
