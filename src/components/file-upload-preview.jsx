@@ -35,52 +35,68 @@ export function FileUploadPreview({
   };
 
   const handleFileChange = (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(event.target.files || []);
+    if (files.length === 0) return;
 
-    // Reset the input so the same file can be uploaded again
+    // Reset the input so the same files can be uploaded again
     event.target.value = '';
 
-    // Validate file using shared utility
-    const errorMsg = validateFile(file, {
-      maxSizeMB: maxFileSizeMB,
-      allowedMimeTypes,
-      acceptedExtensions: acceptedFileTypes,
+    // Validate each file and collect errors
+    const errors = [];
+    const validFiles = [];
+
+    files.forEach((file) => {
+      const errorMsg = validateFile(file, {
+        maxSizeMB: maxFileSizeMB,
+        allowedMimeTypes,
+        acceptedExtensions: acceptedFileTypes,
+      });
+
+      if (errorMsg) {
+        errors.push(`${file.name}: ${errorMsg}`);
+      } else {
+        validFiles.push(file);
+      }
     });
 
-    if (errorMsg) {
-      // Call parent callback first
+    // Show combined error message if any files failed validation
+    if (errors.length > 0) {
+      const combinedError = errors.join('; ');
       if (onValidationError) {
-        onValidationError(errorMsg);
+        onValidationError(combinedError);
       }
-      setValidationError(errorMsg);
-      return;
-    }
-
-    // Clear any previous validation errors
-    setValidationError(null);
-    if (onValidationError) {
-      onValidationError(null);
-    }
-
-    // Store the selected file
-    setSelectedFile(file);
-
-    // Generate preview for images, or use file icon for documents
-    if (file.type.startsWith('image/')) {
-      // eslint-disable-next-line no-undef
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        setFilePreview(e.target.result);
-      };
-      reader.readAsDataURL(file);
+      setValidationError(combinedError);
     } else {
-      setFilePreview(null);
+      // Clear any previous validation errors
+      setValidationError(null);
+      if (onValidationError) {
+        onValidationError(null);
+      }
     }
 
-    // Notify parent component
-    if (onFileSelect) {
-      onFileSelect(file);
+    // Notify parent component for each valid file
+    validFiles.forEach((file) => {
+      if (onFileSelect) {
+        onFileSelect(file);
+      }
+    });
+
+    // Update local state with last file for backward compatibility
+    if (validFiles.length > 0) {
+      const lastFile = validFiles[validFiles.length - 1];
+      setSelectedFile(lastFile);
+
+      // Generate preview for images
+      if (lastFile.type.startsWith('image/')) {
+        // eslint-disable-next-line no-undef
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          setFilePreview(e.target.result);
+        };
+        reader.readAsDataURL(lastFile);
+      } else {
+        setFilePreview(null);
+      }
     }
   };
 
@@ -106,6 +122,7 @@ export function FileUploadPreview({
         className="hidden"
         aria-label="Upload file"
         disabled={disabled}
+        multiple
       />
 
       {/* Validation error display - always show errors even when hidePreview is true */}
