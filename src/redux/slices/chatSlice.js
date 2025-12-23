@@ -200,7 +200,14 @@ const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) 
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
   async (
-    { agentId, message, orchestration_mode = 'buffer', agent, file = null },
+    {
+      agentId,
+      message,
+      orchestration_mode = 'buffer',
+      agent,
+      files = null,
+      fileAttachments = null,
+    },
     { rejectWithValue, dispatch, getState }
   ) => {
     try {
@@ -209,8 +216,10 @@ export const sendAgentMessage = createAsyncThunk(
       const token = state.auth.token;
       const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
       const isFlowAgent = agent?.isFlow === true;
+      const firstFile = files && files.length > 0 ? files[0] : null;
+
       // Handle file uploads through flow execution API
-      if (isFlowAgent && file) {
+      if (isFlowAgent && files && files.length > 0) {
         let documentData = null;
 
         // Call the flow execution API to get document data
@@ -225,8 +234,10 @@ export const sendAgentMessage = createAsyncThunk(
           const inputsBlob = new Blob(['{}'], { type: 'application/json' });
           apiFormData.append('inputs', inputsBlob, '');
 
-          // Append file
-          apiFormData.append('file', file);
+          // Append all files
+          files.forEach((fileItem) => {
+            apiFormData.append('files', fileItem, sanitizeFileName(fileItem.name));
+          });
 
           // Execute flow with SSE streaming
           const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
@@ -312,9 +323,9 @@ export const sendAgentMessage = createAsyncThunk(
         }
 
         // Handle missing or error document data by creating error response
-        const rawFileName = file?.name || 'document.pdf';
-        const fileType = file?.type || 'application/pdf';
-        const fileSize = file?.size || 0;
+        const rawFileName = firstFile?.name || 'document.pdf';
+        const fileType = firstFile?.type || 'application/pdf';
+        const fileSize = firstFile?.size || 0;
 
         const fileName = sanitizeFileName(rawFileName);
         if (!documentData || documentData.error) {
@@ -378,8 +389,8 @@ export const sendAgentMessage = createAsyncThunk(
           };
         }
 
-        // Convert file to base64
-        const fileBase64 = await convertFileToBase64(file);
+        // Convert first file to base64 for preview
+        const fileBase64 = await convertFileToBase64(firstFile);
 
         const adaptiveCard = {
           type: 'AdaptiveCard',
@@ -594,7 +605,7 @@ export const sendAgentMessage = createAsyncThunk(
           ? `${baseStreamUrl}/${existingConversationId}`
           : baseStreamUrl;
 
-        const hasFileUpload = Boolean(file);
+        const hasFileUpload = Boolean(files && files.length > 0);
         let requestBody;
         const headers = {
           Authorization: `Bearer ${token}`,
@@ -606,7 +617,12 @@ export const sendAgentMessage = createAsyncThunk(
             formData.append('message', message);
           }
           formData.append('orchestration_mode', orchestration_mode);
-          formData.append('files', file, sanitizeFileName(file.name));
+
+          // Loop through each file and append individually
+          files.forEach((fileItem) => {
+            formData.append('files', fileItem, sanitizeFileName(fileItem.name));
+          });
+
           requestBody = formData;
         } else {
           headers['Content-Type'] = 'application/json';
@@ -857,16 +873,17 @@ export const sendAgentMessage = createAsyncThunk(
 
         if (documentData?.metadata?.viewType === 'preview') {
           const metadata = documentData?.metadata || {};
-          let fileName = metadata?.title || file?.name || 'document.pdf';
+          const firstFile = files && files.length > 0 ? files[0] : null;
+          let fileName = metadata?.title || firstFile?.name || 'document.pdf';
           const fileSize = metadata?.size || 0;
           const fileType =
-            metadata?.type === 'resume' ? 'application/pdf' : file?.type || 'application/pdf';
+            metadata?.type === 'resume' ? 'application/pdf' : firstFile?.type || 'application/pdf';
 
           // Get original file base64 if available from file object
           let fileBase64 = null;
-          if (file) {
+          if (firstFile) {
             try {
-              fileBase64 = await convertFileToBase64(file);
+              fileBase64 = await convertFileToBase64(firstFile);
             } catch (readError) {
               console.error('Failed to read file as base64:', readError);
             }
