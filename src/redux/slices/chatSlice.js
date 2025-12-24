@@ -265,7 +265,7 @@ export const sendAgentMessage = createAsyncThunk(
             // Handle completion - return the accumulated response
             xhr.addEventListener('load', () => {
               if (xhr.status >= 200 && xhr.status < 300) {
-                resolve(streamedData || xhr.responseText);
+                resolve({ body: streamedData || xhr.responseText, status: xhr.status });
               } else {
                 reject(new Error(`Upload failed with status ${xhr.status}`));
               }
@@ -280,11 +280,9 @@ export const sendAgentMessage = createAsyncThunk(
           });
 
           // Process the XHR response as SSE stream
-          const response = { ok: true };
-
-          if (response.ok) {
+          if (xhrResponse.status >= 200 && xhrResponse.status < 300) {
             // Process the XHR response text directly
-            const lines = xhrResponse.split('\n');
+            const lines = xhrResponse.body.split('\n');
 
             for (const line of lines) {
               if (!line.trim() || line.startsWith(':')) continue;
@@ -330,10 +328,10 @@ export const sendAgentMessage = createAsyncThunk(
               console.warn('No document data received from API stream');
             }
           } else {
-            const errorMessage = `Flow execution failed: ${response.statusText}`;
+            const errorMessage = `Flow execution failed with status ${xhrResponse.status}`;
             console.error(errorMessage);
             // Set documentData to special error state to distinguish from empty response
-            documentData = { error: errorMessage, statusCode: response.status };
+            documentData = { error: errorMessage, statusCode: xhrResponse.status };
           }
         } catch (error) {
           const errorMessage = `Error calling flow execution API: ${error.message}`;
@@ -841,7 +839,8 @@ export const sendAgentMessage = createAsyncThunk(
         }
 
         // File upload using XHR (to support progress tracking if callback provided)
-        const rawBody = await new Promise((resolve, reject) => {
+        // File upload using XHR (to support progress tracking if callback provided)
+        const { rawBody, status, statusText } = await new Promise((resolve, reject) => {
           const xhr = new XMLHttpRequest();
 
           // Track upload progress if callback is provided
@@ -856,10 +855,14 @@ export const sendAgentMessage = createAsyncThunk(
             });
           }
 
-          // Handle completion and return response
+          // Handle completion and return response with status
           xhr.addEventListener('load', () => {
             if (xhr.status >= 200 && xhr.status < 300) {
-              resolve(xhr.responseText);
+              resolve({
+                rawBody: xhr.responseText,
+                status: xhr.status,
+                statusText: xhr.statusText,
+              });
             } else {
               reject(new Error(`Upload failed with status ${xhr.status}`));
             }
@@ -875,8 +878,6 @@ export const sendAgentMessage = createAsyncThunk(
           xhr.send(requestBody);
         });
 
-        // Create a mock response object for consistency
-        const response = { ok: true, status: 200, statusText: 'OK' };
         let parsedBody = null;
         if (rawBody) {
           try {
@@ -891,11 +892,10 @@ export const sendAgentMessage = createAsyncThunk(
           }
         }
 
-        if (!response.ok) {
+        // Check if response indicates an error (status will be 2xx if successful)
+        if (status < 200 || status >= 300) {
           const errorMessage =
-            parsedBody?.message ||
-            parsedBody?.error ||
-            `Agent message failed: ${response.statusText}`;
+            parsedBody?.message || parsedBody?.error || `Agent message failed: ${statusText}`;
           throw new Error(errorMessage);
         }
 

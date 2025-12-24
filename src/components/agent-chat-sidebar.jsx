@@ -760,7 +760,13 @@ export function AgentChatSidebar({
           })
         );
 
-        setUploadError(error || 'Upload failed. Please try again.');
+        const errorMessage =
+          (error && typeof error === 'object' && 'message' in error && error.message) ||
+          (typeof error === 'string' ? error : null);
+
+        setUploadError(
+          errorMessage || 'Upload failed. Please check your connection and try again.'
+        );
         setIsUploading(false);
       }
     }
