@@ -207,6 +207,7 @@ export const sendAgentMessage = createAsyncThunk(
       agent,
       files = null,
       fileAttachments = null,
+      onUploadProgress = null,
     },
     { rejectWithValue, dispatch, getState }
   ) => {
@@ -239,71 +240,90 @@ export const sendAgentMessage = createAsyncThunk(
             apiFormData.append('files', fileItem, sanitizeFileName(fileItem.name));
           });
 
-          // Execute flow with SSE streaming
-          const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-            body: apiFormData,
+          // Use XMLHttpRequest for upload progress tracking and streaming response
+          const xhrResponse = await new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            let streamedData = '';
+
+            // Track upload progress for all files combined
+            if (onUploadProgress) {
+              xhr.upload.addEventListener('progress', (event) => {
+                if (event.lengthComputable) {
+                  onUploadProgress({
+                    loaded: event.loaded,
+                    total: event.total,
+                  });
+                }
+              });
+            }
+
+            // Handle streaming response data as it arrives
+            xhr.addEventListener('progress', () => {
+              streamedData = xhr.responseText;
+            });
+
+            // Handle completion - return the accumulated response
+            xhr.addEventListener('load', () => {
+              if (xhr.status >= 200 && xhr.status < 300) {
+                resolve(streamedData || xhr.responseText);
+              } else {
+                reject(new Error(`Upload failed with status ${xhr.status}`));
+              }
+            });
+
+            xhr.addEventListener('error', () => reject(new Error('Network error during upload')));
+            xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
+
+            xhr.open('POST', `${baseUrl}/api/v1/flows/${agentId}/execute/stream`);
+            xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+            xhr.send(apiFormData);
           });
 
+          // Process the XHR response as SSE stream
+          const response = { ok: true };
+
           if (response.ok) {
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = '';
-            // Process the stream to extract documentData
-            while (true) {
-              const { done, value } = await reader.read();
+            // Process the XHR response text directly
+            const lines = xhrResponse.split('\n');
 
-              if (done) break;
+            for (const line of lines) {
+              if (!line.trim() || line.startsWith(':')) continue;
 
-              buffer += decoder.decode(value, { stream: true });
+              if (line.startsWith('data:')) {
+                const data = line.substring(5).trim();
 
-              const lines = buffer.split('\n');
-              buffer = lines.pop() || '';
+                if (data === '[DONE]') {
+                  break;
+                }
 
-              for (const line of lines) {
-                if (!line.trim() || line.startsWith(':')) continue;
+                try {
+                  const parsed = JSON.parse(data);
 
-                if (line.startsWith('data:')) {
-                  const data = line.substring(5).trim();
+                  // Handle resume_json_preview event specifically
+                  if (parsed.event?.type === 'resume_json_preview') {
+                    dispatch(addFlowNotification({ agentId, notification: parsed }));
 
-                  if (data === '[DONE]') {
-                    break;
+                    // Extract document data from resume_json_preview notification
+                    if (parsed.message?.content) {
+                      try {
+                        documentData = JSON.parse(parsed.message.content);
+                        console.log('Successfully extracted document data from API');
+                      } catch (contentParseError) {
+                        console.error('Failed to parse message content:', contentParseError);
+                      }
+                    }
                   }
-
-                  try {
-                    const parsed = JSON.parse(data);
-
-                    // Handle resume_json_preview event specifically
-                    if (parsed.event?.type === 'resume_json_preview') {
+                  // Handle other notifications with priority
+                  else if (parsed.type === 'notification') {
+                    const priority = parsed.event?.priority || parsed.priority || '';
+                    if (priority === 'high' || priority === 'medium') {
                       dispatch(addFlowNotification({ agentId, notification: parsed }));
-
-                      // Extract document data from resume_json_preview notification
-                      if (parsed.message?.content) {
-                        try {
-                          documentData = JSON.parse(parsed.message.content);
-                          console.log('Successfully extracted document data from API');
-                        } catch (contentParseError) {
-                          console.error('Failed to parse message content:', contentParseError);
-                        }
-                      }
                     }
-                    // Handle other notifications with priority
-                    else if (parsed.type === 'notification') {
-                      const priority = parsed.event?.priority || parsed.priority || '';
-                      if (priority === 'high' || priority === 'medium') {
-                        dispatch(addFlowNotification({ agentId, notification: parsed }));
-                      }
-                    }
-                  } catch (parseError) {
-                    console.error('Failed to parse SSE data:', parseError, data);
                   }
+                } catch (parseError) {
+                  console.error('Failed to parse SSE data:', parseError, data);
                 }
               }
-
-              if (documentData) break;
             }
 
             if (!documentData) {
@@ -820,13 +840,43 @@ export const sendAgentMessage = createAsyncThunk(
           return await processAgentStream();
         }
 
-        const response = await fetch(streamEndpoint, {
-          method: 'POST',
-          headers,
-          body: requestBody,
+        // File upload using XHR (to support progress tracking if callback provided)
+        const rawBody = await new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+
+          // Track upload progress if callback is provided
+          if (onUploadProgress) {
+            xhr.upload.addEventListener('progress', (event) => {
+              if (event.lengthComputable) {
+                onUploadProgress({
+                  loaded: event.loaded,
+                  total: event.total,
+                });
+              }
+            });
+          }
+
+          // Handle completion and return response
+          xhr.addEventListener('load', () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve(xhr.responseText);
+            } else {
+              reject(new Error(`Upload failed with status ${xhr.status}`));
+            }
+          });
+
+          xhr.addEventListener('error', () => reject(new Error('Network error during upload')));
+          xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
+
+          xhr.open('POST', streamEndpoint);
+          Object.entries(headers).forEach(([key, value]) => {
+            xhr.setRequestHeader(key, value);
+          });
+          xhr.send(requestBody);
         });
 
-        const rawBody = await response.text();
+        // Create a mock response object for consistency
+        const response = { ok: true, status: 200, statusText: 'OK' };
         let parsedBody = null;
         if (rawBody) {
           try {
@@ -1069,6 +1119,20 @@ const chatSlice = createSlice({
         });
       }
     },
+    updateFileUploadProgress(state, action) {
+      const { agentId, fileAttachments } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+
+      // Find the last user message with file attachments
+      const lastUserMessage = [...agentState.messages]
+        .reverse()
+        .find((msg) => msg.sender === 'user' && msg.fileAttachments);
+
+      if (lastUserMessage) {
+        // Update file attachments with progress
+        lastUserMessage.fileAttachments = fileAttachments;
+      }
+    },
     addErrorMessage(state, action) {
       const { agentId, error } = action.payload;
       const agentState = ensureAgentState(state, agentId);
@@ -1197,6 +1261,7 @@ export const {
   addFlowNotification,
   addAgentStreamEvent,
   updateAgentStreamingMessage,
+  updateFileUploadProgress,
   addErrorMessage,
   setCurrentQuery,
   setAgentConversationHistory,
