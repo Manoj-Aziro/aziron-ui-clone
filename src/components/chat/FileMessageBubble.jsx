@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import PropTypes from 'prop-types';
-import { FileText, File, Image as ImageIcon } from 'lucide-react';
+import { FileText, File, Image as ImageIcon, Loader2, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Progress } from '@/components/ui/progress';
 
 /**
  * FileMessageBubble - Rich file display component for chat messages
@@ -14,7 +15,9 @@ export function FileMessageBubble({ fileAttachment, className, onClick }) {
 
   if (!fileAttachment) return null;
 
-  const { name, size, type, preview } = fileAttachment;
+  const { name, size, type, preview, uploadProgress, uploadStatus } = fileAttachment;
+  const isUploading = uploadStatus === 'uploading';
+  const isCompleted = uploadStatus === 'completed';
   const isClickable = typeof onClick === 'function';
   const isImage = type?.startsWith('image/');
   const isPDF = type === 'application/pdf' || name?.endsWith('.pdf');
@@ -69,12 +72,24 @@ export function FileMessageBubble({ fileAttachment, className, onClick }) {
 
       {/* File metadata */}
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold truncate text-foreground" title={name}>
-          {name || 'Untitled file'}
-        </p>
+        <div className="flex items-center gap-2">
+          <p className="text-sm font-semibold truncate text-foreground flex-1" title={name}>
+            {name || 'Untitled file'}
+          </p>
+          {isUploading && (
+            <Loader2 className="h-3.5 w-3.5 text-blue-500 animate-spin flex-shrink-0" />
+          )}
+          {isCompleted && <Check className="h-3.5 w-3.5 text-green-500 flex-shrink-0" />}
+        </div>
         <div className="flex items-center text-xs text-muted-foreground/80 mt-0.5 font-medium min-w-0">
           <span className="flex-shrink-0">{formatFileSize(size)}</span>
-          {type && (
+          {isUploading && uploadProgress !== undefined && (
+            <>
+              <span className="mx-1.5 flex-shrink-0">•</span>
+              <span className="flex-shrink-0">{uploadProgress}%</span>
+            </>
+          )}
+          {type && !isUploading && (
             <>
               <span className="mx-1.5 flex-shrink-0">•</span>
               <span className="uppercase tracking-wide truncate" title={`File type: ${type}`}>
@@ -83,6 +98,12 @@ export function FileMessageBubble({ fileAttachment, className, onClick }) {
             </>
           )}
         </div>
+        {/* Progress bar for uploading files */}
+        {isUploading && uploadProgress !== undefined && (
+          <div className="mt-2">
+            <Progress value={uploadProgress} status="uploading" className="h-1" />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -95,6 +116,8 @@ FileMessageBubble.propTypes = {
     type: PropTypes.string,
     preview: PropTypes.string,
     data: PropTypes.string,
+    uploadProgress: PropTypes.number,
+    uploadStatus: PropTypes.oneOf(['idle', 'uploading', 'completed', 'error']),
   }),
   className: PropTypes.string,
   onClick: PropTypes.func,
