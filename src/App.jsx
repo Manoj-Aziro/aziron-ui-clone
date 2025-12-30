@@ -15,12 +15,12 @@ const LoginPage = lazy(() => import('@/pages/Login'));
 const NotFoundPage = lazy(() => import('@/pages/NotFound'));
 const DashboardPage = lazy(() => import('@/pages/Dashboard'));
 const AgentsPage = lazy(() => import('@/pages/Agents'));
-const CreateAgentPage = lazy(() => import('@/pages/CreateAgent'));
-const EditAgentPage = lazy(() => import('@/pages/EditAgent'));
+const CreateAgentPage = lazy(() => import('@/components/agent/CreateAgent'));
+const EditAgentPage = lazy(() => import('@/components/agent/EditAgent'));
 const FlowsPage = lazy(() => import('@/pages/Flows'));
 const StoragePage = lazy(() => import('@/pages/Storage'));
 const LogsPage = lazy(() => import('@/pages/Logs'));
-const EnvironmentalVariablesPage = lazy(() => import('@/pages/EnvironmentalVariables'));
+const VaultsPage = lazy(() => import('@/pages/Vaults'));
 const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
 const TemplatesPage = lazy(() => import('@/pages/Templates'));
 const UsagePage = lazy(() => import('@/pages/Usage'));
@@ -116,7 +116,7 @@ function App() {
                   <Route path="flows" element={<FlowsPage />} />
                   <Route path="storage" element={<StoragePage />} />
                   <Route path="logs" element={<LogsPage />} />
-                  <Route path="environmental-variables" element={<EnvironmentalVariablesPage />} />
+                  <Route path="vaults" element={<VaultsPage />} />
                   <Route path="connectors" element={<ConnectorsPage />} />
                   <Route path="templates" element={<TemplatesPage />} />
                   <Route path="usage" element={<UsagePage />} />

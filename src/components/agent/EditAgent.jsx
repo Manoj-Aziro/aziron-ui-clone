@@ -3,7 +3,6 @@ import {
   wizardReducer,
   mapApiToWizardState,
   WIZARD_STEPS,
-  buildAgentPayload,
 } from '@/utils/agentWizard';
 
 import { StepHeader } from '@/components/form-wizard/StepHeader';
@@ -17,16 +16,11 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useContext,
 } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 const EditAgentWizardContext = createContext(null);
-
-export function useEditAgentWizard() {
-  return useContext(EditAgentWizardContext);
-}
 
 export default function EditAgent() {
   const navigate = useNavigate();

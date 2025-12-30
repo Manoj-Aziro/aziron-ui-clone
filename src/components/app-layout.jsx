@@ -34,7 +34,7 @@ const ROUTE_BREADCRUMBS = {
   '/flows': [{ title: 'Home', href: '/agents' }, { title: 'Flows' }],
   '/storage': [{ title: 'Platform', href: '/storage' }, { title: 'Storage' }],
   '/logs': [{ title: 'Platform', href: '/storage' }, { title: 'Logs' }],
-  '/environmental-variables': [{ title: 'Platform', href: '/storage' }, { title: 'Environmental' }],
+  '/vaults': [{ title: 'Platform', href: '/storage' }, { title: 'Vaults' }],
   '/connectors': [{ title: 'Platform', href: '/storage' }, { title: 'Connectors' }],
   '/templates': [{ title: 'Platform', href: '/storage' }, { title: 'Templates' }],
   '/usage': [{ title: 'Manage', href: '/usage' }, { title: 'Usage' }],
