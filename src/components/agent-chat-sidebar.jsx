@@ -137,15 +137,18 @@ export function AgentChatSidebar({
           const isMobile = window.innerWidth < 1024;
           if (isMobile) {
             setShowMobilePreview(true);
-          } else if (!isExpanded) {
-            onToggleExpand?.();
+          } else {
+            if (!isExpanded) {
+              onToggleExpand?.();
+            }
+            setLeftSidebarOpen(false);
           }
         },
         setIsDownloading: (isDownloading, messageId) => {
           setDownloadingMessageId(isDownloading ? messageId : null);
         },
       }),
-    [isExpanded, onToggleExpand]
+    [isExpanded, onToggleExpand, setLeftSidebarOpen]
   );
 
   // Automatically collapse/expand left sidebar based on preview state
@@ -637,15 +640,31 @@ export function AgentChatSidebar({
       // Clear the input
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
 
-      // Extract File objects from selectedFiles and store file info
+      // Extract File objects from selectedFiles and convert to base64 for preview
       const filesToSend = selectedFiles.map((fileObj) => fileObj.file);
-      const fileAttachmentsInfo = selectedFiles.map((f) => ({
-        name: f.file.name,
-        size: f.file.size,
-        type: f.file.type,
-        uploadProgress: 0,
-        uploadStatus: 'uploading',
-      }));
+
+      // Convert files to base64 for storing in message
+      const fileAttachmentsInfo = await Promise.all(
+        selectedFiles.map(async (f) => {
+          // Convert file to base64
+          const reader = new FileReader();
+          const base64Data = await new Promise((resolve, reject) => {
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(f.file);
+          });
+
+          return {
+            name: f.file.name,
+            size: f.file.size,
+            type: f.file.type,
+            data: base64Data, // Store base64 data for preview
+            preview: f.preview, // Keep preview URL for images
+            uploadProgress: 0,
+            uploadStatus: 'uploading',
+          };
+        })
+      );
 
       // Clean up blob URLs and clear selected files immediately
       selectedFiles.forEach((fileObj) => {
@@ -936,8 +955,11 @@ export function AgentChatSidebar({
                                     const isMobile = window.innerWidth < 1024;
                                     if (isMobile) {
                                       setShowMobilePreview(true);
-                                    } else if (!isExpanded) {
-                                      onToggleExpand?.();
+                                    } else {
+                                      if (!isExpanded) {
+                                        onToggleExpand?.();
+                                      }
+                                      setLeftSidebarOpen(false);
                                     }
                                   }
                                 }}
