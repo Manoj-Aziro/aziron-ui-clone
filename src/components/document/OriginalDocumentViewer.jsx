@@ -7,6 +7,7 @@ import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import DocumentControls from './DocumentControls';
 import { usePanZoom } from '@/hooks/usePanZoom';
+import { useIsMobile } from '@/hooks/use-mobile';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import 'react-pdf/dist/Page/TextLayer.css';
 
@@ -26,6 +27,9 @@ export default function OriginalDocumentViewer({ file }) {
   const [numPages, setNumPages] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const docxContainerRef = useRef(null);
+
+  // Responsive breakpoint for mobile/desktop zoom behavior
+  const isMobile = useIsMobile();
 
   // Pan/zoom hooks for each document type
   const pdfPanZoom = usePanZoom({ zoom, enabled: true });
@@ -277,7 +281,7 @@ export default function OriginalDocumentViewer({ file }) {
             ref={pdfPanZoom.contentRef}
             style={{
               transform: `scale(${zoom / 100})`,
-              transformOrigin: 'top center',
+              transformOrigin: isMobile ? 'top left' : 'top center',
               pointerEvents: pdfPanZoom.isPanning ? 'none' : 'auto',
               minWidth: 'min-content',
             }}
@@ -339,7 +343,7 @@ export default function OriginalDocumentViewer({ file }) {
             className="relative w-full max-w-[800px]"
             style={{
               transform: `scale(${zoom / 100})`,
-              transformOrigin: 'top center',
+              transformOrigin: isMobile ? 'top left' : 'top center',
               pointerEvents: docxPanZoom.isPanning ? 'none' : 'auto',
               minWidth: 'min-content',
             }}
@@ -398,7 +402,7 @@ export default function OriginalDocumentViewer({ file }) {
             style={{
               pointerEvents: imagePanZoom.isPanning ? 'none' : 'auto',
               transform: `scale(${zoom / 100})`,
-              transformOrigin: 'top center',
+              transformOrigin: isMobile ? 'top left' : 'top center',
               minWidth: 'min-content',
             }}
           >
