@@ -3,7 +3,6 @@ import { describe, it, expect } from 'vitest';
 import {
   formatStatus,
   sanitizeHTML,
-  convertToBase64,
   getFileExtension,
   sanitizeFileName,
   normalizeFileType,
@@ -268,4 +267,3 @@ describe('Utility Functions', () => {
     });
   });
 });
-
