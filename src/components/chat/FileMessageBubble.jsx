@@ -116,6 +116,7 @@ FileMessageBubble.propTypes = {
     type: PropTypes.string,
     preview: PropTypes.string,
     data: PropTypes.string,
+    fileRef: PropTypes.instanceOf(File), // File object reference for lazy loading
     uploadProgress: PropTypes.number,
     uploadStatus: PropTypes.oneOf(['idle', 'uploading', 'completed', 'error']),
   }),
