@@ -16,6 +16,7 @@ import {
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
+import { toast } from 'sonner';
 import 'highlight.js/styles/github-dark.css';
 
 import { SidebarRight } from '@/components/sidebar-right';
@@ -137,15 +138,18 @@ export function AgentChatSidebar({
           const isMobile = window.innerWidth < 1024;
           if (isMobile) {
             setShowMobilePreview(true);
-          } else if (!isExpanded) {
-            onToggleExpand?.();
+          } else {
+            if (!isExpanded) {
+              onToggleExpand?.();
+            }
+            setLeftSidebarOpen(false);
           }
         },
         setIsDownloading: (isDownloading, messageId) => {
           setDownloadingMessageId(isDownloading ? messageId : null);
         },
       }),
-    [isExpanded, onToggleExpand]
+    [isExpanded, onToggleExpand, setLeftSidebarOpen]
   );
 
   // Automatically collapse/expand left sidebar based on preview state
@@ -637,12 +641,23 @@ export function AgentChatSidebar({
       // Clear the input
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
 
-      // Extract File objects from selectedFiles and store file info
+      // Extract File objects from selectedFiles
       const filesToSend = selectedFiles.map((fileObj) => fileObj.file);
+
+      /**
+       * LAZY LOADING OPTIMIZATION:
+       * Store File object references instead of base64-encoded data to reduce memory usage.
+       * - File references are lightweight (just metadata + pointer to file data)
+       * - Base64 encoding increases size by ~33% and keeps data in memory
+       * - Files are converted to base64 only when preview is requested (on-demand)
+       * - Significantly reduces memory footprint, especially with large files or multiple attachments
+       */
       const fileAttachmentsInfo = selectedFiles.map((f) => ({
         name: f.file.name,
         size: f.file.size,
         type: f.file.type,
+        fileRef: f.file, // Store File object reference for lazy loading
+        preview: f.preview, // Keep preview URL for images
         uploadProgress: 0,
         uploadStatus: 'uploading',
       }));
@@ -920,14 +935,47 @@ export function AgentChatSidebar({
                               <FileMessageBubble
                                 key={`${msg.id}-file-${index}`}
                                 fileAttachment={fileAttachment}
-                                onClick={() => {
-                                  // Preview uploaded document
-                                  if (fileAttachment.data) {
+                                onClick={async () => {
+                                  // Preview uploaded document - lazy load base64 data
+                                  if (fileAttachment.fileRef || fileAttachment.data) {
+                                    let fileData = fileAttachment.data;
+
+                                    // Lazy load: convert File reference to base64 only when needed
+                                    if (!fileData && fileAttachment.fileRef) {
+                                      try {
+                                        const reader = new FileReader();
+                                        fileData = await new Promise((resolve, reject) => {
+                                          reader.onload = () => resolve(reader.result);
+                                          reader.onerror = (event) => {
+                                            if (DEV_ENV) {
+                                              console.error('Failed to read file with FileReader', {
+                                                fileName: fileAttachment.name,
+                                                fileType: fileAttachment.type,
+                                                error: event && event.target && event.target.error,
+                                              });
+                                            }
+                                            reject(event);
+                                          };
+                                          reader.readAsDataURL(fileAttachment.fileRef);
+                                        });
+                                      } catch (error) {
+                                        // Show user-friendly error message
+                                        toast.error(
+                                          `Failed to load preview for "${fileAttachment.name}". The file may be corrupted or inaccessible.`,
+                                          {
+                                            description:
+                                              'Try re-uploading the file or contact support if the issue persists.',
+                                          }
+                                        );
+                                        return;
+                                      }
+                                    }
+
                                     setPreviewData({
                                       originalFile: {
                                         name: fileAttachment.name,
                                         type: fileAttachment.type,
-                                        data: fileAttachment.data,
+                                        data: fileData,
                                         size: fileAttachment.size,
                                       },
                                       convertedData: null,
@@ -936,8 +984,11 @@ export function AgentChatSidebar({
                                     const isMobile = window.innerWidth < 1024;
                                     if (isMobile) {
                                       setShowMobilePreview(true);
-                                    } else if (!isExpanded) {
-                                      onToggleExpand?.();
+                                    } else {
+                                      if (!isExpanded) {
+                                        onToggleExpand?.();
+                                      }
+                                      setLeftSidebarOpen(false);
                                     }
                                   }
                                 }}
