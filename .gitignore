@@ -36,3 +36,19 @@ docs/
 
 .vite/
 pnpm-lock.yaml
+
+.vscode/*
+
+# Test coverage reports
+coverage/
+*.coverage
+.nyc_output/
+.vitest/
+
+# Test results and reports
+test-results/
+playwright-report/
+
+# OS files
+.DS_Store
+Thumbs.db
