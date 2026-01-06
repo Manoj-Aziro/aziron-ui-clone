@@ -16,6 +16,7 @@ import {
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
+import { toast } from 'sonner';
 import 'highlight.js/styles/github-dark.css';
 
 import { SidebarRight } from '@/components/sidebar-right';
@@ -945,11 +946,27 @@ export function AgentChatSidebar({
                                         const reader = new FileReader();
                                         fileData = await new Promise((resolve, reject) => {
                                           reader.onload = () => resolve(reader.result);
-                                          reader.onerror = reject;
+                                          reader.onerror = (event) => {
+                                            if (DEV_ENV) {
+                                              console.error('Failed to read file with FileReader', {
+                                                fileName: fileAttachment.name,
+                                                fileType: fileAttachment.type,
+                                                error: event && event.target && event.target.error,
+                                              });
+                                            }
+                                            reject(event);
+                                          };
                                           reader.readAsDataURL(fileAttachment.fileRef);
                                         });
                                       } catch (error) {
-                                        console.error('Failed to read file:', error);
+                                        // Show user-friendly error message
+                                        toast.error(
+                                          `Failed to load preview for "${fileAttachment.name}". The file may be corrupted or inaccessible.`,
+                                          {
+                                            description:
+                                              'Try re-uploading the file or contact support if the issue persists.',
+                                          }
+                                        );
                                         return;
                                       }
                                     }
