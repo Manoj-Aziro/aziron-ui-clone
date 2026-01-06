@@ -640,31 +640,26 @@ export function AgentChatSidebar({
       // Clear the input
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
 
-      // Extract File objects from selectedFiles and convert to base64 for preview
+      // Extract File objects from selectedFiles
       const filesToSend = selectedFiles.map((fileObj) => fileObj.file);
 
-      // Convert files to base64 for storing in message
-      const fileAttachmentsInfo = await Promise.all(
-        selectedFiles.map(async (f) => {
-          // Convert file to base64
-          const reader = new FileReader();
-          const base64Data = await new Promise((resolve, reject) => {
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = reject;
-            reader.readAsDataURL(f.file);
-          });
-
-          return {
-            name: f.file.name,
-            size: f.file.size,
-            type: f.file.type,
-            data: base64Data, // Store base64 data for preview
-            preview: f.preview, // Keep preview URL for images
-            uploadProgress: 0,
-            uploadStatus: 'uploading',
-          };
-        })
-      );
+      /**
+       * LAZY LOADING OPTIMIZATION:
+       * Store File object references instead of base64-encoded data to reduce memory usage.
+       * - File references are lightweight (just metadata + pointer to file data)
+       * - Base64 encoding increases size by ~33% and keeps data in memory
+       * - Files are converted to base64 only when preview is requested (on-demand)
+       * - Significantly reduces memory footprint, especially with large files or multiple attachments
+       */
+      const fileAttachmentsInfo = selectedFiles.map((f) => ({
+        name: f.file.name,
+        size: f.file.size,
+        type: f.file.type,
+        fileRef: f.file, // Store File object reference for lazy loading
+        preview: f.preview, // Keep preview URL for images
+        uploadProgress: 0,
+        uploadStatus: 'uploading',
+      }));
 
       // Clean up blob URLs and clear selected files immediately
       selectedFiles.forEach((fileObj) => {
@@ -939,14 +934,31 @@ export function AgentChatSidebar({
                               <FileMessageBubble
                                 key={`${msg.id}-file-${index}`}
                                 fileAttachment={fileAttachment}
-                                onClick={() => {
-                                  // Preview uploaded document
-                                  if (fileAttachment.data) {
+                                onClick={async () => {
+                                  // Preview uploaded document - lazy load base64 data
+                                  if (fileAttachment.fileRef || fileAttachment.data) {
+                                    let fileData = fileAttachment.data;
+
+                                    // Lazy load: convert File reference to base64 only when needed
+                                    if (!fileData && fileAttachment.fileRef) {
+                                      try {
+                                        const reader = new FileReader();
+                                        fileData = await new Promise((resolve, reject) => {
+                                          reader.onload = () => resolve(reader.result);
+                                          reader.onerror = reject;
+                                          reader.readAsDataURL(fileAttachment.fileRef);
+                                        });
+                                      } catch (error) {
+                                        console.error('Failed to read file:', error);
+                                        return;
+                                      }
+                                    }
+
                                     setPreviewData({
                                       originalFile: {
                                         name: fileAttachment.name,
                                         type: fileAttachment.type,
-                                        data: fileAttachment.data,
+                                        data: fileData,
                                         size: fileAttachment.size,
                                       },
                                       convertedData: null,
