@@ -753,4 +753,3 @@ describe('DocumentControls', () => {
     });
   });
 });
-
