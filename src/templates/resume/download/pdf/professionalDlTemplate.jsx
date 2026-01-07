@@ -288,8 +288,8 @@ const professionalDlTemplate = ({ documentData }) => {
   return (
     <Document>
       <Page size="A4" style={styles.page}>
-        {/* Header with logo and horizontal line (matching preview) */}
-        <View style={styles.header}>
+        {/* Header with logo and horizontal line (matching preview) - fixed on all pages */}
+        <View style={styles.header} fixed>
           <Image src={logoSrc} alt="Logo" style={styles.headerLogo} />
         </View>
 
