@@ -20,7 +20,7 @@ import { getAgents } from '@/services/apiService';
 import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { AgentIcon } from '@/components/agent-icon';
-import { AgentChatSidebar } from '@/components/agent-chat-sidebar';
+import { AgentChatSidebar } from '@/components/agent/AgentChatSidebar';
 import { useNavigate } from 'react-router-dom';
 import {
   DropdownMenu,

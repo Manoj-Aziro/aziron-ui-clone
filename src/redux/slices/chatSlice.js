@@ -161,6 +161,7 @@ const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) 
     model: undefined,
     conversationId: undefined,
     usage: undefined,
+    metadata: undefined,
   };
   if (!Array.isArray(events) || events.length === 0) return result;
 
@@ -172,6 +173,7 @@ const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) 
     if (documentData?.metadata?.viewType === 'preview') {
       result.content = ev.content;
       result.model = ev.model || result.model;
+      result.metadata = ev.metadata || result.metadata;
       break;
     }
   }
@@ -182,6 +184,7 @@ const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) 
       nonCompleteEvents[nonCompleteEvents.length - 1] || contentEvents[contentEvents.length - 1];
     result.content = chosenEvent?.content || result.content;
     result.model = chosenEvent?.model || result.model;
+    result.metadata = chosenEvent?.metadata || result.metadata;
   }
 
   const convEvent = events.find((ev) => ev?.conversation_id);
@@ -192,6 +195,17 @@ const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) 
   const usageEvent = events.find((ev) => ev?.usage);
   if (usageEvent?.usage) {
     result.usage = usageEvent.usage;
+  }
+
+  // Merge metadata from stream_complete event (contains files_metadata)
+  const streamCompleteEvent = events.find(
+    (ev) => ev?.metadata && ev.event_type === 'stream_complete'
+  );
+  if (streamCompleteEvent?.metadata) {
+    result.metadata = {
+      ...result.metadata,
+      ...streamCompleteEvent.metadata,
+    };
   }
 
   return result;
@@ -1011,6 +1025,7 @@ const chatSlice = createSlice({
         data: response?.content ?? '',
         model: response?.model ?? undefined,
         error: false,
+        metadata: response?.metadata ?? undefined,
       });
       agentState.currentQuery = '';
       agentState.status = 'succeeded';

@@ -26,7 +26,7 @@ import { getFlows } from '@/services/apiService';
 import { cn } from '@/lib/utils';
 import { useAgentSidebar } from '@/components/app-layout';
 import { toast } from 'sonner';
-import { AgentChatSidebar } from '@/components/agent-chat-sidebar';
+import { AgentChatSidebar } from '@/components/agent/AgentChatSidebar';
 
 function formatDate(value) {
   if (!value) {
