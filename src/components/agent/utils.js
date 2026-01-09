@@ -262,19 +262,168 @@ export function processConversationHistory(conversations, agentId, userId = null
 /**
  * Lazy load file data as base64
  * @param {File} fileRef - File reference
+ * @param {Object} fileInfo - File metadata for error logging
  * @returns {Promise<string>} Base64 encoded file data
  */
-export async function lazyLoadFileData(fileRef) {
+export async function lazyLoadFileData(fileRef, fileInfo = {}) {
   return new Promise((resolve, reject) => {
     // eslint-disable-next-line no-undef
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
     reader.onerror = (event) => {
       console.error('Failed to read file with FileReader', {
+        fileName: fileInfo.name,
+        fileType: fileInfo.type,
         error: event?.target?.error,
       });
       reject(event);
     };
     reader.readAsDataURL(fileRef);
   });
+}
+
+/**
+ * Handle file preview - supports multiple data sources
+ * Supports both pre-loaded base64 data and lazy loading from File objects
+ * @param {Object} fileAttachment - File attachment object
+ * @param {boolean} isDev - Development mode flag for logging
+ * @returns {Promise<Object>} Preview data or error
+ */
+export async function handleFilePreview(fileAttachment, isDev = false) {
+  // Check if we have any data source available
+  if (!fileAttachment.fileRef && !fileAttachment.data) {
+    return {
+      success: false,
+      error: {
+        title: `Unable to preview "${fileAttachment.name}". File data not available.`,
+        description: 'File previews require file data or a file reference.',
+      },
+    };
+  }
+
+  let fileData = fileAttachment.data;
+
+  // Lazy load: convert File reference to base64 only when needed
+  if (!fileData && fileAttachment.fileRef) {
+    try {
+      fileData = await lazyLoadFileData(fileAttachment.fileRef, {
+        name: fileAttachment.name,
+        type: fileAttachment.type,
+      });
+    } catch (error) {
+      if (isDev) {
+        console.error('File preview lazy load failed:', error);
+      }
+      return {
+        success: false,
+        error: {
+          title: `Failed to load preview for "${fileAttachment.name}". The file may be corrupted or inaccessible.`,
+          description: 'Try re-uploading the file or contact support if the issue persists.',
+        },
+      };
+    }
+  }
+
+  return {
+    success: true,
+    data: {
+      originalFile: {
+        name: fileAttachment.name,
+        type: fileAttachment.type,
+        data: fileData,
+        size: fileAttachment.size,
+      },
+      convertedData: null,
+      showOriginal: true,
+    },
+  };
+}
+
+/**
+ * Handle file drop validation and processing
+ * @param {Array} droppedFiles - Files from drop event
+ * @param {Array} selectedFiles - Currently selected files
+ * @param {Function} validateFileFn - File validation function
+ * @param {Object} validationOptions - Validation options
+ * @returns {Object} Result with validFiles and errors
+ */
+export function handleFileDrop(droppedFiles, selectedFiles, validateFileFn, validationOptions) {
+  const validFiles = [];
+  const errors = [];
+
+  const { isValid, totalMB } = validateFileSize(selectedFiles, droppedFiles);
+
+  if (!isValid) {
+    return {
+      success: false,
+      sizeError: `Total file size (${totalMB} MB) exceeds the 5 MB limit. Please remove some files or select smaller files.`,
+      validFiles: [],
+      errors: [],
+    };
+  }
+
+  droppedFiles.forEach((file) => {
+    const error = validateFileFn(file, validationOptions);
+    if (error) {
+      errors.push(`${file.name}: ${error}`);
+    } else {
+      validFiles.push(createFileObject(file));
+    }
+  });
+
+  return {
+    success: validFiles.length > 0 || errors.length === 0,
+    validFiles,
+    errors,
+    sizeError: null,
+  };
+}
+
+/**
+ * Generate style classes for chat sidebar layout
+ * @param {boolean} isExpanded - Whether sidebar is expanded
+ * @param {boolean} shouldShowPreviewPanel - Whether preview panel should show
+ * @param {Function} cn - Classname utility function
+ * @returns {Object} Object containing all style classes
+ */
+export function getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn) {
+  return {
+    contentContainer: cn(
+      'flex flex-1 flex-col gap-4 mx-auto w-full max-w-5xl',
+      shouldShowPreviewPanel ? 'lg:mx-0 lg:flex-none lg:w-auto' : undefined
+    ),
+    contentWrapper: cn(
+      'flex flex-1 min-h-0 overflow-hidden',
+      shouldShowPreviewPanel ? 'flex-row gap-0' : 'flex-col'
+    ),
+    chatSection: cn(
+      'flex flex-col overflow-hidden',
+      shouldShowPreviewPanel ? 'flex-1 min-w-0' : 'flex-1'
+    ),
+    sidebarContent: cn(
+      'flex-1 min-h-0 overflow-y-auto px-4 py-4',
+      isExpanded ? 'lg:px-8' : undefined
+    ),
+    quickPromptsOuter: cn(
+      'px-4 py-3 lg:border-sidebar-border',
+      isExpanded ? 'lg:px-8' : undefined
+    ),
+    quickPromptsInner: cn(
+      'space-y-2 mx-auto w-full max-w-5xl',
+      shouldShowPreviewPanel ? 'lg:mx-0' : undefined
+    ),
+    footer: cn(
+      'border-t border-b border-l border-r border-border/60 rounded-lg lg:border-sidebar-border m-2',
+      isExpanded ? 'lg:px-8' : undefined
+    ),
+    footerInner: cn(
+      'relative flex items-stretch gap-2 mx-auto w-full max-w-5xl h-full',
+      shouldShowPreviewPanel ? 'lg:mx-0' : undefined
+    ),
+    previewSection: cn(
+      'flex min-h-0 flex-col overflow-y-auto border-l border-border/60',
+      'flex-[3]'
+    ),
+    previewPanel: cn('flex flex-1 flex-col h-full bg-background'),
+  };
 }

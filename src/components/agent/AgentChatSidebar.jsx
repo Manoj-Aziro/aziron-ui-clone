@@ -56,6 +56,9 @@ import {
   revokeMessageBlobUrls,
   getActiveConversationLabel,
   processConversationHistory,
+  handleFilePreview,
+  handleFileDrop,
+  getChatSidebarClasses,
 } from './utils';
 
 export function AgentChatSidebar({
@@ -276,37 +279,23 @@ export function AgentChatSidebar({
 
     setUploadError(null);
 
-    const validFiles = [];
-    const errors = [];
+    const result = handleFileDrop(files, selectedFiles, validateFile, {
+      maxSizeMB: MAX_FILE_SIZE_MB,
+      allowedMimeTypes: ALLOWED_FILE_TYPES,
+      acceptedExtensions: ALLOWED_FILE_EXTENSIONS,
+    });
 
-    const { isValid, totalMB } = validateFileSize(selectedFiles, files);
-
-    if (!isValid) {
-      setUploadError(
-        `Total file size (${totalMB} MB) exceeds the 5 MB limit. Please remove some files or select smaller files.`
-      );
+    if (result.sizeError) {
+      setUploadError(result.sizeError);
       return;
     }
 
-    files.forEach((file) => {
-      const error = validateFile(file, {
-        maxSizeMB: MAX_FILE_SIZE_MB,
-        allowedMimeTypes: ALLOWED_FILE_TYPES,
-        acceptedExtensions: ALLOWED_FILE_EXTENSIONS,
-      });
-      if (error) {
-        errors.push(`${file.name}: ${error}`);
-      } else {
-        validFiles.push(createFileObject(file));
-      }
-    });
-
-    if (errors.length > 0) {
-      setUploadError(errors.join('; '));
+    if (result.errors.length > 0) {
+      setUploadError(result.errors.join('; '));
     }
 
-    if (validFiles.length > 0) {
-      setSelectedFiles((prev) => [...prev, ...validFiles]);
+    if (result.validFiles.length > 0) {
+      setSelectedFiles((prev) => [...prev, ...result.validFiles]);
     }
   };
 
@@ -543,43 +532,7 @@ export function AgentChatSidebar({
       </Button>
     ) : null;
 
-  const contentContainerClasses = cn(
-    'flex flex-1 flex-col gap-4 mx-auto w-full max-w-5xl',
-    shouldShowPreviewPanel ? 'lg:mx-0 lg:flex-none lg:w-auto' : undefined
-  );
-  const contentWrapperClasses = cn(
-    'flex flex-1 min-h-0 overflow-hidden',
-    shouldShowPreviewPanel ? 'flex-row gap-0' : 'flex-col'
-  );
-  const chatSectionClasses = cn(
-    'flex flex-col overflow-hidden',
-    shouldShowPreviewPanel ? 'flex-1 min-w-0' : 'flex-1'
-  );
-  const sidebarContentClasses = cn(
-    'flex-1 min-h-0 overflow-y-auto px-4 py-4',
-    isExpanded ? 'lg:px-8' : undefined
-  );
-  const quickPromptsOuterClasses = cn(
-    'px-4 py-3 lg:border-sidebar-border',
-    isExpanded ? 'lg:px-8' : undefined
-  );
-  const quickPromptsInnerClasses = cn(
-    'space-y-2 mx-auto w-full max-w-5xl',
-    shouldShowPreviewPanel ? 'lg:mx-0' : undefined
-  );
-  const footerClasses = cn(
-    'border-t border-b border-l border-r border-border/60 rounded-lg lg:border-sidebar-border m-2',
-    isExpanded ? 'lg:px-8' : undefined
-  );
-  const footerInnerClasses = cn(
-    'relative flex items-stretch gap-2 mx-auto w-full max-w-5xl h-full',
-    shouldShowPreviewPanel ? 'lg:mx-0' : undefined
-  );
-  const previewSectionClasses = cn(
-    'flex min-h-0 flex-col overflow-y-auto border-l border-border/60',
-    'flex-[3]'
-  );
-  const previewPanelClasses = cn('flex flex-1 flex-col h-full bg-background');
+  const classes = getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn);
 
   return (
     <SidebarRight
@@ -592,10 +545,10 @@ export function AgentChatSidebar({
       style={style}
       {...props}
     >
-      <div className={contentWrapperClasses}>
-        <div className={chatSectionClasses}>
-          <SidebarContent className={sidebarContentClasses}>
-            <div ref={messagesContainerRef} className={contentContainerClasses}>
+      <div className={classes.contentWrapper}>
+        <div className={classes.chatSection}>
+          <SidebarContent className={classes.sidebarContent}>
+            <div ref={messagesContainerRef} className={classes.contentContainer}>
               {messages.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
                   <MessageSquare
@@ -698,35 +651,27 @@ export function AgentChatSidebar({
                                 key={`${msg.id}-file-${index}`}
                                 fileAttachment={fileAttachment}
                                 onClick={async () => {
-                                  // Only show preview if file data is available
-                                  if (fileAttachment.data) {
-                                    setPreviewData({
-                                      originalFile: {
-                                        name: fileAttachment.name,
-                                        type: fileAttachment.type,
-                                        data: fileAttachment.data,
-                                        size: fileAttachment.size,
-                                      },
-                                      convertedData: null,
-                                      showOriginal: true,
+                                  const result = await handleFilePreview(
+                                    fileAttachment,
+                                    import.meta.env.DEV
+                                  );
+
+                                  if (!result.success) {
+                                    toast.error(result.error.title, {
+                                      description: result.error.description,
                                     });
-                                    const isMobile = window.innerWidth < 1024;
-                                    if (isMobile) {
-                                      setShowMobilePreview(true);
-                                    } else {
-                                      if (!isExpanded) {
-                                        onToggleExpand?.();
-                                      }
-                                      setLeftSidebarOpen(false);
-                                    }
+                                    return;
+                                  }
+
+                                  setPreviewData(result.data);
+                                  const isMobile = window.innerWidth < 1024;
+                                  if (isMobile) {
+                                    setShowMobilePreview(true);
                                   } else {
-                                    toast.error(
-                                      `Unable to preview "${fileAttachment.name}". File data not available.`,
-                                      {
-                                        description:
-                                          'File previews are only available for recently uploaded files in the current session.',
-                                      }
-                                    );
+                                    if (!isExpanded) {
+                                      onToggleExpand?.();
+                                    }
+                                    setLeftSidebarOpen(false);
                                   }
                                 }}
                               />
@@ -757,8 +702,8 @@ export function AgentChatSidebar({
           </SidebarContent>
 
           {quickPrompts.length > 0 && (
-            <div className={quickPromptsOuterClasses}>
-              <div className={quickPromptsInnerClasses}>
+            <div className={classes.quickPromptsOuter}>
+              <div className={classes.quickPromptsInner}>
                 <div className="flex flex-wrap gap-2">
                   {quickPrompts.map((prompt) => (
                     <button
@@ -890,14 +835,14 @@ export function AgentChatSidebar({
           )}
           <SidebarFooter
             ref={footerRef}
-            className={footerClasses}
+            className={classes.footer}
             style={{ height: footerHeight, position: 'relative' }}
             onDragEnter={handleDragEnter}
             onDragLeave={handleDragLeave}
             onDragOver={handleDragOver}
             onDrop={handleDrop}
           >
-            <div className={footerInnerClasses}>
+            <div className={classes.footerInner}>
               <div className="absolute bottom-2 left-2 flex flex-wrap items-center gap-1 pr-4">
                 <Button
                   size="icon"
@@ -1026,8 +971,8 @@ export function AgentChatSidebar({
         </div>
 
         {shouldShowPreviewPanel ? (
-          <div className={previewSectionClasses}>
-            <div className={previewPanelClasses}>
+          <div className={classes.previewSection}>
+            <div className={classes.previewPanel}>
               {/* Header with close button */}
               <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
                 <h2 className="text-lg font-semibold">
