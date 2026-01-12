@@ -340,7 +340,6 @@ export default function OriginalDocumentViewer({ file }) {
         >
           <div
             ref={docxPanZoom.contentRef}
-            className="relative w-full max-w-[800px]"
             style={{
               transform: `scale(${zoom / 100})`,
               transformOrigin: isMobile ? 'top left' : 'top center',
@@ -352,7 +351,7 @@ export default function OriginalDocumentViewer({ file }) {
               ref={docxContainerRef}
               className="p-4 sm:p-8"
               style={{
-                minWidth: '100%',
+                maxWidth: '800px',
                 minHeight: '400px',
               }}
             />
