@@ -328,7 +328,7 @@ export default function OriginalDocumentViewer({ file }) {
 
         <div
           ref={docxPanZoom.containerRef}
-          className="flex-1 overflow-auto bg-gray-100 px-2 py-4 flex justify-center"
+          className="flex-1 overflow-auto bg-gray-100 px-2 py-4 flex"
           {...docxPanZoom.handlers}
           role="document"
           aria-label={`Word document: ${file.name || 'Untitled'}`}
@@ -336,6 +336,7 @@ export default function OriginalDocumentViewer({ file }) {
           style={{
             userSelect: docxPanZoom.panModeActive ? 'none' : 'auto',
             alignItems: 'flex-start',
+            justifyContent: isMobile ? 'flex-start' : 'center',
           }}
         >
           <div
