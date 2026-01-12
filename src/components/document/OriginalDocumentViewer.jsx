@@ -328,7 +328,7 @@ export default function OriginalDocumentViewer({ file }) {
 
         <div
           ref={docxPanZoom.containerRef}
-          className="flex-1 overflow-auto bg-gray-100 px-2 py-4 flex justify-center"
+          className="flex-1 overflow-auto bg-gray-100 px-2 py-4 flex"
           {...docxPanZoom.handlers}
           role="document"
           aria-label={`Word document: ${file.name || 'Untitled'}`}
@@ -336,11 +336,11 @@ export default function OriginalDocumentViewer({ file }) {
           style={{
             userSelect: docxPanZoom.panModeActive ? 'none' : 'auto',
             alignItems: 'flex-start',
+            justifyContent: isMobile ? 'flex-start' : 'center',
           }}
         >
           <div
             ref={docxPanZoom.contentRef}
-            className="relative w-full max-w-[800px]"
             style={{
               transform: `scale(${zoom / 100})`,
               transformOrigin: isMobile ? 'top left' : 'top center',
@@ -352,7 +352,7 @@ export default function OriginalDocumentViewer({ file }) {
               ref={docxContainerRef}
               className="p-4 sm:p-8"
               style={{
-                minWidth: '100%',
+                maxWidth: '800px',
                 minHeight: '400px',
               }}
             />
