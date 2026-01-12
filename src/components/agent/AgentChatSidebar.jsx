@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import {
   Send,
@@ -13,11 +13,8 @@ import {
   Plus,
   Check,
 } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import rehypeHighlight from 'rehype-highlight';
+import { Streamdown } from 'streamdown';
 import { toast } from 'sonner';
-import 'highlight.js/styles/github-dark.css';
 
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
@@ -27,31 +24,42 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { AgentIcon } from '@/components/agent-icon';
-import AdaptiveCardHost from '@/components/chat/adaptive-card-host';
+import { downloadPdf } from '@/utils/download-util';
 import FileMessageBubble from '@/components/chat/FileMessageBubble';
-import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
+import DocumentPreview from '@/components/chat/DocumentPreview';
 import { getLoadingMessage } from '@/utils/chat-loading';
+import { extractDocumentData } from '@/utils/document-data';
 import {
   setCurrentQuery,
   sendAgentMessage,
-  addAgentMessage,
   resetChat,
   setAgentConversationHistory,
   updateFileUploadProgress,
 } from '@/redux/slices/chatSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import DocumentViewer from '@/components/document/DocumentViewer';
-import { createDocumentRegistry } from '@/config/document-actions-config';
-import {
-  handleAdaptiveCardAction as executeDocumentAction,
-  extractActionMetadata,
-} from '@/utils/document-actions';
 import FileUploadPreview from '@/components/file-upload-preview';
 import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { useAgentSidebar } from '@/components/app-layout';
 import { validateFile } from '@/utils';
-import { ALLOWED_FILE_TYPES, ALLOWED_FILE_EXTENSIONS, DEV_ENV } from '@/constants';
+import { ALLOWED_FILE_TYPES, ALLOWED_FILE_EXTENSIONS } from '@/constants';
 import { getConversationHistory, getConversationDetail } from '@/services/apiService';
+import {
+  INITIAL_FOOTER_HEIGHT,
+  MAX_FILE_SIZE_MB,
+  normalizeConversationMessages,
+  validateFileSize,
+  createFileObject,
+  createFileAttachmentInfo,
+  createProgressCallback,
+  revokeBlobUrls,
+  revokeMessageBlobUrls,
+  getActiveConversationLabel,
+  processConversationHistory,
+  handleFilePreview,
+  handleFileDrop,
+  getChatSidebarClasses,
+} from './utils';
 
 export function AgentChatSidebar({
   agent,
@@ -77,11 +85,9 @@ export function AgentChatSidebar({
   const messagesContainerRef = useRef(null);
   const footerRef = useRef(null);
   const textareaRef = useRef(null);
-  const INITIAL_FOOTER_HEIGHT = 150;
   const [footerHeight, setFooterHeight] = useState(INITIAL_FOOTER_HEIGHT);
   const [maxFooterHeight, setMaxFooterHeight] = useState(240);
   const [previewData, setPreviewData] = useState(null);
-  const [downloadingMessageId, setDownloadingMessageId] = useState(null);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [uploadError, setUploadError] = useState(null);
@@ -95,67 +101,19 @@ export function AgentChatSidebar({
   });
   const [historyLoadingId, setHistoryLoadingId] = useState(null);
   const [historyError, setHistoryError] = useState(null);
-  const dragCounterRef = useRef(0); // Track drag enter/leave for nested elements
+  const dragCounterRef = useRef(0);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
-  const activeConversationLabel = useMemo(() => {
-    if (!conversationId) return null;
-    const matchedHistory = conversationHistory.items.find((item) => item.id === conversationId);
-    if (matchedHistory?.text) {
-      return matchedHistory.text;
-    }
-    const idLabel = String(conversationId);
-    return `Conversation ${idLabel.slice(0, 6)}...`;
-  }, [conversationId, conversationHistory.items]);
-
-  // Get left sidebar controls from context
-  const { leftSidebarOpen, setLeftSidebarOpen } = useAgentSidebar();
-
-  // Create document action registry with callbacks
-  const documentRegistry = useMemo(
-    () =>
-      createDocumentRegistry({
-        onPreview: (actionData) => {
-          // Extract from normalized structure
-          const originalFile = actionData.originalFile;
-
-          // Extract actual document data from parsedData
-          const documentData = actionData.parsedData?.data;
-
-          // Extract type and template from parsedData.metadata
-          const metadata = actionData.parsedData?.metadata || {};
-          const documentType = metadata.type || 'resume';
-          const documentTemplate = metadata.template || 'professional';
-
-          // Show preview in right panel - show converted document by default
-          setPreviewData({
-            originalFile,
-            convertedData: documentData,
-            showOriginal: false,
-            documentType,
-            documentTemplate,
-          });
-          const isMobile = window.innerWidth < 1024;
-          if (isMobile) {
-            setShowMobilePreview(true);
-          } else {
-            if (!isExpanded) {
-              onToggleExpand?.();
-            }
-            setLeftSidebarOpen(false);
-          }
-        },
-        setIsDownloading: (isDownloading, messageId) => {
-          setDownloadingMessageId(isDownloading ? messageId : null);
-        },
-      }),
-    [isExpanded, onToggleExpand, setLeftSidebarOpen]
+  const activeConversationLabel = useMemo(
+    () => getActiveConversationLabel(conversationId, conversationHistory.items),
+    [conversationId, conversationHistory.items]
   );
+
+  const { leftSidebarOpen, setLeftSidebarOpen } = useAgentSidebar();
 
   // Automatically collapse/expand left sidebar based on preview state
   useEffect(() => {
     if (previewData && isExpanded) {
-      // Collapse the left sidebar when document preview is shown
       setLeftSidebarOpen(false);
     }
   }, [previewData, isExpanded, setLeftSidebarOpen]);
@@ -164,64 +122,6 @@ export function AgentChatSidebar({
     setHistoryLoadingId(null);
     setHistoryError(null);
   }, [agent?.id, authenticatedUserId]);
-
-  const normalizeConversationMessages = useCallback((conversationData) => {
-    if (!conversationData || !Array.isArray(conversationData.messages)) {
-      return [];
-    }
-
-    const normalized = [...conversationData.messages]
-      .sort((a, b) => {
-        if (typeof a.sequence === 'number' && typeof b.sequence === 'number') {
-          return a.sequence - b.sequence;
-        }
-        const aTime = new Date(a?.created_at ?? 0).getTime();
-        const bTime = new Date(b?.created_at ?? 0).getTime();
-        return aTime - bTime;
-      })
-      .flatMap((messageItem) => {
-        const isAssistant = messageItem.role === 'assistant';
-        const rawContent = isAssistant
-          ? (messageItem.content ?? '')
-          : (messageItem.message ?? messageItem.content ?? '');
-        const contentPieces = Array.isArray(rawContent) ? rawContent : [rawContent];
-
-        return contentPieces
-          .map((contentPiece, index) => {
-            let text = contentPiece;
-
-            if (typeof text === 'object' && text !== null) {
-              try {
-                text = JSON.stringify(text);
-              } catch (error) {
-                console.error('Failed to stringify conversation message content', error);
-                text = '';
-              }
-            } else if (typeof text !== 'string') {
-              text = text == null ? '' : String(text);
-            }
-
-            if (!text) {
-              return null;
-            }
-
-            return {
-              id:
-                (contentPieces.length === 1
-                  ? messageItem.id
-                  : `${messageItem.id || conversationData.id}-${index}`) ||
-                `${conversationData.id}-${messageItem.sequence ?? messageItem.created_at ?? Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              sender: isAssistant ? 'agent' : 'user',
-              data: text,
-              model: messageItem.metadata?.model,
-              error: false,
-            };
-          })
-          .filter(Boolean);
-      });
-
-    return normalized;
-  }, []);
 
   // Fetch top conversation history for selected agent
   useEffect(() => {
@@ -247,24 +147,12 @@ export function AgentChatSidebar({
             ? payload
             : [];
 
-        const sorted = conversationsData
-          .filter((conversation) => {
-            const matchesAgent = conversation?.agent_id === agent.id;
-            const matchesUser = authenticatedUserId
-              ? conversation?.user_id === authenticatedUserId
-              : true;
-            return matchesAgent && matchesUser;
-          })
-          .sort((a, b) => {
-            const aTime = new Date(a?.updated_at ?? a?.created_at ?? 0).getTime();
-            const bTime = new Date(b?.updated_at ?? b?.created_at ?? 0).getTime();
-            return bTime - aTime;
-          })
-          .slice(0, 3)
-          .map((conversation) => ({
-            id: conversation.id,
-            text: conversation.title || 'New Chat',
-          }));
+        const sorted = processConversationHistory(
+          conversationsData,
+          agent.id,
+          authenticatedUserId,
+          3
+        );
 
         setConversationHistory({ items: sorted, isLoading: false, error: null });
       } catch (error) {
@@ -285,41 +173,6 @@ export function AgentChatSidebar({
     };
   }, [agent?.id, authenticatedUserId]);
 
-  const handleAdaptiveCardAction = useCallback(
-    async (actionData, messageId) => {
-      if (!actionData || !actionData.action) return;
-
-      try {
-        // Log the incoming action data for debugging (development only)
-        if (DEV_ENV) {
-          console.log('Incoming action data:', actionData);
-        }
-        // Extract and normalize action metadata
-        const normalized = extractActionMetadata(actionData);
-        if (DEV_ENV) {
-          console.log('Normalized action data:', normalized);
-        }
-
-        // Handle the action using the generic registry
-        await executeDocumentAction(normalized, documentRegistry, messageId);
-      } catch (error) {
-        console.error('Failed to handle document action:', error);
-
-        // Optionally dispatch error message to chat
-        dispatch(
-          addAgentMessage({
-            agentId: agent.id,
-            response: {
-              content: `Failed to ${actionData.action} document. Please try again.`,
-              model: 'error',
-            },
-          })
-        );
-      }
-    },
-    [documentRegistry, dispatch, agent.id]
-  );
-
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages.length]);
@@ -327,26 +180,11 @@ export function AgentChatSidebar({
   // Cleanup preview URLs when component unmounts
   useEffect(() => {
     return () => {
-      // Revoke blob URLs from messages - runs only once on unmount, not on every messages change
-      messages.forEach((msg) => {
-        if (msg.fileAttachments && Array.isArray(msg.fileAttachments)) {
-          msg.fileAttachments.forEach((attachment) => {
-            if (attachment?.preview && attachment.preview.startsWith('blob:')) {
-              URL.revokeObjectURL(attachment.preview);
-            }
-          });
-        }
-      });
-
-      // Revoke blob URLs from selectedFiles preview (in case user navigates away before sending)
-      selectedFiles.forEach((fileObj) => {
-        if (fileObj.preview) {
-          URL.revokeObjectURL(fileObj.preview);
-        }
-      });
+      revokeMessageBlobUrls(messages);
+      revokeBlobUrls(selectedFiles);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Empty dependency array - only run on unmount
+  }, []);
 
   useLayoutEffect(() => {
     function updateHeights() {
@@ -439,59 +277,25 @@ export function AgentChatSidebar({
     const files = Array.from(e.dataTransfer.files);
     if (files.length === 0) return;
 
-    // Clear any previous upload errors
     setUploadError(null);
 
-    const validFiles = [];
-    const errors = [];
+    const result = handleFileDrop(files, selectedFiles, validateFile, {
+      maxSizeMB: MAX_FILE_SIZE_MB,
+      allowedMimeTypes: ALLOWED_FILE_TYPES,
+      acceptedExtensions: ALLOWED_FILE_EXTENSIONS,
+    });
 
-    // Calculate current total size of already selected files
-    const currentTotalSize = selectedFiles.reduce((sum, fileObj) => sum + fileObj.file.size, 0);
-
-    // Calculate total size of new files
-    const newFilesSize = files.reduce((sum, file) => sum + file.size, 0);
-
-    // Check if combined total exceeds 5MB
-    const totalSize = currentTotalSize + newFilesSize;
-    const maxTotalSize = 5 * 1024 * 1024; // 5MB in bytes
-
-    if (totalSize > maxTotalSize) {
-      const totalMB = (totalSize / (1024 * 1024)).toFixed(2);
-      setUploadError(
-        `Total file size (${totalMB} MB) exceeds the 5 MB limit. Please remove some files or select smaller files.`
-      );
+    if (result.sizeError) {
+      setUploadError(result.sizeError);
       return;
     }
 
-    // Validate each file for type and individual constraints
-    files.forEach((file) => {
-      const error = validateFile(file, {
-        maxSizeMB: 5, // Individual file still can't exceed 5MB
-        allowedMimeTypes: ALLOWED_FILE_TYPES,
-        acceptedExtensions: ALLOWED_FILE_EXTENSIONS,
-      });
-      if (error) {
-        errors.push(`${file.name}: ${error}`);
-      } else {
-        // Create blob URL for image preview
-        const preview = file.type?.startsWith('image/') ? URL.createObjectURL(file) : null;
-        validFiles.push({
-          file,
-          preview,
-          id: `${Date.now()}-${Math.random()}`,
-          uploadProgress: 0,
-          uploadStatus: 'idle',
-        });
-      }
-    });
-
-    if (errors.length > 0) {
-      setUploadError(errors.join('; '));
+    if (result.errors.length > 0) {
+      setUploadError(result.errors.join('; '));
     }
 
-    // Add valid files to existing selection
-    if (validFiles.length > 0) {
-      setSelectedFiles((prev) => [...prev, ...validFiles]);
+    if (result.validFiles.length > 0) {
+      setSelectedFiles((prev) => [...prev, ...result.validFiles]);
     }
   };
 
@@ -576,12 +380,7 @@ export function AgentChatSidebar({
       return;
     }
     dispatch(resetChat({ agentId: agent.id }));
-    // Clean up blob URLs
-    selectedFiles.forEach((fileObj) => {
-      if (fileObj.preview) {
-        URL.revokeObjectURL(fileObj.preview);
-      }
-    });
+    revokeBlobUrls(selectedFiles);
     setSelectedFiles([]);
     setPreviewData(null);
     setUploadError(null);
@@ -591,35 +390,18 @@ export function AgentChatSidebar({
   };
 
   const handleFileSelect = (file) => {
-    // Clear any previous upload errors
     setUploadError(null);
 
-    // Calculate current total size of already selected files
-    const currentTotalSize = selectedFiles.reduce((sum, fileObj) => sum + fileObj.file.size, 0);
+    const { isValid, totalMB } = validateFileSize(selectedFiles, file);
 
-    // Check if adding this file would exceed 5MB total
-    const totalSize = currentTotalSize + file.size;
-    const maxTotalSize = 5 * 1024 * 1024; // 5MB in bytes
-
-    if (totalSize > maxTotalSize) {
-      const totalMB = (totalSize / (1024 * 1024)).toFixed(2);
+    if (!isValid) {
       setUploadError(
         `Total file size (${totalMB} MB) exceeds the 5 MB limit. Please remove some files before adding more.`
       );
       return;
     }
 
-    // Create blob URL for image preview
-    const preview = file.type?.startsWith('image/') ? URL.createObjectURL(file) : null;
-
-    // Add file to array with unique ID and progress tracking
-    const fileObj = {
-      file,
-      preview,
-      id: `${Date.now()}-${Math.random()}`,
-      uploadProgress: 0,
-      uploadStatus: 'idle', // 'idle' | 'uploading' | 'completed' | 'error'
-    };
+    const fileObj = createFileObject(file);
     setSelectedFiles((prev) => [...prev, fileObj]);
   };
 
@@ -638,97 +420,29 @@ export function AgentChatSidebar({
       setIsUploading(true);
       const userMessage = message.trim();
 
-      // Clear the input
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
 
-      // Extract File objects from selectedFiles
       const filesToSend = selectedFiles.map((fileObj) => fileObj.file);
+      const fileAttachmentsInfo = selectedFiles.map(createFileAttachmentInfo);
 
-      /**
-       * LAZY LOADING OPTIMIZATION:
-       * Store File object references instead of base64-encoded data to reduce memory usage.
-       * - File references are lightweight (just metadata + pointer to file data)
-       * - Base64 encoding increases size by ~33% and keeps data in memory
-       * - Files are converted to base64 only when preview is requested (on-demand)
-       * - Significantly reduces memory footprint, especially with large files or multiple attachments
-       */
-      const fileAttachmentsInfo = selectedFiles.map((f) => ({
-        name: f.file.name,
-        size: f.file.size,
-        type: f.file.type,
-        fileRef: f.file, // Store File object reference for lazy loading
-        preview: f.preview, // Keep preview URL for images
-        uploadProgress: 0,
-        uploadStatus: 'uploading',
-      }));
-
-      // Clean up blob URLs and clear selected files immediately
-      selectedFiles.forEach((fileObj) => {
-        if (fileObj.preview) {
-          URL.revokeObjectURL(fileObj.preview);
-        }
-      });
+      revokeBlobUrls(selectedFiles);
       setSelectedFiles([]);
 
-      // Create progress callback for individual files based on their sizes
-      const createProgressCallback = (fileSizes) => {
-        // Calculate cumulative byte ranges for each file
-        const fileRanges = [];
-        let cumulativeBytes = 0;
-        fileSizes.forEach((size) => {
-          fileRanges.push({
-            start: cumulativeBytes,
-            end: cumulativeBytes + size,
-            size: size,
-          });
-          cumulativeBytes += size;
-        });
-
-        return (progressEvent) => {
-          if (progressEvent.total) {
-            const totalUploaded = progressEvent.loaded;
-
-            // Calculate progress for each file based on uploaded bytes
-            const updatedAttachments = fileAttachmentsInfo.map((f, idx) => {
-              const range = fileRanges[idx];
-              let fileProgress = 0;
-
-              if (totalUploaded >= range.end) {
-                // File completely uploaded
-                fileProgress = 100;
-              } else if (totalUploaded > range.start) {
-                // File partially uploaded
-                const bytesUploaded = totalUploaded - range.start;
-                fileProgress = Math.round((bytesUploaded / range.size) * 100);
-              } else {
-                // File not yet started
-                fileProgress = 0;
-              }
-
-              return {
-                ...f,
-                uploadProgress: fileProgress,
-                uploadStatus:
-                  fileProgress === 100 ? 'completed' : fileProgress > 0 ? 'uploading' : 'idle',
-              };
-            });
-
-            // Update the last user message with file upload progress
-            dispatch(
-              updateFileUploadProgress({
-                agentId: agent.id,
-                fileAttachments: updatedAttachments,
-              })
-            );
-          }
-        };
-      };
-
       const fileSizes = filesToSend.map((f) => f.size);
-      const onUploadProgress = createProgressCallback(fileSizes);
+      const onUploadProgress = createProgressCallback(
+        fileSizes,
+        fileAttachmentsInfo,
+        (updatedAttachments) => {
+          dispatch(
+            updateFileUploadProgress({
+              agentId: agent.id,
+              fileAttachments: updatedAttachments,
+            })
+          );
+        }
+      );
 
       try {
-        // Send files + message together to sendAgentMessage with progress callback
         await dispatch(
           sendAgentMessage({
             agentId: agent.id,
@@ -741,7 +455,6 @@ export function AgentChatSidebar({
           })
         ).unwrap();
 
-        // All files completed - update with final status
         const completedAttachments = fileAttachmentsInfo.map((f) => ({
           ...f,
           uploadProgress: 100,
@@ -759,7 +472,6 @@ export function AgentChatSidebar({
       } catch (error) {
         console.error('File upload failed:', error);
 
-        // Update message with error status
         const errorAttachments = fileAttachmentsInfo.map((f) => ({
           ...f,
           uploadProgress: 0,
@@ -820,43 +532,7 @@ export function AgentChatSidebar({
       </Button>
     ) : null;
 
-  const contentContainerClasses = cn(
-    'flex flex-1 flex-col gap-4 mx-auto w-full max-w-5xl',
-    shouldShowPreviewPanel ? 'lg:mx-0 lg:flex-none lg:w-auto' : undefined
-  );
-  const contentWrapperClasses = cn(
-    'flex flex-1 min-h-0 overflow-hidden',
-    shouldShowPreviewPanel ? 'flex-row gap-0' : 'flex-col'
-  );
-  const chatSectionClasses = cn(
-    'flex flex-col overflow-hidden',
-    shouldShowPreviewPanel ? 'flex-1 min-w-0' : 'flex-1'
-  );
-  const sidebarContentClasses = cn(
-    'flex-1 min-h-0 overflow-y-auto px-4 py-4',
-    isExpanded ? 'lg:px-8' : undefined
-  );
-  const quickPromptsOuterClasses = cn(
-    'px-4 py-3 lg:border-sidebar-border',
-    isExpanded ? 'lg:px-8' : undefined
-  );
-  const quickPromptsInnerClasses = cn(
-    'space-y-2 mx-auto w-full max-w-5xl',
-    shouldShowPreviewPanel ? 'lg:mx-0' : undefined
-  );
-  const footerClasses = cn(
-    'border-t border-b border-l border-r border-border/60 rounded-lg lg:border-sidebar-border m-2',
-    isExpanded ? 'lg:px-8' : undefined
-  );
-  const footerInnerClasses = cn(
-    'relative flex items-stretch gap-2 mx-auto w-full max-w-5xl h-full',
-    shouldShowPreviewPanel ? 'lg:mx-0' : undefined
-  );
-  const previewSectionClasses = cn(
-    'flex min-h-0 flex-col overflow-y-auto border-l border-border/60',
-    'flex-[3]'
-  );
-  const previewPanelClasses = cn('flex flex-1 flex-col h-full bg-background');
+  const classes = getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn);
 
   return (
     <SidebarRight
@@ -869,10 +545,10 @@ export function AgentChatSidebar({
       style={style}
       {...props}
     >
-      <div className={contentWrapperClasses}>
-        <div className={chatSectionClasses}>
-          <SidebarContent className={sidebarContentClasses}>
-            <div ref={messagesContainerRef} className={contentContainerClasses}>
+      <div className={classes.contentWrapper}>
+        <div className={classes.chatSection}>
+          <SidebarContent className={classes.sidebarContent}>
+            <div ref={messagesContainerRef} className={classes.contentContainer}>
               {messages.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
                   <MessageSquare
@@ -884,11 +560,22 @@ export function AgentChatSidebar({
               ) : (
                 messages.map((msg) => {
                   const isAgentMessage = msg.sender === 'agent';
-                  const adaptiveCardPayload = isAgentMessage
-                    ? parseAdaptiveCardPayload(msg.data)
-                    : null;
-                  const hasAdaptiveCard = isAgentMessage && !msg.error && adaptiveCardPayload;
                   const isError = isAgentMessage && msg.error;
+
+                  let documentData =
+                    isAgentMessage && !isError ? extractDocumentData(msg.data) : null;
+
+                  // Merge message metadata into documentData if available
+                  if (documentData && msg.metadata) {
+                    documentData = {
+                      ...documentData,
+                      metadata: {
+                        ...documentData.metadata,
+                        ...msg.metadata,
+                      },
+                    };
+                  }
+
                   const messageAlignment = isAgentMessage ? 'justify-start' : 'justify-end';
                   const hasFileAttachments =
                     !isAgentMessage && msg.fileAttachments && msg.fileAttachments.length > 0;
@@ -899,7 +586,7 @@ export function AgentChatSidebar({
                         ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
                         : 'text-foreground'
                       : hasFileAttachments
-                        ? 'rounded-lg bg-muted p-3 text-foreground' // Unified background for file + text
+                        ? 'rounded-lg bg-muted p-3 text-foreground'
                         : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
                   );
 
@@ -907,26 +594,54 @@ export function AgentChatSidebar({
                     <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
                       <div className={wrapperClass}>
                         {isAgentMessage ? (
-                          hasAdaptiveCard ? (
-                            <AdaptiveCardHost
-                              payload={adaptiveCardPayload}
-                              onAction={(actionData) =>
-                                handleAdaptiveCardAction(actionData, msg.id)
-                              }
-                              isLoading={downloadingMessageId === msg.id}
-                              loadingAction="download"
-                            />
-                          ) : isError ? (
+                          isError ? (
                             <span>{msg.data}</span>
+                          ) : documentData ? (
+                            <DocumentPreview
+                              documentData={documentData}
+                              onDownload={async () => {
+                                try {
+                                  const documentType = documentData.metadata?.type || 'resume';
+                                  const documentTemplate =
+                                    documentData.metadata?.template || 'professional';
+
+                                  await downloadPdf(
+                                    documentData.data || documentData,
+                                    documentType,
+                                    documentTemplate,
+                                    documentData.name
+                                  );
+                                } catch (error) {
+                                  console.error('Failed to download document:', error);
+                                }
+                              }}
+                              onPreview={() => {
+                                setPreviewData({
+                                  originalFile: {
+                                    name: documentData.name || 'document.pdf',
+                                    type: documentData.type || 'application/pdf',
+                                    data: documentData.data,
+                                    size: documentData.size,
+                                  },
+                                  convertedData: documentData.data,
+                                  showOriginal: false,
+                                  documentType: documentData.metadata?.type || 'resume',
+                                  documentTemplate:
+                                    documentData.metadata?.template || 'professional',
+                                });
+                                const isMobile = window.innerWidth < 1024;
+                                if (isMobile) {
+                                  setShowMobilePreview(true);
+                                } else if (!isExpanded) {
+                                  onToggleExpand?.();
+                                }
+                              }}
+                            />
                           ) : (
                             <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800">
-                              <ReactMarkdown
-                                className="prose max-w-none text-sm dark:prose-invert"
-                                remarkPlugins={[remarkGfm]}
-                                rehypePlugins={[rehypeHighlight]}
-                              >
+                              <Streamdown className="prose max-w-none text-sm dark:prose-invert">
                                 {msg.data}
-                              </ReactMarkdown>
+                              </Streamdown>
                             </div>
                           )
                         ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
@@ -936,60 +651,27 @@ export function AgentChatSidebar({
                                 key={`${msg.id}-file-${index}`}
                                 fileAttachment={fileAttachment}
                                 onClick={async () => {
-                                  // Preview uploaded document - lazy load base64 data
-                                  if (fileAttachment.fileRef || fileAttachment.data) {
-                                    let fileData = fileAttachment.data;
+                                  const result = await handleFilePreview(
+                                    fileAttachment,
+                                    import.meta.env.DEV
+                                  );
 
-                                    // Lazy load: convert File reference to base64 only when needed
-                                    if (!fileData && fileAttachment.fileRef) {
-                                      try {
-                                        const reader = new FileReader();
-                                        fileData = await new Promise((resolve, reject) => {
-                                          reader.onload = () => resolve(reader.result);
-                                          reader.onerror = (event) => {
-                                            if (DEV_ENV) {
-                                              console.error('Failed to read file with FileReader', {
-                                                fileName: fileAttachment.name,
-                                                fileType: fileAttachment.type,
-                                                error: event && event.target && event.target.error,
-                                              });
-                                            }
-                                            reject(event);
-                                          };
-                                          reader.readAsDataURL(fileAttachment.fileRef);
-                                        });
-                                      } catch (error) {
-                                        // Show user-friendly error message
-                                        toast.error(
-                                          `Failed to load preview for "${fileAttachment.name}". The file may be corrupted or inaccessible.`,
-                                          {
-                                            description:
-                                              'Try re-uploading the file or contact support if the issue persists.',
-                                          }
-                                        );
-                                        return;
-                                      }
-                                    }
-
-                                    setPreviewData({
-                                      originalFile: {
-                                        name: fileAttachment.name,
-                                        type: fileAttachment.type,
-                                        data: fileData,
-                                        size: fileAttachment.size,
-                                      },
-                                      convertedData: null,
-                                      showOriginal: true,
+                                  if (!result.success) {
+                                    toast.error(result.error.title, {
+                                      description: result.error.description,
                                     });
-                                    const isMobile = window.innerWidth < 1024;
-                                    if (isMobile) {
-                                      setShowMobilePreview(true);
-                                    } else {
-                                      if (!isExpanded) {
-                                        onToggleExpand?.();
-                                      }
-                                      setLeftSidebarOpen(false);
+                                    return;
+                                  }
+
+                                  setPreviewData(result.data);
+                                  const isMobile = window.innerWidth < 1024;
+                                  if (isMobile) {
+                                    setShowMobilePreview(true);
+                                  } else {
+                                    if (!isExpanded) {
+                                      onToggleExpand?.();
                                     }
+                                    setLeftSidebarOpen(false);
                                   }
                                 }}
                               />
@@ -1020,8 +702,8 @@ export function AgentChatSidebar({
           </SidebarContent>
 
           {quickPrompts.length > 0 && (
-            <div className={quickPromptsOuterClasses}>
-              <div className={quickPromptsInnerClasses}>
+            <div className={classes.quickPromptsOuter}>
+              <div className={classes.quickPromptsInner}>
                 <div className="flex flex-wrap gap-2">
                   {quickPrompts.map((prompt) => (
                     <button
@@ -1088,11 +770,7 @@ export function AgentChatSidebar({
                       variant="ghost"
                       size="sm"
                       onClick={() => {
-                        selectedFiles.forEach((fileObj) => {
-                          if (fileObj.preview) {
-                            URL.revokeObjectURL(fileObj.preview);
-                          }
-                        });
+                        revokeBlobUrls(selectedFiles);
                         setSelectedFiles([]);
                       }}
                       className="h-6 text-xs"
@@ -1157,14 +835,14 @@ export function AgentChatSidebar({
           )}
           <SidebarFooter
             ref={footerRef}
-            className={footerClasses}
+            className={classes.footer}
             style={{ height: footerHeight, position: 'relative' }}
             onDragEnter={handleDragEnter}
             onDragLeave={handleDragLeave}
             onDragOver={handleDragOver}
             onDrop={handleDrop}
           >
-            <div className={footerInnerClasses}>
+            <div className={classes.footerInner}>
               <div className="absolute bottom-2 left-2 flex flex-wrap items-center gap-1 pr-4">
                 <Button
                   size="icon"
@@ -1293,8 +971,8 @@ export function AgentChatSidebar({
         </div>
 
         {shouldShowPreviewPanel ? (
-          <div className={previewSectionClasses}>
-            <div className={previewPanelClasses}>
+          <div className={classes.previewSection}>
+            <div className={classes.previewPanel}>
               {/* Header with close button */}
               <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
                 <h2 className="text-lg font-semibold">

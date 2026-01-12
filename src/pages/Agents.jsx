@@ -20,7 +20,7 @@ import { getAgents } from '@/services/apiService';
 import { cn } from '@/lib/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { AgentIcon } from '@/components/agent-icon';
-import { AgentChatSidebar } from '@/components/agent-chat-sidebar';
+import { AgentChatSidebar } from '@/components/agent/AgentChatSidebar';
 import { useNavigate } from 'react-router-dom';
 import {
   DropdownMenu,
@@ -125,8 +125,8 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
       <CardHeader className="flex flex-row items-start gap-3 p-2">
         <AgentIcon avatar={avatar} />
 
-        <div className="space-y-2 min-w-0">
-          <CardTitle className="text-lg font-semibold">{agentName}</CardTitle>
+        <div className="space-y-2 min-w-0 flex-1">
+          <CardTitle className="text-lg font-semibold truncate">{agentName}</CardTitle>
 
           <Tooltip>
             <TooltipTrigger asChild>
