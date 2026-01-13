@@ -172,8 +172,11 @@ export function createProgressCallback(fileSizes, fileAttachmentsInfo, onUpdate)
           fileProgress = 0;
         }
 
+        // Remove fileRef before storing in Redux (non-serializable)
+        const { fileRef, ...serializableAttachment } = f;
+
         return {
-          ...f,
+          ...serializableAttachment,
           uploadProgress: fileProgress,
           uploadStatus:
             fileProgress === 100 ? 'completed' : fileProgress > 0 ? 'uploading' : 'idle',
