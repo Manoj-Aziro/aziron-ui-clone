@@ -6,6 +6,7 @@ import { Toaster } from 'sonner';
 
 import { useAuth } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
+import { SentryTestButton } from '@/components/SentryTestButton';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
@@ -132,6 +133,7 @@ function App() {
           </Suspense>
         </BrowserRouter>
         <Toaster />
+        <SentryTestButton />
       </ErrorBoundary>
     </GoogleOAuthProvider>
   );
