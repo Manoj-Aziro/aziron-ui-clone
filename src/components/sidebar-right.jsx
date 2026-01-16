@@ -4,6 +4,7 @@ import { X, Maximize2, Minimize2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sidebar, SidebarHeader } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
+import PropTypes from 'prop-types';
 
 // Generic right sidebar wrapper that owns width + expand/collapse controls.
 export function SidebarRight({
@@ -89,9 +90,7 @@ export function SidebarRight({
   const resolvedHeaderActions =
     typeof headerActions === 'function' ? headerActions({ isExpanded }) : headerActions;
   const renderedChildren =
-    typeof children === 'function'
-      ? children({ isExpanded, sidebarRef })
-      : children;
+    typeof children === 'function' ? children({ isExpanded, sidebarRef }) : children;
 
   const computedStyle = {
     '--sidebar-width': `${sidebarWidth}px`,
@@ -104,8 +103,7 @@ export function SidebarRight({
       ref={sidebarRef}
       collapsible="none"
       className={cn(
-        'fixed inset-0 z-40 flex h-svh w-full flex-col overflow-hidden bg-background text-sidebar-foreground shadow-lg lg:relative lg:top-0 lg:z-auto lg:border-l lg:bg-sidebar lg:shadow-none',
-        isExpanded ? 'lg:w-full' : 'lg:w-[--sidebar-width]',
+        'fixed inset-0 z-40 flex h-full w-full flex-col overflow-hidden bg-background text-sidebar-foreground shadow-lg lg:relative lg:top-0 lg:z-auto lg:border-l lg:bg-sidebar lg:shadow-none',
         className
       )}
       style={computedStyle}
@@ -120,9 +118,7 @@ export function SidebarRight({
       />
       <SidebarHeader className="h-16 border-b border-border/60 px-4 lg:border-sidebar-border">
         <div className="flex h-full items-center justify-between">
-          <div className="flex items-center gap-3">
-            {resolvedHeaderContent}
-          </div>
+          <div className="flex items-center gap-3">{resolvedHeaderContent}</div>
           <div className="flex items-center gap-2">
             {resolvedHeaderActions}
             {showExpandToggle && typeof onToggleExpand === 'function' ? (
@@ -159,3 +155,21 @@ export function SidebarRight({
 }
 
 export default SidebarRight;
+
+SidebarRight.propTypes = {
+  isExpanded: PropTypes.bool,
+  onToggleExpand: PropTypes.func,
+  onClose: PropTypes.func,
+  headerContent: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
+  headerActions: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
+  children: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
+  className: PropTypes.string,
+  style: PropTypes.object,
+  initialWidth: PropTypes.number,
+  maxWidthRatio: PropTypes.number,
+  showExpandToggle: PropTypes.bool,
+  showCloseButton: PropTypes.bool,
+  expandAriaLabel: PropTypes.string,
+  collapseAriaLabel: PropTypes.string,
+  containerRef: PropTypes.oneOfType([PropTypes.func, PropTypes.shape({ current: PropTypes.any })]),
+};

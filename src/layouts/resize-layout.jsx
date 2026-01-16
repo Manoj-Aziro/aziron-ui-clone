@@ -1,30 +1,44 @@
 import { ResizableLayoutContext } from '@/hooks/use-resizable-layout';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect } from 'react';
 import { Group, Panel, usePanelCallbackRef } from 'react-resizable-panels';
 
 function ResizableLayout({ children, className, ...props }) {
   const [leftRef, setLeftRef] = usePanelCallbackRef();
   const [rightRef, setRightRef] = usePanelCallbackRef();
 
-  const [isToggled, setIsToggled] = useState(false);
-
   const onToggle = useCallback(() => {
-    if (isToggled) {
+    if (rightRef.getSize().asPercentage !== 100) {
       rightRef.resize('100%');
       leftRef.resize('0%');
     } else {
       rightRef.resize('25%');
       leftRef.resize('75%');
     }
+  }, [leftRef, rightRef]);
 
-    setIsToggled(!isToggled);
-  }, [isToggled, leftRef, rightRef]);
+  const closePan = useCallback(() => {
+    rightRef.resize('25%');
+    leftRef.resize('75%');
+  }, [leftRef, rightRef]);
+
+  const setPreview = useCallback(() => {
+    rightRef.resize('100%');
+    leftRef.resize('0%');
+  }, [leftRef, rightRef]);
 
   return (
     <ResizableLayoutContext.Provider
-      value={{ leftRef, setLeftRef, rightRef, setRightRef, onToggle, isToggled }}
+      value={{
+        leftRef,
+        setLeftRef,
+        rightRef,
+        setRightRef,
+        onToggle,
+        setPreview,
+        closePan,
+      }}
     >
       <Group
         direction="horizontal"
@@ -85,6 +99,7 @@ export { ResizableLayout };
 ResizableLayout.propTypes = {
   children: PropTypes.node,
   className: PropTypes.string,
+  isSidebarOpen: PropTypes.bool,
 };
 
 LeftPnl.propTypes = {

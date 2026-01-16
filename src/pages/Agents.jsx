@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { IconDotsVertical, IconFolderCode } from '@tabler/icons-react';
 
 import { AgentIcon } from '@/components/agent-icon';
-import { AgentChatSidebar } from '@/components/agent/AgentChatSidebar';
+import { AgentChatSidebar } from '@/components/agent/AgentChatSidebarNew';
 import { useAgentSidebar } from '@/components/app-layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -196,7 +196,6 @@ function Agents() {
     openCreateAgentDialog,
     isAgentSidebarOpen,
     isAgentSidebarExpanded,
-    toggleAgentSidebarExpand,
     rightSidebarContainerRef,
   } = useAgentSidebar();
 
@@ -257,19 +256,9 @@ function Agents() {
     [selectAgent]
   );
 
-  // const sidebarPortal =
-  //   isAgentSidebarOpen && selectedAgent && rightSidebarContainerRef?.current
-  //     ? createPortal(
-  //         <AgentChatSidebar
-  //           key={selectedAgent.id}
-  //           agent={selectedAgent}
-  //           onClose={clearAgentSelection}
-  //           isExpanded={isAgentSidebarExpanded}
-  //           onToggleExpand={toggleAgentSidebarExpand}
-  //         />,
-  //         rightSidebarContainerRef.current
-  //       )
-  //     : null;
+  const isSidebarOpen = Boolean(
+    isAgentSidebarOpen && selectAgent && rightSidebarContainerRef?.current
+  );
 
   return (
     <ResizableLayout>
@@ -327,15 +316,16 @@ function Agents() {
         </section>
       </ResizableLayout.LeftPanel>
 
-      {isAgentSidebarOpen && selectedAgent && rightSidebarContainerRef?.current && (
+      {isSidebarOpen && (
         <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)} minSize={400}>
           <AgentChatSidebar
             key={selectedAgent.id}
             agent={selectedAgent}
             onClose={clearAgentSelection}
             isExpanded={isAgentSidebarExpanded}
-            // isExpanded={() => {}}
-            onToggleExpand={toggleAgentSidebarExpand}
+            id="test-side"
+            className="flex"
+            // onToggleExpand={toggleAgentSidebarExpand}
           />
         </ResizableLayout.RightPanel>
       )}
