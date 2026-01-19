@@ -1,67 +1,70 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import PropTypes from 'prop-types';
 import {
-  Send,
-  Loader2,
-  Eye,
-  MessageSquare,
-  X,
-  Paperclip,
-  FileText,
   AlertCircle,
-  History,
-  Plus,
   Check,
+  Eye,
+  FileText,
+  History,
+  Loader2,
+  MessageSquare,
+  Paperclip,
+  Plus,
+  Send,
+  X,
 } from 'lucide-react';
-import { Streamdown } from 'streamdown';
+import PropTypes from 'prop-types';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { Streamdown } from 'streamdown';
 
-import { SidebarRight } from '@/components/sidebar-right-new';
-import { Button } from '@/components/ui/button';
-import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
-import { Textarea } from '@/components/ui/textarea';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { cn } from '@/lib/utils';
-import { getAgentAvatar } from '@/utils/agent-assets';
 import { AgentIcon } from '@/components/agent-icon';
-import { downloadPdf } from '@/utils/download-util';
-import FileMessageBubble from '@/components/chat/FileMessageBubble';
+import { useAgentSidebar } from '@/components/app-layout';
 import DocumentPreview from '@/components/chat/DocumentPreview';
-import { getLoadingMessage } from '@/utils/chat-loading';
-import { extractDocumentData } from '@/utils/document-data';
-import {
-  setCurrentQuery,
-  sendAgentMessage,
-  resetChat,
-  setAgentConversationHistory,
-  updateFileUploadProgress,
-} from '@/redux/slices/chatSlice';
-import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import FileMessageBubble from '@/components/chat/FileMessageBubble';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
-import { useAgentSidebar } from '@/components/app-layout';
-import { validateFile } from '@/utils';
-import { ALLOWED_FILE_TYPES, ALLOWED_FILE_EXTENSIONS } from '@/constants';
-import { getConversationHistory, getConversationDetail } from '@/services/apiService';
+import { SidebarRight } from '@/components/sidebar-right-new';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
+import { Textarea } from '@/components/ui/textarea';
+import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
+import { useResizableLayout } from '@/hooks/use-resizable-layout';
+import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { cn } from '@/lib/utils';
 import {
+  resetChat,
+  sendAgentMessage,
+  setAgentConversationHistory,
+  setCurrentQuery,
+  updateFileUploadProgress,
+} from '@/redux/slices/chatSlice';
+import { getConversationDetail, getConversationHistory } from '@/services/apiService';
+import { validateFile } from '@/utils';
+import { getAgentAvatar } from '@/utils/agent-assets';
+import { getLoadingMessage } from '@/utils/chat-loading';
+import { extractDocumentData } from '@/utils/document-data';
+import { downloadPdf } from '@/utils/download-util';
+import {
+  createFileAttachmentInfo,
+  createFileObject,
+  createProgressCallback,
+  getActiveConversationLabel,
+  getChatSidebarClasses,
+  handleFileDrop,
+  handleFilePreview,
   INITIAL_FOOTER_HEIGHT,
   MAX_FILE_SIZE_MB,
   normalizeConversationMessages,
-  validateFileSize,
-  createFileObject,
-  createFileAttachmentInfo,
-  createProgressCallback,
+  processConversationHistory,
   revokeBlobUrls,
   revokeMessageBlobUrls,
-  getActiveConversationLabel,
-  processConversationHistory,
-  handleFilePreview,
-  handleFileDrop,
-  getChatSidebarClasses,
+  validateFileSize,
 } from './utils';
-import { useResizableLayout } from '@/hooks/use-resizable-layout';
+import useComponentTracer from '@/hooks/use-comp-tracer';
+import { logger } from '@/config/telemetry';
 
 export function AgentChatSidebar({ agent, onClose, style, ...props }) {
+  useComponentTracer('AgentChatSidebarNew');
   const { onToggle, setPreview, closePan, rightRef } = useResizableLayout();
 
   const onToggleExpand = onToggle;
@@ -182,6 +185,15 @@ export function AgentChatSidebar({ agent, onClose, style, ...props }) {
 
   // Cleanup preview URLs when component unmounts
   useEffect(() => {
+    logger.emit({
+      body: 'AgentChatSidebar mounted',
+      severityText: 'INFO',
+      severityNumber: 9,
+      attributes: {
+        'log.type': 'LogRecord',
+      },
+    });
+
     return () => {
       revokeMessageBlobUrls(messages);
       revokeBlobUrls(selectedFiles);
