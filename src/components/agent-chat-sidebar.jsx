@@ -232,6 +232,7 @@ export function AgentChatSidebar({
   const isSending = status === 'loading';
 
   const handleSend = () => {
+    if (isSending) return;
     const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
 
     if (!trimmed && selectedFiles.length === 0) return;
@@ -430,7 +431,7 @@ export function AgentChatSidebar({
                   const messageAlignment = isAgentMessage ? 'justify-start' : 'justify-end';
                   const hasFileAttachments = !isAgentMessage && msg.fileAttachments && msg.fileAttachments.length > 0;
                   const wrapperClass = cn(
-                    'max-w-[85%] text-sm',
+                    'max-w-[85%] text-sm break-words',
                     isAgentMessage
                       ? isError
                         ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
