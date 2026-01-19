@@ -467,7 +467,7 @@ function VectorDatabaseDetailsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl">
+      <DialogContent className="max-w-4xl max-h-[85vh] overflow-hidden flex flex-col my-4">
         <DialogHeader className="space-y-1">
           <DialogTitle>Vector database details</DialogTitle>
           <DialogDescription>
@@ -475,9 +475,9 @@ function VectorDatabaseDetailsDialog({
           </DialogDescription>
         </DialogHeader>
         {selectedDatabase ? (
-          <div className="grid gap-6 sm:grid-cols-[240px_minmax(0,1fr)] sm:gap-x-8">
-            <div className="space-y-4 border-b border-border/60 pb-4 sm:border-b-0 sm:border-r sm:pb-0 sm:pr-4 sm:border-border/60">
-              <div className="flex items-center justify-between">
+          <div className="grid gap-6 sm:grid-cols-[240px_minmax(0,1fr)] sm:gap-x-8 flex-1 overflow-hidden">
+            <div className="flex flex-col border-b border-border/60 pb-4 sm:border-b-0 sm:border-r sm:pb-0 sm:pr-4 sm:border-border/60 overflow-hidden">
+              <div className="flex items-center justify-between mb-4 flex-shrink-0">
                 <div>
                   <p className="text-xs uppercase text-muted-foreground">Collections</p>
                   <p className="text-xs text-muted-foreground/80">
@@ -491,11 +491,13 @@ function VectorDatabaseDetailsDialog({
                 ) : null}
               </div>
               {selectedDatabase.collections?.length ? (
-                <CollectionsList
-                  collections={selectedDatabase.collections}
-                  activeCollectionId={activeCollectionId}
-                  onSelectCollection={setActiveCollectionId}
-                />
+                <div className="overflow-y-auto flex-1">
+                  <CollectionsList
+                    collections={selectedDatabase.collections}
+                    activeCollectionId={activeCollectionId}
+                    onSelectCollection={setActiveCollectionId}
+                  />
+                </div>
               ) : (
                 <div className="rounded-lg border border-dashed border-border/70 p-4 text-center text-sm text-muted-foreground space-y-3">
                   <p>This database has no collections yet.</p>
@@ -522,7 +524,7 @@ function VectorDatabaseDetailsDialog({
                 </div>
               )}
             </div>
-            <div className="space-y-5">
+            <div className="space-y-5 overflow-y-auto">
               <div className="flex flex-col gap-1">
                 <p className="text-xs uppercase text-muted-foreground">Vector database</p>
                 <h2 className="text-2xl font-semibold text-foreground break-all">
