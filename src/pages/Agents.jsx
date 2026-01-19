@@ -23,11 +23,12 @@ import {
 } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip';
-import { ResizableLayout } from '@/layouts/resize-layout';
+import { ResizableLayout, RIGHT_PANEL_MIN_WIDTH } from '@/layouts/resize-layout';
 import { cn } from '@/lib/utils';
 import { getAgents } from '@/services/apiService';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { useNavigate } from 'react-router-dom';
+import PropTypes from 'prop-types';
 
 function formatCreatedDate(value) {
   if (!value) {
@@ -257,7 +258,7 @@ function Agents() {
   );
 
   const isSidebarOpen = Boolean(
-    isAgentSidebarOpen && selectAgent && rightSidebarContainerRef?.current
+    isAgentSidebarOpen && selectedAgent && rightSidebarContainerRef?.current
   );
 
   return (
@@ -317,15 +318,16 @@ function Agents() {
       </ResizableLayout.LeftPanel>
 
       {isSidebarOpen && (
-        <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)} minSize={400}>
+        <ResizableLayout.RightPanel
+          isSelectedAgent={Boolean(selectedAgent)}
+          minSize={RIGHT_PANEL_MIN_WIDTH}
+        >
           <AgentChatSidebar
             key={selectedAgent.id}
             agent={selectedAgent}
             onClose={clearAgentSelection}
             isExpanded={isAgentSidebarExpanded}
-            id="test-side"
             className="flex"
-            // onToggleExpand={toggleAgentSidebarExpand}
           />
         </ResizableLayout.RightPanel>
       )}
@@ -336,7 +338,7 @@ function Agents() {
 export default Agents;
 
 AgentCard.propTypes = {
-  agent: Object.isRequired,
-  isSelected: Boolean,
-  onSelect: Function,
+  agent: PropTypes.object.isRequired,
+  isSelected: PropTypes.bool,
+  onSelect: PropTypes.func,
 };

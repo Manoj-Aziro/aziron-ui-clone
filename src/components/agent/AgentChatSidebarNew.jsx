@@ -67,8 +67,7 @@ export function AgentChatSidebar({ agent, onClose, style, ...props }) {
   const onToggleExpand = onToggle;
   let isExpanded;
   try {
-    const chk = rightRef?.getSize?.().asPercentage === 100 || false;
-    isExpanded = chk;
+    isExpanded = rightRef?.getSize?.().asPercentage === 100 || false;
   } catch {
     isExpanded = false;
   }
@@ -536,7 +535,6 @@ export function AgentChatSidebar({ agent, onClose, style, ...props }) {
       isExpanded={isExpanded}
       onClose={() => {
         onClose();
-        // onToggleExpand();
         onToggle();
         closePan();
       }}
@@ -639,7 +637,6 @@ export function AgentChatSidebar({ agent, onClose, style, ...props }) {
                                       documentData.metadata?.template || 'professional',
                                   });
 
-                                  // onToggleExpand?.();
                                   setPreview();
                                 }}
                               />
@@ -670,7 +667,6 @@ export function AgentChatSidebar({ agent, onClose, style, ...props }) {
                                     }
 
                                     setPreviewData(result.data);
-                                    // onToggleExpand?.();
                                     setPreview();
                                     setLeftSidebarOpen(false);
                                   }}

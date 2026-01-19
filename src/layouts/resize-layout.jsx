@@ -4,6 +4,7 @@ import PropTypes from 'prop-types';
 import { useCallback, useContext, useEffect } from 'react';
 import { Group, Panel, usePanelCallbackRef } from 'react-resizable-panels';
 
+export const RIGHT_PANEL_MIN_WIDTH = 400;
 function ResizableLayout({ children, className, ...props }) {
   const [leftRef, setLeftRef] = usePanelCallbackRef();
   const [rightRef, setRightRef] = usePanelCallbackRef();
@@ -73,9 +74,9 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
 
     if (isSelectedAgent) {
       const { asPercentage, inPixels } = rightRef.getSize();
-      const size = asPercentage > 1 ? inPixels : 400;
+      const size = asPercentage > 1 ? inPixels : RIGHT_PANEL_MIN_WIDTH;
 
-      rightRef.resize(size ?? 400);
+      rightRef.resize(size ?? RIGHT_PANEL_MIN_WIDTH);
     }
   }, [rightRef, isSelectedAgent]);
 
