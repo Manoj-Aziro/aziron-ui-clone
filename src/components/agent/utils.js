@@ -180,7 +180,7 @@ export function createProgressCallback(fileSizes, fileAttachmentsInfo, onUpdate)
         };
       });
 
-      // Log progress for debugging (remove in production)
+      // Log progress for debugging in development mode only
       if (import.meta.env.DEV) {
         console.log(
           'Upload progress:',

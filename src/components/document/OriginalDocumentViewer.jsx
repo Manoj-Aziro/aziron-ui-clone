@@ -13,30 +13,10 @@ import 'react-pdf/dist/Page/TextLayer.css';
 
 /* global atob */
 
-// Configure PDF.js worker with fallback strategy
-// Priority: 1. Local worker, 2. CDN fallback
-const configureWorker = () => {
-  const localWorkerUrl = `${window.location.origin}/pdf.worker.min.mjs`;
-  const cdnWorkerUrl = `https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/build/pdf.worker.min.mjs`;
-
-  // Try local worker first, fallback to CDN if it fails
-  pdfjs.GlobalWorkerOptions.workerSrc = localWorkerUrl;
-
-  // Test if local worker is accessible, fallback to CDN if not
-  fetch(localWorkerUrl, { method: 'HEAD' })
-    .then((response) => {
-      if (!response.ok || !response.headers.get('content-type')?.includes('javascript')) {
-        console.warn('Local PDF worker not available or wrong MIME type, using CDN fallback');
-        pdfjs.GlobalWorkerOptions.workerSrc = cdnWorkerUrl;
-      }
-    })
-    .catch(() => {
-      console.warn('Failed to fetch local PDF worker, using CDN fallback');
-      pdfjs.GlobalWorkerOptions.workerSrc = cdnWorkerUrl;
-    });
-};
-
-configureWorker();
+// Configure PDF.js worker to use CDN with matching version
+// Using CDN ensures consistent availability and correct MIME type across all environments
+pdfjs.GlobalWorkerOptions.workerSrc =
+  'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/build/pdf.worker.min.mjs';
 
 export default function OriginalDocumentViewer({ file }) {
   // Local zoom state - represents user's zoom level (100% = fit to width)

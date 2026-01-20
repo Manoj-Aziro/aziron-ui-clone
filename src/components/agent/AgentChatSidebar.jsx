@@ -437,16 +437,16 @@ export function AgentChatSidebar({
               name: attachment.name,
               type: attachment.type,
             });
-            const { fileRef, ...serializableAttachment } = attachment;
+            const { fileRef, ...attachmentWithoutFileRef } = attachment;
             return {
-              ...serializableAttachment,
+              ...attachmentWithoutFileRef,
               data: base64Data, // Add base64 data for immediate preview
             };
           } catch (error) {
             console.error('Failed to convert file to base64:', error);
             // Fallback: return without data (preview will fail but upload continues)
-            const { fileRef, ...serializableAttachment } = attachment;
-            return serializableAttachment;
+            const { fileRef, ...attachmentWithoutFileRef } = attachment;
+            return attachmentWithoutFileRef;
           }
         })
       );
