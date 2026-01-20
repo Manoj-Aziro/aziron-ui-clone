@@ -23,12 +23,12 @@ import {
 } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip';
-import { ResizableLayout, RIGHT_PANEL_MIN_WIDTH } from '@/layouts/resize-layout';
+import { ResizableLayout } from '@/layouts/resize-layout';
 import { cn } from '@/lib/utils';
 import { getAgents } from '@/services/apiService';
 import { getAgentAvatar } from '@/utils/agent-assets';
-import { useNavigate } from 'react-router-dom';
 import PropTypes from 'prop-types';
+import { useNavigate } from 'react-router-dom';
 
 function formatCreatedDate(value) {
   if (!value) {
@@ -318,10 +318,7 @@ function Agents() {
       </ResizableLayout.LeftPanel>
 
       {isSidebarOpen && (
-        <ResizableLayout.RightPanel
-          isSelectedAgent={Boolean(selectedAgent)}
-          minSize={RIGHT_PANEL_MIN_WIDTH}
-        >
+        <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)} className="flex">
           <AgentChatSidebar
             key={selectedAgent.id}
             agent={selectedAgent}

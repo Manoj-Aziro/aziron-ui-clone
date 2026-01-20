@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { ResizableLayout, RIGHT_PANEL_MIN_WIDTH } from '@/layouts/resize-layout';
+import { ResizableLayout } from '@/layouts/resize-layout';
 import { cn } from '@/lib/utils';
 import { getFlows } from '@/services/apiService';
 import PropTypes from 'prop-types';
@@ -360,10 +360,7 @@ function Flows() {
       </ResizableLayout.LeftPanel>
 
       {isSidebarOpen && (
-        <ResizableLayout.RightPanel
-          isSelectedAgent={Boolean(selectedAgent)}
-          minSize={RIGHT_PANEL_MIN_WIDTH}
-        >
+        <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)}>
           <AgentChatSidebar
             key={selectedAgent.id}
             agent={selectedAgent}

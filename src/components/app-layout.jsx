@@ -170,16 +170,7 @@ export function AppLayout({ children }) {
         onOpenChange={setLeftSidebarOpen}
       >
         <SidebarLeft />
-        <SidebarInset
-          className={cn(
-            'min-h-0 overflow-hidden',
-            isRightSidebarVisible
-              ? isRightSidebarExpanded
-                ? 'hidden'
-                : 'hidden lg:flex'
-              : undefined
-          )}
-        >
+        <SidebarInset className={cn('min-h-0 overflow-hidden')}>
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
             <header className="flex h-16 items-center gap-2 border-b px-4">
               <div className="flex flex-1 items-center gap-3">

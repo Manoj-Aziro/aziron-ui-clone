@@ -1,5 +1,4 @@
 import { Maximize2, Minimize2, X } from 'lucide-react';
-import { useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Sidebar, SidebarHeader } from '@/components/ui/sidebar';
@@ -19,24 +18,13 @@ export function SidebarRight({
   showCloseButton = true,
   expandAriaLabel = 'Expand panel',
   collapseAriaLabel = 'Collapse panel',
-  containerRef,
   ...props
 }) {
-  const internalRef = useRef(null);
-  const sidebarRef = containerRef ?? internalRef;
-
   const toggleLabel = isExpanded ? collapseAriaLabel : expandAriaLabel;
   const ToggleIcon = isExpanded ? Minimize2 : Maximize2;
-  const resolvedHeaderContent =
-    typeof headerContent === 'function' ? headerContent({ isExpanded }) : headerContent;
-  const resolvedHeaderActions =
-    typeof headerActions === 'function' ? headerActions({ isExpanded }) : headerActions;
-  const renderedChildren =
-    typeof children === 'function' ? children({ isExpanded, sidebarRef }) : children;
 
   return (
     <Sidebar
-      ref={sidebarRef}
       collapsible="none"
       className={cn(
         'fixed inset-0 z-40 flex h-full w-full flex-col overflow-hidden bg-background text-sidebar-foreground shadow-lg lg:relative lg:top-0 lg:z-auto lg:border-l lg:bg-sidebar lg:shadow-none',
@@ -44,17 +32,12 @@ export function SidebarRight({
       )}
       {...props}
     >
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        className="hidden lg:block absolute left-0 top-0 h-full w-2 -ml-1 cursor-col-resize touch-none"
-      />
       <SidebarHeader className="h-16 border-b border-border/60 px-4 lg:border-sidebar-border">
         <div className="flex h-full items-center justify-between">
-          <div className="flex items-center gap-3">{resolvedHeaderContent}</div>
+          <div className="flex items-center gap-3">{headerContent}</div>
 
           <div className="flex items-center gap-2">
-            {resolvedHeaderActions}
+            {headerActions}
 
             {showExpandToggle && typeof onToggleExpand === 'function' && (
               <Button
@@ -85,7 +68,7 @@ export function SidebarRight({
         </div>
       </SidebarHeader>
 
-      {renderedChildren}
+      {children}
     </Sidebar>
   );
 }
