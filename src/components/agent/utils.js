@@ -172,16 +172,21 @@ export function createProgressCallback(fileSizes, fileAttachmentsInfo, onUpdate)
           fileProgress = 0;
         }
 
-        // Remove fileRef before storing in Redux (non-serializable)
-        const { fileRef, ...serializableAttachment } = f;
-
         return {
-          ...serializableAttachment,
+          ...f,
           uploadProgress: fileProgress,
           uploadStatus:
             fileProgress === 100 ? 'completed' : fileProgress > 0 ? 'uploading' : 'idle',
         };
       });
+
+      // Log progress for debugging (remove in production)
+      if (import.meta.env.DEV) {
+        console.log(
+          'Upload progress:',
+          updatedAttachments.map((a) => `${a.name}: ${a.uploadProgress}%`).join(', ')
+        );
+      }
 
       onUpdate(updatedAttachments);
     }
