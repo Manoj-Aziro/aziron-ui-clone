@@ -17,12 +17,14 @@ const buttonVariants = cva(
         secondary: 'bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
-        primary: 'bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85',
+        primary: 'bg-az-primary text-tx-az-primary hover:bg-az-primary hover:opacity-85',
         'az-outline':
-          'border border-[#30363D] rounded-lg py-2 px-4 shadow-[3px_0_0_rgba(0,0,0,0.1)]',
-        'az-secondary': 'bg-[#222B36]',
+          'border border-br-az-primary rounded-lg py-2 px-4 shadow-[3px_0_0_rgba(0,0,0,0.1)]',
+        'az-secondary':
+          'dark:bg-az-secondary dark:hover:bg-tx-az-primary dark:hover:text-az-secondary',
         'az-ring':
-          'bg-[#171F27] border border-[#23272F] ring-2 ring-[#171F27] ring-offset-2 ring-offset-background rounded-xl',
+          'bg-[#171F27] border border-[#23272F] ring-2 ring-[#171F27] ring-offset-2 ring-offset-background rounded-xl hover:bg-accent hover:text-accent-foreground dark:text-tx-az-primary text-white',
+        'az-none': '',
       },
       size: {
         default: 'h-9 px-4 py-2',
@@ -57,6 +59,7 @@ Button.propTypes = {
     'az-outline',
     'az-secondary',
     'az-ring',
+    'az-none',
   ]),
   size: PropTypes.oneOf(['default', 'sm', 'lg', 'icon']),
   asChild: PropTypes.bool,

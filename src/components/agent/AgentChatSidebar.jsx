@@ -60,6 +60,7 @@ import {
   revokeBlobUrls,
   revokeMessageBlobUrls,
   validateFileSize,
+  lazyLoadFileData,
 } from './utils';
 
 function showLeftPanel(isRpan, isMob) {
@@ -386,10 +387,32 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       revokeBlobUrls(selectedFiles);
       setSelectedFiles([]);
 
+      // Convert fileRef to base64 data for preview support and Redux serializability
+      const fileAttachmentsWithData = await Promise.all(
+        fileAttachmentsInfo.map(async (attachment) => {
+          try {
+            const base64Data = await lazyLoadFileData(attachment.fileRef, {
+              name: attachment.name,
+              type: attachment.type,
+            });
+            const { fileRef, ...attachmentWithoutFileRef } = attachment;
+            return {
+              ...attachmentWithoutFileRef,
+              data: base64Data, // Add base64 data for immediate preview
+            };
+          } catch (error) {
+            console.error('Failed to convert file to base64:', error);
+            // Fallback: return without data (preview will fail but upload continues)
+            const { fileRef, ...attachmentWithoutFileRef } = attachment;
+            return attachmentWithoutFileRef;
+          }
+        })
+      );
+
       const fileSizes = filesToSend.map((f) => f.size);
       const onUploadProgress = createProgressCallback(
         fileSizes,
-        fileAttachmentsInfo,
+        fileAttachmentsWithData,
         (updatedAttachments) => {
           dispatch(
             updateFileUploadProgress({
@@ -407,13 +430,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             message: userMessage,
             agent,
             files: filesToSend,
-            fileAttachments: fileAttachmentsInfo,
+            fileAttachments: fileAttachmentsWithData,
             conversationId,
             onUploadProgress,
           })
         ).unwrap();
 
-        const completedAttachments = fileAttachmentsInfo.map((f) => ({
+        const completedAttachments = fileAttachmentsWithData.map((f) => ({
           ...f,
           uploadProgress: 100,
           uploadStatus: 'completed',
@@ -430,7 +453,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       } catch (error) {
         console.error('File upload failed:', error);
 
-        const errorAttachments = fileAttachmentsInfo.map((f) => ({
+        const errorAttachments = fileAttachmentsWithData.map((f) => ({
           ...f,
           uploadProgress: 0,
           uploadStatus: 'error',

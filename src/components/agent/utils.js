@@ -180,6 +180,14 @@ export function createProgressCallback(fileSizes, fileAttachmentsInfo, onUpdate)
         };
       });
 
+      // Log progress for debugging in development mode only
+      if (import.meta.env.DEV) {
+        console.log(
+          'Upload progress:',
+          updatedAttachments.map((a) => `${a.name}: ${a.uploadProgress}%`).join(', ')
+        );
+      }
+
       onUpdate(updatedAttachments);
     }
   };
