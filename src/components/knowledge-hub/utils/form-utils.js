@@ -1,0 +1,163 @@
+import {
+  COLLECTION_SUFFIX_MIN,
+  COLLECTION_SUFFIX_RANGE,
+  DB_NAME,
+  DEFAULT_CHUNK_OVERLAP,
+  DEFAULT_CHUNK_SIZE,
+  DEFAULT_EMBEDDING_MODEL,
+  DEFAULT_EMBEDDING_PROVIDER,
+  DEFAULT_VECTOR_DB_PROVIDER,
+  K_HUB_ACTIONS_FILES,
+  KHUB_RESOURCES,
+  STORE_NAME,
+} from '@/constants';
+import apiClient from '@/lib/apiClient';
+import { queryClient } from '@/main';
+import { setIsLoading, toggleModal } from '@/redux/slices/kHubSlice';
+import { logIfNotProd } from '@/utils';
+import DOMPurify from 'dompurify';
+import { toast } from 'sonner';
+import { maxLength, minLength, object, parse, pipe, string } from 'valibot';
+import { initDB } from './index';
+
+export async function uploadFiles(formData, dbId) {
+  await apiClient.post(`/api/v1/vectordb/${dbId}/upload/multiple`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+}
+
+export function buildCollectionName(name) {
+  const randomDigits = Math.floor(COLLECTION_SUFFIX_MIN + Math.random() * COLLECTION_SUFFIX_RANGE);
+  const slug = (name || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+
+  return `${slug || 'collection'}_${randomDigits}`;
+}
+
+const formSchema = object({
+  name: pipe(
+    string(),
+    minLength(5, 'Name must be at least 5 characters long.'),
+    maxLength(50, 'Name must not exceed 50 characters.')
+  ),
+  description: pipe(
+    string(),
+    minLength(5, 'Description must be at least 5 characters long.'),
+    maxLength(200, 'Description must not exceed 200 characters.')
+  ),
+});
+
+function sanitizeAndValidate(nameRaw, descRaw, setFormErrors) {
+  const name = DOMPurify.sanitize(String(nameRaw || '')).trim();
+  const description = DOMPurify.sanitize(String(descRaw || '')).trim();
+
+  const errors = {};
+
+  try {
+    parse(formSchema, { name, description });
+  } catch (err) {
+    err.issues.forEach((issue) => {
+      const field = issue.path?.[0]?.key || 'general';
+      errors[field] = issue.message || 'Invalid input';
+    });
+
+    setFormErrors({ nameErr: errors.name, descErr: errors.description });
+
+    return;
+  }
+
+  // Clear previous errors
+  setFormErrors({ nameErr: '', descErr: '' });
+
+  return { name, description };
+}
+
+export async function handleSubmit(e, tableData, dispatch, setFormErrors, resource) {
+  e.preventDefault();
+  try {
+    dispatch(setIsLoading(true));
+    const formData = new FormData(e.target);
+    const name = formData.get('k-h-name').trim();
+    const description = formData.get('k-h-description').trim();
+
+    const sanitizedObj = sanitizeAndValidate(name, description, setFormErrors);
+
+    if (!sanitizedObj) return;
+
+    const db = await initDB(DB_NAME);
+    const files = await db.getAll(STORE_NAME);
+
+    const { name: sanitizedName, description: sanitizedDescription } = sanitizedObj;
+
+    const collection = buildCollectionName(sanitizedName);
+
+    const payload = {
+      name: sanitizedName,
+      description: sanitizedDescription,
+      provider: DEFAULT_VECTOR_DB_PROVIDER,
+      collection,
+    };
+
+    let dbId;
+
+    if (resource && resource.id) {
+      dbId = resource.id;
+    } else {
+      const { data } = await apiClient.post('/api/v1/vectordb', payload);
+
+      dbId = data.data.id;
+    }
+
+    const upldFrm = new FormData();
+
+    upldFrm.append('collection_name', collection);
+    upldFrm.append('embedding_provider', DEFAULT_EMBEDDING_PROVIDER);
+    upldFrm.append('embedding_model', DEFAULT_EMBEDDING_MODEL);
+    upldFrm.append('chunk_size', String(DEFAULT_CHUNK_SIZE));
+    upldFrm.append('chunk_overlap', String(DEFAULT_CHUNK_OVERLAP));
+
+    for (const file of files) {
+      tableData.forEach((f) => {
+        if (f.name === file.name) {
+          upldFrm.append('files', file);
+        }
+      });
+    }
+
+    await uploadFiles(upldFrm, dbId);
+
+    toast.success('Knowledge Hub created successfully.');
+
+    dispatch(toggleModal(false));
+
+    queryClient.invalidateQueries({
+      queryKey: [KHUB_RESOURCES],
+      refetchType: 'all',
+    });
+  } catch (error) {
+    let msg = 'An unexpected error occurred.';
+
+    logIfNotProd(msg, error.message);
+  } finally {
+    dispatch(setIsLoading(false));
+  }
+}
+export async function delCollnsNdInvalQry(resourceId, collectionIds) {
+  try {
+    await apiClient.delete(`/api/v1/vectordb/${resourceId}/collections/batch`, {
+      data: { collection_ids: collectionIds },
+    });
+
+    queryClient.invalidateQueries({
+      queryKey: [K_HUB_ACTIONS_FILES],
+      refetchType: 'all',
+    });
+  } catch (error) {
+    logIfNotProd('Error deleting collections:', error);
+    throw error;
+  }
+}
