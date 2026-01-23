@@ -18,7 +18,13 @@ export default function Login() {
   const dispatch = useDispatch();
   const { isAuthenticated, token } = useAuth();
 
-  const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const params = useMemo(
+    () =>
+      typeof window !== 'undefined'
+        ? new window.URLSearchParams(location.search)
+        : new URLSearchParams(location.search),
+    [location.search]
+  );
   const authCode = params.get('code');
   const stateParam = params.get('state');
   // -----------------------------
@@ -50,11 +56,14 @@ export default function Login() {
       .unwrap()
       .then((res) => {
         const finalToken = res?.token;
+        // Construct userName as first_name + last_name
+        const userName =
+          res?.first_name && res?.last_name ? `${res.first_name} ${res.last_name}` : '';
 
         if (isVscodeFlow && finalToken) {
           setVscodeDone(true);
           setTimeout(() => {
-            window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, finalToken);
+            window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, finalToken, userName);
           }, VS_CODE_REDIRECT_DELAY_MS);
         } else {
           navigate('/dashboard', { replace: true });

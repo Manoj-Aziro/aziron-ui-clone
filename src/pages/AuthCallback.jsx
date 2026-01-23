@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -18,6 +18,7 @@ const DASHBOARD_REDIRECT_DELAY_MS = 2000;
 
 function AuthCallback() {
   const { isAuthenticated, token } = useAuth();
+  const user = useSelector((state) => state.auth.user);
 
   const dispatch = useDispatch();
   const location = useLocation();
@@ -88,7 +89,12 @@ function AuthCallback() {
 
         hasNotifiedVscodeRef.current = true;
 
-        const targetUri = buildVscodeCallbackUrl(vscodeRedirectUri, token);
+        // Get userName from user object (first_name + last_name)
+        let userName = '';
+        if (user && user.first_name && user.last_name) {
+          userName = `${user.first_name} ${user.last_name}`;
+        }
+        const targetUri = buildVscodeCallbackUrl(vscodeRedirectUri, token, userName);
 
         const timeoutId = window.setTimeout(() => {
           window.location.href = targetUri;
@@ -110,7 +116,12 @@ function AuthCallback() {
       return;
     }
 
-    window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, token);
+    // Get userName from user object (first_name + last_name)
+    let userName = '';
+    if (user && user.first_name && user.last_name) {
+      userName = `${user.first_name} ${user.last_name}`;
+    }
+    window.location.href = buildVscodeCallbackUrl(vscodeRedirectUri, token, userName);
   }, [token, vscodeRedirectUri]);
 
   const content = useMemo(() => {
