@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
-import { createEnvVariable, updateEnvVariable } from '@/services/apiService';
+import { createVault, updateVault } from '@/services/apiService';
 import {
   Select,
   SelectContent,
@@ -120,11 +120,11 @@ export function CreateVaultDialog({
       let response;
       if (isEdit && editKey) {
         // PUT update
-        response = await updateEnvVariable(editKey, payload);
+        response = await updateVault(editKey, payload);
         toast.success('Vault updated successfully.');
       } else {
         // POST create
-        response = await createEnvVariable(payload);
+        response = await createVault(payload);
         toast.success('Vault created successfully.');
       }
       onVaultCreated?.(response.data?.data || payload);

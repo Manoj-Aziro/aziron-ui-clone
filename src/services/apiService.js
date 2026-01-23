@@ -265,9 +265,9 @@ export const getDiscoveryTools = () => apiClient.get(API_ENDPOINTS.DISCOVERY.TOO
 export const getVectorDatabases = () => apiClient.get(API_ENDPOINTS.DATABASES.VECTOR);
 
 // Vaults API
-export const getEnvVariables = () => apiClient.get(API_ENDPOINTS.ENV_VARIABLES.GET_ALL);
-export const getEnvVariable = (key) => apiClient.get(API_ENDPOINTS.ENV_VARIABLES.GET_ONE(key));
-export const getEnvVariableValue = (key) => apiClient.get(API_ENDPOINTS.ENV_VARIABLES.GET_VALUE(key));
-export const createEnvVariable = (data) => apiClient.post(API_ENDPOINTS.ENV_VARIABLES.CREATE, data);
-export const updateEnvVariable = (key, data) => apiClient.put(API_ENDPOINTS.ENV_VARIABLES.UPDATE(key), data);
-export const deleteEnvVariable = (key) => apiClient.delete(API_ENDPOINTS.ENV_VARIABLES.DELETE(key));
+export const getVaults = () => apiClient.get(API_ENDPOINTS.VAULTS.GET_ALL);
+export const getVault = (key) => apiClient.get(API_ENDPOINTS.VAULTS.GET_ONE(key));
+export const getVaultValue = (key) => apiClient.get(API_ENDPOINTS.VAULTS.GET_VALUE(key));
+export const createVault = (data) => apiClient.post(API_ENDPOINTS.VAULTS.CREATE, data);
+export const updateVault = (key, data) => apiClient.put(API_ENDPOINTS.VAULTS.UPDATE(key), data);
+export const deleteVault = (key) => apiClient.delete(API_ENDPOINTS.VAULTS.DELETE(key));

@@ -47,7 +47,7 @@ export const API_ENDPOINTS = {
     LIST: '/api/v1/conversations',
     GET_ONE: (conversationId) => `/api/v1/conversations/${conversationId}`,
   },
-  ENV_VARIABLES: {
+  VAULTS: {
     GET_ALL: '/api/v1/env-variables',
     GET_ONE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
     GET_VALUE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}/value`,
