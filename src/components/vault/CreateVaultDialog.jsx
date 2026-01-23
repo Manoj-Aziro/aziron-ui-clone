@@ -14,6 +14,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+
+import apiClient from '@/lib/apiClient';
 import {
   Select,
   SelectContent,
@@ -35,21 +37,37 @@ export function CreateVaultDialog({
   onOpenChange,
   onSecretCreated,
   onVaultCreated: onVaultCreatedProp,
+  editKey = null,
+  editVault = null,
 }) {
   const onVaultCreated = onSecretCreated ?? onVaultCreatedProp;
   const [form, setForm] = useState(initialFormState);
   const [errors, setErrors] = useState({});
   const [isCreating, setIsCreating] = useState(false);
+  const isEdit = !!editKey;
 
+  // Reset state helper
   const resetState = useCallback(() => {
     setForm(initialFormState);
     setErrors({});
     setIsCreating(false);
   }, []);
 
+  // Pre-fill form in edit mode
   useEffect(() => {
-    if (!open) resetState();
-  }, [open, resetState]);
+    if (open && isEdit && editVault) {
+      setForm({
+        keyName: editVault.key || '',
+        value: typeof editVault.value === 'string' ? editVault.value : '',
+        category: editVault.category || 'workspace',
+      });
+    } else if (open && !isEdit) {
+      setForm(initialFormState);
+    }
+    if (!open) {
+      resetState();
+    }
+  }, [open, isEdit, editVault, resetState]);
 
   const handleDialogOpenChange = useCallback(
     (nextOpen) => {
@@ -84,47 +102,55 @@ export function CreateVaultDialog({
     setErrors((prev) => ({ ...prev, [field]: '' }));
   }, []);
 
-  const handleCreateVault = useCallback(async () => {
+  const handleCreateOrUpdateVault = useCallback(async () => {
     const validationErrors = validate(form);
-
     if (Object.values(validationErrors).some(Boolean)) {
       setErrors(validationErrors);
       return;
     }
-
     setIsCreating(true);
     setErrors({});
-
     try {
       const payload = {
         key: form.keyName.trim(),
         value: form.value.trim(),
-        category: form.category,
+        description: '',
+        metadata: {},
       };
-
-      // TODO: Replace with actual API call
-      // await createVaultApi(payload);
-
-      toast.success('Vault key created successfully.');
-      onVaultCreated?.(payload);
+      let response;
+      if (isEdit && editKey) {
+        // PUT update
+        response = await apiClient.put(
+          `/api/v1/env-variables/${encodeURIComponent(editKey)}`,
+          payload
+        );
+        toast.success('Vault updated successfully.');
+      } else {
+        // POST create
+        response = await apiClient.post('/api/v1/env-variables', payload);
+        toast.success('Vault created successfully.');
+      }
+      onVaultCreated?.(response.data?.data || payload);
       handleDialogOpenChange(false);
     } catch (error) {
       const errorMessage =
         error?.response?.data?.message ||
         error?.response?.data?.error ||
         error?.message ||
-        'Unable to create Vault key. Please try again.';
+        (isEdit
+          ? 'Unable to update Vault key. Please try again.'
+          : 'Unable to create Vault key. Please try again.');
       toast.error(errorMessage);
     } finally {
       setIsCreating(false);
     }
-  }, [form, handleDialogOpenChange, onVaultCreated, validate]);
+  }, [form, handleDialogOpenChange, onVaultCreated, validate, isEdit, editKey]);
 
   return (
     <Dialog open={open} onOpenChange={handleDialogOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Add Secret</DialogTitle>
+          <DialogTitle>{isEdit ? 'Edit Secret' : 'Add Secret'}</DialogTitle>
           <DialogDescription>
             Securely store keys and secret values your AI agents and workflows can reference without
             exposing sensitive data.
@@ -140,6 +166,7 @@ export function CreateVaultDialog({
               placeholder="your_access_key_id"
               value={form.keyName}
               onChange={(e) => handleFieldChange('keyName', e.target.value)}
+              disabled={isEdit} // Do not allow editing key name
             />
             <p className="text-xs text-muted-foreground">
               Used inside prompts like:{' '}
@@ -153,7 +180,9 @@ export function CreateVaultDialog({
             <Label htmlFor="vault-value">Value</Label>
             <Textarea
               id="vault-value"
-              placeholder="Enter Vault value"
+              placeholder={
+                isEdit ? 'Enter new value (leave blank to keep unchanged)' : 'Enter Vault value'
+              }
               value={form.value}
               onChange={(e) => handleFieldChange('value', e.target.value)}
               rows={4}
@@ -167,6 +196,7 @@ export function CreateVaultDialog({
             <Select
               value={form.category}
               onValueChange={(value) => handleFieldChange('category', value)}
+              disabled={isEdit}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Select category" />
@@ -197,12 +227,14 @@ export function CreateVaultDialog({
           >
             Cancel
           </Button>
-          <Button onClick={handleCreateVault} disabled={isCreating} variant="primary">
+          <Button onClick={handleCreateOrUpdateVault} disabled={isCreating} variant="primary">
             {isCreating ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 Saving...
               </>
+            ) : isEdit ? (
+              'Update vault'
             ) : (
               'Add to vault'
             )}
