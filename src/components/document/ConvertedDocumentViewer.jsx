@@ -51,6 +51,10 @@ export default function ConvertedDocumentViewer({
       if (!containerRef.current) return;
 
       const containerWidth = containerRef.current.offsetWidth;
+
+      // Skip if container hasn't rendered with actual size yet (panel still animating)
+      if (containerWidth < 100) return;
+
       const documentWidth = PREVIEW_PAGE_WIDTH; // Use preview width constant
       const padding = 16; // Account for horizontal padding/margins in the container
 
@@ -62,13 +66,32 @@ export default function ConvertedDocumentViewer({
       setDisplayScale(Math.min(fitScale, 1));
     };
 
-    calculateScale();
+    // Initial calculation with delay to allow panel animation to complete
+    const initialTimeout = setTimeout(calculateScale, 100);
+
+    // Setup ResizeObserver for container size changes
+    const container = containerRef.current;
+    let resizeObserver;
+
+    if (container) {
+      resizeObserver = new ResizeObserver(() => {
+        calculateScale();
+      });
+      resizeObserver.observe(container);
+    }
 
     // Recalculate on window resize
     const handleResize = () => calculateScale();
     window.addEventListener('resize', handleResize);
 
-    return () => window.removeEventListener('resize', handleResize);
+    return () => {
+      clearTimeout(initialTimeout);
+      if (resizeObserver && container) {
+        resizeObserver.unobserve(container);
+        resizeObserver.disconnect();
+      }
+      window.removeEventListener('resize', handleResize);
+    };
   }, [containerRef]);
 
   // Helper function to get page elements

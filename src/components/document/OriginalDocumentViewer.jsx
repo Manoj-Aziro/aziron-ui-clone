@@ -44,6 +44,10 @@ export default function OriginalDocumentViewer({ file }) {
       const containerWidth = container.offsetWidth;
       const padding = 32; // Account for horizontal padding (px-2 = 4px each side, 8px total) + extra buffer
 
+      // Ensure container has rendered with actual size (not during panel animation)
+      // If containerWidth is too small, it means panel is still animating
+      if (containerWidth < 100) return;
+
       // Set fixed width that fits in container
       const availableWidth = containerWidth - padding;
       // Use standard A4 width in pixels at 72 DPI as base (595px)
@@ -52,13 +56,32 @@ export default function OriginalDocumentViewer({ file }) {
       setPageWidth(Math.min(availableWidth, maxWidth));
     };
 
-    calculatePageWidth();
+    // Initial calculation with delay to allow panel animation to complete
+    const initialTimeout = setTimeout(calculatePageWidth, 100);
+
+    // Setup ResizeObserver for container size changes
+    const container = pdfPanZoom.containerRef.current || docxPanZoom.containerRef.current;
+    let resizeObserver;
+
+    if (container) {
+      resizeObserver = new ResizeObserver(() => {
+        calculatePageWidth();
+      });
+      resizeObserver.observe(container);
+    }
 
     // Recalculate on window resize
     const handleResize = () => calculatePageWidth();
     window.addEventListener('resize', handleResize);
 
-    return () => window.removeEventListener('resize', handleResize);
+    return () => {
+      clearTimeout(initialTimeout);
+      if (resizeObserver && container) {
+        resizeObserver.unobserve(container);
+        resizeObserver.disconnect();
+      }
+      window.removeEventListener('resize', handleResize);
+    };
   }, [pdfPanZoom.containerRef, docxPanZoom.containerRef]);
 
   // Set initial loading state based on file type
