@@ -9,6 +9,7 @@ import {
   Paperclip,
   Plus,
   Send,
+  Square,
   X,
 } from 'lucide-react';
 import PropTypes from 'prop-types';
@@ -114,6 +115,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const [historyLoadingId, setHistoryLoadingId] = useState(null);
   const [historyError, setHistoryError] = useState(null);
   const dragCounterRef = useRef(0);
+  const activeRequestRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
   const activeConversationLabel = useMemo(
@@ -279,7 +281,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     }
 
     dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
-    dispatch(
+    const request = dispatch(
       sendAgentMessage({
         agentId: agent.id,
         message: trimmed,
@@ -287,6 +289,14 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         conversationId,
       })
     );
+    activeRequestRef.current = request;
+  };
+
+  const handleStopMessage = () => {
+    if (activeRequestRef.current) {
+      activeRequestRef.current.abort();
+      activeRequestRef.current = null;
+    }
   };
 
   const handleKeyDown = (event) => {
@@ -378,6 +388,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     if (selectedFiles.length > 0) {
       setIsUploading(true);
       const userMessage = message.trim();
+      const filesBeforeSend = [...selectedFiles]; // Store files for potential restore on abort
 
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
 
@@ -424,7 +435,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       );
 
       try {
-        await dispatch(
+        const request = dispatch(
           sendAgentMessage({
             agentId: agent.id,
             message: userMessage,
@@ -434,7 +445,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             conversationId,
             onUploadProgress,
           })
-        ).unwrap();
+        );
+        activeRequestRef.current = request;
+        await request.unwrap();
 
         const completedAttachments = fileAttachmentsWithData.map((f) => ({
           ...f,
@@ -449,9 +462,23 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
           })
         );
 
+        activeRequestRef.current = null;
         setIsUploading(false);
       } catch (error) {
         console.error('File upload failed:', error);
+        activeRequestRef.current = null;
+
+        // Check if the error is an abort
+        const isAborted =
+          error?.name === 'AbortError' ||
+          (error && typeof error === 'object' && 'message' in error && error.message === 'Aborted');
+
+        if (isAborted) {
+          // Restore files on abort
+          setSelectedFiles(filesBeforeSend);
+          setIsUploading(false);
+          return;
+        }
 
         const errorAttachments = fileAttachmentsWithData.map((f) => ({
           ...f,
@@ -949,18 +976,21 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               </FileUploadPreview>
 
                               <Button
-                                onClick={handleSend}
+                                onClick={isSending || isUploading ? handleStopMessage : handleSend}
                                 disabled={
-                                  (!message.trim() && selectedFiles.length === 0) ||
-                                  isSending ||
-                                  isUploading
+                                  !isSending &&
+                                  !isUploading &&
+                                  !message.trim() &&
+                                  selectedFiles.length === 0
                                 }
                                 size="icon"
                                 className="h-8 w-8"
-                                aria-label="Send message"
+                                aria-label={
+                                  isSending || isUploading ? 'Stop message' : 'Send message'
+                                }
                               >
                                 {isSending || isUploading ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                  <Square className="h-4 w-4" fill="currentColor" />
                                 ) : (
                                   <Send className="h-4 w-4" />
                                 )}

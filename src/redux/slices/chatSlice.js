@@ -26,6 +26,7 @@ const ensureAgentState = (state, agentId) => {
       status: 'idle',
       error: null,
       conversationId: null,
+      currentUploadMessageId: null,
     };
   }
   return state.agentChats[agentId];
@@ -1200,14 +1201,15 @@ const chatSlice = createSlice({
       const { agentId, fileAttachments } = action.payload;
       const agentState = ensureAgentState(state, agentId);
 
-      // Find the last user message with file attachments
-      const lastUserMessage = [...agentState.messages]
-        .reverse()
-        .find((msg) => msg.sender === 'user' && msg.fileAttachments);
+      // Find the message with the tracked upload ID (not just any last user message)
+      const currentUploadMessageId = agentState.currentUploadMessageId;
+      if (currentUploadMessageId) {
+        const targetMessage = agentState.messages.find((msg) => msg.id === currentUploadMessageId);
 
-      if (lastUserMessage) {
-        // Update file attachments with progress
-        lastUserMessage.fileAttachments = fileAttachments;
+        if (targetMessage && targetMessage.fileAttachments) {
+          // Update file attachments with progress
+          targetMessage.fileAttachments = fileAttachments;
+        }
       }
     },
     addErrorMessage(state, action) {
@@ -1250,7 +1252,13 @@ const chatSlice = createSlice({
         status: 'idle',
         error: null,
         conversationId: null,
+        currentUploadMessageId: null,
       };
+    },
+    stopMessage(state, action) {
+      const { agentId } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+      agentState.status = 'idle';
     },
     setAgentConversationId(state, action) {
       const { agentId, conversationId = null } = action.payload;
@@ -1265,14 +1273,17 @@ const chatSlice = createSlice({
         const agentState = ensureAgentState(state, agentId);
 
         if (message?.trim() || fileAttachments) {
+          const messageId = generateId();
           agentState.messages.push({
-            id: generateId(),
+            id: messageId,
             sender: 'user',
             data: message || '',
             model: null,
             error: false,
             fileAttachments: fileAttachments || undefined,
           });
+          // Track the current message ID for file upload progress updates
+          agentState.currentUploadMessageId = messageId;
         }
 
         agentState.status = 'loading';
@@ -1283,6 +1294,9 @@ const chatSlice = createSlice({
         const agentState = ensureAgentState(state, agentId);
         const requestedConversationId = action.meta?.arg?.conversationId ?? null;
         const targetConversationId = conversationId ?? requestedConversationId ?? null;
+
+        // Clear the upload message ID tracking
+        agentState.currentUploadMessageId = null;
         const currentConversationId = agentState.conversationId ?? null;
 
         if (
@@ -1326,14 +1340,32 @@ const chatSlice = createSlice({
         const {
           payload,
           meta: {
-            arg: { agentId, files, fileAttachments },
+            arg: { agentId, message, files, fileAttachments },
+            aborted,
           },
           error,
         } = action;
         const agentState = ensureAgentState(state, agentId);
+
+        // If aborted, restore the message to currentQuery and remove the pending user message
+        if (aborted) {
+          agentState.status = 'idle';
+          agentState.currentQuery = message || '';
+          agentState.currentUploadMessageId = null; // Clear upload tracking
+          // Remove the last user message if it was just added
+          if (agentState.messages.length > 0) {
+            const lastMessage = agentState.messages[agentState.messages.length - 1];
+            if (lastMessage.sender === 'user') {
+              agentState.messages.pop();
+            }
+          }
+          return;
+        }
+
         const errorMessage =
           payload?.error ?? error?.message ?? 'Something went wrong. Please try again.';
 
+        agentState.currentUploadMessageId = null; // Clear upload tracking
         agentState.messages.push({
           id: generateId(),
           sender: 'agent',
@@ -1366,6 +1398,7 @@ export const {
   setCurrentQuery,
   setAgentConversationHistory,
   resetChat,
+  stopMessage,
   setAgentConversationId,
 } = chatSlice.actions;
 
