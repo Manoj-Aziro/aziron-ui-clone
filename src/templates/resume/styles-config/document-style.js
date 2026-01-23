@@ -5,6 +5,9 @@ const TEXT_11PT = 'text-[14pt]'; // Scaled from 11pt for 900px preview width
 const TEXT_GRAY_700 = 'text-gray-700';
 const MARGIN_BOTTOM_10PT = 'mb-[13pt]'; // Scaled from 10pt
 
+// Page dimensions - centralized configuration
+export const PAGE_PADDING = 75; // px - Used by both styles and pagination calculations
+
 // Base text style (most common combination)
 const BASE_TEXT_STYLE = `${TEXT_11PT} ${TEXT_GRAY_700} ${MARGIN_BOTTOM_10PT} ${COMMON_LEADING} ${COMMON_FONT}`;
 
@@ -12,7 +15,7 @@ export const PDF_STYLE_CONFIG = {
   documentWrapper: 'flex flex-col items-center',
   page: [
     'w-[900px] h-[1273px] min-h-[1273px]',
-    'bg-white p-[75px]',
+    `p-[${PAGE_PADDING}px]`,
     'relative flex flex-col',
     TEXT_11PT,
     COMMON_LEADING,
@@ -73,5 +76,5 @@ export const PDF_STYLE_CONFIG = {
   cardTitle: ['font-semibold text-gray-900', 'mb-0.5', TEXT_11PT, COMMON_FONT].join(' '),
   cardMetadata: 'flex gap-2 mt-0.5 text-[13pt] text-gray-600',
   cardMetadataItem: '',
-  footer: 'absolute bottom-[42px] left-[42px] right-[42px] text-center text-[10pt] text-gray-500',
+  footer: `absolute bottom-[${PAGE_PADDING - 33}px] left-[${PAGE_PADDING - 33}px] right-[${PAGE_PADDING - 33}px] text-center text-[10pt] text-gray-500`,
 };
