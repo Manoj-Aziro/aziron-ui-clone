@@ -1,5 +1,5 @@
 import { useMemo, useState, memo, createContext, useContext, useRef } from 'react';
-import apiClient from '@/lib/apiClient';
+import { getEnvVariableValue } from '@/services/apiService';
 import {
   flexRender,
   getCoreRowModel,
@@ -29,10 +29,8 @@ function ActionMenu({ row, onEdit, onDelete }) {
     let value = '';
     try {
       const key = row.original.key;
-      const response = await apiClient.get(
-        `/api/v1/env-variables/${encodeURIComponent(key)}/value`
-      );
-      value = response.data?.data?.value ?? '';
+      const response = await getEnvVariableValue(key);
+      value = response?.data?.data?.value ?? '';
     } catch (err) {
       // Optionally handle error, e.g., toast.error('Failed to fetch value');
     }
@@ -89,10 +87,8 @@ const ValueCell = memo(function ValueCell({ row, getValue }) {
       setLoading(true);
       try {
         const key = row.original.key;
-        const response = await apiClient.get(
-          `/api/v1/env-variables/${encodeURIComponent(key)}/value`
-        );
-        setFetchedValue(response.data?.data?.value ?? '');
+        const response = await getEnvVariableValue(key);
+        setFetchedValue(response?.data?.data?.value ?? '');
       } catch (err) {
         toast.error('Failed to fetch value');
         setFetchedValue('');

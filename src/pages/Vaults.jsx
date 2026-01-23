@@ -6,17 +6,17 @@ import { Button } from '@/components/ui/button';
 import { CreateVaultDialog } from '@/components/vault/CreateVaultDialog';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { VaultTable } from '@/components/vault';
-import apiClient from '@/lib/apiClient';
+import { getEnvVariables, deleteEnvVariable } from '@/services/apiService';
 import { toast } from 'sonner';
 
 // Mock function to simulate API call
 
-// Fetch vaults from API
-const fetchVaults = async () => {
-  const response = await apiClient.get('/api/v1/env-variables');
-  console.log(response);
-  return response.data.data.env_variables;
-};
+function Vaults() {
+  // Fetch vaults from API
+  const fetchVaults = async () => {
+    const response = await getEnvVariables();
+    return response.data.data.env_variables;
+  };
 
   const [open, setOpen] = useState(false);
   const [editKey, setEditKey] = useState(null);
@@ -66,7 +66,7 @@ const fetchVaults = async () => {
     if (!deleteDialog.key) return;
     setDeleteLoading(true);
     try {
-      await apiClient.delete(`/api/v1/env-variables/${encodeURIComponent(deleteDialog.key)}`);
+      await deleteEnvVariable(deleteDialog.key);
       setSecrets((prev) => prev.filter((v) => v.key !== deleteDialog.key));
       setDeleteDialog({ open: false, key: null });
     } catch (err) {

@@ -263,3 +263,11 @@ export const getConversationDetail = (conversationId) =>
 export const getDiscoveryModels = () => apiClient.get(API_ENDPOINTS.DISCOVERY.MODELS);
 export const getDiscoveryTools = () => apiClient.get(API_ENDPOINTS.DISCOVERY.TOOLS);
 export const getVectorDatabases = () => apiClient.get(API_ENDPOINTS.DATABASES.VECTOR);
+
+// Vaults API
+export const getEnvVariables = () => apiClient.get(API_ENDPOINTS.ENV_VARIABLES.GET_ALL);
+export const getEnvVariable = (key) => apiClient.get(API_ENDPOINTS.ENV_VARIABLES.GET_ONE(key));
+export const getEnvVariableValue = (key) => apiClient.get(API_ENDPOINTS.ENV_VARIABLES.GET_VALUE(key));
+export const createEnvVariable = (data) => apiClient.post(API_ENDPOINTS.ENV_VARIABLES.CREATE, data);
+export const updateEnvVariable = (key, data) => apiClient.put(API_ENDPOINTS.ENV_VARIABLES.UPDATE(key), data);
+export const deleteEnvVariable = (key) => apiClient.delete(API_ENDPOINTS.ENV_VARIABLES.DELETE(key));
