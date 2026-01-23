@@ -5,6 +5,27 @@ import { toast } from 'sonner';
 export const formatStatus = (status) => status.charAt(0).toUpperCase() + status.slice(1);
 
 /**
+ * Check if an error is an abort error
+ * Detects both standard AbortError and custom abort messages
+ *
+ * @param {Error|Object|unknown} error - The error to check
+ * @returns {boolean} True if the error represents an abort operation
+ */
+export const isAbortError = (error) => {
+  if (!error) return false;
+
+  // Check for standard AbortError name
+  if (error?.name === 'AbortError') return true;
+
+  // Check for custom abort message
+  if (typeof error === 'object' && 'message' in error && error.message === 'Aborted') {
+    return true;
+  }
+
+  return false;
+};
+
+/**
  * Sanitize HTML content to prevent XSS attacks
  * Used for rendering user-generated or backend-provided HTML content
  *

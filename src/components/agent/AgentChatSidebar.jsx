@@ -41,7 +41,7 @@ import {
   updateFileUploadProgress,
 } from '@/redux/slices/chatSlice';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
-import { validateFile } from '@/utils';
+import { isAbortError, validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { getLoadingMessage } from '@/utils/chat-loading';
 import { extractDocumentData } from '@/utils/document-data';
@@ -388,7 +388,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     if (selectedFiles.length > 0) {
       setIsUploading(true);
       const userMessage = message.trim();
-      const filesBeforeSend = [...selectedFiles]; // Store files for potential restore on abort
+      const filesForAbortRestore = [...selectedFiles]; // Store files for potential restore on abort
 
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
 
@@ -469,13 +469,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         activeRequestRef.current = null;
 
         // Check if the error is an abort
-        const isAborted =
-          error?.name === 'AbortError' ||
-          (error && typeof error === 'object' && 'message' in error && error.message === 'Aborted');
-
-        if (isAborted) {
+        if (isAbortError(error)) {
           // Restore files on abort
-          setSelectedFiles(filesBeforeSend);
+          setSelectedFiles(filesForAbortRestore);
           setIsUploading(false);
           return;
         }

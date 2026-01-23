@@ -34,8 +34,8 @@ export default function PaginatedDocument({
     // Calculate available content height with minimal safety margin
     // Use PAGE_PADDING from style config to ensure synchronization
     const pagePadding = PAGE_PADDING * 2; // top + bottom
-    const footerBottomSpace = 20; // Space for footer positioning (increased for safety)
-    const safetyMargin = 10; // Buffer to prevent edge cases (increased from 5)
+    const footerBottomSpace = 20;
+    const safetyMargin = 10;
     const availableHeight =
       pageHeight - headerHeight - footerHeight - pagePadding - footerBottomSpace - safetyMargin;
     const availableWidth = pageWidth - PAGE_PADDING * 2; // left + right

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import {
   formatStatus,
+  isAbortError,
   sanitizeHTML,
   getFileExtension,
   sanitizeFileName,
@@ -28,6 +29,40 @@ describe('Utility Functions', () => {
 
     it('should handle already capitalized strings', () => {
       expect(formatStatus('Active')).toBe('Active');
+    });
+  });
+
+  describe('isAbortError', () => {
+    it('should return true for standard AbortError', () => {
+      const error = new Error('Request aborted');
+      error.name = 'AbortError';
+      expect(isAbortError(error)).toBe(true);
+    });
+
+    it('should return true for custom abort message', () => {
+      const error = { message: 'Aborted' };
+      expect(isAbortError(error)).toBe(true);
+    });
+
+    it('should return false for non-abort errors', () => {
+      const error = new Error('Network error');
+      expect(isAbortError(error)).toBe(false);
+    });
+
+    it('should return false for null or undefined', () => {
+      expect(isAbortError(null)).toBe(false);
+      expect(isAbortError(undefined)).toBe(false);
+    });
+
+    it('should return false for non-error objects', () => {
+      expect(isAbortError({ foo: 'bar' })).toBe(false);
+      expect(isAbortError('error string')).toBe(false);
+      expect(isAbortError(123)).toBe(false);
+    });
+
+    it('should handle error objects with different message values', () => {
+      expect(isAbortError({ message: 'Something else' })).toBe(false);
+      expect(isAbortError({ message: 'aborted' })).toBe(false); // case sensitive
     });
   });
 
