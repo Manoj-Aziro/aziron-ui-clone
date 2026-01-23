@@ -1,5 +1,6 @@
 import { DOCUMENT_FILE_TYPES, MB, MIME_TYPES_MAP } from '@/constants';
 import DOMPurify from 'dompurify';
+import { toast } from 'sonner';
 
 export const formatStatus = (status) => status.charAt(0).toUpperCase() + status.slice(1);
 
@@ -177,3 +178,13 @@ export const validateFile = (file, options = {}) => {
 
   return null; // No errors
 };
+
+export function logIfNotProd(genericMsg, errMsg) {
+  let msg = genericMsg;
+  if (import.meta.env.VITE_ENV !== 'prod') {
+    msg = errMsg || 'No msg provided';
+    console.error(msg);
+  }
+
+  toast.error(msg);
+}

@@ -1,11 +1,25 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: ['class'],
-  content: ['./index.html', './src/**/*.{js,jsx}'],
+  content: [
+    './index.html',
+    './src/**/*.{js,jsx}',
+    './node_modules/streamdown/dist/*.js',
+  ],
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
+        sans: [
+          'Inter',
+          'system-ui',
+          '-apple-system',
+          'BlinkMacSystemFont',
+          'Segoe UI',
+          'sans-serif',
+        ],
+      },
+      fontSize: {
+        'az-2xl': 'var(--font-az-lg, 1.406rem)', // 22.5px
       },
       borderRadius: {
         lg: 'var(--radius)',
@@ -13,6 +27,8 @@ export default {
         sm: 'calc(var(--radius) - 4px)',
       },
       colors: {
+        'az-primary': 'var(--az-primary, #4468AE)',
+        'az-secondary': 'var(--az-secondary, #222B36)',
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
         card: {
@@ -63,6 +79,14 @@ export default {
           border: 'hsl(var(--sidebar-border))',
           ring: 'hsl(var(--sidebar-ring))',
         },
+        //semantic colors
+        'az-accent': 'var(--az-accent, #0D1117)',
+        //typography
+        'tx-az-primary': 'var(--tx-az-primary, #F0F6FC)',
+        'tx-az-primary-10': 'var(--tx-az-primary-10, #E0E6FF)',
+
+        //borders
+        'br-az-primary': 'var(--br-az-primary, #30363D)',
       },
     },
   },

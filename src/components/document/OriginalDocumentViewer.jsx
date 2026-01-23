@@ -13,11 +13,10 @@ import 'react-pdf/dist/Page/TextLayer.css';
 
 /* global atob */
 
-// Configure PDF.js worker - use the file from public folder
-// This serves the worker from your own server, not from any external CDN
-// In dev: http://localhost:5173/pdf.worker.min.mjs
-// In prod: https://yourdomain.com/pdf.worker.min.mjs
-pdfjs.GlobalWorkerOptions.workerSrc = `${window.location.origin}/pdf.worker.min.mjs`;
+// Configure PDF.js worker to use CDN with matching version
+// Using CDN ensures consistent availability and correct MIME type across all environments
+pdfjs.GlobalWorkerOptions.workerSrc =
+  'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/build/pdf.worker.min.mjs';
 
 export default function OriginalDocumentViewer({ file }) {
   // Local zoom state - represents user's zoom level (100% = fit to width)
@@ -328,7 +327,7 @@ export default function OriginalDocumentViewer({ file }) {
 
         <div
           ref={docxPanZoom.containerRef}
-          className="flex-1 overflow-auto bg-gray-100 px-2 py-4 flex justify-center"
+          className="flex-1 overflow-auto bg-gray-100 px-2 py-4 flex"
           {...docxPanZoom.handlers}
           role="document"
           aria-label={`Word document: ${file.name || 'Untitled'}`}
@@ -336,11 +335,11 @@ export default function OriginalDocumentViewer({ file }) {
           style={{
             userSelect: docxPanZoom.panModeActive ? 'none' : 'auto',
             alignItems: 'flex-start',
+            justifyContent: isMobile ? 'flex-start' : 'center',
           }}
         >
           <div
             ref={docxPanZoom.contentRef}
-            className="relative w-full max-w-[800px]"
             style={{
               transform: `scale(${zoom / 100})`,
               transformOrigin: isMobile ? 'top left' : 'top center',
@@ -352,7 +351,7 @@ export default function OriginalDocumentViewer({ file }) {
               ref={docxContainerRef}
               className="p-4 sm:p-8"
               style={{
-                minWidth: '100%',
+                maxWidth: '800px',
                 minHeight: '400px',
               }}
             />

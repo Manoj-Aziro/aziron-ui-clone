@@ -1,18 +1,11 @@
-/* eslint-disable react/prop-types */
-import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { IconDotsVertical, IconTopologyStar3 } from '@tabler/icons-react';
 
+import { AgentChatSidebar } from '@/components/agent/AgentChatSidebar';
+import { useAgentSidebar } from '@/components/app-layout';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Empty,
   EmptyContent,
@@ -21,12 +14,13 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { getFlows } from '@/services/apiService';
+import { ResizableLayout } from '@/layouts/resize-layout';
 import { cn } from '@/lib/utils';
-import { useAgentSidebar } from '@/components/app-layout';
+import { getFlows } from '@/services/apiService';
+import PropTypes from 'prop-types';
 import { toast } from 'sonner';
-import { AgentChatSidebar } from '@/components/agent-chat-sidebar';
 
 function formatDate(value) {
   if (!value) {
@@ -79,6 +73,7 @@ function FlowCard({ flow, isSelected = false, onSelect }) {
       return undefined;
     }
 
+    // eslint-disable-next-line no-undef
     const resizeObserver = new ResizeObserver(updateOverflowState);
     resizeObserver.observe(element);
 
@@ -161,8 +156,7 @@ function FlowCard({ flow, isSelected = false, onSelect }) {
       </CardHeader>
       <CardFooter className="flex flex-wrap items-center gap-2 border-t border-border/60 p-3 text-xs text-muted-foreground">
         <span className="truncate">
-          Start node:{' '}
-          <span className="text-foreground">{startNode}</span>
+          Start node: <span className="text-foreground">{startNode}</span>
         </span>
         <span className="ml-auto whitespace-nowrap">
           {nodeCount} {nodeCount === 1 ? 'step' : 'steps'}
@@ -212,8 +206,7 @@ function extractPrimaryAgentFromFlow(flow) {
     return null;
   }
 
-  const nodes = Array.isArray(flow.nodes) ? flow.nodes : [];
-  const agentNode = flow.id
+  const agentNode = flow.id;
 
   if (!agentNode) {
     return null;
@@ -244,7 +237,6 @@ function Flows() {
     clearAgentSelection,
     isAgentSidebarOpen,
     isAgentSidebarExpanded,
-    toggleAgentSidebarExpand,
     rightSidebarContainerRef,
   } = useAgentSidebar();
 
@@ -310,77 +302,82 @@ function Flows() {
 
   const hasFlows = flows.length > 0;
 
-  const sidebarPortal =
-    isAgentSidebarOpen &&
-    selectedAgent &&
-    rightSidebarContainerRef?.current
-      ? createPortal(
+  const isSidebarOpen = isAgentSidebarOpen && selectedAgent && rightSidebarContainerRef?.current;
+
+  return (
+    <ResizableLayout>
+      <ResizableLayout.LeftPanel>
+        <section className="space-y-6 px-4 py-6 lg:px-8">
+          <header className="space-y-2">
+            <h1 className="text-3xl font-semibold text-foreground">Flows</h1>
+            <p className="text-muted-foreground">
+              Draft, orchestrate, and monitor flow executions from this workspace.
+            </p>
+          </header>
+
+          {isLoading ? (
+            <FlowsSkeleton />
+          ) : error ? (
+            <Card className="border-destructive/40 bg-destructive/5 text-destructive">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Unable to load flows</CardTitle>
+                <CardDescription className="text-destructive/80">{error}</CardDescription>
+              </CardHeader>
+            </Card>
+          ) : hasFlows ? (
+            <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
+              {flows.map((flow) => (
+                <FlowCard
+                  key={flow.id}
+                  flow={flow}
+                  onSelect={handleFlowSelect}
+                  isSelected={selectedAgent?.flow_id === flow.id}
+                />
+              ))}
+            </div>
+          ) : (
+            <Empty className="border border-dashed border-border/70 bg-card/50">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <IconTopologyStar3 className="h-10 w-10 text-muted-foreground" />
+                </EmptyMedia>
+                <EmptyTitle>No flows yet</EmptyTitle>
+                <EmptyDescription>
+                  Build your first flow to connect agents, automations, and integrations together.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button
+                  type="button"
+                  className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
+                >
+                  Create Flow
+                </Button>
+              </EmptyContent>
+            </Empty>
+          )}
+        </section>
+      </ResizableLayout.LeftPanel>
+
+      {isSidebarOpen && (
+        <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)}>
           <AgentChatSidebar
             key={selectedAgent.id}
             agent={selectedAgent}
             onClose={clearAgentSelection}
             isExpanded={isAgentSidebarExpanded}
-            onToggleExpand={toggleAgentSidebarExpand}
-          />,
-          rightSidebarContainerRef.current
-        )
-      : null;
-
-  return (
-    <>
-      <section className="space-y-6 px-4 py-6 lg:px-8">
-        <header className="space-y-2">
-          <h1 className="text-3xl font-semibold text-foreground">Flows</h1>
-          <p className="text-muted-foreground">
-            Draft, orchestrate, and monitor flow executions from this workspace.
-          </p>
-        </header>
-
-        {isLoading ? (
-          <FlowsSkeleton />
-        ) : error ? (
-          <Card className="border-destructive/40 bg-destructive/5 text-destructive">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Unable to load flows</CardTitle>
-              <CardDescription className="text-destructive/80">{error}</CardDescription>
-            </CardHeader>
-          </Card>
-        ) : hasFlows ? (
-          <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
-            {flows.map((flow) => (
-              <FlowCard
-                key={flow.id}
-                flow={flow}
-                onSelect={handleFlowSelect}
-                isSelected={selectedAgent?.flow_id === flow.id}
-              />
-            ))}
-          </div>
-        ) : (
-          <Empty className="border border-dashed border-border/70 bg-card/50">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <IconTopologyStar3 className="h-10 w-10 text-muted-foreground" />
-              </EmptyMedia>
-              <EmptyTitle>No flows yet</EmptyTitle>
-              <EmptyDescription>
-                Build your first flow to connect agents, automations, and integrations together.
-              </EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button
-                type="button"
-                className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
-              >
-                Create Flow
-              </Button>
-            </EmptyContent>
-          </Empty>
-        )}
-      </section>
-      {sidebarPortal}
-    </>
+            className="flex"
+          />
+        </ResizableLayout.RightPanel>
+      )}
+    </ResizableLayout>
   );
 }
 
 export default Flows;
+
+FlowCard.propTypes = {
+  flow: PropTypes.object.isRequired,
+  isSelected: PropTypes.bool,
+  onSelect: PropTypes.func,
+};

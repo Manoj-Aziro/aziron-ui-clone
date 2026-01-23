@@ -2,6 +2,12 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { sanitizeFileName } from '@/utils';
 import { createDocumentPreviewAdaptiveCard } from '@/utils/document-preview';
+import {
+  trackDocumentFormattingSuccess,
+  trackDocumentFormattingFailure,
+  trackChatSuccess,
+  trackChatFailure,
+} from '@/utils/analytics';
 
 const generateId = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
@@ -161,6 +167,7 @@ const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) 
     model: undefined,
     conversationId: undefined,
     usage: undefined,
+    metadata: undefined,
   };
   if (!Array.isArray(events) || events.length === 0) return result;
 
@@ -172,6 +179,7 @@ const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) 
     if (documentData?.metadata?.viewType === 'preview') {
       result.content = ev.content;
       result.model = ev.model || result.model;
+      result.metadata = ev.metadata || result.metadata;
       break;
     }
   }
@@ -182,6 +190,7 @@ const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) 
       nonCompleteEvents[nonCompleteEvents.length - 1] || contentEvents[contentEvents.length - 1];
     result.content = chosenEvent?.content || result.content;
     result.model = chosenEvent?.model || result.model;
+    result.metadata = chosenEvent?.metadata || result.metadata;
   }
 
   const convEvent = events.find((ev) => ev?.conversation_id);
@@ -192,6 +201,17 @@ const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) 
   const usageEvent = events.find((ev) => ev?.usage);
   if (usageEvent?.usage) {
     result.usage = usageEvent.usage;
+  }
+
+  // Merge metadata from stream_complete event (contains files_metadata)
+  const streamCompleteEvent = events.find(
+    (ev) => ev?.metadata && ev.event_type === 'stream_complete'
+  );
+  if (streamCompleteEvent?.metadata) {
+    result.metadata = {
+      ...result.metadata,
+      ...streamCompleteEvent.metadata,
+    };
   }
 
   return result;
@@ -397,6 +417,26 @@ export const sendAgentMessage = createAsyncThunk(
             ],
           };
 
+          // Determine error type for analytics
+          let errorType = 'unknown';
+          if (isNetworkError) {
+            errorType = 'network';
+          } else if (documentData?.statusCode) {
+            errorType = 'server';
+          } else {
+            errorType = 'parsing';
+          }
+
+          // Track document formatting failure
+          trackDocumentFormattingFailure({
+            fileName,
+            fileType,
+            fileSize,
+            agentId,
+            errorMessage: errorDetails,
+            errorType,
+          });
+
           return {
             agentId,
             response: {
@@ -494,6 +534,15 @@ export const sendAgentMessage = createAsyncThunk(
 
         const adaptiveCardMessage = JSON.stringify({
           payload: adaptiveCard,
+        });
+
+        // Track document formatting success
+        trackDocumentFormattingSuccess({
+          fileName,
+          fileType,
+          fileSize,
+          agentId,
+          model: 'document-processor',
         });
 
         return {
@@ -759,6 +808,15 @@ export const sendAgentMessage = createAsyncThunk(
                             metadata,
                           });
 
+                          // Track document formatting success (streaming)
+                          trackDocumentFormattingSuccess({
+                            fileName: metadata?.title || 'document',
+                            fileType: metadata?.type || 'unknown',
+                            fileSize: metadata?.size || 0,
+                            agentId,
+                            model: lastModel || 'document-processor',
+                          });
+
                           return {
                             agentId,
                             response: {
@@ -805,6 +863,15 @@ export const sendAgentMessage = createAsyncThunk(
                 const adaptiveCard = createDocumentPreviewAdaptiveCard({
                   documentData,
                   metadata,
+                });
+
+                // Track document formatting success (stream end)
+                trackDocumentFormattingSuccess({
+                  fileName: metadata?.title || 'document',
+                  fileType: metadata?.type || 'unknown',
+                  fileSize: metadata?.size || 0,
+                  agentId,
+                  model: lastModel || 'document-processor',
                 });
 
                 return {
@@ -952,6 +1019,15 @@ export const sendAgentMessage = createAsyncThunk(
             payload: adaptiveCard,
           });
 
+          // Track document formatting success (file upload)
+          trackDocumentFormattingSuccess({
+            fileName,
+            fileType,
+            fileSize,
+            agentId,
+            model: model || 'document-processor',
+          });
+
           return {
             agentId,
             response: {
@@ -1011,6 +1087,7 @@ const chatSlice = createSlice({
         data: response?.content ?? '',
         model: response?.model ?? undefined,
         error: false,
+        metadata: response?.metadata ?? undefined,
       });
       agentState.currentQuery = '';
       agentState.status = 'succeeded';
@@ -1229,12 +1306,27 @@ const chatSlice = createSlice({
         if (targetConversationId !== null) {
           agentState.conversationId = targetConversationId;
         }
+
+        // Track chat success (only for non-document responses to avoid double counting)
+        const isDocumentResponse =
+          response?.model === 'document-processor' ||
+          response?.model === 'document-processor-error';
+        if (!isDocumentResponse) {
+          const hasFileAttachment = Boolean(
+            action.meta?.arg?.files?.length || action.meta?.arg?.fileAttachments?.length
+          );
+          trackChatSuccess({
+            agentId,
+            model: response?.model,
+            hasFileAttachment,
+          });
+        }
       })
       .addCase(sendAgentMessage.rejected, (state, action) => {
         const {
           payload,
           meta: {
-            arg: { agentId },
+            arg: { agentId, files, fileAttachments },
           },
           error,
         } = action;
@@ -1251,6 +1343,14 @@ const chatSlice = createSlice({
         });
         agentState.status = 'failed';
         agentState.error = errorMessage;
+
+        // Track chat failure
+        const hasFileAttachment = Boolean(files?.length || fileAttachments?.length);
+        trackChatFailure({
+          agentId,
+          errorMessage,
+          hasFileAttachment,
+        });
       });
   },
 });

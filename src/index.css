@@ -1,6 +1,9 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
 
 html,
 body,
@@ -10,6 +13,7 @@ body,
 
 * {
   scrollbar-width: thin;
+  font-family: 'Inter', sans-serif;
 }
 
 @layer base {
@@ -51,6 +55,18 @@ body,
     --code-block-foreground: 224 21% 15%;
     --code-block-border: 214 32% 91%;
     --code-inline-bg: 210 20% 95%;
+
+    /* semantic tokens */
+    --az-primary: #4468AE;
+    /* #222B36 */
+    --az-secondary: hsl(213 22.8% 17.3%);
+    /* #30363D */
+    --br-az-primary: hsl(210 6.7% 23.9%);
+
+    /* Typography / size tokens */
+    /* 22.5px */
+    --font-az-lg: 1.406rem;
+
   }
 
   .dark {
@@ -90,6 +106,15 @@ body,
     --code-block-foreground: 210 40% 96%;
     --code-block-border: 220 14% 20%;
     --code-inline-bg: 225 14% 18%;
+
+    /*color tokens */
+    /* #0D1117 */
+    --az-accent: hsl(210 20% 7%);
+    /* Typography / color tokens */
+    /* #F0F6FC */
+    --tx-az-primary: hsl(210 40% 90%);
+    /* #E0E6FF */
+    --tx-az-primary-10: hsl(210 40% 98%);
   }
 }
 

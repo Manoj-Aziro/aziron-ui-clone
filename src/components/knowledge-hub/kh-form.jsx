@@ -1,0 +1,86 @@
+import { setTabValue } from '@/redux/slices/kHubSlice';
+import { ArrowLeft, Check } from 'lucide-react';
+import { useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { Button } from '../ui/button';
+import { DialogClose, DialogFooter } from '../ui/dialog';
+import { Input } from '../ui/input';
+import { Label } from '../ui/label';
+import { TabsList, TabsTrigger } from '../ui/tabs';
+import Text from '../ui/text';
+import { Textarea } from '../ui/textarea';
+import { tabsList } from './comp/const';
+import { handleSubmit } from './utils/form-utils';
+
+export default function KhubForm() {
+  const dispatch = useDispatch();
+  const { tableData, resource, isLoading } = useSelector((state) => state.kHub);
+
+  const [formErrors, setFormErrors] = useState({
+    nameErr: '',
+    descErr: '',
+  });
+
+  return (
+    <div>
+      <form
+        onSubmit={(e) => handleSubmit(e, tableData, dispatch, setFormErrors, resource)}
+        className="flex flex-col gap-2"
+      >
+        <Label htmlFor="k-h-name" className="block text-left">
+          Knowledge Hub Name
+        </Label>
+
+        <Input
+          id="k-h-name"
+          type="text"
+          placeholder="Enter Knowledge Hub Name"
+          name="k-h-name"
+          defaultValue={resource?.name || ''}
+        />
+
+        {formErrors.nameErr && <Text className="text-red-600">{formErrors.nameErr}</Text>}
+
+        <Textarea
+          name="k-h-description"
+          className="w-full px-3 py-2 h-52 dark:border dark:border-br-az-primary rounded-md focus:outline-none"
+          defaultValue={resource?.description || ''}
+        ></Textarea>
+
+        {formErrors.descErr && <Text className="text-red-600">{formErrors.descErr}</Text>}
+
+        <DialogFooter className="flex flex-col md:flex-row justify-end">
+          <DialogClose asChild>
+            <Button variant="az-secondary">Cancel</Button>
+          </DialogClose>
+
+          <TabsList className="bg-az-secondary dark:text-tx-az-primary">
+            <TabsTrigger
+              value="files-list"
+              className="flex items-center justify-center gap-1"
+              onClick={() => {
+                dispatch(setTabValue(tabsList[1].val));
+              }}
+            >
+              <ArrowLeft size={16} strokeWidth={3} className="mt-0.5" />
+
+              <span>Back</span>
+            </TabsTrigger>
+          </TabsList>
+
+          <Button disabled={isLoading} type="submit" variant="primary">
+            {isLoading ? (
+              'Creating...'
+            ) : (
+              <>
+                <Check size={16} strokeWidth={3} className="mt-0.5" />
+
+                <span>Create</span>
+              </>
+            )}
+          </Button>
+        </DialogFooter>
+      </form>
+    </div>
+  );
+}
