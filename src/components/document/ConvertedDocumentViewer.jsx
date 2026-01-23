@@ -13,6 +13,11 @@ import { useIsMobile } from '@/hooks/use-mobile';
 
 const DOM_RENDER_DELAY = 1000;
 
+// Enhanced preview dimensions for better desktop viewing
+// Maintains A4 aspect ratio (1.415) while using more screen space
+const PREVIEW_PAGE_WIDTH = 900; // Increased from 595px
+const PREVIEW_PAGE_HEIGHT = Math.round(900 * (PAGE_HEIGHT / PAGE_WIDTH)); // Maintains aspect ratio (~1273px)
+
 export default function ConvertedDocumentViewer({
   documentData,
   dataAttribute = null,
@@ -46,7 +51,7 @@ export default function ConvertedDocumentViewer({
       if (!containerRef.current) return;
 
       const containerWidth = containerRef.current.offsetWidth;
-      const documentWidth = PAGE_WIDTH; // 595px
+      const documentWidth = PREVIEW_PAGE_WIDTH; // Use preview width constant
       const padding = 16; // Account for horizontal padding/margins in the container
 
       // Calculate scale to fit document within container
@@ -269,8 +274,8 @@ export default function ConvertedDocumentViewer({
             opacity: isLoading ? 0 : 1,
             transition: 'opacity 0.2s ease-in-out',
             pointerEvents: isPanning ? 'none' : 'auto',
-            width: '595px',
-            maxWidth: '595px',
+            width: `${PREVIEW_PAGE_WIDTH}px`,
+            maxWidth: `${PREVIEW_PAGE_WIDTH}px`,
             marginLeft: 'auto',
             marginRight: 'auto',
           }}
@@ -279,8 +284,8 @@ export default function ConvertedDocumentViewer({
             Template={PreviewTemplate}
             documentData={documentData}
             styleConfig={PDF_STYLE_CONFIG}
-            pageHeight={PAGE_HEIGHT}
-            pageWidth={PAGE_WIDTH}
+            pageHeight={PREVIEW_PAGE_HEIGHT}
+            pageWidth={PREVIEW_PAGE_WIDTH}
           />
         </div>
       </div>

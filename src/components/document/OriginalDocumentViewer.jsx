@@ -47,9 +47,9 @@ export default function OriginalDocumentViewer({ file }) {
       // Set fixed width that fits in container
       const availableWidth = containerWidth - padding;
       // Use standard A4 width in pixels at 72 DPI as base (595px)
-      // Ensure it fits in the container but doesn't exceed 800px for readability
-      const standardWidth = 595;
-      setPageWidth(Math.min(availableWidth, standardWidth));
+      // Allow up to 900px for better use of desktop space
+      const maxWidth = 900;
+      setPageWidth(Math.min(availableWidth, maxWidth));
     };
 
     calculatePageWidth();
@@ -351,7 +351,7 @@ export default function OriginalDocumentViewer({ file }) {
               ref={docxContainerRef}
               className="p-4 sm:p-8"
               style={{
-                maxWidth: '800px',
+                maxWidth: '900px',
                 minHeight: '400px',
               }}
             />
