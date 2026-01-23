@@ -13,11 +13,10 @@ import 'react-pdf/dist/Page/TextLayer.css';
 
 /* global atob */
 
-// Configure PDF.js worker - use the file from public folder
-// This serves the worker from your own server, not from any external CDN
-// In dev: http://localhost:5173/pdf.worker.min.mjs
-// In prod: https://yourdomain.com/pdf.worker.min.mjs
-pdfjs.GlobalWorkerOptions.workerSrc = `${window.location.origin}/pdf.worker.min.mjs`;
+// Configure PDF.js worker to use CDN with matching version
+// Using CDN ensures consistent availability and correct MIME type across all environments
+pdfjs.GlobalWorkerOptions.workerSrc =
+  'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/build/pdf.worker.min.mjs';
 
 export default function OriginalDocumentViewer({ file }) {
   // Local zoom state - represents user's zoom level (100% = fit to width)

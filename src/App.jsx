@@ -25,8 +25,7 @@ const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
 const TemplatesPage = lazy(() => import('@/pages/Templates'));
 const UsagePage = lazy(() => import('@/pages/Usage'));
 const ResourcesPage = lazy(() => import('@/pages/Resources'));
-const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub/Index'));
-const KnowHubResources = lazy(() => import('@/pages/KnowledgeHub/Resources'));
+const KnowledgeHub = lazy(() => import('./pages/KnowledgeHub'));
 
 function RequireAuth() {
   const { isAuthenticated } = useAuth();
@@ -121,10 +120,8 @@ function App() {
                   <Route path="templates" element={<TemplatesPage />} />
                   <Route path="usage" element={<UsagePage />} />
                   <Route path="resources" element={<ResourcesPage />} />
-                  <Route path="knowledge-hub">
-                    <Route index element={<KnowledgeHub />} />
-                    <Route path="resources" element={<KnowHubResources />} />
-                  </Route>
+                  <Route path="knowledge-hub" element={<KnowledgeHub />} />
+
                   <Route path="*" element={<NotFoundPage />} />
                 </Route>
               </Route>

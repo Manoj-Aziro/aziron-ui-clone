@@ -31,7 +31,6 @@ apiClient.interceptors.request.use(
     const state = store.getState();
     const token = state.auth.token;
 
-
     if (!token) {
       store.dispatch(logout());
       redirectToLogin();
@@ -40,8 +39,7 @@ apiClient.interceptors.request.use(
     }
 
     const headers = { ...(restConfig.headers ?? {}) };
-    const isFormData =
-      typeof FormData !== 'undefined' && restConfig.data instanceof FormData;
+    const isFormData = typeof FormData !== 'undefined' && restConfig.data instanceof FormData;
 
     if (!isFormData && !headers['Content-Type'] && !headers['content-type']) {
       headers['Content-Type'] = 'application/json';

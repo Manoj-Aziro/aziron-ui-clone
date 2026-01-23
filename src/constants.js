@@ -293,3 +293,25 @@ export const DOCUMENT_ACTION_TYPES = {
 };
 
 export const MB = 1 * 1024 * 1024;
+export const DEFAULT_VECTOR_DB_PROVIDER = 'qdrant';
+export const DEFAULT_EMBEDDING_PROVIDER = 'openai';
+export const DEFAULT_EMBEDDING_MODEL = 'text-embedding-3-small';
+export const DEFAULT_CHUNK_SIZE = 1000;
+export const DEFAULT_CHUNK_OVERLAP = 200;
+export const COLLECTION_SUFFIX_MIN = 1000000000;
+export const COLLECTION_SUFFIX_RANGE = 9000000000;
+
+export const KHUB_RESOURCES = 'kHubResources';
+export const STORE_NAME = 'FilesStore';
+export const DB_NAME = 'kHubFilesDB';
+
+export const VIEW_KHUB = 'view-khub-dialog';
+
+export const K_HUB_ACTIONS_FILES = 'k-hub-actions-files';
+
+export const DATA_EDIT = 'data-edit';
+export const ADD_COLLECTIONS = 'add-collections';
+
+export const K_H_UPLOAD = 'k-h-upload';
+
+export const K_H_ERR = 'k-h-err';

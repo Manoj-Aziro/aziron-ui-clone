@@ -7,6 +7,7 @@
         "dbaeumer.vscode-eslint",
         "esbenp.prettier-vscode",
         "bradlc.vscode-tailwindcss",
-        "gruntfuggly.todo-tree"
+        "gruntfuggly.todo-tree",
+        "kratiuk.commentlinking"
     ]
 }
