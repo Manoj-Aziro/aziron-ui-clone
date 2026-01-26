@@ -8,7 +8,6 @@ import {
   trackChatSuccess,
   trackChatFailure,
 } from '@/utils/analytics';
-import { trace } from '@opentelemetry/api';
 
 const generateId = () =>
   typeof crypto !== 'undefined' && crypto.randomUUID
@@ -703,10 +702,6 @@ export const sendAgentMessage = createAsyncThunk(
 
         // Streamed responses for text-only requests, regular POST (stream endpoint) for file uploads
         if (!hasFileUpload) {
-          const tracer = trace.getTracer('chat-slice');
-          const span = tracer.startSpan('sendAgentMessage.agents');
-          const start = window.performance.now();
-
           const response = await fetch(streamEndpoint, {
             method: 'POST',
             headers,
@@ -823,10 +818,6 @@ export const sendAgentMessage = createAsyncThunk(
                             model: lastModel || 'document-processor',
                           });
 
-                          const end = window.performance.now();
-                          console.log(end - start);
-                          span.setAttribute('duration_ms', end - start);
-                          span.end();
                           return {
                             agentId,
                             response: {
@@ -839,10 +830,6 @@ export const sendAgentMessage = createAsyncThunk(
                           };
                         }
 
-                        const end = window.performance.now();
-                        console.log(end - start);
-                        span.setAttribute('duration_ms', end - start);
-                        span.end();
                         return {
                           agentId,
                           response: {

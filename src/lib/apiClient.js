@@ -2,8 +2,11 @@ import axios from 'axios';
 
 import store from '@/redux/store';
 import { logout } from '@/redux/slices/authSlice';
+import { propagation, trace, context as otContext } from '@opentelemetry/api';
 
 const LOGIN_PATH = '/login';
+
+const tracer = trace.getTracer('aziron-ui/api-client');
 
 const redirectToLogin = () => {
   if (typeof window === 'undefined') {
@@ -31,35 +34,76 @@ apiClient.interceptors.request.use(
     const state = store.getState();
     const token = state.auth.token;
 
-
     if (!token) {
       store.dispatch(logout());
       redirectToLogin();
 
       return Promise.reject(new Error('Missing authentication token'));
     }
-
     const headers = { ...(restConfig.headers ?? {}) };
-    const isFormData =
-      typeof FormData !== 'undefined' && restConfig.data instanceof FormData;
+
+    headers.Authorization = headers.Authorization || `Bearer ${token}`;
+
+    const isFormData = typeof FormData !== 'undefined' && restConfig.data instanceof FormData;
 
     if (!isFormData && !headers['Content-Type'] && !headers['content-type']) {
       headers['Content-Type'] = 'application/json';
     }
+    try {
+      const span = tracer.startSpan(
+        `HTTP ${String(restConfig.method || 'GET').toUpperCase()} ${restConfig.url}`,
+        { attributes: { 'http.method': restConfig.method, 'http.url': restConfig.url } }
+      );
+      // create a context with the span so propagation uses the correct context
+      const spanCtx = trace.setSpan(otContext.active(), span);
+      // inject trace headers into the outgoing request
+      propagation.inject(spanCtx, headers);
 
-    headers.Authorization = headers.Authorization || `Bearer ${token}`;
-
-    return {
-      ...restConfig,
-      headers,
-    };
+      // attach span to the request so response/error interceptor can end it
+      return {
+        ...restConfig,
+        headers,
+        _otSpan: span,
+      };
+    } catch {
+      restConfig.headers = headers;
+      return restConfig;
+    }
   },
   (error) => Promise.reject(error)
 );
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    try {
+      const span = response.config?._otSpan;
+
+      if (span) {
+        span.setAttribute('http.status_code', response.status);
+        span.setStatus({ code: 1 }); // 1 == OK in semantic conventions
+        span.end();
+      }
+    } catch {
+      console.error('Error finishing span for response');
+    }
+
+    return response;
+  },
   (error) => {
+    try {
+      const span = error.config?._otSpan ?? error?.response?.config?._otSpan;
+
+      if (span) {
+        if (error.response) {
+          span.setAttribute('http.status_code', error.response.status);
+        }
+        span.setStatus({ code: 2, message: error.message }); // 2 == ERROR in semantic conventions
+        span.end();
+      }
+    } catch {
+      /* ignore tracing cleanup errors */
+    }
+
     if (error.response?.status === 401) {
       store.dispatch(logout());
       redirectToLogin();
