@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 
 import SupportModal from '../SupportModal';
-import * as apiService from '@/services/apiService';
+import * as mockSupportService from '@/services/mockSupportService';
 
 // Mock dependencies
 vi.mock('sonner', () => ({
@@ -14,7 +14,7 @@ vi.mock('sonner', () => ({
   },
 }));
 
-vi.mock('@/services/apiService', () => ({
+vi.mock('@/services/mockSupportService', () => ({
   submitSupportRequest: vi.fn(),
 }));
 
@@ -105,7 +105,7 @@ describe('SupportModal', () => {
       ticketId: 'TICKET-123',
       message: 'Support request submitted successfully',
     };
-    vi.mocked(apiService.submitSupportRequest).mockResolvedValue(mockSubmitResponse);
+    vi.mocked(mockSupportService.submitSupportRequest).mockResolvedValue(mockSubmitResponse);
 
     render(<SupportModal {...defaultProps} />);
 
@@ -122,7 +122,7 @@ describe('SupportModal', () => {
     await user.click(submitButton);
 
     await waitFor(() => {
-      expect(apiService.submitSupportRequest).toHaveBeenCalledWith(
+      expect(mockSupportService.submitSupportRequest).toHaveBeenCalledWith(
         expect.objectContaining({
           username: 'John Doe',
           email: 'john@example.com',
@@ -143,7 +143,9 @@ describe('SupportModal', () => {
 
   it('should handle submission error', async () => {
     const user = userEvent.setup();
-    vi.mocked(apiService.submitSupportRequest).mockRejectedValue(new Error('Network error'));
+    vi.mocked(mockSupportService.submitSupportRequest).mockRejectedValue(
+      new Error('Network error')
+    );
 
     render(<SupportModal {...defaultProps} />);
 
@@ -182,7 +184,7 @@ describe('SupportModal', () => {
 
   it('should disable inputs while submitting', async () => {
     const user = userEvent.setup();
-    vi.mocked(apiService.submitSupportRequest).mockImplementation(
+    vi.mocked(mockSupportService.submitSupportRequest).mockImplementation(
       () => new Promise((resolve) => setTimeout(resolve, 1000))
     );
 
