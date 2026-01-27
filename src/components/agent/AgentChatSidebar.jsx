@@ -18,7 +18,6 @@ import { Streamdown } from 'streamdown';
 
 import { AgentIcon } from '@/components/agent-icon';
 import { useAgentSidebar } from '@/components/app-layout';
-import DocumentPreview from '@/components/chat/DocumentPreview';
 import FileMessageBubble from '@/components/chat/FileMessageBubble';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
@@ -43,8 +42,6 @@ import { getConversationDetail, getConversationHistory } from '@/services/apiSer
 import { validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { getLoadingMessage } from '@/utils/chat-loading';
-import { extractDocumentData } from '@/utils/document-data';
-import { downloadPdf } from '@/utils/download-util';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import {
   createFileAttachmentInfo,
@@ -552,20 +549,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               const isAgentMessage = msg.sender === 'agent';
                               const isError = isAgentMessage && msg.error;
 
-                              let documentData =
-                                isAgentMessage && !isError ? extractDocumentData(msg.data) : null;
-
-                              // Merge message metadata into documentData if available
-                              if (documentData && msg.metadata) {
-                                documentData = {
-                                  ...documentData,
-                                  metadata: {
-                                    ...documentData.metadata,
-                                    ...msg.metadata,
-                                  },
-                                };
-                              }
-
                               const messageAlignment = isAgentMessage
                                 ? 'justify-start'
                                 : 'justify-end';
@@ -590,44 +573,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     {isAgentMessage ? (
                                       isError ? (
                                         <span>{msg.data}</span>
-                                      ) : documentData ? (
-                                        <DocumentPreview
-                                          documentData={documentData}
-                                          onDownload={async () => {
-                                            try {
-                                              const documentType =
-                                                documentData.metadata?.type || 'resume';
-                                              const documentTemplate =
-                                                documentData.metadata?.template || 'professional';
-
-                                              await downloadPdf(
-                                                documentData.data || documentData,
-                                                documentType,
-                                                documentTemplate,
-                                                documentData.name
-                                              );
-                                            } catch (error) {
-                                              console.error('Failed to download document:', error);
-                                            }
-                                          }}
-                                          onPreview={() => {
-                                            setPreview();
-
-                                            setPreviewData({
-                                              originalFile: {
-                                                name: documentData.name || 'document.pdf',
-                                                type: documentData.type || 'application/pdf',
-                                                data: documentData.data,
-                                                size: documentData.size,
-                                              },
-                                              convertedData: documentData.data,
-                                              showOriginal: false,
-                                              documentType: documentData.metadata?.type || 'resume',
-                                              documentTemplate:
-                                                documentData.metadata?.template || 'professional',
-                                            });
-                                          }}
-                                        />
                                       ) : (
                                         <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 break-words">
                                           <Streamdown className="prose max-w-none text-sm dark:prose-invert">

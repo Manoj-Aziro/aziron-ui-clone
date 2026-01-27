@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
+import { AssistantRuntimeProvider } from '@assistant-ui/react';
 
 import ChatView from '@/components/dashboard/chat-view';
 import LandingView from '@/components/dashboard/landing-view';
+import { useDashboardChatRuntime } from '@/hooks/useDashboardChatRuntime';
 import {
   DASHBOARD_CHAT_STORAGE_KEY,
   hydrateFromStorage,
@@ -270,18 +272,12 @@ export default function Dashboard() {
     setInputValue(event.target.value);
   }, []);
 
-  const handleSend = useCallback(
-    async (event) => {
-      if (event) {
-        event.preventDefault();
-      }
-
-      const trimmed = inputValue.trim();
+  const sendMessage = useCallback(
+    async (text) => {
+      const trimmed = typeof text === 'string' ? text.trim() : '';
       if (!trimmed || isSending) {
         return;
       }
-
-      setInputValue('');
 
       const targetConversationId = routeConversationId ?? createConversationId();
 
@@ -327,7 +323,6 @@ export default function Dashboard() {
     },
     [
       dispatch,
-      inputValue,
       isSending,
       navigate,
       routeConversationId,
@@ -339,6 +334,19 @@ export default function Dashboard() {
     ]
   );
 
+  const handleSend = useCallback(
+    async (event) => {
+      if (event) {
+        event.preventDefault();
+      }
+      const trimmed = inputValue.trim();
+      if (!trimmed) return;
+      setInputValue('');
+      await sendMessage(trimmed);
+    },
+    [inputValue, sendMessage]
+  );
+
   const handleComposerKeyDown = useCallback(
     (event) => {
       if (event.key === 'Enter' && !event.shiftKey) {
@@ -348,6 +356,12 @@ export default function Dashboard() {
     },
     [handleSend]
   );
+
+  const runtime = useDashboardChatRuntime({
+    conversation,
+    onSend: sendMessage,
+    isDisabled: isSubmitting,
+  });
 
   if (!hasConversation) {
     return (
@@ -375,24 +389,22 @@ export default function Dashboard() {
   }
 
   return (
-    <ChatView
-      conversation={conversation}
-      inputValue={inputValue}
-      onInputChange={handleInputChange}
-      onSubmit={handleSend}
-      isSubmitting={isSubmitting}
-      selectedModel={selectedModel}
-      onSelectModel={setSelectedModel}
-      modelSections={modelSections}
-      isModelLoading={isModelLoading}
-      selectedTool={selectedTool}
-      onSelectTool={setSelectedTool}
-      toolCategories={toolCategories}
-      isToolLoading={isToolLoading}
-      selectedDatabase={selectedDatabase}
-      onSelectDatabase={setSelectedDatabase}
-      databaseOptions={databaseOptions}
-      isDatabaseLoading={isDatabaseLoading}
-    />
+    <AssistantRuntimeProvider runtime={runtime}>
+      <ChatView
+        conversation={conversation}
+        selectedModel={selectedModel}
+        onSelectModel={setSelectedModel}
+        modelSections={modelSections}
+        isModelLoading={isModelLoading}
+        selectedTool={selectedTool}
+        onSelectTool={setSelectedTool}
+        toolCategories={toolCategories}
+        isToolLoading={isToolLoading}
+        selectedDatabase={selectedDatabase}
+        onSelectDatabase={setSelectedDatabase}
+        databaseOptions={databaseOptions}
+        isDatabaseLoading={isDatabaseLoading}
+      />
+    </AssistantRuntimeProvider>
   );
 }

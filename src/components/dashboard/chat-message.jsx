@@ -1,9 +1,6 @@
 import { Streamdown } from 'streamdown';
 
 import { cn } from '@/lib/utils';
-import DocumentPreview from '@/components/chat/DocumentPreview';
-import { extractDocumentData } from '@/utils/document-data';
-import { downloadPdf } from '@/utils/download-util';
 
 import { messagePropType } from './prop-types';
 
@@ -41,54 +38,12 @@ const MarkdownMessage = ({ content }) => (
   </div>
 );
 
-/**
- * ChatMessage component renders individual chat messages.
- * Supports multiple message types:
- * - User messages (right-aligned)
- * - Document previews (with download capability)
- * - Markdown content (rendered with Streamdown)
- * - Error messages
- * 
- * @component
- * @param {Object} props
- * @param {Object} props.message - Message object to render
- */
 function ChatMessage({ message }) {
   const isUser = message.role === MESSAGE_ROLE.USER;
 
   if (isUser) {
     return <UserMessage content={message.content} />;
   }
-
-  // Extract document data if present (skip for error messages)
-  const documentData = !message.error 
-    ? extractDocumentData(message.content) 
-    : null;
-
-  /**
-   * Handles document download action.
-   * Uses template-based PDF generation from download-util.
-   */
-  const handleDownload = async () => {
-    if (!documentData) return;
-
-    try {
-      // Extract document type and template from metadata
-      const documentType = documentData.metadata?.type || 'resume';
-      const documentTemplate = documentData.metadata?.template || 'professional';
-
-      // Use the proper download utility with template rendering
-      // Pass documentData.data (the nested actual document) not documentData wrapper
-      await downloadPdf(
-        documentData.data || documentData,
-        documentType,
-        documentTemplate,
-        documentData.name // Pass name from wrapper for filename
-      );
-    } catch (error) {
-      console.error('Failed to download document:', error);
-    }
-  };
 
   const wrapperClass = cn(
     'text-sm max-w-[85%] overflow-hidden',
@@ -101,11 +56,6 @@ function ChatMessage({ message }) {
       <div className={wrapperClass}>
         {message.error ? (
           <ErrorMessage content={message.content} />
-        ) : documentData ? (
-          <DocumentPreview
-            documentData={documentData}
-            onDownload={handleDownload}
-          />
         ) : (
           <MarkdownMessage content={message.content} />
         )}
