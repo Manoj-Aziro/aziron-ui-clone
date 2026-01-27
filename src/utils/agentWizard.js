@@ -62,7 +62,12 @@ export const WIZARD_STEPS = [
     description:
       'Connect to a vector database and configure knowledge sources for better grounding.',
     render: VectorDatabaseStep,
-    validate: validateVectorDatabase,
+    validate: (values) => {
+      // Only validate if a vector DB is selected, otherwise allow skipping
+      if (!values?.vectorDbId) return {};
+      return validateVectorDatabase(values);
+    },
+    optional: true,
   },
   {
     id: 'tools',

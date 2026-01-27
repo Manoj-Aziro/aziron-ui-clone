@@ -129,9 +129,9 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
       <div className="space-y-4">
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div className="flex flex-col gap-1 text-center md:text-left">
-            <Label className="text-base font-semibold">Select Vector Database</Label>
+            <Label className="text-base font-semibold">Select Vector Database <span className="text-xs text-muted-foreground">(Optional)</span></Label>
             <p className="text-sm text-muted-foreground">
-              Connect a knowledge store to ground your agent (optional).
+              Connect a knowledge store to ground your agent. You can skip this step if not needed.
             </p>
           </div>
           <Button type="button" className="w-full md:w-auto" onClick={handleOpenCreateModal}>
