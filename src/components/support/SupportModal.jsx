@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { Mail, User, AlertCircle, MessageSquare, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -33,6 +33,8 @@ const ISSUE_CATEGORIES = [
   { value: 'other', label: 'Other' },
 ];
 
+const MAX_DESCRIPTION_LENGTH = 1000;
+
 export default function SupportModal({
   open,
   onOpenChange,
@@ -42,6 +44,7 @@ export default function SupportModal({
   conversationId = null,
 }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [formData, setFormData] = useState({
     username: '',
     email: '',
@@ -49,20 +52,57 @@ export default function SupportModal({
     issueDescription: '',
   });
 
-  const handleInputChange = useCallback((field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
-  }, []);
+  // Auto-focus first field when modal opens
+  useEffect(() => {
+    if (open) {
+      const timer = setTimeout(() => {
+        document.getElementById('username')?.focus();
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [open]);
+
+  const handleInputChange = useCallback(
+    (field, value) => {
+      // Enforce character limit for description
+      if (field === 'issueDescription' && value.length > MAX_DESCRIPTION_LENGTH) {
+        return;
+      }
+
+      setFormData((prev) => ({ ...prev, [field]: value }));
+
+      // Clear field error when user starts typing
+      if (fieldErrors[field]) {
+        setFieldErrors((prev) => ({ ...prev, [field]: null }));
+      }
+    },
+    [fieldErrors]
+  );
 
   const handleSubmit = useCallback(
     async (e) => {
       e.preventDefault();
 
-      // Validation
+      // Validation with field-level error highlighting
       const validation = validateSupportForm(formData);
       if (!validation.isValid) {
         toast.error(validation.error);
+
+        // Highlight the problematic field
+        if (validation.error.includes('name')) {
+          setFieldErrors({ username: validation.error });
+          document.getElementById('username')?.focus();
+        } else if (validation.error.includes('email')) {
+          setFieldErrors({ email: validation.error });
+          document.getElementById('email')?.focus();
+        } else if (validation.error.includes('issue')) {
+          setFieldErrors({ issueDescription: validation.error });
+          document.getElementById('issueDescription')?.focus();
+        }
         return;
       }
+
+      setFieldErrors({});
 
       setIsSubmitting(true);
 
@@ -87,6 +127,7 @@ export default function SupportModal({
 
         toast.success('Support request submitted successfully!', {
           description: `Ticket ID: ${response.ticketId}. Our team will get back to you soon.`,
+          duration: 5000,
         });
 
         // Reset form and close modal
@@ -96,6 +137,7 @@ export default function SupportModal({
           category: 'agent_error',
           issueDescription: '',
         });
+        setFieldErrors({});
         onOpenChange(false);
       } catch (error) {
         console.error('Failed to submit support request:', error);
@@ -164,7 +206,15 @@ export default function SupportModal({
               onChange={(e) => handleInputChange('username', e.target.value)}
               disabled={isSubmitting}
               required
+              className={fieldErrors.username ? 'border-destructive' : ''}
+              aria-invalid={!!fieldErrors.username}
+              aria-describedby={fieldErrors.username ? 'username-error' : undefined}
             />
+            {fieldErrors.username && (
+              <p id="username-error" className="text-xs text-destructive mt-1">
+                {fieldErrors.username}
+              </p>
+            )}
           </div>
 
           {/* Email Field */}
@@ -181,7 +231,15 @@ export default function SupportModal({
               onChange={(e) => handleInputChange('email', e.target.value)}
               disabled={isSubmitting}
               required
+              className={fieldErrors.email ? 'border-destructive' : ''}
+              aria-invalid={!!fieldErrors.email}
+              aria-describedby={fieldErrors.email ? 'email-error' : undefined}
             />
+            {fieldErrors.email && (
+              <p id="email-error" className="text-xs text-destructive mt-1">
+                {fieldErrors.email}
+              </p>
+            )}
           </div>
 
           {/* Category Field */}
@@ -222,11 +280,30 @@ export default function SupportModal({
               disabled={isSubmitting}
               rows={5}
               required
-              className="resize-none"
+              className={`resize-none ${fieldErrors.issueDescription ? 'border-destructive' : ''}`}
+              aria-invalid={!!fieldErrors.issueDescription}
+              aria-describedby="description-help description-count"
+              maxLength={MAX_DESCRIPTION_LENGTH}
             />
-            <p className="text-xs text-muted-foreground">
-              Include steps to reproduce the issue if possible
-            </p>
+            <div className="flex justify-between items-start gap-2">
+              <p id="description-help" className="text-xs text-muted-foreground">
+                Include steps to reproduce the issue if possible
+              </p>
+              <p
+                id="description-count"
+                className={`text-xs tabular-nums ${
+                  formData.issueDescription.length > MAX_DESCRIPTION_LENGTH * 0.9
+                    ? 'text-destructive font-medium'
+                    : 'text-muted-foreground'
+                }`}
+                aria-live="polite"
+              >
+                {formData.issueDescription.length}/{MAX_DESCRIPTION_LENGTH}
+              </p>
+            </div>
+            {fieldErrors.issueDescription && (
+              <p className="text-xs text-destructive mt-1">{fieldErrors.issueDescription}</p>
+            )}
           </div>
 
           {/* Action Buttons */}
@@ -240,7 +317,11 @@ export default function SupportModal({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting} className="flex-1">
+            <Button
+              type="submit"
+              disabled={isSubmitting || formData.issueDescription.length === 0}
+              className="flex-1"
+            >
               {isSubmitting ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -251,6 +332,12 @@ export default function SupportModal({
               )}
             </Button>
           </div>
+
+          {/* Keyboard Shortcut Hint */}
+          <p className="text-xs text-center text-muted-foreground mt-2">
+            Press <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs font-mono">Esc</kbd> to
+            close
+          </p>
         </form>
       </DialogContent>
     </Dialog>

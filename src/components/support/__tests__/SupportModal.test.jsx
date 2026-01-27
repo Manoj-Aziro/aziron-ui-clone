@@ -229,4 +229,173 @@ describe('SupportModal', () => {
     expect(screen.getByText('Contact Support')).toBeInTheDocument();
     expect(screen.queryByText('Test Agent')).not.toBeInTheDocument();
   });
+
+  describe('UX Optimizations', () => {
+    it('should display character counter for description field', async () => {
+      const user = userEvent.setup();
+      render(<SupportModal {...defaultProps} />);
+
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+
+      expect(screen.getByText('0/1000')).toBeInTheDocument();
+
+      await user.type(descriptionInput, 'Test description');
+
+      await waitFor(() => {
+        expect(screen.getByText('16/1000')).toBeInTheDocument();
+      });
+    });
+
+    it('should prevent typing beyond character limit', async () => {
+      const user = userEvent.setup();
+      render(<SupportModal {...defaultProps} />);
+
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+
+      const longText = 'a'.repeat(1001);
+      await user.type(descriptionInput, longText);
+
+      await waitFor(() => {
+        expect(descriptionInput).toHaveValue('a'.repeat(1000));
+      });
+    });
+
+    it('should highlight character counter when nearing limit', async () => {
+      const user = userEvent.setup();
+      render(<SupportModal {...defaultProps} />);
+
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+
+      const nearLimitText = 'a'.repeat(950);
+      await user.type(descriptionInput, nearLimitText);
+
+      await waitFor(() => {
+        const counter = screen.getByText('950/1000');
+        expect(counter).toHaveClass('text-destructive');
+      });
+    });
+
+    it('should display field-level error messages', async () => {
+      const user = userEvent.setup();
+      render(<SupportModal {...defaultProps} />);
+
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+      await user.click(submitButton);
+
+      await waitFor(() => {
+        const errorMessage = screen.getByText('Please enter your name');
+        expect(errorMessage).toBeInTheDocument();
+        expect(errorMessage).toHaveClass('text-destructive');
+      });
+    });
+
+    it('should clear field errors when user starts typing', async () => {
+      const user = userEvent.setup();
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+      // Trigger validation error
+      await user.click(submitButton);
+
+      await waitFor(() => {
+        expect(screen.getByText('Please enter your name')).toBeInTheDocument();
+      });
+
+      // Start typing to clear error
+      await user.type(nameInput, 'J');
+
+      await waitFor(() => {
+        expect(screen.queryByText('Please enter your name')).not.toBeInTheDocument();
+      });
+    });
+
+    it('should disable submit button when description is empty', () => {
+      render(<SupportModal {...defaultProps} />);
+
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+      expect(submitButton).toBeDisabled();
+    });
+
+    it('should enable submit button when description has content', async () => {
+      const user = userEvent.setup();
+      render(<SupportModal {...defaultProps} />);
+
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+      expect(submitButton).toBeDisabled();
+
+      await user.type(descriptionInput, 'Test issue description');
+
+      await waitFor(() => {
+        expect(submitButton).toBeEnabled();
+      });
+    });
+
+    it('should have proper ARIA attributes for error states', async () => {
+      const user = userEvent.setup();
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+      await user.click(submitButton);
+
+      await waitFor(() => {
+        expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+        expect(nameInput).toHaveAttribute('aria-describedby', 'username-error');
+      });
+    });
+
+    it('should display keyboard shortcut hint', () => {
+      render(<SupportModal {...defaultProps} />);
+
+      expect(screen.getByText('Press')).toBeInTheDocument();
+      expect(screen.getByText('Esc')).toBeInTheDocument();
+      expect(screen.getByText('to close')).toBeInTheDocument();
+    });
+
+    it('should show longer toast duration for success message', async () => {
+      const user = userEvent.setup();
+      const mockSubmitResponse = {
+        success: true,
+        ticketId: 'TICKET-123',
+        message: 'Support request submitted successfully',
+      };
+      vi.mocked(mockSupportService.submitSupportRequest).mockResolvedValue(mockSubmitResponse);
+
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      const emailInput = screen.getByPlaceholderText('your.email@example.com');
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+      await user.type(nameInput, 'John Doe');
+      await user.type(emailInput, 'john@example.com');
+      await user.type(descriptionInput, 'Test issue');
+      await user.click(submitButton);
+
+      await waitFor(() => {
+        expect(toast.success).toHaveBeenCalledWith(
+          'Support request submitted successfully!',
+          expect.objectContaining({
+            duration: 5000,
+          })
+        );
+      });
+    });
+  });
 });
