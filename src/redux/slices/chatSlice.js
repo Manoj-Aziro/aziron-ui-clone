@@ -230,7 +230,7 @@ export const sendAgentMessage = createAsyncThunk(
       fileAttachments = null,
       onUploadProgress = null,
     },
-    { rejectWithValue, dispatch, getState }
+    { rejectWithValue, dispatch, getState, signal }
   ) => {
     try {
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
@@ -265,6 +265,13 @@ export const sendAgentMessage = createAsyncThunk(
           const xhrResponse = await new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
             let streamedData = '';
+
+            // Listen to abort signal from thunk
+            if (signal) {
+              signal.addEventListener('abort', () => {
+                xhr.abort();
+              });
+            }
 
             // Track upload progress for all files combined
             if (onUploadProgress) {
@@ -556,7 +563,7 @@ export const sendAgentMessage = createAsyncThunk(
         };
       }
 
-      // Check if this is a flow
+      // Flow agent without file upload
       if (isFlowAgent) {
         // Execute flow with SSE streaming using fetch
         const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
@@ -566,6 +573,7 @@ export const sendAgentMessage = createAsyncThunk(
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({ variables: { user_prompt: message } }),
+          signal, // Pass abort signal to fetch for proper cancellation
         });
 
         if (!response.ok) {
@@ -706,6 +714,7 @@ export const sendAgentMessage = createAsyncThunk(
             method: 'POST',
             headers,
             body: requestBody,
+            signal, // Pass abort signal to fetch for proper cancellation
           });
 
           if (!response.ok) {
