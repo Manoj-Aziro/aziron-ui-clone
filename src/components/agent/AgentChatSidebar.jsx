@@ -660,89 +660,101 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
                               return (
                                 <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
-                                  <div className={wrapperClass}>
-                                    {isAgentMessage ? (
-                                      isError ? (
-                                        <span>{msg.data}</span>
-                                      ) : documentData ? (
-                                        <DocumentPreview
-                                          documentData={documentData}
-                                          onDownload={async () => {
-                                            try {
-                                              const documentType =
-                                                documentData.metadata?.type || 'resume';
-                                              const documentTemplate =
-                                                documentData.metadata?.template || 'professional';
+                                  <div className="flex flex-col gap-1 items-end">
+                                    <div className={wrapperClass}>
+                                      {isAgentMessage ? (
+                                        isError ? (
+                                          <span>{msg.data}</span>
+                                        ) : documentData ? (
+                                          <DocumentPreview
+                                            documentData={documentData}
+                                            onDownload={async () => {
+                                              try {
+                                                const documentType =
+                                                  documentData.metadata?.type || 'resume';
+                                                const documentTemplate =
+                                                  documentData.metadata?.template || 'professional';
 
-                                              await downloadPdf(
-                                                documentData.data || documentData,
-                                                documentType,
-                                                documentTemplate,
-                                                documentData.name
-                                              );
-                                            } catch (error) {
-                                              console.error('Failed to download document:', error);
-                                            }
-                                          }}
-                                          onPreview={() => {
-                                            setPreview();
-
-                                            setPreviewData({
-                                              originalFile: {
-                                                name: documentData.name || 'document.pdf',
-                                                type: documentData.type || 'application/pdf',
-                                                data: documentData.data,
-                                                size: documentData.size,
-                                              },
-                                              convertedData: documentData.data,
-                                              showOriginal: false,
-                                              documentType: documentData.metadata?.type || 'resume',
-                                              documentTemplate:
-                                                documentData.metadata?.template || 'professional',
-                                            });
-                                          }}
-                                        />
-                                      ) : (
-                                        <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 break-words">
-                                          <Streamdown className="prose max-w-none text-sm dark:prose-invert">
-                                            {msg.data}
-                                          </Streamdown>
-                                        </div>
-                                      )
-                                    ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
-                                      <div className="flex flex-col gap-2">
-                                        {msg.fileAttachments.map((fileAttachment, index) => (
-                                          <FileMessageBubble
-                                            key={`${msg.id}-file-${index}`}
-                                            fileAttachment={fileAttachment}
-                                            onClick={async () => {
-                                              const result = await handleFilePreview(
-                                                fileAttachment,
-                                                import.meta.env.DEV
-                                              );
-
-                                              if (!result.success) {
-                                                toast.error(result.error.title, {
-                                                  description: result.error.description,
-                                                });
-                                                return;
+                                                await downloadPdf(
+                                                  documentData.data || documentData,
+                                                  documentType,
+                                                  documentTemplate,
+                                                  documentData.name
+                                                );
+                                              } catch (error) {
+                                                console.error(
+                                                  'Failed to download document:',
+                                                  error
+                                                );
                                               }
-
-                                              setPreviewData(result.data);
+                                            }}
+                                            onPreview={() => {
                                               setPreview();
-                                              setLeftSidebarOpen(false);
+
+                                              setPreviewData({
+                                                originalFile: {
+                                                  name: documentData.name || 'document.pdf',
+                                                  type: documentData.type || 'application/pdf',
+                                                  data: documentData.data,
+                                                  size: documentData.size,
+                                                },
+                                                convertedData: documentData.data,
+                                                showOriginal: false,
+                                                documentType:
+                                                  documentData.metadata?.type || 'resume',
+                                                documentTemplate:
+                                                  documentData.metadata?.template || 'professional',
+                                              });
                                             }}
                                           />
-                                        ))}
-                                        {typeof msg.data === 'string' && msg.data.trim() && (
-                                          <div className="break-anywhere whitespace-pre-line">
-                                            {msg.data}
+                                        ) : (
+                                          <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 break-words">
+                                            <Streamdown className="prose max-w-none text-sm dark:prose-invert">
+                                              {msg.data}
+                                            </Streamdown>
                                           </div>
-                                        )}
-                                      </div>
-                                    ) : (
-                                      <div className="break-anywhere whitespace-pre-line">
-                                        {msg.data}
+                                        )
+                                      ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
+                                        <div className="flex flex-col gap-2">
+                                          {msg.fileAttachments.map((fileAttachment, index) => (
+                                            <FileMessageBubble
+                                              key={`${msg.id}-file-${index}`}
+                                              fileAttachment={fileAttachment}
+                                              onClick={async () => {
+                                                const result = await handleFilePreview(
+                                                  fileAttachment,
+                                                  import.meta.env.DEV
+                                                );
+
+                                                if (!result.success) {
+                                                  toast.error(result.error.title, {
+                                                    description: result.error.description,
+                                                  });
+                                                  return;
+                                                }
+
+                                                setPreviewData(result.data);
+                                                setPreview();
+                                                setLeftSidebarOpen(false);
+                                              }}
+                                            />
+                                          ))}
+                                          {typeof msg.data === 'string' && msg.data.trim() && (
+                                            <div className="break-anywhere whitespace-pre-line">
+                                              {msg.data}
+                                            </div>
+                                          )}
+                                        </div>
+                                      ) : (
+                                        <div className="break-anywhere whitespace-pre-line">
+                                          {msg.data}
+                                        </div>
+                                      )}
+                                    </div>
+                                    {!isAgentMessage && msg.aborted && (
+                                      <div className="flex items-center gap-1.5 px-2 py-0.5 text-xs text-muted-foreground">
+                                        <AlertCircle className="h-3 w-3" />
+                                        <span>Message aborted</span>
                                       </div>
                                     )}
                                   </div>

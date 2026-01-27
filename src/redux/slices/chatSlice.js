@@ -1347,16 +1347,16 @@ const chatSlice = createSlice({
         } = action;
         const agentState = ensureAgentState(state, agentId);
 
-        // If aborted, restore the message to currentQuery and remove the pending user message
+        // If aborted, restore the message to currentQuery but keep the user message in chat
         if (aborted) {
           agentState.status = 'idle';
           agentState.currentQuery = message || '';
           agentState.currentUploadMessageId = null; // Clear upload tracking
-          // Remove the last user message if it was just added
+          // Mark the last user message as aborted
           if (agentState.messages.length > 0) {
             const lastMessage = agentState.messages[agentState.messages.length - 1];
             if (lastMessage.sender === 'user') {
-              agentState.messages.pop();
+              lastMessage.aborted = true;
             }
           }
           return;
