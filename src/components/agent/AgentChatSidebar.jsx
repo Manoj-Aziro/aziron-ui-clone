@@ -23,6 +23,7 @@ import DocumentPreview from '@/components/chat/DocumentPreview';
 import FileMessageBubble from '@/components/chat/FileMessageBubble';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
+import SupportModal from '@/components/support/SupportModal';
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -116,6 +117,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const [historyError, setHistoryError] = useState(null);
   const dragCounterRef = useRef(0);
   const activeRequestRef = useRef(null);
+  const [supportModalOpen, setSupportModalOpen] = useState(false);
+  const [supportErrorDetails, setSupportErrorDetails] = useState(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
   const activeConversationLabel = useMemo(
@@ -532,145 +535,176 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const classes = getChatSidebarClasses(isExpanded, previewData, cn);
 
   return (
-    <Group orientation="horizontal">
-      {previewData && (
-        <>
-          <Panel defaultSize="70%">
-            <div className="h-full">
-              <div className={classes.previewPanel}>
-                {/* Header with close button */}
-                <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
-                  <h2 className="text-lg font-semibold">
-                    {previewData?.showOriginal ? 'Original Document' : 'Converted Document'}
-                  </h2>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => {
-                      setPreviewData(null);
-                      // setLeftSidebarOpen(true);
-                    }}
-                    aria-label="Close preview"
-                  >
-                    <X className="h-5 w-5" />
-                  </Button>
-                </div>
-                {/* Document Viewer */}
-                <div className="flex-1 overflow-hidden">
-                  <DocumentViewer
-                    file={previewData?.originalFile}
-                    convertedData={previewData?.convertedData}
-                    showOriginal={previewData?.showOriginal}
-                    documentType={previewData?.documentType}
-                    documentTemplate={previewData?.documentTemplate}
-                  />
+    <>
+      <Group orientation="horizontal">
+        {previewData && (
+          <>
+            <Panel defaultSize="70%">
+              <div className="h-full">
+                <div className={classes.previewPanel}>
+                  {/* Header with close button */}
+                  <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
+                    <h2 className="text-lg font-semibold">
+                      {previewData?.showOriginal ? 'Original Document' : 'Converted Document'}
+                    </h2>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => {
+                        setPreviewData(null);
+                        // setLeftSidebarOpen(true);
+                      }}
+                      aria-label="Close preview"
+                    >
+                      <X className="h-5 w-5" />
+                    </Button>
+                  </div>
+                  {/* Document Viewer */}
+                  <div className="flex-1 overflow-hidden">
+                    <DocumentViewer
+                      file={previewData?.originalFile}
+                      convertedData={previewData?.convertedData}
+                      showOriginal={previewData?.showOriginal}
+                      documentType={previewData?.documentType}
+                      documentTemplate={previewData?.documentTemplate}
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
-          </Panel>
+            </Panel>
 
-          <Separator className={cn('justify-center items-center', isMob ? 'hidden' : 'flex ')}>
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              height="24px"
-              viewBox="0 0 24 24"
-              width="24px"
-              fill="currentColor"
-              className="w-6 h-6 sm:w-2 sm:h-8 shrink-0 bg-slate-600 rounded-sm"
+            <Separator className={cn('justify-center items-center', isMob ? 'hidden' : 'flex ')}>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                height="24px"
+                viewBox="0 0 24 24"
+                width="24px"
+                fill="currentColor"
+                className="w-6 h-6 sm:w-2 sm:h-8 shrink-0 bg-slate-600 rounded-sm"
+              >
+                <path d="M9 6H9.01M15 6H15.01M15 12H15.01M9 12H9.01M9 18H9.01M15 18H15.01M10 6C10 6.55228 9.55228 7 9 7C8.44772 7 8 6.55228 8 6C8 5.44772 8.44772 5 9 5C9.55228 5 10 5.44772 10 6ZM16 6C16 6.55228 15.5523 7 15 7C14.4477 7 14 6.55228 14 6C14 5.44772 14.4477 5 15 5C15.5523 5 16 5.44772 16 6ZM10 12C10 12.5523 9.55228 13 9 13C8.44772 13 8 12.5523 8 12C8 11.4477 8.44772 11 9 11C9.55228 11 10 11.4477 10 12ZM16 12C16 12.5523 15.5523 13 15 13C14.4477 13 14 12.5523 14 12C14 11.4477 14.4477 11 15 11C15.5523 11 16 11.4477 16 12ZM10 18C10 18.5523 9.55228 19 9 19C8.44772 19 8 18.5523 8 18C8 17.4477 8.44772 17 9 17C9.55228 17 10 17.4477 10 18ZM16 18C16 18.5523 15.5523 19 15 19C14.4477 19 14 18.5523 14 18C14 17.4477 14.4477 17 15 17C15.5523 17 16 17.4477 16 18Z"></path>
+              </svg>
+            </Separator>
+          </>
+        )}
+
+        {showLeftPanel(previewData, isMob) && (
+          <Panel defaultSize="30%" minSize="30%" maxSize="50%">
+            <SidebarRight
+              isExpanded={isExpanded}
+              onClose={() => {
+                onClose();
+                onToggle();
+                closePan();
+              }}
+              onToggleExpand={() => {
+                onToggle();
+                setPreviewData(null);
+              }}
+              headerContent={headerContent}
+              headerActions={headerActions}
+              {...props}
             >
-              <path d="M9 6H9.01M15 6H15.01M15 12H15.01M9 12H9.01M9 18H9.01M15 18H15.01M10 6C10 6.55228 9.55228 7 9 7C8.44772 7 8 6.55228 8 6C8 5.44772 8.44772 5 9 5C9.55228 5 10 5.44772 10 6ZM16 6C16 6.55228 15.5523 7 15 7C14.4477 7 14 6.55228 14 6C14 5.44772 14.4477 5 15 5C15.5523 5 16 5.44772 16 6ZM10 12C10 12.5523 9.55228 13 9 13C8.44772 13 8 12.5523 8 12C8 11.4477 8.44772 11 9 11C9.55228 11 10 11.4477 10 12ZM16 12C16 12.5523 15.5523 13 15 13C14.4477 13 14 12.5523 14 12C14 11.4477 14.4477 11 15 11C15.5523 11 16 11.4477 16 12ZM10 18C10 18.5523 9.55228 19 9 19C8.44772 19 8 18.5523 8 18C8 17.4477 8.44772 17 9 17C9.55228 17 10 17.4477 10 18ZM16 18C16 18.5523 15.5523 19 15 19C14.4477 19 14 18.5523 14 18C14 17.4477 14.4477 17 15 17C15.5523 17 16 17.4477 16 18Z"></path>
-            </svg>
-          </Separator>
-        </>
-      )}
+              <div className="flex h-full [container-type:size] [container-style:height]">
+                <div className={cn(classes.contentWrapper, 'h-[100cqh]')}>
+                  <div className={cn(classes.chatSection)}>
+                    <Group orientation="vertical" className="h-full">
+                      <Panel
+                        defaultSize="75%"
+                        className="flex justify-center items-center flex-col w-full"
+                      >
+                        <SidebarContent className={cn(classes.sidebarContent, 'w-full')}>
+                          <div ref={messagesContainerRef} className={classes.contentContainer}>
+                            {messages.length === 0 ? (
+                              <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
+                                <MessageSquare
+                                  className="h-10 w-10 text-muted-foreground/60"
+                                  aria-hidden="true"
+                                />
+                                <p className="text-sm font-medium">
+                                  Start a conversation with {agentName}
+                                </p>
+                              </div>
+                            ) : (
+                              messages.map((msg) => {
+                                const isAgentMessage = msg.sender === 'agent';
+                                const isError = isAgentMessage && msg.error;
 
-      {showLeftPanel(previewData, isMob) && (
-        <Panel defaultSize="30%" minSize="30%" maxSize="50%">
-          <SidebarRight
-            isExpanded={isExpanded}
-            onClose={() => {
-              onClose();
-              onToggle();
-              closePan();
-            }}
-            onToggleExpand={() => {
-              onToggle();
-              setPreviewData(null);
-            }}
-            headerContent={headerContent}
-            headerActions={headerActions}
-            {...props}
-          >
-            <div className="flex h-full [container-type:size] [container-style:height]">
-              <div className={cn(classes.contentWrapper, 'h-[100cqh]')}>
-                <div className={cn(classes.chatSection)}>
-                  <Group orientation="vertical" className="h-full">
-                    <Panel
-                      defaultSize="75%"
-                      className="flex justify-center items-center flex-col w-full"
-                    >
-                      <SidebarContent className={cn(classes.sidebarContent, 'w-full')}>
-                        <div ref={messagesContainerRef} className={classes.contentContainer}>
-                          {messages.length === 0 ? (
-                            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                              <MessageSquare
-                                className="h-10 w-10 text-muted-foreground/60"
-                                aria-hidden="true"
-                              />
-                              <p className="text-sm font-medium">
-                                Start a conversation with {agentName}
-                              </p>
-                            </div>
-                          ) : (
-                            messages.map((msg) => {
-                              const isAgentMessage = msg.sender === 'agent';
-                              const isError = isAgentMessage && msg.error;
+                                let documentData =
+                                  isAgentMessage && !isError ? extractDocumentData(msg.data) : null;
 
-                              let documentData =
-                                isAgentMessage && !isError ? extractDocumentData(msg.data) : null;
+                                // Merge message metadata into documentData if available
+                                if (documentData && msg.metadata) {
+                                  documentData = {
+                                    ...documentData,
+                                    metadata: {
+                                      ...documentData.metadata,
+                                      ...msg.metadata,
+                                    },
+                                  };
+                                }
 
-                              // Merge message metadata into documentData if available
-                              if (documentData && msg.metadata) {
-                                documentData = {
-                                  ...documentData,
-                                  metadata: {
-                                    ...documentData.metadata,
-                                    ...msg.metadata,
-                                  },
-                                };
-                              }
+                                const messageAlignment = isAgentMessage
+                                  ? 'justify-start'
+                                  : 'justify-end';
+                                const hasFileAttachments =
+                                  !isAgentMessage &&
+                                  msg.fileAttachments &&
+                                  msg.fileAttachments.length > 0;
+                                const wrapperClass = cn(
+                                  'max-w-[85%] text-sm',
+                                  isAgentMessage
+                                    ? 'text-foreground'
+                                    : hasFileAttachments
+                                      ? 'rounded-lg bg-muted p-3 text-foreground'
+                                      : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
+                                );
 
-                              const messageAlignment = isAgentMessage
-                                ? 'justify-start'
-                                : 'justify-end';
-                              const hasFileAttachments =
-                                !isAgentMessage &&
-                                msg.fileAttachments &&
-                                msg.fileAttachments.length > 0;
-                              const wrapperClass = cn(
-                                'text-sm',
-                                hasFileAttachments ? 'max-w-[95%] min-w-[280px]' : 'max-w-[85%]',
-                                isAgentMessage
-                                  ? isError
-                                    ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
-                                    : 'text-foreground'
-                                  : hasFileAttachments
-                                    ? 'rounded-lg bg-muted p-3 text-foreground'
-                                    : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
-                              );
-
-                              return (
-                                <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
-                                  <div
-                                    className={cn(
-                                      'flex flex-col gap-1',
-                                      !isAgentMessage && 'items-end'
-                                    )}
-                                  >
+                                return (
+                                  <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
                                     <div className={wrapperClass}>
                                       {isAgentMessage ? (
                                         isError ? (
-                                          <span>{msg.data}</span>
+                                          <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 max-w-full">
+                                            <div className="flex items-start gap-3">
+                                              <div
+                                                className="text-2xl flex-shrink-0"
+                                                role="img"
+                                                aria-label="Error icon"
+                                              >
+                                                ⚠️
+                                              </div>
+                                              <div className="flex-1 min-w-0">
+                                                <p className="font-semibold text-sm text-destructive mb-1">
+                                                  Error
+                                                </p>
+                                                <div className="text-sm text-destructive break-words">
+                                                  <Streamdown className="prose prose-sm max-w-none dark:prose-invert [&>p]:text-destructive [&>*]:text-destructive">
+                                                    {msg.data}
+                                                  </Streamdown>
+                                                </div>
+                                              </div>
+                                            </div>
+                                            <div className="mt-3">
+                                              <Button
+                                                size="sm"
+                                                variant="default"
+                                                className="w-full gap-2"
+                                                onClick={() => {
+                                                  setSupportErrorDetails({
+                                                    message: msg.data,
+                                                    timestamp:
+                                                      msg.timestamp || new Date().toISOString(),
+                                                    messageId: msg.id,
+                                                  });
+                                                  setSupportModalOpen(true);
+                                                }}
+                                              >
+                                                <MessageSquare className="h-4 w-4" />
+                                                Contact Support
+                                              </Button>
+                                            </div>
+                                          </div>
                                         ) : documentData ? (
                                           <DocumentPreview
                                             documentData={documentData}
@@ -721,7 +755,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                           </div>
                                         )
                                       ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
-                                        <div className="flex flex-col gap-2 w-full">
+                                        <div className="flex flex-col gap-2">
                                           {msg.fileAttachments.map((fileAttachment, index) => (
                                             <FileMessageBubble
                                               key={`${msg.id}-file-${index}`}
@@ -757,281 +791,293 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                         </div>
                                       )}
                                     </div>
-                                    {!isAgentMessage && msg.aborted && (
-                                      <div className="flex items-center gap-1.5 px-2 py-0.5 text-xs text-muted-foreground">
-                                        <AlertCircle className="h-3 w-3" />
-                                        <span>Message aborted</span>
-                                      </div>
-                                    )}
+                                  </div>
+                                );
+                              })
+                            )}
+
+                            {status === 'loading' && (
+                              <div className="flex w-full justify-start">
+                                <div className="max-w-[85%]">
+                                  <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm text-muted-foreground dark:border-zinc-800">
+                                    <span className="shimmer-text font-medium">
+                                      {loadingMessage}
+                                    </span>
                                   </div>
                                 </div>
-                              );
-                            })
-                          )}
-
-                          {status === 'loading' && (
-                            <div className="flex w-full justify-start">
-                              <div className="max-w-[85%]">
-                                <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm text-muted-foreground dark:border-zinc-800">
-                                  <span className="shimmer-text font-medium">{loadingMessage}</span>
-                                </div>
                               </div>
-                            </div>
-                          )}
-                          <div ref={endRef} />
-                        </div>
-                      </SidebarContent>
-
-                      {uploadError && (
-                        <div className={cn('px-4 pb-2 w-full', isExpanded ? 'lg:px-8' : undefined)}>
-                          <div
-                            className={cn(
-                              'mx-auto w-full max-w-5xl',
-                              previewData ? 'lg:mx-0' : undefined
                             )}
-                          >
-                            <div className="flex items-center gap-2 rounded-lg border border-destructive bg-destructive/10 p-3">
-                              <AlertCircle className="h-4 w-4 flex-shrink-0 text-destructive" />
-                              <p className="flex-1 text-sm text-destructive">{uploadError}</p>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-6 w-6 flex-shrink-0"
-                                onClick={() => setUploadError(null)}
-                                aria-label="Dismiss error"
-                              >
-                                <X className="h-4 w-4" />
-                              </Button>
-                            </div>
+                            <div ref={endRef} />
                           </div>
-                        </div>
-                      )}
+                        </SidebarContent>
 
-                      {/* File preview - positioned above footer */}
-                      {selectedFiles.length > 0 && (
-                        <div className={cn('px-4 pb-2 w-full', isExpanded ? 'lg:px-8' : undefined)}>
+                        {uploadError && (
                           <div
-                            className={cn(
-                              'mx-auto w-full max-w-5xl',
-                              previewData ? 'lg:mx-0' : undefined
-                            )}
+                            className={cn('px-4 pb-2 w-full', isExpanded ? 'lg:px-8' : undefined)}
                           >
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between px-1">
-                                <span className="text-xs font-medium text-muted-foreground">
-                                  {selectedFiles.length} file{selectedFiles.length > 1 ? 's' : ''}{' '}
-                                  selected
-                                </span>
+                            <div
+                              className={cn(
+                                'mx-auto w-full max-w-5xl',
+                                previewData ? 'lg:mx-0' : undefined
+                              )}
+                            >
+                              <div className="flex items-center gap-2 rounded-lg border border-destructive bg-destructive/10 p-3">
+                                <AlertCircle className="h-4 w-4 flex-shrink-0 text-destructive" />
+                                <p className="flex-1 text-sm text-destructive">{uploadError}</p>
                                 <Button
                                   variant="ghost"
-                                  size="sm"
-                                  onClick={() => {
-                                    revokeBlobUrls(selectedFiles);
-                                    setSelectedFiles([]);
-                                  }}
-                                  className="h-6 text-xs"
+                                  size="icon"
+                                  className="h-6 w-6 flex-shrink-0"
+                                  onClick={() => setUploadError(null)}
+                                  aria-label="Dismiss error"
                                 >
-                                  Clear all
+                                  <X className="h-4 w-4" />
                                 </Button>
                               </div>
-                              <div className="space-y-2 max-h-32 overflow-y-auto">
-                                {selectedFiles.map((fileObj) => (
-                                  <div
-                                    key={fileObj.id}
-                                    className="flex flex-col gap-1 rounded-lg border border-border bg-card p-2"
+                            </div>
+                          </div>
+                        )}
+
+                        {/* File preview - positioned above footer */}
+                        {selectedFiles.length > 0 && (
+                          <div
+                            className={cn('px-4 pb-2 w-full', isExpanded ? 'lg:px-8' : undefined)}
+                          >
+                            <div
+                              className={cn(
+                                'mx-auto w-full max-w-5xl',
+                                previewData ? 'lg:mx-0' : undefined
+                              )}
+                            >
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between px-1">
+                                  <span className="text-xs font-medium text-muted-foreground">
+                                    {selectedFiles.length} file{selectedFiles.length > 1 ? 's' : ''}{' '}
+                                    selected
+                                  </span>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                      revokeBlobUrls(selectedFiles);
+                                      setSelectedFiles([]);
+                                    }}
+                                    className="h-6 text-xs"
                                   >
-                                    <div className="flex items-center gap-2">
-                                      <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
-                                        {fileObj.file.type?.startsWith('image/') &&
-                                        fileObj.preview ? (
-                                          <img
-                                            src={fileObj.preview}
-                                            alt={fileObj.file.name}
-                                            className="h-full w-full rounded object-cover"
-                                          />
-                                        ) : (
-                                          <FileText className="h-5 w-5 text-muted-foreground" />
-                                        )}
-                                      </div>
-                                      <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-1.5">
-                                          {fileObj.uploadStatus === 'uploading' && (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-500" />
+                                    Clear all
+                                  </Button>
+                                </div>
+                                <div className="space-y-2 max-h-32 overflow-y-auto">
+                                  {selectedFiles.map((fileObj) => (
+                                    <div
+                                      key={fileObj.id}
+                                      className="flex flex-col gap-1 rounded-lg border border-border bg-card p-2"
+                                    >
+                                      <div className="flex items-center gap-2">
+                                        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
+                                          {fileObj.file.type?.startsWith('image/') &&
+                                          fileObj.preview ? (
+                                            <img
+                                              src={fileObj.preview}
+                                              alt={fileObj.file.name}
+                                              className="h-full w-full rounded object-cover"
+                                            />
+                                          ) : (
+                                            <FileText className="h-5 w-5 text-muted-foreground" />
                                           )}
-                                          {fileObj.uploadStatus === 'completed' && (
-                                            <Check className="h-3.5 w-3.5 text-green-500" />
-                                          )}
-                                          {fileObj.uploadStatus === 'error' && (
-                                            <AlertCircle className="h-3.5 w-3.5 text-red-500" />
-                                          )}
-                                          <p className="text-sm font-medium truncate">
-                                            {fileObj.file.name}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                          <div className="flex items-center gap-1.5">
+                                            {fileObj.uploadStatus === 'uploading' && (
+                                              <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-500" />
+                                            )}
+                                            {fileObj.uploadStatus === 'completed' && (
+                                              <Check className="h-3.5 w-3.5 text-green-500" />
+                                            )}
+                                            {fileObj.uploadStatus === 'error' && (
+                                              <AlertCircle className="h-3.5 w-3.5 text-red-500" />
+                                            )}
+                                            <p className="text-sm font-medium truncate">
+                                              {fileObj.file.name}
+                                            </p>
+                                          </div>
+                                          <p className="text-xs text-muted-foreground">
+                                            {(fileObj.file.size / 1024).toFixed(1)} KB
+                                            {fileObj.uploadStatus === 'uploading' &&
+                                              ` • ${fileObj.uploadProgress}%`}
                                           </p>
                                         </div>
-                                        <p className="text-xs text-muted-foreground">
-                                          {(fileObj.file.size / 1024).toFixed(1)} KB
-                                          {fileObj.uploadStatus === 'uploading' &&
-                                            ` • ${fileObj.uploadProgress}%`}
-                                        </p>
+                                        <Button
+                                          variant="ghost"
+                                          size="icon"
+                                          className="h-6 w-6 flex-shrink-0"
+                                          onClick={() => handleFileRemove(fileObj.id)}
+                                          aria-label="Remove file"
+                                          disabled={fileObj.uploadStatus === 'uploading'}
+                                        >
+                                          <X className="h-4 w-4" />
+                                        </Button>
                                       </div>
-                                      <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        className="h-6 w-6 flex-shrink-0"
-                                        onClick={() => handleFileRemove(fileObj.id)}
-                                        aria-label="Remove file"
-                                        disabled={fileObj.uploadStatus === 'uploading'}
-                                      >
-                                        <X className="h-4 w-4" />
-                                      </Button>
                                     </div>
-                                  </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                        {quickPrompts.length > 0 && (
+                          <div className={cn(classes.quickPromptsOuter, 'w-full')}>
+                            <div className={classes.quickPromptsInner}>
+                              <div className="flex flex-wrap gap-2">
+                                {quickPrompts.map((prompt) => (
+                                  <button
+                                    key={`${agent.id}-${prompt.label}`}
+                                    onClick={() => handleQuickPromptClick(prompt.prompt)}
+                                    className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
+                                  >
+                                    {prompt.label}
+                                  </button>
                                 ))}
                               </div>
                             </div>
                           </div>
-                        </div>
-                      )}
-                      {quickPrompts.length > 0 && (
-                        <div className={cn(classes.quickPromptsOuter, 'w-full')}>
-                          <div className={classes.quickPromptsInner}>
-                            <div className="flex flex-wrap gap-2">
-                              {quickPrompts.map((prompt) => (
-                                <button
-                                  key={`${agent.id}-${prompt.label}`}
-                                  onClick={() => handleQuickPromptClick(prompt.prompt)}
-                                  className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
-                                >
-                                  {prompt.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </Panel>
-                    <Panel minSize="25%" maxSize="50%" defaultSize="25%" className="pb-4">
-                      {/* Upload error message */}
-
-                      <SidebarFooter
-                        className={cn(classes.footer, 'h-full relative')}
-                        onDragEnter={handleDragEnter}
-                        onDragLeave={handleDragLeave}
-                        onDragOver={handleDragOver}
-                        onDrop={handleDrop}
-                      >
-                        <div className={cn(classes.footerInner, 'flex-col')}>
-                          <Textarea
-                            ref={textareaRef}
-                            value={message}
-                            onChange={(event) =>
-                              dispatch(
-                                setCurrentQuery({ agentId: agent.id, query: event.target.value })
-                              )
-                            }
-                            onKeyDown={handleKeyDown}
-                            placeholder={`Message ${agentName}...`}
-                            className={cn(
-                              'min-h-0 pl-3 pr-3 pb-12 border-0 overflow-auto resize-none  focus-visible:ring-0 h-full'
-                            )}
-                            rows={4}
-                          />
-
-                          <div className="flex flex-wrap items-center gap-1 pr-4 justify-between">
-                            <div>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                onClick={handleNewConversation}
-                                aria-label="Start new conversation"
-                              >
-                                <Plus className="h-4 w-4" />
-                              </Button>
-
-                              <HistoryPopover
-                                isHistoryOpen={isHistoryOpen}
-                                setIsHistoryOpen={setIsHistoryOpen}
-                                conversationHistory={conversationHistory}
-                                handleHistorySelect={handleHistorySelect}
-                                historyLoadingId={historyLoadingId}
-                                historyError={historyError}
-                              />
-
-                              {conversationId && (
-                                <span
-                                  className="mt-1 inline-flex max-w-[12rem] items-center truncate rounded-full border border-border bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground"
-                                  title={activeConversationLabel || conversationId}
-                                >
-                                  Continuing: {activeConversationLabel}
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="flex gap-2">
-                              <FileUploadPreview
-                                onFileSelect={handleFileSelect}
-                                onFileRemove={handleFileRemove}
-                                onValidationError={handleValidationError}
-                                disabled={isSending}
-                                hidePreview={true}
-                              >
-                                {({ onClick, disabled }) => (
-                                  <Button
-                                    onClick={onClick}
-                                    disabled={disabled || isSending}
-                                    size="icon"
-                                    variant="ghost"
-                                    className="h-8 w-8"
-                                    aria-label="Attach file"
-                                  >
-                                    <Paperclip className="h-4 w-4" />
-                                  </Button>
-                                )}
-                              </FileUploadPreview>
-
-                              <Button
-                                onClick={isSending || isUploading ? handleStopMessage : handleSend}
-                                disabled={
-                                  !isSending &&
-                                  !isUploading &&
-                                  !message.trim() &&
-                                  selectedFiles.length === 0
-                                }
-                                size="icon"
-                                className="h-8 w-8"
-                                aria-label={
-                                  isSending || isUploading ? 'Stop message' : 'Send message'
-                                }
-                              >
-                                {isSending || isUploading ? (
-                                  <Square className="h-4 w-4" fill="currentColor" />
-                                ) : (
-                                  <Send className="h-4 w-4" />
-                                )}
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Drag and drop overlay */}
-                        {isDragging && (
-                          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5 backdrop-blur-sm">
-                            <div className="flex flex-col items-center gap-2 text-primary">
-                              <Paperclip className="h-8 w-8" />
-                              <p className="text-sm font-medium">Drop files here</p>
-                            </div>
-                          </div>
                         )}
-                      </SidebarFooter>
-                    </Panel>
-                  </Group>
+                      </Panel>
+                      <Panel minSize="25%" maxSize="50%" defaultSize="25%" className="pb-4">
+                        {/* Upload error message */}
+
+                        <SidebarFooter
+                          className={cn(classes.footer, 'h-full relative')}
+                          onDragEnter={handleDragEnter}
+                          onDragLeave={handleDragLeave}
+                          onDragOver={handleDragOver}
+                          onDrop={handleDrop}
+                        >
+                          <div className={cn(classes.footerInner, 'flex-col')}>
+                            <Textarea
+                              ref={textareaRef}
+                              value={message}
+                              onChange={(event) =>
+                                dispatch(
+                                  setCurrentQuery({ agentId: agent.id, query: event.target.value })
+                                )
+                              }
+                              onKeyDown={handleKeyDown}
+                              placeholder={`Message ${agentName}...`}
+                              className={cn(
+                                'min-h-0 pl-3 pr-3 pb-12 border-0 overflow-auto resize-none  focus-visible:ring-0 h-full'
+                              )}
+                              rows={4}
+                            />
+
+                            <div className="flex flex-wrap items-center gap-1 pr-4 justify-between">
+                              <div>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={handleNewConversation}
+                                  aria-label="Start new conversation"
+                                >
+                                  <Plus className="h-4 w-4" />
+                                </Button>
+
+                                <HistoryPopover
+                                  isHistoryOpen={isHistoryOpen}
+                                  setIsHistoryOpen={setIsHistoryOpen}
+                                  conversationHistory={conversationHistory}
+                                  handleHistorySelect={handleHistorySelect}
+                                  historyLoadingId={historyLoadingId}
+                                  historyError={historyError}
+                                />
+
+                                {conversationId && (
+                                  <span
+                                    className="mt-1 inline-flex max-w-[12rem] items-center truncate rounded-full border border-border bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground"
+                                    title={activeConversationLabel || conversationId}
+                                  >
+                                    Continuing: {activeConversationLabel}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex gap-2">
+                                <FileUploadPreview
+                                  onFileSelect={handleFileSelect}
+                                  onFileRemove={handleFileRemove}
+                                  onValidationError={handleValidationError}
+                                  disabled={isSending}
+                                  hidePreview={true}
+                                >
+                                  {({ onClick, disabled }) => (
+                                    <Button
+                                      onClick={onClick}
+                                      disabled={disabled || isSending}
+                                      size="icon"
+                                      variant="ghost"
+                                      className="h-8 w-8"
+                                      aria-label="Attach file"
+                                    >
+                                      <Paperclip className="h-4 w-4" />
+                                    </Button>
+                                  )}
+                                </FileUploadPreview>
+
+                                <Button
+                                  onClick={
+                                    isSending || isUploading ? handleStopMessage : handleSend
+                                  }
+                                  disabled={
+                                    !isSending &&
+                                    !isUploading &&
+                                    !message.trim() &&
+                                    selectedFiles.length === 0
+                                  }
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  aria-label={
+                                    isSending || isUploading ? 'Stop message' : 'Send message'
+                                  }
+                                >
+                                  {isSending || isUploading ? (
+                                    <Square className="h-4 w-4" fill="currentColor" />
+                                  ) : (
+                                    <Send className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Drag and drop overlay */}
+                          {isDragging && (
+                            <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5 backdrop-blur-sm">
+                              <div className="flex flex-col items-center gap-2 text-primary">
+                                <Paperclip className="h-8 w-8" />
+                                <p className="text-sm font-medium">Drop files here</p>
+                              </div>
+                            </div>
+                          )}
+                        </SidebarFooter>
+                      </Panel>
+                    </Group>
+                  </div>
                 </div>
               </div>
-            </div>
-          </SidebarRight>
-        </Panel>
-      )}
-    </Group>
+            </SidebarRight>
+          </Panel>
+        )}
+      </Group>
+
+      {/* Support Modal */}
+      <SupportModal
+        open={supportModalOpen}
+        onOpenChange={setSupportModalOpen}
+        agentId={agent?.id}
+        agentName={agentName}
+        conversationId={conversationId}
+        errorDetails={supportErrorDetails}
+      />
+    </>
   );
 }
 

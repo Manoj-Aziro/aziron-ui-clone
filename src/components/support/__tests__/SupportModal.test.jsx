@@ -1,0 +1,230 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
+
+import SupportModal from '../SupportModal';
+import * as apiService from '@/services/apiService';
+
+// Mock dependencies
+vi.mock('sonner', () => ({
+  toast: {
+    error: vi.fn(),
+    success: vi.fn(),
+  },
+}));
+
+vi.mock('@/services/apiService', () => ({
+  submitSupportRequest: vi.fn(),
+}));
+
+describe('SupportModal', () => {
+  const mockOnOpenChange = vi.fn();
+  const defaultProps = {
+    open: true,
+    onOpenChange: mockOnOpenChange,
+    agentId: 'agent-123',
+    agentName: 'Test Agent',
+    conversationId: 'conv-456',
+    errorDetails: {
+      message: 'Test error occurred',
+      timestamp: '2026-01-27T10:00:00Z',
+    },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('should render the modal when open', () => {
+    render(<SupportModal {...defaultProps} />);
+
+    expect(screen.getByText('Contact Support')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Your name')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('your.email@example.com')).toBeInTheDocument();
+  });
+
+  it('should display auto-populated information', () => {
+    render(<SupportModal {...defaultProps} />);
+
+    expect(screen.getByText('Test Agent')).toBeInTheDocument();
+    expect(screen.getByText(/conv-456/)).toBeInTheDocument();
+    expect(screen.getByText('Test error occurred')).toBeInTheDocument();
+  });
+
+  it('should show validation error for empty name', async () => {
+    const user = userEvent.setup();
+    render(<SupportModal {...defaultProps} />);
+
+    const submitButton = screen.getByRole('button', { name: /submit request/i });
+    await user.click(submitButton);
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('Please enter your name');
+    });
+  });
+
+  it('should show validation error for invalid email', async () => {
+    const user = userEvent.setup();
+    render(<SupportModal {...defaultProps} />);
+
+    const nameInput = screen.getByPlaceholderText('Your name');
+    const emailInput = screen.getByPlaceholderText('your.email@example.com');
+    const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+    await user.type(nameInput, 'John Doe');
+    await user.type(emailInput, 'invalid-email');
+    await user.click(submitButton);
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('Please enter a valid email address');
+    });
+  });
+
+  it('should show validation error for empty issue description', async () => {
+    const user = userEvent.setup();
+    render(<SupportModal {...defaultProps} />);
+
+    const nameInput = screen.getByPlaceholderText('Your name');
+    const emailInput = screen.getByPlaceholderText('your.email@example.com');
+    const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+    await user.type(nameInput, 'John Doe');
+    await user.type(emailInput, 'john@example.com');
+    await user.click(submitButton);
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('Please describe the issue');
+    });
+  });
+
+  it('should submit form with valid data', async () => {
+    const user = userEvent.setup();
+    const mockSubmitResponse = {
+      success: true,
+      ticketId: 'TICKET-123',
+      message: 'Support request submitted successfully',
+    };
+    vi.mocked(apiService.submitSupportRequest).mockResolvedValue(mockSubmitResponse);
+
+    render(<SupportModal {...defaultProps} />);
+
+    const nameInput = screen.getByPlaceholderText('Your name');
+    const emailInput = screen.getByPlaceholderText('your.email@example.com');
+    const descriptionInput = screen.getByPlaceholderText(
+      /Please describe the issue you're experiencing/i
+    );
+    const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+    await user.type(nameInput, 'John Doe');
+    await user.type(emailInput, 'john@example.com');
+    await user.type(descriptionInput, 'I encountered an error while using the agent.');
+    await user.click(submitButton);
+
+    await waitFor(() => {
+      expect(apiService.submitSupportRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          username: 'John Doe',
+          email: 'john@example.com',
+          issueDescription: 'I encountered an error while using the agent.',
+          agentId: 'agent-123',
+          agentName: 'Test Agent',
+          conversationId: 'conv-456',
+          category: 'agent_error',
+        })
+      );
+      expect(toast.success).toHaveBeenCalledWith(
+        'Support request submitted successfully!',
+        expect.any(Object)
+      );
+      expect(mockOnOpenChange).toHaveBeenCalledWith(false);
+    });
+  });
+
+  it('should handle submission error', async () => {
+    const user = userEvent.setup();
+    vi.mocked(apiService.submitSupportRequest).mockRejectedValue(new Error('Network error'));
+
+    render(<SupportModal {...defaultProps} />);
+
+    const nameInput = screen.getByPlaceholderText('Your name');
+    const emailInput = screen.getByPlaceholderText('your.email@example.com');
+    const descriptionInput = screen.getByPlaceholderText(
+      /Please describe the issue you're experiencing/i
+    );
+    const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+    await user.type(nameInput, 'John Doe');
+    await user.type(emailInput, 'john@example.com');
+    await user.type(descriptionInput, 'Test issue');
+    await user.click(submitButton);
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith(
+        'Failed to submit support request',
+        expect.any(Object)
+      );
+    });
+  });
+
+  it('should allow changing issue category', async () => {
+    const user = userEvent.setup();
+    render(<SupportModal {...defaultProps} />);
+
+    const categorySelect = screen.getByRole('combobox');
+    await user.click(categorySelect);
+
+    const uploadOption = await screen.findByText('File Upload Issue');
+    await user.click(uploadOption);
+
+    expect(categorySelect).toHaveTextContent('File Upload Issue');
+  });
+
+  it('should disable inputs while submitting', async () => {
+    const user = userEvent.setup();
+    vi.mocked(apiService.submitSupportRequest).mockImplementation(
+      () => new Promise((resolve) => setTimeout(resolve, 1000))
+    );
+
+    render(<SupportModal {...defaultProps} />);
+
+    const nameInput = screen.getByPlaceholderText('Your name');
+    const emailInput = screen.getByPlaceholderText('your.email@example.com');
+    const descriptionInput = screen.getByPlaceholderText(
+      /Please describe the issue you're experiencing/i
+    );
+    const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+    await user.type(nameInput, 'John Doe');
+    await user.type(emailInput, 'john@example.com');
+    await user.type(descriptionInput, 'Test issue');
+    await user.click(submitButton);
+
+    expect(nameInput).toBeDisabled();
+    expect(emailInput).toBeDisabled();
+    expect(descriptionInput).toBeDisabled();
+    expect(submitButton).toBeDisabled();
+  });
+
+  it('should call onOpenChange when cancel button is clicked', async () => {
+    const user = userEvent.setup();
+    render(<SupportModal {...defaultProps} />);
+
+    const cancelButton = screen.getByRole('button', { name: /cancel/i });
+    await user.click(cancelButton);
+
+    expect(mockOnOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('should work without optional props', () => {
+    const minimalProps = {
+      open: true,
+      onOpenChange: mockOnOpenChange,
+    };
+
+    render(<SupportModal {...minimalProps} />);
+
+    expect(screen.getByText('Contact Support')).toBeInTheDocument();
+    expect(screen.queryByText('Test Agent')).not.toBeInTheDocument();
+  });
+});
