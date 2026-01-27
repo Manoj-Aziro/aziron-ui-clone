@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { Mail, User, AlertCircle, MessageSquare, Loader2 } from 'lucide-react';
+import { Mail, User, AlertCircle, MessageSquare, Loader2, CheckCircle2, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -56,6 +56,8 @@ export default function SupportModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [showCloseConfirmation, setShowCloseConfirmation] = useState(false);
+  const [submissionSuccess, setSubmissionSuccess] = useState(false);
+  const [ticketId, setTicketId] = useState(null);
   const [formData, setFormData] = useState({
     username: '',
     email: '',
@@ -108,6 +110,28 @@ export default function SupportModal({
   const handleCancelClose = useCallback(() => {
     setShowCloseConfirmation(false);
   }, []);
+
+  // Copy ticket ID to clipboard
+  const handleCopyTicketId = useCallback(() => {
+    if (ticketId) {
+      navigator.clipboard.writeText(ticketId);
+      toast.success('Ticket ID copied to clipboard!');
+    }
+  }, [ticketId]);
+
+  // Close success dialog and reset form
+  const handleCloseSuccess = useCallback(() => {
+    setSubmissionSuccess(false);
+    setTicketId(null);
+    setFormData({
+      username: '',
+      email: '',
+      category: 'agent_error',
+      issueDescription: '',
+    });
+    setFieldErrors({});
+    onOpenChange(false);
+  }, [onOpenChange]);
 
   const handleInputChange = useCallback(
     (field, value) => {
@@ -172,20 +196,9 @@ export default function SupportModal({
 
         const response = await submitSupportRequest(supportData);
 
-        toast.success('Support request submitted successfully!', {
-          description: `Ticket ID: ${response.ticketId}. Our team will get back to you soon.`,
-          duration: 5000,
-        });
-
-        // Reset form and close modal
-        setFormData({
-          username: '',
-          email: '',
-          category: 'agent_error',
-          issueDescription: '',
-        });
-        setFieldErrors({});
-        onOpenChange(false);
+        // Show success dialog with ticket ID
+        setTicketId(response.ticketId);
+        setSubmissionSuccess(true);
       } catch (error) {
         console.error('Failed to submit support request:', error);
         toast.error('Failed to submit support request', {
@@ -227,7 +240,7 @@ export default function SupportModal({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleCloseAttempt}>
+      <Dialog open={open && !submissionSuccess} onOpenChange={handleCloseAttempt}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -389,6 +402,56 @@ export default function SupportModal({
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Success Dialog with Ticket ID */}
+      <AlertDialog open={submissionSuccess} onOpenChange={setSubmissionSuccess}>
+        <AlertDialogContent className="sm:max-w-[500px]">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-green-600">
+              <CheckCircle2 className="h-6 w-6" />
+              Support Request Submitted
+            </AlertDialogTitle>
+            <AlertDialogDescription className="space-y-4 pt-4">
+              <div>
+                <p className="text-sm font-medium text-foreground mb-2">Your Ticket ID:</p>
+                <div className="flex items-center gap-2 p-3 bg-muted rounded-lg border">
+                  <code className="flex-1 text-lg font-mono font-semibold text-foreground">
+                    {ticketId}
+                  </code>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleCopyTicketId}
+                    className="shrink-0"
+                    aria-label="Copy ticket ID"
+                  >
+                    <Copy className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+              <div className="text-sm text-muted-foreground">
+                <p>
+                  We&apos;ll get back to you within <strong>24-48 hours</strong> at{' '}
+                  <strong className="text-foreground">{formData.email}</strong>.
+                </p>
+                <p className="mt-2">
+                  Please save this ticket ID for your reference when following up on your support
+                  request.
+                </p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col sm:flex-row gap-2">
+            <Button variant="outline" onClick={handleCopyTicketId} className="w-full sm:w-auto">
+              <Copy className="h-4 w-4 mr-2" />
+              Copy Ticket ID
+            </Button>
+            <AlertDialogAction onClick={handleCloseSuccess} className="w-full sm:w-auto">
+              Close
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Confirmation Dialog for Closing */}
       <AlertDialog open={showCloseConfirmation} onOpenChange={setShowCloseConfirmation}>
