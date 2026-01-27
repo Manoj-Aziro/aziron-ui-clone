@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { Mail, User, AlertCircle, MessageSquare, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { submitSupportRequest } from '@/services/mockSupportService';
+import { validateSupportForm } from '@/utils';
 
 const ISSUE_CATEGORIES = [
   { value: 'agent_error', label: 'Agent Error' },
@@ -48,73 +49,92 @@ export default function SupportModal({
     issueDescription: '',
   });
 
-  const handleInputChange = (field, value) => {
+  const handleInputChange = useCallback((field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
-  };
+  }, []);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = useCallback(
+    async (e) => {
+      e.preventDefault();
 
-    // Validation
-    if (!formData.username.trim()) {
-      toast.error('Please enter your name');
-      return;
-    }
-    if (!formData.email.trim()) {
-      toast.error('Please enter your email');
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      toast.error('Please enter a valid email address');
-      return;
-    }
-    if (!formData.issueDescription.trim()) {
-      toast.error('Please describe the issue');
-      return;
-    }
+      // Validation
+      const validation = validateSupportForm(formData);
+      if (!validation.isValid) {
+        toast.error(validation.error);
+        return;
+      }
 
-    setIsSubmitting(true);
+      setIsSubmitting(true);
 
-    try {
-      const supportData = {
-        ...formData,
-        agentId,
-        agentName,
-        conversationId,
-        errorDetails: errorDetails
-          ? {
-              message: errorDetails.message || 'Unknown error',
-              timestamp: errorDetails.timestamp || new Date().toISOString(),
-              stack: errorDetails.stack || null,
-            }
-          : null,
-        userAgent: navigator.userAgent,
-        timestamp: new Date().toISOString(),
-      };
+      try {
+        const supportData = {
+          ...formData,
+          agentId,
+          agentName,
+          conversationId,
+          errorDetails: errorDetails
+            ? {
+                message: errorDetails.message || 'Unknown error',
+                timestamp: errorDetails.timestamp || new Date().toISOString(),
+                stack: errorDetails.stack || null,
+              }
+            : null,
+          userAgent: navigator.userAgent,
+          timestamp: new Date().toISOString(),
+        };
 
-      await submitSupportRequest(supportData);
+        const response = await submitSupportRequest(supportData);
 
-      toast.success('Support request submitted successfully!', {
-        description: 'Our team will get back to you soon.',
-      });
+        toast.success('Support request submitted successfully!', {
+          description: `Ticket ID: ${response.ticketId}. Our team will get back to you soon.`,
+        });
 
-      // Reset form and close modal
-      setFormData({
-        username: '',
-        email: '',
-        category: 'agent_error',
-        issueDescription: '',
-      });
-      onOpenChange(false);
-    } catch (error) {
-      console.error('Failed to submit support request:', error);
-      toast.error('Failed to submit support request', {
-        description: 'Please try again or contact us directly at support@aziron.com',
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+        // Reset form and close modal
+        setFormData({
+          username: '',
+          email: '',
+          category: 'agent_error',
+          issueDescription: '',
+        });
+        onOpenChange(false);
+      } catch (error) {
+        console.error('Failed to submit support request:', error);
+        toast.error('Failed to submit support request', {
+          description: 'Please try again or contact us directly at support@aziron.com',
+        });
+        // Don't reset form on error so user can retry
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [formData, agentId, agentName, conversationId, errorDetails, onOpenChange]
+  );
+
+  // Memoize auto-populated info section to prevent unnecessary re-renders
+  const autoPopulatedInfo = useMemo(() => {
+    if (!agentName && !conversationId) return null;
+
+    return (
+      <div className="bg-muted p-3 rounded-md space-y-1 text-sm">
+        {agentName && (
+          <p className="text-muted-foreground">
+            <span className="font-medium">Agent:</span> {agentName}
+          </p>
+        )}
+        {conversationId && (
+          <p className="text-muted-foreground">
+            <span className="font-medium">Conversation ID:</span>{' '}
+            <code className="text-xs bg-background px-1 py-0.5 rounded">{conversationId}</code>
+          </p>
+        )}
+        {errorDetails?.message && (
+          <p className="text-destructive text-xs mt-2">
+            <span className="font-medium">Error:</span> {errorDetails.message}
+          </p>
+        )}
+      </div>
+    );
+  }, [agentName, conversationId, errorDetails]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -186,28 +206,7 @@ export default function SupportModal({
           </div>
 
           {/* Auto-populated Info */}
-          {(agentName || conversationId) && (
-            <div className="bg-muted p-3 rounded-md space-y-1 text-sm">
-              {agentName && (
-                <p className="text-muted-foreground">
-                  <span className="font-medium">Agent:</span> {agentName}
-                </p>
-              )}
-              {conversationId && (
-                <p className="text-muted-foreground">
-                  <span className="font-medium">Conversation ID:</span>{' '}
-                  <code className="text-xs bg-background px-1 py-0.5 rounded">
-                    {conversationId}
-                  </code>
-                </p>
-              )}
-              {errorDetails?.message && (
-                <p className="text-destructive text-xs mt-2">
-                  <span className="font-medium">Error:</span> {errorDetails.message}
-                </p>
-              )}
-            </div>
-          )}
+          {autoPopulatedInfo}
 
           {/* Issue Description */}
           <div className="space-y-2">

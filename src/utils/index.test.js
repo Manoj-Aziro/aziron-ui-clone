@@ -9,6 +9,10 @@ import {
   normalizeFileType,
   getConvertedFilename,
   validateFile,
+  EMAIL_REGEX,
+  validateEmail,
+  validateRequired,
+  validateSupportForm,
 } from './index';
 
 import { DOCUMENT_FILE_TYPES, MB, MIME_TYPES_MAP } from '@/constants';
@@ -299,6 +303,137 @@ describe('Utility Functions', () => {
       });
 
       expect(error).toBeNull();
+    });
+  });
+
+  describe('Email Validation', () => {
+    describe('EMAIL_REGEX', () => {
+      it('should match valid email addresses', () => {
+        expect(EMAIL_REGEX.test('user@example.com')).toBe(true);
+        expect(EMAIL_REGEX.test('test.user@example.co.uk')).toBe(true);
+        expect(EMAIL_REGEX.test('user+tag@example.com')).toBe(true);
+      });
+
+      it('should not match invalid email addresses', () => {
+        expect(EMAIL_REGEX.test('invalid')).toBe(false);
+        expect(EMAIL_REGEX.test('no@domain')).toBe(false);
+        expect(EMAIL_REGEX.test('@example.com')).toBe(false);
+        expect(EMAIL_REGEX.test('user@')).toBe(false);
+        expect(EMAIL_REGEX.test('user @example.com')).toBe(false);
+      });
+    });
+
+    describe('validateEmail', () => {
+      it('should validate correct email addresses', () => {
+        expect(validateEmail('user@example.com')).toBe(true);
+        expect(validateEmail('test.email@domain.org')).toBe(true);
+        expect(validateEmail('  user@example.com  ')).toBe(true); // With whitespace
+      });
+
+      it('should reject invalid email addresses', () => {
+        expect(validateEmail('invalid')).toBe(false);
+        expect(validateEmail('no@domain')).toBe(false);
+        expect(validateEmail('@example.com')).toBe(false);
+        expect(validateEmail('')).toBe(false);
+      });
+
+      it('should handle null and undefined', () => {
+        expect(validateEmail(null)).toBe(false);
+        expect(validateEmail(undefined)).toBe(false);
+      });
+
+      it('should handle non-string types', () => {
+        expect(validateEmail(123)).toBe(false);
+        expect(validateEmail({})).toBe(false);
+        expect(validateEmail([])).toBe(false);
+      });
+    });
+  });
+
+  describe('validateRequired', () => {
+    it('should return true for non-empty strings', () => {
+      expect(validateRequired('text')).toBe(true);
+      expect(validateRequired('  text  ')).toBe(true); // With whitespace
+    });
+
+    it('should return false for empty strings', () => {
+      expect(validateRequired('')).toBe(false);
+      expect(validateRequired('   ')).toBe(false); // Only whitespace
+    });
+
+    it('should return false for null and undefined', () => {
+      expect(validateRequired(null)).toBe(false);
+      expect(validateRequired(undefined)).toBe(false);
+    });
+
+    it('should return false for non-string types', () => {
+      expect(validateRequired(123)).toBe(false);
+      expect(validateRequired({})).toBe(false);
+      expect(validateRequired([])).toBe(false);
+    });
+  });
+
+  describe('validateSupportForm', () => {
+    const validFormData = {
+      username: 'John Doe',
+      email: 'john@example.com',
+      issueDescription: 'Test issue description',
+    };
+
+    it('should validate complete and correct form data', () => {
+      const result = validateSupportForm(validFormData);
+      expect(result).toEqual({ isValid: true });
+    });
+
+    it('should reject form with missing username', () => {
+      const result = validateSupportForm({ ...validFormData, username: '' });
+      expect(result.isValid).toBe(false);
+      expect(result.error).toBe('Please enter your name');
+    });
+
+    it('should reject form with whitespace-only username', () => {
+      const result = validateSupportForm({ ...validFormData, username: '   ' });
+      expect(result.isValid).toBe(false);
+      expect(result.error).toBe('Please enter your name');
+    });
+
+    it('should reject form with missing email', () => {
+      const result = validateSupportForm({ ...validFormData, email: '' });
+      expect(result.isValid).toBe(false);
+      expect(result.error).toBe('Please enter your email');
+    });
+
+    it('should reject form with invalid email format', () => {
+      const result = validateSupportForm({ ...validFormData, email: 'invalid-email' });
+      expect(result.isValid).toBe(false);
+      expect(result.error).toBe('Please enter a valid email address');
+    });
+
+    it('should reject form with missing issue description', () => {
+      const result = validateSupportForm({ ...validFormData, issueDescription: '' });
+      expect(result.isValid).toBe(false);
+      expect(result.error).toBe('Please describe the issue');
+    });
+
+    it('should handle null or undefined formData gracefully', () => {
+      const result1 = validateSupportForm(null);
+      expect(result1.isValid).toBe(false);
+
+      const result2 = validateSupportForm(undefined);
+      expect(result2.isValid).toBe(false);
+
+      const result3 = validateSupportForm({});
+      expect(result3.isValid).toBe(false);
+    });
+
+    it('should validate form with trimmed whitespace in fields', () => {
+      const formWithWhitespace = {
+        username: '  John Doe  ',
+        email: '  john@example.com  ',
+        issueDescription: '  Test issue  ',
+      };
+      const result = validateSupportForm(formWithWhitespace);
+      expect(result).toEqual({ isValid: true });
     });
   });
 });
