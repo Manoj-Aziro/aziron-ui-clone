@@ -10,6 +10,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -45,12 +55,17 @@ export default function SupportModal({
 }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [showCloseConfirmation, setShowCloseConfirmation] = useState(false);
   const [formData, setFormData] = useState({
     username: '',
     email: '',
     category: 'agent_error',
     issueDescription: '',
   });
+
+  // Check if form has any data entered
+  const hasFormData =
+    formData.username.trim() || formData.email.trim() || formData.issueDescription.trim();
 
   // Auto-focus first field when modal opens
   useEffect(() => {
@@ -61,6 +76,38 @@ export default function SupportModal({
       return () => clearTimeout(timer);
     }
   }, [open]);
+
+  // Handle close attempt - show confirmation if form has data
+  const handleCloseAttempt = useCallback(
+    (openState) => {
+      // If trying to close (openState = false) and form has data, show confirmation
+      if (!openState && hasFormData && !isSubmitting) {
+        setShowCloseConfirmation(true);
+      } else {
+        // Allow closing if no data or opening the modal
+        onOpenChange(openState);
+      }
+    },
+    [hasFormData, isSubmitting, onOpenChange]
+  );
+
+  // Confirm close - actually close the modal and reset form
+  const handleConfirmClose = useCallback(() => {
+    setShowCloseConfirmation(false);
+    setFormData({
+      username: '',
+      email: '',
+      category: 'agent_error',
+      issueDescription: '',
+    });
+    setFieldErrors({});
+    onOpenChange(false);
+  }, [onOpenChange]);
+
+  // Cancel close - keep modal open
+  const handleCancelClose = useCallback(() => {
+    setShowCloseConfirmation(false);
+  }, []);
 
   const handleInputChange = useCallback(
     (field, value) => {
@@ -179,168 +226,187 @@ export default function SupportModal({
   }, [agentName, conversationId, errorDetails]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <AlertCircle className="h-5 w-5 text-primary" />
-            Contact Support
-          </DialogTitle>
-          <DialogDescription>
-            We&apos;re here to help! Please describe the issue you&apos;re experiencing and
-            we&apos;ll get back to you as soon as possible.
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <Dialog open={open} onOpenChange={handleCloseAttempt}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertCircle className="h-5 w-5 text-primary" />
+              Contact Support
+            </DialogTitle>
+            <DialogDescription>
+              We&apos;re here to help! Please describe the issue you&apos;re experiencing and
+              we&apos;ll get back to you as soon as possible.
+            </DialogDescription>
+          </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 mt-4">
-          {/* Username Field */}
-          <div className="space-y-2">
-            <Label htmlFor="username" className="flex items-center gap-2">
-              <User className="h-4 w-4" />
-              Name *
-            </Label>
-            <Input
-              id="username"
-              placeholder="Your name"
-              value={formData.username}
-              onChange={(e) => handleInputChange('username', e.target.value)}
-              disabled={isSubmitting}
-              required
-              className={fieldErrors.username ? 'border-destructive' : ''}
-              aria-invalid={!!fieldErrors.username}
-              aria-describedby={fieldErrors.username ? 'username-error' : undefined}
-            />
-            {fieldErrors.username && (
-              <p id="username-error" className="text-xs text-destructive mt-1">
-                {fieldErrors.username}
-              </p>
-            )}
-          </div>
-
-          {/* Email Field */}
-          <div className="space-y-2">
-            <Label htmlFor="email" className="flex items-center gap-2">
-              <Mail className="h-4 w-4" />
-              Email *
-            </Label>
-            <Input
-              id="email"
-              type="email"
-              placeholder="your.email@example.com"
-              value={formData.email}
-              onChange={(e) => handleInputChange('email', e.target.value)}
-              disabled={isSubmitting}
-              required
-              className={fieldErrors.email ? 'border-destructive' : ''}
-              aria-invalid={!!fieldErrors.email}
-              aria-describedby={fieldErrors.email ? 'email-error' : undefined}
-            />
-            {fieldErrors.email && (
-              <p id="email-error" className="text-xs text-destructive mt-1">
-                {fieldErrors.email}
-              </p>
-            )}
-          </div>
-
-          {/* Category Field */}
-          <div className="space-y-2">
-            <Label htmlFor="category">Issue Category *</Label>
-            <Select
-              value={formData.category}
-              onValueChange={(value) => handleInputChange('category', value)}
-              disabled={isSubmitting}
-            >
-              <SelectTrigger id="category">
-                <SelectValue placeholder="Select a category" />
-              </SelectTrigger>
-              <SelectContent>
-                {ISSUE_CATEGORIES.map((cat) => (
-                  <SelectItem key={cat.value} value={cat.value}>
-                    {cat.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Auto-populated Info */}
-          {autoPopulatedInfo}
-
-          {/* Issue Description */}
-          <div className="space-y-2">
-            <Label htmlFor="issueDescription" className="flex items-center gap-2">
-              <MessageSquare className="h-4 w-4" />
-              Issue Description *
-            </Label>
-            <Textarea
-              id="issueDescription"
-              placeholder="Please describe the issue you're experiencing in detail..."
-              value={formData.issueDescription}
-              onChange={(e) => handleInputChange('issueDescription', e.target.value)}
-              disabled={isSubmitting}
-              rows={5}
-              required
-              className={`resize-none ${fieldErrors.issueDescription ? 'border-destructive' : ''}`}
-              aria-invalid={!!fieldErrors.issueDescription}
-              aria-describedby="description-help description-count"
-              maxLength={MAX_DESCRIPTION_LENGTH}
-            />
-            <div className="flex justify-between items-start gap-2">
-              <p id="description-help" className="text-xs text-muted-foreground">
-                Include steps to reproduce the issue if possible
-              </p>
-              <p
-                id="description-count"
-                className={`text-xs tabular-nums ${
-                  formData.issueDescription.length > MAX_DESCRIPTION_LENGTH * 0.9
-                    ? 'text-destructive font-medium'
-                    : 'text-muted-foreground'
-                }`}
-                aria-live="polite"
-              >
-                {formData.issueDescription.length}/{MAX_DESCRIPTION_LENGTH}
-              </p>
-            </div>
-            {fieldErrors.issueDescription && (
-              <p className="text-xs text-destructive mt-1">{fieldErrors.issueDescription}</p>
-            )}
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex gap-3 pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={isSubmitting}
-              className="flex-1"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={isSubmitting || formData.issueDescription.length === 0}
-              className="flex-1"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Submitting...
-                </>
-              ) : (
-                'Submit Request'
+          <form onSubmit={handleSubmit} className="space-y-4 mt-4">
+            {/* Username Field */}
+            <div className="space-y-2">
+              <Label htmlFor="username" className="flex items-center gap-2">
+                <User className="h-4 w-4" />
+                Name *
+              </Label>
+              <Input
+                id="username"
+                placeholder="Your name"
+                value={formData.username}
+                onChange={(e) => handleInputChange('username', e.target.value)}
+                disabled={isSubmitting}
+                required
+                className={fieldErrors.username ? 'border-destructive' : ''}
+                aria-invalid={!!fieldErrors.username}
+                aria-describedby={fieldErrors.username ? 'username-error' : undefined}
+              />
+              {fieldErrors.username && (
+                <p id="username-error" className="text-xs text-destructive mt-1">
+                  {fieldErrors.username}
+                </p>
               )}
-            </Button>
-          </div>
+            </div>
 
-          {/* Keyboard Shortcut Hint */}
-          <p className="text-xs text-center text-muted-foreground mt-2">
-            Press <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs font-mono">Esc</kbd> to
-            close
-          </p>
-        </form>
-      </DialogContent>
-    </Dialog>
+            {/* Email Field */}
+            <div className="space-y-2">
+              <Label htmlFor="email" className="flex items-center gap-2">
+                <Mail className="h-4 w-4" />
+                Email *
+              </Label>
+              <Input
+                id="email"
+                type="email"
+                placeholder="your.email@example.com"
+                value={formData.email}
+                onChange={(e) => handleInputChange('email', e.target.value)}
+                disabled={isSubmitting}
+                required
+                className={fieldErrors.email ? 'border-destructive' : ''}
+                aria-invalid={!!fieldErrors.email}
+                aria-describedby={fieldErrors.email ? 'email-error' : undefined}
+              />
+              {fieldErrors.email && (
+                <p id="email-error" className="text-xs text-destructive mt-1">
+                  {fieldErrors.email}
+                </p>
+              )}
+            </div>
+
+            {/* Category Field */}
+            <div className="space-y-2">
+              <Label htmlFor="category">Issue Category *</Label>
+              <Select
+                value={formData.category}
+                onValueChange={(value) => handleInputChange('category', value)}
+                disabled={isSubmitting}
+              >
+                <SelectTrigger id="category">
+                  <SelectValue placeholder="Select a category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ISSUE_CATEGORIES.map((cat) => (
+                    <SelectItem key={cat.value} value={cat.value}>
+                      {cat.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Auto-populated Info */}
+            {autoPopulatedInfo}
+
+            {/* Issue Description */}
+            <div className="space-y-2">
+              <Label htmlFor="issueDescription" className="flex items-center gap-2">
+                <MessageSquare className="h-4 w-4" />
+                Issue Description *
+              </Label>
+              <Textarea
+                id="issueDescription"
+                placeholder="Please describe the issue you're experiencing in detail..."
+                value={formData.issueDescription}
+                onChange={(e) => handleInputChange('issueDescription', e.target.value)}
+                disabled={isSubmitting}
+                rows={5}
+                required
+                className={`resize-none ${fieldErrors.issueDescription ? 'border-destructive' : ''}`}
+                aria-invalid={!!fieldErrors.issueDescription}
+                aria-describedby="description-help description-count"
+                maxLength={MAX_DESCRIPTION_LENGTH}
+              />
+              <div className="flex justify-between items-start gap-2">
+                <p id="description-help" className="text-xs text-muted-foreground">
+                  Include steps to reproduce the issue if possible
+                </p>
+                <p
+                  id="description-count"
+                  className={`text-xs tabular-nums ${
+                    formData.issueDescription.length > MAX_DESCRIPTION_LENGTH * 0.9
+                      ? 'text-destructive font-medium'
+                      : 'text-muted-foreground'
+                  }`}
+                  aria-live="polite"
+                >
+                  {formData.issueDescription.length}/{MAX_DESCRIPTION_LENGTH}
+                </p>
+              </div>
+              {fieldErrors.issueDescription && (
+                <p className="text-xs text-destructive mt-1">{fieldErrors.issueDescription}</p>
+              )}
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex gap-3 pt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => handleCloseAttempt(false)}
+                disabled={isSubmitting}
+                className="flex-1"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isSubmitting || formData.issueDescription.length === 0}
+                className="flex-1"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Submitting...
+                  </>
+                ) : (
+                  'Submit Request'
+                )}
+              </Button>
+            </div>
+
+            {/* Keyboard Shortcut Hint */}
+            <p className="text-xs text-center text-muted-foreground mt-2">
+              Press <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs font-mono">Esc</kbd> to
+              close
+            </p>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirmation Dialog for Closing */}
+      <AlertDialog open={showCloseConfirmation} onOpenChange={setShowCloseConfirmation}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Close Support Form?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You have unsaved changes in the form. Are you sure you want to close? All entered
+              information will be lost.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={handleCancelClose}>Continue Editing</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmClose}>Close Form</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 

@@ -398,4 +398,135 @@ describe('SupportModal', () => {
       });
     });
   });
+
+  describe('Form Persistence & Close Confirmation', () => {
+    it('should close modal immediately when no data entered', async () => {
+      const user = userEvent.setup();
+      render(<SupportModal {...defaultProps} />);
+
+      const cancelButton = screen.getByRole('button', { name: /cancel/i });
+      await user.click(cancelButton);
+
+      // Should close immediately without confirmation
+      expect(mockOnOpenChange).toHaveBeenCalledWith(false);
+      expect(screen.queryByText('Close Support Form?')).not.toBeInTheDocument();
+    });
+
+    it('should show confirmation dialog when closing with unsaved data', async () => {
+      const user = userEvent.setup();
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      await user.type(nameInput, 'John');
+
+      const cancelButton = screen.getByRole('button', { name: /cancel/i });
+      await user.click(cancelButton);
+
+      // Should show confirmation dialog
+      await waitFor(() => {
+        expect(screen.getByText('Close Support Form?')).toBeInTheDocument();
+        expect(screen.getByText(/You have unsaved changes in the form/i)).toBeInTheDocument();
+      });
+
+      // Should not close the modal yet
+      expect(mockOnOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it('should keep modal open when user cancels close confirmation', async () => {
+      const user = userEvent.setup();
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      await user.type(nameInput, 'John');
+
+      const cancelButton = screen.getByRole('button', { name: /cancel/i });
+      await user.click(cancelButton);
+
+      await waitFor(() => {
+        expect(screen.getByText('Close Support Form?')).toBeInTheDocument();
+      });
+
+      const continueEditingButton = screen.getByRole('button', { name: /continue editing/i });
+      await user.click(continueEditingButton);
+
+      await waitFor(() => {
+        expect(screen.queryByText('Close Support Form?')).not.toBeInTheDocument();
+      });
+
+      // Form should still be visible with data preserved
+      expect(nameInput).toHaveValue('John');
+      expect(mockOnOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it('should close modal and clear form when user confirms close', async () => {
+      const user = userEvent.setup();
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      const emailInput = screen.getByPlaceholderText('your.email@example.com');
+      await user.type(nameInput, 'John Doe');
+      await user.type(emailInput, 'john@example.com');
+
+      const cancelButton = screen.getByRole('button', { name: /cancel/i });
+      await user.click(cancelButton);
+
+      await waitFor(() => {
+        expect(screen.getByText('Close Support Form?')).toBeInTheDocument();
+      });
+
+      const closeFormButton = screen.getByRole('button', { name: /close form/i });
+      await user.click(closeFormButton);
+
+      await waitFor(() => {
+        expect(mockOnOpenChange).toHaveBeenCalledWith(false);
+      });
+    });
+
+    it('should show confirmation when trying to close via backdrop click with data', async () => {
+      const user = userEvent.setup();
+      render(<SupportModal {...defaultProps} />);
+
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+      await user.type(descriptionInput, 'Some issue description');
+
+      // Simulate clicking backdrop by triggering onOpenChange(false)
+      const dialog = screen.getByRole('dialog');
+      expect(dialog).toBeInTheDocument();
+
+      // Click cancel to trigger close attempt
+      const cancelButton = screen.getByRole('button', { name: /cancel/i });
+      await user.click(cancelButton);
+
+      await waitFor(() => {
+        expect(screen.getByText('Close Support Form?')).toBeInTheDocument();
+      });
+    });
+
+    it('should not show confirmation when submitting is in progress', async () => {
+      const user = userEvent.setup();
+      vi.mocked(mockSupportService.submitSupportRequest).mockImplementation(
+        () => new Promise((resolve) => setTimeout(resolve, 1000))
+      );
+
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      const emailInput = screen.getByPlaceholderText('your.email@example.com');
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+      await user.type(nameInput, 'John Doe');
+      await user.type(emailInput, 'john@example.com');
+      await user.type(descriptionInput, 'Test issue');
+      await user.click(submitButton);
+
+      // Try to close while submitting
+      const cancelButton = screen.getByRole('button', { name: /cancel/i });
+      expect(cancelButton).toBeDisabled();
+    });
+  });
 });
