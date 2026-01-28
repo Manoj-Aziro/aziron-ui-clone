@@ -272,6 +272,11 @@ export default function SupportModal({
             </DialogDescription>
           </DialogHeader>
 
+          {/* Screen reader status announcements */}
+          <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+            {isSubmitting && 'Submitting support request, please wait...'}
+          </div>
+
           <form onSubmit={handleSubmit} className="space-y-4 mt-4">
             {/* Username Field */}
             <div className="space-y-2">
@@ -363,7 +368,11 @@ export default function SupportModal({
                 required
                 className={`resize-none ${fieldErrors.issueDescription ? 'border-destructive' : ''}`}
                 aria-invalid={!!fieldErrors.issueDescription}
-                aria-describedby="description-help description-count"
+                aria-describedby={
+                  fieldErrors.issueDescription
+                    ? 'description-help description-count issueDescription-error'
+                    : 'description-help description-count'
+                }
                 maxLength={MAX_DESCRIPTION_LENGTH}
               />
               <div className="flex justify-between items-start gap-2">
@@ -384,7 +393,9 @@ export default function SupportModal({
                 </p>
               </div>
               {fieldErrors.issueDescription && (
-                <p className="text-xs text-destructive mt-1">{fieldErrors.issueDescription}</p>
+                <p id="issueDescription-error" className="text-xs text-destructive mt-1">
+                  {fieldErrors.issueDescription}
+                </p>
               )}
             </div>
 
@@ -403,6 +414,7 @@ export default function SupportModal({
                 type="submit"
                 disabled={isSubmitting || formData.issueDescription.length === 0}
                 className="flex-1"
+                aria-label={isSubmitting ? 'Submitting support request' : 'Submit support request'}
               >
                 {isSubmitting ? (
                   <>
