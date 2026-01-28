@@ -1,58 +1,61 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import PropTypes from 'prop-types';
 import {
-  Send,
-  Loader2,
-  Eye,
-  MessageSquare,
-  X,
-  Paperclip,
-  FileText,
   AlertCircle,
+  Eye,
+  FileText,
   History,
+  Loader2,
+  MessageSquare,
+  Paperclip,
   Plus,
+  Send,
+  X,
 } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import rehypeHighlight from 'rehype-highlight';
-import 'highlight.js/styles/github-dark.css';
+import PropTypes from 'prop-types';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+// import 'highlight.js/styles/github-dark.css';
 
+import { AgentIcon } from '@/components/agent-icon';
+import { useAgentSidebar } from '@/components/app-layout';
+import DocumentViewer from '@/components/document/DocumentViewer';
+import FileUploadPreview from '@/components/file-upload-preview';
 import { SidebarRight } from '@/components/sidebar-right';
+import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
 import { Textarea } from '@/components/ui/textarea';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { createDocumentRegistry } from '@/config/document-actions-config';
+import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES, DEV_ENV } from '@/constants';
+import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
-import { getAgentAvatar } from '@/utils/agent-assets';
-import { AgentIcon } from '@/components/agent-icon';
-import AdaptiveCardHost from '@/components/chat/adaptive-card-host';
-import FileMessageBubble from '@/components/chat/FileMessageBubble';
-import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
-import { getLoadingMessage } from '@/utils/chat-loading';
 import {
-  setCurrentQuery,
-  sendAgentMessage,
   addAgentMessage,
   resetChat,
+  sendAgentMessage,
   setAgentConversationHistory,
+  setCurrentQuery,
 } from '@/redux/slices/chatSlice';
-import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
-import DocumentViewer from '@/components/document/DocumentViewer';
-import { createDocumentRegistry } from '@/config/document-actions-config';
+import { getConversationDetail, getConversationHistory } from '@/services/apiService';
+import { convertToBase64, validateFile } from '@/utils';
+import { parseAdaptiveCardPayload } from '@/utils/adaptive-cards';
+import { getAgentAvatar } from '@/utils/agent-assets';
+import { getLoadingMessage } from '@/utils/chat-loading';
 import {
   handleAdaptiveCardAction as executeDocumentAction,
   extractActionMetadata,
 } from '@/utils/document-actions';
-import FileUploadPreview from '@/components/file-upload-preview';
-import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
-import { useAgentSidebar } from '@/components/app-layout';
-import { convertToBase64, validateFile } from '@/utils';
-import { ALLOWED_FILE_TYPES, ALLOWED_FILE_EXTENSIONS, DEV_ENV } from '@/constants';
-import { getConversationHistory, getConversationDetail } from '@/services/apiService';
 import { signal } from '@preact/signals';
 import { Streamdown } from 'streamdown';
+import { code } from '@streamdown/code';
+import { mermaid } from '@streamdown/mermaid';
+import { math } from '@streamdown/math';
+import { cjk } from '@streamdown/cjk';
+
+// Import KaTeX styles for math rendering
+import 'katex/dist/katex.min.css';
 
 const messages = signal([]);
+const isStreaming = signal(false);
 
 function handleKeyDown(event, agent) {
   if (event.key === 'Enter' && !event.shiftKey) {
@@ -70,6 +73,7 @@ function handleKeyDown(event, agent) {
         agentId: window.crypto.randomUUID(),
         message: '',
         sender: 'agent',
+        id: '',
       },
     ];
 
@@ -370,7 +374,6 @@ export function AgentChatSidebar({
         previewUrlRef.current = null;
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Empty dependency array - only run on unmount
 
   useLayoutEffect(() => {
@@ -782,9 +785,15 @@ export function AgentChatSidebar({
                   );
 
                   return (
-                    <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
+                    <div key={msg.id} className={cn('flex w-full break-words', messageAlignment)}>
                       <div className={cn(wrapperClass, 'px-2')}>
-                        <MessageThread key={msg.id} msg={msg} />
+                        {msg.sender === 'user' ? (
+                          <p>{msg.message}</p>
+                        ) : msg.id ? (
+                          <Streamdown>{msg.message}</Streamdown>
+                        ) : (
+                          <MessageThread key={msg.id} msg={msg} />
+                        )}
                       </div>
                     </div>
                   );
@@ -1118,20 +1127,18 @@ AgentChatSidebar.propTypes = {
 };
 
 function MessageThread({ msg }) {
-  const [agMsg, setAgMsg] = useState(() => msg.message);
+  const [agMsg, setAgMsg] = useState('');
   const [loading, setLoading] = useState(false);
   // const [userMsg, setUserMsg] = useState(() => msg.message);
 
   useEffect(() => {
-    if (msg.sender === 'user') {
-      setAgMsg(msg.message);
-      return;
-    }
+    if (isStreaming.value) return;
 
     async function getSse() {
       try {
         setLoading(true);
-        const resp = await fetch('http://localhost:4242/sse', {
+        isStreaming.value = true;
+        const resp = await fetch('http://localhost:4242/sse/with-id', {
           method: 'GET',
         });
 
@@ -1142,27 +1149,79 @@ function MessageThread({ msg }) {
 
         let chunk = '';
 
+        let lclId = 'start';
+
         while (true) {
           const { done, value } = await reader.read();
           // console.log(value, 'checking value --------');
           // console.log(done, 'checking is it done ------');
 
           if (done) break;
-          const buff = decoder.decode(value, { stream: true });
-          const { data, con } = JSON.parse(buff);
 
-          // console.log(data, 'checking for parsed json data-------------------------');
+          const buffer = decoder.decode(value, { stream: true });
 
-          if (data !== 'done') {
-            chunk += con;
-            // console.log(chunk, 'the chunkkkkkkkkkkkkk');
-            setAgMsg(chunk);
+          const buff = buffer.replace('data: ', '');
+
+          const {
+            content,
+            id,
+            metadata,
+            conversation_id,
+            event_type,
+            done: resDone,
+            timestamp,
+          } = JSON.parse(buff);
+
+          if (!resDone) {
+            if (
+              event_type !== 'stream_complete' &&
+              event_type !== 'thinking' &&
+              event_type !== 'create_conversation'
+            ) {
+              if (lclId === 'start') {
+                chunk += content;
+                setAgMsg(chunk);
+                lclId = id;
+                console.log(lclId, 'nuuuuuuuuullllllllllll');
+              } else if (id === lclId) {
+                chunk += content;
+                setAgMsg(chunk);
+                console.log(lclId, id, 'id===lclId');
+              } else if (id !== lclId) {
+                console.log(lclId, id, 'id!==lclId');
+                messages.value[messages.value.length - 1].message = chunk;
+                messages.value[messages.value.length - 1].id = id;
+
+                chunk = '';
+
+                messages.value.push({
+                  agentId: window.crypto.randomUUID(),
+                  message: '',
+                  sender: 'agent',
+                  id: '',
+                });
+
+                messages.value = [...messages.value];
+
+                chunk += content;
+                lclId = id;
+                // setAgMsg(chunk);
+                // messages.value
+              }
+            }
+            // chunk += content;
+
+            // setAgMsg(chunk);
           } else {
-            messages.value[messages.value.length - 1].message = chunk;
+            if (chunk.length > 0) {
+              messages.value[messages.value.length - 1].message = chunk;
+              messages.value[messages.value.length - 1].id = id;
 
-            messages.value = [...messages.value];
+              messages.value = [...messages.value];
+            }
+            // messages.value[messages.value.length - 1].message = chunk;
+            // messages.value = [...messages.value];
             // console.log(messages.value[messages.value.length - 1], 'again msg-------');
-
             // message.value = []
           }
 
@@ -1180,6 +1239,7 @@ function MessageThread({ msg }) {
         console.log(e);
       } finally {
         setLoading(false);
+        isStreaming.value = false;
       }
     }
 
@@ -1191,7 +1251,22 @@ function MessageThread({ msg }) {
     <div>
       {/* <Streamdown>{userMsg}</Streamdown>*/}
       {loading && <div>loading....</div>}
-      {!loading && <Streamdown>{agMsg}</Streamdown>}
+      {!loading && (
+        <Streamdown
+        // plugins={{
+        //   code,
+        //   mermaid,
+        //   math,
+        //   cjk,
+        // }}
+        // shikiTheme={['dracula']}
+        // components={{
+        //   code: ({ children }) => <code className="text-green-300">{children}</code>,
+        // }}
+        >
+          {agMsg}
+        </Streamdown>
+      )}
     </div>
   );
 }

@@ -17,14 +17,12 @@ const queryClient = new QueryClient({
 });
 
 ReactDOM.createRoot(document.getElementById('root')).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <Provider store={store}>
-        <ThemeProvider storageKey="aziron-ui-theme">
-          <App />
-        </ThemeProvider>
-      </Provider>
-      <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-left" />
-    </QueryClientProvider>
-  </React.StrictMode>
+  <QueryClientProvider client={queryClient}>
+    <Provider store={store}>
+      <ThemeProvider storageKey="aziron-ui-theme">
+        <App />
+      </ThemeProvider>
+    </Provider>
+    <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-left" />
+  </QueryClientProvider>
 );
