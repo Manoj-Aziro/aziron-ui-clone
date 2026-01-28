@@ -648,7 +648,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 msg.fileAttachments &&
                                 msg.fileAttachments.length > 0;
                               const wrapperClass = cn(
-                                'max-w-[85%] text-sm',
+                                'text-sm',
+                                hasFileAttachments ? 'max-w-[95%] min-w-[280px]' : 'max-w-[85%]',
                                 isAgentMessage
                                   ? isError
                                     ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
@@ -660,7 +661,12 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
                               return (
                                 <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
-                                  <div className="flex flex-col gap-1 items-end">
+                                  <div
+                                    className={cn(
+                                      'flex flex-col gap-1',
+                                      !isAgentMessage && 'items-end'
+                                    )}
+                                  >
                                     <div className={wrapperClass}>
                                       {isAgentMessage ? (
                                         isError ? (
@@ -715,7 +721,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                           </div>
                                         )
                                       ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
-                                        <div className="flex flex-col gap-2">
+                                        <div className="flex flex-col gap-2 w-full">
                                           {msg.fileAttachments.map((fileAttachment, index) => (
                                             <FileMessageBubble
                                               key={`${msg.id}-file-${index}`}
