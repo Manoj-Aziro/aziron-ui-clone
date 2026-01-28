@@ -32,7 +32,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { submitSupportRequest } from '@/services/mockSupportService';
-import { validateSupportForm } from '@/utils';
+import { validateSupportForm, validateEmail, suggestSupportCategory } from '@/utils/support-utils';
 
 const ISSUE_CATEGORIES = [
   { value: 'agent_error', label: 'Agent Error' },
@@ -78,6 +78,14 @@ export default function SupportModal({
       return () => clearTimeout(timer);
     }
   }, [open]);
+
+  // Auto-select category based on error details
+  useEffect(() => {
+    if (open && errorDetails?.message) {
+      const suggestedCategory = suggestSupportCategory(errorDetails.message);
+      setFormData((prev) => ({ ...prev, category: suggestedCategory }));
+    }
+  }, [open, errorDetails]);
 
   // Handle close attempt - show confirmation if form has data
   const handleCloseAttempt = useCallback(
@@ -149,6 +157,17 @@ export default function SupportModal({
     },
     [fieldErrors]
   );
+
+  // Validate email on blur
+  const handleEmailBlur = useCallback(() => {
+    const email = formData.email.trim();
+    if (email && !validateEmail(email)) {
+      setFieldErrors((prev) => ({ ...prev, email: 'Please enter a valid email address' }));
+    } else if (email) {
+      // Clear error if email is valid
+      setFieldErrors((prev) => ({ ...prev, email: null }));
+    }
+  }, [formData.email]);
 
   const handleSubmit = useCallback(
     async (e) => {
@@ -290,6 +309,7 @@ export default function SupportModal({
                 placeholder="your.email@example.com"
                 value={formData.email}
                 onChange={(e) => handleInputChange('email', e.target.value)}
+                onBlur={handleEmailBlur}
                 disabled={isSubmitting}
                 required
                 className={fieldErrors.email ? 'border-destructive' : ''}
