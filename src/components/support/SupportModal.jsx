@@ -32,7 +32,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { submitSupportRequest } from '@/services/mockSupportService';
-import { validateSupportForm, validateEmail, suggestSupportCategory } from '@/utils/support-utils';
+import {
+  validateEmail,
+  suggestSupportCategory,
+  validateAndFocusErrors,
+  captureErrorContext,
+  MAX_DESCRIPTION_LENGTH,
+  DESCRIPTION_WARNING_THRESHOLD,
+  AUTO_FOCUS_DELAY_MS,
+} from '@/utils/support-utils';
 
 const ISSUE_CATEGORIES = [
   { value: 'agent_error', label: 'Agent Error' },
@@ -42,8 +50,6 @@ const ISSUE_CATEGORIES = [
   { value: 'performance', label: 'Performance Issue' },
   { value: 'other', label: 'Other' },
 ];
-
-const MAX_DESCRIPTION_LENGTH = 1000;
 
 export default function SupportModal({
   open,
@@ -74,7 +80,7 @@ export default function SupportModal({
     if (open) {
       const timer = setTimeout(() => {
         document.getElementById('username')?.focus();
-      }, 100);
+      }, AUTO_FOCUS_DELAY_MS);
       return () => clearTimeout(timer);
     }
   }, [open]);
@@ -173,22 +179,8 @@ export default function SupportModal({
     async (e) => {
       e.preventDefault();
 
-      // Validation with field-level error highlighting
-      const validation = validateSupportForm(formData);
-      if (!validation.isValid) {
-        toast.error(validation.error);
-
-        // Highlight the problematic field
-        if (validation.error.includes('name')) {
-          setFieldErrors({ username: validation.error });
-          document.getElementById('username')?.focus();
-        } else if (validation.error.includes('email')) {
-          setFieldErrors({ email: validation.error });
-          document.getElementById('email')?.focus();
-        } else if (validation.error.includes('issue')) {
-          setFieldErrors({ issueDescription: validation.error });
-          document.getElementById('issueDescription')?.focus();
-        }
+      // Use consolidated validation with error focusing
+      if (!validateAndFocusErrors(formData, setFieldErrors, toast.error)) {
         return;
       }
 
@@ -197,20 +189,28 @@ export default function SupportModal({
       setIsSubmitting(true);
 
       try {
+        // Capture error context if available
+        const errorContext = errorDetails ? captureErrorContext(errorDetails) : null;
+
         const supportData = {
           ...formData,
           agentId,
           agentName,
           conversationId,
-          errorDetails: errorDetails
+          errorDetails: errorContext
             ? {
-                message: errorDetails.message || 'Unknown error',
-                timestamp: errorDetails.timestamp || new Date().toISOString(),
-                stack: errorDetails.stack || null,
+                message: errorContext.message,
+                stack: errorContext.stack,
+                name: errorContext.name,
               }
             : null,
           userAgent: navigator.userAgent,
           timestamp: new Date().toISOString(),
+          url: window?.location?.href || 'Unknown',
+          viewport: {
+            width: window?.innerWidth || 0,
+            height: window?.innerHeight || 0,
+          },
         };
 
         const response = await submitSupportRequest(supportData);
@@ -373,7 +373,8 @@ export default function SupportModal({
                 <p
                   id="description-count"
                   className={`text-xs tabular-nums ${
-                    formData.issueDescription.length > MAX_DESCRIPTION_LENGTH * 0.9
+                    formData.issueDescription.length >
+                    MAX_DESCRIPTION_LENGTH * DESCRIPTION_WARNING_THRESHOLD
                       ? 'text-destructive font-medium'
                       : 'text-muted-foreground'
                   }`}
@@ -431,33 +432,35 @@ export default function SupportModal({
               <CheckCircle2 className="h-6 w-6" />
               Support Request Submitted
             </AlertDialogTitle>
-            <AlertDialogDescription className="space-y-4 pt-4">
-              <div>
-                <p className="text-sm font-medium text-foreground mb-2">Your Ticket ID:</p>
-                <div className="flex items-center gap-2 p-3 bg-muted rounded-lg border">
-                  <code className="flex-1 text-lg font-mono font-semibold text-foreground">
-                    {ticketId}
-                  </code>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleCopyTicketId}
-                    className="shrink-0"
-                    aria-label="Copy ticket ID"
-                  >
-                    <Copy className="h-4 w-4" />
-                  </Button>
+            <AlertDialogDescription asChild>
+              <div className="space-y-4 pt-4">
+                <div>
+                  <div className="text-sm font-medium text-foreground mb-2">Your Ticket ID:</div>
+                  <div className="flex items-center gap-2 p-3 bg-muted rounded-lg border">
+                    <code className="flex-1 text-lg font-mono font-semibold text-foreground">
+                      {ticketId}
+                    </code>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleCopyTicketId}
+                      className="shrink-0"
+                      aria-label="Copy ticket ID"
+                    >
+                      <Copy className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
-              </div>
-              <div className="text-sm text-muted-foreground">
-                <p>
-                  We&apos;ll get back to you within <strong>24-48 hours</strong> at{' '}
-                  <strong className="text-foreground">{formData.email}</strong>.
-                </p>
-                <p className="mt-2">
-                  Please save this ticket ID for your reference when following up on your support
-                  request.
-                </p>
+                <div className="text-sm text-muted-foreground">
+                  <div>
+                    We&apos;ll get back to you within <strong>24-48 hours</strong> at{' '}
+                    <strong className="text-foreground">{formData.email}</strong>.
+                  </div>
+                  <div className="mt-2">
+                    Please save this ticket ID for your reference when following up on your support
+                    request.
+                  </div>
+                </div>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>

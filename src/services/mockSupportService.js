@@ -40,6 +40,8 @@ export const submitSupportRequest = async (supportData) => {
           errorDetails: supportData.errorDetails || 'No error details provided',
           userAgent: supportData.userAgent,
           timestamp: supportData.timestamp,
+          url: supportData.url,
+          viewport: supportData.viewport,
         },
       });
 
