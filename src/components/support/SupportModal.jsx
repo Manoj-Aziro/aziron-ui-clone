@@ -1,6 +1,16 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { Mail, User, AlertCircle, MessageSquare, Loader2, CheckCircle2, Copy } from 'lucide-react';
+import {
+  Mail,
+  User,
+  AlertCircle,
+  MessageSquare,
+  Loader2,
+  CheckCircle2,
+  Copy,
+  XCircle,
+  RefreshCw,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -63,6 +73,8 @@ export default function SupportModal({
   const [fieldErrors, setFieldErrors] = useState({});
   const [showCloseConfirmation, setShowCloseConfirmation] = useState(false);
   const [submissionSuccess, setSubmissionSuccess] = useState(false);
+  const [submissionFailure, setSubmissionFailure] = useState(false);
+  const [failureError, setFailureError] = useState(null);
   const [ticketId, setTicketId] = useState(null);
   const [formData, setFormData] = useState({
     username: '',
@@ -147,6 +159,32 @@ export default function SupportModal({
     onOpenChange(false);
   }, [onOpenChange]);
 
+  // Close failure dialog without resetting form (allow retry)
+  const handleCloseFailure = useCallback(() => {
+    setSubmissionFailure(false);
+    setFailureError(null);
+  }, []);
+
+  // Retry submission after failure
+  const handleRetrySubmission = useCallback(() => {
+    setSubmissionFailure(false);
+    setFailureError(null);
+    // Trigger form submission
+    const form = document.querySelector('form');
+    if (form) {
+      form.requestSubmit();
+    }
+  }, []);
+
+  // Copy error details to clipboard
+  const handleCopyError = useCallback(() => {
+    if (failureError) {
+      const errorText = `Error: ${failureError.message}\nTimestamp: ${failureError.timestamp}\nDetails: ${failureError.details || 'No additional details'}`;
+      navigator.clipboard.writeText(errorText);
+      toast.success('Error details copied to clipboard');
+    }
+  }, [failureError]);
+
   const handleInputChange = useCallback(
     (field, value) => {
       // Enforce character limit for description
@@ -220,8 +258,21 @@ export default function SupportModal({
         setSubmissionSuccess(true);
       } catch (error) {
         console.error('Failed to submit support request:', error);
+
+        // Capture detailed error information
+        const errorDetails = {
+          message: error.message || 'Unknown error occurred',
+          timestamp: new Date().toISOString(),
+          details: error.response?.data?.message || error.toString(),
+          statusCode: error.response?.status,
+        };
+
+        setFailureError(errorDetails);
+        setSubmissionFailure(true);
+
+        // Also show toast for immediate feedback
         toast.error('Failed to submit support request', {
-          description: 'Please try again or contact us directly at support@aziron.com',
+          description: 'Please check the error details and try again',
         });
         // Don't reset form on error so user can retry
       } finally {
@@ -259,7 +310,10 @@ export default function SupportModal({
 
   return (
     <>
-      <Dialog open={open && !submissionSuccess} onOpenChange={handleCloseAttempt}>
+      <Dialog
+        open={open && !submissionSuccess && !submissionFailure}
+        onOpenChange={handleCloseAttempt}
+      >
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -484,6 +538,99 @@ export default function SupportModal({
             <AlertDialogAction onClick={handleCloseSuccess} className="w-full sm:w-auto">
               Close
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Failure Dialog with Error Details */}
+      <AlertDialog open={submissionFailure} onOpenChange={setSubmissionFailure}>
+        <AlertDialogContent className="sm:max-w-[550px]">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-destructive">
+              <XCircle className="h-6 w-6" />
+              Support Request Failed
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-4 pt-4">
+                <div className="text-sm text-foreground">
+                  We encountered an error while submitting your support request. Your information
+                  has been preserved so you can try again.
+                </div>
+
+                {/* Error Details Section */}
+                {failureError && (
+                  <div className="space-y-2">
+                    <div className="text-sm font-medium text-foreground">Error Details:</div>
+                    <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg space-y-2">
+                      <div className="text-sm">
+                        <span className="font-medium text-foreground">Message:</span>
+                        <p className="text-muted-foreground mt-1">{failureError.message}</p>
+                      </div>
+                      {failureError.statusCode && (
+                        <div className="text-sm">
+                          <span className="font-medium text-foreground">Status Code:</span>
+                          <p className="text-muted-foreground mt-1">{failureError.statusCode}</p>
+                        </div>
+                      )}
+                      <div className="text-xs text-muted-foreground">
+                        <span className="font-medium">Time:</span>{' '}
+                        {new Date(failureError.timestamp).toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Alternative Contact Information */}
+                <div className="p-3 bg-muted rounded-lg border">
+                  <div className="text-sm font-medium text-foreground mb-2">
+                    Alternative Contact:
+                  </div>
+                  <div className="text-sm text-muted-foreground space-y-1">
+                    <div className="flex items-center gap-2">
+                      <Mail className="h-4 w-4" />
+                      <a href="mailto:support@aziron.com" className="text-primary hover:underline">
+                        support@aziron.com
+                      </a>
+                    </div>
+                    <div className="text-xs mt-2">
+                      You can email us directly if the issue persists. Please include the error
+                      details above in your email.
+                    </div>
+                  </div>
+                </div>
+
+                {/* Troubleshooting Tips */}
+                <div className="text-xs text-muted-foreground space-y-1">
+                  <div className="font-medium text-foreground">Troubleshooting tips:</div>
+                  <ul className="list-disc list-inside space-y-0.5 ml-2">
+                    <li>Check your internet connection</li>
+                    <li>Try again in a few moments</li>
+                    <li>Clear your browser cache and retry</li>
+                    <li>Use a different browser if the issue persists</li>
+                  </ul>
+                </div>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col sm:flex-row gap-2">
+            <Button
+              variant="outline"
+              onClick={handleCopyError}
+              className="w-full sm:w-auto"
+              disabled={!failureError}
+            >
+              <Copy className="h-4 w-4 mr-2" />
+              Copy Error Details
+            </Button>
+            <div className="flex gap-2 w-full sm:w-auto">
+              <AlertDialogCancel onClick={handleCloseFailure} className="flex-1 sm:flex-initial">
+                Close
+              </AlertDialogCancel>
+              <AlertDialogAction onClick={handleRetrySubmission} className="flex-1 sm:flex-initial">
+                <RefreshCw className="h-4 w-4 mr-2" />
+                Retry
+              </AlertDialogAction>
+            </div>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

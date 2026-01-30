@@ -1,5 +1,10 @@
 import { v4 as uuidv4 } from 'uuid';
 
+// Configuration for testing failure scenarios
+// Set SIMULATE_FAILURE to true to test error handling UI
+const SIMULATE_FAILURE = true;
+const FAILURE_RATE = 0.3; // 30% chance of failure when enabled
+
 /**
  * Submit a support request
  * Mock API that simulates sending support email via Gmail
@@ -19,8 +24,37 @@ import { v4 as uuidv4 } from 'uuid';
  */
 export const submitSupportRequest = async (supportData) => {
   // Mock API - Simulates sending email via Gmail API
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     setTimeout(() => {
+      // Simulate random failures for testing (when enabled)
+      if (SIMULATE_FAILURE) {
+        const errorScenarios = [
+          {
+            message: 'Network connection timeout',
+            response: { status: 408, data: { message: 'Request timeout after 30 seconds' } },
+          },
+          {
+            message: 'Service temporarily unavailable',
+            response: { status: 503, data: { message: 'Email service is down for maintenance' } },
+          },
+          {
+            message: 'Invalid email configuration',
+            response: { status: 500, data: { message: 'SMTP authentication failed' } },
+          },
+          {
+            message: 'Rate limit exceeded',
+            response: {
+              status: 429,
+              data: { message: 'Too many requests. Please try again in 5 minutes' },
+            },
+          },
+        ];
+
+        const error = errorScenarios[Math.floor(Math.random() * errorScenarios.length)];
+        console.error('🚫 Support Email Failed (MOCK):', error);
+        reject(error);
+        return;
+      }
       const ticketId = `TICKET-${uuidv4()}`;
 
       console.log('📧 Support Email Sent (MOCK):', {
