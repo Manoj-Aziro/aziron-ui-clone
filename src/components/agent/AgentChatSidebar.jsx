@@ -9,6 +9,7 @@ import {
   Paperclip,
   Plus,
   Send,
+  Square,
   X,
 } from 'lucide-react';
 import PropTypes from 'prop-types';
@@ -40,7 +41,7 @@ import {
   updateFileUploadProgress,
 } from '@/redux/slices/chatSlice';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
-import { validateFile } from '@/utils';
+import { isAbortError, validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { getLoadingMessage } from '@/utils/chat-loading';
 import { extractDocumentData } from '@/utils/document-data';
@@ -114,6 +115,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const [historyLoadingId, setHistoryLoadingId] = useState(null);
   const [historyError, setHistoryError] = useState(null);
   const dragCounterRef = useRef(0);
+  const activeRequestRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
   const activeConversationLabel = useMemo(
@@ -279,7 +281,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     }
 
     dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
-    dispatch(
+    const request = dispatch(
       sendAgentMessage({
         agentId: agent.id,
         message: trimmed,
@@ -287,6 +289,14 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         conversationId,
       })
     );
+    activeRequestRef.current = request;
+  };
+
+  const handleStopMessage = () => {
+    if (activeRequestRef.current) {
+      activeRequestRef.current.abort();
+      activeRequestRef.current = null;
+    }
   };
 
   const handleKeyDown = (event) => {
@@ -378,6 +388,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     if (selectedFiles.length > 0) {
       setIsUploading(true);
       const userMessage = message.trim();
+      const filesForAbortRestore = [...selectedFiles]; // Store files for potential restore on abort
 
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
 
@@ -424,7 +435,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       );
 
       try {
-        await dispatch(
+        const request = dispatch(
           sendAgentMessage({
             agentId: agent.id,
             message: userMessage,
@@ -434,7 +445,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             conversationId,
             onUploadProgress,
           })
-        ).unwrap();
+        );
+        activeRequestRef.current = request;
+        await request.unwrap();
 
         const completedAttachments = fileAttachmentsWithData.map((f) => ({
           ...f,
@@ -449,9 +462,19 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
           })
         );
 
+        activeRequestRef.current = null;
         setIsUploading(false);
       } catch (error) {
         console.error('File upload failed:', error);
+        activeRequestRef.current = null;
+
+        // Check if the error is an abort
+        if (isAbortError(error)) {
+          // Restore files on abort
+          setSelectedFiles(filesForAbortRestore);
+          setIsUploading(false);
+          return;
+        }
 
         const errorAttachments = fileAttachmentsWithData.map((f) => ({
           ...f,
@@ -510,6 +533,57 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
   return (
     <Group orientation="horizontal">
+      {previewData && (
+        <>
+          <Panel defaultSize="70%">
+            <div className="h-full">
+              <div className={classes.previewPanel}>
+                {/* Header with close button */}
+                <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
+                  <h2 className="text-lg font-semibold">
+                    {previewData?.showOriginal ? 'Original Document' : 'Converted Document'}
+                  </h2>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => {
+                      setPreviewData(null);
+                      // setLeftSidebarOpen(true);
+                    }}
+                    aria-label="Close preview"
+                  >
+                    <X className="h-5 w-5" />
+                  </Button>
+                </div>
+                {/* Document Viewer */}
+                <div className="flex-1 overflow-hidden">
+                  <DocumentViewer
+                    file={previewData?.originalFile}
+                    convertedData={previewData?.convertedData}
+                    showOriginal={previewData?.showOriginal}
+                    documentType={previewData?.documentType}
+                    documentTemplate={previewData?.documentTemplate}
+                  />
+                </div>
+              </div>
+            </div>
+          </Panel>
+
+          <Separator className={cn('justify-center items-center', isMob ? 'hidden' : 'flex ')}>
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              height="24px"
+              viewBox="0 0 24 24"
+              width="24px"
+              fill="currentColor"
+              className="w-6 h-6 sm:w-2 sm:h-8 shrink-0 bg-slate-600 rounded-sm"
+            >
+              <path d="M9 6H9.01M15 6H15.01M15 12H15.01M9 12H9.01M9 18H9.01M15 18H15.01M10 6C10 6.55228 9.55228 7 9 7C8.44772 7 8 6.55228 8 6C8 5.44772 8.44772 5 9 5C9.55228 5 10 5.44772 10 6ZM16 6C16 6.55228 15.5523 7 15 7C14.4477 7 14 6.55228 14 6C14 5.44772 14.4477 5 15 5C15.5523 5 16 5.44772 16 6ZM10 12C10 12.5523 9.55228 13 9 13C8.44772 13 8 12.5523 8 12C8 11.4477 8.44772 11 9 11C9.55228 11 10 11.4477 10 12ZM16 12C16 12.5523 15.5523 13 15 13C14.4477 13 14 12.5523 14 12C14 11.4477 14.4477 11 15 11C15.5523 11 16 11.4477 16 12ZM10 18C10 18.5523 9.55228 19 9 19C8.44772 19 8 18.5523 8 18C8 17.4477 8.44772 17 9 17C9.55228 17 10 17.4477 10 18ZM16 18C16 18.5523 15.5523 19 15 19C14.4477 19 14 18.5523 14 18C14 17.4477 14.4477 17 15 17C15.5523 17 16 17.4477 16 18Z"></path>
+            </svg>
+          </Separator>
+        </>
+      )}
+
       {showLeftPanel(previewData, isMob) && (
         <Panel defaultSize="30%" minSize="30%" maxSize="50%">
           <SidebarRight
@@ -574,7 +648,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 msg.fileAttachments &&
                                 msg.fileAttachments.length > 0;
                               const wrapperClass = cn(
-                                'max-w-[85%] text-sm',
+                                'text-sm',
+                                hasFileAttachments ? 'max-w-[95%] min-w-[280px]' : 'max-w-[85%]',
                                 isAgentMessage
                                   ? isError
                                     ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
@@ -586,89 +661,106 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
                               return (
                                 <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
-                                  <div className={wrapperClass}>
-                                    {isAgentMessage ? (
-                                      isError ? (
-                                        <span>{msg.data}</span>
-                                      ) : documentData ? (
-                                        <DocumentPreview
-                                          documentData={documentData}
-                                          onDownload={async () => {
-                                            try {
-                                              const documentType =
-                                                documentData.metadata?.type || 'resume';
-                                              const documentTemplate =
-                                                documentData.metadata?.template || 'professional';
+                                  <div
+                                    className={cn(
+                                      'flex flex-col gap-1',
+                                      !isAgentMessage && 'items-end'
+                                    )}
+                                  >
+                                    <div className={wrapperClass}>
+                                      {isAgentMessage ? (
+                                        isError ? (
+                                          <span>{msg.data}</span>
+                                        ) : documentData ? (
+                                          <DocumentPreview
+                                            documentData={documentData}
+                                            onDownload={async () => {
+                                              try {
+                                                const documentType =
+                                                  documentData.metadata?.type || 'resume';
+                                                const documentTemplate =
+                                                  documentData.metadata?.template || 'professional';
 
-                                              await downloadPdf(
-                                                documentData.data || documentData,
-                                                documentType,
-                                                documentTemplate,
-                                                documentData.name
-                                              );
-                                            } catch (error) {
-                                              console.error('Failed to download document:', error);
-                                            }
-                                          }}
-                                          onPreview={() => {
-                                            setPreview();
-
-                                            setPreviewData({
-                                              originalFile: {
-                                                name: documentData.name || 'document.pdf',
-                                                type: documentData.type || 'application/pdf',
-                                                data: documentData.data,
-                                                size: documentData.size,
-                                              },
-                                              convertedData: documentData.data,
-                                              showOriginal: false,
-                                              documentType: documentData.metadata?.type || 'resume',
-                                              documentTemplate:
-                                                documentData.metadata?.template || 'professional',
-                                            });
-                                          }}
-                                        />
-                                      ) : (
-                                        <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 break-words">
-                                          <Streamdown className="prose max-w-none text-sm dark:prose-invert">
-                                            {msg.data}
-                                          </Streamdown>
-                                        </div>
-                                      )
-                                    ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
-                                      <div className="flex flex-col gap-2">
-                                        {msg.fileAttachments.map((fileAttachment, index) => (
-                                          <FileMessageBubble
-                                            key={`${msg.id}-file-${index}`}
-                                            fileAttachment={fileAttachment}
-                                            onClick={async () => {
-                                              const result = await handleFilePreview(
-                                                fileAttachment,
-                                                import.meta.env.DEV
-                                              );
-
-                                              if (!result.success) {
-                                                toast.error(result.error.title, {
-                                                  description: result.error.description,
-                                                });
-                                                return;
+                                                await downloadPdf(
+                                                  documentData.data || documentData,
+                                                  documentType,
+                                                  documentTemplate,
+                                                  documentData.name
+                                                );
+                                              } catch (error) {
+                                                console.error(
+                                                  'Failed to download document:',
+                                                  error
+                                                );
                                               }
-
-                                              setPreviewData(result.data);
+                                            }}
+                                            onPreview={() => {
                                               setPreview();
-                                              setLeftSidebarOpen(false);
+
+                                              setPreviewData({
+                                                originalFile: {
+                                                  name: documentData.name || 'document.pdf',
+                                                  type: documentData.type || 'application/pdf',
+                                                  data: documentData.data,
+                                                  size: documentData.size,
+                                                },
+                                                convertedData: documentData.data,
+                                                showOriginal: false,
+                                                documentType:
+                                                  documentData.metadata?.type || 'resume',
+                                                documentTemplate:
+                                                  documentData.metadata?.template || 'professional',
+                                              });
                                             }}
                                           />
-                                        ))}
-                                        {typeof msg.data === 'string' && msg.data.trim() && (
-                                          <div className="break-anywhere whitespace-pre-line">
-                                            {msg.data}
+                                        ) : (
+                                          <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 break-words">
+                                            <Streamdown className="prose max-w-none text-sm dark:prose-invert">
+                                              {msg.data}
+                                            </Streamdown>
                                           </div>
-                                        )}
-                                      </div>
-                                    ) : (
-                                      <div className="break-anywhere whitespace-pre-line">
-                                        {msg.data}
+                                        )
+                                      ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
+                                        <div className="flex flex-col gap-2 w-full">
+                                          {msg.fileAttachments.map((fileAttachment, index) => (
+                                            <FileMessageBubble
+                                              key={`${msg.id}-file-${index}`}
+                                              fileAttachment={fileAttachment}
+                                              onClick={async () => {
+                                                const result = await handleFilePreview(
+                                                  fileAttachment,
+                                                  import.meta.env.DEV
+                                                );
+
+                                                if (!result.success) {
+                                                  toast.error(result.error.title, {
+                                                    description: result.error.description,
+                                                  });
+                                                  return;
+                                                }
+
+                                                setPreviewData(result.data);
+                                                setPreview();
+                                                setLeftSidebarOpen(false);
+                                              }}
+                                            />
+                                          ))}
+                                          {typeof msg.data === 'string' && msg.data.trim() && (
+                                            <div className="break-anywhere whitespace-pre-line">
+                                              {msg.data}
+                                            </div>
+                                          )}
+                                        </div>
+                                      ) : (
+                                        <div className="break-anywhere whitespace-pre-line">
+                                          {msg.data}
+                                        </div>
+                                      )}
+                                    </div>
+                                    {!isAgentMessage && msg.aborted && (
+                                      <div className="flex items-center gap-1.5 px-2 py-0.5 text-xs text-muted-foreground">
+                                        <AlertCircle className="h-3 w-3" />
+                                        <span>Message aborted</span>
                                       </div>
                                     )}
                                   </div>
@@ -898,18 +990,21 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               </FileUploadPreview>
 
                               <Button
-                                onClick={handleSend}
+                                onClick={isSending || isUploading ? handleStopMessage : handleSend}
                                 disabled={
-                                  (!message.trim() && selectedFiles.length === 0) ||
-                                  isSending ||
-                                  isUploading
+                                  !isSending &&
+                                  !isUploading &&
+                                  !message.trim() &&
+                                  selectedFiles.length === 0
                                 }
                                 size="icon"
                                 className="h-8 w-8"
-                                aria-label="Send message"
+                                aria-label={
+                                  isSending || isUploading ? 'Stop message' : 'Send message'
+                                }
                               >
                                 {isSending || isUploading ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                  <Square className="h-4 w-4" fill="currentColor" />
                                 ) : (
                                   <Send className="h-4 w-4" />
                                 )}
@@ -935,57 +1030,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             </div>
           </SidebarRight>
         </Panel>
-      )}
-
-      {previewData && (
-        <>
-          <Separator className={cn('justify-center items-center', isMob ? 'hidden' : 'flex ')}>
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              height="24px"
-              viewBox="0 0 24 24"
-              width="24px"
-              fill="currentColor"
-              className="w-6 h-6 sm:w-2 sm:h-8 shrink-0 bg-slate-600 rounded-sm"
-            >
-              <path d="M9 6H9.01M15 6H15.01M15 12H15.01M9 12H9.01M9 18H9.01M15 18H15.01M10 6C10 6.55228 9.55228 7 9 7C8.44772 7 8 6.55228 8 6C8 5.44772 8.44772 5 9 5C9.55228 5 10 5.44772 10 6ZM16 6C16 6.55228 15.5523 7 15 7C14.4477 7 14 6.55228 14 6C14 5.44772 14.4477 5 15 5C15.5523 5 16 5.44772 16 6ZM10 12C10 12.5523 9.55228 13 9 13C8.44772 13 8 12.5523 8 12C8 11.4477 8.44772 11 9 11C9.55228 11 10 11.4477 10 12ZM16 12C16 12.5523 15.5523 13 15 13C14.4477 13 14 12.5523 14 12C14 11.4477 14.4477 11 15 11C15.5523 11 16 11.4477 16 12ZM10 18C10 18.5523 9.55228 19 9 19C8.44772 19 8 18.5523 8 18C8 17.4477 8.44772 17 9 17C9.55228 17 10 17.4477 10 18ZM16 18C16 18.5523 15.5523 19 15 19C14.4477 19 14 18.5523 14 18C14 17.4477 14.4477 17 15 17C15.5523 17 16 17.4477 16 18Z"></path>
-            </svg>
-          </Separator>
-
-          <Panel defaultSize="70%">
-            <div className="h-full">
-              <div className={classes.previewPanel}>
-                {/* Header with close button */}
-                <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
-                  <h2 className="text-lg font-semibold">
-                    {previewData?.showOriginal ? 'Original Document' : 'Converted Document'}
-                  </h2>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => {
-                      setPreviewData(null);
-                      // setLeftSidebarOpen(true);
-                    }}
-                    aria-label="Close preview"
-                  >
-                    <X className="h-5 w-5" />
-                  </Button>
-                </div>
-                {/* Document Viewer */}
-                <div className="flex-1 overflow-hidden">
-                  <DocumentViewer
-                    file={previewData?.originalFile}
-                    convertedData={previewData?.convertedData}
-                    showOriginal={previewData?.showOriginal}
-                    documentType={previewData?.documentType}
-                    documentTemplate={previewData?.documentTemplate}
-                  />
-                </div>
-              </div>
-            </div>
-          </Panel>
-        </>
       )}
     </Group>
   );

@@ -44,21 +44,44 @@ export default function OriginalDocumentViewer({ file }) {
       const containerWidth = container.offsetWidth;
       const padding = 32; // Account for horizontal padding (px-2 = 4px each side, 8px total) + extra buffer
 
+      // Ensure container has rendered with actual size (not during panel animation)
+      // If containerWidth is too small, it means panel is still animating
+      if (containerWidth < 100) return;
+
       // Set fixed width that fits in container
       const availableWidth = containerWidth - padding;
       // Use standard A4 width in pixels at 72 DPI as base (595px)
-      // Ensure it fits in the container but doesn't exceed 800px for readability
-      const standardWidth = 595;
-      setPageWidth(Math.min(availableWidth, standardWidth));
+      // Allow up to 900px for better use of desktop space
+      const maxWidth = 900;
+      setPageWidth(Math.min(availableWidth, maxWidth));
     };
 
-    calculatePageWidth();
+    // Initial calculation with delay to allow panel animation to complete
+    const initialTimeout = setTimeout(calculatePageWidth, 100);
+
+    // Setup ResizeObserver for container size changes
+    const container = pdfPanZoom.containerRef.current || docxPanZoom.containerRef.current;
+    let resizeObserver;
+
+    if (container) {
+      resizeObserver = new ResizeObserver(() => {
+        calculatePageWidth();
+      });
+      resizeObserver.observe(container);
+    }
 
     // Recalculate on window resize
     const handleResize = () => calculatePageWidth();
     window.addEventListener('resize', handleResize);
 
-    return () => window.removeEventListener('resize', handleResize);
+    return () => {
+      clearTimeout(initialTimeout);
+      if (resizeObserver && container) {
+        resizeObserver.unobserve(container);
+        resizeObserver.disconnect();
+      }
+      window.removeEventListener('resize', handleResize);
+    };
   }, [pdfPanZoom.containerRef, docxPanZoom.containerRef]);
 
   // Set initial loading state based on file type
@@ -351,7 +374,7 @@ export default function OriginalDocumentViewer({ file }) {
               ref={docxContainerRef}
               className="p-4 sm:p-8"
               style={{
-                maxWidth: '800px',
+                maxWidth: '900px',
                 minHeight: '400px',
               }}
             />
