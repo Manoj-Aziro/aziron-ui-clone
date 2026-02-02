@@ -71,7 +71,7 @@ function handleKeyDown(event, agent) {
       },
       {
         agentId: window.crypto.randomUUID(),
-        message: '',
+        message: trimmed,
         sender: 'agent',
         id: '',
       },
@@ -1129,18 +1129,30 @@ AgentChatSidebar.propTypes = {
 function MessageThread({ msg }) {
   const [agMsg, setAgMsg] = useState('');
   const [loading, setLoading] = useState(false);
-  // const [userMsg, setUserMsg] = useState(() => msg.message);
+  const { selectedAgent } = useAgentSidebar();
 
   useEffect(() => {
+    const token = JSON.parse(localStorage.getItem('aziron-auth'))?.token;
+
     if (isStreaming.value) return;
 
     async function getSse() {
       try {
         setLoading(true);
         isStreaming.value = true;
-        const resp = await fetch('http://localhost:4242/sse/with-id', {
-          method: 'GET',
-        });
+        const resp = await fetch(
+          `${import.meta.env.VITE_BACKEND_BASE_URL}/api/v1/agents/${selectedAgent?.id}/stream`,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              message: msg.message,
+              orchestration_mode: 'buffer',
+            }),
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
 
         setLoading(false);
 
@@ -1153,87 +1165,74 @@ function MessageThread({ msg }) {
 
         while (true) {
           const { done, value } = await reader.read();
-          // console.log(value, 'checking value --------');
-          // console.log(done, 'checking is it done ------');
 
           if (done) break;
 
           const buffer = decoder.decode(value, { stream: true });
 
-          const buff = buffer.replace('data: ', '');
+          console.log(buffer, 'errrrrrrrrrr');
 
-          const {
-            content,
-            id,
-            metadata,
-            conversation_id,
-            event_type,
-            done: resDone,
-            timestamp,
-          } = JSON.parse(buff);
+          let buffs = '';
 
-          if (!resDone) {
-            if (
-              event_type !== 'stream_complete' &&
-              event_type !== 'thinking' &&
-              event_type !== 'create_conversation'
-            ) {
-              if (lclId === 'start') {
-                chunk += content;
-                setAgMsg(chunk);
-                lclId = id;
-                console.log(lclId, 'nuuuuuuuuullllllllllll');
-              } else if (id === lclId) {
-                chunk += content;
-                setAgMsg(chunk);
-                console.log(lclId, id, 'id===lclId');
-              } else if (id !== lclId) {
-                console.log(lclId, id, 'id!==lclId');
-                messages.value[messages.value.length - 1].message = chunk;
-                messages.value[messages.value.length - 1].id = id;
-
-                chunk = '';
-
-                messages.value.push({
-                  agentId: window.crypto.randomUUID(),
-                  message: '',
-                  sender: 'agent',
-                  id: '',
-                });
-
-                messages.value = [...messages.value];
-
-                chunk += content;
-                lclId = id;
-                // setAgMsg(chunk);
-                // messages.value
-              }
-            }
-            // chunk += content;
-
-            // setAgMsg(chunk);
-          } else {
-            if (chunk.length > 0) {
-              messages.value[messages.value.length - 1].message = chunk;
-              messages.value[messages.value.length - 1].id = id;
-
-              messages.value = [...messages.value];
-            }
-            // messages.value[messages.value.length - 1].message = chunk;
-            // messages.value = [...messages.value];
-            // console.log(messages.value[messages.value.length - 1], 'again msg-------');
-            // message.value = []
+          if (buffer.includes('data: ')) {
+            buffs = buffer.split('data: ');
           }
 
-          // if(data === ){}
+          if (!buffs) continue;
 
-          // const lines = chunk.split('\n');
+          for (const buff of buffs) {
+            if (buff.length === 0) continue;
+            console.log(buff, 'affffffff');
 
-          // lines.pop();
+            const {
+              content,
+              id,
+              // metadata,
+              // conversation_id,
+              event_type,
+              // done: resDone,
+              // timestamp,
+            } = JSON.parse(buff);
 
-          // for(const line of lines){
+            if (event_type !== 'stream_complete') {
+              if (event_type !== 'create_conversation' && id) {
+                if (lclId === 'start') {
+                  chunk += content;
+                  setAgMsg(chunk);
+                  lclId = id;
+                  console.log(lclId, 'nuuuuuuuuullllllllllll');
+                } else if (id === lclId) {
+                  chunk += content;
+                  setAgMsg(chunk);
+                  console.log(lclId, id, 'id===lclId');
+                } else if (id !== lclId) {
+                  console.log(lclId, id, 'id!==lclId');
+                  messages.value[messages.value.length - 1].message = chunk;
+                  messages.value[messages.value.length - 1].id = lclId;
 
-          // }
+                  chunk = '';
+
+                  messages.value.push({
+                    agentId: window.crypto.randomUUID(),
+                    message: '',
+                    sender: 'agent',
+                    id: '',
+                  });
+
+                  messages.value = [...messages.value];
+
+                  chunk += content;
+                  lclId = id;
+                }
+              }
+            } else {
+              if (chunk.length > 0) {
+                messages.value[messages.value.length - 1].message = chunk;
+                messages.value[messages.value.length - 1].id = lclId;
+                messages.value = [...messages.value];
+              }
+            }
+          }
         }
       } catch (e) {
         console.log(e);
