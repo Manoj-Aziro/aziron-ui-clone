@@ -1,0 +1,24 @@
+import { Outlet, createRootRoute } from '@tanstack/react-router';
+import { TanStackRouterDevtools } from '@tanstack/router-devtools';
+import { GoogleOAuthProvider } from '@react-oauth/google';
+import { ErrorBoundary } from 'react-error-boundary';
+import { Toaster } from 'sonner';
+import { LoadingScreen } from '@/components/LoadingScreen';
+
+export const Route = createRootRoute({
+  component: RootComponent,
+});
+
+function RootComponent() {
+  return (
+    <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
+      <ErrorBoundary
+        fallback={<LoadingScreen message="Something went wrong. Please refresh the page." />}
+      >
+        <Outlet />
+        <Toaster />
+        {import.meta.env.DEV && <TanStackRouterDevtools />}
+      </ErrorBoundary>
+    </GoogleOAuthProvider>
+  );
+}
