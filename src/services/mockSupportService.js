@@ -1,5 +1,15 @@
 import { v4 as uuidv4 } from 'uuid';
 
+// TODO: Replace this mock service with actual backend API call when support ticket API is ready
+// Expected endpoint: POST /api/v1/support/tickets
+// Request body: { username, email, category, issueDescription, agentId, agentName, conversationId, errorDetails, userAgent, timestamp, url, viewport }
+// Response: { ticketId, status, message }
+// On success, the backend should:
+//   1. Create support ticket in ticketing system
+//   2. Update message metadata with supportTicketCreated=true and ticketId
+//   3. Store ticket reference in conversation/message history
+//   4. Send confirmation email to user
+
 // Configuration for testing failure scenarios
 // Set SIMULATE_FAILURE to true to test error handling UI
 const SIMULATE_FAILURE = false;

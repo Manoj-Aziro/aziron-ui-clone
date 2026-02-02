@@ -69,6 +69,7 @@ export default function SupportModal({
   agentName = null,
   errorDetails = null,
   conversationId = null,
+  onTicketCreated = null,
 }) {
   const authUser = useAuthUser();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -240,6 +241,11 @@ export default function SupportModal({
 
         // Show success dialog
         setSubmissionSuccess(true);
+
+        // Notify parent component about ticket creation
+        if (onTicketCreated && errorDetails?.messageId) {
+          onTicketCreated(errorDetails.messageId);
+        }
       } catch (error) {
         console.error('Failed to submit support request:', error);
 
@@ -263,7 +269,7 @@ export default function SupportModal({
         setIsSubmitting(false);
       }
     },
-    [formData, agentId, agentName, conversationId, errorDetails, onOpenChange]
+    [formData, agentId, agentName, conversationId, errorDetails, onOpenChange, onTicketCreated]
   );
 
   // Memoize auto-populated info section to prevent unnecessary re-renders
@@ -602,6 +608,8 @@ SupportModal.propTypes = {
     message: PropTypes.string,
     timestamp: PropTypes.string,
     stack: PropTypes.string,
+    messageId: PropTypes.string,
   }),
   conversationId: PropTypes.string,
+  onTicketCreated: PropTypes.func,
 };

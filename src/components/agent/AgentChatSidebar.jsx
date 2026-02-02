@@ -40,6 +40,7 @@ import {
   setAgentConversationHistory,
   setCurrentQuery,
   updateFileUploadProgress,
+  markMessageSupportTicketCreated,
 } from '@/redux/slices/chatSlice';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { isAbortError, validateFile } from '@/utils';
@@ -683,21 +684,27 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                                     {msg.data}
                                                   </Streamdown>
                                                   <div className="mt-2">
-                                                    <button
-                                                      onClick={() => {
-                                                        setSupportErrorDetails({
-                                                          message: msg.data,
-                                                          timestamp:
-                                                            msg.timestamp ||
-                                                            new Date().toISOString(),
-                                                          messageId: msg.id,
-                                                        });
-                                                        setSupportModalOpen(true);
-                                                      }}
-                                                      className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 underline underline-offset-2 transition-colors cursor-pointer"
-                                                    >
-                                                      Contact Support
-                                                    </button>
+                                                    {msg.metadata?.supportTicketCreated ? (
+                                                      <span className="text-muted-foreground text-sm italic">
+                                                        Support ticket created
+                                                      </span>
+                                                    ) : (
+                                                      <button
+                                                        onClick={() => {
+                                                          setSupportErrorDetails({
+                                                            message: msg.data,
+                                                            timestamp:
+                                                              msg.timestamp ||
+                                                              new Date().toISOString(),
+                                                            messageId: msg.id,
+                                                          });
+                                                          setSupportModalOpen(true);
+                                                        }}
+                                                        className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 underline underline-offset-2 transition-colors cursor-pointer"
+                                                      >
+                                                        Contact Support
+                                                      </button>
+                                                    )}
                                                   </div>
                                                 </div>
                                               </div>
@@ -1074,6 +1081,16 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         agentName={agentName}
         conversationId={conversationId}
         errorDetails={supportErrorDetails}
+        onTicketCreated={(messageId) => {
+          if (messageId) {
+            dispatch(
+              markMessageSupportTicketCreated({
+                agentId: agent.id,
+                messageId,
+              })
+            );
+          }
+        }}
       />
     </>
   );
