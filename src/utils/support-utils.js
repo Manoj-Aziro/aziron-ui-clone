@@ -10,86 +10,29 @@ export const DESCRIPTION_WARNING_THRESHOLD = 0.9; // 90% of max length
 export const AUTO_FOCUS_DELAY_MS = 100;
 
 /**
- * Email validation regex pattern (RFC 5322 simplified)
- * Matches standard email format: local@domain.tld
- */
-export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/**
- * Validate email format
- * @param {string} email - Email address to validate
- * @returns {boolean} True if email is valid, false otherwise
- */
-export const validateEmail = (email) => {
-  if (!email || typeof email !== 'string') return false;
-  return EMAIL_REGEX.test(email.trim());
-};
-
-/**
- * Validate required field (non-empty after trimming)
- * @param {string} value - Value to validate
- * @returns {boolean} True if value is non-empty, false otherwise
- */
-export const validateRequired = (value) => {
-  if (value === null || value === undefined) return false;
-  return typeof value === 'string' && value.trim().length > 0;
-};
-
-/**
- * Validate support form data
- * @param {Object} formData - Form data object
- * @param {string} formData.username - User's name
- * @param {string} formData.email - User's email
- * @param {string} formData.issueDescription - Issue description
+ * Validate issue description
+ * @param {string} description - Issue description to validate
  * @returns {Object} Validation result with isValid boolean and optional error message
  */
-export const validateSupportForm = (formData) => {
-  if (!validateRequired(formData?.username)) {
-    return { isValid: false, error: 'Please enter your name' };
-  }
-  if (!validateRequired(formData?.email)) {
-    return { isValid: false, error: 'Please enter your email' };
-  }
-  if (!validateEmail(formData.email)) {
-    return { isValid: false, error: 'Please enter a valid email address' };
-  }
-  if (!validateRequired(formData?.issueDescription)) {
+export const validateIssueDescription = (description) => {
+  if (!description || typeof description !== 'string') {
     return { isValid: false, error: 'Please describe the issue' };
   }
-  return { isValid: true };
-};
 
-/**
- * Validate form and handle field-level errors with focus management
- * This combines validation with UI feedback logic
- *
- * @param {Object} formData - Form data to validate
- * @param {Function} setFieldErrors - State setter for field errors
- * @param {Function} showToast - Toast notification function
- * @returns {boolean} True if valid, false if validation failed
- */
-export const validateAndFocusErrors = (formData, setFieldErrors, showToast) => {
-  const validation = validateSupportForm(formData);
+  const trimmed = description.trim();
 
-  if (!validation.isValid) {
-    showToast(validation.error);
-
-    // Determine which field has the error and focus it
-    if (validation.error.includes('name')) {
-      setFieldErrors({ username: validation.error });
-      document.getElementById('username')?.focus();
-    } else if (validation.error.includes('email')) {
-      setFieldErrors({ email: validation.error });
-      document.getElementById('email')?.focus();
-    } else if (validation.error.includes('issue')) {
-      setFieldErrors({ issueDescription: validation.error });
-      document.getElementById('issueDescription')?.focus();
-    }
-
-    return false;
+  if (trimmed.length === 0) {
+    return { isValid: false, error: 'Please describe the issue' };
   }
 
-  return true;
+  if (trimmed.length > MAX_DESCRIPTION_LENGTH) {
+    return {
+      isValid: false,
+      error: `Description must be ${MAX_DESCRIPTION_LENGTH} characters or less`,
+    };
+  }
+
+  return { isValid: true };
 };
 
 /**

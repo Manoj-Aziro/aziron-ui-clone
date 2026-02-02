@@ -2,8 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 // Configuration for testing failure scenarios
 // Set SIMULATE_FAILURE to true to test error handling UI
-const SIMULATE_FAILURE = true;
-const FAILURE_RATE = 0.3; // 30% chance of failure when enabled
+const SIMULATE_FAILURE = false;
 
 /**
  * Submit a support request

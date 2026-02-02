@@ -7,9 +7,10 @@ import {
   MessageSquare,
   Loader2,
   CheckCircle2,
-  Copy,
   XCircle,
   RefreshCw,
+  Copy,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -42,10 +43,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { submitSupportRequest } from '@/services/mockSupportService';
+import { useAuthUser } from '@/hooks/use-auth';
 import {
-  validateEmail,
+  validateIssueDescription,
   suggestSupportCategory,
-  validateAndFocusErrors,
   captureErrorContext,
   MAX_DESCRIPTION_LENGTH,
   DESCRIPTION_WARNING_THRESHOLD,
@@ -69,16 +70,16 @@ export default function SupportModal({
   errorDetails = null,
   conversationId = null,
 }) {
+  const authUser = useAuthUser();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [showCloseConfirmation, setShowCloseConfirmation] = useState(false);
   const [submissionSuccess, setSubmissionSuccess] = useState(false);
   const [submissionFailure, setSubmissionFailure] = useState(false);
   const [failureError, setFailureError] = useState(null);
-  const [ticketId, setTicketId] = useState(null);
   const [formData, setFormData] = useState({
-    username: '',
-    email: '',
+    username: authUser?.name || authUser?.username || '',
+    email: authUser?.email || '',
     category: 'agent_error',
     issueDescription: '',
   });
@@ -137,18 +138,9 @@ export default function SupportModal({
     setShowCloseConfirmation(false);
   }, []);
 
-  // Copy ticket ID to clipboard
-  const handleCopyTicketId = useCallback(() => {
-    if (ticketId) {
-      navigator.clipboard.writeText(ticketId);
-      toast.success('Ticket ID copied to clipboard!');
-    }
-  }, [ticketId]);
-
   // Close success dialog and reset form
   const handleCloseSuccess = useCallback(() => {
     setSubmissionSuccess(false);
-    setTicketId(null);
     setFormData({
       username: '',
       email: '',
@@ -202,23 +194,16 @@ export default function SupportModal({
     [fieldErrors]
   );
 
-  // Validate email on blur
-  const handleEmailBlur = useCallback(() => {
-    const email = formData.email.trim();
-    if (email && !validateEmail(email)) {
-      setFieldErrors((prev) => ({ ...prev, email: 'Please enter a valid email address' }));
-    } else if (email) {
-      // Clear error if email is valid
-      setFieldErrors((prev) => ({ ...prev, email: null }));
-    }
-  }, [formData.email]);
-
   const handleSubmit = useCallback(
     async (e) => {
       e.preventDefault();
 
-      // Use consolidated validation with error focusing
-      if (!validateAndFocusErrors(formData, setFieldErrors, toast.error)) {
+      // Validate issue description
+      const validation = validateIssueDescription(formData.issueDescription);
+      if (!validation.isValid) {
+        toast.error(validation.error);
+        setFieldErrors({ issueDescription: validation.error });
+        document.getElementById('issueDescription')?.focus();
         return;
       }
 
@@ -253,8 +238,7 @@ export default function SupportModal({
 
         const response = await submitSupportRequest(supportData);
 
-        // Show success dialog with ticket ID
-        setTicketId(response.ticketId);
+        // Show success dialog
         setSubmissionSuccess(true);
       } catch (error) {
         console.error('Failed to submit support request:', error);
@@ -336,50 +320,35 @@ export default function SupportModal({
             <div className="space-y-2">
               <Label htmlFor="username" className="flex items-center gap-2">
                 <User className="h-4 w-4" />
-                Name *
+                Name
               </Label>
               <Input
                 id="username"
                 placeholder="Your name"
                 value={formData.username}
-                onChange={(e) => handleInputChange('username', e.target.value)}
-                disabled={isSubmitting}
-                required
-                className={fieldErrors.username ? 'border-destructive' : ''}
-                aria-invalid={!!fieldErrors.username}
-                aria-describedby={fieldErrors.username ? 'username-error' : undefined}
+                disabled={true}
+                readOnly
+                className="bg-muted cursor-not-allowed"
+                aria-label="Auto-populated name from your account"
               />
-              {fieldErrors.username && (
-                <p id="username-error" className="text-xs text-destructive mt-1">
-                  {fieldErrors.username}
-                </p>
-              )}
             </div>
 
             {/* Email Field */}
             <div className="space-y-2">
               <Label htmlFor="email" className="flex items-center gap-2">
                 <Mail className="h-4 w-4" />
-                Email *
+                Email
               </Label>
               <Input
                 id="email"
                 type="email"
                 placeholder="your.email@example.com"
                 value={formData.email}
-                onChange={(e) => handleInputChange('email', e.target.value)}
-                onBlur={handleEmailBlur}
-                disabled={isSubmitting}
-                required
-                className={fieldErrors.email ? 'border-destructive' : ''}
-                aria-invalid={!!fieldErrors.email}
-                aria-describedby={fieldErrors.email ? 'email-error' : undefined}
+                disabled={true}
+                readOnly
+                className="bg-muted cursor-not-allowed"
+                aria-label="Auto-populated email from your account"
               />
-              {fieldErrors.email && (
-                <p id="email-error" className="text-xs text-destructive mt-1">
-                  {fieldErrors.email}
-                </p>
-              )}
             </div>
 
             {/* Category Field */}
@@ -490,55 +459,24 @@ export default function SupportModal({
         </DialogContent>
       </Dialog>
 
-      {/* Success Dialog with Ticket ID */}
+      {/* Success Dialog */}
       <AlertDialog open={submissionSuccess} onOpenChange={setSubmissionSuccess}>
-        <AlertDialogContent className="sm:max-w-[500px]">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2 text-green-600">
-              <CheckCircle2 className="h-6 w-6" />
-              Support Request Submitted
-            </AlertDialogTitle>
-            <AlertDialogDescription asChild>
-              <div className="space-y-4 pt-4">
-                <div>
-                  <div className="text-sm font-medium text-foreground mb-2">Your Ticket ID:</div>
-                  <div className="flex items-center gap-2 p-3 bg-muted rounded-lg border">
-                    <code className="flex-1 text-lg font-mono font-semibold text-foreground">
-                      {ticketId}
-                    </code>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={handleCopyTicketId}
-                      className="shrink-0"
-                      aria-label="Copy ticket ID"
-                    >
-                      <Copy className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-                <div className="text-sm text-muted-foreground">
-                  <div>
-                    We&apos;ll get back to you within <strong>24-48 hours</strong> at{' '}
-                    <strong className="text-foreground">{formData.email}</strong>.
-                  </div>
-                  <div className="mt-2">
-                    Please save this ticket ID for your reference when following up on your support
-                    request.
-                  </div>
-                </div>
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="flex-col sm:flex-row gap-2">
-            <Button variant="outline" onClick={handleCopyTicketId} className="w-full sm:w-auto">
-              <Copy className="h-4 w-4 mr-2" />
-              Copy Ticket ID
-            </Button>
-            <AlertDialogAction onClick={handleCloseSuccess} className="w-full sm:w-auto">
-              Close
-            </AlertDialogAction>
-          </AlertDialogFooter>
+        <AlertDialogContent className="sm:max-w-[400px] p-0 gap-0">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            onClick={handleCloseSuccess}
+          >
+            <X className="h-4 w-4" />
+            <span className="sr-only">Close</span>
+          </Button>
+          <div className="flex flex-col items-center justify-center py-12 px-6">
+            <CheckCircle2 className="h-16 w-16 text-green-600 mb-4" />
+            <h2 className="text-xl font-semibold text-center">
+              Support Request Submitted Successfully!
+            </h2>
+          </div>
         </AlertDialogContent>
       </AlertDialog>
 
