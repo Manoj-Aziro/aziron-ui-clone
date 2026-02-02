@@ -32,6 +32,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
@@ -169,6 +170,10 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
     navigate('/login', { replace: true });
   };
 
+  const handleOpenProfile = () => {
+    navigate('/profile');
+  };
+
   return (
     <Sidebar className="border-r-0 p-2 bg-sidebar" {...props}>
       <SidebarHeader>
@@ -194,6 +199,10 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" className="w-[--radix-popper-anchor-width]">
+                <DropdownMenuItem onSelect={handleOpenProfile}>
+                  <span>My Profile</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={handleLogout}>
                   <span>Log out</span>
                 </DropdownMenuItem>
