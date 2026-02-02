@@ -61,7 +61,7 @@ import {
   validateFileSize,
 } from './utils';
 import useComponentTracer from '@/hooks/use-comp-tracer';
-import { logger } from '@/config/telemetry';
+// import { logger } from '@/config/telemetry';
 
 export function AgentChatSidebar({ agent, onClose, style, ...props }) {
   useComponentTracer('AgentChatSidebarNew');
@@ -185,14 +185,14 @@ export function AgentChatSidebar({ agent, onClose, style, ...props }) {
 
   // Cleanup preview URLs when component unmounts
   useEffect(() => {
-    logger.emit({
-      body: 'AgentChatSidebar mounted',
-      severityText: 'INFO',
-      severityNumber: 9,
-      attributes: {
-        'log.type': 'LogRecord',
-      },
-    });
+    // logger.emit({
+    //   body: 'AgentChatSidebar mounted',
+    //   severityText: 'INFO',
+    //   severityNumber: 9,
+    //   attributes: {
+    //     'log.type': 'LogRecord',
+    //   },
+    // });
 
     return () => {
       revokeMessageBlobUrls(messages);
