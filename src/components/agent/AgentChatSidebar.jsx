@@ -682,27 +682,25 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                                   <Streamdown className="prose prose-sm max-w-none dark:prose-invert [&>p]:text-destructive [&>*]:text-destructive">
                                                     {msg.data}
                                                   </Streamdown>
+                                                  <div className="mt-2">
+                                                    <button
+                                                      onClick={() => {
+                                                        setSupportErrorDetails({
+                                                          message: msg.data,
+                                                          timestamp:
+                                                            msg.timestamp ||
+                                                            new Date().toISOString(),
+                                                          messageId: msg.id,
+                                                        });
+                                                        setSupportModalOpen(true);
+                                                      }}
+                                                      className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 underline underline-offset-2 transition-colors cursor-pointer"
+                                                    >
+                                                      Contact Support
+                                                    </button>
+                                                  </div>
                                                 </div>
                                               </div>
-                                            </div>
-                                            <div className="mt-3">
-                                              <Button
-                                                size="sm"
-                                                variant="default"
-                                                className="w-full gap-2"
-                                                onClick={() => {
-                                                  setSupportErrorDetails({
-                                                    message: msg.data,
-                                                    timestamp:
-                                                      msg.timestamp || new Date().toISOString(),
-                                                    messageId: msg.id,
-                                                  });
-                                                  setSupportModalOpen(true);
-                                                }}
-                                              >
-                                                <MessageSquare className="h-4 w-4" />
-                                                Contact Support
-                                              </Button>
                                             </div>
                                           </div>
                                         ) : documentData ? (

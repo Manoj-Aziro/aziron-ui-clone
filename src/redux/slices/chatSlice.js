@@ -1,6 +1,6 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
-import { sanitizeFileName } from '@/utils';
+import { sanitizeFileName, parseBackendError } from '@/utils';
 import { createDocumentPreviewAdaptiveCard } from '@/utils/document-preview';
 import {
   trackDocumentFormattingSuccess,
@@ -295,7 +295,8 @@ export const sendAgentMessage = createAsyncThunk(
               if (xhr.status >= 200 && xhr.status < 300) {
                 resolve({ body: streamedData || xhr.responseText, status: xhr.status });
               } else {
-                reject(new Error(`Upload failed with status ${xhr.status}`));
+                const errorMessage = parseBackendError(xhr.responseText, xhr.statusText);
+                reject(new Error(errorMessage));
               }
             });
 
@@ -941,7 +942,8 @@ export const sendAgentMessage = createAsyncThunk(
                 statusText: xhr.statusText,
               });
             } else {
-              reject(new Error(`Upload failed with status ${xhr.status}`));
+              const errorMessage = parseBackendError(xhr.responseText, xhr.statusText);
+              reject(new Error(errorMessage));
             }
           });
 
