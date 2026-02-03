@@ -34,13 +34,19 @@ const ErrorMessage = ({ content }) => (
 /**
  * Renders a markdown message using Streamdown with typing animation.
  */
-const MarkdownMessage = ({ content, isStreaming }) => {
-  const displayedContent = useTypingEffect(content, 50, isStreaming);
+const MarkdownMessage = ({ content, isStreaming, messageId }) => {
+  const displayedContent = useTypingEffect(content, 50, isStreaming, messageId);
+  const renderedContent = isStreaming ? displayedContent : content;
+  const streamMode = isStreaming ? 'streaming' : 'static';
 
   return (
     <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800">
-      <Streamdown className="prose max-w-none text-sm dark:prose-invert">
-        {displayedContent}
+      <Streamdown
+        mode={streamMode}
+        parseIncompleteMarkdown={isStreaming}
+        className="prose max-w-none text-sm dark:prose-invert"
+      >
+        {renderedContent}
       </Streamdown>
     </div>
   );
@@ -115,7 +121,11 @@ function ChatMessage({ message }) {
             onDownload={handleDownload}
           />
         ) : (
-          <MarkdownMessage content={message.content} isStreaming={isStreaming} />
+          <MarkdownMessage
+            content={message.content}
+            isStreaming={isStreaming}
+            messageId={message.id}
+          />
         )}
       </div>
     </div>
