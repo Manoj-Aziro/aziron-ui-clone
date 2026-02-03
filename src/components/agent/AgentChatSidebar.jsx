@@ -31,7 +31,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
-import { useTypingEffect } from '@/hooks/useTypingEffect';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import {
@@ -78,33 +77,18 @@ function showLeftPanel(isRpan, isMob) {
 }
 
 /**
- * MessageContent component with typing animation
+ * MessageContent component
  */
-function MessageContent({ content, isStreaming, messageId, shouldAnimate }) {
-  const [animateOnce, setAnimateOnce] = useState(shouldAnimate);
-  const shouldStream = isStreaming || animateOnce;
-  const displayedContent = useTypingEffect(content, 50, shouldStream, messageId);
-  const renderedContent = shouldStream ? displayedContent : content;
-  const streamMode = shouldStream ? 'streaming' : 'static';
-
-  useEffect(() => {
-    setAnimateOnce(shouldAnimate);
-  }, [shouldAnimate, messageId]);
-
-  useEffect(() => {
-    if (!isStreaming && animateOnce && displayedContent === content) {
-      setAnimateOnce(false);
-    }
-  }, [animateOnce, content, displayedContent, isStreaming]);
-
+function MessageContent({ content, isStreaming }) {
+  const streamMode = isStreaming ? 'streaming' : 'static';
   return (
     <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 break-words">
       <Streamdown
         mode={streamMode}
-        parseIncompleteMarkdown={shouldStream}
+        parseIncompleteMarkdown={isStreaming}
         className="prose max-w-none text-sm dark:prose-invert break-words [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_pre]:overflow-x-hidden [&_code]:break-words"
       >
-        {renderedContent}
+        {content}
       </Streamdown>
     </div>
   );
@@ -751,8 +735,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                           <MessageContent
                                             content={msg.data}
                                             isStreaming={msg.metadata?.streaming === true}
-                                            shouldAnimate={msg.metadata?.animate === true}
-                                            messageId={msg.id}
                                           />
                                         )
                                       ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (

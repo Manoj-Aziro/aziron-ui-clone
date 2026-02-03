@@ -1,12 +1,9 @@
-import { useEffect, useState } from 'react';
-
 import { Streamdown } from 'streamdown';
 
 import { cn } from '@/lib/utils';
 import DocumentPreview from '@/components/chat/DocumentPreview';
 import { extractDocumentData } from '@/utils/document-data';
 import { downloadPdf } from '@/utils/download-util';
-import { useTypingEffect } from '@/hooks/useTypingEffect';
 
 import { messagePropType } from './prop-types';
 
@@ -34,33 +31,18 @@ const ErrorMessage = ({ content }) => (
 );
 
 /**
- * Renders a markdown message using Streamdown with typing animation.
+ * Renders a markdown message using Streamdown.
  */
-const MarkdownMessage = ({ content, isStreaming, messageId, shouldAnimate }) => {
-  const [animateOnce, setAnimateOnce] = useState(shouldAnimate);
-  const shouldStream = isStreaming || animateOnce;
-  const displayedContent = useTypingEffect(content, 50, shouldStream, messageId);
-  const renderedContent = shouldStream ? displayedContent : content;
-  const streamMode = shouldStream ? 'streaming' : 'static';
-
-  useEffect(() => {
-    setAnimateOnce(shouldAnimate);
-  }, [shouldAnimate, messageId]);
-
-  useEffect(() => {
-    if (!isStreaming && animateOnce && displayedContent === content) {
-      setAnimateOnce(false);
-    }
-  }, [animateOnce, content, displayedContent, isStreaming]);
-
+const MarkdownMessage = ({ content, isStreaming }) => {
+  const streamMode = isStreaming ? 'streaming' : 'static';
   return (
     <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800">
       <Streamdown
         mode={streamMode}
-        parseIncompleteMarkdown={shouldStream}
+        parseIncompleteMarkdown={isStreaming}
         className="prose max-w-none text-sm dark:prose-invert break-words [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_pre]:overflow-x-hidden [&_code]:break-words"
       >
-        {renderedContent}
+        {content}
       </Streamdown>
     </div>
   );
@@ -138,8 +120,6 @@ function ChatMessage({ message }) {
           <MarkdownMessage
             content={message.content}
             isStreaming={isStreaming}
-            shouldAnimate={message.metadata?.animate === true}
-            messageId={message.id}
           />
         )}
       </div>
