@@ -1,199 +1,43 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-
-import { IconDotsVertical, IconTopologyStar3 } from '@tabler/icons-react';
-
-import { AgentChatSidebar } from '@/components/agent/AgentChatSidebar';
-import { useAgentSidebar } from '@/components/app-layout';
-import { Button } from '@/components/ui/button';
-import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from '@/components/ui/empty';
+import { useState, useCallback, useEffect } from 'react';
+import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import FlowBuilder from '@/components/flow-builder/FlowBuilder';
+import { Card, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { ResizableLayout } from '@/layouts/resize-layout';
-import { cn } from '@/lib/utils';
-import { getFlows } from '@/services/apiService';
-import PropTypes from 'prop-types';
+import { EmptyState } from '@/components/EmptyState';
+import noDataFound from '@/assets/svg/noDataFound.svg';
+import { Plus } from 'lucide-react';
+import { IconDotsVertical } from '@tabler/icons-react';
+
+import { Button } from '@/components/ui/button';
+import { getFlows, createFlow } from '@/services/apiService';
 import { toast } from 'sonner';
-
-function formatDate(value) {
-  if (!value) {
-    return null;
-  }
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(date);
-}
-
-function FlowCard({ flow, isSelected = false, onSelect }) {
-  const flowName = flow.name || 'Untitled flow';
-  const flowDescription = flow.description || 'No description available for this flow yet.';
-  const version = flow.version ? `v${flow.version}` : '—';
-  const startNode = flow.start_node || 'Not configured';
-  const nodeCount = Array.isArray(flow.nodes) ? flow.nodes.length : 0;
-  const lastUpdatedDate = formatDate(flow.updated_at || flow.created_at);
-  const descriptionRef = useRef(null);
-  const [isDescriptionOverflowing, setIsDescriptionOverflowing] = useState(false);
-
-  useEffect(() => {
-    const element = descriptionRef.current;
-
-    if (!element) {
-      return undefined;
-    }
-
-    const updateOverflowState = () => {
-      if (!descriptionRef.current) return;
-
-      const { scrollHeight, clientHeight } = descriptionRef.current;
-      const isOverflowing = scrollHeight - clientHeight > 1;
-      setIsDescriptionOverflowing((previous) =>
-        previous === isOverflowing ? previous : isOverflowing
-      );
-    };
-
-    updateOverflowState();
-
-    if (typeof ResizeObserver !== 'function') {
-      return undefined;
-    }
-
-    // eslint-disable-next-line no-undef
-    const resizeObserver = new ResizeObserver(updateOverflowState);
-    resizeObserver.observe(element);
-
-    return () => {
-      resizeObserver.disconnect();
-    };
-  }, [flowDescription]);
-
-  const handleSelect = () => {
-    if (onSelect) {
-      onSelect(flow);
-    }
-  };
-
-  const handleKeyDown = (event) => {
-    if (!onSelect) {
-      return;
-    }
-
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      onSelect(flow);
-    }
-  };
-
-  return (
-    <Card
-      role={onSelect ? 'button' : undefined}
-      tabIndex={onSelect ? 0 : undefined}
-      aria-pressed={onSelect ? isSelected : undefined}
-      onClick={onSelect ? handleSelect : undefined}
-      onKeyDown={onSelect ? handleKeyDown : undefined}
-      className={cn(
-        'min-w-[20rem] w-full flex h-full flex-col justify-between border border-border',
-        onSelect &&
-          'cursor-pointer transition-shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-lg hover:border-primary/60 hover:ring-1 hover:ring-ring',
-        isSelected && 'border-primary/60 shadow-lg ring-1 ring-ring'
-      )}
-    >
-      <CardHeader className="space-y-4 p-4">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-muted text-primary">
-            <IconTopologyStar3 className="h-5 w-5" />
-          </div>
-          <div className="min-w-0 flex-1 space-y-1">
-            <CardTitle className="text-lg font-semibold">{flowName}</CardTitle>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <CardDescription
-                  ref={descriptionRef}
-                  className={cn(
-                    'line-clamp-3 leading-5 min-w-0 break-words',
-                    isDescriptionOverflowing ? 'cursor-help' : undefined
-                  )}
-                  tabIndex={isDescriptionOverflowing ? 0 : undefined}
-                >
-                  {flowDescription}
-                </CardDescription>
-              </TooltipTrigger>
-              {isDescriptionOverflowing ? (
-                <TooltipContent className="max-w-xs whitespace-pre-line leading-6">
-                  {flowDescription}
-                </TooltipContent>
-              ) : null}
-            </Tooltip>
-          </div>
-          <div className="ml-auto flex items-start gap-2">
-            <span className="inline-flex min-w-[3rem] items-center justify-center rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground">
-              {version}
-            </span>
-            <button
-              type="button"
-              aria-label="More options"
-              className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <IconDotsVertical className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      </CardHeader>
-      <CardFooter className="flex flex-wrap items-center gap-2 border-t border-border/60 p-3 text-xs text-muted-foreground">
-        <span className="truncate">
-          Start node: <span className="text-foreground">{startNode}</span>
-        </span>
-        <span className="ml-auto whitespace-nowrap">
-          {nodeCount} {nodeCount === 1 ? 'step' : 'steps'}
-          {lastUpdatedDate ? ` • Updated ${lastUpdatedDate}` : null}
-        </span>
-      </CardFooter>
-    </Card>
-  );
-}
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 function FlowsSkeleton() {
   return (
-    <div className="grid items-stretch gap-6 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
+    <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
       {Array.from({ length: 10 }).map((_, index) => (
         <Card
           key={index}
           className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border"
         >
-          <CardHeader className="space-y-3 p-4">
-            <div className="flex items-start gap-3">
-              <Skeleton className="h-10 w-10 rounded-xl" />
-              <div className="flex-1 space-y-2 min-w-0">
-                <Skeleton className="h-4 w-1/2" />
-                <Skeleton className="h-3 w-full" />
-                <Skeleton className="h-3 w-4/5" />
-              </div>
-              <Skeleton className="h-5 w-14 rounded-full" />
+          <CardHeader className="flex flex-row items-start gap-3 p-2">
+            <div className="flex-1 space-y-2 min-w-0">
+              <Skeleton className="h-5 w-2/3" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-4/5" />
             </div>
-            <div className="flex gap-2">
-              <Skeleton className="h-4 flex-1 rounded-full" />
-              <Skeleton className="h-4 flex-1 rounded-full" />
-              <Skeleton className="h-4 flex-1 rounded-full" />
-            </div>
+            <Skeleton className="h-6 w-6 rounded-md" />
           </CardHeader>
-          <CardFooter className="flex items-center justify-between border-t border-border/50 p-3">
+
+          <CardFooter className="flex items-center justify-between border-t border-border p-2">
             <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-3 w-16" />
           </CardFooter>
         </Card>
       ))}
@@ -201,183 +45,222 @@ function FlowsSkeleton() {
   );
 }
 
-function extractPrimaryAgentFromFlow(flow) {
-  if (!flow) {
-    return null;
-  }
-
-  const agentNode = flow.id;
-
-  if (!agentNode) {
-    return null;
-  }
-
-  const config = agentNode.config ?? {};
-
-  return {
-    id: flow.id,
-    name: flow.name || agentNode.name || 'Flow agent',
-    description: flow.description || config.message || '',
-    provider: agentNode.provider,
-    model: agentNode.model,
-    config,
-    flow_id: flow.id,
-    flow_name: flow.name,
-    isFlow: true,
-  };
-}
-
 function Flows() {
+  const navigate = useNavigate();
+  const { flowId } = useParams();
+  const location = useLocation();
   const [flows, setFlows] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const {
-    selectAgent,
-    selectedAgent,
-    clearAgentSelection,
-    isAgentSidebarOpen,
-    isAgentSidebarExpanded,
-    rightSidebarContainerRef,
-  } = useAgentSidebar();
+
+  const isCreatePage = location.pathname === '/flows/create';
+  const isEditPage = location.pathname.includes('/edit');
+  const isBuilderView = isCreatePage || isEditPage;
 
   useEffect(() => {
     let isMounted = true;
 
-    const fetchFlows = async () => {
-      setIsLoading(true);
-      setError(null);
+    // Fetch flows on component mount (only for list view)
+    if (!isBuilderView) {
+      const fetchFlows = async () => {
+        setLoading(true);
+        setError(null);
 
-      try {
-        const response = await getFlows();
-        const data = Array.isArray(response?.data) ? response.data : [];
+        try {
+          const response = await getFlows();
+          const data = Array.isArray(response?.data) ? response.data : [];
 
-        if (isMounted) {
-          setFlows(data);
+          if (isMounted) {
+            setFlows(data);
+          }
+        } catch (fetchError) {
+          if (isMounted) {
+            const message =
+              fetchError instanceof Error ? fetchError.message : 'Unable to load flows right now.';
+            setError(message);
+          }
+        } finally {
+          if (isMounted) {
+            setLoading(false);
+          }
         }
-      } catch (fetchError) {
-        if (isMounted) {
-          const message =
-            fetchError instanceof Error ? fetchError.message : 'Unable to load flows right now.';
-          setError(message);
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    };
+      };
 
-    fetchFlows();
+      fetchFlows();
+    }
 
     return () => {
       isMounted = false;
     };
+  }, [isBuilderView]);
+
+  const handleCreateFlow = useCallback(() => {
+    navigate('/flows/create');
+  }, [navigate]);
+
+  const handleSubmit = useCallback(async (flowPayload) => {
+    try {
+      console.log('Submitting flow from Flows page:', flowPayload);
+      const response = await createFlow(flowPayload);
+      toast.success('Flow submitted successfully!');
+
+      // Refresh flows list
+      const flowsResponse = await getFlows();
+      setFlows(Array.isArray(flowsResponse?.data) ? flowsResponse.data : []);
+    } catch (error) {
+      console.error('Submit error:', error);
+      toast.error(error.response?.data?.message || error.message || 'Failed to submit flow');
+    }
   }, []);
-
-  useEffect(() => {
-    if (!selectedAgent?.flow_id) {
-      return;
-    }
-
-    const isStillPresent = flows.some((flow) => flow.id === selectedAgent.flow_id);
-
-    if (!isStillPresent) {
-      clearAgentSelection();
-    }
-  }, [flows, selectedAgent, clearAgentSelection]);
-
-  const handleFlowSelect = useCallback(
-    (flow) => {
-      const agentFromFlow = extractPrimaryAgentFromFlow(flow);
-
-      if (!agentFromFlow) {
-        toast.error('This flow has no agent step yet.');
-        return;
-      }
-
-      selectAgent(agentFromFlow);
-    },
-    [selectAgent]
-  );
 
   const hasFlows = flows.length > 0;
 
-  const isSidebarOpen = isAgentSidebarOpen && selectedAgent && rightSidebarContainerRef?.current;
+  // Show builder view for create or edit
+  if (isBuilderView) {
+    return (
+      <section className="space-y-6 px-4 py-6 lg:px-8">
+        <header className="space-y-2">
+          <h1 className="text-3xl font-semibold text-foreground">
+            {isEditPage ? 'Edit Flow' : 'Create New Flow'}
+          </h1>
+          <p className="text-muted-foreground">
+            Drag nodes, connect steps, and orchestrate automated workflows.
+          </p>
+        </header>
+        <Card className="overflow-hidden border border-border bg-card shadow-sm">
+          <FlowBuilder flowId={flowId} onSubmit={handleSubmit} />
+        </Card>
+      </section>
+    );
+  }
 
+  // Show list view
   return (
-    <ResizableLayout>
-      <ResizableLayout.LeftPanel>
-        <section className="space-y-6 px-4 py-6 lg:px-8">
-          <header className="space-y-2">
-            <h1 className="text-3xl font-semibold text-foreground">Flows</h1>
-            <p className="text-muted-foreground">
-              Draft, orchestrate, and monitor flow executions from this workspace.
-            </p>
-          </header>
+    <section className="space-y-6 px-4 py-6 lg:px-8">
+      <header className="space-y-2 flex justify-between">
+        <div>
+          <h1 className="text-3xl font-semibold text-foreground">Flows</h1>
+          <p className="text-muted-foreground">Manage your workflows and automation flows.</p>
+        </div>
+        {hasFlows && (
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={handleCreateFlow} className="bg-[#222B36]">
+              <Plus className="h-4 w-4" />
+              Create Flow
+            </Button>
+          </div>
+        )}
+      </header>
 
-          {isLoading ? (
-            <FlowsSkeleton />
-          ) : error ? (
-            <Card className="border-destructive/40 bg-destructive/5 text-destructive">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">Unable to load flows</CardTitle>
-                <CardDescription className="text-destructive/80">{error}</CardDescription>
-              </CardHeader>
-            </Card>
-          ) : hasFlows ? (
-            <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
-              {flows.map((flow) => (
-                <FlowCard
-                  key={flow.id}
-                  flow={flow}
-                  onSelect={handleFlowSelect}
-                  isSelected={selectedAgent?.flow_id === flow.id}
-                />
-              ))}
-            </div>
-          ) : (
-            <Empty className="border border-dashed border-border/70 bg-card/50">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <IconTopologyStar3 className="h-10 w-10 text-muted-foreground" />
-                </EmptyMedia>
-                <EmptyTitle>No flows yet</EmptyTitle>
-                <EmptyDescription>
-                  Build your first flow to connect agents, automations, and integrations together.
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button
-                  type="button"
-                  className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
-                >
-                  Create Flow
-                </Button>
-              </EmptyContent>
-            </Empty>
-          )}
-        </section>
-      </ResizableLayout.LeftPanel>
+      {loading && <FlowsSkeleton />}
 
-      {isSidebarOpen && (
-        <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)}>
-          <AgentChatSidebar
-            key={selectedAgent.id}
-            agent={selectedAgent}
-            onClose={clearAgentSelection}
-            isExpanded={isAgentSidebarExpanded}
-            className="flex"
-          />
-        </ResizableLayout.RightPanel>
+      {!loading && !hasFlows && !error && (
+        <EmptyState
+          image={noDataFound}
+          imageAlt="no flows"
+          title="No flows created yet"
+          description="Create your first workflow to automate tasks by connecting nodes and defining execution paths."
+          buttonLabel="Create your first Flow"
+          buttonIcon={Plus}
+          onButtonClick={handleCreateFlow}
+        />
       )}
-    </ResizableLayout>
+
+      {!loading && error && (
+        <Card className="border-destructive/40 bg-destructive/5 text-destructive">
+          <CardHeader>
+            <CardTitle>Unable to load flows</CardTitle>
+            <CardDescription className="text-destructive/80">{error}</CardDescription>
+          </CardHeader>
+        </Card>
+      )}
+
+      {!loading && hasFlows && (
+        <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
+          {flows.map((flow) => (
+            <Card
+              key={flow.id}
+              className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border"
+            >
+              <CardHeader className="flex flex-col gap-3 p-2">
+                <div className="flex flex-row items-start justify-between gap-2">
+                  <CardTitle className="text-lg font-semibold flex-1">
+                    {flow.name || 'Untitled Flow'}
+                  </CardTitle>
+
+                  {/* VERSION AND OPTIONS MENU */}
+                  <div className="flex items-start gap-2">
+                    <span className="text-xs px-2 py-1 rounded-xl border border-border text-muted-foreground">
+                      {flow.version
+                        ? flow.version.startsWith('v')
+                          ? flow.version
+                          : `v${flow.version}`
+                        : 'v1.0.0'}
+                    </span>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="More options"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50"
+                        >
+                          <IconDotsVertical className="h-4 w-4" />
+                        </button>
+                      </DropdownMenuTrigger>
+
+                      <DropdownMenuContent
+                        align="end"
+                        className="rounded-md bg-neutral-900 border border-neutral-800 text-center"
+                      >
+                        <DropdownMenuItem
+                          onClick={() => navigate(`/flows/${flow.id}/edit`)}
+                          className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
+                        >
+                          Edit
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => {
+                            // TODO: Add delete functionality
+                            console.log('Delete flow:', flow.id);
+                          }}
+                          className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
+                        >
+                          Delete
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </div>
+
+                <CardDescription className="line-clamp-3 leading-5 break-words w-full">
+                  {flow.description || 'No description available'}
+                </CardDescription>
+              </CardHeader>
+
+              <CardFooter className="flex items-center justify-between border-t border-border p-2 min-w-0">
+                <span className="text-xs text-muted-foreground truncate">
+                  Start node:{' '}
+                  <span className="text-white">
+                    {flow.start_node || flow.startNode || 'Not set'}
+                  </span>
+                </span>
+                <span className="text-xs text-muted-foreground truncate">
+                  {flow.nodes?.length || 0} steps • Updated{' '}
+                  {flow.updated_at || flow.updatedAt
+                    ? new Date(flow.updated_at || flow.updatedAt).toLocaleDateString('en-GB', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })
+                    : 'N/A'}
+                </span>
+              </CardFooter>
+            </Card>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
 export default Flows;
-
-FlowCard.propTypes = {
-  flow: PropTypes.object.isRequired,
-  isSelected: PropTypes.bool,
-  onSelect: PropTypes.func,
-};
