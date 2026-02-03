@@ -17,12 +17,15 @@ export function AddNodeDialog({
   agents,
   toolCategories,
   vaults,
+  storage,
   isLoadingAgents,
   isLoadingTools,
   isLoadingVaults,
+  isLoadingStorage,
   agentError,
   toolError,
   vaultError,
+  storageError,
   searchQuery,
   onSearchChange,
   onNodeSelect,
@@ -55,12 +58,15 @@ export function AddNodeDialog({
             agents={agents}
             toolCategories={toolCategories}
             vaults={vaults}
+            storage={storage}
             isLoadingAgents={isLoadingAgents}
             isLoadingTools={isLoadingTools}
             isLoadingVaults={isLoadingVaults}
+            isLoadingStorage={isLoadingStorage}
             agentError={agentError}
             toolError={toolError}
             vaultError={vaultError}
+            storageError={storageError}
             searchQuery={searchQuery}
             onNodeSelect={onNodeSelect}
           />

@@ -16,18 +16,11 @@ import '@xyflow/react/dist/style.css';
 import { IconListCheck, IconListDetails, IconPlayerPlay } from '@tabler/icons-react';
 import { toast } from 'sonner';
 
-import { getFlow, createFlow, updateFlow } from '@/services/apiService';
+import { getFlow, createFlow } from '@/services/apiService';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 
-import { useAgents, useDiscoveryTools, useVaults } from './hooks';
+import { useAgents, useDiscoveryTools, useVaults, useStorage } from './hooks';
 import { AddNodeDialog } from './AddNodeDialog';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { LOCAL_STORAGE_KEY, SNAP_GRID, defaultEdgeOptions, MOCK_DATA_FLOW_POST } from './constants';
@@ -75,6 +68,7 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
   const { agents, isLoading: isLoadingAgents, error: agentError } = useAgents();
   const { toolCategories, isLoading: isLoadingTools, error: toolError } = useDiscoveryTools();
   const { vaults, isLoading: isLoadingVaults, error: vaultError } = useVaults();
+  const { storage, isLoading: isLoadingStorage, error: storageError } = useStorage();
 
   // Accumulate executed node responses for sidebar
   const [executedNodes, setExecutedNodes] = useState([]);
@@ -539,6 +533,14 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
           vaultKey: itemData.key,
           vaultDescription: itemData.description,
         };
+      } else if (type === 'storage' && itemData) {
+        // Storage node - create dynamic node type
+        nodeType = `storage_${itemData.id}`;
+        nodeData = {
+          storageId: itemData.id,
+          storageName: itemData.name,
+          storageDescription: itemData.description,
+        };
       }
 
       const newNode = buildNode(nodeType, position, { data: nodeData });
@@ -979,12 +981,15 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
         agents={agents}
         toolCategories={toolCategories}
         vaults={vaults}
+        storage={storage}
         isLoadingAgents={isLoadingAgents}
         isLoadingTools={isLoadingTools}
         isLoadingVaults={isLoadingVaults}
+        isLoadingStorage={isLoadingStorage}
         agentError={agentError}
         toolError={toolError}
         vaultError={vaultError}
+        storageError={storageError}
         searchQuery={agentSearch}
         onSearchChange={setAgentSearch}
         onNodeSelect={handleAddNodeSelection}

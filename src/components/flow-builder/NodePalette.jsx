@@ -16,12 +16,15 @@ export function NodePalette({
   agents = [],
   toolCategories = [],
   vaults = [],
+  storage = [],
   isLoadingAgents = false,
   isLoadingTools = false,
   isLoadingVaults = false,
+  isLoadingStorage = false,
   agentError = null,
   toolError = null,
   vaultError = null,
+  storageError = null,
   searchQuery = '',
   onNodeSelect,
 }) {
@@ -46,10 +49,19 @@ export function NodePalette({
         (vault.description || '').toLowerCase().includes(searchQuery.trim().toLowerCase())
   );
 
+  // Filter storage based on search
+  const filteredStorage = storage.filter((db) =>
+    searchQuery.trim() === ''
+      ? true
+      : (db.name || '').toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
+        (db.description || '').toLowerCase().includes(searchQuery.trim().toLowerCase())
+  );
+
   // Check if there are any results
   const hasResults =
     filteredAgents.length > 0 ||
     filteredVaults.length > 0 ||
+    filteredStorage.length > 0 ||
     toolCategories.some((category) =>
       category.tools.some(
         (tool) =>
@@ -59,14 +71,14 @@ export function NodePalette({
       )
     );
 
-  if (isLoadingAgents || isLoadingTools || isLoadingVaults) {
+  if (isLoadingAgents || isLoadingTools || isLoadingVaults || isLoadingStorage) {
     return <div className="text-center py-8 text-muted-foreground">Loading nodes...</div>;
   }
 
-  if (agentError || toolError || vaultError) {
+  if (agentError || toolError || vaultError || storageError) {
     return (
       <div className="text-center py-8 text-destructive">
-        {agentError || toolError || vaultError}
+        {agentError || toolError || vaultError || storageError}
       </div>
     );
   }
@@ -177,6 +189,36 @@ export function NodePalette({
         </Collapsible>
       )}
 
+      {/* Storage Section */}
+      {filteredStorage.length > 0 && (
+        <Collapsible
+          open={openSection === 'storage'}
+          onOpenChange={() => handleSectionToggle('storage')}
+          className="mb-4"
+        >
+          <CollapsibleTrigger className="flex items-center justify-between w-full px-2 py-2 text-sm font-semibold text-foreground hover:bg-accent rounded-md transition-colors">
+            <span>Storage ({filteredStorage.length})</span>
+            <IconChevronDown
+              className={cn(
+                'h-4 w-4 transition-transform duration-200',
+                openSection === 'storage' && 'rotate-180'
+              )}
+            />
+          </CollapsibleTrigger>
+          <CollapsibleContent className="mt-2">
+            <div className="grid grid-cols-3 gap-3 px-1">
+              {filteredStorage.map((db) => (
+                <StorageNodeCard
+                  key={db.id}
+                  database={db}
+                  onSelect={() => onNodeSelect('storage', db)}
+                />
+              ))}
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+      )}
+
       {/* No results message */}
       {searchQuery.trim() !== '' && !hasResults && (
         <div className="text-center py-8 text-muted-foreground">
@@ -264,6 +306,30 @@ function VaultNodeCard({ vault, onSelect }) {
       </div>
       <div className="flex-1 min-w-0">
         <span className="text-xs font-medium block truncate">{vault.key}</span>
+      </div>
+    </button>
+  );
+}
+
+/**
+ * StorageNodeCard Component
+ * Renders a single storage/vector database node card
+ */
+function StorageNodeCard({ database, onSelect }) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={cn(
+        'flex items-center gap-2 p-2 border rounded-lg transition-colors hover:bg-accent hover:border-accent-foreground text-left h-[56px]'
+      )}
+      title={database.description || database.name}
+    >
+      <div className="flex items-center justify-center w-8 h-8 rounded-md flex-shrink-0 bg-primary/10">
+        <span className="text-base">🗄️</span>
+      </div>
+      <div className="flex-1 min-w-0">
+        <span className="text-xs font-medium block truncate">{database.name}</span>
       </div>
     </button>
   );

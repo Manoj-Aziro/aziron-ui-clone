@@ -52,6 +52,20 @@ export function buildNode(type, position, overrides = {}) {
     };
   }
 
+  // Handle dynamic storage nodes that aren't in NODE_LIBRARY_MAP
+  if (!definition && type.startsWith('storage_')) {
+    const storageId = type.replace('storage_', '');
+    definition = {
+      label: overrides.data?.storageName || storageId,
+      icon: IconTool,
+      nodeType: type,
+      description: overrides.data?.storageDescription || 'Vector database node',
+      isStarter: false,
+      isTerminal: false,
+      category: 'Storage',
+    };
+  }
+
   if (!definition) {
     throw new Error(`Unknown node type: ${type}`);
   }

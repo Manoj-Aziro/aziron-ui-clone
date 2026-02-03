@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getAgents, getDiscoveryTools, getVaults } from '@/services/apiService';
+import { getAgents, getDiscoveryTools, getVaults, getVectorDatabases } from '@/services/apiService';
 import { normalizeToolCategories } from '@/utils/dashboard-data';
 import downloadIcon from '@/assets/png/download.png';
 import uploadIcon from '@/assets/png/upload.png';
@@ -140,4 +140,45 @@ export function useVaults() {
   }, []);
 
   return { vaults, isLoading, error };
+}
+
+/**
+ * Custom hook to fetch and manage storage (vector databases) data
+ * @returns {Object} - { storage, isLoading, error }
+ */
+export function useStorage() {
+  const [storage, setStorage] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function fetchStorage() {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const response = await getVectorDatabases();
+        const payload = response?.data;
+        const data = Array.isArray(payload?.data)
+          ? payload.data
+          : Array.isArray(payload)
+            ? payload
+            : [];
+        if (isMounted) setStorage(data);
+      } catch (err) {
+        if (isMounted) setError(err?.message || 'Unable to load storage');
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    }
+
+    fetchStorage();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  return { storage, isLoading, error };
 }
