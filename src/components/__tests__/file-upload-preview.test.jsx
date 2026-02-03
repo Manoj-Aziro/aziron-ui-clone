@@ -508,4 +508,3 @@ describe('FileUploadPreview', () => {
     });
   });
 });
-

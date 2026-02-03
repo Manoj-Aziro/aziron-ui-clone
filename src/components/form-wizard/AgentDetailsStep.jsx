@@ -557,7 +557,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               {(form.getValues('quickPrompts') || []).length > 0 && (
                 <div className="border rounded-lg pb-6 pt-2">
                   {(form.getValues('quickPrompts') || []).map((item, index) => (
-                    <div key={index} className='px-3 py-3'>
+                    <div key={index} className="px-3 py-3">
                       <div className="flex flex-col md:flex-row items-start gap-2 relative">
                         <div className="w-full md:w-40 relative min-h-[60px]">
                           <Input

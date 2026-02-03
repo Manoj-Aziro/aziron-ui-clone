@@ -51,7 +51,7 @@ function DatabaseSelector({ selectedDatabase, onSelectDatabase, options, isLoadi
           ref={triggerRef}
           type="button"
           variant="outline"
-					className={cn(
+          className={cn(
             'relative flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-background text-foreground shadow-none transition-colors hover:bg-muted/40 sm:w-auto sm:justify-start sm:gap-2 sm:rounded-lg sm:px-3 sm:py-1 sm:text-sm sm:hover:bg-background ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 focus:ring-0 focus:ring-offset-0 outline-none',
             selectedEntry
               ? 'border-transparent bg-[#4468AE] text-white shadow-sm ring-0 sm:border-transparent'

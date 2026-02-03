@@ -129,8 +129,7 @@ function VectorDatabaseCard({ database, onSelect }) {
           </span>
           <span className="text-muted-foreground/70">•</span>
           <span>
-            Collections:{' '}
-            <span className="text-foreground font-medium">{collectionsCount}</span>
+            Collections: <span className="text-foreground font-medium">{collectionsCount}</span>
           </span>
         </div>
         {createdDate ? (
@@ -176,37 +175,34 @@ function Storage() {
   const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const [uploadError, setUploadError] = useState('');
 
-  const fetchVectorDatabases = useCallback(
-    async ({ showLoading = true } = {}) => {
+  const fetchVectorDatabases = useCallback(async ({ showLoading = true } = {}) => {
+    if (showLoading) {
+      setIsLoading(true);
+    }
+    setError(null);
+
+    try {
+      const response = await getVectorDatabases();
+      const payload = response?.data;
+      const data = Array.isArray(payload?.data)
+        ? payload.data
+        : Array.isArray(payload)
+          ? payload
+          : [];
+
+      setVectorDatabases(data);
+    } catch (fetchError) {
+      const message =
+        fetchError instanceof Error
+          ? fetchError.message
+          : 'Unable to load vector databases right now.';
+      setError(message);
+    } finally {
       if (showLoading) {
-        setIsLoading(true);
+        setIsLoading(false);
       }
-      setError(null);
-
-      try {
-        const response = await getVectorDatabases();
-        const payload = response?.data;
-        const data = Array.isArray(payload?.data)
-          ? payload.data
-          : Array.isArray(payload)
-            ? payload
-            : [];
-
-        setVectorDatabases(data);
-      } catch (fetchError) {
-        const message =
-          fetchError instanceof Error
-            ? fetchError.message
-            : 'Unable to load vector databases right now.';
-        setError(message);
-      } finally {
-        if (showLoading) {
-          setIsLoading(false);
-        }
-      }
-    },
-    []
-  );
+    }
+  }, []);
 
   useEffect(() => {
     fetchVectorDatabases();
@@ -221,16 +217,13 @@ function Storage() {
     [selectedDatabaseId, vectorDatabases]
   );
 
-  const handleDetailsDialogChange = useCallback(
-    (nextOpen) => {
-      setIsDetailsDialogOpen(nextOpen);
-      if (!nextOpen) {
-        setSelectedDatabaseId(null);
-        setUploadError('');
-      }
-    },
-    []
-  );
+  const handleDetailsDialogChange = useCallback((nextOpen) => {
+    setIsDetailsDialogOpen(nextOpen);
+    if (!nextOpen) {
+      setSelectedDatabaseId(null);
+      setUploadError('');
+    }
+  }, []);
 
   const handleCardSelect = useCallback((database) => {
     setSelectedDatabaseId(database.id);
@@ -549,7 +542,7 @@ function VectorDatabaseDetailsDialog({
                   value={
                     Array.isArray(selectedDatabase.collections)
                       ? selectedDatabase.collections.length
-                      : selectedDatabase.collections_count ?? '0'
+                      : (selectedDatabase.collections_count ?? '0')
                   }
                 />
               </div>

@@ -35,9 +35,7 @@ const ErrorMessage = ({ content }) => (
  */
 const MarkdownMessage = ({ content }) => (
   <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800">
-    <Streamdown className="prose max-w-none text-sm dark:prose-invert">
-      {content}
-    </Streamdown>
+    <Streamdown className="prose max-w-none text-sm dark:prose-invert">{content}</Streamdown>
   </div>
 );
 
@@ -48,7 +46,7 @@ const MarkdownMessage = ({ content }) => (
  * - Document previews (with download capability)
  * - Markdown content (rendered with Streamdown)
  * - Error messages
- * 
+ *
  * @component
  * @param {Object} props
  * @param {Object} props.message - Message object to render
@@ -61,9 +59,7 @@ function ChatMessage({ message }) {
   }
 
   // Extract document data if present (skip for error messages)
-  const documentData = !message.error 
-    ? extractDocumentData(message.content) 
-    : null;
+  const documentData = !message.error ? extractDocumentData(message.content) : null;
 
   /**
    * Handles document download action.
@@ -102,10 +98,7 @@ function ChatMessage({ message }) {
         {message.error ? (
           <ErrorMessage content={message.content} />
         ) : documentData ? (
-          <DocumentPreview
-            documentData={documentData}
-            onDownload={handleDownload}
-          />
+          <DocumentPreview documentData={documentData} onDownload={handleDownload} />
         ) : (
           <MarkdownMessage content={message.content} />
         )}

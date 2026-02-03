@@ -70,7 +70,6 @@ const PREDEFINED_CATEGORY_FORMS = {
     fields: [
       { name: 'database', label: 'Database', type: 'text', required: true },
       { name: 'uri', label: 'Connection URI', type: 'text', required: true },
-    
     ],
   },
   jira: {
@@ -479,14 +478,16 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                               <input
                                 type="checkbox"
                                 className="mt-1 h-4 w-4 rounded border-border text-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              checked={isChecked}
-                              onChange={(event) =>
-                                toggleToolSelection(tool.id, event.target.checked)
-                              }
-                              aria-label={`Select ${tool.name}`}
-                            />
+                                checked={isChecked}
+                                onChange={(event) =>
+                                  toggleToolSelection(tool.id, event.target.checked)
+                                }
+                                aria-label={`Select ${tool.name}`}
+                              />
                               <div>
-                                <div className="font-medium capitalize">{formatLabel(tool.name)}</div>
+                                <div className="font-medium capitalize">
+                                  {formatLabel(tool.name)}
+                                </div>
                                 <p className="text-xs text-muted-foreground">{tool.description}</p>
                               </div>
                             </label>
@@ -500,7 +501,10 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                       </div>
                     </div>
 
-                    <div className="hidden lg:block lg:h-auto lg:w-px lg:bg-border/60" aria-hidden="true" />
+                    <div
+                      className="hidden lg:block lg:h-auto lg:w-px lg:bg-border/60"
+                      aria-hidden="true"
+                    />
 
                     <div className="flex-1 space-y-4">
                       <div className="space-y-4">
@@ -514,7 +518,9 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                               <FormItem>
                                 <FormLabel>
                                   {field.label}
-                                  {field.required && <span className="ml-1 text-destructive">*</span>}
+                                  {field.required && (
+                                    <span className="ml-1 text-destructive">*</span>
+                                  )}
                                 </FormLabel>
                                 <FormControl>
                                   {field.type === 'select' ? (

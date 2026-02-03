@@ -5,7 +5,7 @@ import azironGroupedLogoDark from '@/assets/svg/azironGroupedLogoDark.svg';
 
 export function TeamSwitcher() {
   const { theme } = useTheme();
-  const logo = theme === 'dark' ? azironGroupedLogo :  azironGroupedLogoDark ;
+  const logo = theme === 'dark' ? azironGroupedLogo : azironGroupedLogoDark;
 
   return (
     <Avatar className="min-w-[80px] md:w-[102px] md:h-[23px] rounded-none">

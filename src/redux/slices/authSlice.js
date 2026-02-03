@@ -42,64 +42,61 @@ export const login = createAsyncThunk(
   }
 );
 
-export const ssoLogin = createAsyncThunk(
-  'auth/ssoLogin',
-  async (code, { rejectWithValue }) => {
-    try {
-      const backendUrl = import.meta.env.VITE_BACKEND_BASE_URL;
-      const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+export const ssoLogin = createAsyncThunk('auth/ssoLogin', async (code, { rejectWithValue }) => {
+  try {
+    const backendUrl = import.meta.env.VITE_BACKEND_BASE_URL;
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
-      if (!backendUrl) {
-        throw new Error('VITE_BACKEND_BASE_URL is not defined in environment variables');
-      }
+    if (!backendUrl) {
+      throw new Error('VITE_BACKEND_BASE_URL is not defined in environment variables');
+    }
 
-      if (!clientId) {
-        throw new Error('VITE_GOOGLE_CLIENT_ID is not defined in environment variables');
-      }
+    if (!clientId) {
+      throw new Error('VITE_GOOGLE_CLIENT_ID is not defined in environment variables');
+    }
 
-      const config = {
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-      };
+    const config = {
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+    };
 
-      const searchParams = new URLSearchParams(window.location.search);
-      const redirectUri = `${window.location.origin}/auth/callback`;
+    const searchParams = new URLSearchParams(window.location.search);
+    const redirectUri = `${window.location.origin}/auth/callback`;
 
-      const ssoPayload = {
-        authType: 'sso',
+    const ssoPayload = {
+      authType: 'sso',
+      provider: 'Google',
+      provider_info: {
+        code: code,
+        providerType: 'oauth',
         provider: 'Google',
-        provider_info: {
-          code: code,
-          providerType: 'oauth',
-        provider: 'Google',
-          redirectUri: redirectUri,
-          clientId: clientId,
-          scope: searchParams.get('scope'),
-          authuser: searchParams.get('authuser'),
-          hd: searchParams.get('hd'),
-          prompt: searchParams.get('prompt'),
-        },
-      };
+        redirectUri: redirectUri,
+        clientId: clientId,
+        scope: searchParams.get('scope'),
+        authuser: searchParams.get('authuser'),
+        hd: searchParams.get('hd'),
+        prompt: searchParams.get('prompt'),
+      },
+    };
 
-      const response = await axios.post(
-        `${backendUrl}${API_ENDPOINTS.AUTH.LOGIN}`,
-        ssoPayload,
-        config
-      );
+    const response = await axios.post(
+      `${backendUrl}${API_ENDPOINTS.AUTH.LOGIN}`,
+      ssoPayload,
+      config
+    );
 
-      return response.data;
-    } catch (error) {
-      if (error.response && error.response.data) {
-        return rejectWithValue(error.response.data);
-      } else {
-        return rejectWithValue(error.message);
-      }
+    return response.data;
+  } catch (error) {
+    if (error.response && error.response.data) {
+      return rejectWithValue(error.response.data);
+    } else {
+      return rejectWithValue(error.message);
     }
   }
-);
+});
 
 const authSlice = createSlice({
   name: 'auth',

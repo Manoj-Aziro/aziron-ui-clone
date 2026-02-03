@@ -48,5 +48,4 @@ export const buildVscodeCallbackUrl = (baseUri, token) => {
   }
 };
 
-export const isVscodeRedirect = (candidate) =>
-  Boolean(candidate?.startsWith('vscode://'));
+export const isVscodeRedirect = (candidate) => Boolean(candidate?.startsWith('vscode://'));

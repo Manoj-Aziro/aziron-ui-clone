@@ -27,7 +27,9 @@ export function Select({ value, defaultValue, onValueChange, children, disabled 
 
   return (
     <SelectContext.Provider value={context}>
-      <Popover open={open} onOpenChange={setOpen}>{children}</Popover>
+      <Popover open={open} onOpenChange={setOpen}>
+        {children}
+      </Popover>
     </SelectContext.Provider>
   );
 }
@@ -59,9 +61,7 @@ export const SelectTrigger = React.forwardRef(function SelectTrigger(
 
 export function SelectValue({ placeholder }) {
   const ctx = React.useContext(SelectContext);
-  return (
-    <span className={cn('truncate text-left')}>{ctx.value || placeholder}</span>
-  );
+  return <span className={cn('truncate text-left')}>{ctx.value || placeholder}</span>;
 }
 
 export function SelectContent({ children }) {
@@ -77,11 +77,7 @@ export function SelectGroup({ children }) {
 }
 
 export function SelectLabel({ children }) {
-  return (
-    <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
-      {children}
-    </div>
-  );
+  return <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{children}</div>;
 }
 
 export function SelectItem({ value, children, disabled }) {
@@ -102,6 +98,3 @@ export function SelectItem({ value, children, disabled }) {
     </button>
   );
 }
-
-
-

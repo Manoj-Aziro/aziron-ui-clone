@@ -205,7 +205,9 @@ export function SummaryStep({
                     </p>
                     <span className="text-xs text-muted-foreground">
                       {entry.selectedToolIds?.length || 0}{' '}
-                      {(entry.selectedToolIds?.length || 0) === 1 ? 'tool enabled' : 'tools enabled'}
+                      {(entry.selectedToolIds?.length || 0) === 1
+                        ? 'tool enabled'
+                        : 'tools enabled'}
                     </span>
                   </div>
                   {entry.selectedToolIds?.length ? (
