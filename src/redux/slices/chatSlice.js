@@ -726,6 +726,7 @@ export const sendAgentMessage = createAsyncThunk(
           let buffer = '';
           let fullResponse = '';
           let lastMessageId = null;
+          let lastMessageEventId = null; // Track last ID from message events only
           let lastModel = null;
           let usageData = null;
           let newConversationId = existingConversationId;
@@ -753,13 +754,63 @@ export const sendAgentMessage = createAsyncThunk(
 
                     try {
                       const parsed = JSON.parse(data);
+                      const eventType = parsed.event_type || parsed.type;
 
+                      // Store the previous message event ID before updating
+                      const previousMessageEventId = lastMessageEventId;
+
+                      console.log('[STREAM DEBUG] Processing chunk:', {
+                        parsedId: parsed.id,
+                        lastMessageEventId,
+                        eventType,
+                      });
+
+                      // Check if this event type should create a chat message
+                      const isMessageEvent =
+                        eventType === 'agent_response_chunk' ||
+                        eventType === 'agent_continuation_chunk' ||
+                        eventType === 'thinking' ||
+                        eventType === 'agent_thinking' ||
+                        eventType === 'final_response';
+
+                      // Detect if message ID has changed (only for message events)
+                      const messageIdChanged =
+                        isMessageEvent &&
+                        parsed.id &&
+                        lastMessageEventId &&
+                        parsed.id !== lastMessageEventId;
+
+                      // If message ID changed, mark previous message complete and reset accumulator
+                      if (messageIdChanged && fullResponse.length > 0) {
+                        console.log('[STREAM DEBUG] Message ID changed - completing previous message:', {
+                          previousId: lastMessageEventId,
+                          newId: parsed.id,
+                          previousContentLength: fullResponse.length,
+                        });
+
+                        // Mark the previous message as complete
+                        dispatch(
+                          updateAgentStreamingMessage({
+                            agentId,
+                            content: fullResponse,
+                            id: lastMessageEventId,
+                            model: lastModel,
+                            markComplete: true,
+                          })
+                        );
+
+                        // Reset fullResponse for the new message
+                        fullResponse = '';
+                      }
+
+                      // Update lastMessageId for all events (for conversation tracking)
                       if (parsed.id) lastMessageId = parsed.id;
+
+                      // Update lastMessageEventId only for message events
+                      if (parsed.id && isMessageEvent) lastMessageEventId = parsed.id;
                       if (parsed.model) lastModel = parsed.model;
                       if (parsed.conversation_id) newConversationId = parsed.conversation_id;
                       if (parsed.usage) usageData = parsed.usage;
-
-                      const eventType = parsed.event_type || parsed.type;
 
                       // Show adaptive card notifications for specific events
                       if (
@@ -783,6 +834,8 @@ export const sendAgentMessage = createAsyncThunk(
                         );
                       }
 
+                      // Only accumulate content for events that should create chat messages
+                      // Skip tool execution events, stream_complete, etc.
                       const chunkContent =
                         typeof parsed.content === 'string'
                           ? parsed.content
@@ -790,11 +843,27 @@ export const sendAgentMessage = createAsyncThunk(
                             ? parsed.message
                             : '';
 
-                      if (chunkContent) {
+                      if (chunkContent && isMessageEvent) {
                         fullResponse += chunkContent;
                       }
 
-                      if (eventType === 'agent_response_chunk' && parsed.content) {
+                      console.log('[STREAM DEBUG] After chunk processing:', {
+                        currentId: lastMessageId,
+                        eventType,
+                        isMessageEvent,
+                        fullResponseLength: fullResponse.length,
+                        fullResponsePreview: fullResponse.substring(0, 50),
+                      });
+
+                      // Create/update message for content-bearing events
+                      if (
+                        (eventType === 'agent_response_chunk' ||
+                          eventType === 'agent_continuation_chunk' ||
+                          eventType === 'thinking' ||
+                          eventType === 'agent_thinking') &&
+                        parsed.content &&
+                        fullResponse.length > 0
+                      ) {
                         dispatch(
                           updateAgentStreamingMessage({
                             agentId,
@@ -810,7 +879,61 @@ export const sendAgentMessage = createAsyncThunk(
                         eventType === 'final_response' ||
                         parsed.done === true
                       ) {
-                        const { documentData } = normalizePreviewContent(fullResponse);
+                        // For final_response, check if it has different content than accumulated chunks
+                        const finalContent = parsed.content || parsed.message || '';
+                        const hasDifferentContent =
+                          eventType === 'final_response' &&
+                          finalContent &&
+                          finalContent !== fullResponse &&
+                          fullResponse.length > 0;
+
+                        console.log('[STREAM DEBUG] Final response detected:', {
+                          eventType,
+                          hasDifferentContent,
+                          previousMessageEventId,
+                          parsedId: parsed.id,
+                          fullResponseLength: fullResponse.length,
+                          finalContentLength: finalContent.length,
+                          fullResponsePreview: fullResponse.substring(0, 100),
+                          finalContentPreview: finalContent.substring(0, 100),
+                        });
+
+                        // If final_response has different content, mark streaming message as complete first
+                        // Use previousMessageEventId to update the correct streaming message
+                        if (hasDifferentContent && previousMessageEventId) {
+                          console.log('[STREAM DEBUG] Marking streaming message as complete:', {
+                            id: previousMessageEventId,
+                            contentLength: fullResponse.length,
+                          });
+                          dispatch(
+                            updateAgentStreamingMessage({
+                              agentId,
+                              content: fullResponse,
+                              id: previousMessageEventId,
+                              model: lastModel,
+                              markComplete: true,
+                            })
+                          );
+                        }
+
+                        // Determine the content and ID for the final message
+                        const responseContent = hasDifferentContent
+                          ? finalContent
+                          : (fullResponse || chunkContent || finalContent || EMPTY_RESPONSE_FALLBACK);
+
+                        // Use parsed.id for final_response with different content, otherwise use previous streaming ID
+                        const responseId = hasDifferentContent
+                          ? (parsed.id || generateId())
+                          : (previousMessageEventId || lastMessageEventId || generateId());
+
+                        console.log('[STREAM DEBUG] Returning final response:', {
+                          responseId,
+                          hasDifferentContent,
+                          contentLength: responseContent.length,
+                          contentPreview: responseContent.substring(0, 100),
+                        });
+
+                        const { documentData } = normalizePreviewContent(responseContent);
                         if (documentData?.metadata?.viewType === 'preview') {
                           const metadata = documentData?.metadata || {};
                           const adaptiveCard = createDocumentPreviewAdaptiveCard({
@@ -830,7 +953,7 @@ export const sendAgentMessage = createAsyncThunk(
                           return {
                             agentId,
                             response: {
-                              id: lastMessageId ?? generateId(),
+                              id: responseId,
                               content: JSON.stringify({ payload: adaptiveCard }),
                               model: lastModel || 'document-processor',
                               usage: usageData,
@@ -842,13 +965,8 @@ export const sendAgentMessage = createAsyncThunk(
                         return {
                           agentId,
                           response: {
-                            id: lastMessageId ?? generateId(),
-                            content:
-                              fullResponse ||
-                              chunkContent ||
-                              parsed.content ||
-                              parsed.message ||
-                              EMPTY_RESPONSE_FALLBACK,
+                            id: responseId,
+                            content: responseContent,
                             model: lastModel,
                             usage: usageData,
                           },
@@ -1179,7 +1297,7 @@ const chatSlice = createSlice({
       }
     },
     updateAgentStreamingMessage(state, action) {
-      const { agentId, content, id, model } = action.payload;
+      const { agentId, content, id, model, markComplete } = action.payload;
       const agentState = ensureAgentState(state, agentId);
 
       // Find existing streaming message or create new one
@@ -1187,12 +1305,31 @@ const chatSlice = createSlice({
         (msg) => msg.sender === 'agent' && msg.id === id
       );
 
+      console.log('[STREAMING DEBUG] updateAgentStreamingMessage called:', {
+        id,
+        contentLength: content?.length ?? 0,
+        contentPreview: content?.substring(0, 100) ?? '',
+        markComplete,
+        existingMessage: !!streamingMessage,
+        totalMessages: agentState.messages.length,
+      });
+
       if (streamingMessage) {
         // Update existing message
+        console.log('[STREAMING DEBUG] Updating existing streaming message');
         streamingMessage.data = content;
         streamingMessage.model = model;
+
+        // If markComplete is true, set streaming to false
+        if (markComplete) {
+          console.log('[STREAMING DEBUG] Marking message as complete');
+          if (streamingMessage.metadata) {
+            streamingMessage.metadata.streaming = false;
+          }
+        }
       } else {
         // Create new streaming message
+        console.log('[STREAMING DEBUG] Creating new streaming message with ID:', id);
         agentState.messages.push({
           id: id || generateId(),
           sender: 'agent',
@@ -1200,7 +1337,7 @@ const chatSlice = createSlice({
           model: model || 'streaming',
           error: false,
           metadata: {
-            streaming: true,
+            streaming: markComplete ? false : true,
             timestamp: new Date().toISOString(),
           },
         });
@@ -1316,13 +1453,44 @@ const chatSlice = createSlice({
           return;
         }
 
-        agentState.messages.push({
-          id: response?.id ?? generateId(),
-          sender: 'agent',
-          data: response?.content ?? '',
-          model: response?.model ?? undefined,
-          error: false,
+        // Find existing streaming message and update it, or add new message
+        const messageId = response?.id ?? generateId();
+        const existingMessageIndex = agentState.messages.findIndex(
+          (msg) => msg.id === messageId && msg.sender === 'agent'
+        );
+
+        console.log('[FULFILLED DEBUG] Processing fulfilled response:', {
+          messageId,
+          existingMessageIndex,
+          contentLength: response?.content?.length ?? 0,
+          contentPreview: response?.content?.substring(0, 100) ?? '',
+          totalMessages: agentState.messages.length,
         });
+
+        if (existingMessageIndex !== -1) {
+          // Update existing streaming message
+          console.log('[FULFILLED DEBUG] Updating existing message at index:', existingMessageIndex);
+          agentState.messages[existingMessageIndex] = {
+            ...agentState.messages[existingMessageIndex],
+            data: response?.content ?? '',
+            model: response?.model ?? undefined,
+            error: false,
+            metadata: {
+              ...agentState.messages[existingMessageIndex].metadata,
+              streaming: false,
+            },
+          };
+        } else {
+          // Add new message
+          console.log('[FULFILLED DEBUG] Adding new message with ID:', messageId);
+          agentState.messages.push({
+            id: messageId,
+            sender: 'agent',
+            data: response?.content ?? '',
+            model: response?.model ?? undefined,
+            error: false,
+          });
+        }
         agentState.currentQuery = '';
         agentState.status = 'succeeded';
         agentState.error = null;

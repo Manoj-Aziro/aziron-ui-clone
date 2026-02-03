@@ -31,6 +31,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
+import { useTypingEffect } from '@/hooks/useTypingEffect';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import {
@@ -74,6 +75,21 @@ function showLeftPanel(isRpan, isMob) {
   } else {
     return true;
   }
+}
+
+/**
+ * MessageContent component with typing animation
+ */
+function MessageContent({ content, isStreaming }) {
+  const displayedContent = useTypingEffect(content, 50, isStreaming);
+
+  return (
+    <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 break-words">
+      <Streamdown className="prose max-w-none text-sm dark:prose-invert">
+        {displayedContent}
+      </Streamdown>
+    </div>
+  );
 }
 
 export function AgentChatSidebar({ agent, onClose, ...props }) {
@@ -714,11 +730,10 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                             }}
                                           />
                                         ) : (
-                                          <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 break-words">
-                                            <Streamdown className="prose max-w-none text-sm dark:prose-invert">
-                                              {msg.data}
-                                            </Streamdown>
-                                          </div>
+                                          <MessageContent
+                                            content={msg.data}
+                                            isStreaming={msg.metadata?.streaming === true}
+                                          />
                                         )
                                       ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
                                         <div className="flex flex-col gap-2 w-full">

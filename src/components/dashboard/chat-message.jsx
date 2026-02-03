@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import DocumentPreview from '@/components/chat/DocumentPreview';
 import { extractDocumentData } from '@/utils/document-data';
 import { downloadPdf } from '@/utils/download-util';
+import { useTypingEffect } from '@/hooks/useTypingEffect';
 
 import { messagePropType } from './prop-types';
 
@@ -31,15 +32,19 @@ const ErrorMessage = ({ content }) => (
 );
 
 /**
- * Renders a markdown message using Streamdown.
+ * Renders a markdown message using Streamdown with typing animation.
  */
-const MarkdownMessage = ({ content }) => (
-  <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800">
-    <Streamdown className="prose max-w-none text-sm dark:prose-invert">
-      {content}
-    </Streamdown>
-  </div>
-);
+const MarkdownMessage = ({ content, isStreaming }) => {
+  const displayedContent = useTypingEffect(content, 50, isStreaming);
+
+  return (
+    <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800">
+      <Streamdown className="prose max-w-none text-sm dark:prose-invert">
+        {displayedContent}
+      </Streamdown>
+    </div>
+  );
+};
 
 /**
  * ChatMessage component renders individual chat messages.
@@ -96,6 +101,9 @@ function ChatMessage({ message }) {
     !message.error && 'text-foreground'
   );
 
+  // Check if message is currently streaming
+  const isStreaming = message.metadata?.streaming === true;
+
   return (
     <div className="flex justify-start">
       <div className={wrapperClass}>
@@ -107,7 +115,7 @@ function ChatMessage({ message }) {
             onDownload={handleDownload}
           />
         ) : (
-          <MarkdownMessage content={message.content} />
+          <MarkdownMessage content={message.content} isStreaming={isStreaming} />
         )}
       </div>
     </div>
