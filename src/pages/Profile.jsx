@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuthUser } from '@/hooks/use-auth';
 import { fetchUserProfile } from '@/services/userService';
+import { formatValue, getInitials } from '@/utils/profile';
 
 const PROFILE_TABS = [
   { value: 'overview', label: 'Overview' },
@@ -18,31 +19,6 @@ const PROFILE_TABS = [
 
 const getUserId = (user) =>
   user?.id ?? user?.user_id ?? user?.userId ?? user?.uuid ?? user?.userID ?? '';
-
-const formatValue = (value) => (value ? value : '--');
-
-const getInitials = ({ firstName, lastName, username, email }) => {
-  const initials = [firstName, lastName]
-    .filter(Boolean)
-    .map((name) => name.trim()[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-
-  if (initials) {
-    return initials;
-  }
-
-  if (username) {
-    return username.trim().slice(0, 2).toUpperCase();
-  }
-
-  if (email) {
-    return email.trim()[0]?.toUpperCase() ?? 'U';
-  }
-
-  return 'U';
-};
 
 export default function Profile() {
   const authUser = useAuthUser();
