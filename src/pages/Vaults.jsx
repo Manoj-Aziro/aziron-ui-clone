@@ -82,6 +82,8 @@ function Vaults() {
     setOpen(true);
   }, []);
 
+  const [resetTrigger, setResetTrigger] = useState(0);
+
   const handleSecretCreated = useCallback((secret) => {
     setSecrets((prev) => {
       // If editing, replace; else, add
@@ -95,6 +97,8 @@ function Vaults() {
     });
     setEditKey(null);
     setEditVault(null);
+    // Trigger reset to close any open eye icons
+    setResetTrigger((prev) => prev + 1);
   }, []);
 
   const hasSecrets = secrets.length > 0;
@@ -148,7 +152,13 @@ function Vaults() {
       />
 
       {!loading && hasSecrets && (
-        <VaultTable vaults={secrets} loading={false} onEdit={handleEdit} onDelete={handleDelete} />
+        <VaultTable
+          vaults={secrets}
+          loading={false}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          triggerReset={resetTrigger}
+        />
       )}
 
       {loading && <VaultTable vaults={[]} loading={true} />}

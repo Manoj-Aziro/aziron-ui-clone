@@ -106,10 +106,18 @@ const ValueCell = memo(function ValueCell({ row, getValue }) {
 
   return (
     <div className="flex items-center gap-2">
-      <button onClick={handleToggle} disabled={loading}>
+      <button
+        onClick={handleToggle}
+        disabled={loading}
+        className="p-1 rounded hover:bg-muted transition-colors"
+      >
         {isVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
       </button>
-      <button onClick={handleCopy} disabled={!isVisible}>
+      <button
+        onClick={handleCopy}
+        disabled={!isVisible}
+        className="p-1 rounded hover:bg-muted transition-colors disabled:opacity-50 disabled:hover:bg-transparent"
+      >
         <Copy className="h-4 w-4" />
       </button>
       <span className="font-mono">
@@ -345,6 +353,23 @@ function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
 export default function VaultTable(props) {
   const visibleRowRef = useRef(null);
   const cellUpdatersRef = useRef(new Map());
+
+  // Reset visibility when triggerReset changes (e.g., after vault update)
+  const { triggerReset } = props;
+  const prevTriggerResetRef = useRef(triggerReset);
+
+  if (prevTriggerResetRef.current !== triggerReset && visibleRowRef.current !== null) {
+    // Close any open eye by resetting visibility
+    const prevVisibleRow = visibleRowRef.current;
+    visibleRowRef.current = null;
+
+    // Force update the previously visible cell
+    if (prevVisibleRow && cellUpdatersRef.current.has(prevVisibleRow)) {
+      cellUpdatersRef.current.get(prevVisibleRow).forEach((fn) => fn());
+    }
+
+    prevTriggerResetRef.current = triggerReset;
+  }
 
   const toggleVisibility = (rowId, forceUpdateFn) => {
     // Store the force update function for this cell
