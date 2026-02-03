@@ -1,4 +1,5 @@
 import { useMemo, useState, memo, createContext, useContext, useRef } from 'react';
+import { getVaultValue } from '@/services/apiService';
 import {
   flexRender,
   getCoreRowModel,
@@ -17,6 +18,57 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+
+// ActionMenu for edit/delete (must be outside of columns array and after imports)
+function ActionMenu({ row, onEdit, onDelete }) {
+  const [open, setOpen] = useState(false);
+  const handleEdit = async () => {
+    setOpen(false);
+    let value = '';
+    try {
+      const key = row.original.key;
+      const response = await getVaultValue(key);
+      value = response?.data?.data?.value ?? '';
+    } catch (err) {
+      // Optionally handle error, e.g., toast.error('Failed to fetch value');
+    }
+    if (onEdit) {
+      onEdit({ key: row.original.key, value });
+    }
+  };
+  const handleDelete = () => {
+    setOpen(false);
+    if (onDelete) {
+      onDelete({ key: row.original.key });
+    }
+  };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="Actions">
+          <MoreHorizontal className="h-4 w-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-32 p-1">
+        <button
+          className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm"
+          onClick={handleEdit}
+        >
+          Edit
+        </button>
+        <div className="my-1 h-px bg-border" />
+        <button
+          className="w-full text-left px-3 py-2 hover:bg-destructive/10 text-destructive rounded text-sm"
+          onClick={handleDelete}
+        >
+          Delete
+        </button>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 // Context for visibility state without causing parent re-renders
 const VisibilityContext = createContext(null);
@@ -25,27 +77,44 @@ const VisibilityContext = createContext(null);
 const ValueCell = memo(function ValueCell({ row, getValue }) {
   const { visibleRowRef, toggleVisibility } = useContext(VisibilityContext);
   const [, forceUpdate] = useState({});
+  const [fetchedValue, setFetchedValue] = useState(null);
+  const [loading, setLoading] = useState(false);
   const value = getValue();
   const isVisible = visibleRowRef.current === row.id;
 
-  const handleToggle = () => {
+  const handleToggle = async () => {
+    if (!isVisible) {
+      setLoading(true);
+      try {
+        const key = row.original.key;
+        const response = await getVaultValue(key);
+        setFetchedValue(response?.data?.data?.value ?? '');
+      } catch (err) {
+        toast.error('Failed to fetch value');
+        setFetchedValue('');
+      } finally {
+        setLoading(false);
+      }
+    }
     toggleVisibility(row.id, () => forceUpdate({}));
   };
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(value);
-    toast.success(`${row.original.keyName} Value copied`);
+    navigator.clipboard.writeText(isVisible ? (fetchedValue ?? '') : '');
+    toast.success(`${row.original.key} Value copied`);
   };
 
   return (
     <div className="flex items-center gap-2">
-      <button onClick={handleToggle}>
+      <button onClick={handleToggle} disabled={loading}>
         {isVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
       </button>
-      <button onClick={handleCopy}>
+      <button onClick={handleCopy} disabled={!isVisible}>
         <Copy className="h-4 w-4" />
       </button>
-      <span className="font-mono">{isVisible ? value : '***********************'}</span>
+      <span className="font-mono">
+        {isVisible ? (loading ? 'Loading...' : (fetchedValue ?? '')) : '***********************'}
+      </span>
     </div>
   );
 });
@@ -56,7 +125,7 @@ const DateCell = memo(function DateCell({ getValue }) {
   return date.toLocaleDateString('en-US');
 });
 
-function VaultTableInner({ vaults = [], loading = false }) {
+function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
   const [rowSelection, setRowSelection] = useState({});
   const { visibleRowRef } = useContext(VisibilityContext);
 
@@ -68,19 +137,19 @@ function VaultTableInner({ vaults = [], loading = false }) {
         cell: () => (
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-muted-foreground" />
-            Key
+            API
           </div>
         ),
         enableSorting: false,
       },
       {
         header: 'Key Name',
-        accessorKey: 'keyName',
+        accessorKey: 'key',
         enableSorting: false,
       },
       {
         header: () => (
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1" style={{ width: 180 }}>
             Value
             <div className="flex flex-col">
               <ArrowDownUp className="h-4 ml-2" />
@@ -89,12 +158,27 @@ function VaultTableInner({ vaults = [], loading = false }) {
         ),
         accessorKey: 'value',
         enableSorting: true,
-        cell: (props) => <ValueCell {...props} />,
+        cell: (props) => (
+          <div
+            style={{
+              minWidth: 180,
+              maxWidth: 180,
+              width: 180,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <ValueCell {...props} />
+          </div>
+        ),
+        size: 180,
       },
       {
         header: 'Reference Name',
-        accessorKey: 'referenceName',
+        accessorKey: 'key',
         enableSorting: false,
+        cell: ({ getValue }) => <span className="font-mono">{`{{${getValue()}}}`}</span>,
       },
       {
         header: () => (
@@ -105,13 +189,13 @@ function VaultTableInner({ vaults = [], loading = false }) {
             </div>
           </div>
         ),
-        accessorKey: 'createdOn',
+        accessorKey: 'created_at',
         enableSorting: true,
         cell: (props) => <DateCell {...props} />,
       },
       {
         header: 'Action',
-        cell: () => <MoreHorizontal className="h-4 w-4 text-muted-foreground" />,
+        cell: ({ row }) => <ActionMenu row={row} onEdit={onEdit} onDelete={onDelete} />, // Use new ActionMenu component
       },
     ],
     []
@@ -286,9 +370,10 @@ export default function VaultTable(props) {
     }
   };
 
+  // Pass onEdit/onDelete down from props
   return (
     <VisibilityContext.Provider value={{ visibleRowRef, toggleVisibility }}>
-      <VaultTableInner {...props} />
+      <VaultTableInner {...props} onEdit={props.onEdit} onDelete={props.onDelete} />
     </VisibilityContext.Provider>
   );
 }

@@ -51,6 +51,14 @@ export const API_ENDPOINTS = {
     LIST: '/api/v1/conversations',
     GET_ONE: (conversationId) => `/api/v1/conversations/${conversationId}`,
   },
+  VAULTS: {
+    GET_ALL: '/api/v1/env-variables',
+    GET_ONE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
+    GET_VALUE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}/value`,
+    CREATE: '/api/v1/env-variables',
+    UPDATE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
+    DELETE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
+  },
 };
 
 export const SIDEBAR_ITEMS = {

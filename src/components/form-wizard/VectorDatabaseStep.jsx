@@ -72,7 +72,7 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
       const selectedDb = databases.find((db) => db.id === dbId);
       const hasCollections = selectedDb?.collections && selectedDb.collections.length > 0;
       onFieldChange('databaseHasCollections', hasCollections);
-      
+
       if (hasCollections) {
         const allCollectionIds = selectedDb.collections.map((col) => col.id);
         onFieldChange('collectionIds', allCollectionIds);
@@ -129,7 +129,10 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
       <div className="space-y-4">
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div className="flex flex-col gap-1 text-center md:text-left">
-            <Label className="text-base font-semibold">Select Vector Database</Label>
+            <Label className="text-base font-semibold">
+              Select Vector Database{' '}
+              <span className="text-xs text-muted-foreground">(Optional)</span>
+            </Label>
             <p className="text-sm text-muted-foreground">
               Connect a knowledge store to ground your agent (optional).
             </p>
@@ -233,9 +236,7 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>Collections</DialogTitle>
-            <DialogDescription>
-              Collections available in {selectedDatabase?.name}
-            </DialogDescription>
+            <DialogDescription>Collections available in {selectedDatabase?.name}</DialogDescription>
           </DialogHeader>
           <div className="max-h-[400px] overflow-y-auto py-4">
             {selectedDatabase?.collections && selectedDatabase.collections.length > 0 ? (
@@ -246,10 +247,10 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
                     className="flex items-center gap-3 rounded-lg border border-border p-3"
                   >
                     <div className="flex-1">
-                      <div className="text-sm font-medium text-foreground">
-                        {collection.name}
+                      <div className="text-sm font-medium text-foreground">{collection.name}</div>
+                      <div className="text-xs text-muted-foreground">
+                        Collection ID: {collection.id}
                       </div>
-                      <div className="text-xs text-muted-foreground">Collection ID: {collection.id}</div>
                     </div>
                   </div>
                 ))}

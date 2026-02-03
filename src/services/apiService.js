@@ -279,3 +279,10 @@ export const updateFlow = (flowId, data) => {
 export const deleteFlow = (flowId) => {
   return apiClient.delete(API_ENDPOINTS.FLOWS.DELETE(flowId));
 };
+// Vaults API
+export const getVaults = () => apiClient.get(API_ENDPOINTS.VAULTS.GET_ALL);
+export const getVault = (key) => apiClient.get(API_ENDPOINTS.VAULTS.GET_ONE(key));
+export const getVaultValue = (key) => apiClient.get(API_ENDPOINTS.VAULTS.GET_VALUE(key));
+export const createVault = (data) => apiClient.post(API_ENDPOINTS.VAULTS.CREATE, data);
+export const updateVault = (key, data) => apiClient.put(API_ENDPOINTS.VAULTS.UPDATE(key), data);
+export const deleteVault = (key) => apiClient.delete(API_ENDPOINTS.VAULTS.DELETE(key));
