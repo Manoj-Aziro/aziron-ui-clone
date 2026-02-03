@@ -32,94 +32,91 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { MOCK_TOOL_CATEGORIES } from '@/data/toolCategoriesMock';
+import { getDiscoveryTools } from '@/services/apiService';
 import { cn } from '@/lib/utils';
 
-const PREDEFINED_CATEGORY_FORMS = {
+const PREDEFINED_CATEGORY_SCHEMA_FORMS = {
   postgres: {
-    title: 'Postgres',
-    description: 'Establish secure Postgres connections used for querying data or executing jobs.',
-    fields: [
-      {
-        name: 'database',
-        label: 'Database name',
-        type: 'text',
-        required: true,
-      },
-      { name: 'user', label: 'User', type: 'text', required: true, placeholder: 'service_account' },
-      {
-        name: 'password',
-        label: 'Password',
-        type: 'text',
-        required: true,
-      },
-      { name: 'host', label: 'Host', type: 'text', required: true },
-      { name: 'port', label: 'Port', type: 'number', required: true, defaultValue: 5432 },
-      {
-        name: 'ssl_enabled',
-        label: 'Require SSL',
-        type: 'switch',
-        description: 'Enable if your database enforces SSL connections.',
-        defaultValue: true,
-      },
-    ],
+    type: 'object',
+    properties: {
+      database: { type: 'string', description: 'Database name' },
+      user: { type: 'string', description: 'Database user' },
+      password: { type: 'string', description: 'Password', format: 'password' },
+      host: { type: 'string', description: 'Hostname or IP address' },
+      port: { type: 'integer', description: 'Port number', default: 5432 },
+      ssl_enabled: { type: 'boolean', description: 'Require SSL connection' },
+    },
+    required: ['database', 'user', 'password', 'host', 'port'],
   },
   mongodb: {
-    title: 'MongoDB',
-    description: 'Provide your MongoDB connection details to enable document access.',
-    fields: [
-      { name: 'database', label: 'Database', type: 'text', required: true },
-      { name: 'uri', label: 'Connection URI', type: 'text', required: true },
-    
-    ],
+    type: 'object',
+    properties: {
+      uri: { type: 'string', description: 'MongoDB connection string' },
+      database: { type: 'string', description: 'Database name' },
+      atlas_format: {
+        type: 'boolean',
+        description: 'Use mongodb+srv connection string format',
+      },
+    },
+    required: ['uri', 'database'],
   },
   jira: {
-    title: 'Jira',
-    description: 'Authenticate with Jira to create and transition issues programmatically.',
-    fields: [
-      {
-        name: 'jira_url',
-        label: 'Jira URL',
-        type: 'text',
-        required: true,
-        placeholder: 'https://your-domain.atlassian.net',
-      },
-      { name: 'jira_username', label: 'Username or email', type: 'text', required: true },
-      { name: 'jira_api_token', label: 'API token', type: 'text', required: true },
-    ],
+    type: 'object',
+    properties: {
+      jira_url: { type: 'string', description: 'Base Jira URL' },
+      jira_username: { type: 'string', description: 'Jira username or email' },
+      jira_api_token: { type: 'string', description: 'API token or password' },
+      project_key: { type: 'string', description: 'Default project key', default: 'OPS' },
+    },
+    required: ['jira_url', 'jira_username', 'jira_api_token'],
   },
   execute_command: {
-    title: 'Execute Command',
-    description: 'Configure credentials that allow this agent to run commands remotely.',
-    fields: [
-      { name: 'host', label: 'Host', type: 'text', required: true },
-      {
-        name: 'auth_type',
-        label: 'Authentication type',
-        type: 'select',
-        required: true,
-        options: [
-          { label: 'Password', value: 'password' },
-          { label: 'SSH Key', value: 'ssh_key' },
-        ],
+    type: 'object',
+    properties: {
+      host: { type: 'string', description: 'Remote host or IP' },
+      auth_type: {
+        type: 'string',
+        description: 'Authentication type',
+        enum: ['password', 'ssh_key'],
       },
-      { name: 'username', label: 'Username', type: 'text', required: true },
-      {
-        name: 'password',
-        label: 'Password / key passphrase',
-        type: 'text',
-        placeholder: 'Only required for password auth',
-      },
-      { name: 'port', label: 'Port', type: 'number', required: true, defaultValue: 22 },
-    ],
+      username: { type: 'string', description: 'SSH username' },
+      password: { type: 'string', description: 'Password (if using password auth)' },
+      port: { type: 'integer', description: 'SSH Port', default: 22 },
+      use_sudo: { type: 'boolean', description: 'Run commands using sudo' },
+    },
+    required: ['host', 'auth_type', 'username', 'port'],
   },
-};
-
-const PLACEHOLDER_FIELD = {
-  name: 'notes',
-  label: 'Notes',
-  type: 'textarea',
-  description: 'Add any context that will be attached to this configuration.',
+  adaptive_cards: {
+    type: 'object',
+    properties: {
+      api_endpoint: { type: 'string', description: 'API endpoint URL' },
+      api_key: { type: 'string', description: 'Authentication API key' },
+      template_id: { type: 'string', description: 'Optional template identifier' },
+      enable_actions: {
+        type: 'boolean',
+        description: 'Allow interactive actions in cards',
+        default: true,
+      },
+    },
+    required: ['api_endpoint', 'api_key'],
+  },
+  // Default schema for unknown categories
+  _default: {
+    type: 'object',
+    properties: {
+      endpoint: { type: 'string', description: 'API endpoint or connection URL' },
+      api_key: { type: 'string', description: 'Authentication key or token' },
+      username: { type: 'string', description: 'Optional username' },
+      password: { type: 'string', description: 'Optional password' },
+      timeout: { type: 'integer', description: 'Timeout in seconds', default: 30 },
+      ssl_verify: {
+        type: 'boolean',
+        description: 'Verify SSL certificates',
+        default: true,
+      },
+    },
+    required: ['endpoint', 'api_key'],
+  },
 };
 
 const formatLabel = (value = '') =>
@@ -136,24 +133,10 @@ function getFormDefinition(category) {
     return { title: '', description: '', fields: [] };
   }
 
-  const categoryKey = getCategoryKey(category.category_name);
-  if (PREDEFINED_CATEGORY_FORMS[categoryKey]) {
-    return {
-      title:
-        PREDEFINED_CATEGORY_FORMS[categoryKey].title ??
-        category.display_name ??
-        formatLabel(category.category_name),
-      description:
-        PREDEFINED_CATEGORY_FORMS[categoryKey].description ??
-        category?.tools?.[0]?.description ??
-        'Provide tool configuration details.',
-      fields: PREDEFINED_CATEGORY_FORMS[categoryKey].fields,
-    };
-  }
-
   const primaryTool = category?.tools?.[0];
   const properties = primaryTool?.schema?.properties || {};
   const required = primaryTool?.schema?.required || [];
+
   const fields = Object.entries(properties).map(([name, schema]) => {
     const hasEnum = Array.isArray(schema.enum) && schema.enum.length > 0;
     const fieldType = hasEnum
@@ -179,13 +162,9 @@ function getFormDefinition(category) {
     };
   });
 
-  if (fields.length === 0) {
-    fields.push(PLACEHOLDER_FIELD);
-  }
-
   return {
     title: category.display_name || formatLabel(category.category_name),
-    description: primaryTool?.description || 'Provide tool configuration details.',
+    description: primaryTool?.description || 'Configure the connection settings for this tool.',
     fields,
   };
 }
@@ -241,7 +220,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
   const [modalMode, setModalMode] = useState('create');
   const [selectedToolIds, setSelectedToolIds] = useState([]);
   const form = useForm({ defaultValues: {} });
-  const modalInputsDisabled = true;
+  const modalInputsDisabled = false;
 
   const categoryConfigurations = values?.categoryConfigurations;
   const configurations = useMemo(() => categoryConfigurations || {}, [categoryConfigurations]);
@@ -251,13 +230,65 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
 
   useEffect(() => {
     let mounted = true;
-    setIsLoading(true);
 
     const loadCategories = async () => {
-      await new Promise((resolve) => setTimeout(resolve, 350));
-      if (mounted) {
-        setCategories(MOCK_TOOL_CATEGORIES);
-        setIsLoading(false);
+      setIsLoading(true);
+
+      try {
+        const response = await getDiscoveryTools();
+        const rawData = response?.data?.data;
+
+        if (!mounted) {
+          return;
+        }
+
+        // Transform API response to match component structure
+        const transformedCategories = [];
+
+        if (rawData && typeof rawData === 'object') {
+          Object.entries(rawData).forEach(([categoryKey, toolsArray]) => {
+            if (!Array.isArray(toolsArray) || toolsArray.length === 0) {
+              return;
+            }
+
+            // Get the hardcoded schema for this category, or use default
+            const categorySchema =
+              PREDEFINED_CATEGORY_SCHEMA_FORMS[categoryKey] ||
+              PREDEFINED_CATEGORY_SCHEMA_FORMS._default;
+
+            const transformedTools = toolsArray.map((tool) => ({
+              id: tool?.name || `${categoryKey}-${Math.random().toString(36).slice(2)}`,
+              name: tool?.name || '',
+              version: tool?.version || '1.0.0',
+              description: tool?.description || '',
+              category: categoryKey,
+              // Use hardcoded schema instead of API schema
+              schema: categorySchema,
+            }));
+
+            // Get display name from first tool or format category key
+            const displayName = formatLabel(categoryKey);
+
+            transformedCategories.push({
+              category_name: categoryKey,
+              display_name: displayName,
+              tool_count: transformedTools.length,
+              icon_base64: undefined, // API doesn't provide icons
+              tools: transformedTools,
+            });
+          });
+        }
+
+        if (mounted) {
+          setCategories(transformedCategories);
+          setIsLoading(false);
+        }
+      } catch (error) {
+        if (mounted) {
+          console.error('Failed to load tool categories:', error);
+          setCategories([]);
+          setIsLoading(false);
+        }
       }
     };
 
@@ -479,14 +510,16 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                               <input
                                 type="checkbox"
                                 className="mt-1 h-4 w-4 rounded border-border text-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              checked={isChecked}
-                              onChange={(event) =>
-                                toggleToolSelection(tool.id, event.target.checked)
-                              }
-                              aria-label={`Select ${tool.name}`}
-                            />
+                                checked={isChecked}
+                                onChange={(event) =>
+                                  toggleToolSelection(tool.id, event.target.checked)
+                                }
+                                aria-label={`Select ${tool.name}`}
+                              />
                               <div>
-                                <div className="font-medium capitalize">{formatLabel(tool.name)}</div>
+                                <div className="font-medium capitalize">
+                                  {formatLabel(tool.name)}
+                                </div>
                                 <p className="text-xs text-muted-foreground">{tool.description}</p>
                               </div>
                             </label>
@@ -500,7 +533,10 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                       </div>
                     </div>
 
-                    <div className="hidden lg:block lg:h-auto lg:w-px lg:bg-border/60" aria-hidden="true" />
+                    <div
+                      className="hidden lg:block lg:h-auto lg:w-px lg:bg-border/60"
+                      aria-hidden="true"
+                    />
 
                     <div className="flex-1 space-y-4">
                       <div className="space-y-4">
@@ -514,7 +550,9 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                               <FormItem>
                                 <FormLabel>
                                   {field.label}
-                                  {field.required && <span className="ml-1 text-destructive">*</span>}
+                                  {field.required && (
+                                    <span className="ml-1 text-destructive">*</span>
+                                  )}
                                 </FormLabel>
                                 <FormControl>
                                   {field.type === 'select' ? (
