@@ -113,11 +113,7 @@ function Vaults() {
           </p>
         </div>
         <div>
-          <Button
-            variant="outline"
-            onClick={() => openCreateVaultDialog()}
-            className="bg-[#222B36]"
-          >
+          <Button variant="outline" onClick={() => openCreateVaultDialog()}>
             <Plus className="h-4 w-4" />
             Add Secret
           </Button>
