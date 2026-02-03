@@ -752,6 +752,24 @@ export const sendAgentMessage = createAsyncThunk(
           let usageData = null;
           let newConversationId = existingConversationId;
           const messageBuffers = {};
+          const resolveEventId = (parsed, eventType, fallbackConversationId, lastEventId) => {
+            const rawId =
+              typeof parsed?.id === 'string'
+                ? parsed.id.trim()
+                : parsed?.id != null
+                  ? String(parsed.id)
+                  : '';
+            if (rawId) return rawId;
+            if (parsed?.event_id) return parsed.event_id;
+            const convoId = parsed?.conversation_id || fallbackConversationId;
+            if (convoId && parsed?.timestamp) {
+              return `${convoId}:${eventType}:${parsed.timestamp}`;
+            }
+            if (parsed?.timestamp) {
+              return `${eventType}:${parsed.timestamp}`;
+            }
+            return lastEventId || null;
+          };
 
           const getMessageBuffer = (messageId) =>
             messageId && typeof messageBuffers[messageId] === 'string'
@@ -799,6 +817,12 @@ export const sendAgentMessage = createAsyncThunk(
 
                       // Store the previous message event ID before updating
                       const previousMessageEventId = lastMessageEventId;
+                      const effectiveEventId = resolveEventId(
+                        parsed,
+                        eventType,
+                        newConversationId,
+                        lastMessageEventId
+                      );
 
 
                       // Check if this event type should create a chat message
@@ -813,9 +837,9 @@ export const sendAgentMessage = createAsyncThunk(
                       // Detect if message ID has changed (only for message events)
                       const messageIdChanged =
                         isMessageEvent &&
-                        parsed.id &&
                         lastMessageEventId &&
-                        parsed.id !== lastMessageEventId;
+                        effectiveEventId &&
+                        effectiveEventId !== lastMessageEventId;
 
                       // If message ID changed, mark previous message complete
                       if (messageIdChanged) {
@@ -836,10 +860,10 @@ export const sendAgentMessage = createAsyncThunk(
                       }
 
                       // Update lastMessageId for all events (for conversation tracking)
-                      if (parsed.id) lastMessageId = parsed.id;
+                      if (effectiveEventId) lastMessageId = effectiveEventId;
 
                       // Update lastMessageEventId only for message events
-                      if (parsed.id && isMessageEvent) lastMessageEventId = parsed.id;
+                      if (effectiveEventId && isMessageEvent) lastMessageEventId = effectiveEventId;
                       if (parsed.model) lastModel = parsed.model;
                       if (parsed.conversation_id) newConversationId = parsed.conversation_id;
                       if (parsed.usage) usageData = parsed.usage;
@@ -881,7 +905,7 @@ export const sendAgentMessage = createAsyncThunk(
                       }
 
                       if (chunkContent && isMessageEvent) {
-                        const bufferId = parsed.id || lastMessageEventId;
+                        const bufferId = effectiveEventId || lastMessageEventId;
                         const previousContent = getMessageBuffer(bufferId);
                         const nextContent = toolReasoning
                           ? chunkContent
@@ -889,7 +913,7 @@ export const sendAgentMessage = createAsyncThunk(
                         setMessageBuffer(bufferId, nextContent);
                       }
 
-                      const currentMessageId = parsed.id || lastMessageEventId;
+                      const currentMessageId = effectiveEventId || lastMessageEventId;
                       const currentMessageContent = getMessageBuffer(currentMessageId);
 
 
@@ -925,7 +949,7 @@ export const sendAgentMessage = createAsyncThunk(
                         // For final_response, check if it has different content than accumulated chunks
                         const finalContent = parsed.content || parsed.message || '';
                         const responseMessageId =
-                          parsed.id || previousMessageEventId || lastMessageEventId;
+                          effectiveEventId || previousMessageEventId || lastMessageEventId;
                         const responseBuffer = getMessageBuffer(responseMessageId);
                         const hasDifferentContent =
                           eventType === 'final_response' &&
@@ -956,9 +980,9 @@ export const sendAgentMessage = createAsyncThunk(
                               finalContent ||
                               EMPTY_RESPONSE_FALLBACK);
 
-                        // Use parsed.id for final_response with different content, otherwise use previous streaming ID
+                        // Use effective event ID for final_response with different content, otherwise use previous streaming ID
                         const responseId = hasDifferentContent
-                          ? (parsed.id || generateId())
+                          ? (effectiveEventId || generateId())
                           : (responseMessageId || generateId());
 
 
@@ -1245,7 +1269,11 @@ const chatSlice = createSlice({
         data: response?.content ?? '',
         model: response?.model ?? undefined,
         error: false,
-        metadata: response?.metadata ?? undefined,
+        metadata: {
+          ...(response?.metadata ?? {}),
+          streaming: false,
+          animate: true,
+        },
       });
       agentState.currentQuery = '';
       agentState.status = 'succeeded';
@@ -1322,6 +1350,7 @@ const chatSlice = createSlice({
             progressPct: event?.progress_pct,
             eventContext: event?.event_context,
             timestamp: event?.timestamp || new Date().toISOString(),
+            animate: true,
           },
         });
       }
@@ -1357,6 +1386,7 @@ const chatSlice = createSlice({
           error: false,
           metadata: {
             streaming: markComplete ? false : true,
+            animate: true,
             timestamp: new Date().toISOString(),
           },
         });
@@ -1499,6 +1529,10 @@ const chatSlice = createSlice({
             data: response?.content ?? '',
             model: response?.model ?? undefined,
             error: false,
+            metadata: {
+              streaming: false,
+              animate: true,
+            },
           });
         }
         agentState.currentQuery = '';

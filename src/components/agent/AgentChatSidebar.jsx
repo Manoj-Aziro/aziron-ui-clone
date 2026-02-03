@@ -80,17 +80,29 @@ function showLeftPanel(isRpan, isMob) {
 /**
  * MessageContent component with typing animation
  */
-function MessageContent({ content, isStreaming, messageId }) {
-  const displayedContent = useTypingEffect(content, 50, isStreaming, messageId);
-  const renderedContent = isStreaming ? displayedContent : content;
-  const streamMode = isStreaming ? 'streaming' : 'static';
+function MessageContent({ content, isStreaming, messageId, shouldAnimate }) {
+  const [animateOnce, setAnimateOnce] = useState(shouldAnimate);
+  const shouldStream = isStreaming || animateOnce;
+  const displayedContent = useTypingEffect(content, 50, shouldStream, messageId);
+  const renderedContent = shouldStream ? displayedContent : content;
+  const streamMode = shouldStream ? 'streaming' : 'static';
+
+  useEffect(() => {
+    setAnimateOnce(shouldAnimate);
+  }, [shouldAnimate, messageId]);
+
+  useEffect(() => {
+    if (!isStreaming && animateOnce && displayedContent === content) {
+      setAnimateOnce(false);
+    }
+  }, [animateOnce, content, displayedContent, isStreaming]);
 
   return (
     <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 break-words">
       <Streamdown
         mode={streamMode}
-        parseIncompleteMarkdown={isStreaming}
-        className="prose max-w-none text-sm dark:prose-invert"
+        parseIncompleteMarkdown={shouldStream}
+        className="prose max-w-none text-sm dark:prose-invert break-words [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_pre]:overflow-x-hidden [&_code]:break-words"
       >
         {renderedContent}
       </Streamdown>
@@ -739,6 +751,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                           <MessageContent
                                             content={msg.data}
                                             isStreaming={msg.metadata?.streaming === true}
+                                            shouldAnimate={msg.metadata?.animate === true}
                                             messageId={msg.id}
                                           />
                                         )

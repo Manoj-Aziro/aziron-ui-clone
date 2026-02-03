@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 import { Streamdown } from 'streamdown';
 
 import { cn } from '@/lib/utils';
@@ -34,17 +36,29 @@ const ErrorMessage = ({ content }) => (
 /**
  * Renders a markdown message using Streamdown with typing animation.
  */
-const MarkdownMessage = ({ content, isStreaming, messageId }) => {
-  const displayedContent = useTypingEffect(content, 50, isStreaming, messageId);
-  const renderedContent = isStreaming ? displayedContent : content;
-  const streamMode = isStreaming ? 'streaming' : 'static';
+const MarkdownMessage = ({ content, isStreaming, messageId, shouldAnimate }) => {
+  const [animateOnce, setAnimateOnce] = useState(shouldAnimate);
+  const shouldStream = isStreaming || animateOnce;
+  const displayedContent = useTypingEffect(content, 50, shouldStream, messageId);
+  const renderedContent = shouldStream ? displayedContent : content;
+  const streamMode = shouldStream ? 'streaming' : 'static';
+
+  useEffect(() => {
+    setAnimateOnce(shouldAnimate);
+  }, [shouldAnimate, messageId]);
+
+  useEffect(() => {
+    if (!isStreaming && animateOnce && displayedContent === content) {
+      setAnimateOnce(false);
+    }
+  }, [animateOnce, content, displayedContent, isStreaming]);
 
   return (
     <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800">
       <Streamdown
         mode={streamMode}
-        parseIncompleteMarkdown={isStreaming}
-        className="prose max-w-none text-sm dark:prose-invert"
+        parseIncompleteMarkdown={shouldStream}
+        className="prose max-w-none text-sm dark:prose-invert break-words [&_pre]:whitespace-pre-wrap [&_pre]:break-words [&_pre]:overflow-x-hidden [&_code]:break-words"
       >
         {renderedContent}
       </Streamdown>
@@ -124,6 +138,7 @@ function ChatMessage({ message }) {
           <MarkdownMessage
             content={message.content}
             isStreaming={isStreaming}
+            shouldAnimate={message.metadata?.animate === true}
             messageId={message.id}
           />
         )}
