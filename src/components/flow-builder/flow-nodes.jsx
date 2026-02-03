@@ -43,14 +43,18 @@ export function BaseNode({ data, selected }) {
       <div className="flow-node__body">
         <div className="flow-node__icon">
           {isAgent ? (
-            data.agentAvatar ? <AgentIcon avatar={data.agentAvatar} /> : <IconBrain size={18} stroke={1.8} />
-          ) : (
-            Icon ? <Icon size={18} stroke={1.8} /> : null
-          )}
+            data.agentAvatar ? (
+              <AgentIcon avatar={data.agentAvatar} />
+            ) : (
+              <IconBrain size={18} stroke={1.8} />
+            )
+          ) : Icon ? (
+            <Icon size={18} stroke={1.8} />
+          ) : null}
         </div>
         <div className="flow-node__content">
           <span className="flow-node__label">
-            {isAgent ? (data.agentName || 'Agent') : data.label}
+            {isAgent ? data.agentName || 'Agent' : data.label}
           </span>
           <span className="flow-node__status">
             <span className="flow-node__status-indicator" />

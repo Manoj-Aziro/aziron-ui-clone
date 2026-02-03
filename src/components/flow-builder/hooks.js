@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getAgents, getDiscoveryTools } from '@/services/apiService';
+import { getAgents, getDiscoveryTools, getVaults } from '@/services/apiService';
 import { normalizeToolCategories } from '@/utils/dashboard-data';
 import downloadIcon from '@/assets/png/download.png';
 import uploadIcon from '@/assets/png/upload.png';
@@ -104,4 +104,40 @@ export function useDiscoveryTools() {
   }, []);
 
   return { toolCategories, isLoading, error };
+}
+
+/**
+ * Custom hook to fetch and manage vaults data
+ * @returns {Object} - { vaults, isLoading, error }
+ */
+export function useVaults() {
+  const [vaults, setVaults] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function fetchVaults() {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const response = await getVaults();
+        const data = response?.data?.data?.env_variables || [];
+        if (isMounted) setVaults(Array.isArray(data) ? data : []);
+      } catch (err) {
+        if (isMounted) setError(err?.message || 'Unable to load vaults');
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    }
+
+    fetchVaults();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  return { vaults, isLoading, error };
 }

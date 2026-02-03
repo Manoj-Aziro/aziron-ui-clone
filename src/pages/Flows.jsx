@@ -100,7 +100,6 @@ function Flows() {
 
   const handleSubmit = useCallback(async (flowPayload) => {
     try {
-      console.log('Submitting flow from Flows page:', flowPayload);
       const response = await createFlow(flowPayload);
       toast.success('Flow submitted successfully!');
 
@@ -221,7 +220,6 @@ function Flows() {
                         <DropdownMenuItem
                           onClick={() => {
                             // TODO: Add delete functionality
-                            console.log('Delete flow:', flow.id);
                           }}
                           className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
                         >

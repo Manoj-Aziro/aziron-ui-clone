@@ -16,10 +16,13 @@ export function AddNodeDialog({
   onClose,
   agents,
   toolCategories,
+  vaults,
   isLoadingAgents,
   isLoadingTools,
+  isLoadingVaults,
   agentError,
   toolError,
+  vaultError,
   searchQuery,
   onSearchChange,
   onNodeSelect,
@@ -51,10 +54,13 @@ export function AddNodeDialog({
           <NodePalette
             agents={agents}
             toolCategories={toolCategories}
+            vaults={vaults}
             isLoadingAgents={isLoadingAgents}
             isLoadingTools={isLoadingTools}
+            isLoadingVaults={isLoadingVaults}
             agentError={agentError}
             toolError={toolError}
+            vaultError={vaultError}
             searchQuery={searchQuery}
             onNodeSelect={onNodeSelect}
           />

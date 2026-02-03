@@ -37,15 +37,15 @@
     padding 0.3s ease,
     opacity 0.2s ease,
     flex-basis 0.3s ease;
-/* Response card inside sidebar: match sidebar background */
-.flow-builder__sidebar-response {
-  border: 1px solid var(--flow-border-color);
-  border-radius: 0.75rem;
-  padding: 1rem;
-  background: var(--flow-surface-alt);
-  box-shadow: 0 1px 4px 0 rgba(0,0,0,0.04);
-  margin-bottom: 1.5rem;
-}
+  /* Response card inside sidebar: match sidebar background */
+  .flow-builder__sidebar-response {
+    border: 1px solid var(--flow-border-color);
+    border-radius: 0.75rem;
+    padding: 1rem;
+    background: var(--flow-surface-alt);
+    box-shadow: 0 1px 4px 0 rgba(0, 0, 0, 0.04);
+    margin-bottom: 1.5rem;
+  }
 }
 
 .flow-builder__sidebar--collapsed {

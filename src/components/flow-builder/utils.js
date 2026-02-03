@@ -38,6 +38,20 @@ export function buildNode(type, position, overrides = {}) {
     };
   }
 
+  // Handle dynamic vault nodes that aren't in NODE_LIBRARY_MAP
+  if (!definition && type.startsWith('vault_')) {
+    const vaultKey = type.replace('vault_', '');
+    definition = {
+      label: overrides.data?.vaultKey || vaultKey,
+      icon: IconTool,
+      nodeType: type,
+      description: overrides.data?.vaultDescription || 'Vault secret node',
+      isStarter: false,
+      isTerminal: false,
+      category: 'Vaults',
+    };
+  }
+
   if (!definition) {
     throw new Error(`Unknown node type: ${type}`);
   }
@@ -165,7 +179,6 @@ export function convertApiFlowToBuilderFlow(apiFlow) {
 
   // If connections array is empty, infer sequential connections from node order
   if (connections.length === 0 && apiFlow.nodes.length > 1) {
-    console.log('No connections found, inferring from node sequence...');
     connections = [];
 
     // Create sequential connections based on node order

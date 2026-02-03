@@ -15,24 +15,24 @@ export const LOCAL_STORAGE_KEY = 'jira-issue-analyser-flow';
 export const SNAP_GRID = [24, 24];
 
 export const NODE_LIBRARY = [
-    {
-      type: 'input',
-      label: 'Input',
-      icon: IconDownload,
-      isStarter: true,
-      isTerminal: false,
-      category: 'Flow',
-      description: 'Start of the flow. Represents input to the pipeline.',
-    },
-    {
-      type: 'output',
-      label: 'Output',
-      icon: IconUpload,
-      isStarter: false,
-      isTerminal: true,
-      category: 'Flow',
-      description: 'End of the flow. Represents output from the pipeline.',
-    },
+  {
+    type: 'input',
+    label: 'Input',
+    icon: IconDownload,
+    isStarter: true,
+    isTerminal: false,
+    category: 'Flow',
+    description: 'Start of the flow. Represents input to the pipeline.',
+  },
+  {
+    type: 'output',
+    label: 'Output',
+    icon: IconUpload,
+    isStarter: false,
+    isTerminal: true,
+    category: 'Flow',
+    description: 'End of the flow. Represents output from the pipeline.',
+  },
   {
     type: 'agent',
     label: 'Agent',

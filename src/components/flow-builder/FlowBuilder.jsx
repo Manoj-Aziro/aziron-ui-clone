@@ -27,7 +27,7 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 
-import { useAgents, useDiscoveryTools } from './hooks';
+import { useAgents, useDiscoveryTools, useVaults } from './hooks';
 import { AddNodeDialog } from './AddNodeDialog';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { LOCAL_STORAGE_KEY, SNAP_GRID, defaultEdgeOptions, MOCK_DATA_FLOW_POST } from './constants';
@@ -70,11 +70,12 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
   const [addNodeEdge, setAddNodeEdge] = useState(null);
   const [selectedNode, setSelectedNode] = useState(null);
   const [agentSearch, setAgentSearch] = useState('');
-  
+
   // Use custom hooks for data fetching
   const { agents, isLoading: isLoadingAgents, error: agentError } = useAgents();
   const { toolCategories, isLoading: isLoadingTools, error: toolError } = useDiscoveryTools();
-  
+  const { vaults, isLoading: isLoadingVaults, error: vaultError } = useVaults();
+
   // Accumulate executed node responses for sidebar
   const [executedNodes, setExecutedNodes] = useState([]);
   const executedSidebarRef = useRef(null);
@@ -96,11 +97,9 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
 
   // Step-by-step debug execution handler
   const handleDebugStep = useCallback(async () => {
-    console.log('handleDebugStep isDebugMode:', isDebugMode);
     // Always use latest refs
     const nodesToRun = debugNodesRef.current;
     const stepIdx = debugStepRef.current;
-    console.log(isDebugMode);
     if (
       !isDebugMode ||
       !Array.isArray(nodesToRun) ||
@@ -118,9 +117,7 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
     }
 
     const node = nodesToRun[stepIdx];
-    if (isDebugMode && node) {
-      console.log('Debugging node:', node);
-    }
+
     setNodes((nds) =>
       nds.map((n) => (n.id === node.id ? { ...n, data: { ...n.data, status: 'Executing' } } : n))
     );
@@ -519,7 +516,7 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
       // Prepare node data based on type
       let nodeData = {};
       let nodeType = type;
-      
+
       if (type === 'agent' && itemData) {
         // Agent node
         nodeData = {
@@ -534,6 +531,13 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
           toolName: itemData.value,
           toolLabel: itemData.label,
           toolDescription: itemData.description,
+        };
+      } else if (type === 'vault' && itemData) {
+        // Vault node - create dynamic node type
+        nodeType = `vault_${itemData.key}`;
+        nodeData = {
+          vaultKey: itemData.key,
+          vaultDescription: itemData.description,
         };
       }
 
@@ -771,13 +775,11 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
                 setDebugNodesToExecute(debugOrder);
                 debugNodesRef.current = debugOrder;
                 debugStepRef.current = 0;
-                console.log('Debug button click, set isDebugMode true');
                 // handleDebugStep will be triggered by useEffect below
               } else {
                 // If already in debug mode, update debugNodesToExecute in case nodes/edges changed, then step
                 setDebugNodesToExecute(debugOrder);
                 debugNodesRef.current = debugOrder;
-                console.log('Debug button click, isDebugMode already true');
                 setTimeout(() => handleDebugStep(), 0);
               }
             }}
@@ -976,10 +978,13 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
         onClose={closeAddNodeModal}
         agents={agents}
         toolCategories={toolCategories}
+        vaults={vaults}
         isLoadingAgents={isLoadingAgents}
         isLoadingTools={isLoadingTools}
+        isLoadingVaults={isLoadingVaults}
         agentError={agentError}
         toolError={toolError}
+        vaultError={vaultError}
         searchQuery={agentSearch}
         onSearchChange={setAgentSearch}
         onNodeSelect={handleAddNodeSelection}
