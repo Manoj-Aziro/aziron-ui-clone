@@ -32,7 +32,7 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { getDiscoveryTools } from '@/services/apiService';
+import { getDiscoveryTools, getAgents } from '@/services/apiService';
 import { cn } from '@/lib/utils';
 
 const PREDEFINED_CATEGORY_SCHEMA_FORMS = {
@@ -126,8 +126,6 @@ const formatLabel = (value = '') =>
     .replace(/\b\w/g, (char) => char.toUpperCase())
     .trim();
 
-const getCategoryKey = (value = '') => value.toLowerCase().replace(/[\s-]+/g, '_');
-
 function getFormDefinition(category) {
   if (!category) {
     return { title: '', description: '', fields: [] };
@@ -213,45 +211,67 @@ function renderCategoryIcon(category) {
 }
 
 export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} }) {
-  const [categories, setCategories] = useState([]);
+  const [tiles, setTiles] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [activeCategory, setActiveCategory] = useState(null);
+  const [activeTile, setActiveTile] = useState(null);
   const [modalMode, setModalMode] = useState('create');
   const [selectedToolIds, setSelectedToolIds] = useState([]);
+  const [selectedAgentIds, setSelectedAgentIds] = useState([]);
   const form = useForm({ defaultValues: {} });
   const modalInputsDisabled = false;
 
   const categoryConfigurations = values?.categoryConfigurations;
+  const agentConfigurations = values?.agentConfiguration;
   const configurations = useMemo(() => categoryConfigurations || {}, [categoryConfigurations]);
   const selectedCount = Object.keys(configurations).length;
+  const selectedAgentsCount = selectedAgentIds.length;
 
-  const currentDefinition = useMemo(() => getFormDefinition(activeCategory), [activeCategory]);
+  const currentDefinition = useMemo(() => getFormDefinition(activeTile), [activeTile]);
 
   useEffect(() => {
     let mounted = true;
 
-    const loadCategories = async () => {
+    const loadAllTiles = async () => {
       setIsLoading(true);
 
       try {
-        const response = await getDiscoveryTools();
-        const rawData = response?.data?.data;
+        // Fetch both agents and tool categories in parallel
+        const [agentsResponse, toolsResponse] = await Promise.all([
+          getAgents().catch((err) => ({ error: err })),
+          getDiscoveryTools().catch((err) => ({ error: err })),
+        ]);
 
-        if (!mounted) {
-          return;
+        if (!mounted) return;
+
+        const allTiles = [];
+
+        // 1. Add Agents tile (always first)
+        const agentsData = agentsResponse?.data?.data || agentsResponse?.data || [];
+        const agentsList = Array.isArray(agentsData) ? agentsData : [];
+
+        allTiles.push({
+          type: 'agents',
+          category_name: 'agents',
+          display_name: 'Agents',
+          item_count: agentsList.length,
+          icon_base64: undefined,
+          items: agentsList,
+        });
+
+        // Load saved agent selections if they exist
+        if (agentConfigurations?.selectedAgentIds) {
+          setSelectedAgentIds(agentConfigurations.selectedAgentIds);
         }
 
-        // Transform API response to match component structure
-        const transformedCategories = [];
-
-        if (rawData && typeof rawData === 'object') {
-          Object.entries(rawData).forEach(([categoryKey, toolsArray]) => {
+        // 2. Add Tool Categories
+        const rawToolsData = toolsResponse?.data?.data;
+        if (rawToolsData && typeof rawToolsData === 'object') {
+          Object.entries(rawToolsData).forEach(([categoryKey, toolsArray]) => {
             if (!Array.isArray(toolsArray) || toolsArray.length === 0) {
               return;
             }
 
-            // Get the hardcoded schema for this category, or use default
             const categorySchema =
               PREDEFINED_CATEGORY_SCHEMA_FORMS[categoryKey] ||
               PREDEFINED_CATEGORY_SCHEMA_FORMS._default;
@@ -262,67 +282,74 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
               version: tool?.version || '1.0.0',
               description: tool?.description || '',
               category: categoryKey,
-              // Use hardcoded schema instead of API schema
               schema: categorySchema,
             }));
 
-            // Get display name from first tool or format category key
-            const displayName = formatLabel(categoryKey);
-
-            transformedCategories.push({
+            allTiles.push({
+              type: 'tool_category',
               category_name: categoryKey,
-              display_name: displayName,
+              display_name: formatLabel(categoryKey),
+              item_count: transformedTools.length,
+              icon_base64: undefined,
+              items: transformedTools,
+              // For backward compatibility with tool categories
               tool_count: transformedTools.length,
-              icon_base64: undefined, // API doesn't provide icons
               tools: transformedTools,
             });
           });
         }
 
         if (mounted) {
-          setCategories(transformedCategories);
+          setTiles(allTiles);
           setIsLoading(false);
         }
       } catch (error) {
         if (mounted) {
-          console.error('Failed to load tool categories:', error);
-          setCategories([]);
+          console.error('Failed to load tiles:', error);
+          setTiles([]);
           setIsLoading(false);
         }
       }
     };
 
-    loadCategories();
+    loadAllTiles();
 
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [agentConfigurations]);
 
   const closeDialog = useCallback(() => {
     setDialogOpen(false);
-    setActiveCategory(null);
+    setActiveTile(null);
     setSelectedToolIds([]);
     form.reset({});
   }, [form]);
 
   const openDialog = useCallback(
-    (category, mode = 'create') => {
-      if (!category) {
+    (tile, mode = 'create') => {
+      if (!tile) return;
+
+      // Handle agents tile
+      if (tile.type === 'agents') {
+        setDialogOpen(true);
+        setActiveTile(tile);
+        setModalMode(mode);
         return;
       }
 
-      const existingEntry = configurations[category.category_name];
-      const definition = getFormDefinition(category);
+      // Handle tool category tiles
+      const existingEntry = configurations[tile.category_name];
+      const definition = getFormDefinition(tile);
       const defaults = buildDefaultValues(definition.fields, existingEntry?.configValues);
 
       form.reset(defaults);
       setSelectedToolIds(
         existingEntry?.selectedToolIds?.length
           ? existingEntry.selectedToolIds
-          : category.tools.map((tool) => tool.id)
+          : tile.tools.map((tool) => tool.id)
       );
-      setActiveCategory(category);
+      setActiveTile(tile);
       setModalMode(mode);
       setDialogOpen(true);
     },
@@ -331,10 +358,19 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
 
   const handleSaveConfiguration = useCallback(
     (formValues) => {
-      if (!activeCategory) {
+      if (!activeTile) return;
+
+      // Handle agents
+      if (activeTile.type === 'agents') {
+        onFieldChange('agentConfiguration', {
+          selectedAgentIds,
+          updatedAt: new Date().toISOString(),
+        });
+        closeDialog();
         return;
       }
 
+      // Handle tool categories
       const definition = currentDefinition;
       const normalizedValues = { ...formValues };
       definition.fields.forEach((field) => {
@@ -348,10 +384,10 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
 
       const updated = {
         ...configurations,
-        [activeCategory.category_name]: {
+        [activeTile.category_name]: {
           configValues: normalizedValues,
           selectedToolIds,
-          categoryLabel: activeCategory.display_name || formatLabel(activeCategory.category_name),
+          categoryLabel: activeTile.display_name || formatLabel(activeTile.category_name),
           updatedAt: new Date().toISOString(),
         },
       };
@@ -359,7 +395,15 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
       onFieldChange('categoryConfigurations', updated);
       closeDialog();
     },
-    [activeCategory, closeDialog, configurations, currentDefinition, onFieldChange, selectedToolIds]
+    [
+      activeTile,
+      closeDialog,
+      configurations,
+      currentDefinition,
+      onFieldChange,
+      selectedToolIds,
+      selectedAgentIds,
+    ]
   );
 
   const handleDeleteConfiguration = useCallback(
@@ -383,6 +427,18 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
     });
   }, []);
 
+  const toggleAgentSelection = useCallback((agentId, checked) => {
+    setSelectedAgentIds((previous) => {
+      if (checked) {
+        if (previous.includes(agentId)) {
+          return previous;
+        }
+        return [...previous, agentId];
+      }
+      return previous.filter((id) => id !== agentId);
+    });
+  }, []);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -402,19 +458,30 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           Loading categories...
         </Card>
-      ) : categories?.length === 0 ? (
+      ) : tiles?.length === 0 ? (
         <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">
           No tool categories are available yet.
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {categories.map((category) => {
-            const isSelected = Boolean(configurations[category.category_name]);
-            const label = category.display_name || formatLabel(category.category_name);
+          {tiles.map((tile) => {
+            const isAgentsTile = tile.type === 'agents';
+            const isSelected = isAgentsTile
+              ? selectedAgentsCount > 0
+              : Boolean(configurations[tile.category_name]);
+            const label = tile.display_name || formatLabel(tile.category_name);
+            const itemCount = tile.item_count;
+            const itemLabel = isAgentsTile
+              ? itemCount === 1
+                ? 'agent'
+                : 'agents'
+              : itemCount === 1
+                ? 'tool'
+                : 'tools';
 
             return (
               <Card
-                key={category.category_name}
+                key={tile.category_name}
                 className={cn(
                   'relative flex items-center gap-4 overflow-hidden border border-border/60 bg-card/60 p-4 transition focus-within:ring-2 focus-within:ring-ring',
                   isSelected ? 'border-emerald-500/60 bg-emerald-500/5' : undefined
@@ -427,24 +494,24 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                 )}
                 <div className="flex flex-1 items-center gap-3 pl-2 sm:pl-4">
                   <div className="relative flex h-12 w-12 items-center justify-center rounded-xl bg-background/60">
-                    {renderCategoryIcon(category)}
+                    {renderCategoryIcon(tile)}
                   </div>
                   <div className="flex flex-col">
                     <span className="text-base font-semibold text-foreground">{label}</span>
                     <span className="text-sm text-muted-foreground">
-                      {category.tool_count} {category.tool_count === 1 ? 'tool' : 'tools'}
+                      {itemCount} {itemLabel}
                     </span>
                   </div>
                 </div>
                 <div className="flex items-center gap-1">
-                  {isSelected && (
+                  {isSelected && !isAgentsTile && (
                     <>
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon"
                         className="text-muted-foreground hover:text-foreground"
-                        onClick={() => openDialog(category, 'edit')}
+                        onClick={() => openDialog(tile, 'edit')}
                         aria-label={`Edit ${label}`}
                       >
                         <PencilLine className="h-4 w-4" />
@@ -454,21 +521,21 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
                         variant="ghost"
                         size="icon"
                         className="text-destructive hover:text-destructive"
-                        onClick={() => handleDeleteConfiguration(category.category_name)}
+                        onClick={() => handleDeleteConfiguration(tile.category_name)}
                         aria-label={`Remove ${label}`}
                       >
                         <X className="h-4 w-4" />
                       </Button>
                     </>
                   )}
-                  {!isSelected && (
+                  {(!isSelected || isAgentsTile) && (
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
                       className="text-muted-foreground hover:text-foreground"
-                      onClick={() => openDialog(category, 'create')}
-                      aria-label={`Configure ${label}`}
+                      onClick={() => openDialog(tile, isAgentsTile ? 'select' : 'create')}
+                      aria-label={isAgentsTile ? `Select ${label}` : `Configure ${label}`}
                     >
                       <Plus className="h-5 w-5" />
                     </Button>
@@ -485,145 +552,210 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
         onOpenChange={(open) => (!open ? closeDialog() : setDialogOpen(true))}
       >
         <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
-          {activeCategory ? (
+          {activeTile ? (
             <>
               <DialogHeader>
                 <DialogTitle>
-                  {modalMode === 'edit' ? 'Edit' : 'Configure'}{' '}
-                  {activeCategory.display_name || formatLabel(activeCategory.category_name)}
+                  {activeTile.type === 'agents'
+                    ? 'Select Agents'
+                    : `${modalMode === 'edit' ? 'Edit' : 'Configure'} ${activeTile.display_name || formatLabel(activeTile.category_name)}`}
                 </DialogTitle>
-                <DialogDescription>{currentDefinition.description}</DialogDescription>
+                <DialogDescription>
+                  {activeTile.type === 'agents'
+                    ? 'Choose agents that can be used with this configuration.'
+                    : currentDefinition.description}
+                </DialogDescription>
               </DialogHeader>
-              <Form {...form}>
-                <form onSubmit={form.handleSubmit(handleSaveConfiguration)} className="space-y-6">
-                  <div className="flex flex-col gap-6 lg:flex-row">
-                    <div className="space-y-3 lg:w-5/12">
-                      <p className="text-sm font-semibold text-foreground">Selected tools</p>
+
+              {activeTile.type === 'agents' ? (
+                // Agents Modal Content
+                <>
+                  <div className="space-y-3">
+                    {activeTile.items.length === 0 ? (
+                      <div className="py-8 text-center text-sm text-muted-foreground">
+                        No agents available yet.
+                      </div>
+                    ) : (
                       <div className="divide-y rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
-                        {activeCategory.tools.map((tool) => {
-                          const isChecked = selectedToolIds.includes(tool.id);
+                        {activeTile.items.map((agent) => {
+                          const isChecked = selectedAgentIds.includes(agent.id);
                           return (
                             <label
-                              key={tool.id}
-                              className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground"
+                              key={agent.id}
+                              className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground hover:bg-muted/20 cursor-pointer"
                             >
                               <input
                                 type="checkbox"
                                 className="mt-1 h-4 w-4 rounded border-border text-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 checked={isChecked}
                                 onChange={(event) =>
-                                  toggleToolSelection(tool.id, event.target.checked)
+                                  toggleAgentSelection(agent.id, event.target.checked)
                                 }
-                                aria-label={`Select ${tool.name}`}
+                                aria-label={`Select ${agent.name}`}
                               />
-                              <div>
-                                <div className="font-medium capitalize">
-                                  {formatLabel(tool.name)}
+                              <div className="flex-1">
+                                <div className="font-medium">{agent.name}</div>
+                                {agent.description && (
+                                  <p className="text-xs text-muted-foreground mt-1">
+                                    {agent.description}
+                                  </p>
+                                )}
+                                <div className="flex gap-2 mt-1 text-xs text-muted-foreground">
+                                  <span>{agent.provider}</span>
+                                  <span>•</span>
+                                  <span>{agent.model}</span>
                                 </div>
-                                <p className="text-xs text-muted-foreground">{tool.description}</p>
                               </div>
                             </label>
                           );
                         })}
-                        {activeCategory.tools.length === 0 && (
-                          <div className="px-4 py-3 text-sm text-muted-foreground">
-                            No tools found.
-                          </div>
-                        )}
                       </div>
-                    </div>
-
-                    <div
-                      className="hidden lg:block lg:h-auto lg:w-px lg:bg-border/60"
-                      aria-hidden="true"
-                    />
-
-                    <div className="flex-1 space-y-4">
-                      <div className="space-y-4">
-                        {currentDefinition.fields.map((field) => (
-                          <FormField
-                            key={field.name}
-                            control={form.control}
-                            name={field.name}
-                            rules={undefined}
-                            render={({ field: controllerField, fieldState }) => (
-                              <FormItem>
-                                <FormLabel>
-                                  {field.label}
-                                  {field.required && (
-                                    <span className="ml-1 text-destructive">*</span>
-                                  )}
-                                </FormLabel>
-                                <FormControl>
-                                  {field.type === 'select' ? (
-                                    <Select
-                                      value={controllerField.value ?? ''}
-                                      onValueChange={controllerField.onChange}
-                                      disabled={field.disabled || modalInputsDisabled}
-                                    >
-                                      <SelectTrigger aria-invalid={fieldState.invalid}>
-                                        <SelectValue
-                                          placeholder={field.placeholder || 'Select an option'}
-                                        />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        {field.options?.map((option) => (
-                                          <SelectItem key={option.value} value={option.value}>
-                                            {option.label}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
-                                  ) : field.type === 'textarea' ? (
-                                    <Textarea
-                                      rows={4}
-                                      placeholder={field.placeholder}
-                                      aria-invalid={fieldState.invalid}
-                                      {...controllerField}
-                                      disabled={modalInputsDisabled}
-                                    />
-                                  ) : field.type === 'switch' ? (
-                                    <div className="flex items-center gap-3">
-                                      <Switch
-                                        checked={Boolean(controllerField.value)}
-                                        onCheckedChange={controllerField.onChange}
-                                        aria-label={field.label}
-                                        disabled={modalInputsDisabled}
-                                      />
-                                      <span className="text-sm text-muted-foreground">
-                                        {field.placeholder || 'Toggle'}
-                                      </span>
-                                    </div>
-                                  ) : (
-                                    <Input
-                                      type={field.type === 'number' ? 'number' : 'text'}
-                                      placeholder={field.placeholder}
-                                      aria-invalid={fieldState.invalid}
-                                      {...controllerField}
-                                      disabled={modalInputsDisabled}
-                                    />
-                                  )}
-                                </FormControl>
-                                {field.description && (
-                                  <FormDescription>{field.description}</FormDescription>
-                                )}
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                        ))}
-                      </div>
-                    </div>
+                    )}
                   </div>
-
                   <DialogFooter className="pt-2">
                     <Button type="button" variant="ghost" onClick={closeDialog}>
                       Cancel
                     </Button>
-                    <Button type="submit">Save configuration</Button>
+                    <Button type="button" onClick={handleSaveConfiguration}>
+                      Save selection ({selectedAgentsCount} selected)
+                    </Button>
                   </DialogFooter>
-                </form>
-              </Form>
+                </>
+              ) : (
+                // Tool Category Modal Content
+                <Form {...form}>
+                  <form onSubmit={form.handleSubmit(handleSaveConfiguration)} className="space-y-6">
+                    <div className="flex flex-col gap-6 lg:flex-row">
+                      <div className="space-y-3 lg:w-5/12">
+                        <p className="text-sm font-semibold text-foreground">Selected tools</p>
+                        <div className="divide-y rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
+                          {activeTile.tools.map((tool) => {
+                            const isChecked = selectedToolIds.includes(tool.id);
+                            return (
+                              <label
+                                key={tool.id}
+                                className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground"
+                              >
+                                <input
+                                  type="checkbox"
+                                  className="mt-1 h-4 w-4 rounded border-border text-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                  checked={isChecked}
+                                  onChange={(event) =>
+                                    toggleToolSelection(tool.id, event.target.checked)
+                                  }
+                                  aria-label={`Select ${tool.name}`}
+                                />
+                                <div>
+                                  <div className="font-medium capitalize">
+                                    {formatLabel(tool.name)}
+                                  </div>
+                                  <p className="text-xs text-muted-foreground">
+                                    {tool.description}
+                                  </p>
+                                </div>
+                              </label>
+                            );
+                          })}
+                          {activeTile.tools.length === 0 && (
+                            <div className="px-4 py-3 text-sm text-muted-foreground">
+                              No tools found.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div
+                        className="hidden lg:block lg:h-auto lg:w-px lg:bg-border/60"
+                        aria-hidden="true"
+                      />
+
+                      <div className="flex-1 space-y-4">
+                        <div className="space-y-4">
+                          {currentDefinition.fields.map((field) => (
+                            <FormField
+                              key={field.name}
+                              control={form.control}
+                              name={field.name}
+                              rules={undefined}
+                              render={({ field: controllerField, fieldState }) => (
+                                <FormItem>
+                                  <FormLabel>
+                                    {field.label}
+                                    {field.required && (
+                                      <span className="ml-1 text-destructive">*</span>
+                                    )}
+                                  </FormLabel>
+                                  <FormControl>
+                                    {field.type === 'select' ? (
+                                      <Select
+                                        value={controllerField.value ?? ''}
+                                        onValueChange={controllerField.onChange}
+                                        disabled={field.disabled || modalInputsDisabled}
+                                      >
+                                        <SelectTrigger aria-invalid={fieldState.invalid}>
+                                          <SelectValue
+                                            placeholder={field.placeholder || 'Select an option'}
+                                          />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {field.options?.map((option) => (
+                                            <SelectItem key={option.value} value={option.value}>
+                                              {option.label}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                    ) : field.type === 'textarea' ? (
+                                      <Textarea
+                                        rows={4}
+                                        placeholder={field.placeholder}
+                                        aria-invalid={fieldState.invalid}
+                                        {...controllerField}
+                                        disabled={modalInputsDisabled}
+                                      />
+                                    ) : field.type === 'switch' ? (
+                                      <div className="flex items-center gap-3">
+                                        <Switch
+                                          checked={Boolean(controllerField.value)}
+                                          onCheckedChange={controllerField.onChange}
+                                          aria-label={field.label}
+                                          disabled={modalInputsDisabled}
+                                        />
+                                        <span className="text-sm text-muted-foreground">
+                                          {field.placeholder || 'Toggle'}
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <Input
+                                        type={field.type === 'number' ? 'number' : 'text'}
+                                        placeholder={field.placeholder}
+                                        aria-invalid={fieldState.invalid}
+                                        {...controllerField}
+                                        disabled={modalInputsDisabled}
+                                      />
+                                    )}
+                                  </FormControl>
+                                  {field.description && (
+                                    <FormDescription>{field.description}</FormDescription>
+                                  )}
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <DialogFooter className="pt-2">
+                      <Button type="button" variant="ghost" onClick={closeDialog}>
+                        Cancel
+                      </Button>
+                      <Button type="submit">Save configuration</Button>
+                    </DialogFooter>
+                  </form>
+                </Form>
+              )}
             </>
           ) : (
             <div className="flex items-center justify-center py-12">
@@ -646,6 +778,10 @@ ToolConfigurationStep.propTypes = {
         updatedAt: PropTypes.string,
       })
     ),
+    agentConfiguration: PropTypes.shape({
+      selectedAgentIds: PropTypes.arrayOf(PropTypes.string),
+      updatedAt: PropTypes.string,
+    }),
   }),
   onFieldChange: PropTypes.func,
 };
