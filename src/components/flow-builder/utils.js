@@ -1,5 +1,5 @@
 import { NODE_LIBRARY_MAP, defaultEdgeOptions, MOCK_DATA_FLOW } from './constants';
-import { IconTool } from '@tabler/icons-react';
+import { IconTool, IconLock, IconDatabase } from '@tabler/icons-react';
 
 /**
  * Generate a unique ID with a prefix
@@ -43,7 +43,7 @@ export function buildNode(type, position, overrides = {}) {
     const vaultKey = type.replace('vault_', '');
     definition = {
       label: overrides.data?.vaultKey || vaultKey,
-      icon: IconTool,
+      icon: IconLock,
       nodeType: type,
       description: overrides.data?.vaultDescription || 'Vault secret node',
       isStarter: false,
@@ -57,7 +57,7 @@ export function buildNode(type, position, overrides = {}) {
     const storageId = type.replace('storage_', '');
     definition = {
       label: overrides.data?.storageName || storageId,
-      icon: IconTool,
+      icon: IconDatabase,
       nodeType: type,
       description: overrides.data?.storageDescription || 'Vector database node',
       isStarter: false,

@@ -1,5 +1,4 @@
-import { useRef } from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -13,7 +12,14 @@ import {
   useNodesState,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { IconListCheck, IconListDetails, IconPlayerPlay } from '@tabler/icons-react';
+import {
+  IconListCheck,
+  IconListDetails,
+  IconPlayerPlay,
+  IconTool,
+  IconLock,
+  IconDatabase,
+} from '@tabler/icons-react';
 import { toast } from 'sonner';
 
 import { getFlow, createFlow } from '@/services/apiService';
@@ -525,6 +531,7 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
           toolName: itemData.value,
           toolLabel: itemData.label,
           toolDescription: itemData.description,
+          icon: IconTool,
         };
       } else if (type === 'vault' && itemData) {
         // Vault node - create dynamic node type
@@ -532,6 +539,7 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
         nodeData = {
           vaultKey: itemData.key,
           vaultDescription: itemData.description,
+          icon: IconLock,
         };
       } else if (type === 'storage' && itemData) {
         // Storage node - create dynamic node type
@@ -540,6 +548,7 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
           storageId: itemData.id,
           storageName: itemData.name,
           storageDescription: itemData.description,
+          icon: IconDatabase,
         };
       }
 

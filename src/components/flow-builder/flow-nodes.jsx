@@ -1,6 +1,13 @@
 import PropTypes from 'prop-types';
 import { BaseEdge, EdgeLabelRenderer, Handle, Position, getBezierPath } from '@xyflow/react';
-import { IconBook2, IconPlus, IconTrash, IconPlayerPlay, IconCopyPlus } from '@tabler/icons-react';
+import {
+  IconBook2,
+  IconPlus,
+  IconTrash,
+  IconPlayerPlay,
+  IconCopyPlus,
+  IconBrain,
+} from '@tabler/icons-react';
 import { cn } from '@/lib/utils';
 import { NODE_LIBRARY_MAP } from './constants';
 

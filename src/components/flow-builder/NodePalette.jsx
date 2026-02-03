@@ -236,11 +236,18 @@ export function NodePalette({
 function AgentNodeCard({ agent, onSelect }) {
   let avatarNode;
 
+  // Handle mock/special node types
   if (agent.avatar === 'input-icon') {
     avatarNode = <AgentIcon avatar={{ type: 'icon', icon: downloadIcon, alt: 'Input' }} />;
   } else if (agent.avatar === 'output-icon') {
     avatarNode = <AgentIcon avatar={{ type: 'icon', icon: uploadIcon, alt: 'Output' }} />;
-  } else {
+  }
+  // Handle agent with existing agentAvatar object
+  else if (agent.agentAvatar) {
+    avatarNode = <AgentIcon avatar={agent.agentAvatar} />;
+  }
+  // Fallback: generate avatar from agent data
+  else {
     const avatar = getAgentAvatar(agent);
     avatarNode = <AgentIcon avatar={avatar} />;
   }
