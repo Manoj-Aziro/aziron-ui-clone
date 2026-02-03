@@ -16,15 +16,15 @@ export function NodePalette({
   agents = [],
   toolCategories = [],
   vaults = [],
-  storage = [],
+  knowledgeHub = [],
   isLoadingAgents = false,
   isLoadingTools = false,
   isLoadingVaults = false,
-  isLoadingStorage = false,
+  isLoadingKnowledgeHub = false,
   agentError = null,
   toolError = null,
   vaultError = null,
-  storageError = null,
+  knowledgeHubError = null,
   searchQuery = '',
   onNodeSelect,
 }) {
@@ -49,8 +49,8 @@ export function NodePalette({
         (vault.description || '').toLowerCase().includes(searchQuery.trim().toLowerCase())
   );
 
-  // Filter storage based on search
-  const filteredStorage = storage.filter((db) =>
+  // Filter knowledgeHub based on search
+  const filteredKnowledgeHub = knowledgeHub.filter((db) =>
     searchQuery.trim() === ''
       ? true
       : (db.name || '').toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
@@ -61,7 +61,7 @@ export function NodePalette({
   const hasResults =
     filteredAgents.length > 0 ||
     filteredVaults.length > 0 ||
-    filteredStorage.length > 0 ||
+    filteredKnowledgeHub.length > 0 ||
     toolCategories.some((category) =>
       category.tools.some(
         (tool) =>
@@ -71,14 +71,14 @@ export function NodePalette({
       )
     );
 
-  if (isLoadingAgents || isLoadingTools || isLoadingVaults || isLoadingStorage) {
+  if (isLoadingAgents || isLoadingTools || isLoadingVaults || isLoadingKnowledgeHub) {
     return <div className="text-center py-8 text-muted-foreground">Loading nodes...</div>;
   }
 
-  if (agentError || toolError || vaultError || storageError) {
+  if (agentError || toolError || vaultError || knowledgeHubError) {
     return (
       <div className="text-center py-8 text-destructive">
-        {agentError || toolError || vaultError || storageError}
+        {agentError || toolError || vaultError || knowledgeHubError}
       </div>
     );
   }
@@ -189,29 +189,29 @@ export function NodePalette({
         </Collapsible>
       )}
 
-      {/* Storage Section */}
-      {filteredStorage.length > 0 && (
+      {/* Knowledge Hub Section */}
+      {filteredKnowledgeHub.length > 0 && (
         <Collapsible
-          open={openSection === 'storage'}
-          onOpenChange={() => handleSectionToggle('storage')}
+          open={openSection === 'knowledgeHub'}
+          onOpenChange={() => handleSectionToggle('knowledgeHub')}
           className="mb-4"
         >
           <CollapsibleTrigger className="flex items-center justify-between w-full px-2 py-2 text-sm font-semibold text-foreground hover:bg-accent rounded-md transition-colors">
-            <span>Storage ({filteredStorage.length})</span>
+            <span>Knowledge Hub ({filteredKnowledgeHub.length})</span>
             <IconChevronDown
               className={cn(
                 'h-4 w-4 transition-transform duration-200',
-                openSection === 'storage' && 'rotate-180'
+                openSection === 'knowledgeHub' && 'rotate-180'
               )}
             />
           </CollapsibleTrigger>
           <CollapsibleContent className="mt-2">
             <div className="grid grid-cols-3 gap-3 px-1">
-              {filteredStorage.map((db) => (
-                <StorageNodeCard
+              {filteredKnowledgeHub.map((db) => (
+                <KnowledgeHubNodeCard
                   key={db.id}
                   database={db}
-                  onSelect={() => onNodeSelect('storage', db)}
+                  onSelect={() => onNodeSelect('knowledgeHub', db)}
                 />
               ))}
             </div>
@@ -319,10 +319,10 @@ function VaultNodeCard({ vault, onSelect }) {
 }
 
 /**
- * StorageNodeCard Component
- * Renders a single storage/vector database node card
+ * KnowledgeHubNodeCard Component
+ * Renders a single knowledge hub/vector database node card
  */
-function StorageNodeCard({ database, onSelect }) {
+function KnowledgeHubNodeCard({ database, onSelect }) {
   return (
     <button
       type="button"

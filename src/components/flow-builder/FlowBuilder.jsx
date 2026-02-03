@@ -26,7 +26,7 @@ import { getFlow, createFlow } from '@/services/apiService';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-import { useAgents, useDiscoveryTools, useVaults, useStorage } from './hooks';
+import { useAgents, useDiscoveryTools, useVaults, useKnowledgeHub } from './hooks';
 import { AddNodeDialog } from './AddNodeDialog';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { LOCAL_STORAGE_KEY, SNAP_GRID, defaultEdgeOptions, MOCK_DATA_FLOW_POST } from './constants';
@@ -39,7 +39,7 @@ import {
   loadFlow,
   createDefaultFlow,
 } from './utils';
-import { nodeTypes, edgeTypes } from './flow-nodes';
+import { nodeTypes, edgeTypes } from './FlowNodes';
 
 import './flow-builder.css';
 
@@ -74,7 +74,11 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
   const { agents, isLoading: isLoadingAgents, error: agentError } = useAgents();
   const { toolCategories, isLoading: isLoadingTools, error: toolError } = useDiscoveryTools();
   const { vaults, isLoading: isLoadingVaults, error: vaultError } = useVaults();
-  const { storage, isLoading: isLoadingStorage, error: storageError } = useStorage();
+  const {
+    knowledgeHub,
+    isLoading: isLoadingKnowledgeHub,
+    error: knowledgeHubError,
+  } = useKnowledgeHub();
 
   // Accumulate executed node responses for sidebar
   const [executedNodes, setExecutedNodes] = useState([]);
@@ -541,13 +545,13 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
           vaultDescription: itemData.description,
           icon: IconLock,
         };
-      } else if (type === 'storage' && itemData) {
-        // Storage node - create dynamic node type
-        nodeType = `storage_${itemData.id}`;
+      } else if (type === 'knowledgeHub' && itemData) {
+        // KnowledgeHub node - create dynamic node type
+        nodeType = `knowledgeHub_${itemData.id}`;
         nodeData = {
-          storageId: itemData.id,
-          storageName: itemData.name,
-          storageDescription: itemData.description,
+          knowledgeHubId: itemData.id,
+          knowledgeHubName: itemData.name,
+          knowledgeHubDescription: itemData.description,
           icon: IconDatabase,
         };
       }
@@ -990,15 +994,15 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
         agents={agents}
         toolCategories={toolCategories}
         vaults={vaults}
-        storage={storage}
+        knowledgeHub={knowledgeHub}
         isLoadingAgents={isLoadingAgents}
         isLoadingTools={isLoadingTools}
         isLoadingVaults={isLoadingVaults}
-        isLoadingStorage={isLoadingStorage}
+        isLoadingKnowledgeHub={isLoadingKnowledgeHub}
         agentError={agentError}
         toolError={toolError}
         vaultError={vaultError}
-        storageError={storageError}
+        knowledgeHubError={knowledgeHubError}
         searchQuery={agentSearch}
         onSearchChange={setAgentSearch}
         onNodeSelect={handleAddNodeSelection}

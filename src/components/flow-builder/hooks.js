@@ -143,18 +143,18 @@ export function useVaults() {
 }
 
 /**
- * Custom hook to fetch and manage storage (vector databases) data
- * @returns {Object} - { storage, isLoading, error }
+ * Custom hook to fetch and manage knowledgeHub (vector databases) data
+ * @returns {Object} - { knowledgeHub, isLoading, error }
  */
-export function useStorage() {
-  const [storage, setStorage] = useState([]);
+export function useKnowledgeHub() {
+  const [knowledgeHub, setKnowledgeHub] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
     let isMounted = true;
 
-    async function fetchStorage() {
+    async function fetchKnowledgeHub() {
       setIsLoading(true);
       setError(null);
       try {
@@ -165,20 +165,20 @@ export function useStorage() {
           : Array.isArray(payload)
             ? payload
             : [];
-        if (isMounted) setStorage(data);
+        if (isMounted) setKnowledgeHub(data);
       } catch (err) {
-        if (isMounted) setError(err?.message || 'Unable to load storage');
+        if (isMounted) setError(err?.message || 'Unable to load knowledge hub');
       } finally {
         if (isMounted) setIsLoading(false);
       }
     }
 
-    fetchStorage();
+    fetchKnowledgeHub();
 
     return () => {
       isMounted = false;
     };
   }, []);
 
-  return { storage, isLoading, error };
+  return { knowledgeHub, isLoading, error };
 }

@@ -53,16 +53,16 @@ export function buildNode(type, position, overrides = {}) {
   }
 
   // Handle dynamic storage nodes that aren't in NODE_LIBRARY_MAP
-  if (!definition && type.startsWith('storage_')) {
-    const storageId = type.replace('storage_', '');
+  if (!definition && type.startsWith('knowledgeHub_')) {
+    const knowledgeHubId = type.replace('knowledgeHub_', '');
     definition = {
-      label: overrides.data?.storageName || storageId,
+      label: overrides.data?.knowledgeHubName || knowledgeHubId,
       icon: IconDatabase,
       nodeType: type,
-      description: overrides.data?.storageDescription || 'Vector database node',
+      description: overrides.data?.knowledgeHubDescription || 'Vector database node',
       isStarter: false,
       isTerminal: false,
-      category: 'Storage',
+      category: 'Knowledge Hub',
     };
   }
 
