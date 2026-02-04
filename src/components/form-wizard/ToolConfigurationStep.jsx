@@ -5,6 +5,9 @@ import { Check, Loader2, PencilLine, Plus, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+import { Separator } from '@/components/ui/separator';
 import {
   Dialog,
   DialogContent,
@@ -203,12 +206,467 @@ function renderCategoryIcon(category) {
   const fallback = (category.display_name || category.category_name || '?')
     .slice(0, 1)
     .toUpperCase();
+
   return (
     <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-muted font-semibold text-foreground">
       {fallback}
     </div>
   );
 }
+
+// Modular Components
+function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration }) {
+  const isAgentsTile = tile.type === 'agents';
+  const isVaultsTile = tile.type === 'vaults';
+  const label = tile.display_name || formatLabel(tile.category_name);
+  const itemCount = tile.item_count;
+  const itemLabel = isAgentsTile
+    ? itemCount === 1
+      ? 'agent'
+      : 'agents'
+    : isVaultsTile
+      ? itemCount === 1
+        ? 'vault'
+        : 'vaults'
+      : itemCount === 1
+        ? 'tool'
+        : 'tools';
+
+  return (
+    <Card
+      className={cn(
+        'relative flex items-center gap-4 overflow-hidden border border-border/60 bg-card/60 p-4 transition focus-within:ring-2 focus-within:ring-ring',
+        isSelected ? 'border-emerald-500/60 bg-emerald-500/5' : undefined
+      )}
+    >
+      {isSelected && (
+        <span className="absolute left-0 top-0 flex h-6 w-6 items-center justify-center rounded-br-xl bg-emerald-500 text-white shadow-sm">
+          <Check className="h-2 w-2" />
+        </span>
+      )}
+      <div className="flex flex-1 items-center gap-3 pl-2 sm:pl-4">
+        <div className="relative flex h-12 w-12 items-center justify-center rounded-xl bg-background/60">
+          {renderCategoryIcon(tile)}
+        </div>
+        <div className="flex flex-col">
+          <span className="text-base font-semibold text-foreground">{label}</span>
+          <span className="text-sm text-muted-foreground">
+            {itemCount} {itemLabel}
+          </span>
+        </div>
+      </div>
+      <div className="flex items-center gap-1">
+        {isSelected && !isAgentsTile && !isVaultsTile && (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground hover:text-foreground"
+              onClick={() => onOpenDialog(tile, 'edit')}
+              aria-label={`Edit ${label}`}
+            >
+              <PencilLine className="h-4 w-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="text-destructive hover:text-destructive"
+              onClick={() => onDeleteConfiguration(tile.category_name)}
+              aria-label={`Remove ${label}`}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </>
+        )}
+        {(!isSelected || isAgentsTile || isVaultsTile) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="text-muted-foreground hover:text-foreground"
+            onClick={() => onOpenDialog(tile, isAgentsTile || isVaultsTile ? 'select' : 'create')}
+            aria-label={isAgentsTile || isVaultsTile ? `Select ${label}` : `Configure ${label}`}
+          >
+            <Plus className="h-5 w-5" />
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+TileCard.propTypes = {
+  tile: PropTypes.object.isRequired,
+  isSelected: PropTypes.bool.isRequired,
+  onOpenDialog: PropTypes.func.isRequired,
+  onDeleteConfiguration: PropTypes.func.isRequired,
+};
+
+function AgentsModalContent({ items, selectedAgentIds, onToggleSelection, onSave, onCancel }) {
+  return (
+    <>
+      <div className="space-y-3">
+        {items.length === 0 ? (
+          <div className="py-8 text-center text-sm text-muted-foreground">
+            No agents available yet.
+          </div>
+        ) : (
+          <div className="rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
+            {items.map((agent, index) => {
+              const isChecked = selectedAgentIds.includes(agent.id);
+
+              return (
+                <div key={agent.id}>
+                  {index > 0 && <Separator />}
+                  <Label
+                    htmlFor={`agent-${agent.id}`}
+                    className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground hover:bg-muted/20 cursor-pointer"
+                  >
+                    <Checkbox
+                      id={`agent-${agent.id}`}
+                      checked={isChecked}
+                      onCheckedChange={(checked) => onToggleSelection(agent.id, checked)}
+                      className="mt-1"
+                    />
+                    <div className="flex-1">
+                      <div className="font-medium">{agent.name}</div>
+                      {agent.description && (
+                        <p className="text-xs text-muted-foreground mt-1">{agent.description}</p>
+                      )}
+                      <div className="flex gap-2 mt-1 text-xs text-muted-foreground">
+                        <span>{agent.provider}</span>
+                        {agent.provider && agent.model && <span>•</span>}
+                        <span>{agent.model}</span>
+                      </div>
+                    </div>
+                  </Label>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <DialogFooter className="pt-2">
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="button" onClick={onSave}>
+          Save selection ({selectedAgentIds.length} selected)
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+AgentsModalContent.propTypes = {
+  items: PropTypes.array.isRequired,
+  selectedAgentIds: PropTypes.array.isRequired,
+  onToggleSelection: PropTypes.func.isRequired,
+  onSave: PropTypes.func.isRequired,
+  onCancel: PropTypes.func.isRequired,
+};
+
+function VaultsModalContent({ items, selectedVaultKeys, onToggleSelection, onSave, onCancel }) {
+  return (
+    <>
+      <div className="space-y-3">
+        {items.length === 0 ? (
+          <div className="py-8 text-center text-sm text-muted-foreground">
+            No vaults available yet.
+          </div>
+        ) : (
+          <div className="rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
+            {items.map((vault, index) => {
+              const vaultKey = vault?.key;
+              const isChecked = selectedVaultKeys.includes(vaultKey);
+              return (
+                <div key={vaultKey}>
+                  {index > 0 && <Separator />}
+                  <Label
+                    htmlFor={`vault-${vaultKey}`}
+                    className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground hover:bg-muted/20 cursor-pointer"
+                  >
+                    <Checkbox
+                      id={`vault-${vaultKey}`}
+                      checked={isChecked}
+                      onCheckedChange={(checked) => onToggleSelection(vaultKey, checked)}
+                      className="mt-1"
+                    />
+                    <div className="flex-1">
+                      <div className="font-medium">{vaultKey}</div>
+                    </div>
+                  </Label>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <DialogFooter className="pt-2">
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="button" onClick={onSave}>
+          Save selection ({selectedVaultKeys.length} selected)
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+VaultsModalContent.propTypes = {
+  items: PropTypes.array.isRequired,
+  selectedVaultKeys: PropTypes.array.isRequired,
+  onToggleSelection: PropTypes.func.isRequired,
+  onSave: PropTypes.func.isRequired,
+  onCancel: PropTypes.func.isRequired,
+};
+
+function ToolCategoryModalContent({
+  activeTile,
+  form,
+  currentDefinition,
+  selectedToolIds,
+  onToggleToolSelection,
+  onSubmit,
+  onCancel,
+  modalInputsDisabled,
+}) {
+  return (
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+        <div className="flex flex-col gap-6 lg:flex-row">
+          <div className="space-y-3 lg:w-5/12">
+            <p className="text-sm font-semibold text-foreground">Selected tools</p>
+            <div className="rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
+              {activeTile.tools.map((tool, index) => {
+                const isChecked = selectedToolIds.includes(tool.id);
+                return (
+                  <div key={tool.id}>
+                    {index > 0 && <Separator />}
+                    <Label
+                      htmlFor={`tool-${tool.id}`}
+                      className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground cursor-pointer hover:bg-muted/20"
+                    >
+                      <Checkbox
+                        id={`tool-${tool.id}`}
+                        checked={isChecked}
+                        onCheckedChange={(checked) => onToggleToolSelection(tool.id, checked)}
+                        className="mt-1"
+                      />
+                      <div>
+                        <div className="font-medium capitalize">{formatLabel(tool.name)}</div>
+                        <p className="text-xs text-muted-foreground">{tool.description}</p>
+                      </div>
+                    </Label>
+                  </div>
+                );
+              })}
+              {activeTile.tools.length === 0 && (
+                <div className="px-4 py-3 text-sm text-muted-foreground">No tools found.</div>
+              )}
+            </div>
+          </div>
+
+          <Separator orientation="vertical" className="hidden lg:block h-auto" />
+
+          <div className="flex-1 space-y-4">
+            <div className="space-y-4">
+              {currentDefinition.fields.map((field) => (
+                <FormField
+                  key={field.name}
+                  control={form.control}
+                  name={field.name}
+                  rules={undefined}
+                  render={({ field: controllerField, fieldState }) => (
+                    <FormItem>
+                      <FormLabel>
+                        {field.label}
+                        {field.required && <span className="ml-1 text-destructive">*</span>}
+                      </FormLabel>
+                      <FormControl>
+                        {field.type === 'select' ? (
+                          <Select
+                            value={controllerField.value ?? ''}
+                            onValueChange={controllerField.onChange}
+                            disabled={field.disabled || modalInputsDisabled}
+                          >
+                            <SelectTrigger aria-invalid={fieldState.invalid}>
+                              <SelectValue placeholder={field.placeholder || 'Select an option'} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {field.options?.map((option) => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : field.type === 'textarea' ? (
+                          <Textarea
+                            rows={4}
+                            placeholder={field.placeholder}
+                            aria-invalid={fieldState.invalid}
+                            {...controllerField}
+                            disabled={modalInputsDisabled}
+                          />
+                        ) : field.type === 'switch' ? (
+                          <div className="flex items-center gap-3">
+                            <Switch
+                              checked={Boolean(controllerField.value)}
+                              onCheckedChange={controllerField.onChange}
+                              aria-label={field.label}
+                              disabled={modalInputsDisabled}
+                            />
+                            <span className="text-sm text-muted-foreground">
+                              {field.placeholder || 'Toggle'}
+                            </span>
+                          </div>
+                        ) : (
+                          <Input
+                            type={field.type === 'number' ? 'number' : 'text'}
+                            placeholder={field.placeholder}
+                            aria-invalid={fieldState.invalid}
+                            {...controllerField}
+                            disabled={modalInputsDisabled}
+                          />
+                        )}
+                      </FormControl>
+                      {field.description && <FormDescription>{field.description}</FormDescription>}
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter className="pt-2">
+          <Button type="button" variant="ghost" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button type="submit">Save configuration</Button>
+        </DialogFooter>
+      </form>
+    </Form>
+  );
+}
+
+ToolCategoryModalContent.propTypes = {
+  activeTile: PropTypes.object.isRequired,
+  form: PropTypes.object.isRequired,
+  currentDefinition: PropTypes.object.isRequired,
+  selectedToolIds: PropTypes.array.isRequired,
+  onToggleToolSelection: PropTypes.func.isRequired,
+  onSubmit: PropTypes.func.isRequired,
+  onCancel: PropTypes.func.isRequired,
+  modalInputsDisabled: PropTypes.bool.isRequired,
+};
+
+function ConfigurationDialog({
+  open,
+  activeTile,
+  modalMode,
+  currentDefinition,
+  form,
+  selectedToolIds,
+  selectedAgentIds,
+  selectedVaultKeys,
+  modalInputsDisabled,
+  onOpenChange,
+  onToggleToolSelection,
+  onToggleAgentSelection,
+  onToggleVaultSelection,
+  onSaveConfiguration,
+  onClose,
+}) {
+  if (!activeTile) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  const title =
+    activeTile.type === 'agents'
+      ? 'Select Agents'
+      : activeTile.type === 'vaults'
+        ? 'Select Vaults'
+        : `${modalMode === 'edit' ? 'Edit' : 'Configure'} ${activeTile.display_name || formatLabel(activeTile.category_name)}`;
+
+  const description =
+    activeTile.type === 'agents'
+      ? 'Choose agents that can be used with this configuration.'
+      : activeTile.type === 'vaults'
+        ? 'Choose vaults to store and manage your data securely.'
+        : currentDefinition.description;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+
+        {activeTile.type === 'agents' ? (
+          <AgentsModalContent
+            items={activeTile.items}
+            selectedAgentIds={selectedAgentIds}
+            onToggleSelection={onToggleAgentSelection}
+            onSave={onSaveConfiguration}
+            onCancel={onClose}
+          />
+        ) : activeTile.type === 'vaults' ? (
+          <VaultsModalContent
+            items={activeTile.items}
+            selectedVaultKeys={selectedVaultKeys}
+            onToggleSelection={onToggleVaultSelection}
+            onSave={onSaveConfiguration}
+            onCancel={onClose}
+          />
+        ) : (
+          <ToolCategoryModalContent
+            activeTile={activeTile}
+            form={form}
+            currentDefinition={currentDefinition}
+            selectedToolIds={selectedToolIds}
+            onToggleToolSelection={onToggleToolSelection}
+            onSubmit={onSaveConfiguration}
+            onCancel={onClose}
+            modalInputsDisabled={modalInputsDisabled}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+ConfigurationDialog.propTypes = {
+  open: PropTypes.bool.isRequired,
+  activeTile: PropTypes.object,
+  modalMode: PropTypes.string.isRequired,
+  currentDefinition: PropTypes.object.isRequired,
+  form: PropTypes.object.isRequired,
+  selectedToolIds: PropTypes.array.isRequired,
+  selectedAgentIds: PropTypes.array.isRequired,
+  selectedVaultKeys: PropTypes.array.isRequired,
+  modalInputsDisabled: PropTypes.bool.isRequired,
+  onOpenChange: PropTypes.func.isRequired,
+  onToggleToolSelection: PropTypes.func.isRequired,
+  onToggleAgentSelection: PropTypes.func.isRequired,
+  onToggleVaultSelection: PropTypes.func.isRequired,
+  onSaveConfiguration: PropTypes.func.isRequired,
+  onClose: PropTypes.func.isRequired,
+};
 
 export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} }) {
   const [tiles, setTiles] = useState([]);
@@ -525,359 +983,37 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
               : isVaultsTile
                 ? selectedVaultsCount > 0
                 : Boolean(configurations[tile.category_name]);
-            const label = tile.display_name || formatLabel(tile.category_name);
-            const itemCount = tile.item_count;
-            const itemLabel = isAgentsTile
-              ? itemCount === 1
-                ? 'agent'
-                : 'agents'
-              : isVaultsTile
-                ? itemCount === 1
-                  ? 'vault'
-                  : 'vaults'
-                : itemCount === 1
-                  ? 'tool'
-                  : 'tools';
 
             return (
-              <Card
+              <TileCard
                 key={tile.category_name}
-                className={cn(
-                  'relative flex items-center gap-4 overflow-hidden border border-border/60 bg-card/60 p-4 transition focus-within:ring-2 focus-within:ring-ring',
-                  isSelected ? 'border-emerald-500/60 bg-emerald-500/5' : undefined
-                )}
-              >
-                {isSelected && (
-                  <span className="absolute left-0 top-0 flex h-6 w-6 items-center justify-center rounded-br-xl bg-emerald-500 text-white shadow-sm">
-                    <Check className="h-2 w-2" />
-                  </span>
-                )}
-                <div className="flex flex-1 items-center gap-3 pl-2 sm:pl-4">
-                  <div className="relative flex h-12 w-12 items-center justify-center rounded-xl bg-background/60">
-                    {renderCategoryIcon(tile)}
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-base font-semibold text-foreground">{label}</span>
-                    <span className="text-sm text-muted-foreground">
-                      {itemCount} {itemLabel}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1">
-                  {isSelected && !isAgentsTile && !isVaultsTile && (
-                    <>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="text-muted-foreground hover:text-foreground"
-                        onClick={() => openDialog(tile, 'edit')}
-                        aria-label={`Edit ${label}`}
-                      >
-                        <PencilLine className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => handleDeleteConfiguration(tile.category_name)}
-                        aria-label={`Remove ${label}`}
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
-                    </>
-                  )}
-                  {(!isSelected || isAgentsTile) && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="text-muted-foreground hover:text-foreground"
-                      onClick={() => openDialog(tile, isAgentsTile ? 'select' : 'create')}
-                      aria-label={isAgentsTile ? `Select ${label}` : `Configure ${label}`}
-                    >
-                      <Plus className="h-5 w-5" />
-                    </Button>
-                  )}
-                </div>
-              </Card>
+                tile={tile}
+                isSelected={isSelected}
+                onOpenDialog={openDialog}
+                onDeleteConfiguration={handleDeleteConfiguration}
+              />
             );
           })}
         </div>
       )}
 
-      <Dialog
+      <ConfigurationDialog
         open={dialogOpen}
+        activeTile={activeTile}
+        modalMode={modalMode}
+        currentDefinition={currentDefinition}
+        form={form}
+        selectedToolIds={selectedToolIds}
+        selectedAgentIds={selectedAgentIds}
+        selectedVaultKeys={selectedVaultKeys}
+        modalInputsDisabled={modalInputsDisabled}
         onOpenChange={(open) => (!open ? closeDialog() : setDialogOpen(true))}
-      >
-        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
-          {activeTile ? (
-            <>
-              <DialogHeader>
-                <DialogTitle>
-                  {activeTile.type === 'agents'
-                    ? 'Select Agents'
-                    : activeTile.type === 'vaults'
-                      ? 'Select Vaults'
-                      : `${modalMode === 'edit' ? 'Edit' : 'Configure'} ${activeTile.display_name || formatLabel(activeTile.category_name)}`}
-                </DialogTitle>
-                <DialogDescription>
-                  {activeTile.type === 'agents'
-                    ? 'Choose agents that can be used with this configuration.'
-                    : activeTile.type === 'vaults'
-                      ? 'Choose vaults to store and manage your data securely.'
-                      : currentDefinition.description}
-                </DialogDescription>
-              </DialogHeader>
-
-              {activeTile.type === 'agents' ? (
-                // Agents Modal Content
-                <>
-                  <div className="space-y-3">
-                    {activeTile.items.length === 0 ? (
-                      <div className="py-8 text-center text-sm text-muted-foreground">
-                        No agents available yet.
-                      </div>
-                    ) : (
-                      <div className="divide-y rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
-                        {activeTile.items.map((agent) => {
-                          const isChecked = selectedAgentIds.includes(agent.id);
-                          return (
-                            <label
-                              key={agent.id}
-                              className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground hover:bg-muted/20 cursor-pointer"
-                            >
-                              <input
-                                type="checkbox"
-                                className="mt-1 h-4 w-4 rounded border-border text-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                checked={isChecked}
-                                onChange={(event) =>
-                                  toggleAgentSelection(agent.id, event.target.checked)
-                                }
-                                aria-label={`Select ${agent.name}`}
-                              />
-                              <div className="flex-1">
-                                <div className="font-medium">{agent.name}</div>
-                                {agent.description && (
-                                  <p className="text-xs text-muted-foreground mt-1">
-                                    {agent.description}
-                                  </p>
-                                )}
-                                <div className="flex gap-2 mt-1 text-xs text-muted-foreground">
-                                  <span>{agent.provider}</span>
-                                  {agent.provider && agent.model && <span>•</span>}
-                                  <span>{agent.model}</span>
-                                </div>
-                              </div>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                  <DialogFooter className="pt-2">
-                    <Button type="button" variant="ghost" onClick={closeDialog}>
-                      Cancel
-                    </Button>
-                    <Button type="button" onClick={handleSaveConfiguration}>
-                      Save selection ({selectedAgentsCount} selected)
-                    </Button>
-                  </DialogFooter>
-                </>
-              ) : activeTile.type === 'vaults' ? (
-                // Vaults Modal Content
-                <>
-                  <div className="space-y-3">
-                    {activeTile.items.length === 0 ? (
-                      <div className="py-8 text-center text-sm text-muted-foreground">
-                        No vaults available yet.
-                      </div>
-                    ) : (
-                      <div className="divide-y rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
-                        {activeTile.items.map((vault) => {
-                          const vaultKey = vault.key || vault.id || vault.name;
-                          const isChecked = selectedVaultKeys.includes(vaultKey);
-                          return (
-                            <label
-                              key={vaultKey}
-                              className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground hover:bg-muted/20 cursor-pointer"
-                            >
-                              <input
-                                type="checkbox"
-                                className="mt-1 h-4 w-4 rounded border-border text-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                checked={isChecked}
-                                onChange={(event) =>
-                                  toggleVaultSelection(vaultKey, event.target.checked)
-                                }
-                                aria-label={`Select ${vault.name || vaultKey}`}
-                              />
-                              <div className="flex-1">
-                                <div className="font-medium">{vault.name || vaultKey}</div>
-                                {vault.description && (
-                                  <p className="text-xs text-muted-foreground mt-1">
-                                    {vault.description}
-                                  </p>
-                                )}
-                              </div>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                  <DialogFooter className="pt-2">
-                    <Button type="button" variant="ghost" onClick={closeDialog}>
-                      Cancel
-                    </Button>
-                    <Button type="button" onClick={handleSaveConfiguration}>
-                      Save selection ({selectedVaultKeys.length} selected)
-                    </Button>
-                  </DialogFooter>
-                </>
-              ) : (
-                // Tool Category Modal Content
-                <Form {...form}>
-                  <form onSubmit={form.handleSubmit(handleSaveConfiguration)} className="space-y-6">
-                    <div className="flex flex-col gap-6 lg:flex-row">
-                      <div className="space-y-3 lg:w-5/12">
-                        <p className="text-sm font-semibold text-foreground">Selected tools</p>
-                        <div className="divide-y rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
-                          {activeTile.tools.map((tool) => {
-                            const isChecked = selectedToolIds.includes(tool.id);
-                            return (
-                              <label
-                                key={tool.id}
-                                className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground"
-                              >
-                                <input
-                                  type="checkbox"
-                                  className="mt-1 h-4 w-4 rounded border-border text-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                  checked={isChecked}
-                                  onChange={(event) =>
-                                    toggleToolSelection(tool.id, event.target.checked)
-                                  }
-                                  aria-label={`Select ${tool.name}`}
-                                />
-                                <div>
-                                  <div className="font-medium capitalize">
-                                    {formatLabel(tool.name)}
-                                  </div>
-                                  <p className="text-xs text-muted-foreground">
-                                    {tool.description}
-                                  </p>
-                                </div>
-                              </label>
-                            );
-                          })}
-                          {activeTile.tools.length === 0 && (
-                            <div className="px-4 py-3 text-sm text-muted-foreground">
-                              No tools found.
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div
-                        className="hidden lg:block lg:h-auto lg:w-px lg:bg-border/60"
-                        aria-hidden="true"
-                      />
-
-                      <div className="flex-1 space-y-4">
-                        <div className="space-y-4">
-                          {currentDefinition.fields.map((field) => (
-                            <FormField
-                              key={field.name}
-                              control={form.control}
-                              name={field.name}
-                              rules={undefined}
-                              render={({ field: controllerField, fieldState }) => (
-                                <FormItem>
-                                  <FormLabel>
-                                    {field.label}
-                                    {field.required && (
-                                      <span className="ml-1 text-destructive">*</span>
-                                    )}
-                                  </FormLabel>
-                                  <FormControl>
-                                    {field.type === 'select' ? (
-                                      <Select
-                                        value={controllerField.value ?? ''}
-                                        onValueChange={controllerField.onChange}
-                                        disabled={field.disabled || modalInputsDisabled}
-                                      >
-                                        <SelectTrigger aria-invalid={fieldState.invalid}>
-                                          <SelectValue
-                                            placeholder={field.placeholder || 'Select an option'}
-                                          />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                          {field.options?.map((option) => (
-                                            <SelectItem key={option.value} value={option.value}>
-                                              {option.label}
-                                            </SelectItem>
-                                          ))}
-                                        </SelectContent>
-                                      </Select>
-                                    ) : field.type === 'textarea' ? (
-                                      <Textarea
-                                        rows={4}
-                                        placeholder={field.placeholder}
-                                        aria-invalid={fieldState.invalid}
-                                        {...controllerField}
-                                        disabled={modalInputsDisabled}
-                                      />
-                                    ) : field.type === 'switch' ? (
-                                      <div className="flex items-center gap-3">
-                                        <Switch
-                                          checked={Boolean(controllerField.value)}
-                                          onCheckedChange={controllerField.onChange}
-                                          aria-label={field.label}
-                                          disabled={modalInputsDisabled}
-                                        />
-                                        <span className="text-sm text-muted-foreground">
-                                          {field.placeholder || 'Toggle'}
-                                        </span>
-                                      </div>
-                                    ) : (
-                                      <Input
-                                        type={field.type === 'number' ? 'number' : 'text'}
-                                        placeholder={field.placeholder}
-                                        aria-invalid={fieldState.invalid}
-                                        {...controllerField}
-                                        disabled={modalInputsDisabled}
-                                      />
-                                    )}
-                                  </FormControl>
-                                  {field.description && (
-                                    <FormDescription>{field.description}</FormDescription>
-                                  )}
-                                  <FormMessage />
-                                </FormItem>
-                              )}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    <DialogFooter className="pt-2">
-                      <Button type="button" variant="ghost" onClick={closeDialog}>
-                        Cancel
-                      </Button>
-                      <Button type="submit">Save configuration</Button>
-                    </DialogFooter>
-                  </form>
-                </Form>
-              )}
-            </>
-          ) : (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+        onToggleToolSelection={toggleToolSelection}
+        onToggleAgentSelection={toggleAgentSelection}
+        onToggleVaultSelection={toggleVaultSelection}
+        onSaveConfiguration={handleSaveConfiguration}
+        onClose={closeDialog}
+      />
     </div>
   );
 }
@@ -894,6 +1030,10 @@ ToolConfigurationStep.propTypes = {
     ),
     agentConfiguration: PropTypes.shape({
       selectedAgentIds: PropTypes.arrayOf(PropTypes.string),
+      updatedAt: PropTypes.string,
+    }),
+    vaultConfiguration: PropTypes.shape({
+      selectedVaultKeys: PropTypes.arrayOf(PropTypes.string),
       updatedAt: PropTypes.string,
     }),
   }),
