@@ -1,7 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Database, Check, ChevronRight } from 'lucide-react';
+import { Check, MoreVertical } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Dialog,
   DialogContent,
@@ -10,7 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { StepFieldHint } from './StepFieldHint';
 import apiClient from '@/lib/apiClient';
 import { CreateVectorDatabaseDialog } from '@/components/vectordb/CreateVectorDatabaseDialog';
@@ -22,7 +28,6 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
   const [isCreateDbModalOpen, setIsCreateDbModalOpen] = useState(false);
 
   const selectedDbId = values.vectorDbId || '';
-  const selectedCollectionIds = values.collectionIds || [];
 
   // Find the selected database
   const selectedDatabase = databases.find((db) => db.id === selectedDbId);
@@ -92,10 +97,6 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
     setIsCreateDbModalOpen(true);
   }, []);
 
-  // Get selected collections count
-  const selectedCount = selectedCollectionIds.length;
-  const totalCollections = selectedDatabase?.collections?.length || 0;
-
   const handleDatabaseCreated = useCallback(
     async ({ databaseId }) => {
       if (!databaseId) {
@@ -149,69 +150,74 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
           <div className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-4 md:grid-cols-2">
             {databases.map((db) => {
               const isSelected = db.id === selectedDbId;
+              const collectionsCount = db.collections?.length || 0;
               return (
                 <Card
                   key={db.id}
-                  className={`cursor-pointer transition-all hover:shadow-md ${
+                  className={`relative cursor-pointer transition-all hover:shadow-md ${
                     isSelected
                       ? 'border-primary bg-primary/5 ring-2 ring-primary ring-offset-2'
                       : 'border-border hover:border-primary/50'
                   }`}
                   onClick={() => handleDatabaseSelect(db.id)}
                 >
-                  <CardHeader>
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`flex h-10 w-10 items-center justify-center rounded-lg ${
-                            isSelected ? 'bg-primary text-primary-foreground' : 'bg-muted'
-                          }`}
-                        >
-                          <Database className="h-5 w-5" />
-                        </div>
-                        <div className="flex-1">
-                          <CardTitle className="text-base">{db.name}</CardTitle>
-                          <CardDescription className="mt-1">
-                            {db.type} • {db.status}
-                          </CardDescription>
-                        </div>
+                  <CardHeader className="flex flex-row items-start gap-3 p-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <CardTitle className="text-base truncate">{db.name}</CardTitle>
+                        {isSelected && (
+                          <div className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground flex-shrink-0">
+                            <Check className="h-3 w-3" />
+                          </div>
+                        )}
                       </div>
-                      {isSelected && (
-                        <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                          <Check className="h-4 w-4" />
-                        </div>
+                      {db.description && (
+                        <CardDescription className="text-sm line-clamp-2">
+                          {db.description}
+                        </CardDescription>
                       )}
                     </div>
-                    {db.description && (
-                      <p className="mt-2 text-sm text-muted-foreground">{db.description}</p>
-                    )}
-                  </CardHeader>
-                  {isSelected && (
-                    <CardContent>
-                      {db.collections && db.collections.length > 0 ? (
-                        <button
-                          type="button"
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 flex-shrink-0"
                           onClick={(e) => {
                             e.stopPropagation();
+                          }}
+                        >
+                          <MoreVertical className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onFieldChange('vectorDbId', db.id);
                             handleOpenModal();
                           }}
-                          className="flex w-full items-center justify-between rounded-lg border border-border bg-background p-3 transition-colors hover:bg-accent"
+                          disabled={collectionsCount === 0}
                         >
-                          <div className="flex items-center gap-2">
-                            <Database className="h-4 w-4 text-muted-foreground" />
-                            <span className="text-sm font-medium">
-                              {selectedCount} of {totalCollections} collections selected
-                            </span>
-                          </div>
-                          <ChevronRight className="h-4 w-4 text-muted-foreground" />
-                        </button>
-                      ) : (
-                        <div className="rounded-lg border border-border bg-background p-3 text-center text-sm text-muted-foreground">
-                          No collections available for this database
-                        </div>
-                      )}
-                    </CardContent>
-                  )}
+                          View Collections
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </CardHeader>
+                  <CardFooter className="flex items-center justify-between border-t border-border p-2">
+                    <span
+                      className={`text-xs font-medium ${
+                        db.status?.toLowerCase() === 'active'
+                          ? 'text-green-600 dark:text-green-500'
+                          : 'text-red-600 dark:text-red-500'
+                      }`}
+                    >
+                      {db.status
+                        ? db.status.charAt(0).toUpperCase() + db.status.slice(1).toLowerCase()
+                        : 'Unknown'}
+                    </span>
+                    <span className="text-xs text-muted-foreground">{collectionsCount} Files</span>
+                  </CardFooter>
                 </Card>
               );
             })}
