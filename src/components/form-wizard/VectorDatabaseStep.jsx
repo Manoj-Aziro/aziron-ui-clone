@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Check, MoreVertical } from 'lucide-react';
+import { Check, MoreVertical, Database } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,6 +20,7 @@ import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/comp
 import { StepFieldHint } from './StepFieldHint';
 import apiClient from '@/lib/apiClient';
 import { CreateVectorDatabaseDialog } from '@/components/vectordb/CreateVectorDatabaseDialog';
+import { cn } from '@/lib/utils';
 
 export function VectorDatabaseStep({ values, errors, showValidation, onFieldChange }) {
   const [databases, setDatabases] = useState([]);
@@ -154,23 +155,25 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
               return (
                 <Card
                   key={db.id}
-                  className={`relative cursor-pointer transition-all hover:shadow-md ${
+                  className={cn(
+                    'relative cursor-pointer transition-all hover:shadow-md overflow-hidden',
                     isSelected
-                      ? 'border-primary bg-primary/5 ring-2 ring-primary ring-offset-2'
+                      ? 'border-emerald-500/60 bg-emerald-500/5'
                       : 'border-border hover:border-primary/50'
-                  }`}
+                  )}
                   onClick={() => handleDatabaseSelect(db.id)}
                 >
-                  <CardHeader className="flex flex-row items-start gap-3 p-2">
+                  {isSelected && (
+                    <span className="absolute left-0 top-0 flex h-7 w-7 items-center justify-center rounded-br-2xl bg-emerald-500 text-white">
+                      <Check className="h-4 w-4" />
+                    </span>
+                  )}
+                  <CardHeader className="flex flex-row items-start gap-3 p-4 pl-6">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted flex-shrink-0">
+                      <Database className="h-5 w-5 text-muted-foreground" />
+                    </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <CardTitle className="text-base truncate">{db.name}</CardTitle>
-                        {isSelected && (
-                          <div className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground flex-shrink-0">
-                            <Check className="h-3 w-3" />
-                          </div>
-                        )}
-                      </div>
+                      <CardTitle className="text-base truncate mb-1">{db.name}</CardTitle>
                       {db.description && (
                         <CardDescription className="text-sm line-clamp-2">
                           {db.description}
@@ -204,7 +207,7 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </CardHeader>
-                  <CardFooter className="flex items-center justify-between border-t border-border p-2">
+                  <CardFooter className="flex items-center justify-between border-t border-border px-4 py-3">
                     <span
                       className={`text-xs font-medium ${
                         db.status?.toLowerCase() === 'active'
