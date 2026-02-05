@@ -38,7 +38,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { getDiscoveryTools, getVaults } from '@/services/apiService';
 import { cn } from '@/lib/utils';
 
-const PREDEFINED_CATEGORY_SCHEMA_FORMS = {
+const PREDEFINED_CATEGORY_SCHEMAS = {
   postgres: {
     type: 'object',
     properties: {
@@ -363,7 +363,6 @@ function ToolCategoryModalContent({
   onToggleToolSelection,
   onSubmit,
   onCancel,
-  modalInputsDisabled,
 }) {
   return (
     <Form {...form}>
@@ -422,7 +421,7 @@ function ToolCategoryModalContent({
                           <Select
                             value={controllerField.value ?? ''}
                             onValueChange={controllerField.onChange}
-                            disabled={field.disabled || modalInputsDisabled}
+                            disabled={field.disabled}
                           >
                             <SelectTrigger aria-invalid={fieldState.invalid}>
                               <SelectValue placeholder={field.placeholder || 'Select an option'} />
@@ -441,7 +440,6 @@ function ToolCategoryModalContent({
                             placeholder={field.placeholder}
                             aria-invalid={fieldState.invalid}
                             {...controllerField}
-                            disabled={modalInputsDisabled}
                           />
                         ) : field.type === 'switch' ? (
                           <div className="flex items-center gap-3">
@@ -449,7 +447,6 @@ function ToolCategoryModalContent({
                               checked={Boolean(controllerField.value)}
                               onCheckedChange={controllerField.onChange}
                               aria-label={field.label}
-                              disabled={modalInputsDisabled}
                             />
                             <span className="text-sm text-muted-foreground">
                               {field.placeholder || 'Toggle'}
@@ -461,7 +458,6 @@ function ToolCategoryModalContent({
                             placeholder={field.placeholder}
                             aria-invalid={fieldState.invalid}
                             {...controllerField}
-                            disabled={modalInputsDisabled}
                           />
                         )}
                       </FormControl>
@@ -494,7 +490,6 @@ ToolCategoryModalContent.propTypes = {
   onToggleToolSelection: PropTypes.func.isRequired,
   onSubmit: PropTypes.func.isRequired,
   onCancel: PropTypes.func.isRequired,
-  modalInputsDisabled: PropTypes.bool.isRequired,
 };
 
 function ConfigurationDialog({
@@ -505,7 +500,6 @@ function ConfigurationDialog({
   form,
   selectedToolIds,
   selectedVaultKeys,
-  modalInputsDisabled,
   onOpenChange,
   onToggleToolSelection,
   onToggleVaultSelection,
@@ -559,7 +553,6 @@ function ConfigurationDialog({
             onToggleToolSelection={onToggleToolSelection}
             onSubmit={onSaveConfiguration}
             onCancel={onClose}
-            modalInputsDisabled={modalInputsDisabled}
           />
         )}
       </DialogContent>
@@ -575,7 +568,6 @@ ConfigurationDialog.propTypes = {
   form: PropTypes.object.isRequired,
   selectedToolIds: PropTypes.array.isRequired,
   selectedVaultKeys: PropTypes.array.isRequired,
-  modalInputsDisabled: PropTypes.bool.isRequired,
   onOpenChange: PropTypes.func.isRequired,
   onToggleToolSelection: PropTypes.func.isRequired,
   onToggleVaultSelection: PropTypes.func.isRequired,
@@ -592,7 +584,6 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
   const [selectedToolIds, setSelectedToolIds] = useState([]);
   const [selectedVaultKeys, setSelectedVaultKeys] = useState([]);
   const form = useForm({ defaultValues: {} });
-  const modalInputsDisabled = false;
 
   const categoryConfigurations = values?.categoryConfigurations;
   const vaultConfigurations = values?.vaultConfiguration;
@@ -628,11 +619,10 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
             }
 
             const categorySchema =
-              PREDEFINED_CATEGORY_SCHEMA_FORMS[categoryKey] ||
-              PREDEFINED_CATEGORY_SCHEMA_FORMS._default;
+              PREDEFINED_CATEGORY_SCHEMAS[categoryKey] || PREDEFINED_CATEGORY_SCHEMAS._default;
 
-            const transformedTools = toolsArray.map((tool) => ({
-              id: tool?.name || `${categoryKey}-${Math.random().toString(36).slice(2)}`,
+            const transformedTools = toolsArray.map((tool, index) => ({
+              id: tool?.name || `${categoryKey}-${index}`,
               name: tool?.name || '',
               version: tool?.version || '1.0.0',
               description: tool?.description || '',
@@ -864,7 +854,6 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
         form={form}
         selectedToolIds={selectedToolIds}
         selectedVaultKeys={selectedVaultKeys}
-        modalInputsDisabled={modalInputsDisabled}
         onOpenChange={(open) => (!open ? closeDialog() : setDialogOpen(true))}
         onToggleToolSelection={toggleToolSelection}
         onToggleVaultSelection={toggleVaultSelection}
