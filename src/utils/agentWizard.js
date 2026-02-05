@@ -16,7 +16,7 @@ export const initialWizardState = {
     llmProvider: '',
     llmModel: '',
     llmApiToken: '',
-    vectorSearchEnabled: false,
+    vectorSearchEnabled: true,
     isRag: false,
     category: 'recruitment',
     useCase: 'cv_processing',
@@ -29,7 +29,7 @@ export const initialWizardState = {
     enableKnowledge: false,
     primaryDataSource: 'none',
     knowledgeNotes: '',
-    vectorDbId: '',
+    vectorDbIds: [],
     collectionIds: [],
     databaseHasCollections: false,
   },
@@ -63,8 +63,8 @@ export const WIZARD_STEPS = [
       'Connect to a vector database and configure knowledge sources for better grounding.',
     render: VectorDatabaseStep,
     validate: (values) => {
-      // Only validate if a vector DB is selected, otherwise allow skipping
-      if (!values?.vectorDbId) return {};
+      // Only validate if any vector DBs are selected, otherwise allow skipping
+      if (!values?.vectorDbIds || values.vectorDbIds.length === 0) return {};
       return validateVectorDatabase(values);
     },
     optional: true,
@@ -137,8 +137,8 @@ export function validateGeneral(values) {
 export function validateVectorDatabase(values) {
   const errors = {};
 
-  if (!values?.vectorDbId?.trim()) {
-    errors.vectorDbId = 'Please select a vector database.';
+  if (!values?.vectorDbIds || values.vectorDbIds.length === 0) {
+    errors.vectorDbIds = 'Please select at least one vector database.';
   }
 
   return errors;
@@ -191,7 +191,7 @@ export function buildAgentPayload(state, isUpdate = false) {
   };
 
   if (allowedTools.length > 0) payload.config.allowed_tools = allowedTools;
-  if (vector.vectorDbId) payload.database_id = vector.vectorDbId;
+  if (vector.vectorDbIds?.length > 0) payload.database_ids = vector.vectorDbIds;
   if (vector.collectionIds?.length) payload.vectordb_collections = vector.collectionIds;
   if (Object.keys(categoryConfigurations).length)
     payload.category_configurations = categoryConfigurations;

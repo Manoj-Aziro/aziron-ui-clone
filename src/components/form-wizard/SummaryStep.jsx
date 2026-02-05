@@ -92,7 +92,7 @@ function formatModel(provider = '', model = '') {
 }
 
 function getVectorCollectionsSummary(vectorState = {}) {
-  if (!vectorState.vectorDbId) {
+  if (!vectorState.vectorDbIds || vectorState.vectorDbIds.length === 0) {
     return 'No database connected';
   }
 
@@ -173,8 +173,8 @@ export function SummaryStep({
           <SummaryField
             label="Vector Database"
             value={
-              vectorState.vectorDbId
-                ? `Connected (${vectorState.vectorDbId})`
+              vectorState.vectorDbIds && vectorState.vectorDbIds.length > 0
+                ? `${vectorState.vectorDbIds.length} ${vectorState.vectorDbIds.length === 1 ? 'database' : 'databases'} connected`
                 : 'No database connected'
             }
           />
