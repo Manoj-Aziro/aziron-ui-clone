@@ -10,8 +10,8 @@ import {
 } from '@/utils/analytics';
 
 const generateId = () =>
-  typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
+  typeof window.crypto !== 'undefined' && window.crypto.randomUUID
+    ? window.crypto.randomUUID()
     : `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
 const initialState = {

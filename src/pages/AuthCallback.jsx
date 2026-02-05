@@ -34,7 +34,7 @@ function AuthCallback() {
       return;
     }
 
-    const params = new URLSearchParams(location.search);
+    const params = new window.URLSearchParams(location.search);
     const code = params.get('code');
     const error = params.get('error');
     const errorDescription = params.get('error_description');

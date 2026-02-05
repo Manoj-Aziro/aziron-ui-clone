@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PropTypes from 'prop-types';
 import { Brain, Loader2, Plus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -141,6 +142,11 @@ function VectorDatabaseCard({ database, onSelect }) {
     </Card>
   );
 }
+
+VectorDatabaseCard.propTypes = {
+  database: PropTypes.object.isRequired,
+  onSelect: PropTypes.func.isRequired,
+};
 
 function VectorDatabasesSkeleton() {
   return (

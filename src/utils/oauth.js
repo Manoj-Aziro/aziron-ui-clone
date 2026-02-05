@@ -11,7 +11,7 @@ export const extractRedirectUriFromSearch = (search = '') => {
     return '';
   }
 
-  const params = new URLSearchParams(search);
+  const params = new window.URLSearchParams(search);
   const firstMatch =
     REDIRECT_QUERY_KEYS.map((key) => params.get(key)).find((value) => Boolean(value)) || '';
 

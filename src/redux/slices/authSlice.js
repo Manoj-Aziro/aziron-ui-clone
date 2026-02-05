@@ -63,7 +63,7 @@ export const ssoLogin = createAsyncThunk('auth/ssoLogin', async (code, { rejectW
       },
     };
 
-    const searchParams = new URLSearchParams(window.location.search);
+    const searchParams = new window.URLSearchParams(window.location.search);
     const redirectUri = `${window.location.origin}/auth/callback`;
 
     const ssoPayload = {

@@ -1,17 +1,21 @@
+import PropTypes from 'prop-types';
 import { LoaderCircleIcon, LoaderIcon, LoaderPinwheelIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const Default = ({ className, ...props }) => (
   <LoaderIcon className={cn('animate-spin', className)} {...props} />
 );
+Default.propTypes = { className: PropTypes.string };
 
 const Circle = ({ className, ...props }) => (
   <LoaderCircleIcon className={cn('animate-spin', className)} {...props} />
 );
+Circle.propTypes = { className: PropTypes.string };
 
 const Pinwheel = ({ className, ...props }) => (
   <LoaderPinwheelIcon className={cn('animate-spin', className)} {...props} />
 );
+Pinwheel.propTypes = { className: PropTypes.string };
 
 const CircleFilled = ({ className, size = 24, ...props }) => (
   <div className="relative" style={{ width: size, height: size }}>
@@ -25,6 +29,7 @@ const CircleFilled = ({ className, size = 24, ...props }) => (
     <LoaderCircleIcon className={cn('relative animate-spin', className)} size={size} {...props} />
   </div>
 );
+CircleFilled.propTypes = { className: PropTypes.string, size: PropTypes.number };
 
 const Ellipsis = ({ size = 24, ...props }) => {
   return (
@@ -71,6 +76,7 @@ const Ellipsis = ({ size = 24, ...props }) => {
     </svg>
   );
 };
+Ellipsis.propTypes = { size: PropTypes.number };
 
 const Ring = ({ size = 24, ...props }) => (
   <svg
@@ -130,6 +136,7 @@ const Ring = ({ size = 24, ...props }) => (
     </g>
   </svg>
 );
+Ring.propTypes = { size: PropTypes.number };
 
 const Bars = ({ size = 24, ...props }) => (
   <svg height={size} viewBox="0 0 24 24" width={size} xmlns="http://www.w3.org/2000/svg" {...props}>
@@ -176,6 +183,7 @@ const Bars = ({ size = 24, ...props }) => (
     />
   </svg>
 );
+Bars.propTypes = { size: PropTypes.number };
 
 const Infinite = ({ size = 24, ...props }) => (
   <svg
@@ -209,6 +217,7 @@ const Infinite = ({ size = 24, ...props }) => (
     </path>
   </svg>
 );
+Infinite.propTypes = { size: PropTypes.number };
 
 export const Spinner = ({ variant, ...props }) => {
   switch (variant) {
@@ -229,4 +238,16 @@ export const Spinner = ({ variant, ...props }) => {
     default:
       return <Default {...props} />;
   }
+};
+
+Spinner.propTypes = {
+  variant: PropTypes.oneOf([
+    'circle',
+    'pinwheel',
+    'circle-filled',
+    'ellipsis',
+    'ring',
+    'bars',
+    'infinite',
+  ]),
 };

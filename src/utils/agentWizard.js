@@ -147,7 +147,7 @@ export function validateVectorDatabase(values) {
 /* ----------------------------------------------
    Payload Builders
 ---------------------------------------------- */
-export function buildAgentPayload(state, isUpdate = false) {
+export function buildAgentPayload(state) {
   const { 'agent-details': agentDetails, vector, tools } = state;
 
   const categoryConfigurations = tools.categoryConfigurations || {};

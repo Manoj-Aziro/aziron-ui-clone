@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import {
+  DocumentActionHandler,
   DownloadActionHandler,
   PreviewActionHandler,
   ShareActionHandler,
@@ -18,7 +19,9 @@ describe('Document Actions', () => {
     let mockGenerator;
 
     beforeEach(() => {
-      mockGenerator = vi.fn().mockResolvedValue(new Blob(['test'], { type: 'application/pdf' }));
+      mockGenerator = vi
+        .fn()
+        .mockResolvedValue(new window.Blob(['test'], { type: 'application/pdf' }));
 
       handler = new DownloadActionHandler({
         generators: {
@@ -82,7 +85,7 @@ describe('Document Actions', () => {
     });
 
     it('should handle blob data', () => {
-      const blob = new Blob(['test']);
+      const blob = new window.Blob(['test']);
 
       const data = { blob };
 
@@ -176,9 +179,9 @@ describe('Document Actions', () => {
 
       // Mock navigator.share
 
-      global.navigator.share = vi.fn().mockResolvedValue(undefined);
+      globalThis.navigator.share = vi.fn().mockResolvedValue(undefined);
 
-      global.navigator.canShare = vi.fn().mockReturnValue(true);
+      globalThis.navigator.canShare = vi.fn().mockReturnValue(true);
     });
 
     it('should execute share action', async () => {
@@ -212,7 +215,7 @@ describe('Document Actions', () => {
     });
 
     it('should handle share API not available', async () => {
-      global.navigator.share = undefined;
+      globalThis.navigator.share = undefined;
 
       const actionData = {
         parsedData: {
@@ -282,7 +285,7 @@ describe('Document Actions', () => {
     let mockOnPreview;
 
     beforeEach(() => {
-      mockDownloadGenerator = vi.fn().mockResolvedValue(new Blob(['test']));
+      mockDownloadGenerator = vi.fn().mockResolvedValue(new window.Blob(['test']));
 
       mockOnPreview = vi.fn().mockResolvedValue(true);
 
