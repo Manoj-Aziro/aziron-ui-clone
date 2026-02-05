@@ -16,7 +16,7 @@ export const initialWizardState = {
     llmProvider: '',
     llmModel: '',
     llmApiToken: '',
-    vectorSearchEnabled: false,
+    vectorSearchEnabled: true,
     isRag: false,
     category: 'recruitment',
     useCase: 'cv_processing',
