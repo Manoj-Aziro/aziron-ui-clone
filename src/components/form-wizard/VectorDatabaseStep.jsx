@@ -207,18 +207,7 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </CardHeader>
-                  <CardFooter className="flex items-center justify-between border-t border-border px-4 py-3">
-                    <span
-                      className={`text-xs font-medium ${
-                        db.status?.toLowerCase() === 'active'
-                          ? 'text-green-600 dark:text-green-500'
-                          : 'text-red-600 dark:text-red-500'
-                      }`}
-                    >
-                      {db.status
-                        ? db.status.charAt(0).toUpperCase() + db.status.slice(1).toLowerCase()
-                        : 'Unknown'}
-                    </span>
+                  <CardFooter className="flex items-center justify-end border-t border-border px-4 py-3">
                     <span className="text-xs text-muted-foreground">{collectionsCount} Files</span>
                   </CardFooter>
                 </Card>
