@@ -129,7 +129,6 @@ export default function CreateAgent() {
     }
   }, [isSubmitting, moveToStep, navigate, state]);
 
-
   const handleNext = useCallback(() => {
     setAttemptedSteps((prev) => ({ ...prev, [currentStep.id]: true }));
 
@@ -165,7 +164,11 @@ export default function CreateAgent() {
   return (
     <CreateAgentWizardContext.Provider value={providerValue}>
       <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
-        <StepHeader steps={WIZARD_STEPS} currentStepIndex={currentStepIndex} title='Agent creation' />
+        <StepHeader
+          steps={WIZARD_STEPS}
+          currentStepIndex={currentStepIndex}
+          title="Agent creation"
+        />
 
         <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
           <div
