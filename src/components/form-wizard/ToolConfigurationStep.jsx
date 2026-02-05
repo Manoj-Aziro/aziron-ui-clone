@@ -35,7 +35,7 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { getDiscoveryTools, getAgents, getVaults } from '@/services/apiService';
+import { getDiscoveryTools, getVaults } from '@/services/apiService';
 import { cn } from '@/lib/utils';
 
 const PREDEFINED_CATEGORY_SCHEMA_FORMS = {
@@ -216,21 +216,16 @@ function renderCategoryIcon(category) {
 
 // Modular Components
 function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration }) {
-  const isAgentsTile = tile.type === 'agents';
   const isVaultsTile = tile.type === 'vaults';
   const label = tile.display_name || formatLabel(tile.category_name);
   const itemCount = tile.item_count;
-  const itemLabel = isAgentsTile
+  const itemLabel = isVaultsTile
     ? itemCount === 1
-      ? 'agent'
-      : 'agents'
-    : isVaultsTile
-      ? itemCount === 1
-        ? 'vault'
-        : 'vaults'
-      : itemCount === 1
-        ? 'tool'
-        : 'tools';
+      ? 'vault'
+      : 'vaults'
+    : itemCount === 1
+      ? 'tool'
+      : 'tools';
 
   return (
     <Card
@@ -256,7 +251,7 @@ function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration }) {
         </div>
       </div>
       <div className="flex items-center gap-1">
-        {isSelected && !isAgentsTile && !isVaultsTile && (
+        {isSelected && !isVaultsTile && (
           <>
             <Button
               type="button"
@@ -280,14 +275,14 @@ function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration }) {
             </Button>
           </>
         )}
-        {(!isSelected || isAgentsTile || isVaultsTile) && (
+        {(!isSelected || isVaultsTile) && (
           <Button
             type="button"
             variant="ghost"
             size="icon"
             className="text-muted-foreground hover:text-foreground"
-            onClick={() => onOpenDialog(tile, isAgentsTile || isVaultsTile ? 'select' : 'create')}
-            aria-label={isAgentsTile || isVaultsTile ? `Select ${label}` : `Configure ${label}`}
+            onClick={() => onOpenDialog(tile, isVaultsTile ? 'select' : 'create')}
+            aria-label={isVaultsTile ? `Select ${label}` : `Configure ${label}`}
           >
             <Plus className="h-5 w-5" />
           </Button>
@@ -302,70 +297,6 @@ TileCard.propTypes = {
   isSelected: PropTypes.bool.isRequired,
   onOpenDialog: PropTypes.func.isRequired,
   onDeleteConfiguration: PropTypes.func.isRequired,
-};
-
-function AgentsModalContent({ items, selectedAgentIds, onToggleSelection, onSave, onCancel }) {
-  return (
-    <>
-      <div className="space-y-3">
-        {items.length === 0 ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">
-            No agents available yet.
-          </div>
-        ) : (
-          <div className="rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
-            {items.map((agent, index) => {
-              const isChecked = selectedAgentIds.includes(agent.id);
-
-              return (
-                <div key={agent.id}>
-                  {index > 0 && <Separator />}
-                  <Label
-                    htmlFor={`agent-${agent.id}`}
-                    className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground hover:bg-muted/20 cursor-pointer"
-                  >
-                    <Checkbox
-                      id={`agent-${agent.id}`}
-                      checked={isChecked}
-                      onCheckedChange={(checked) => onToggleSelection(agent.id, checked)}
-                      className="mt-1"
-                    />
-                    <div className="flex-1">
-                      <div className="font-medium">{agent.name}</div>
-                      {agent.description && (
-                        <p className="text-xs text-muted-foreground mt-1">{agent.description}</p>
-                      )}
-                      <div className="flex gap-2 mt-1 text-xs text-muted-foreground">
-                        <span>{agent.provider}</span>
-                        {agent.provider && agent.model && <span>•</span>}
-                        <span>{agent.model}</span>
-                      </div>
-                    </div>
-                  </Label>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-      <DialogFooter className="pt-2">
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="button" onClick={onSave}>
-          Save selection ({selectedAgentIds.length} selected)
-        </Button>
-      </DialogFooter>
-    </>
-  );
-}
-
-AgentsModalContent.propTypes = {
-  items: PropTypes.array.isRequired,
-  selectedAgentIds: PropTypes.array.isRequired,
-  onToggleSelection: PropTypes.func.isRequired,
-  onSave: PropTypes.func.isRequired,
-  onCancel: PropTypes.func.isRequired,
 };
 
 function VaultsModalContent({ items, selectedVaultKeys, onToggleSelection, onSave, onCancel }) {
@@ -573,12 +504,10 @@ function ConfigurationDialog({
   currentDefinition,
   form,
   selectedToolIds,
-  selectedAgentIds,
   selectedVaultKeys,
   modalInputsDisabled,
   onOpenChange,
   onToggleToolSelection,
-  onToggleAgentSelection,
   onToggleVaultSelection,
   onSaveConfiguration,
   onClose,
@@ -596,18 +525,14 @@ function ConfigurationDialog({
   }
 
   const title =
-    activeTile.type === 'agents'
-      ? 'Select Agents'
-      : activeTile.type === 'vaults'
-        ? 'Select Vaults'
-        : `${modalMode === 'edit' ? 'Edit' : 'Configure'} ${activeTile.display_name || formatLabel(activeTile.category_name)}`;
+    activeTile.type === 'vaults'
+      ? 'Select Vaults'
+      : `${modalMode === 'edit' ? 'Edit' : 'Configure'} ${activeTile.display_name || formatLabel(activeTile.category_name)}`;
 
   const description =
-    activeTile.type === 'agents'
-      ? 'Choose agents that can be used with this configuration.'
-      : activeTile.type === 'vaults'
-        ? 'Choose vaults to store and manage your data securely.'
-        : currentDefinition.description;
+    activeTile.type === 'vaults'
+      ? 'Choose vaults to store and manage your data securely.'
+      : currentDefinition.description;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -617,15 +542,7 @@ function ConfigurationDialog({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
-        {activeTile.type === 'agents' ? (
-          <AgentsModalContent
-            items={activeTile.items}
-            selectedAgentIds={selectedAgentIds}
-            onToggleSelection={onToggleAgentSelection}
-            onSave={onSaveConfiguration}
-            onCancel={onClose}
-          />
-        ) : activeTile.type === 'vaults' ? (
+        {activeTile.type === 'vaults' ? (
           <VaultsModalContent
             items={activeTile.items}
             selectedVaultKeys={selectedVaultKeys}
@@ -657,12 +574,10 @@ ConfigurationDialog.propTypes = {
   currentDefinition: PropTypes.object.isRequired,
   form: PropTypes.object.isRequired,
   selectedToolIds: PropTypes.array.isRequired,
-  selectedAgentIds: PropTypes.array.isRequired,
   selectedVaultKeys: PropTypes.array.isRequired,
   modalInputsDisabled: PropTypes.bool.isRequired,
   onOpenChange: PropTypes.func.isRequired,
   onToggleToolSelection: PropTypes.func.isRequired,
-  onToggleAgentSelection: PropTypes.func.isRequired,
   onToggleVaultSelection: PropTypes.func.isRequired,
   onSaveConfiguration: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
@@ -675,17 +590,14 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
   const [activeTile, setActiveTile] = useState(null);
   const [modalMode, setModalMode] = useState('create');
   const [selectedToolIds, setSelectedToolIds] = useState([]);
-  const [selectedAgentIds, setSelectedAgentIds] = useState([]);
   const [selectedVaultKeys, setSelectedVaultKeys] = useState([]);
   const form = useForm({ defaultValues: {} });
   const modalInputsDisabled = false;
 
   const categoryConfigurations = values?.categoryConfigurations;
-  const agentConfigurations = values?.agentConfiguration;
   const vaultConfigurations = values?.vaultConfiguration;
   const configurations = useMemo(() => categoryConfigurations || {}, [categoryConfigurations]);
   const selectedCount = Object.keys(configurations).length;
-  const selectedAgentsCount = selectedAgentIds.length;
   const selectedVaultsCount = selectedVaultKeys.length;
 
   const currentDefinition = useMemo(() => getFormDefinition(activeTile), [activeTile]);
@@ -697,9 +609,8 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
       setIsLoading(true);
 
       try {
-        // Fetch agents, vaults, and tool categories in parallel
-        const [agentsResponse, vaultsResponse, toolsResponse] = await Promise.all([
-          getAgents().catch((err) => ({ error: err })),
+        // Fetch vaults and tool categories in parallel
+        const [vaultsResponse, toolsResponse] = await Promise.all([
           getVaults().catch((err) => ({ error: err })),
           getDiscoveryTools().catch((err) => ({ error: err })),
         ]);
@@ -708,25 +619,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
 
         const allTiles = [];
 
-        // 1. Add Agents tile (always first)
-        const agentsData = agentsResponse?.data || [];
-        const agentsList = Array.isArray(agentsData) ? agentsData : [];
-
-        allTiles.push({
-          type: 'agents',
-          category_name: 'agents',
-          display_name: 'Agents',
-          item_count: agentsList.length,
-          icon_base64: undefined,
-          items: agentsList,
-        });
-
-        // Load saved agent selections if they exist
-        if (agentConfigurations?.selectedAgentIds) {
-          setSelectedAgentIds(agentConfigurations.selectedAgentIds);
-        }
-
-        // 2. Add Tool Categories
+        // 1. Add Tool Categories
         const rawToolsData = toolsResponse?.data?.data;
         if (rawToolsData && typeof rawToolsData === 'object') {
           Object.entries(rawToolsData).forEach(([categoryKey, toolsArray]) => {
@@ -797,7 +690,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
     return () => {
       mounted = false;
     };
-  }, [agentConfigurations, vaultConfigurations]);
+  }, [vaultConfigurations]);
 
   const closeDialog = useCallback(() => {
     setDialogOpen(false);
@@ -809,14 +702,6 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
   const openDialog = useCallback(
     (tile, mode = 'create') => {
       if (!tile) return;
-
-      // Handle agents tile
-      if (tile.type === 'agents') {
-        setDialogOpen(true);
-        setActiveTile(tile);
-        setModalMode(mode);
-        return;
-      }
 
       // Handle vaults tile
       if (tile.type === 'vaults') {
@@ -847,16 +732,6 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
   const handleSaveConfiguration = useCallback(
     (formValues) => {
       if (!activeTile) return;
-
-      // Handle agents
-      if (activeTile.type === 'agents') {
-        onFieldChange('agentConfiguration', {
-          selectedAgentIds,
-          updatedAt: new Date().toISOString(),
-        });
-        closeDialog();
-        return;
-      }
 
       // Handle vaults
       if (activeTile.type === 'vaults') {
@@ -900,7 +775,6 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
       currentDefinition,
       onFieldChange,
       selectedToolIds,
-      selectedAgentIds,
       selectedVaultKeys,
     ]
   );
@@ -923,18 +797,6 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
         return [...previous, toolId];
       }
       return previous.filter((id) => id !== toolId);
-    });
-  }, []);
-
-  const toggleAgentSelection = useCallback((agentId, checked) => {
-    setSelectedAgentIds((previous) => {
-      if (checked) {
-        if (previous.includes(agentId)) {
-          return previous;
-        }
-        return [...previous, agentId];
-      }
-      return previous.filter((id) => id !== agentId);
     });
   }, []);
 
@@ -976,13 +838,10 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {tiles.map((tile) => {
-            const isAgentsTile = tile.type === 'agents';
             const isVaultsTile = tile.type === 'vaults';
-            const isSelected = isAgentsTile
-              ? selectedAgentsCount > 0
-              : isVaultsTile
-                ? selectedVaultsCount > 0
-                : Boolean(configurations[tile.category_name]);
+            const isSelected = isVaultsTile
+              ? selectedVaultsCount > 0
+              : Boolean(configurations[tile.category_name]);
 
             return (
               <TileCard
@@ -1004,12 +863,10 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
         currentDefinition={currentDefinition}
         form={form}
         selectedToolIds={selectedToolIds}
-        selectedAgentIds={selectedAgentIds}
         selectedVaultKeys={selectedVaultKeys}
         modalInputsDisabled={modalInputsDisabled}
         onOpenChange={(open) => (!open ? closeDialog() : setDialogOpen(true))}
         onToggleToolSelection={toggleToolSelection}
-        onToggleAgentSelection={toggleAgentSelection}
         onToggleVaultSelection={toggleVaultSelection}
         onSaveConfiguration={handleSaveConfiguration}
         onClose={closeDialog}
@@ -1028,10 +885,6 @@ ToolConfigurationStep.propTypes = {
         updatedAt: PropTypes.string,
       })
     ),
-    agentConfiguration: PropTypes.shape({
-      selectedAgentIds: PropTypes.arrayOf(PropTypes.string),
-      updatedAt: PropTypes.string,
-    }),
     vaultConfiguration: PropTypes.shape({
       selectedVaultKeys: PropTypes.arrayOf(PropTypes.string),
       updatedAt: PropTypes.string,
