@@ -248,10 +248,6 @@ export const createAgent = (data) => {
   return apiClient.post(API_ENDPOINTS.AGENTS.CREATE, data);
 };
 
-export const getFlows = () => {
-  return apiClient.get(API_ENDPOINTS.FLOWS.GET);
-};
-
 export const postMessage = (agentId, data) =>
   apiClient.post(API_ENDPOINTS.CHAT.POST_MESSAGE(agentId), data);
 
@@ -264,6 +260,25 @@ export const getDiscoveryModels = () => apiClient.get(API_ENDPOINTS.DISCOVERY.MO
 export const getDiscoveryTools = () => apiClient.get(API_ENDPOINTS.DISCOVERY.TOOLS);
 export const getVectorDatabases = () => apiClient.get(API_ENDPOINTS.DATABASES.VECTOR);
 
+export const getFlows = () => {
+  return apiClient.get(API_ENDPOINTS.FLOWS.GET_ALL);
+};
+
+export const getFlow = (flowId) => {
+  return apiClient.get(API_ENDPOINTS.FLOWS.GET_ONE(flowId));
+};
+
+export const createFlow = (data) => {
+  return apiClient.post(API_ENDPOINTS.FLOWS.CREATE, data);
+};
+
+export const updateFlow = (flowId, data) => {
+  return apiClient.put(API_ENDPOINTS.FLOWS.UPDATE(flowId), data);
+};
+
+export const deleteFlow = (flowId) => {
+  return apiClient.delete(API_ENDPOINTS.FLOWS.DELETE(flowId));
+};
 // Vaults API
 export const getVaults = () => apiClient.get(API_ENDPOINTS.VAULTS.GET_ALL);
 export const getVault = (key) => apiClient.get(API_ENDPOINTS.VAULTS.GET_ONE(key));
