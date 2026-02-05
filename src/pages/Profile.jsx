@@ -1,26 +1,46 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft,
+  User,
+  Settings,
+  Bell,
+  Shield,
+  Lock,
+  CreditCard,
+  Key,
+  Grid3x3 ,
+  HelpCircle,
+} from 'lucide-react';
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import AccountSection from '@/components/profile/account-section';
+import SettingsTabList from '@/components/profile/settings-tab-list';
 import { useAuthUser } from '@/hooks/use-auth';
 import { fetchUserProfile } from '@/services/userService';
 import { formatValue, getInitials } from '@/utils/profile';
 
 const PROFILE_TABS = [
-  { value: 'overview', label: 'Overview' },
-  { value: 'account', label: 'Account' },
-  { value: 'preferences', label: 'Preferences' },
-  { value: 'connectors', label: 'Connectors' },
-  { value: 'billing', label: 'Plan & Billing' },
-  { value: 'credits', label: 'Credits Usage' },
+  { value: 'account', label: 'Account', icon: User },
+  { value: 'appearance', label: 'Appearance', icon: Settings },
+  { value: 'notification', label: 'Notification', icon: Bell },
+  { value: 'security', label: 'Security', icon: Shield },
+  { value: 'data-privacy', label: 'Data & Privacy', icon: Lock },
+  { value: 'billing', label: 'Billing & Usage', icon: CreditCard },
+  { value: 'api-keys', label: 'API Keys', icon: Key },
+  { value: 'integration', label: 'Integration', icon: Grid3x3 },
+  { value: 'support', label: 'Support', icon: HelpCircle },
 ];
 
 const getUserId = (user) =>
   user?.id ?? user?.user_id ?? user?.userId ?? user?.uuid ?? user?.userID ?? '';
 
 export default function Profile() {
+  const navigate = useNavigate();
   const authUser = useAuthUser();
   const userId = useMemo(() => getUserId(authUser), [authUser]);
   const [profile, setProfile] = useState(null);
@@ -71,103 +91,44 @@ export default function Profile() {
   const isLoading = status === 'loading' && !profile && !authUser;
 
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">My Profile</h1>
-        {status === 'loading' && (
-          <p className="text-xs text-muted-foreground">Syncing profile details...</p>
-        )}
-        {status === 'error' && (
-          <p className="text-xs text-destructive">{error ?? 'Unable to load profile.'}</p>
-        )}
+    <div className="flex flex-col gap-4 p-4 w-full items-center">
+      <div className="w-full max-w-[80%] space-y-4">
+      <div className="flex items-center gap-2">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => navigate(-1)}
+          className="h-12 w-12"
+        >
+          <ArrowLeft size={50} />
+        </Button>
+
+        <div className="flex flex-col">
+          <h1 className="text-[22px] font-semibold text-foreground">Settings</h1>
+          <p className="text-muted-foreground text-sm">Manage your preferences</p>
+        </div>
       </div>
 
-      <Tabs defaultValue="overview">
-        <TabsList className="h-auto flex flex-wrap gap-2 rounded-full bg-muted/70 p-1.5">
-          {PROFILE_TABS.map((tab) => (
-            <TabsTrigger
-              key={tab.value}
-              value={tab.value}
-              className="rounded-full px-4 py-1 text-xs md:text-sm data-[state=active]:bg-background data-[state=active]:text-foreground"
-            >
-              {tab.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+      <Tabs defaultValue="account" className="flex gap-6">
+        <SettingsTabList tabs={PROFILE_TABS} />
 
-        <TabsContent value="overview" className="mt-6 space-y-6">
-          <Card className="border-border/60 bg-card/80">
-            <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center">
-              <Avatar className="h-16 w-16">
-                <AvatarFallback className="text-lg font-semibold">{initials}</AvatarFallback>
-              </Avatar>
-              <div className="space-y-1">
-                <p className="text-lg font-semibold">{fullName}</p>
-                <p className="text-sm text-muted-foreground">{formatValue(role)}</p>
-                <p className="text-sm text-muted-foreground">{formatValue(email)}</p>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-border/60 bg-card/80">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Account Details</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {isLoading ? (
-                <div className="space-y-3">
-                  <Skeleton className="h-4 w-40" />
-                  <Skeleton className="h-4 w-56" />
-                  <Skeleton className="h-4 w-48" />
-                </div>
-              ) : (
-                <dl className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Username
-                    </dt>
-                    <dd className="text-sm font-medium">{formatValue(username)}</dd>
-                  </div>
-                  <div className="space-y-1">
-                    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Email
-                    </dt>
-                    <dd className="text-sm font-medium">{formatValue(email)}</dd>
-                  </div>
-                  <div className="space-y-1">
-                    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      First name
-                    </dt>
-                    <dd className="text-sm font-medium">{formatValue(firstName)}</dd>
-                  </div>
-                  <div className="space-y-1">
-                    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Last name
-                    </dt>
-                    <dd className="text-sm font-medium">{formatValue(lastName)}</dd>
-                  </div>
-                  <div className="space-y-1">
-                    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      Role
-                    </dt>
-                    <dd className="text-sm font-medium">{formatValue(role)}</dd>
-                  </div>
-                </dl>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {PROFILE_TABS.filter((tab) => tab.value !== 'overview').map((tab) => (
-          <TabsContent key={tab.value} value={tab.value} className="mt-6">
-            <Card className="border-dashed border-border/60 bg-card/60">
-              <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                {tab.label} details will appear here.
-              </CardContent>
-            </Card>
+        <div className="flex-1">
+          <TabsContent value="account" className="mt-0">
+            <AccountSection user={displayUser} />
           </TabsContent>
-        ))}
+
+          {PROFILE_TABS.filter((tab) => tab.value !== 'account').map((tab) => (
+            <TabsContent key={tab.value} value={tab.value} className="mt-0">
+              <Card className="border-border/60 bg-card/80">
+                <CardContent className="py-12 text-center text-sm text-muted-foreground">
+                  {tab.label} details will appear here.
+                </CardContent>
+              </Card>
+            </TabsContent>
+          ))}
+        </div>
       </Tabs>
+      </div>
     </div>
   );
 }

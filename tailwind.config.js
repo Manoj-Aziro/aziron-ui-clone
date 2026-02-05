@@ -81,6 +81,7 @@ export default {
         },
         //semantic colors
         'az-accent': 'var(--az-accent, #0D1117)',
+        'tab-hover': 'rgba(69, 123, 229, 0.1)',
         //typography
         'tx-az-primary': 'var(--tx-az-primary, #F0F6FC)',
         'tx-az-primary-10': 'var(--tx-az-primary-10, #E0E6FF)',
