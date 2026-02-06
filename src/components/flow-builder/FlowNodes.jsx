@@ -1,0 +1,228 @@
+import PropTypes from 'prop-types';
+import { BaseEdge, EdgeLabelRenderer, Handle, Position, getBezierPath } from '@xyflow/react';
+import {
+  IconBook2,
+  IconPlus,
+  IconTrash,
+  IconPlayerPlay,
+  IconCopyPlus,
+  IconBrain,
+} from '@tabler/icons-react';
+import { cn } from '@/lib/utils';
+import { NODE_LIBRARY_MAP } from './constants';
+
+/**
+ * Base node component for the flow builder
+ */
+import { AgentIcon } from '../agent-icon';
+
+export function BaseNode({ data, selected }) {
+  const Icon = data.icon || NODE_LIBRARY_MAP[data.nodeType]?.icon || IconBook2;
+
+  const handleDelete = (e) => {
+    e.stopPropagation();
+    data?.onDelete?.();
+  };
+
+  const handleCopy = (e) => {
+    e.stopPropagation();
+    data?.onCopy?.();
+  };
+
+  const handlePlay = (e) => {
+    e.stopPropagation();
+    data?.onPlay?.();
+  };
+
+  // Special rendering for agent node
+  const isAgent = data.nodeType === 'agent';
+
+  return (
+    <div className={cn('flow-node', selected && 'flow-node--selected')} data-status={data.status}>
+      {data.showTargetHandle ? (
+        <Handle
+          type="target"
+          id="target"
+          position={Position.Left}
+          className="flow-node__handle flow-node__handle--target"
+        />
+      ) : null}
+      <div className="flow-node__body">
+        <div className="flow-node__icon">
+          {isAgent ? (
+            data.agentAvatar ? (
+              <AgentIcon avatar={data.agentAvatar} />
+            ) : (
+              <IconBrain size={18} stroke={1.8} />
+            )
+          ) : Icon ? (
+            <Icon size={18} stroke={1.8} />
+          ) : null}
+        </div>
+        <div className="flow-node__content">
+          <span className="flow-node__label">
+            {isAgent ? data.agentName || 'Agent' : data.label}
+          </span>
+          <span className="flow-node__status">
+            <span className="flow-node__status-indicator" />
+            {data.status}
+          </span>
+        </div>
+      </div>
+      {data.showSourceHandle ? (
+        <Handle
+          type="source"
+          id="source"
+          position={Position.Right}
+          className="flow-node__handle flow-node__handle--source"
+        />
+      ) : null}
+      {selected && (
+        <div className="flow-node__actions">
+          <button
+            type="button"
+            className="flow-node__action-btn flow-node__action-btn--delete"
+            onClick={handleDelete}
+            title="Delete node"
+          >
+            <IconTrash size={22} stroke={1.8} />
+          </button>
+          <button
+            type="button"
+            className="flow-node__action-btn flow-node__action-btn--copy"
+            onClick={handleCopy}
+            title="Duplicate node"
+          >
+            <IconCopyPlus size={22} stroke={1.8} />
+          </button>
+          <button
+            type="button"
+            className="flow-node__action-btn flow-node__action-btn--play"
+            onClick={handlePlay}
+            title="Run node"
+          >
+            <IconPlayerPlay size={22} stroke={1.8} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+BaseNode.propTypes = {
+  data: PropTypes.shape({
+    icon: PropTypes.elementType,
+    nodeType: PropTypes.string,
+    label: PropTypes.string,
+    status: PropTypes.string,
+    showTargetHandle: PropTypes.bool,
+    showSourceHandle: PropTypes.bool,
+    onDelete: PropTypes.func,
+    onCopy: PropTypes.func,
+    onPlay: PropTypes.func,
+  }).isRequired,
+  selected: PropTypes.bool,
+};
+
+/**
+ * Addable edge component with a plus button to insert nodes
+ */
+export function AddableEdge({
+  id,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+  targetPosition,
+  markerEnd,
+  style,
+  data,
+}) {
+  const [edgePath, labelX, labelY] = getBezierPath({
+    sourceX,
+    sourceY,
+    targetX,
+    targetY,
+    sourcePosition,
+    targetPosition,
+  });
+
+  const handleClick = (event) => {
+    event.stopPropagation();
+    data?.onRequestInsert?.();
+  };
+
+  // Apply status-based styling
+  const edgeStatus = data?.status || 'idle';
+  const strokeColor =
+    edgeStatus === 'executing'
+      ? 'hsl(0, 0%, 100%)'
+      : edgeStatus === 'completed'
+        ? 'hsl(120, 70%, 50%)'
+        : 'hsl(0, 0%, 50%)';
+
+  const strokeWidth = edgeStatus === 'idle' ? 2 : 3;
+
+  const customStyle = {
+    ...style,
+    stroke: strokeColor,
+    strokeWidth: strokeWidth,
+  };
+
+  // Create a unique marker ID based on edge status
+  const markerId = `arrow-${edgeStatus}-${id}`;
+  const customMarkerEnd = `url(#${markerId})`;
+
+  return (
+    <g data-status={edgeStatus}>
+      <defs>
+        <marker
+          id={markerId}
+          viewBox="0 0 10 10"
+          refX="5"
+          refY="5"
+          markerWidth="6"
+          markerHeight="6"
+          orient="auto"
+        >
+          <path d="M 0 0 L 10 5 L 0 10 z" fill={strokeColor} />
+        </marker>
+      </defs>
+      <BaseEdge id={id} path={edgePath} markerEnd={customMarkerEnd} style={customStyle} />
+      {!data?.isExecuting && (
+        <EdgeLabelRenderer>
+          <button
+            type="button"
+            className="flow-builder__add-node-button"
+            style={{
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            }}
+            onClick={handleClick}
+          >
+            <IconPlus size={14} />
+          </button>
+        </EdgeLabelRenderer>
+      )}
+    </g>
+  );
+}
+
+AddableEdge.propTypes = {
+  id: PropTypes.string.isRequired,
+  sourceX: PropTypes.number.isRequired,
+  sourceY: PropTypes.number.isRequired,
+  targetX: PropTypes.number.isRequired,
+  targetY: PropTypes.number.isRequired,
+  sourcePosition: PropTypes.string.isRequired,
+  targetPosition: PropTypes.string.isRequired,
+  markerEnd: PropTypes.string,
+  style: PropTypes.object,
+  data: PropTypes.shape({
+    status: PropTypes.string,
+    onRequestInsert: PropTypes.func,
+  }),
+};
+
+export const nodeTypes = { 'base-node': BaseNode };
+export const edgeTypes = { 'addable-edge': AddableEdge };

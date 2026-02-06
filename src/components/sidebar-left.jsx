@@ -75,8 +75,8 @@ const DEFAULT_DATA = {
       label: 'PLATFORM',
       items: [
         {
-          title: 'Storage',
-          url: '/storage',
+          title: 'Knowledge Hub',
+          url: '/knowledge-hub',
           icon: StorageIcon,
         },
         {

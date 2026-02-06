@@ -113,6 +113,8 @@ function App() {
                   <Route path="create-agent" element={<CreateAgentPage />} />
                   <Route path="agents/:agentId/edit" element={<EditAgentPage />} />
                   <Route path="flows" element={<FlowsPage />} />
+                  <Route path="flows/create" element={<FlowsPage />} />
+                  <Route path="flows/:flowId/edit" element={<FlowsPage />} />
                   <Route path="storage" element={<StoragePage />} />
                   <Route path="logs" element={<LogsPage />} />
                   <Route path="vaults" element={<VaultsPage />} />

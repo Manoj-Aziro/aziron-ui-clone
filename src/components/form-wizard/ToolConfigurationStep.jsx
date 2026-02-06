@@ -5,6 +5,9 @@ import { Check, Loader2, PencilLine, Plus, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
+import { Separator } from '@/components/ui/separator';
 import {
   Dialog,
   DialogContent,
@@ -32,93 +35,91 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { MOCK_TOOL_CATEGORIES } from '@/data/toolCategoriesMock';
+import { getDiscoveryTools, getVaults } from '@/services/apiService';
 import { cn } from '@/lib/utils';
 
-const PREDEFINED_CATEGORY_FORMS = {
+const PREDEFINED_CATEGORY_SCHEMAS = {
   postgres: {
-    title: 'Postgres',
-    description: 'Establish secure Postgres connections used for querying data or executing jobs.',
-    fields: [
-      {
-        name: 'database',
-        label: 'Database name',
-        type: 'text',
-        required: true,
-      },
-      { name: 'user', label: 'User', type: 'text', required: true, placeholder: 'service_account' },
-      {
-        name: 'password',
-        label: 'Password',
-        type: 'text',
-        required: true,
-      },
-      { name: 'host', label: 'Host', type: 'text', required: true },
-      { name: 'port', label: 'Port', type: 'number', required: true, defaultValue: 5432 },
-      {
-        name: 'ssl_enabled',
-        label: 'Require SSL',
-        type: 'switch',
-        description: 'Enable if your database enforces SSL connections.',
-        defaultValue: true,
-      },
-    ],
+    type: 'object',
+    properties: {
+      database: { type: 'string', description: 'Database name' },
+      user: { type: 'string', description: 'Database user' },
+      password: { type: 'string', description: 'Password', format: 'password' },
+      host: { type: 'string', description: 'Hostname or IP address' },
+      port: { type: 'integer', description: 'Port number', default: 5432 },
+      ssl_enabled: { type: 'boolean', description: 'Require SSL connection' },
+    },
+    required: ['database', 'user', 'password', 'host', 'port'],
   },
   mongodb: {
-    title: 'MongoDB',
-    description: 'Provide your MongoDB connection details to enable document access.',
-    fields: [
-      { name: 'database', label: 'Database', type: 'text', required: true },
-      { name: 'uri', label: 'Connection URI', type: 'text', required: true },
-    ],
+    type: 'object',
+    properties: {
+      uri: { type: 'string', description: 'MongoDB connection string' },
+      database: { type: 'string', description: 'Database name' },
+      atlas_format: {
+        type: 'boolean',
+        description: 'Use mongodb+srv connection string format',
+      },
+    },
+    required: ['uri', 'database'],
   },
   jira: {
-    title: 'Jira',
-    description: 'Authenticate with Jira to create and transition issues programmatically.',
-    fields: [
-      {
-        name: 'jira_url',
-        label: 'Jira URL',
-        type: 'text',
-        required: true,
-        placeholder: 'https://your-domain.atlassian.net',
-      },
-      { name: 'jira_username', label: 'Username or email', type: 'text', required: true },
-      { name: 'jira_api_token', label: 'API token', type: 'text', required: true },
-    ],
+    type: 'object',
+    properties: {
+      jira_url: { type: 'string', description: 'Base Jira URL' },
+      jira_username: { type: 'string', description: 'Jira username or email' },
+      jira_api_token: { type: 'string', description: 'API token or password' },
+      project_key: { type: 'string', description: 'Default project key', default: 'OPS' },
+    },
+    required: ['jira_url', 'jira_username', 'jira_api_token'],
   },
   execute_command: {
-    title: 'Execute Command',
-    description: 'Configure credentials that allow this agent to run commands remotely.',
-    fields: [
-      { name: 'host', label: 'Host', type: 'text', required: true },
-      {
-        name: 'auth_type',
-        label: 'Authentication type',
-        type: 'select',
-        required: true,
-        options: [
-          { label: 'Password', value: 'password' },
-          { label: 'SSH Key', value: 'ssh_key' },
-        ],
+    type: 'object',
+    properties: {
+      host: { type: 'string', description: 'Remote host or IP' },
+      auth_type: {
+        type: 'string',
+        description: 'Authentication type',
+        enum: ['password', 'ssh_key'],
       },
-      { name: 'username', label: 'Username', type: 'text', required: true },
-      {
-        name: 'password',
-        label: 'Password / key passphrase',
-        type: 'text',
-        placeholder: 'Only required for password auth',
-      },
-      { name: 'port', label: 'Port', type: 'number', required: true, defaultValue: 22 },
-    ],
+      username: { type: 'string', description: 'SSH username' },
+      password: { type: 'string', description: 'Password (if using password auth)' },
+      port: { type: 'integer', description: 'SSH Port', default: 22 },
+      use_sudo: { type: 'boolean', description: 'Run commands using sudo' },
+    },
+    required: ['host', 'auth_type', 'username', 'port'],
   },
-};
-
-const PLACEHOLDER_FIELD = {
-  name: 'notes',
-  label: 'Notes',
-  type: 'textarea',
-  description: 'Add any context that will be attached to this configuration.',
+  adaptive_cards: {
+    type: 'object',
+    properties: {
+      api_endpoint: { type: 'string', description: 'API endpoint URL' },
+      api_key: { type: 'string', description: 'Authentication API key' },
+      template_id: { type: 'string', description: 'Optional template identifier' },
+      enable_actions: {
+        type: 'boolean',
+        description: 'Allow interactive actions in cards',
+        default: true,
+      },
+    },
+    required: ['api_endpoint', 'api_key'],
+  },
+  // Default schema for unknown categories
+  _default: {
+    type: 'object',
+    properties: {
+      endpoint: { type: 'string', description: 'API endpoint or connection URL' },
+      api_key: { type: 'string', description: 'Authentication key or token' },
+      username: { type: 'string', description: 'Optional username' },
+      password: { type: 'string', description: 'Optional password' },
+      timeout: { type: 'integer', description: 'Timeout in seconds', default: 30 },
+      ssl_verify: {
+        type: 'boolean',
+        description: 'Verify SSL certificates',
+        default: true,
+      },
+    },
+    required: ['endpoint', 'api_key'],
+  },
 };
 
 const formatLabel = (value = '') =>
@@ -128,31 +129,15 @@ const formatLabel = (value = '') =>
     .replace(/\b\w/g, (char) => char.toUpperCase())
     .trim();
 
-const getCategoryKey = (value = '') => value.toLowerCase().replace(/[\s-]+/g, '_');
-
 function getFormDefinition(category) {
   if (!category) {
     return { title: '', description: '', fields: [] };
   }
 
-  const categoryKey = getCategoryKey(category.category_name);
-  if (PREDEFINED_CATEGORY_FORMS[categoryKey]) {
-    return {
-      title:
-        PREDEFINED_CATEGORY_FORMS[categoryKey].title ??
-        category.display_name ??
-        formatLabel(category.category_name),
-      description:
-        PREDEFINED_CATEGORY_FORMS[categoryKey].description ??
-        category?.tools?.[0]?.description ??
-        'Provide tool configuration details.',
-      fields: PREDEFINED_CATEGORY_FORMS[categoryKey].fields,
-    };
-  }
-
   const primaryTool = category?.tools?.[0];
   const properties = primaryTool?.schema?.properties || {};
   const required = primaryTool?.schema?.required || [];
+
   const fields = Object.entries(properties).map(([name, schema]) => {
     const hasEnum = Array.isArray(schema.enum) && schema.enum.length > 0;
     const fieldType = hasEnum
@@ -178,13 +163,9 @@ function getFormDefinition(category) {
     };
   });
 
-  if (fields.length === 0) {
-    fields.push(PLACEHOLDER_FIELD);
-  }
-
   return {
     title: category.display_name || formatLabel(category.category_name),
-    description: primaryTool?.description || 'Provide tool configuration details.',
+    description: primaryTool?.description || 'Configure the connection settings for this tool.',
     fields,
   };
 }
@@ -225,6 +206,7 @@ function renderCategoryIcon(category) {
   const fallback = (category.display_name || category.category_name || '?')
     .slice(0, 1)
     .toUpperCase();
+
   return (
     <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-muted font-semibold text-foreground">
       {fallback}
@@ -232,64 +214,505 @@ function renderCategoryIcon(category) {
   );
 }
 
+// Modular Components
+function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration }) {
+  const isVaultsTile = tile.type === 'vaults';
+  const label = tile.display_name || formatLabel(tile.category_name);
+  const itemCount = tile.item_count;
+  const itemLabel = isVaultsTile
+    ? itemCount === 1
+      ? 'vault'
+      : 'vaults'
+    : itemCount === 1
+      ? 'tool'
+      : 'tools';
+
+  return (
+    <Card
+      className={cn(
+        'relative flex items-center gap-4 overflow-hidden border border-border/60 bg-card/60 p-4 transition focus-within:ring-2 focus-within:ring-ring',
+        isSelected ? 'border-emerald-500/60 bg-emerald-500/5' : undefined
+      )}
+    >
+      {isSelected && (
+        <span className="absolute left-0 top-0 flex h-6 w-6 items-center justify-center rounded-br-xl bg-emerald-500 text-white shadow-sm">
+          <Check className="h-2 w-2" />
+        </span>
+      )}
+      <div className="flex flex-1 items-center gap-3 pl-2 sm:pl-4">
+        <div className="relative flex h-12 w-12 items-center justify-center rounded-xl bg-background/60">
+          {renderCategoryIcon(tile)}
+        </div>
+        <div className="flex flex-col">
+          <span className="text-base font-semibold text-foreground">{label}</span>
+          <span className="text-sm text-muted-foreground">
+            {itemCount} {itemLabel}
+          </span>
+        </div>
+      </div>
+      <div className="flex items-center gap-1">
+        {isSelected && !isVaultsTile && (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="text-muted-foreground hover:text-foreground"
+              onClick={() => onOpenDialog(tile, 'edit')}
+              aria-label={`Edit ${label}`}
+            >
+              <PencilLine className="h-4 w-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="text-destructive hover:text-destructive"
+              onClick={() => onDeleteConfiguration(tile.category_name)}
+              aria-label={`Remove ${label}`}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </>
+        )}
+        {(!isSelected || isVaultsTile) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="text-muted-foreground hover:text-foreground"
+            onClick={() => onOpenDialog(tile, isVaultsTile ? 'select' : 'create')}
+            aria-label={isVaultsTile ? `Select ${label}` : `Configure ${label}`}
+          >
+            <Plus className="h-5 w-5" />
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+TileCard.propTypes = {
+  tile: PropTypes.object.isRequired,
+  isSelected: PropTypes.bool.isRequired,
+  onOpenDialog: PropTypes.func.isRequired,
+  onDeleteConfiguration: PropTypes.func.isRequired,
+};
+
+function VaultsModalContent({ items, selectedVaultKeys, onToggleSelection, onSave, onCancel }) {
+  return (
+    <>
+      <div className="space-y-3">
+        {items.length === 0 ? (
+          <div className="py-8 text-center text-sm text-muted-foreground">
+            No vaults available yet.
+          </div>
+        ) : (
+          <div className="rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
+            {items.map((vault, index) => {
+              const vaultKey = vault?.key;
+              const isChecked = selectedVaultKeys.includes(vaultKey);
+              return (
+                <div key={vaultKey}>
+                  {index > 0 && <Separator />}
+                  <Label
+                    htmlFor={`vault-${vaultKey}`}
+                    className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground hover:bg-muted/20 cursor-pointer"
+                  >
+                    <Checkbox
+                      id={`vault-${vaultKey}`}
+                      checked={isChecked}
+                      onCheckedChange={(checked) => onToggleSelection(vaultKey, checked)}
+                      className="mt-1"
+                    />
+                    <div className="flex-1">
+                      <div className="font-medium">{vaultKey}</div>
+                    </div>
+                  </Label>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <DialogFooter className="pt-2">
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="button" onClick={onSave}>
+          Save selection ({selectedVaultKeys.length} selected)
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+VaultsModalContent.propTypes = {
+  items: PropTypes.array.isRequired,
+  selectedVaultKeys: PropTypes.array.isRequired,
+  onToggleSelection: PropTypes.func.isRequired,
+  onSave: PropTypes.func.isRequired,
+  onCancel: PropTypes.func.isRequired,
+};
+
+function ToolCategoryModalContent({
+  activeTile,
+  form,
+  currentDefinition,
+  selectedToolIds,
+  onToggleToolSelection,
+  onSubmit,
+  onCancel,
+}) {
+  return (
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+        <div className="flex flex-col gap-6 lg:flex-row">
+          <div className="space-y-3 lg:w-5/12">
+            <p className="text-sm font-semibold text-foreground">Selected tools</p>
+            <div className="rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
+              {activeTile.tools.map((tool, index) => {
+                const isChecked = selectedToolIds.includes(tool.id);
+                return (
+                  <div key={tool.id}>
+                    {index > 0 && <Separator />}
+                    <Label
+                      htmlFor={`tool-${tool.id}`}
+                      className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground cursor-pointer hover:bg-muted/20"
+                    >
+                      <Checkbox
+                        id={`tool-${tool.id}`}
+                        checked={isChecked}
+                        onCheckedChange={(checked) => onToggleToolSelection(tool.id, checked)}
+                        className="mt-1"
+                      />
+                      <div>
+                        <div className="font-medium capitalize">{formatLabel(tool.name)}</div>
+                        <p className="text-xs text-muted-foreground">{tool.description}</p>
+                      </div>
+                    </Label>
+                  </div>
+                );
+              })}
+              {activeTile.tools.length === 0 && (
+                <div className="px-4 py-3 text-sm text-muted-foreground">No tools found.</div>
+              )}
+            </div>
+          </div>
+
+          <Separator orientation="vertical" className="hidden lg:block h-auto" />
+
+          <div className="flex-1 space-y-4">
+            <div className="space-y-4">
+              {currentDefinition.fields.map((field) => (
+                <FormField
+                  key={field.name}
+                  control={form.control}
+                  name={field.name}
+                  rules={undefined}
+                  render={({ field: controllerField, fieldState }) => (
+                    <FormItem>
+                      <FormLabel>
+                        {field.label}
+                        {field.required && <span className="ml-1 text-destructive">*</span>}
+                      </FormLabel>
+                      <FormControl>
+                        {field.type === 'select' ? (
+                          <Select
+                            value={controllerField.value ?? ''}
+                            onValueChange={controllerField.onChange}
+                            disabled={field.disabled}
+                          >
+                            <SelectTrigger aria-invalid={fieldState.invalid}>
+                              <SelectValue placeholder={field.placeholder || 'Select an option'} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {field.options?.map((option) => (
+                                <SelectItem key={option.value} value={option.value}>
+                                  {option.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : field.type === 'textarea' ? (
+                          <Textarea
+                            rows={4}
+                            placeholder={field.placeholder}
+                            aria-invalid={fieldState.invalid}
+                            {...controllerField}
+                          />
+                        ) : field.type === 'switch' ? (
+                          <div className="flex items-center gap-3">
+                            <Switch
+                              checked={Boolean(controllerField.value)}
+                              onCheckedChange={controllerField.onChange}
+                              aria-label={field.label}
+                            />
+                            <span className="text-sm text-muted-foreground">
+                              {field.placeholder || 'Toggle'}
+                            </span>
+                          </div>
+                        ) : (
+                          <Input
+                            type={field.type === 'number' ? 'number' : 'text'}
+                            placeholder={field.placeholder}
+                            aria-invalid={fieldState.invalid}
+                            {...controllerField}
+                          />
+                        )}
+                      </FormControl>
+                      {field.description && <FormDescription>{field.description}</FormDescription>}
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter className="pt-2">
+          <Button type="button" variant="ghost" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button type="submit">Save configuration</Button>
+        </DialogFooter>
+      </form>
+    </Form>
+  );
+}
+
+ToolCategoryModalContent.propTypes = {
+  activeTile: PropTypes.object.isRequired,
+  form: PropTypes.object.isRequired,
+  currentDefinition: PropTypes.object.isRequired,
+  selectedToolIds: PropTypes.array.isRequired,
+  onToggleToolSelection: PropTypes.func.isRequired,
+  onSubmit: PropTypes.func.isRequired,
+  onCancel: PropTypes.func.isRequired,
+};
+
+function ConfigurationDialog({
+  open,
+  activeTile,
+  modalMode,
+  currentDefinition,
+  form,
+  selectedToolIds,
+  selectedVaultKeys,
+  onOpenChange,
+  onToggleToolSelection,
+  onToggleVaultSelection,
+  onSaveConfiguration,
+  onClose,
+}) {
+  if (!activeTile) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  const title =
+    activeTile.type === 'vaults'
+      ? 'Select Vaults'
+      : `${modalMode === 'edit' ? 'Edit' : 'Configure'} ${activeTile.display_name || formatLabel(activeTile.category_name)}`;
+
+  const description =
+    activeTile.type === 'vaults'
+      ? 'Choose vaults to store and manage your data securely.'
+      : currentDefinition.description;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+
+        {activeTile.type === 'vaults' ? (
+          <VaultsModalContent
+            items={activeTile.items}
+            selectedVaultKeys={selectedVaultKeys}
+            onToggleSelection={onToggleVaultSelection}
+            onSave={onSaveConfiguration}
+            onCancel={onClose}
+          />
+        ) : (
+          <ToolCategoryModalContent
+            activeTile={activeTile}
+            form={form}
+            currentDefinition={currentDefinition}
+            selectedToolIds={selectedToolIds}
+            onToggleToolSelection={onToggleToolSelection}
+            onSubmit={onSaveConfiguration}
+            onCancel={onClose}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+ConfigurationDialog.propTypes = {
+  open: PropTypes.bool.isRequired,
+  activeTile: PropTypes.object,
+  modalMode: PropTypes.string.isRequired,
+  currentDefinition: PropTypes.object.isRequired,
+  form: PropTypes.object.isRequired,
+  selectedToolIds: PropTypes.array.isRequired,
+  selectedVaultKeys: PropTypes.array.isRequired,
+  onOpenChange: PropTypes.func.isRequired,
+  onToggleToolSelection: PropTypes.func.isRequired,
+  onToggleVaultSelection: PropTypes.func.isRequired,
+  onSaveConfiguration: PropTypes.func.isRequired,
+  onClose: PropTypes.func.isRequired,
+};
+
 export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} }) {
-  const [categories, setCategories] = useState([]);
+  const [tiles, setTiles] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [activeCategory, setActiveCategory] = useState(null);
+  const [activeTile, setActiveTile] = useState(null);
   const [modalMode, setModalMode] = useState('create');
   const [selectedToolIds, setSelectedToolIds] = useState([]);
+  const [selectedVaultKeys, setSelectedVaultKeys] = useState([]);
   const form = useForm({ defaultValues: {} });
-  const modalInputsDisabled = true;
 
   const categoryConfigurations = values?.categoryConfigurations;
+  const vaultConfigurations = values?.vaultConfiguration;
   const configurations = useMemo(() => categoryConfigurations || {}, [categoryConfigurations]);
   const selectedCount = Object.keys(configurations).length;
+  const selectedVaultsCount = selectedVaultKeys.length;
 
-  const currentDefinition = useMemo(() => getFormDefinition(activeCategory), [activeCategory]);
+  const currentDefinition = useMemo(() => getFormDefinition(activeTile), [activeTile]);
 
   useEffect(() => {
     let mounted = true;
 
-    const loadCategories = async () => {
-      await new Promise((resolve) => setTimeout(resolve, 350));
-      if (mounted) {
-        setCategories(MOCK_TOOL_CATEGORIES);
-        setIsLoading(false);
+    const loadAllToolConfigurationStepTiles = async () => {
+      setIsLoading(true);
+
+      try {
+        // Fetch vaults and tool categories in parallel
+        const [vaultsResponse, toolsResponse] = await Promise.all([
+          getVaults().catch((err) => ({ error: err })),
+          getDiscoveryTools().catch((err) => ({ error: err })),
+        ]);
+
+        if (!mounted) return;
+
+        const allTiles = [];
+
+        // 1. Add Tool Categories
+        const rawToolsData = toolsResponse?.data?.data;
+        if (rawToolsData && typeof rawToolsData === 'object') {
+          Object.entries(rawToolsData).forEach(([categoryKey, toolsArray]) => {
+            if (!Array.isArray(toolsArray) || toolsArray.length === 0) {
+              return;
+            }
+
+            const categorySchema =
+              PREDEFINED_CATEGORY_SCHEMAS[categoryKey] || PREDEFINED_CATEGORY_SCHEMAS._default;
+
+            const transformedTools = toolsArray.map((tool, index) => ({
+              id: tool?.name || `${categoryKey}-${index}`,
+              name: tool?.name || '',
+              version: tool?.version || '1.0.0',
+              description: tool?.description || '',
+              category: categoryKey,
+              schema: categorySchema,
+            }));
+
+            allTiles.push({
+              type: 'tool_category',
+              category_name: categoryKey,
+              display_name: formatLabel(categoryKey),
+              item_count: transformedTools.length,
+              icon_base64: undefined,
+              items: transformedTools,
+              // For backward compatibility with tool categories
+              tool_count: transformedTools.length,
+              tools: transformedTools,
+            });
+          });
+        }
+
+        // 3. Add Vaults tile (always last)
+        const vaultsData = vaultsResponse?.data?.data?.env_variables || [];
+        const vaultsList = Array.isArray(vaultsData) ? vaultsData : [];
+
+        allTiles.push({
+          type: 'vaults',
+          category_name: 'vaults',
+          display_name: 'Vaults',
+          item_count: vaultsList.length,
+          icon_base64: undefined,
+          items: vaultsList,
+        });
+
+        // Load saved vault selections if they exist
+        if (vaultConfigurations?.selectedVaultKeys) {
+          setSelectedVaultKeys(vaultConfigurations.selectedVaultKeys);
+        }
+
+        if (mounted) {
+          setTiles(allTiles);
+          setIsLoading(false);
+        }
+      } catch (error) {
+        if (mounted) {
+          console.error('Failed to load tiles:', error);
+          setTiles([]);
+          setIsLoading(false);
+        }
       }
     };
 
-    loadCategories();
+    loadAllToolConfigurationStepTiles();
 
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [vaultConfigurations]);
 
   const closeDialog = useCallback(() => {
     setDialogOpen(false);
-    setActiveCategory(null);
+    setActiveTile(null);
     setSelectedToolIds([]);
     form.reset({});
   }, [form]);
 
   const openDialog = useCallback(
-    (category, mode = 'create') => {
-      if (!category) {
+    (tile, mode = 'create') => {
+      if (!tile) return;
+
+      // Handle vaults tile
+      if (tile.type === 'vaults') {
+        setDialogOpen(true);
+        setActiveTile(tile);
+        setModalMode(mode);
         return;
       }
 
-      const existingEntry = configurations[category.category_name];
-      const definition = getFormDefinition(category);
+      // Handle tool category tiles
+      const existingEntry = configurations[tile.category_name];
+      const definition = getFormDefinition(tile);
       const defaults = buildDefaultValues(definition.fields, existingEntry?.configValues);
 
       form.reset(defaults);
       setSelectedToolIds(
         existingEntry?.selectedToolIds?.length
           ? existingEntry.selectedToolIds
-          : category.tools.map((tool) => tool.id)
+          : tile.tools.map((tool) => tool.id)
       );
-      setActiveCategory(category);
+      setActiveTile(tile);
       setModalMode(mode);
       setDialogOpen(true);
     },
@@ -298,10 +721,19 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
 
   const handleSaveConfiguration = useCallback(
     (formValues) => {
-      if (!activeCategory) {
+      if (!activeTile) return;
+
+      // Handle vaults
+      if (activeTile.type === 'vaults') {
+        onFieldChange('vaultConfiguration', {
+          selectedVaultKeys,
+          updatedAt: new Date().toISOString(),
+        });
+        closeDialog();
         return;
       }
 
+      // Handle tool categories
       const definition = currentDefinition;
       const normalizedValues = { ...formValues };
       definition.fields.forEach((field) => {
@@ -315,10 +747,10 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
 
       const updated = {
         ...configurations,
-        [activeCategory.category_name]: {
+        [activeTile.category_name]: {
           configValues: normalizedValues,
           selectedToolIds,
-          categoryLabel: activeCategory.display_name || formatLabel(activeCategory.category_name),
+          categoryLabel: activeTile.display_name || formatLabel(activeTile.category_name),
           updatedAt: new Date().toISOString(),
         },
       };
@@ -326,7 +758,15 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
       onFieldChange('categoryConfigurations', updated);
       closeDialog();
     },
-    [activeCategory, closeDialog, configurations, currentDefinition, onFieldChange, selectedToolIds]
+    [
+      activeTile,
+      closeDialog,
+      configurations,
+      currentDefinition,
+      onFieldChange,
+      selectedToolIds,
+      selectedVaultKeys,
+    ]
   );
 
   const handleDeleteConfiguration = useCallback(
@@ -350,6 +790,18 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
     });
   }, []);
 
+  const toggleVaultSelection = useCallback((vaultKey, checked) => {
+    setSelectedVaultKeys((previous) => {
+      if (checked) {
+        if (previous.includes(vaultKey)) {
+          return previous;
+        }
+        return [...previous, vaultKey];
+      }
+      return previous.filter((key) => key !== vaultKey);
+    });
+  }, []);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -369,236 +821,45 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           Loading categories...
         </Card>
-      ) : categories?.length === 0 ? (
+      ) : tiles?.length === 0 ? (
         <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">
           No tool categories are available yet.
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {categories.map((category) => {
-            const isSelected = Boolean(configurations[category.category_name]);
-            const label = category.display_name || formatLabel(category.category_name);
+          {tiles.map((tile) => {
+            const isVaultsTile = tile.type === 'vaults';
+            const isSelected = isVaultsTile
+              ? selectedVaultsCount > 0
+              : Boolean(configurations[tile.category_name]);
 
             return (
-              <Card
-                key={category.category_name}
-                className={cn(
-                  'relative flex items-center gap-4 overflow-hidden border border-border/60 bg-card/60 p-4 transition focus-within:ring-2 focus-within:ring-ring',
-                  isSelected ? 'border-emerald-500/60 bg-emerald-500/5' : undefined
-                )}
-              >
-                {isSelected && (
-                  <span className="absolute left-0 top-0 flex h-6 w-6 items-center justify-center rounded-br-xl bg-emerald-500 text-white shadow-sm">
-                    <Check className="h-2 w-2" />
-                  </span>
-                )}
-                <div className="flex flex-1 items-center gap-3 pl-2 sm:pl-4">
-                  <div className="relative flex h-12 w-12 items-center justify-center rounded-xl bg-background/60">
-                    {renderCategoryIcon(category)}
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-base font-semibold text-foreground">{label}</span>
-                    <span className="text-sm text-muted-foreground">
-                      {category.tool_count} {category.tool_count === 1 ? 'tool' : 'tools'}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1">
-                  {isSelected && (
-                    <>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="text-muted-foreground hover:text-foreground"
-                        onClick={() => openDialog(category, 'edit')}
-                        aria-label={`Edit ${label}`}
-                      >
-                        <PencilLine className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => handleDeleteConfiguration(category.category_name)}
-                        aria-label={`Remove ${label}`}
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
-                    </>
-                  )}
-                  {!isSelected && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="text-muted-foreground hover:text-foreground"
-                      onClick={() => openDialog(category, 'create')}
-                      aria-label={`Configure ${label}`}
-                    >
-                      <Plus className="h-5 w-5" />
-                    </Button>
-                  )}
-                </div>
-              </Card>
+              <TileCard
+                key={tile.category_name}
+                tile={tile}
+                isSelected={isSelected}
+                onOpenDialog={openDialog}
+                onDeleteConfiguration={handleDeleteConfiguration}
+              />
             );
           })}
         </div>
       )}
 
-      <Dialog
+      <ConfigurationDialog
         open={dialogOpen}
+        activeTile={activeTile}
+        modalMode={modalMode}
+        currentDefinition={currentDefinition}
+        form={form}
+        selectedToolIds={selectedToolIds}
+        selectedVaultKeys={selectedVaultKeys}
         onOpenChange={(open) => (!open ? closeDialog() : setDialogOpen(true))}
-      >
-        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
-          {activeCategory ? (
-            <>
-              <DialogHeader>
-                <DialogTitle>
-                  {modalMode === 'edit' ? 'Edit' : 'Configure'}{' '}
-                  {activeCategory.display_name || formatLabel(activeCategory.category_name)}
-                </DialogTitle>
-                <DialogDescription>{currentDefinition.description}</DialogDescription>
-              </DialogHeader>
-              <Form {...form}>
-                <form onSubmit={form.handleSubmit(handleSaveConfiguration)} className="space-y-6">
-                  <div className="flex flex-col gap-6 lg:flex-row">
-                    <div className="space-y-3 lg:w-5/12">
-                      <p className="text-sm font-semibold text-foreground">Selected tools</p>
-                      <div className="divide-y rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
-                        {activeCategory.tools.map((tool) => {
-                          const isChecked = selectedToolIds.includes(tool.id);
-                          return (
-                            <label
-                              key={tool.id}
-                              className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground"
-                            >
-                              <input
-                                type="checkbox"
-                                className="mt-1 h-4 w-4 rounded border-border text-primary shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                checked={isChecked}
-                                onChange={(event) =>
-                                  toggleToolSelection(tool.id, event.target.checked)
-                                }
-                                aria-label={`Select ${tool.name}`}
-                              />
-                              <div>
-                                <div className="font-medium capitalize">
-                                  {formatLabel(tool.name)}
-                                </div>
-                                <p className="text-xs text-muted-foreground">{tool.description}</p>
-                              </div>
-                            </label>
-                          );
-                        })}
-                        {activeCategory.tools.length === 0 && (
-                          <div className="px-4 py-3 text-sm text-muted-foreground">
-                            No tools found.
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div
-                      className="hidden lg:block lg:h-auto lg:w-px lg:bg-border/60"
-                      aria-hidden="true"
-                    />
-
-                    <div className="flex-1 space-y-4">
-                      <div className="space-y-4">
-                        {currentDefinition.fields.map((field) => (
-                          <FormField
-                            key={field.name}
-                            control={form.control}
-                            name={field.name}
-                            rules={undefined}
-                            render={({ field: controllerField, fieldState }) => (
-                              <FormItem>
-                                <FormLabel>
-                                  {field.label}
-                                  {field.required && (
-                                    <span className="ml-1 text-destructive">*</span>
-                                  )}
-                                </FormLabel>
-                                <FormControl>
-                                  {field.type === 'select' ? (
-                                    <Select
-                                      value={controllerField.value ?? ''}
-                                      onValueChange={controllerField.onChange}
-                                      disabled={field.disabled || modalInputsDisabled}
-                                    >
-                                      <SelectTrigger aria-invalid={fieldState.invalid}>
-                                        <SelectValue
-                                          placeholder={field.placeholder || 'Select an option'}
-                                        />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        {field.options?.map((option) => (
-                                          <SelectItem key={option.value} value={option.value}>
-                                            {option.label}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
-                                  ) : field.type === 'textarea' ? (
-                                    <Textarea
-                                      rows={4}
-                                      placeholder={field.placeholder}
-                                      aria-invalid={fieldState.invalid}
-                                      {...controllerField}
-                                      disabled={modalInputsDisabled}
-                                    />
-                                  ) : field.type === 'switch' ? (
-                                    <div className="flex items-center gap-3">
-                                      <Switch
-                                        checked={Boolean(controllerField.value)}
-                                        onCheckedChange={controllerField.onChange}
-                                        aria-label={field.label}
-                                        disabled={modalInputsDisabled}
-                                      />
-                                      <span className="text-sm text-muted-foreground">
-                                        {field.placeholder || 'Toggle'}
-                                      </span>
-                                    </div>
-                                  ) : (
-                                    <Input
-                                      type={field.type === 'number' ? 'number' : 'text'}
-                                      placeholder={field.placeholder}
-                                      aria-invalid={fieldState.invalid}
-                                      {...controllerField}
-                                      disabled={modalInputsDisabled}
-                                    />
-                                  )}
-                                </FormControl>
-                                {field.description && (
-                                  <FormDescription>{field.description}</FormDescription>
-                                )}
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <DialogFooter className="pt-2">
-                    <Button type="button" variant="ghost" onClick={closeDialog}>
-                      Cancel
-                    </Button>
-                    <Button type="submit">Save configuration</Button>
-                  </DialogFooter>
-                </form>
-              </Form>
-            </>
-          ) : (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+        onToggleToolSelection={toggleToolSelection}
+        onToggleVaultSelection={toggleVaultSelection}
+        onSaveConfiguration={handleSaveConfiguration}
+        onClose={closeDialog}
+      />
     </div>
   );
 }
@@ -613,6 +874,10 @@ ToolConfigurationStep.propTypes = {
         updatedAt: PropTypes.string,
       })
     ),
+    vaultConfiguration: PropTypes.shape({
+      selectedVaultKeys: PropTypes.arrayOf(PropTypes.string),
+      updatedAt: PropTypes.string,
+    }),
   }),
   onFieldChange: PropTypes.func,
 };
