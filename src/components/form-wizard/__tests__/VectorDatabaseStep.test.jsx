@@ -371,9 +371,9 @@ describe('VectorDatabaseStep', () => {
       const createDbButton = screen.getByRole('button', { name: /create db/i });
       fireEvent.click(createDbButton);
 
-      // Verify field updates (note: using legacy vectorDbId field)
+      // Verify new database is added to vectorDbIds array
       await waitFor(() => {
-        expect(mockOnFieldChange).toHaveBeenCalledWith('vectorDbId', 'new-db-id');
+        expect(mockOnFieldChange).toHaveBeenCalledWith('vectorDbIds', ['new-db-id']);
       });
     });
   });
