@@ -31,9 +31,6 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
 
   const selectedDbIds = values.vectorDbIds || [];
 
-  // Find the selected databases (for modal viewing)
-  const selectedDatabases = databases.filter((db) => selectedDbIds.includes(db.id));
-
   const fetchDatabases = useCallback(async ({ showLoading = true } = {}) => {
     if (showLoading) {
       setIsLoading(true);

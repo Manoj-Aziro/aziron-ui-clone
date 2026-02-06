@@ -33,7 +33,6 @@ import { LOCAL_STORAGE_KEY, SNAP_GRID, defaultEdgeOptions, MOCK_DATA_FLOW_POST }
 import {
   generateId,
   buildNode,
-  cloneFlow,
   validateConnection,
   serializeFlow,
   loadFlow,
@@ -60,12 +59,7 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
   const [reactFlowInstance, setReactFlowInstance] = useState(null);
   // Debug mode state
   const [isDebugMode, setIsDebugMode] = useState(false);
-  const [debugStepIndex, setDebugStepIndex] = useState(0);
-  const [debugNodesToExecute, setDebugNodesToExecute] = useState([]);
-  const [importDialogOpen, setImportDialogOpen] = useState(false);
-  const [importValue, setImportValue] = useState('');
   const [hasHydrated, setHasHydrated] = useState(false);
-  const [isPaletteOpen, setIsPaletteOpen] = useState(true);
   const [addNodeEdge, setAddNodeEdge] = useState(null);
   const [selectedNode, setSelectedNode] = useState(null);
   const [agentSearch, setAgentSearch] = useState('');
@@ -86,7 +80,6 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
   const [isExecutingSidebarOpen, setIsExecutingSidebarOpen] = useState(false);
 
   const [isExecuting, setIsExecuting] = useState(false);
-  const [executingNodes, setExecutingNodes] = useState(new Set());
   const [currentExecutingNode, setCurrentExecutingNode] = useState(null);
   const [flowMetadata, setFlowMetadata] = useState({
     name: DEFAULT_FLOW.name || 'Untitled Flow',
@@ -112,8 +105,6 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
     ) {
       setIsDebugMode(false);
       setCurrentExecutingNode(null);
-      setDebugStepIndex(0);
-      setDebugNodesToExecute([]);
       debugNodesRef.current = [];
       debugStepRef.current = 0;
       toast.success('Debug completed');
@@ -132,8 +123,6 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
       }
       return prev;
     });
-    setExecutingNodes((prev) => new Set(prev).add(node.id));
-
     await new Promise((resolve) => setTimeout(resolve, 500));
 
     setNodes((nds) =>
@@ -145,14 +134,6 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
       }
       return prev;
     });
-    setExecutingNodes((prev) => {
-      const updated = new Set(prev);
-      updated.delete(node.id);
-      return updated;
-    });
-
-    // Update both state and ref
-    setDebugStepIndex(stepIdx + 1);
     debugStepRef.current = stepIdx + 1;
   }, [isDebugMode, setNodes]);
 
@@ -226,7 +207,7 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
 
   const handleInit = useCallback((instance) => {
     setReactFlowInstance(instance);
-    requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
       instance.fitView({ padding: 0.2, includeHiddenNodes: true });
     });
   }, []);
@@ -298,12 +279,6 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
     event.dataTransfer.dropEffect = 'copy';
   }, []);
 
-  const handleDragStart = useCallback((event, type) => {
-    event.dataTransfer.setData('application/reactflow', type);
-    event.dataTransfer.setData('text/plain', type);
-    event.dataTransfer.effectAllowed = 'copy';
-  }, []);
-
   const handleExport = useCallback(async () => {
     const payload = serializeFlow(nodes, edges);
 
@@ -312,8 +287,6 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
       toast.success('Flow copied to clipboard.');
     } catch {
       toast.success('Flow ready to copy. Select and copy manually.');
-      setImportValue(payload);
-      setImportDialogOpen(true);
     }
   }, [edges, nodes]);
 
@@ -367,7 +340,6 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
     setIsExecutingSidebarOpen(true);
 
     setIsExecuting(true);
-    setExecutingNodes(new Set());
     setExecutedNodes([]); // Clear responses when starting new execution
 
     // Reset all nodes to Idle before starting execution
@@ -445,8 +417,6 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
         return prev;
       });
 
-      setExecutingNodes((prev) => new Set(prev).add(node.id));
-
       // Simulate execution delay
       await new Promise((resolve) => setTimeout(resolve, 1500));
 
@@ -463,12 +433,6 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
         return prev;
       });
 
-      setExecutingNodes((prev) => {
-        const updated = new Set(prev);
-        updated.delete(node.id);
-        return updated;
-      });
-
       // Add node to executedNodes for sidebar
       setExecutedNodes((prev) => [...prev, node]);
     }
@@ -482,10 +446,10 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
     if (!reactFlowInstance) {
       return;
     }
-    requestAnimationFrame(() =>
+    window.requestAnimationFrame(() =>
       reactFlowInstance.fitView({ padding: 0.2, includeHiddenNodes: true })
     );
-  }, [isPaletteOpen, reactFlowInstance]);
+  }, [reactFlowInstance]);
 
   const handleOpenAddNodeModal = useCallback((edgeMeta) => {
     if (!edgeMeta) {
@@ -578,7 +542,7 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
       });
 
       closeAddNodeModal();
-      requestAnimationFrame(() =>
+      window.requestAnimationFrame(() =>
         reactFlowInstance?.fitView?.({ padding: 0.2, includeHiddenNodes: true })
       );
     },
@@ -588,7 +552,6 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
   const decoratedEdges = useMemo(
     () =>
       edges.map((edge) => {
-        const sourceNode = nodes.find((n) => n.id === edge.source);
         const targetNode = nodes.find((n) => n.id === edge.target);
 
         // Determine edge status based on target node
@@ -786,14 +749,11 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
               // If not in debug mode, start debug from first node
               if (!isDebugMode) {
                 setIsDebugMode(true);
-                setDebugStepIndex(0);
-                setDebugNodesToExecute(debugOrder);
                 debugNodesRef.current = debugOrder;
                 debugStepRef.current = 0;
                 // handleDebugStep will be triggered by useEffect below
               } else {
-                // If already in debug mode, update debugNodesToExecute in case nodes/edges changed, then step
-                setDebugNodesToExecute(debugOrder);
+                // If already in debug mode, update debug order in case nodes/edges changed, then step
                 debugNodesRef.current = debugOrder;
                 setTimeout(() => handleDebugStep(), 0);
               }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -241,3 +242,12 @@ export function CreateVaultDialog({
     </Dialog>
   );
 }
+
+CreateVaultDialog.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onOpenChange: PropTypes.func.isRequired,
+  onSecretCreated: PropTypes.func,
+  onVaultCreated: PropTypes.func,
+  editKey: PropTypes.string,
+  editVault: PropTypes.object,
+};

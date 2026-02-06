@@ -135,7 +135,6 @@ export function AddableEdge({
   targetY,
   sourcePosition,
   targetPosition,
-  markerEnd,
   style,
   data,
 }) {
@@ -216,7 +215,6 @@ AddableEdge.propTypes = {
   targetY: PropTypes.number.isRequired,
   sourcePosition: PropTypes.string.isRequired,
   targetPosition: PropTypes.string.isRequired,
-  markerEnd: PropTypes.string,
   style: PropTypes.object,
   data: PropTypes.shape({
     status: PropTypes.string,

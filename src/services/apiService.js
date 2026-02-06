@@ -1,8 +1,6 @@
 import apiClient from '@/lib/apiClient';
 import { API_ENDPOINTS } from '@/constants';
 
-const MOCK_USER_ID = '00000000-0000-0000-0000-000000000001';
-
 const MOCK_AGENTS = [
   {
     id: 'd8ec5c9e-fe85-4a62-a9e4-7d986e4fe926',

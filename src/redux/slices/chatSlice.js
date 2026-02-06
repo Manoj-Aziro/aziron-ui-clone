@@ -10,8 +10,8 @@ import {
 } from '@/utils/analytics';
 
 const generateId = () =>
-  typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
+  typeof window.crypto !== 'undefined' && window.crypto.randomUUID
+    ? window.crypto.randomUUID()
     : `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
 const initialState = {
@@ -36,7 +36,7 @@ const tryParseJson = (value) => {
   if (typeof value !== 'string') return null;
   try {
     return JSON.parse(value);
-  } catch (e) {
+  } catch {
     return null;
   }
 };
@@ -233,6 +233,7 @@ export const sendAgentMessage = createAsyncThunk(
     { rejectWithValue, dispatch, getState, signal }
   ) => {
     try {
+      void fileAttachments;
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
       const state = getState();
       const token = state.auth.token;
@@ -600,7 +601,6 @@ export const sendAgentMessage = createAsyncThunk(
                 if (!line.trim() || line.startsWith(':')) continue;
 
                 if (line.startsWith('event:')) {
-                  const eventType = line.substring(6).trim();
                   continue;
                 }
 

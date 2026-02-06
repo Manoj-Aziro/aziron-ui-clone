@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Streamdown } from 'streamdown';
 
@@ -51,7 +51,6 @@ import {
   createFileAttachmentInfo,
   createFileObject,
   createProgressCallback,
-  getActiveConversationLabel,
   getChatSidebarClasses,
   handleFileDrop,
   handleFilePreview,
@@ -118,11 +117,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const activeRequestRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
-  const activeConversationLabel = useMemo(
-    () => getActiveConversationLabel(conversationId, conversationHistory.items),
-    [conversationId, conversationHistory.items]
-  );
-
   const { setLeftSidebarOpen } = useAgentSidebar();
 
   // Automatically collapse/expand left sidebar based on preview state
@@ -407,6 +401,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
               type: attachment.type,
             });
             const { fileRef, ...attachmentWithoutFileRef } = attachment;
+            void fileRef;
             return {
               ...attachmentWithoutFileRef,
               data: base64Data, // Add base64 data for immediate preview
@@ -415,6 +410,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             console.error('Failed to convert file to base64:', error);
             // Fallback: return without data (preview will fail but upload continues)
             const { fileRef, ...attachmentWithoutFileRef } = attachment;
+            void fileRef;
             return attachmentWithoutFileRef;
           }
         })

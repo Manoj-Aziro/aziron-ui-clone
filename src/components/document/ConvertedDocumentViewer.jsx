@@ -102,7 +102,9 @@ export default function ConvertedDocumentViewer({
 
   // Calculate total pages on mount and when document changes
   useEffect(() => {
-    setIsLoading(true);
+    const startLoadingTimer = setTimeout(() => {
+      setIsLoading(true);
+    }, 0);
 
     // Use a small delay to ensure DOM is fully rendered
     const timer = setTimeout(() => {
@@ -123,6 +125,7 @@ export default function ConvertedDocumentViewer({
     }, DOM_RENDER_DELAY);
 
     return () => {
+      clearTimeout(startLoadingTimer);
       clearTimeout(timer);
       // Clean up scroll timeout on unmount
       if (scrollTimeoutRef.current) {

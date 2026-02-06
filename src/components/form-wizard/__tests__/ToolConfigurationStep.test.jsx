@@ -8,6 +8,7 @@ import * as apiService from '@/services/apiService';
 vi.mock('@/services/apiService', () => ({
   getDiscoveryTools: vi.fn(),
   getVaults: vi.fn(),
+  getAgents: vi.fn(),
 }));
 
 describe('ToolConfigurationStep', () => {
@@ -304,8 +305,7 @@ describe('ToolConfigurationStep', () => {
     });
 
     it('should not call getAgents API', async () => {
-      const getAgentsSpy = vi.fn();
-      apiService.getAgents = getAgentsSpy;
+      const getAgentsSpy = apiService.getAgents;
 
       render(<ToolConfigurationStep {...defaultProps} />);
 

@@ -3,7 +3,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -119,19 +118,16 @@ export function AppLayout({ children }) {
     setIsAgentSidebarExpanded((previous) => !previous);
   }, []);
 
-  useEffect(() => {
-    const canKeepSidebarOpen = pathname.startsWith('/agents') || pathname.startsWith('/flows');
-
-    if (!canKeepSidebarOpen) {
-      handleAgentSidebarClose();
-    }
-  }, [pathname, handleAgentSidebarClose]);
+  const canKeepSidebarOpen = pathname.startsWith('/agents') || pathname.startsWith('/flows');
+  const effectiveSelectedAgent = canKeepSidebarOpen ? selectedAgent : null;
+  const effectiveIsAgentSidebarOpen = canKeepSidebarOpen ? isAgentSidebarOpen : false;
+  const effectiveIsAgentSidebarExpanded = canKeepSidebarOpen ? isAgentSidebarExpanded : false;
 
   const agentSidebarContextValue = useMemo(
     () => ({
-      selectedAgent,
-      isAgentSidebarOpen,
-      isAgentSidebarExpanded,
+      selectedAgent: effectiveSelectedAgent,
+      isAgentSidebarOpen: effectiveIsAgentSidebarOpen,
+      isAgentSidebarExpanded: effectiveIsAgentSidebarExpanded,
       toggleAgentSidebarExpand: handleAgentSidebarExpandToggle,
       selectAgent: handleAgentSelect,
       clearAgentSelection: handleAgentSidebarClose,
@@ -141,9 +137,9 @@ export function AppLayout({ children }) {
       setLeftSidebarOpen,
     }),
     [
-      selectedAgent,
-      isAgentSidebarOpen,
-      isAgentSidebarExpanded,
+      effectiveSelectedAgent,
+      effectiveIsAgentSidebarOpen,
+      effectiveIsAgentSidebarExpanded,
       handleAgentSelect,
       handleAgentSidebarClose,
       handleAgentSidebarExpandToggle,
@@ -154,8 +150,8 @@ export function AppLayout({ children }) {
     ]
   );
 
-  const isRightSidebarVisible = isAgentSidebarOpen && Boolean(selectedAgent);
-  const isRightSidebarExpanded = isAgentSidebarExpanded;
+  const isRightSidebarVisible = effectiveIsAgentSidebarOpen && Boolean(effectiveSelectedAgent);
+  const isRightSidebarExpanded = effectiveIsAgentSidebarExpanded;
 
   const content = children ?? <Outlet />;
   const rightSidebarContainerClassName = isRightSidebarVisible
