@@ -231,7 +231,7 @@ function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration }) {
     <Card
       className={cn(
         'relative flex items-center gap-4 overflow-hidden border border-border/60 bg-card/60 p-4 transition focus-within:ring-2 focus-within:ring-ring',
-        isSelected ? 'border-emerald-500/60 bg-emerald-500/5' : undefined
+        isSelected && 'border-emerald-500/60 bg-emerald-500/5'
       )}
     >
       {isSelected && (
@@ -530,7 +530,7 @@ function ConfigurationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[85vh] h-full [container-type:size] [container-style:height]">
+      <DialogContent className="max-w-4xl max-h-[85vh] h-full [container-type:size] [container-style:height] overflow-auto lg:overflow-hidden">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -826,7 +826,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
           No tool categories are available yet.
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {tiles.map((tile) => {
             const isVaultsTile = tile.type === 'vaults';
             const isSelected = isVaultsTile

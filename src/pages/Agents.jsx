@@ -28,7 +28,7 @@ import { cn } from '@/lib/utils';
 import { getAgents } from '@/services/apiService';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import PropTypes from 'prop-types';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 function formatCreatedDate(value) {
   if (!value) {
@@ -60,6 +60,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
 
   const descriptionRef = useRef(null);
 
+  const loc = useLocation();
   const navigate = useNavigate();
 
   const handleSelect = () => {
@@ -135,7 +136,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
               <DropdownMenuItem
                 onClick={(e) => {
                   e.stopPropagation();
-                  navigate(`/agents/${agentId}/edit`);
+                  navigate({ pathname: `/agents/${agentId}/edit`, search: `back=${loc.pathname}` });
                 }}
                 className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
               >
