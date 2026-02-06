@@ -58,7 +58,9 @@ export default function Login() {
         const finalToken = res?.token;
         // Construct userName as first_name + last_name
         const userName =
-          res?.first_name && res?.last_name ? `${res.first_name} ${res.last_name}` : '';
+          res?.user?.first_name && res?.user?.last_name 
+            ? `${res.user.first_name} ${res.user.last_name}` 
+            : '';
 
         if (isVscodeFlow && finalToken) {
           setVscodeDone(true);
