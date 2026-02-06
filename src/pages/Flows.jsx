@@ -100,7 +100,7 @@ function Flows() {
 
   const handleSubmit = useCallback(async (flowPayload) => {
     try {
-      const response = await createFlow(flowPayload);
+      await createFlow(flowPayload);
       toast.success('Flow submitted successfully!');
 
       // Refresh flows list
