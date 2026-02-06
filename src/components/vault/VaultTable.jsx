@@ -1,4 +1,5 @@
 import { useMemo, useState, memo, createContext, useContext, useRef } from 'react';
+import PropTypes from 'prop-types';
 import { getVaultValue } from '@/services/apiService';
 import {
   flexRender,
@@ -24,7 +25,7 @@ function ActionMenu({ row, onEdit, onDelete }) {
       const key = row.original.key;
       const response = await getVaultValue(key);
       value = response?.data?.data?.value ?? '';
-    } catch (err) {
+    } catch {
       // Optionally handle error, e.g., toast.error('Failed to fetch value');
     }
     if (onEdit) {
@@ -63,16 +64,21 @@ function ActionMenu({ row, onEdit, onDelete }) {
   );
 }
 
+ActionMenu.propTypes = {
+  row: PropTypes.object.isRequired,
+  onEdit: PropTypes.func.isRequired,
+  onDelete: PropTypes.func.isRequired,
+};
+
 // Context for visibility state without causing parent re-renders
 const VisibilityContext = createContext(null);
 
 // Memoized value cell component to prevent re-renders
-const ValueCell = memo(function ValueCell({ row, getValue }) {
+const ValueCell = memo(function ValueCell({ row }) {
   const { visibleRowRef, toggleVisibility } = useContext(VisibilityContext);
   const [, forceUpdate] = useState({});
   const [fetchedValue, setFetchedValue] = useState(null);
   const [loading, setLoading] = useState(false);
-  const value = getValue();
   const isVisible = visibleRowRef.current === row.id;
 
   const handleToggle = async () => {
@@ -82,7 +88,7 @@ const ValueCell = memo(function ValueCell({ row, getValue }) {
         const key = row.original.key;
         const response = await getVaultValue(key);
         setFetchedValue(response?.data?.data?.value ?? '');
-      } catch (err) {
+      } catch {
         toast.error('Failed to fetch value');
         setFetchedValue('');
       } finally {
@@ -131,10 +137,18 @@ const ValueCell = memo(function ValueCell({ row, getValue }) {
   );
 });
 
+ValueCell.propTypes = {
+  row: PropTypes.object.isRequired,
+};
+
 // Memoized date cell component
 const DateCell = memo(function DateCell({ getValue }) {
   return formatToDDMMYYYY(getValue());
 });
+
+DateCell.propTypes = {
+  getValue: PropTypes.func.isRequired,
+};
 
 function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
   const [rowSelection, setRowSelection] = useState({});
@@ -353,6 +367,13 @@ function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
   );
 }
 
+VaultTableInner.propTypes = {
+  vaults: PropTypes.array,
+  loading: PropTypes.bool,
+  onEdit: PropTypes.func.isRequired,
+  onDelete: PropTypes.func.isRequired,
+};
+
 export default function VaultTable(props) {
   const visibleRowRef = useRef(null);
   const cellUpdatersRef = useRef(new Map());
@@ -405,3 +426,9 @@ export default function VaultTable(props) {
     </VisibilityContext.Provider>
   );
 }
+
+VaultTable.propTypes = {
+  onEdit: PropTypes.func.isRequired,
+  onDelete: PropTypes.func.isRequired,
+  triggerReset: PropTypes.any,
+};

@@ -9,14 +9,7 @@ import { StepHeader } from '@/components/form-wizard/StepHeader';
 import { StepNavigator } from '@/components/form-wizard/StepNavigator';
 
 import { getAgent } from '@/services/apiService';
-import {
-  createContext,
-  useReducer,
-  useState,
-  useCallback,
-  useEffect,
-  useMemo,
-} from 'react';
+import { createContext, useReducer, useState, useCallback, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 

@@ -69,7 +69,7 @@ function Vaults() {
       await deleteVault(deleteDialog.key);
       setSecrets((prev) => prev.filter((v) => v.key !== deleteDialog.key));
       setDeleteDialog({ open: false, key: null });
-    } catch (err) {
+    } catch {
       toast.error('Failed to delete vault key.');
     } finally {
       setDeleteLoading(false);

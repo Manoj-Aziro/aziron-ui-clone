@@ -184,6 +184,7 @@ export const generateMockDocumentData = () => {
 };
 
 // Mock invoice data generator (generic structure)
+// eslint-disable-next-line no-unused-vars
 const generateMockInvoiceData = () => {
   return {
     // Document metadata
@@ -380,6 +381,7 @@ const generateMockInvoiceData = () => {
 };
 
 // Mock article/report data generator (generic structure)
+// eslint-disable-next-line no-unused-vars
 const generateMockArticleData = () => {
   return {
     // Document metadata
@@ -785,8 +787,10 @@ const processDocument = async (formData, onProgress, agentId = null, token = nul
   // Call the flow execution API to get document data (reusing chatSlice.js logic)
   let documentData = null;
 
+  const shouldUseRealApi = import.meta.env.VITE_USE_REAL_FLOW === 'true';
+
   // If agentId is provided, call the real API
-  if (0) {
+  if (shouldUseRealApi) {
     try {
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:3000';
 
@@ -819,7 +823,7 @@ const processDocument = async (formData, onProgress, agentId = null, token = nul
           const errorText = await response.text();
           console.error('API Error Response:', errorText);
           errorMessage += ` - ${errorText}`;
-        } catch (e) {
+        } catch {
           // Ignore if we can't read the error body
         }
         throw new Error(errorMessage);
@@ -1179,7 +1183,7 @@ const updateResume = async (payload) => {
   // Simulate API call delay
   await mockDelay(800);
 
-  const { data, changes } = payload;
+  const { data } = payload;
 
   // In a real implementation, this would send the changes to the backend
   // For now, we'll just return the updated data
