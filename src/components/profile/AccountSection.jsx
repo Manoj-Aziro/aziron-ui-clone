@@ -1,17 +1,8 @@
 import { useState } from 'react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-// import { Button } from '@/components/ui/button';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Upload } from 'lucide-react';
 
 export default function AccountSection({ user }) {
   const [avatarPreview, setAvatarPreview] = useState(null);
@@ -47,14 +38,13 @@ export default function AccountSection({ user }) {
   const loginMethod = user?.login_method ?? 'SSO (Azure AD)';
   const dataRegion = user?.data_region ?? 'US East';
   const languagePreference = user?.language_preference ?? 'English (US)';
-  const accountStatus = user?.account_status ?? user?.status ?? 'Active';
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (file) {
       // Reset error
       setUploadError('');
-      
+
       // Validate file type
       const validTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif'];
       if (!validTypes.includes(file.type)) {
@@ -125,9 +115,7 @@ export default function AccountSection({ user }) {
                     </button>
                   </div>
                 </p>
-                {uploadError && (
-                  <p className="text-xs text-red-500">{uploadError}</p>
-                )}
+                {uploadError && <p className="text-xs text-red-500">{uploadError}</p>}
                 <p className="text-xs text-muted-foreground">JPG, GIF, or PNG. Max size of 800KB</p>
               </div>
             </div>
@@ -144,7 +132,7 @@ export default function AccountSection({ user }) {
                   placeholder="Enter first name"
                   defaultValue={firstName}
                   disabled
-                  className="bg-black"
+                  className="bg-background"
                 />
               </div>
               <div className="space-y-2">
@@ -154,7 +142,7 @@ export default function AccountSection({ user }) {
                   placeholder="Enter last name"
                   defaultValue={lastName}
                   disabled
-                  className="bg-black"
+                  className="bg-background"
                 />
               </div>
             </div>
@@ -169,7 +157,7 @@ export default function AccountSection({ user }) {
                   placeholder="Enter email"
                   defaultValue={email}
                   disabled
-                  className="bg-black"
+                  className="bg-background"
                 />
                 <p className="text-[10px] text-muted-foreground">Managed by Organization SSO</p>
               </div>
@@ -181,7 +169,7 @@ export default function AccountSection({ user }) {
                   placeholder="Enter email"
                   defaultValue={role}
                   disabled
-                  className="bg-black"
+                  className="bg-background"
                 />
               </div>
             </div>
@@ -190,7 +178,7 @@ export default function AccountSection({ user }) {
             <CardHeader className="px-0 py-2">
               <CardTitle className="text-xl">Account Details</CardTitle>
             </CardHeader>
-            <Card className="border-border/60 bg-black py-6 px-0">
+            <Card className="border-border/60 bg-background py-6 px-0">
               <CardContent>
                 <dl className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1">
@@ -226,7 +214,9 @@ export default function AccountSection({ user }) {
                     </dt>
                     <dd className="text-md font-medium">
                       {loginMethod}{' '}
-                      <button className="text-blue-600 hover:text-blue-700 text-xs">2FA Enabled</button>
+                      <button className="text-blue-600 hover:text-blue-700 text-xs">
+                        2FA Enabled
+                      </button>
                     </dd>
                   </div>
                   <div className="space-y-1">
