@@ -15,6 +15,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatToDDMMYYYY } from '../knowledge-hub/utils';
 
+// Column sizing constants
+// Total column size units (sum of all column sizes: 1 + 2.5 + 3 + 2.5 + 2 + 1 = 12)
+const TOTAL_COLUMN_SIZE_UNITS = 12;
+// Minimum width multiplier per size unit (in pixels)
+const MIN_WIDTH_PER_UNIT = 80;
+
 // ActionMenu for edit/delete (must be outside of columns array and after imports)
 function ActionMenu({ row, onEdit, onDelete }) {
   const [open, setOpen] = useState(false);
@@ -187,7 +193,7 @@ function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
         accessorKey: 'key',
         enableSorting: false,
         cell: ({ getValue }) => <span className="font-mono w-full">{`{{${getValue()}}}`}</span>,
-        size: 3,
+        size: 2.5,
       },
       {
         header: () => (
@@ -294,8 +300,8 @@ function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
                         className="px-4 py-3 text-left text-sm font-medium whitespace-nowrap"
                         style={{
                           display: 'flex',
-                          width: `${(header.getSize() / 12.5) * 100}%`,
-                          minWidth: `${header.getSize() * 80}px`,
+                          width: `${(header.getSize() / TOTAL_COLUMN_SIZE_UNITS) * 100}%`,
+                          minWidth: `${header.getSize() * MIN_WIDTH_PER_UNIT}px`,
                           alignItems: 'center',
                         }}
                         onClick={
@@ -345,8 +351,8 @@ function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
                           className="px-4 py-3 text-sm"
                           style={{
                             display: 'flex',
-                            width: `${(cell.column.getSize() / 12.5) * 100}%`,
-                            minWidth: `${cell.column.getSize() * 80}px`,
+                            width: `${(cell.column.getSize() / TOTAL_COLUMN_SIZE_UNITS) * 100}%`,
+                            minWidth: `${cell.column.getSize() * MIN_WIDTH_PER_UNIT}px`,
                             alignItems: 'center',
                           }}
                         >
