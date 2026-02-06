@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 import { Button } from '@/components/ui/button';
 
 export function EmptyState({
@@ -27,3 +29,13 @@ export function EmptyState({
     </div>
   );
 }
+
+EmptyState.propTypes = {
+  image: PropTypes.string,
+  imageAlt: PropTypes.string,
+  title: PropTypes.string,
+  description: PropTypes.string,
+  buttonLabel: PropTypes.string,
+  onButtonClick: PropTypes.func,
+  buttonIcon: PropTypes.elementType,
+};

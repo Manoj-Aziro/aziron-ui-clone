@@ -6,7 +6,7 @@ const tryParseJson = (text) => {
   if (typeof text !== 'string') return null;
   try {
     return JSON.parse(text);
-  } catch (e) {
+  } catch {
     return null;
   }
 };
@@ -100,7 +100,7 @@ export const parseAdaptiveCardPayload = (raw) => {
             if (isObject(nestedCard) && nestedCard.type === 'AdaptiveCard') {
               return nestedCard;
             }
-          } catch (e) {
+          } catch {
             // Continue searching
           }
         }

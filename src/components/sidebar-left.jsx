@@ -14,7 +14,6 @@ import {
 
 import { APP_NAME } from '@/constants';
 import { NavMain } from '@/components/nav-main';
-import { NavSecondary } from '@/components/nav-secondary';
 import { TeamSwitcher } from '@/components/team-switcher';
 import { useAuthUser, useAuthActions } from '@/hooks/use-auth';
 import { useNavigate } from 'react-router-dom';
@@ -77,8 +76,8 @@ const DEFAULT_DATA = {
       label: 'PLATFORM',
       items: [
         {
-          title: 'Storage',
-          url: '/storage',
+          title: 'Knowledge Hub',
+          url: '/knowledge-hub',
           icon: StorageIcon,
         },
         {

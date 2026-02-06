@@ -11,7 +11,7 @@ import { normalizeFileType } from '.';
  * Base class for document action handlers
  * Extend this class to create specific action handlers
  */
-class DocumentActionHandler {
+export class DocumentActionHandler {
   constructor(config = {}) {
     this.config = config;
   }
@@ -22,6 +22,7 @@ class DocumentActionHandler {
    * @returns {Promise<any>}
    */
   async execute(actionData) {
+    void actionData;
     throw new Error('execute() must be implemented by subclass');
   }
 
@@ -101,7 +102,9 @@ export class DownloadActionHandler extends DocumentActionHandler {
 
   validate(actionData) {
     const hasData = actionData.parsedData?.data;
-    return super.validate(actionData) && (actionData.blob instanceof Blob || hasData);
+    const BlobCtor = globalThis.Blob;
+    const hasBlob = BlobCtor ? actionData.blob instanceof BlobCtor : false;
+    return super.validate(actionData) && (hasBlob || hasData);
   }
 }
 
@@ -164,9 +167,18 @@ export class ShareActionHandler extends DocumentActionHandler {
   }
 
   async shareViaWebAPI(data, fileName, fileType) {
+    const BlobCtor = globalThis.Blob;
+    const FileCtor = globalThis.File;
+
     // Generate file if needed
-    const blob = data instanceof Blob ? data : await this.generateFile(data, fileType);
-    const file = new File([blob], fileName, { type: blob.type });
+    const blob =
+      BlobCtor && data instanceof BlobCtor ? data : await this.generateFile(data, fileType);
+
+    if (!FileCtor) {
+      throw new Error('File API not available');
+    }
+
+    const file = new FileCtor([blob], fileName, { type: blob.type });
 
     await navigator.share({
       files: [file],

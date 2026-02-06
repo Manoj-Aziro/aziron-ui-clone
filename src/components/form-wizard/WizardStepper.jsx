@@ -49,9 +49,7 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
                   <span
                     className={cn(
                       circleClassName,
-                      status === 'upcoming'
-                        ? 'border-border/70 bg-background dark:bg-muted/40'
-                        : ''
+                      status === 'upcoming' ? 'border-border/70 bg-background dark:bg-muted/40' : ''
                     )}
                     style={circleStyle}
                   />

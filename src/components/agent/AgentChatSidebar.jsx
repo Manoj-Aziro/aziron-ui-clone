@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Streamdown } from 'streamdown';
 
@@ -51,7 +51,6 @@ import {
   createFileAttachmentInfo,
   createFileObject,
   createProgressCallback,
-  getActiveConversationLabel,
   getChatSidebarClasses,
   handleFileDrop,
   handleFilePreview,
@@ -118,11 +117,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const activeRequestRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
-  const activeConversationLabel = useMemo(
-    () => getActiveConversationLabel(conversationId, conversationHistory.items),
-    [conversationId, conversationHistory.items]
-  );
-
   const { setLeftSidebarOpen } = useAgentSidebar();
 
   // Automatically collapse/expand left sidebar based on preview state
@@ -407,6 +401,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
               type: attachment.type,
             });
             const { fileRef, ...attachmentWithoutFileRef } = attachment;
+            void fileRef;
             return {
               ...attachmentWithoutFileRef,
               data: base64Data, // Add base64 data for immediate preview
@@ -415,6 +410,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             console.error('Failed to convert file to base64:', error);
             // Fallback: return without data (preview will fail but upload continues)
             const { fileRef, ...attachmentWithoutFileRef } = attachment;
+            void fileRef;
             return attachmentWithoutFileRef;
           }
         })
@@ -649,7 +645,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 msg.fileAttachments.length > 0;
                               const wrapperClass = cn(
                                 'text-sm',
-                                hasFileAttachments ? 'max-w-[95%] min-w-[280px]' : 'max-w-[85%]',
+                                hasFileAttachments && 'max-w-[95%] min-w-[280px]',
                                 isAgentMessage
                                   ? isError
                                     ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
@@ -663,7 +659,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
                                   <div
                                     className={cn(
-                                      'flex flex-col gap-1',
+                                      'flex flex-col gap-1 max-w-[85%]',
                                       !isAgentMessage && 'items-end'
                                     )}
                                   >
@@ -715,7 +711,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                           />
                                         ) : (
                                           <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 break-words">
-                                            <Streamdown className="prose max-w-none text-sm dark:prose-invert">
+                                            <Streamdown className="prose text-sm dark:prose-invert">
                                               {msg.data}
                                             </Streamdown>
                                           </div>
@@ -752,9 +748,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                           )}
                                         </div>
                                       ) : (
-                                        <div className="break-anywhere whitespace-pre-line">
-                                          {msg.data}
-                                        </div>
+                                        <div>{msg.data}</div>
                                       )}
                                     </div>
                                     {!isAgentMessage && msg.aborted && (
@@ -912,7 +906,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                     </Panel>
                     <Panel minSize="25%" maxSize="50%" defaultSize="25%" className="pb-4">
                       {/* Upload error message */}
-
                       <SidebarFooter
                         className={cn(classes.footer, 'h-full relative')}
                         onDragEnter={handleDragEnter}
@@ -956,15 +949,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 historyLoadingId={historyLoadingId}
                                 historyError={historyError}
                               />
-
-                              {conversationId && (
-                                <span
-                                  className="mt-1 inline-flex max-w-[12rem] items-center truncate rounded-full border border-border bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground"
-                                  title={activeConversationLabel || conversationId}
-                                >
-                                  Continuing: {activeConversationLabel}
-                                </span>
-                              )}
                             </div>
 
                             <div className="flex gap-2">

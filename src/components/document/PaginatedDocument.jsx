@@ -293,7 +293,13 @@ export default function PaginatedDocument({
       };
     });
 
-    setPages(processedPages);
+    const updateTimer = setTimeout(() => {
+      setPages(processedPages);
+    }, 0);
+
+    return () => {
+      clearTimeout(updateTimer);
+    };
   }, [documentData, styleConfig, pageHeight, pageWidth]);
 
   const { header } = documentData;

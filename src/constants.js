@@ -31,7 +31,11 @@ export const API_ENDPOINTS = {
     UPDATE: (agentId) => `/api/v1/agents/${agentId}`, // PUT/PATCH update agent
   },
   FLOWS: {
-    GET: '/api/v1/flows',
+    GET_ALL: '/api/v1/flows', // GET all flows
+    GET_ONE: (flowId) => `/api/v1/flows/${flowId}`, // GET single flow
+    CREATE: '/api/v1/flows', // POST create flow
+    UPDATE: (flowId) => `/api/v1/flows/${flowId}`, // PUT/PATCH update flow
+    DELETE: (flowId) => `/api/v1/flows/${flowId}`, // DELETE flow
   },
   CHAT: {
     POST_MESSAGE: (agentId) => `/api/v1/agents/${agentId}/message`,
@@ -49,6 +53,14 @@ export const API_ENDPOINTS = {
   CONVERSATIONS: {
     LIST: '/api/v1/conversations',
     GET_ONE: (conversationId) => `/api/v1/conversations/${conversationId}`,
+  },
+  VAULTS: {
+    GET_ALL: '/api/v1/env-variables',
+    GET_ONE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
+    GET_VALUE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}/value`,
+    CREATE: '/api/v1/env-variables',
+    UPDATE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
+    DELETE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
   },
 };
 

@@ -5,7 +5,6 @@ export function WizardFooter({
   isFirstStep,
   isFinalStep,
   onBack,
-  onSkip,
   onNext,
   isNextDisabled,
   finalLabel = 'Create Agent',

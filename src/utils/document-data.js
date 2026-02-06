@@ -41,12 +41,12 @@ const findJsonCodeBlocks = (text) => {
   const blocks = [];
   let match;
   const regex = new RegExp(JSON_CODE_BLOCK_REGEX);
-  
+
   while ((match = regex.exec(text)) !== null) {
     const block = match[1]?.trim();
     if (block) blocks.push(block);
   }
-  
+
   return blocks;
 };
 
@@ -65,8 +65,7 @@ const hasDocumentStructure = (obj) => {
  * @returns {boolean} True if object is an AdaptiveCard
  */
 const isAdaptiveCard = (obj) => {
-  return typeof obj?.type === 'string' && 
-         obj.type.toLowerCase() === ADAPTIVE_CARD_TYPE;
+  return typeof obj?.type === 'string' && obj.type.toLowerCase() === ADAPTIVE_CARD_TYPE;
 };
 
 /**
@@ -77,25 +76,21 @@ const isAdaptiveCard = (obj) => {
 const extractFromAdaptiveCard = (card) => {
   const actionSet = card.body?.find((item) => item.type === ACTION_SET_TYPE);
   const actions = actionSet?.actions || [];
-  
+
   // Try download action first
-  const downloadAction = actions.find(
-    (action) => action.data?.action === ACTION_TYPES.DOWNLOAD
-  );
-  
+  const downloadAction = actions.find((action) => action.data?.action === ACTION_TYPES.DOWNLOAD);
+
   if (downloadAction?.data?.parsedData) {
     return downloadAction.data.parsedData;
   }
-  
+
   // Try preview action as fallback
-  const previewAction = actions.find(
-    (action) => action.data?.action === ACTION_TYPES.PREVIEW
-  );
-  
+  const previewAction = actions.find((action) => action.data?.action === ACTION_TYPES.PREVIEW);
+
   if (previewAction?.data?.parsedData) {
     return previewAction.data.parsedData;
   }
-  
+
   // Return direct action data if parsedData not found
   return downloadAction?.data || null;
 };
@@ -107,30 +102,30 @@ const extractFromAdaptiveCard = (card) => {
  */
 const collectJsonCandidates = (text) => {
   const candidates = [];
-  
+
   // Try direct JSON parse
   const direct = tryParseJson(text);
   if (isObject(direct)) candidates.push(direct);
-  
+
   // Extract from JSON code blocks
   const blocks = findJsonCodeBlocks(text);
   for (const block of blocks) {
     const parsed = tryParseJson(block);
     if (isObject(parsed)) candidates.push(parsed);
   }
-  
+
   // Fallback: Extract JSON-like substring
   if (candidates.length === 0) {
     const first = text.indexOf('{');
     const last = text.lastIndexOf('}');
-    
+
     if (first !== -1 && last > first) {
       const substring = text.slice(first, last + 1);
       const parsed = tryParseJson(substring);
       if (isObject(parsed)) candidates.push(parsed);
     }
   }
-  
+
   return candidates;
 };
 
@@ -140,29 +135,27 @@ const collectJsonCandidates = (text) => {
  * - Direct document structure with metadata
  * - AdaptiveCard JSON (nested or top-level)
  * - JSON in markdown code blocks
- * 
+ *
  * @param {string|Object} raw - Raw message content
  * @returns {Object|null} Document data object or null if not found
  */
 export const extractDocumentData = (raw) => {
   if (raw == null) return null;
-  
+
   let parsed = raw;
-  
+
   // Handle string input
   if (typeof raw === 'string') {
     const trimmed = raw.trim();
     if (!trimmed) return null;
-    
+
     const candidates = collectJsonCandidates(trimmed);
     if (candidates.length === 0) return null;
-    
+
     // Priority 1: Look for explicit preview metadata
-    const previewCandidate = candidates.find(
-      (c) => c?.metadata?.viewType === PREVIEW_VIEW_TYPE
-    );
+    const previewCandidate = candidates.find((c) => c?.metadata?.viewType === PREVIEW_VIEW_TYPE);
     if (previewCandidate) return previewCandidate;
-    
+
     // Priority 2: Extract from nested AdaptiveCard payload
     for (const candidate of candidates) {
       if (candidate?.payload && isObject(candidate.payload)) {
@@ -172,32 +165,32 @@ export const extractDocumentData = (raw) => {
         }
       }
     }
-    
+
     // Priority 3: Extract from top-level AdaptiveCard
     const cardCandidate = candidates.find(isAdaptiveCard);
     if (cardCandidate) {
       const extracted = extractFromAdaptiveCard(cardCandidate);
       if (extracted) return extracted;
     }
-    
+
     // Priority 4: Return first candidate with document structure
     parsed = candidates[0];
     if (hasDocumentStructure(parsed)) return parsed;
   }
-  
+
   // Handle object input
   if (!isObject(parsed)) return null;
-  
+
   // Check direct preview metadata
   if (parsed?.metadata?.viewType === PREVIEW_VIEW_TYPE) {
     return parsed;
   }
-  
+
   // Check wrapped in payload
   if (parsed?.payload?.metadata?.viewType === PREVIEW_VIEW_TYPE) {
     return parsed.payload;
   }
-  
+
   // Check for document-like structure
   return hasDocumentStructure(parsed) ? parsed : null;
 };

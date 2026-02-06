@@ -47,11 +47,13 @@ export function NavMain({ items }) {
             {(group.items ?? []).map((item) => {
               const isExternal = Boolean(item.external);
               const isActive = !isExternal && isPathActive(item);
-              const icon = item.icon
-                ? typeof item.icon === 'string'
-                  ? <img src={item.icon} alt="" className="h-4 w-4" />
-                  : <item.icon />
-                : null;
+              const icon = item.icon ? (
+                typeof item.icon === 'string' ? (
+                  <img src={item.icon} alt="" className="h-4 w-4" />
+                ) : (
+                  <item.icon />
+                )
+              ) : null;
               const content = isExternal ? (
                 <a href={item.url} target="_blank" rel="noopener noreferrer">
                   {icon}

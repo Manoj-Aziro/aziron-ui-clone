@@ -23,7 +23,6 @@ import {
   FormDescription,
 } from '@/components/ui/form';
 import { Switch } from '@/components/ui/switch';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { StepFieldHint } from './StepFieldHint';
 import apiClient from '@/lib/apiClient';
@@ -74,7 +73,7 @@ function normalizeValues(values = {}) {
     llmProvider: values.llmProvider || '',
     llmModel: values.llmModel || '',
     llmApiToken: values.llmApiToken || '',
-    vectorSearchEnabled: values.vectorSearchEnabled ?? false,
+    vectorSearchEnabled: values.vectorSearchEnabled ?? true,
     isRag: values.isRag ?? false,
     category: values.category || 'recruitment',
     useCase: values.useCase || 'cv_processing',
@@ -497,10 +496,16 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               control={form.control}
               name="isRag"
               render={({ field }) => (
-                <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-lg border p-4">
+                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                  <label htmlFor="is-rag-switch" className="flex-1 space-y-0.5 cursor-pointer">
+                    <FormLabel className="text-base cursor-pointer">RAG Mode</FormLabel>
+                    <FormDescription>
+                      Enable Retrieval-Augmented Generation for enhanced context
+                    </FormDescription>
+                  </label>
                   <FormControl>
-                    <Checkbox
-                      id="is-rag-checkbox"
+                    <Switch
+                      id="is-rag-switch"
                       checked={field.value}
                       onCheckedChange={(checked) => {
                         field.onChange(checked);
@@ -508,15 +513,6 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                       }}
                     />
                   </FormControl>
-                  <label
-                    htmlFor="is-rag-checkbox"
-                    className="flex-1 space-y-1 leading-none cursor-pointer"
-                  >
-                    <FormLabel className="cursor-pointer">RAG Mode</FormLabel>
-                    <FormDescription>
-                      Enable Retrieval-Augmented Generation for enhanced context
-                    </FormDescription>
-                  </label>
                 </FormItem>
               )}
             />
@@ -557,7 +553,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               {(form.getValues('quickPrompts') || []).length > 0 && (
                 <div className="border rounded-lg pb-6 pt-2">
                   {(form.getValues('quickPrompts') || []).map((item, index) => (
-                    <div key={index} className='px-3 py-3'>
+                    <div key={index} className="px-3 py-3">
                       <div className="flex flex-col md:flex-row items-start gap-2 relative">
                         <div className="w-full md:w-40 relative min-h-[60px]">
                           <Input
