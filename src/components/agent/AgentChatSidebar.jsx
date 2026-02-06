@@ -654,8 +654,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
                               );
 
+                              // Set appropriate width based on content type
                               const containerMaxWidth = isAgentMessage
-                                ? 'w-full'
+                                ? documentData
+                                  ? 'max-w-md' // Constrained width for document previews
+                                  : 'w-full' // Full width for text messages
                                 : hasFileAttachments
                                   ? 'max-w-[95%] min-w-[280px]'
                                   : 'max-w-[80%]';
