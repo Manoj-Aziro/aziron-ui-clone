@@ -644,8 +644,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 msg.fileAttachments &&
                                 msg.fileAttachments.length > 0;
                               const wrapperClass = cn(
-                                'text-sm',
-                                hasFileAttachments && 'max-w-[95%] min-w-[280px]',
+                                'text-sm break-words',
                                 isAgentMessage
                                   ? isError
                                     ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
@@ -655,11 +654,18 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
                               );
 
+                              const containerMaxWidth = isAgentMessage
+                                ? 'w-full'
+                                : hasFileAttachments
+                                  ? 'max-w-[95%] min-w-[280px]'
+                                  : 'max-w-[80%]';
+
                               return (
                                 <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
                                   <div
                                     className={cn(
-                                      'flex flex-col gap-1 max-w-[85%]',
+                                      'flex flex-col gap-1',
+                                      containerMaxWidth,
                                       !isAgentMessage && 'items-end'
                                     )}
                                   >
@@ -710,11 +716,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                             }}
                                           />
                                         ) : (
-                                          <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 break-words">
-                                            <Streamdown className="prose text-sm dark:prose-invert">
-                                              {msg.data}
-                                            </Streamdown>
-                                          </div>
+                                          <Streamdown className="prose prose-sm max-w-none dark:prose-invert">
+                                            {msg.data}
+                                          </Streamdown>
                                         )
                                       ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
                                         <div className="flex flex-col gap-2 w-full">
@@ -742,13 +746,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                             />
                                           ))}
                                           {typeof msg.data === 'string' && msg.data.trim() && (
-                                            <div className="break-anywhere whitespace-pre-line">
-                                              {msg.data}
-                                            </div>
+                                            <div className="whitespace-pre-wrap">{msg.data}</div>
                                           )}
                                         </div>
                                       ) : (
-                                        <div>{msg.data}</div>
+                                        <div className="whitespace-pre-wrap">{msg.data}</div>
                                       )}
                                     </div>
                                     {!isAgentMessage && msg.aborted && (
@@ -765,10 +767,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
                           {status === 'loading' && (
                             <div className="flex w-full justify-start">
-                              <div className="max-w-[85%]">
-                                <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm text-muted-foreground dark:border-zinc-800">
-                                  <span className="shimmer-text font-medium">{loadingMessage}</span>
-                                </div>
+                              <div className="text-sm text-muted-foreground">
+                                <span className="shimmer-text font-medium">{loadingMessage}</span>
                               </div>
                             </div>
                           )}
