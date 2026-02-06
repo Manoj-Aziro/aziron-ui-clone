@@ -162,7 +162,7 @@ function Vaults() {
       {/* Custom Confirm Dialog for Delete */}
       <ConfirmDialog
         open={deleteDialog.open}
-        title="Delete Secret"
+        title="Delete"
         description="Are you sure you want to delete this vault key? This action cannot be undone."
         confirmLabel="Delete"
         cancelLabel="Cancel"

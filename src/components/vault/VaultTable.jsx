@@ -3,23 +3,16 @@ import { getVaultValue } from '@/services/apiService';
 import {
   flexRender,
   getCoreRowModel,
-  getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
-import {
-  Eye,
-  EyeOff,
-  Copy,
-  KeyRound,
-  MoreHorizontal,
-  ArrowDownUp,
-  ChevronLeft,
-  ChevronRight,
-} from 'lucide-react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { Eye, EyeOff, Copy, KeyRound, MoreHorizontal, ArrowDownUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { formatToDDMMYYYY } from '../knowledge-hub/utils';
 
 // ActionMenu for edit/delete (must be outside of columns array and after imports)
 function ActionMenu({ row, onEdit, onDelete }) {
@@ -105,23 +98,34 @@ const ValueCell = memo(function ValueCell({ row, getValue }) {
   };
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 w-full">
       <button
         onClick={handleToggle}
         disabled={loading}
-        className="p-1 rounded hover:bg-muted transition-colors"
+        className="p-1 rounded hover:bg-muted transition-colors flex-shrink-0"
       >
         {isVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
       </button>
-      <button
-        onClick={handleCopy}
-        disabled={!isVisible}
-        className="p-1 rounded hover:bg-muted transition-colors disabled:opacity-50 disabled:hover:bg-transparent"
-      >
-        <Copy className="h-4 w-4" />
-      </button>
-      <span className="font-mono">
-        {isVisible ? (loading ? 'Loading...' : (fetchedValue ?? '')) : '***********************'}
+      <TooltipProvider delayDuration={300}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              onClick={handleCopy}
+              disabled={!isVisible}
+              className="p-1 rounded hover:bg-muted transition-colors disabled:opacity-50 disabled:hover:bg-transparent flex-shrink-0"
+            >
+              <Copy className="h-4 w-4" />
+            </button>
+          </TooltipTrigger>
+          {!isVisible && (
+            <TooltipContent side="top" className="text-xs">
+              Click the eye icon to reveal and copy
+            </TooltipContent>
+          )}
+        </Tooltip>
+      </TooltipProvider>
+      <span className="font-mono flex-1">
+        {isVisible ? (loading ? 'Loading...' : (fetchedValue ?? '')) : '********************'}
       </span>
     </div>
   );
@@ -129,64 +133,47 @@ const ValueCell = memo(function ValueCell({ row, getValue }) {
 
 // Memoized date cell component
 const DateCell = memo(function DateCell({ getValue }) {
-  const date = new Date(getValue());
-  return date.toLocaleDateString('en-US');
+  return formatToDDMMYYYY(getValue());
 });
 
 function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
   const [rowSelection, setRowSelection] = useState({});
   const { visibleRowRef } = useContext(VisibilityContext);
-
+  const tableContainerRef = useRef(null);
   const columns = useMemo(
     () => [
       {
         header: 'Category',
         accessorKey: 'category',
         cell: () => (
-          <div className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-muted-foreground" />
-            API
+          <div className="flex items-center gap-2 w-full">
+            <KeyRound className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+            <span>API</span>
           </div>
         ),
         enableSorting: false,
+        size: 1,
       },
       {
         header: 'Key Name',
         accessorKey: 'key',
         enableSorting: false,
+        cell: ({ getValue }) => <span className="w-full">{getValue()}</span>,
+        size: 2.5,
       },
       {
-        header: () => (
-          <div className="flex items-center gap-1" style={{ width: 180 }}>
-            Value
-            <div className="flex flex-col">
-              <ArrowDownUp className="h-4 ml-2" />
-            </div>
-          </div>
-        ),
+        header: 'Value',
         accessorKey: 'value',
-        enableSorting: true,
-        cell: (props) => (
-          <div
-            style={{
-              minWidth: 180,
-              maxWidth: 180,
-              width: 180,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <ValueCell {...props} />
-          </div>
-        ),
-        size: 180,
+        enableSorting: false,
+        cell: (props) => <ValueCell {...props} />,
+        size: 3,
       },
       {
         header: 'Reference Name',
         accessorKey: 'key',
         enableSorting: false,
-        cell: ({ getValue }) => <span className="font-mono">{`{{${getValue()}}}`}</span>,
+        cell: ({ getValue }) => <span className="font-mono w-full">{`{{${getValue()}}}`}</span>,
+        size: 3,
       },
       {
         header: () => (
@@ -200,13 +187,15 @@ function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
         accessorKey: 'created_at',
         enableSorting: true,
         cell: (props) => <DateCell {...props} />,
+        size: 2,
       },
       {
         header: 'Action',
-        cell: ({ row }) => <ActionMenu row={row} onEdit={onEdit} onDelete={onDelete} />, // Use new ActionMenu component
+        cell: ({ row }) => <ActionMenu row={row} onEdit={onEdit} onDelete={onDelete} />,
+        size: 1,
       },
     ],
-    []
+    [onEdit, onDelete]
   );
 
   const table = useReactTable({
@@ -214,17 +203,29 @@ function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
     columns,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
     onRowSelectionChange: setRowSelection,
+    defaultColumn: {
+      minSize: 0,
+      size: 0,
+    },
     state: {
       rowSelection,
     },
-    initialState: {
-      pagination: {
-        pageSize: 5,
-      },
-    },
   });
+
+  const { rows } = table.getRowModel();
+
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => tableContainerRef.current,
+    estimateSize: () => 53,
+    measureElement:
+      typeof window !== 'undefined' && navigator.userAgent.indexOf('Firefox') === -1
+        ? (element) => element?.getBoundingClientRect().height
+        : undefined,
+    overscan: 5,
+  });
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-8">
@@ -235,115 +236,117 @@ function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
 
   return (
     <div className="space-y-4">
-      <div className="overflow-x-auto overflow-y-auto rounded-xl border border-border/50 bg-transparent">
-        <table className="w-full min-w-[640px]">
-          <thead className="border-b bg-muted/50">
-            {table.getHeaderGroups().map((headerGroup) => (
-              <tr key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <th
-                    key={header.id}
-                    className="px-4 py-3 text-left text-sm font-medium whitespace-nowrap"
-                    onClick={
-                      header.column.getCanSort()
-                        ? header.column.getToggleSortingHandler()
-                        : undefined
-                    }
-                  >
-                    <div
-                      className={`flex items-center gap-1 ${header.column.getCanSort() ? 'cursor-pointer' : ''}`}
-                    >
-                      {flexRender(header.column.columnDef.header, header.getContext())}
-                    </div>
-                  </th>
-                ))}
-              </tr>
-            ))}
-          </thead>
-          <tbody>
-            {table.getRowModel().rows.map((row) => {
-              return (
-                <tr key={row.id} className="border-b last:border-0">
-                  {row.getVisibleCells().map((cell) => {
-                    const cellProps = cell.column.columnDef.meta?.cellProps || {};
+      <div
+        className="rounded-xl border border-border/50 bg-transparent"
+        style={{
+          maxHeight: 'calc(100vh - 220px)',
+          position: 'relative',
+          overflow: 'hidden',
+        }}
+      >
+        <div
+          ref={tableContainerRef}
+          style={{
+            maxHeight: 'calc(100vh - 220px)',
+            overflowY: 'auto',
+            overflowX: 'auto',
+          }}
+        >
+          <table className="w-full" style={{ display: 'grid', minWidth: '1000px' }}>
+            <thead
+              className="border-b"
+              style={{
+                display: 'grid',
+                position: 'sticky',
+                top: 0,
+                zIndex: 100,
+                backgroundColor: 'hsl(var(--background))',
+                boxShadow: '0 2px 4px 0 rgba(0, 0, 0, 0.1)',
+              }}
+            >
+              {table.getHeaderGroups().map((headerGroup) => (
+                <tr
+                  key={headerGroup.id}
+                  style={{
+                    display: 'flex',
+                    width: '100%',
+                    backgroundColor: 'hsl(var(--background))',
+                  }}
+                >
+                  {headerGroup.headers.map((header, index) => {
                     return (
-                      <td key={cell.id} className="px-4 py-3 text-sm">
-                        {typeof cell.column.columnDef.cell === 'function'
-                          ? cell.column.columnDef.cell({ ...cell.getContext(), ...cellProps })
-                          : flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </td>
+                      <th
+                        key={index}
+                        className="px-4 py-3 text-left text-sm font-medium whitespace-nowrap"
+                        style={{
+                          display: 'flex',
+                          width: `${(header.getSize() / 12.5) * 100}%`,
+                          minWidth: `${header.getSize() * 80}px`,
+                          alignItems: 'center',
+                        }}
+                        onClick={
+                          header.column.getCanSort()
+                            ? header.column.getToggleSortingHandler()
+                            : undefined
+                        }
+                      >
+                        <div
+                          className={`flex items-center gap-1 ${header.column.getCanSort() ? 'cursor-pointer' : ''}`}
+                        >
+                          {flexRender(header.column.columnDef.header, header.getContext())}
+                        </div>
+                      </th>
                     );
                   })}
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Pagination */}
-      <div className="flex items-center justify-between">
-        {/* Left side - Selection count */}
-        <div className="text-sm text-muted-foreground">
-          {table.getFilteredSelectedRowModel().rows.length} of{' '}
-          {table.getFilteredRowModel().rows.length} row(s) selected.
-        </div>
-
-        {/* Right side - Pagination controls */}
-        <div className="flex items-center gap-2">
-          <button
-            className="flex items-center gap-1 px-3 py-1 text-sm rounded disabled:opacity-50 disabled:cursor-not-allowed hover:bg-muted"
-            onClick={() => table.previousPage()}
-            disabled={!table.getCanPreviousPage()}
-          >
-            <ChevronLeft className="h-4 w-4" />
-            Previous
-          </button>
-
-          {/* Page numbers */}
-          <div className="flex items-center gap-1">
-            {Array.from({ length: table.getPageCount() }, (_, i) => i).map((pageIndex) => {
-              const currentPage = table.getState().pagination.pageIndex;
-              const totalPages = table.getPageCount();
-
-              // Show first page, last page, current page and adjacent pages
-              if (
-                pageIndex === 0 ||
-                pageIndex === totalPages - 1 ||
-                (pageIndex >= currentPage - 1 && pageIndex <= currentPage + 1)
-              ) {
+              ))}
+            </thead>
+            <tbody
+              style={{
+                display: 'grid',
+                height: `${rowVirtualizer.getTotalSize()}px`,
+                position: 'relative',
+              }}
+            >
+              {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                const row = rows[virtualRow.index];
                 return (
-                  <button
-                    key={pageIndex}
-                    className={`px-3 py-1 text-sm border rounded ${
-                      currentPage === pageIndex
-                        ? 'bg-primary text-primary-foreground'
-                        : 'hover:bg-muted'
-                    }`}
-                    onClick={() => table.setPageIndex(pageIndex)}
+                  <tr
+                    data-index={virtualRow.index}
+                    ref={(node) => rowVirtualizer.measureElement(node)}
+                    key={row.id}
+                    className="border-b last:border-0"
+                    style={{
+                      display: 'flex',
+                      position: 'absolute',
+                      transform: `translateY(${virtualRow.start}px)`,
+                      width: '100%',
+                    }}
                   >
-                    {pageIndex + 1}
-                  </button>
+                    {row.getVisibleCells().map((cell, index) => {
+                      const cellProps = cell.column.columnDef.meta?.cellProps || {};
+                      return (
+                        <td
+                          key={index}
+                          className="px-4 py-3 text-sm"
+                          style={{
+                            display: 'flex',
+                            width: `${(cell.column.getSize() / 12.5) * 100}%`,
+                            minWidth: `${cell.column.getSize() * 80}px`,
+                            alignItems: 'center',
+                          }}
+                        >
+                          {typeof cell.column.columnDef.cell === 'function'
+                            ? cell.column.columnDef.cell({ ...cell.getContext(), ...cellProps })
+                            : flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </td>
+                      );
+                    })}
+                  </tr>
                 );
-              } else if (pageIndex === currentPage - 2 || pageIndex === currentPage + 2) {
-                return (
-                  <span key={pageIndex} className="px-1">
-                    ...
-                  </span>
-                );
-              }
-              return null;
-            })}
-          </div>
-
-          <button
-            className="flex items-center gap-1 px-3 py-1 text-sm rounded disabled:opacity-50 disabled:cursor-not-allowed hover:bg-muted"
-            onClick={() => table.nextPage()}
-            disabled={!table.getCanNextPage()}
-          >
-            Next
-            <ChevronRight className="h-4 w-4" />
-          </button>
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
