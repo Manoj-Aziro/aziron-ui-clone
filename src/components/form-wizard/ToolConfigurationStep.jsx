@@ -370,7 +370,7 @@ function ToolCategoryModalContent({
         <div className="flex flex-col gap-6 lg:flex-row">
           <div className="space-y-3 lg:w-5/12">
             <p className="text-sm font-semibold text-foreground">Selected tools</p>
-            <div className="rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
+            <div className="rounded-xl border border-border/60 bg-muted/5 overflow-y-auto h-[72cqh]">
               {activeTile.tools.map((tool, index) => {
                 const isChecked = selectedToolIds.includes(tool.id);
                 return (
@@ -402,7 +402,7 @@ function ToolCategoryModalContent({
 
           <Separator orientation="vertical" className="hidden lg:block h-auto" />
 
-          <div className="flex-1 space-y-4">
+          <div className="flex-1 space-y-4 h-[72cqh] overflow-auto">
             <div className="space-y-4">
               {currentDefinition.fields.map((field) => (
                 <FormField
@@ -530,7 +530,7 @@ function ConfigurationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-w-4xl max-h-[85vh] h-full [container-type:size] [container-style:height]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
