@@ -223,10 +223,10 @@ export function mapApiToWizardState(agent) {
       categoryConfigurations: agent.category_configurations || {},
     },
     vector: {
-      enableKnowledge: Boolean(agent.database_id),
-      primaryDataSource: agent.database_id ? 'vector' : 'none',
+      enableKnowledge: Boolean(agent.database_ids?.length || agent.database_id),
+      primaryDataSource: agent.database_ids?.length || agent.database_id ? 'vector' : 'none',
       knowledgeNotes: agent.knowledgeNotes || '',
-      vectorDbId: agent.database_id || '',
+      vectorDbIds: agent.database_ids || (agent.database_id ? [agent.database_id] : []),
       collectionIds: agent.vectordb_collections || [],
       databaseHasCollections: Boolean(agent.vectordb_collections?.length),
     },

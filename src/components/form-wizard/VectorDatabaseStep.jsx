@@ -98,7 +98,7 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
     setIsCreateDbModalOpen(true);
   }, []);
 
-  const handleDatabaseCreated = useCallback(
+  const handleAfterDatabaseCreated = useCallback(
     async ({ databaseId }) => {
       if (!databaseId) {
         return;
@@ -107,15 +107,21 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
       const newDb = latestDatabases.find((db) => db.id === databaseId);
       const hasCollections = newDb?.collections && newDb.collections.length > 0;
 
-      onFieldChange('vectorDbId', databaseId);
+      // Add the new database to the vectorDbIds array
+      const updatedDbIds = [...selectedDbIds, databaseId];
+      onFieldChange('vectorDbIds', updatedDbIds);
       onFieldChange('databaseHasCollections', Boolean(hasCollections));
-      onFieldChange(
-        'collectionIds',
-        hasCollections ? newDb.collections.map((collection) => collection.id) : []
+
+      // Collect all collections from all selected databases (including the new one)
+      const allSelectedDatabases = latestDatabases.filter((db) => updatedDbIds.includes(db.id));
+      const allCollectionIds = allSelectedDatabases.flatMap((db) =>
+        (db.collections || []).map((col) => col.id)
       );
+      onFieldChange('collectionIds', allCollectionIds);
+
       setIsCreateDbModalOpen(false);
     },
-    [fetchDatabases, onFieldChange]
+    [fetchDatabases, onFieldChange, selectedDbIds]
   );
 
   if (isLoading) {
@@ -278,7 +284,7 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
       <CreateVectorDatabaseDialog
         open={isCreateDbModalOpen}
         onOpenChange={setIsCreateDbModalOpen}
-        onDatabaseCreated={handleDatabaseCreated}
+        onDatabaseCreated={handleAfterDatabaseCreated}
       />
     </div>
   );

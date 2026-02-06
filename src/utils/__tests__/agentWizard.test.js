@@ -442,7 +442,7 @@ describe('agentWizard', () => {
     it('should map vector database configuration', () => {
       const wizardState = mapApiToWizardState(apiAgent);
 
-      expect(wizardState.vector.vectorDbId).toBe('db-1');
+      expect(wizardState.vector.vectorDbIds).toEqual(['db-1']);
       expect(wizardState.vector.collectionIds).toEqual(['col-1', 'col-2']);
       expect(wizardState.vector.databaseHasCollections).toBe(true);
     });
@@ -469,7 +469,7 @@ describe('agentWizard', () => {
 
       expect(wizardState['agent-details'].systemPrompt).toBe('');
       expect(wizardState['agent-details'].quickPrompts).toEqual([]);
-      expect(wizardState.vector.vectorDbId).toBe('');
+      expect(wizardState.vector.vectorDbIds).toEqual([]);
       expect(wizardState.vector.collectionIds).toEqual([]);
       expect(wizardState.tools.categoryConfigurations).toEqual({});
     });
