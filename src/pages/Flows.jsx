@@ -73,7 +73,6 @@ function FlowCard({ flow, isSelected = false, onSelect }) {
       return undefined;
     }
 
-    // eslint-disable-next-line no-undef
     const resizeObserver = new ResizeObserver(updateOverflowState);
     resizeObserver.observe(element);
 

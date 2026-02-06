@@ -1,3 +1,5 @@
+import PropTypes from 'prop-types';
+
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 
 export const AgentIcon = ({ avatar }) => {
@@ -11,4 +13,13 @@ export const AgentIcon = ({ avatar }) => {
       <AvatarFallback>{avatar?.alt?.[0]?.toUpperCase() || 'AV'}</AvatarFallback>
     </Avatar>
   );
+};
+
+AgentIcon.propTypes = {
+  avatar: PropTypes.shape({
+    type: PropTypes.string,
+    icon: PropTypes.string,
+    alt: PropTypes.string,
+    src: PropTypes.string,
+  }).isRequired,
 };

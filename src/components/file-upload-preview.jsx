@@ -88,7 +88,6 @@ export function FileUploadPreview({
 
       // Generate preview for images
       if (lastFile.type.startsWith('image/')) {
-        // eslint-disable-next-line no-undef
         const reader = new FileReader();
         reader.onload = (e) => {
           setFilePreview(e.target.result);
@@ -110,6 +109,17 @@ export function FileUploadPreview({
       onFileRemove();
     }
   };
+
+  let renderChildren = null;
+  if (children && typeof children === 'function') {
+    // eslint-disable-next-line react-hooks/refs
+    renderChildren = children({
+      onClick: handleFileUploadClick,
+      disabled,
+      hasFile: !!selectedFile,
+      file: selectedFile,
+    });
+  }
 
   return (
     <>
@@ -179,14 +189,7 @@ export function FileUploadPreview({
       )}
 
       {/* Render children with file upload trigger - typically a button */}
-      {children &&
-        typeof children === 'function' &&
-        children({
-          onClick: handleFileUploadClick,
-          disabled,
-          hasFile: !!selectedFile,
-          file: selectedFile,
-        })}
+      {renderChildren}
 
       {/* Default upload button if no children provided */}
       {!children && (

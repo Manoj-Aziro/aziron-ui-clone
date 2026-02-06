@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import PropTypes from 'prop-types';
-import { ChevronDown, Database } from 'lucide-react';
+import { Database } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {

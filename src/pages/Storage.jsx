@@ -425,19 +425,25 @@ function VectorDatabaseDetailsDialog({
 
   useEffect(() => {
     if (!selectedDatabase?.collections?.length) {
-      setActiveCollectionId(null);
-      return;
+      const resetTimer = setTimeout(() => {
+        setActiveCollectionId(null);
+      }, 0);
+      return () => clearTimeout(resetTimer);
     }
 
-    setActiveCollectionId((previous) => {
-      const identifiers = selectedDatabase.collections.map((collection, index) =>
-        getCollectionIdentifier(collection, index)
-      );
-      if (identifiers.includes(previous)) {
-        return previous;
-      }
-      return identifiers[0] ?? null;
-    });
+    const updateTimer = setTimeout(() => {
+      setActiveCollectionId((previous) => {
+        const identifiers = selectedDatabase.collections.map((collection, index) =>
+          getCollectionIdentifier(collection, index)
+        );
+        if (identifiers.includes(previous)) {
+          return previous;
+        }
+        return identifiers[0] ?? null;
+      });
+    }, 0);
+
+    return () => clearTimeout(updateTimer);
   }, [selectedDatabase]);
 
   const handleFileInputChange = (event) => {

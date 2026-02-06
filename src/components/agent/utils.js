@@ -274,7 +274,6 @@ export function processConversationHistory(conversations, agentId, userId = null
  */
 export async function lazyLoadFileData(fileRef, fileInfo = {}) {
   return new Promise((resolve, reject) => {
-    // eslint-disable-next-line no-undef
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
     reader.onerror = (event) => {

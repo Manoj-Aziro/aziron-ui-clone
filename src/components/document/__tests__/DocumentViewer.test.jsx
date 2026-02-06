@@ -1,12 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 
 import '@testing-library/jest-dom';
-
-import { Provider } from 'react-redux';
-
-import { configureStore } from '@reduxjs/toolkit';
 
 import DocumentViewer from '../DocumentViewer';
 
@@ -17,7 +13,7 @@ vi.mock('../OriginalDocumentViewer', () => ({
 }));
 
 vi.mock('../ConvertedDocumentViewer', () => ({
-  default: ({ documentData, type, template }) => (
+  default: ({ type, template }) => (
     <div data-testid="converted-viewer">
       Converted: {type} - {template}
     </div>

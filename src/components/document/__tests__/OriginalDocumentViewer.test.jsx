@@ -9,7 +9,7 @@ import OriginalDocumentViewer from '../OriginalDocumentViewer';
 // Mock react-pdf
 
 vi.mock('react-pdf', () => ({
-  Document: ({ children, onLoadSuccess, onLoadError, file }) => {
+  Document: ({ children, onLoadSuccess }) => {
     // Simulate successful load after a short delay
 
     setTimeout(() => {
@@ -21,7 +21,7 @@ vi.mock('react-pdf', () => ({
     return <div data-testid="pdf-document">{children}</div>;
   },
 
-  Page: ({ pageNumber, width, onLoadError }) => (
+  Page: ({ pageNumber, width }) => (
     <div data-testid={`pdf-page-${pageNumber}`} data-width={width}>
       Page {pageNumber}
     </div>
@@ -43,7 +43,7 @@ vi.mock('docx-preview', () => ({
 // Mock DocumentControls
 
 vi.mock('../DocumentControls', () => ({
-  default: ({ onZoomIn, onZoomOut, onPageChange, currentPage, totalPages, zoom }) => (
+  default: ({ onZoomIn, onZoomOut, currentPage, totalPages, zoom }) => (
     <div data-testid="document-controls">
       <button onClick={onZoomIn}>Zoom In</button>
 

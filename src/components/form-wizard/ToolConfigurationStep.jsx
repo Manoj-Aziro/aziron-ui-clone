@@ -250,7 +250,6 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
 
   useEffect(() => {
     let mounted = true;
-    setIsLoading(true);
 
     const loadCategories = async () => {
       await new Promise((resolve) => setTimeout(resolve, 350));

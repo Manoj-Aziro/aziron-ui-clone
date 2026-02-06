@@ -407,6 +407,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
               type: attachment.type,
             });
             const { fileRef, ...attachmentWithoutFileRef } = attachment;
+            void fileRef;
             return {
               ...attachmentWithoutFileRef,
               data: base64Data, // Add base64 data for immediate preview
@@ -415,6 +416,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             console.error('Failed to convert file to base64:', error);
             // Fallback: return without data (preview will fail but upload continues)
             const { fileRef, ...attachmentWithoutFileRef } = attachment;
+            void fileRef;
             return attachmentWithoutFileRef;
           }
         })

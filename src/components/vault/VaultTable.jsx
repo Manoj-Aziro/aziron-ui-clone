@@ -32,7 +32,7 @@ function ActionMenu({ row, onEdit, onDelete }) {
       const key = row.original.key;
       const response = await getVaultValue(key);
       value = response?.data?.data?.value ?? '';
-    } catch (err) {
+    } catch {
       // Optionally handle error, e.g., toast.error('Failed to fetch value');
     }
     if (onEdit) {
@@ -81,12 +81,11 @@ ActionMenu.propTypes = {
 const VisibilityContext = createContext(null);
 
 // Memoized value cell component to prevent re-renders
-const ValueCell = memo(function ValueCell({ row, getValue }) {
+const ValueCell = memo(function ValueCell({ row }) {
   const { visibleRowRef, toggleVisibility } = useContext(VisibilityContext);
   const [, forceUpdate] = useState({});
   const [fetchedValue, setFetchedValue] = useState(null);
   const [loading, setLoading] = useState(false);
-  const value = getValue();
   const isVisible = visibleRowRef.current === row.id;
 
   const handleToggle = async () => {
@@ -96,7 +95,7 @@ const ValueCell = memo(function ValueCell({ row, getValue }) {
         const key = row.original.key;
         const response = await getVaultValue(key);
         setFetchedValue(response?.data?.data?.value ?? '');
-      } catch (_err) {
+      } catch {
         toast.error('Failed to fetch value');
         setFetchedValue('');
       } finally {
@@ -128,7 +127,6 @@ const ValueCell = memo(function ValueCell({ row, getValue }) {
 
 ValueCell.propTypes = {
   row: PropTypes.object.isRequired,
-  getValue: PropTypes.func.isRequired,
 };
 
 // Memoized date cell component
@@ -143,8 +141,6 @@ DateCell.propTypes = {
 
 function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
   const [rowSelection, setRowSelection] = useState({});
-  const { visibleRowRef: _visibleRowRef } = useContext(VisibilityContext);
-
   const columns = useMemo(
     () => [
       {

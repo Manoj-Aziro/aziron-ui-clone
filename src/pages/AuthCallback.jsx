@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useDispatch } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -24,9 +24,19 @@ function AuthCallback() {
   const navigate = useNavigate();
   const hasProcessedRef = useRef(false);
   const hasNotifiedVscodeRef = useRef(false);
-  const [isVscodeFlow, setIsVscodeFlow] = useState(false);
-  const [vscodeRedirectUri, setVscodeRedirectUri] = useState(() => getVscodeCallbackUri());
-  const [showVscodeSuccess, setShowVscodeSuccess] = useState(false);
+  const redirectCandidate = useMemo(
+    () => extractRedirectUriFromSearch(location.search),
+    [location.search]
+  );
+  const isVscodeFlow = useMemo(
+    () => isVscodeRedirect(redirectCandidate),
+    [redirectCandidate]
+  );
+  const vscodeRedirectUri = useMemo(
+    () => (isVscodeFlow ? redirectCandidate : getVscodeCallbackUri()),
+    [isVscodeFlow, redirectCandidate]
+  );
+  const showVscodeSuccess = isAuthenticated && isVscodeFlow;
 
   useEffect(() => {
     // Prevent duplicate execution in React StrictMode
@@ -67,21 +77,8 @@ function AuthCallback() {
   }, [dispatch, isAuthenticated, location.search, navigate]);
 
   useEffect(() => {
-    const candidate = extractRedirectUriFromSearch(location.search);
-    if (isVscodeRedirect(candidate)) {
-      setIsVscodeFlow(true);
-      setVscodeRedirectUri(candidate);
-    } else {
-      setIsVscodeFlow(false);
-      setVscodeRedirectUri(getVscodeCallbackUri());
-    }
-  }, [location.search]);
-
-  useEffect(() => {
     if (isAuthenticated) {
       if (isVscodeFlow) {
-        setShowVscodeSuccess(true);
-
         if (!token || hasNotifiedVscodeRef.current) {
           return;
         }

@@ -1,4 +1,5 @@
 import { Streamdown } from 'streamdown';
+import PropTypes from 'prop-types';
 
 import { cn } from '@/lib/utils';
 import DocumentPreview from '@/components/chat/DocumentPreview';
@@ -21,6 +22,10 @@ const UserMessage = ({ content }) => (
   </div>
 );
 
+UserMessage.propTypes = {
+  content: PropTypes.string.isRequired,
+};
+
 /**
  * Renders an error message.
  */
@@ -30,6 +35,10 @@ const ErrorMessage = ({ content }) => (
   </div>
 );
 
+ErrorMessage.propTypes = {
+  content: PropTypes.string.isRequired,
+};
+
 /**
  * Renders a markdown message using Streamdown.
  */
@@ -38,6 +47,10 @@ const MarkdownMessage = ({ content }) => (
     <Streamdown className="prose max-w-none text-sm dark:prose-invert">{content}</Streamdown>
   </div>
 );
+
+MarkdownMessage.propTypes = {
+  content: PropTypes.string.isRequired,
+};
 
 /**
  * ChatMessage component renders individual chat messages.

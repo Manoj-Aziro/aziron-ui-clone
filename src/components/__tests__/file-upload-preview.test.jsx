@@ -354,7 +354,7 @@ describe('FileUploadPreview', () => {
 
   describe('File Removal', () => {
     it('should remove selected file', async () => {
-      const { container, rerender } = render(
+      const { container } = render(
         <FileUploadPreview onFileSelect={mockOnFileSelect} onFileRemove={mockOnFileRemove} />
       );
 
