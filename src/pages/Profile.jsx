@@ -86,7 +86,7 @@ export default function Profile() {
       lex items-center gap-2"
         >
           <Button variant="ghost" size="icon" onClick={() => navigate(-1)} className="h-12 w-12">
-            <ArrowLeft size={50} />
+            <ArrowLeft size={24} />
           </Button>
 
           <div className="flex flex-col">

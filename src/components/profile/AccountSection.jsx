@@ -162,11 +162,11 @@ export default function AccountSection({ user }) {
                 <p className="text-[10px] text-muted-foreground">Managed by Organization SSO</p>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="email">Role</Label>
+                <Label htmlFor="role">Role</Label>
                 <Input
-                  id="email"
+                  id="role"
                   type="text"
-                  placeholder="Enter email"
+                  placeholder="Enter role"
                   defaultValue={role}
                   disabled
                   className="bg-background"
