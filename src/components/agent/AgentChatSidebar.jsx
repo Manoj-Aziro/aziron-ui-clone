@@ -675,7 +675,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     <div className={wrapperClass}>
                                       {isAgentMessage ? (
                                         isError ? (
-                                          <span>{msg.data}</span>
+                                          // Only show user-facing error messages, not internal tool errors
+                                          typeof msg.data === 'string' ? (
+                                            <div className="flex items-start gap-2">
+                                              <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
+                                              <span>{msg.data}</span>
+                                            </div>
+                                          ) : null
                                         ) : documentData ? (
                                           <DocumentPreview
                                             documentData={documentData}
@@ -719,9 +725,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                             }}
                                           />
                                         ) : (
-                                          <Streamdown className="prose prose-sm max-w-none dark:prose-invert">
-                                            {msg.data}
-                                          </Streamdown>
+                                          <div className="min-w-0 overflow-x-auto">
+                                            <Streamdown className="prose prose-sm max-w-none dark:prose-invert">
+                                              {msg.data}
+                                            </Streamdown>
+                                          </div>
                                         )
                                       ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
                                         <div className="flex flex-col gap-2 w-full">
@@ -770,8 +778,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
                           {status === 'loading' && (
                             <div className="flex w-full justify-start">
-                              <div className="text-sm text-muted-foreground">
-                                <span className="shimmer-text font-medium">{loadingMessage}</span>
+                              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                <div className="thinking-animation">
+                                  <span className="dot"></span>
+                                  <span className="dot"></span>
+                                  <span className="dot"></span>
+                                </div>
+                                <span className="font-medium">{loadingMessage}</span>
                               </div>
                             </div>
                           )}

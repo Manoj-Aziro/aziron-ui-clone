@@ -52,11 +52,25 @@ const findJsonCodeBlocks = (text) => {
 
 /**
  * Checks if an object has document-like structure.
+ * Now more strict - requires specific document indicators.
  * @param {Object} obj - Object to check
  * @returns {boolean} True if object has document properties
  */
 const hasDocumentStructure = (obj) => {
-  return Boolean(obj?.metadata || obj?.data || obj?.sections);
+  // Must have metadata with viewType or explicit document indicators
+  if (obj?.metadata?.viewType === PREVIEW_VIEW_TYPE) return true;
+  
+  // Check for specific document/resume structure
+  if (obj?.metadata?.type && (obj.metadata.type === 'resume' || obj.metadata.type === 'document')) {
+    return true;
+  }
+  
+  // Check for file-like metadata
+  if (obj?.metadata && (obj.metadata.filename || obj.metadata.files_metadata)) {
+    return true;
+  }
+  
+  return false;
 };
 
 /**
@@ -176,6 +190,9 @@ export const extractDocumentData = (raw) => {
     // Priority 4: Return first candidate with document structure
     parsed = candidates[0];
     if (hasDocumentStructure(parsed)) return parsed;
+    
+    // No document structure found - return null to render as regular content
+    return null;
   }
 
   // Handle object input
