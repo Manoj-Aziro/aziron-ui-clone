@@ -82,8 +82,7 @@ export default function Profile() {
     <div className="flex flex-col gap-4 p-4 w-full items-center">
       <div className="w-full space-y-4">
         <div
-          className="f
-      lex items-center gap-2"
+          className="flex items-center gap-2"
         >
           <Button variant="ghost" size="icon" onClick={() => navigate(-1)} className="h-12 w-12">
             <ArrowLeft size={24} />
