@@ -1323,7 +1323,7 @@ const chatSlice = createSlice({
           model: response?.model ?? undefined,
           error: false,
         });
-        agentState.currentQuery = '';
+        // Don't clear currentQuery here - let user continue typing while response arrives
         agentState.status = 'succeeded';
         agentState.error = null;
         if (targetConversationId !== null) {
