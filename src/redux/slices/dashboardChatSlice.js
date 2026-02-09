@@ -283,12 +283,9 @@ export const sendDashboardMessage = createAsyncThunk(
           .filter(Boolean)
       : [];
     const normalizedAllowedTools = Array.isArray(allowedTools)
-      ? allowedTools
-          .map((tool) => (typeof tool === 'string' ? tool.trim() : ''))
-          .filter(Boolean)
+      ? allowedTools.map((tool) => (typeof tool === 'string' ? tool.trim() : '')).filter(Boolean)
       : [];
-    const toolsEnabled =
-      normalizedToolCategories.length > 0 || normalizedAllowedTools.length > 0;
+    const toolsEnabled = normalizedToolCategories.length > 0 || normalizedAllowedTools.length > 0;
     const requestId = createRequestId();
     const providerValue = typeof provider === 'string' ? provider.trim() : '';
     const databaseIdValue = typeof databaseId === 'string' ? databaseId.trim() : '';
@@ -317,12 +314,9 @@ export const sendDashboardMessage = createAsyncThunk(
       const response = await sendSearchMessage(payload);
       const responseContent =
         response?.response?.content ?? response?.content ?? response?.data?.content ?? '';
-      const trimmedContent =
-        typeof responseContent === 'string' ? responseContent.trim() : '';
+      const trimmedContent = typeof responseContent === 'string' ? responseContent.trim() : '';
       const content =
-        trimmedContent.length > 0
-          ? responseContent
-          : 'The assistant returned an empty response.';
+        trimmedContent.length > 0 ? responseContent : 'The assistant returned an empty response.';
       return {
         conversationId: id,
         agentMessage: {

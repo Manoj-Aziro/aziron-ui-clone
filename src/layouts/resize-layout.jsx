@@ -1,31 +1,46 @@
 import { ResizableLayoutContext } from '@/hooks/use-resizable-layout';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
-import { useCallback, useContext, useEffect } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import { Group, Panel, usePanelCallbackRef } from 'react-resizable-panels';
 
 function ResizableLayout({ children, className, ...props }) {
   const [leftRef, setLeftRef] = usePanelCallbackRef();
   const [rightRef, setRightRef] = usePanelCallbackRef();
+  const [isFullWidth, setIsFullWidth] = useState(false);
 
   const onToggle = useCallback(() => {
     if (rightRef.getSize().asPercentage !== 100) {
-      rightRef.resize('100%');
-      leftRef.resize('0%');
+      setIsFullWidth(true);
+
+      setTimeout(() => {
+        rightRef.resize('100%');
+        leftRef.resize('0%');
+      }, 0);
     } else {
-      rightRef.resize('25%');
-      leftRef.resize('75%');
+      setIsFullWidth(false);
+
+      setTimeout(() => {
+        rightRef.resize('25%');
+        leftRef.resize('75%');
+      }, 0);
     }
   }, [leftRef, rightRef]);
 
   const closePan = useCallback(() => {
+    setIsFullWidth(false);
+
     rightRef.resize('25%');
     leftRef.resize('75%');
   }, [leftRef, rightRef]);
 
   const setPreview = useCallback(() => {
-    rightRef.resize('100%');
-    leftRef.resize('0%');
+    setIsFullWidth(true);
+
+    setTimeout(() => {
+      rightRef.resize('100%');
+      leftRef.resize('0%');
+    }, 1);
   }, [leftRef, rightRef]);
 
   return (
@@ -38,10 +53,11 @@ function ResizableLayout({ children, className, ...props }) {
         onToggle,
         setPreview,
         closePan,
+        isFullWidth,
       }}
     >
       <Group
-        direction="horizontal"
+        orientation="horizontal"
         className={cn('[container-type:size] [container-style:height] h-full', className)}
         {...props}
       >
@@ -66,7 +82,7 @@ function LeftPnl({ children, className, ...props }) {
 }
 
 function RightPnl({ children, isSelectedAgent, className, ...props }) {
-  const { rightRef, setRightRef } = useContext(ResizableLayoutContext);
+  const { rightRef, setRightRef, isFullWidth } = useContext(ResizableLayoutContext);
 
   useEffect(() => {
     if (!rightRef) return;
@@ -84,6 +100,8 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
       panelRef={setRightRef}
       defaultSize="0"
       className={cn('h-[100cqh]', className)}
+      minSize={400}
+      maxSize={isFullWidth ? '100%' : '50%'}
       {...props}
     >
       {children}

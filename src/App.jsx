@@ -25,8 +25,7 @@ const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
 const TemplatesPage = lazy(() => import('@/pages/Templates'));
 const UsagePage = lazy(() => import('@/pages/Usage'));
 const ResourcesPage = lazy(() => import('@/pages/Resources'));
-const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub/Index'));
-const KnowHubResources = lazy(() => import('@/pages/KnowledgeHub/Resources'));
+const KnowledgeHub = lazy(() => import('./pages/KnowledgeHub'));
 
 function RequireAuth() {
   const { isAuthenticated } = useAuth();
@@ -52,7 +51,7 @@ function RequireGuest() {
     try {
       const decoded = JSON.parse(window.atob(stateParam));
       isVscodeFlow = decoded.vscode === true;
-    } catch (e) {
+    } catch {
       // Ignore malformed state param
     }
   }
@@ -114,6 +113,8 @@ function App() {
                   <Route path="create-agent" element={<CreateAgentPage />} />
                   <Route path="agents/:agentId/edit" element={<EditAgentPage />} />
                   <Route path="flows" element={<FlowsPage />} />
+                  <Route path="flows/create" element={<FlowsPage />} />
+                  <Route path="flows/:flowId/edit" element={<FlowsPage />} />
                   <Route path="storage" element={<StoragePage />} />
                   <Route path="logs" element={<LogsPage />} />
                   <Route path="vaults" element={<VaultsPage />} />
@@ -121,10 +122,8 @@ function App() {
                   <Route path="templates" element={<TemplatesPage />} />
                   <Route path="usage" element={<UsagePage />} />
                   <Route path="resources" element={<ResourcesPage />} />
-                  <Route path="knowledge-hub">
-                    <Route index element={<KnowledgeHub />} />
-                    <Route path="resources" element={<KnowHubResources />} />
-                  </Route>
+                  <Route path="knowledge-hub" element={<KnowledgeHub />} />
+
                   <Route path="*" element={<NotFoundPage />} />
                 </Route>
               </Route>

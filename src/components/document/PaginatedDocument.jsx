@@ -3,7 +3,7 @@
 import { useRef, useState, useLayoutEffect } from 'react';
 import PropTypes from 'prop-types';
 import { PAGE_HEIGHT, PAGE_WIDTH } from '@/constants';
-import { PDF_STYLE_CONFIG } from '@/templates/resume/styles-config/document-style';
+import { PDF_STYLE_CONFIG, PAGE_PADDING } from '@/templates/resume/styles-config/document-style';
 import { sanitizeHTML } from '@/utils';
 import aziroSymbol from '@/assets/png/aziroSymbol.png';
 
@@ -32,12 +32,13 @@ export default function PaginatedDocument({
     const footerHeight = footerRef.current?.offsetHeight || 0;
 
     // Calculate available content height with minimal safety margin
-    const pagePadding = 100; // 50px top + 50px bottom (matching actual page padding)
-    const footerBottomSpace = 15; // Minimal space for footer positioning
-    const safetyMargin = 5; // Small buffer to prevent edge cases
+    // Use PAGE_PADDING from style config to ensure synchronization
+    const pagePadding = PAGE_PADDING * 2; // top + bottom
+    const footerBottomSpace = 20;
+    const safetyMargin = 10;
     const availableHeight =
       pageHeight - headerHeight - footerHeight - pagePadding - footerBottomSpace - safetyMargin;
-    const availableWidth = pageWidth - 100; // 50px left + 50px right
+    const availableWidth = pageWidth - PAGE_PADDING * 2; // left + right
 
     // Create a single persistent measurement container
     // This avoids repeated DOM manipulation and layout thrashing
@@ -292,7 +293,13 @@ export default function PaginatedDocument({
       };
     });
 
-    setPages(processedPages);
+    const updateTimer = setTimeout(() => {
+      setPages(processedPages);
+    }, 0);
+
+    return () => {
+      clearTimeout(updateTimer);
+    };
   }, [documentData, styleConfig, pageHeight, pageWidth]);
 
   const { header } = documentData;
@@ -368,6 +375,9 @@ export default function PaginatedDocument({
             key={idx}
             className={`${styleConfig.page} ${idx < pages.length - 1 ? 'mb-4' : ''}`}
             data-page={idx + 1}
+            style={{
+              padding: `${PAGE_PADDING}px`,
+            }}
           >
             {/* Header with logo */}
             <header className={styleConfig.header}>

@@ -38,7 +38,7 @@ Object.defineProperty(window, 'matchMedia', {
 
 // Mock IntersectionObserver
 
-global.IntersectionObserver = class IntersectionObserver {
+window.global.IntersectionObserver = class IntersectionObserver {
   constructor() {}
 
   disconnect() {}
@@ -54,7 +54,7 @@ global.IntersectionObserver = class IntersectionObserver {
 
 // Mock ResizeObserver
 
-global.ResizeObserver = class ResizeObserver {
+window.global.ResizeObserver = class ResizeObserver {
   constructor() {}
 
   disconnect() {}
@@ -66,7 +66,7 @@ global.ResizeObserver = class ResizeObserver {
 
 // Mock FileReader
 
-global.FileReader = class FileReader {
+window.global.FileReader = class FileReader {
   constructor() {
     this.readAsDataURL = vi.fn();
 
@@ -80,21 +80,20 @@ global.FileReader = class FileReader {
 
 // Mock crypto.randomUUID
 
-if (typeof crypto === 'undefined') {
-  global.crypto = {
+if (typeof window.crypto === 'undefined') {
+  window.crypto = {
     randomUUID: () => Math.random().toString(36).substring(2, 15),
   };
-} else if (!crypto.randomUUID) {
-  crypto.randomUUID = () => Math.random().toString(36).substring(2, 15);
+} else if (!window.crypto.randomUUID) {
+  window.crypto.randomUUID = () => Math.random().toString(36).substring(2, 15);
 }
 
 // Suppress console errors in tests (optional)
 
-global.console = {
+window.console = {
   ...console,
 
   error: vi.fn(),
 
   warn: vi.fn(),
 };
-

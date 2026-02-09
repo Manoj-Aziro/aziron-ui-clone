@@ -10,7 +10,6 @@ import { login, ssoLogin } from '@/redux/slices/authSlice';
 import { buildVscodeCallbackUrl, extractRedirectUriFromSearch } from '@/utils/oauth';
 
 const VS_CODE_REDIRECT_DELAY_MS = 800;
-const DASHBOARD_REDIRECT_DELAY_MS = 2000;
 
 export default function Login() {
   const location = useLocation();
@@ -18,7 +17,7 @@ export default function Login() {
   const dispatch = useDispatch();
   const { isAuthenticated, token } = useAuth();
 
-  const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const params = useMemo(() => new window.URLSearchParams(location.search), [location.search]);
   const authCode = params.get('code');
   const stateParam = params.get('state');
   // -----------------------------
@@ -123,7 +122,7 @@ export default function Login() {
     return out;
   };
 
-  const isValid = useMemo(() => Object.values(validateAll(values)).every((m) => !m), [values]);
+  const isValid = useMemo(() => Object.values(validateAll(values)).every((m) => !m), [values, validateAll]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -182,7 +181,7 @@ export default function Login() {
 
     const state = window.btoa(JSON.stringify(stateObj));
 
-    const params = new URLSearchParams({
+    const params = new window.URLSearchParams({
       client_id: clientId,
       redirect_uri: redirectUri,
       response_type: 'code',

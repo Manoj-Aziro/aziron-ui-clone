@@ -8,6 +8,7 @@ export const ResizableLayoutContext = createContext({
   onToggle: null,
   setPreview: null,
   closePan: null,
+  isFullWidth: null,
 });
 
 export function useResizableLayout() {

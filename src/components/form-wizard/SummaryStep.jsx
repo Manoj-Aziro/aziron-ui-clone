@@ -2,7 +2,6 @@ import PropTypes from 'prop-types';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import { LaunchChecklistStep } from './LaunchChecklistStep';
 
 const DATA_SOURCE_LABELS = {
   none: 'Not specified',
@@ -92,7 +91,7 @@ function formatModel(provider = '', model = '') {
 }
 
 function getVectorCollectionsSummary(vectorState = {}) {
-  if (!vectorState.vectorDbId) {
+  if (!vectorState.vectorDbIds || vectorState.vectorDbIds.length === 0) {
     return 'No database connected';
   }
 
@@ -108,13 +107,7 @@ function getVectorCollectionsSummary(vectorState = {}) {
   return 'Database has no collections';
 }
 
-export function SummaryStep({
-  values = {},
-  errors = {},
-  showValidation = false,
-  onFieldChange,
-  wizardState = {},
-}) {
+export function SummaryStep({ wizardState = {} }) {
   const agentDetails = wizardState['agent-details'] || {};
   const vectorState = wizardState.vector || {};
   const toolsState = wizardState.tools || {};
@@ -173,8 +166,8 @@ export function SummaryStep({
           <SummaryField
             label="Vector Database"
             value={
-              vectorState.vectorDbId
-                ? `Connected (${vectorState.vectorDbId})`
+              vectorState.vectorDbIds && vectorState.vectorDbIds.length > 0
+                ? `${vectorState.vectorDbIds.length} ${vectorState.vectorDbIds.length === 1 ? 'database' : 'databases'} connected`
                 : 'No database connected'
             }
           />
@@ -205,7 +198,9 @@ export function SummaryStep({
                     </p>
                     <span className="text-xs text-muted-foreground">
                       {entry.selectedToolIds?.length || 0}{' '}
-                      {(entry.selectedToolIds?.length || 0) === 1 ? 'tool enabled' : 'tools enabled'}
+                      {(entry.selectedToolIds?.length || 0) === 1
+                        ? 'tool enabled'
+                        : 'tools enabled'}
                     </span>
                   </div>
                   {entry.selectedToolIds?.length ? (
@@ -247,9 +242,5 @@ export function SummaryStep({
 }
 
 SummaryStep.propTypes = {
-  values: PropTypes.object,
-  errors: PropTypes.object,
-  showValidation: PropTypes.bool,
-  onFieldChange: PropTypes.func,
   wizardState: PropTypes.object,
 };

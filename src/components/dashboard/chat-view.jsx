@@ -32,7 +32,9 @@ function ChatView({
   isDatabaseLoading,
 }) {
   const endRef = useRef(null);
-  const userMessageCount = conversation.messages.filter((message) => message.role === 'user').length;
+  const userMessageCount = conversation.messages.filter(
+    (message) => message.role === 'user'
+  ).length;
   const loadingMessage = getLoadingMessage(userMessageCount);
 
   useEffect(() => {

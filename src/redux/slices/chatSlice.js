@@ -10,8 +10,8 @@ import {
 } from '@/utils/analytics';
 
 const generateId = () =>
-  typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
+  typeof window.crypto !== 'undefined' && window.crypto.randomUUID
+    ? window.crypto.randomUUID()
     : `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
 const initialState = {
@@ -26,6 +26,7 @@ const ensureAgentState = (state, agentId) => {
       status: 'idle',
       error: null,
       conversationId: null,
+      currentUploadMessageId: null,
     };
   }
   return state.agentChats[agentId];
@@ -35,7 +36,7 @@ const tryParseJson = (value) => {
   if (typeof value !== 'string') return null;
   try {
     return JSON.parse(value);
-  } catch (e) {
+  } catch {
     return null;
   }
 };
@@ -229,9 +230,10 @@ export const sendAgentMessage = createAsyncThunk(
       fileAttachments = null,
       onUploadProgress = null,
     },
-    { rejectWithValue, dispatch, getState }
+    { rejectWithValue, dispatch, getState, signal }
   ) => {
     try {
+      void fileAttachments;
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
       const state = getState();
       const token = state.auth.token;
@@ -264,6 +266,13 @@ export const sendAgentMessage = createAsyncThunk(
           const xhrResponse = await new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
             let streamedData = '';
+
+            // Listen to abort signal from thunk
+            if (signal) {
+              signal.addEventListener('abort', () => {
+                xhr.abort();
+              });
+            }
 
             // Track upload progress for all files combined
             if (onUploadProgress) {
@@ -555,7 +564,7 @@ export const sendAgentMessage = createAsyncThunk(
         };
       }
 
-      // Check if this is a flow
+      // Flow agent without file upload
       if (isFlowAgent) {
         // Execute flow with SSE streaming using fetch
         const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
@@ -565,6 +574,7 @@ export const sendAgentMessage = createAsyncThunk(
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({ variables: { user_prompt: message } }),
+          signal, // Pass abort signal to fetch for proper cancellation
         });
 
         if (!response.ok) {
@@ -591,7 +601,6 @@ export const sendAgentMessage = createAsyncThunk(
                 if (!line.trim() || line.startsWith(':')) continue;
 
                 if (line.startsWith('event:')) {
-                  const eventType = line.substring(6).trim();
                   continue;
                 }
 
@@ -706,6 +715,7 @@ export const sendAgentMessage = createAsyncThunk(
             method: 'POST',
             headers,
             body: requestBody,
+            signal, // Pass abort signal to fetch for proper cancellation
           });
 
           if (!response.ok) {
@@ -1201,14 +1211,15 @@ const chatSlice = createSlice({
       const { agentId, fileAttachments } = action.payload;
       const agentState = ensureAgentState(state, agentId);
 
-      // Find the last user message with file attachments
-      const lastUserMessage = [...agentState.messages]
-        .reverse()
-        .find((msg) => msg.sender === 'user' && msg.fileAttachments);
+      // Find the message with the tracked upload ID (not just any last user message)
+      const currentUploadMessageId = agentState.currentUploadMessageId;
+      if (currentUploadMessageId) {
+        const targetMessage = agentState.messages.find((msg) => msg.id === currentUploadMessageId);
 
-      if (lastUserMessage) {
-        // Update file attachments with progress
-        lastUserMessage.fileAttachments = fileAttachments;
+        if (targetMessage && targetMessage.fileAttachments) {
+          // Update file attachments with progress
+          targetMessage.fileAttachments = fileAttachments;
+        }
       }
     },
     addErrorMessage(state, action) {
@@ -1251,7 +1262,13 @@ const chatSlice = createSlice({
         status: 'idle',
         error: null,
         conversationId: null,
+        currentUploadMessageId: null,
       };
+    },
+    stopMessage(state, action) {
+      const { agentId } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+      agentState.status = 'idle';
     },
     setAgentConversationId(state, action) {
       const { agentId, conversationId = null } = action.payload;
@@ -1266,14 +1283,17 @@ const chatSlice = createSlice({
         const agentState = ensureAgentState(state, agentId);
 
         if (message?.trim() || fileAttachments) {
+          const messageId = generateId();
           agentState.messages.push({
-            id: generateId(),
+            id: messageId,
             sender: 'user',
             data: message || '',
             model: null,
             error: false,
             fileAttachments: fileAttachments || undefined,
           });
+          // Track the current message ID for file upload progress updates
+          agentState.currentUploadMessageId = messageId;
         }
 
         agentState.status = 'loading';
@@ -1284,6 +1304,9 @@ const chatSlice = createSlice({
         const agentState = ensureAgentState(state, agentId);
         const requestedConversationId = action.meta?.arg?.conversationId ?? null;
         const targetConversationId = conversationId ?? requestedConversationId ?? null;
+
+        // Clear the upload message ID tracking
+        agentState.currentUploadMessageId = null;
         const currentConversationId = agentState.conversationId ?? null;
 
         if (
@@ -1327,14 +1350,32 @@ const chatSlice = createSlice({
         const {
           payload,
           meta: {
-            arg: { agentId, files, fileAttachments },
+            arg: { agentId, message, files, fileAttachments },
+            aborted,
           },
           error,
         } = action;
         const agentState = ensureAgentState(state, agentId);
+
+        // If aborted, restore the message to currentQuery but keep the user message in chat
+        if (aborted) {
+          agentState.status = 'idle';
+          agentState.currentQuery = message || '';
+          agentState.currentUploadMessageId = null; // Clear upload tracking
+          // Mark the last user message as aborted
+          if (agentState.messages.length > 0) {
+            const lastMessage = agentState.messages[agentState.messages.length - 1];
+            if (lastMessage.sender === 'user') {
+              lastMessage.aborted = true;
+            }
+          }
+          return;
+        }
+
         const errorMessage =
           payload?.error ?? error?.message ?? 'Something went wrong. Please try again.';
 
+        agentState.currentUploadMessageId = null; // Clear upload tracking
         agentState.messages.push({
           id: generateId(),
           sender: 'agent',
@@ -1367,6 +1408,7 @@ export const {
   setCurrentQuery,
   setAgentConversationHistory,
   resetChat,
+  stopMessage,
   setAgentConversationId,
 } = chatSlice.actions;
 

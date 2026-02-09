@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { IconDotsVertical, IconFolderCode } from '@tabler/icons-react';
 
 import { AgentIcon } from '@/components/agent-icon';
-import { AgentChatSidebar } from '@/components/agent/AgentChatSidebarNew';
+import { AgentChatSidebar } from '@/components/agent/AgentChatSidebar';
 import { useAgentSidebar } from '@/components/app-layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -27,6 +27,7 @@ import { ResizableLayout } from '@/layouts/resize-layout';
 import { cn } from '@/lib/utils';
 import { getAgents } from '@/services/apiService';
 import { getAgentAvatar } from '@/utils/agent-assets';
+import PropTypes from 'prop-types';
 import { useNavigate } from 'react-router-dom';
 
 function formatCreatedDate(value) {
@@ -257,7 +258,7 @@ function Agents() {
   );
 
   const isSidebarOpen = Boolean(
-    isAgentSidebarOpen && selectAgent && rightSidebarContainerRef?.current
+    isAgentSidebarOpen && selectedAgent && rightSidebarContainerRef?.current
   );
 
   return (
@@ -317,15 +318,13 @@ function Agents() {
       </ResizableLayout.LeftPanel>
 
       {isSidebarOpen && (
-        <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)} minSize={400}>
+        <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)} className="flex">
           <AgentChatSidebar
             key={selectedAgent.id}
             agent={selectedAgent}
             onClose={clearAgentSelection}
             isExpanded={isAgentSidebarExpanded}
-            id="test-side"
             className="flex"
-            // onToggleExpand={toggleAgentSidebarExpand}
           />
         </ResizableLayout.RightPanel>
       )}
@@ -336,7 +335,7 @@ function Agents() {
 export default Agents;
 
 AgentCard.propTypes = {
-  agent: Object.isRequired,
-  isSelected: Boolean,
-  onSelect: Function,
+  agent: PropTypes.object.isRequired,
+  isSelected: PropTypes.bool,
+  onSelect: PropTypes.func,
 };

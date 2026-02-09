@@ -16,7 +16,7 @@ export const initialWizardState = {
     llmProvider: '',
     llmModel: '',
     llmApiToken: '',
-    vectorSearchEnabled: false,
+    vectorSearchEnabled: true,
     isRag: false,
     category: 'recruitment',
     useCase: 'cv_processing',
@@ -29,7 +29,7 @@ export const initialWizardState = {
     enableKnowledge: false,
     primaryDataSource: 'none',
     knowledgeNotes: '',
-    vectorDbId: '',
+    vectorDbIds: [],
     collectionIds: [],
     databaseHasCollections: false,
   },
@@ -62,7 +62,12 @@ export const WIZARD_STEPS = [
     description:
       'Connect to a vector database and configure knowledge sources for better grounding.',
     render: VectorDatabaseStep,
-    validate: validateVectorDatabase,
+    validate: (values) => {
+      // Only validate if any vector DBs are selected, otherwise allow skipping
+      if (!values?.vectorDbIds || values.vectorDbIds.length === 0) return {};
+      return validateVectorDatabase(values);
+    },
+    optional: true,
   },
   {
     id: 'tools',
@@ -132,8 +137,8 @@ export function validateGeneral(values) {
 export function validateVectorDatabase(values) {
   const errors = {};
 
-  if (!values?.vectorDbId?.trim()) {
-    errors.vectorDbId = 'Please select a vector database.';
+  if (!values?.vectorDbIds || values.vectorDbIds.length === 0) {
+    errors.vectorDbIds = 'Please select at least one vector database.';
   }
 
   return errors;
@@ -142,7 +147,7 @@ export function validateVectorDatabase(values) {
 /* ----------------------------------------------
    Payload Builders
 ---------------------------------------------- */
-export function buildAgentPayload(state, isUpdate = false) {
+export function buildAgentPayload(state) {
   const { 'agent-details': agentDetails, vector, tools } = state;
 
   const categoryConfigurations = tools.categoryConfigurations || {};
@@ -186,7 +191,7 @@ export function buildAgentPayload(state, isUpdate = false) {
   };
 
   if (allowedTools.length > 0) payload.config.allowed_tools = allowedTools;
-  if (vector.vectorDbId) payload.database_id = vector.vectorDbId;
+  if (vector.vectorDbIds?.length > 0) payload.database_ids = vector.vectorDbIds;
   if (vector.collectionIds?.length) payload.vectordb_collections = vector.collectionIds;
   if (Object.keys(categoryConfigurations).length)
     payload.category_configurations = categoryConfigurations;
@@ -218,10 +223,10 @@ export function mapApiToWizardState(agent) {
       categoryConfigurations: agent.category_configurations || {},
     },
     vector: {
-      enableKnowledge: Boolean(agent.database_id),
-      primaryDataSource: agent.database_id ? 'vector' : 'none',
+      enableKnowledge: Boolean(agent.database_ids?.length || agent.database_id),
+      primaryDataSource: agent.database_ids?.length || agent.database_id ? 'vector' : 'none',
       knowledgeNotes: agent.knowledgeNotes || '',
-      vectorDbId: agent.database_id || '',
+      vectorDbIds: agent.database_ids || (agent.database_id ? [agent.database_id] : []),
       collectionIds: agent.vectordb_collections || [],
       databaseHasCollections: Boolean(agent.vectordb_collections?.length),
     },

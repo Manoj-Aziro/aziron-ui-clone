@@ -87,8 +87,7 @@ export const normalizeToolCategories = (rawData) => {
             return null;
           }
 
-          const description =
-            typeof tool?.description === 'string' ? tool.description.trim() : '';
+          const description = typeof tool?.description === 'string' ? tool.description.trim() : '';
 
           return {
             value: name,

@@ -1,3 +1,5 @@
+/* @import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap'); */
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -10,6 +12,7 @@ body,
 
 * {
   scrollbar-width: thin;
+  /* font-family: 'Inter', sans-serif; */
 }
 
 @layer base {
@@ -51,6 +54,17 @@ body,
     --code-block-foreground: 224 21% 15%;
     --code-block-border: 214 32% 91%;
     --code-inline-bg: 210 20% 95%;
+
+    /* semantic tokens */
+    --az-primary: #4468ae;
+    /* #222B36 */
+    --az-secondary: hsl(213 22.8% 17.3%);
+    /* #30363D */
+    --br-az-primary: hsl(210 6.7% 23.9%);
+
+    /* Typography / size tokens */
+    /* 22.5px */
+    --font-az-lg: 1.406rem;
   }
 
   .dark {
@@ -68,7 +82,7 @@ body,
     --muted-foreground: 0 0% 63.9%;
     --accent: 0 0% 14.9%;
     --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
+    --destructive: 0 84% 65%;
     --destructive-foreground: 0 0% 98%;
     --border: 0 0% 14.9%;
     --input: 0 0% 14.9%;
@@ -90,6 +104,15 @@ body,
     --code-block-foreground: 210 40% 96%;
     --code-block-border: 220 14% 20%;
     --code-inline-bg: 225 14% 18%;
+
+    /*color tokens */
+    /* #0D1117 */
+    --az-accent: hsl(210 20% 7%);
+    /* Typography / color tokens */
+    /* #F0F6FC */
+    --tx-az-primary: hsl(210 40% 90%);
+    /* #E0E6FF */
+    --tx-az-primary-10: hsl(210 40% 98%);
   }
 }
 
@@ -106,10 +129,12 @@ body,
 @layer utilities {
   .shimmer-text {
     display: inline-block;
-    background-image: linear-gradient(90deg,
-        hsl(var(--muted-foreground) / 0.4),
-        hsl(var(--foreground)),
-        hsl(var(--muted-foreground) / 0.4));
+    background-image: linear-gradient(
+      90deg,
+      hsl(var(--muted-foreground) / 0.4),
+      hsl(var(--foreground)),
+      hsl(var(--muted-foreground) / 0.4)
+    );
     background-size: 200% 100%;
     background-repeat: no-repeat;
     color: transparent;
@@ -166,12 +191,15 @@ body,
     /* Base angle for the conic gradient border */
     --border-angle: 0deg;
     /* Only paint gradient in the border box */
-    background: conic-gradient(from var(--border-angle),
+    background: conic-gradient(
+        from var(--border-angle),
         hsl(var(--border) / 0.48) 80%,
         #6366f1 86%,
         #a5b4fc 90%,
         #6366f1 94%,
-        hsl(var(--border) / 0.48)) border-box;
+        hsl(var(--border) / 0.48)
+      )
+      border-box;
     border: 1px solid transparent;
     /* lets the border-box gradient show through */
     background-origin: border-box;
@@ -194,7 +222,7 @@ body,
   .gradient-border-ring {
     position: relative;
     /* Customize the focused border color if needed */
-    --focus-border-color: #457BE5;
+    --focus-border-color: #457be5;
     /* indigo-500 */
   }
 
@@ -205,16 +233,22 @@ body,
     padding: 1px;
     /* border width */
     border-radius: inherit;
-    background: conic-gradient(from var(--border-angle),
-        hsl(var(--border) / 0.48) 80%,
-        #6366f1 86%,
-        #a5b4fc 90%,
-        #6366f1 94%,
-        hsl(var(--border) / 0.48));
+    background: conic-gradient(
+      from var(--border-angle),
+      hsl(var(--border) / 0.48) 80%,
+      #6366f1 86%,
+      #a5b4fc 90%,
+      #6366f1 94%,
+      hsl(var(--border) / 0.48)
+    );
     /* Mask out the center so only the ring remains */
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
     mask-composite: exclude;
     pointer-events: none;
     animation: animated-border-rotate 4s linear infinite;

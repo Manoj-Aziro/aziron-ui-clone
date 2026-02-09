@@ -1,7 +1,29 @@
 import { DOCUMENT_FILE_TYPES, MB, MIME_TYPES_MAP } from '@/constants';
 import DOMPurify from 'dompurify';
+import { toast } from 'sonner';
 
 export const formatStatus = (status) => status.charAt(0).toUpperCase() + status.slice(1);
+
+/**
+ * Check if an error is an abort error
+ * Detects both standard AbortError and custom abort messages
+ *
+ * @param {Error|Object|unknown} error - The error to check
+ * @returns {boolean} True if the error represents an abort operation
+ */
+export const isAbortError = (error) => {
+  if (!error) return false;
+
+  // Check for standard AbortError name
+  if (error?.name === 'AbortError') return true;
+
+  // Check for custom abort message
+  if (typeof error === 'object' && 'message' in error && error.message === 'Aborted') {
+    return true;
+  }
+
+  return false;
+};
 
 /**
  * Sanitize HTML content to prevent XSS attacks
@@ -62,7 +84,7 @@ export const sanitizeHTML = (html, options = {}) => {
  */
 export const convertToBase64 = (file) => {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
+    const reader = new window.FileReader();
     reader.readAsDataURL(file); // returns "data:application/pdf;base64,JVBERi0xLjc..."
     reader.onload = () => resolve(reader.result);
     reader.onerror = (error) => reject(error);
@@ -177,3 +199,13 @@ export const validateFile = (file, options = {}) => {
 
   return null; // No errors
 };
+
+export function logIfNotProd(genericMsg, errMsg) {
+  let msg = genericMsg;
+  if (import.meta.env.VITE_ENV !== 'prod') {
+    msg = errMsg || 'No msg provided';
+    console.error(msg);
+  }
+
+  toast.error(msg);
+}

@@ -1,8 +1,6 @@
 import apiClient from '@/lib/apiClient';
 import { API_ENDPOINTS } from '@/constants';
 
-const MOCK_USER_ID = '00000000-0000-0000-0000-000000000001';
-
 const MOCK_AGENTS = [
   {
     id: 'd8ec5c9e-fe85-4a62-a9e4-7d986e4fe926',
@@ -248,10 +246,6 @@ export const createAgent = (data) => {
   return apiClient.post(API_ENDPOINTS.AGENTS.CREATE, data);
 };
 
-export const getFlows = () => {
-  return apiClient.get(API_ENDPOINTS.FLOWS.GET);
-};
-
 export const postMessage = (agentId, data) =>
   apiClient.post(API_ENDPOINTS.CHAT.POST_MESSAGE(agentId), data);
 
@@ -263,3 +257,30 @@ export const getConversationDetail = (conversationId) =>
 export const getDiscoveryModels = () => apiClient.get(API_ENDPOINTS.DISCOVERY.MODELS);
 export const getDiscoveryTools = () => apiClient.get(API_ENDPOINTS.DISCOVERY.TOOLS);
 export const getVectorDatabases = () => apiClient.get(API_ENDPOINTS.DATABASES.VECTOR);
+
+export const getFlows = () => {
+  return apiClient.get(API_ENDPOINTS.FLOWS.GET_ALL);
+};
+
+export const getFlow = (flowId) => {
+  return apiClient.get(API_ENDPOINTS.FLOWS.GET_ONE(flowId));
+};
+
+export const createFlow = (data) => {
+  return apiClient.post(API_ENDPOINTS.FLOWS.CREATE, data);
+};
+
+export const updateFlow = (flowId, data) => {
+  return apiClient.put(API_ENDPOINTS.FLOWS.UPDATE(flowId), data);
+};
+
+export const deleteFlow = (flowId) => {
+  return apiClient.delete(API_ENDPOINTS.FLOWS.DELETE(flowId));
+};
+// Vaults API
+export const getVaults = () => apiClient.get(API_ENDPOINTS.VAULTS.GET_ALL);
+export const getVault = (key) => apiClient.get(API_ENDPOINTS.VAULTS.GET_ONE(key));
+export const getVaultValue = (key) => apiClient.get(API_ENDPOINTS.VAULTS.GET_VALUE(key));
+export const createVault = (data) => apiClient.post(API_ENDPOINTS.VAULTS.CREATE, data);
+export const updateVault = (key, data) => apiClient.put(API_ENDPOINTS.VAULTS.UPDATE(key), data);
+export const deleteVault = (key) => apiClient.delete(API_ENDPOINTS.VAULTS.DELETE(key));

@@ -5,6 +5,7 @@ import { useRef, useCallback, useEffect, useState } from 'react';
  * Handles mouse/touch dragging with proper cursor states and edge cases
  */
 export const usePanZoom = ({ zoom, enabled = true }) => {
+  void zoom;
   const containerRef = useRef(null);
   const contentRef = useRef(null);
   const [isPanning, setIsPanning] = useState(false);

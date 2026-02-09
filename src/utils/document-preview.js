@@ -21,11 +21,7 @@ export const createDocumentPreviewAdaptiveCard = ({
 } = {}) => {
   const metadata = metadataOverride || documentData?.metadata || {};
   const fileName =
-    fileNameOverride ||
-    metadata.title ||
-    metadata.filename ||
-    documentData?.filename ||
-    'Document';
+    fileNameOverride || metadata.title || metadata.filename || documentData?.filename || 'Document';
   const resolvedSize = parseFileSize(fileSizeOverride ?? metadata.size ?? metadata.fileSize ?? 0);
   const baseType =
     fileTypeOverride ||
