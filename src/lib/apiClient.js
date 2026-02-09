@@ -54,6 +54,7 @@ apiClient.interceptors.request.use(
         `HTTP ${String(restConfig.method || 'GET').toUpperCase()} ${restConfig.url}`,
         { attributes: { 'http.method': restConfig.method, 'http.url': restConfig.url } }
       );
+      // todo : A span is started in this try block; if any subsequent step throws (e.g., propagation.inject), the catch path returns without ending the span, which leaks spans. Ensure any created span is ended on the error path as well (or restructure so only the response/error interceptors own span.end()).
       // create a context with the span so propagation uses the correct context
       const spanCtx = trace.setSpan(otContext.active(), span);
       // inject trace headers into the outgoing request
@@ -80,7 +81,7 @@ apiClient.interceptors.response.use(
 
       if (span) {
         span.setAttribute('http.status_code', response.status);
-        span.setStatus({ code: 1 }); // 1 == OK in semantic conventions
+        span.setStatus({ code: SpanStatus.OK }); // 1 == OK in semantic conventions
         span.end();
       }
     } catch {

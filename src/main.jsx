@@ -16,7 +16,9 @@ export const queryClient = new QueryClient({
   },
 });
 
-setupTelemetry();
+setupTelemetry().catch((error) => {
+  console.error('Error setting up telemetry:', error);
+});
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

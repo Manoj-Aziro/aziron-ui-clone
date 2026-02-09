@@ -19,8 +19,8 @@ import {
 //   SimpleLogRecordProcessor,
 // } from '@opentelemetry/sdk-logs';
 // import { logs } from '@opentelemetry/api-logs';
-import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
-import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
+// import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
+// import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 
 export const setupTelemetry = async () => {
   const { ZoneContextManager } = await import('@opentelemetry/context-zone');
@@ -38,7 +38,6 @@ export const setupTelemetry = async () => {
     spanProcessors: [
       new BatchSpanProcessor(
         new OTLPTraceExporter({
-          // url: 'http://localhost:8080/otlp-http/v1/traces', // Update with your collector endpoint
           url: `${import.meta.env.VITE_OTEL_URL}/v1/traces`,
         }),
         {
@@ -63,9 +62,10 @@ export const setupTelemetry = async () => {
       new DocumentLoadInstrumentation(),
       new FetchInstrumentation({
         // Ignore certain URLs from being instrumented
-        ignoreUrls: [/localhost:8090\/sockjs-node/],
+        ignoreUrls: [/localhost:8090\/sockjs-node/], //todo : ignoreUrls only excludes the dev sockjs endpoint. You should also ignore your OTLP collector URL so the exporter’s own network requests aren’t instrumented (avoids noisy spans / potential feedback loops).
         // Add custom headers to your outgoing requests
         propagateTraceHeaderCorsUrls: [
+          //todo :FetchInstrumentation is configured to propagate trace headers to every URL (/.+/g). This can leak trace context to third-party origins and can trigger CORS preflights/failures. Restrict propagateTraceHeaderCorsUrls to your backend/collector origins only. Suggested change:          new RegExp(`^${window.location.origin}`),  new RegExp(`^${import.meta.env.VITE_OTEL_URL}`),
           /.+/g, // Propagate to all URLs, for demo purposes
         ],
       }),
