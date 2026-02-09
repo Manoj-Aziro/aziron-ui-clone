@@ -777,9 +777,14 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                           )}
 
                           {status === 'loading' && (
-                            <div className="flex w-full justify-start">
+                            <div
+                              className="flex w-full justify-start"
+                              role="status"
+                              aria-live="polite"
+                              aria-label={loadingMessage}
+                            >
                               <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <div className="thinking-animation">
+                                <div className="thinking-animation" aria-hidden="true">
                                   <span className="dot"></span>
                                   <span className="dot"></span>
                                   <span className="dot"></span>
