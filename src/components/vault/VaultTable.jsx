@@ -1,4 +1,4 @@
-import { useMemo, useState, memo, createContext, useContext, useRef } from 'react';
+import { useMemo, useState, memo, createContext, useContext, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { getVaultValue } from '@/services/apiService';
 import {
@@ -293,10 +293,10 @@ function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
                     backgroundColor: 'hsl(var(--background))',
                   }}
                 >
-                  {headerGroup.headers.map((header, index) => {
+                  {headerGroup.headers.map((header) => {
                     return (
                       <th
-                        key={index}
+                        key={header.id}
                         className="px-4 py-3 text-left text-sm font-medium whitespace-nowrap"
                         style={{
                           display: 'flex',
@@ -343,11 +343,11 @@ function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
                       width: '100%',
                     }}
                   >
-                    {row.getVisibleCells().map((cell, index) => {
+                    {row.getVisibleCells().map((cell) => {
                       const cellProps = cell.column.columnDef.meta?.cellProps || {};
                       return (
                         <td
-                          key={index}
+                          key={cell.id}
                           className="px-4 py-3 text-sm"
                           style={{
                             display: 'flex',
@@ -388,18 +388,20 @@ export default function VaultTable(props) {
   const { triggerReset } = props;
   const prevTriggerResetRef = useRef(triggerReset);
 
-  if (prevTriggerResetRef.current !== triggerReset && visibleRowRef.current !== null) {
-    // Close any open eye by resetting visibility
-    const prevVisibleRow = visibleRowRef.current;
-    visibleRowRef.current = null;
+  useEffect(() => {
+    if (prevTriggerResetRef.current !== triggerReset && visibleRowRef.current !== null) {
+      // Close any open eye by resetting visibility
+      const prevVisibleRow = visibleRowRef.current;
+      visibleRowRef.current = null;
 
-    // Force update the previously visible cell
-    if (prevVisibleRow && cellUpdatersRef.current.has(prevVisibleRow)) {
-      cellUpdatersRef.current.get(prevVisibleRow).forEach((fn) => fn());
+      // Force update the previously visible cell
+      if (prevVisibleRow && cellUpdatersRef.current.has(prevVisibleRow)) {
+        cellUpdatersRef.current.get(prevVisibleRow).forEach((fn) => fn());
+      }
+
+      prevTriggerResetRef.current = triggerReset;
     }
-
-    prevTriggerResetRef.current = triggerReset;
-  }
+  }, [triggerReset]);
 
   const toggleVisibility = (rowId, forceUpdateFn) => {
     // Store the force update function for this cell
