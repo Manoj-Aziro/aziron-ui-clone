@@ -1,12 +1,4 @@
-import {
-  Fragment,
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { Fragment, createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
@@ -55,10 +47,8 @@ export function useAgentSidebar() {
     return {
       selectedAgent: null,
       isAgentSidebarOpen: false,
-      isAgentSidebarExpanded: false,
       selectAgent: () => {},
       clearAgentSelection: () => {},
-      toggleAgentSidebarExpand: () => {},
       openCreateAgentDialog: () => {},
       rightSidebarContainerRef: { current: null },
       leftSidebarOpen: true,
@@ -86,7 +76,6 @@ export function AppLayout({ children }) {
   const navigate = useNavigate();
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [isAgentSidebarOpen, setIsAgentSidebarOpen] = useState(false);
-  const [isAgentSidebarExpanded, setIsAgentSidebarExpanded] = useState(false);
   const rightSidebarContainerRef = useRef(null);
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(false);
 
@@ -97,7 +86,6 @@ export function AppLayout({ children }) {
   const handleAgentSidebarClose = useCallback(() => {
     setIsAgentSidebarOpen(false);
     setSelectedAgent(null);
-    setIsAgentSidebarExpanded(false);
   }, []);
 
   const handleAgentSelect = useCallback(
@@ -109,26 +97,18 @@ export function AppLayout({ children }) {
 
       setSelectedAgent(agent);
       setIsAgentSidebarOpen(true);
-      setIsAgentSidebarExpanded(false);
     },
     [handleAgentSidebarClose]
   );
 
-  const handleAgentSidebarExpandToggle = useCallback(() => {
-    setIsAgentSidebarExpanded((previous) => !previous);
-  }, []);
-
   const canKeepSidebarOpen = pathname.startsWith('/agents') || pathname.startsWith('/flows');
   const effectiveSelectedAgent = canKeepSidebarOpen ? selectedAgent : null;
   const effectiveIsAgentSidebarOpen = canKeepSidebarOpen ? isAgentSidebarOpen : false;
-  const effectiveIsAgentSidebarExpanded = canKeepSidebarOpen ? isAgentSidebarExpanded : false;
 
   const agentSidebarContextValue = useMemo(
     () => ({
       selectedAgent: effectiveSelectedAgent,
       isAgentSidebarOpen: effectiveIsAgentSidebarOpen,
-      isAgentSidebarExpanded: effectiveIsAgentSidebarExpanded,
-      toggleAgentSidebarExpand: handleAgentSidebarExpandToggle,
       selectAgent: handleAgentSelect,
       clearAgentSelection: handleAgentSidebarClose,
       openCreateAgentDialog,
@@ -139,10 +119,8 @@ export function AppLayout({ children }) {
     [
       effectiveSelectedAgent,
       effectiveIsAgentSidebarOpen,
-      effectiveIsAgentSidebarExpanded,
       handleAgentSelect,
       handleAgentSidebarClose,
-      handleAgentSidebarExpandToggle,
       openCreateAgentDialog,
       rightSidebarContainerRef,
       leftSidebarOpen,
@@ -151,11 +129,10 @@ export function AppLayout({ children }) {
   );
 
   const isRightSidebarVisible = effectiveIsAgentSidebarOpen && Boolean(effectiveSelectedAgent);
-  const isRightSidebarExpanded = effectiveIsAgentSidebarExpanded;
 
   const content = children ?? <Outlet />;
   const rightSidebarContainerClassName = isRightSidebarVisible
-    ? cn('flex h-full min-h-0 flex-shrink-0', isRightSidebarExpanded ? 'flex-1' : undefined)
+    ? 'flex h-full min-h-0 flex-shrink-0'
     : 'hidden';
 
   return (

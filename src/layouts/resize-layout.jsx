@@ -10,7 +10,7 @@ function ResizableLayout({ children, className, ...props }) {
   const [isFullWidth, setIsFullWidth] = useState(false);
 
   const onToggle = useCallback(() => {
-    if (rightRef.getSize().asPercentage !== 100) {
+    if (!isFullWidth) {
       setIsFullWidth(true);
 
       setTimeout(() => {
@@ -25,7 +25,7 @@ function ResizableLayout({ children, className, ...props }) {
         leftRef.resize('75%');
       }, 0);
     }
-  }, [leftRef, rightRef]);
+  }, [leftRef, rightRef, isFullWidth]);
 
   const closePan = useCallback(() => {
     setIsFullWidth(false);

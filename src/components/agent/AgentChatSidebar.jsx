@@ -76,16 +76,11 @@ function showLeftPanel(isRpan, isMob) {
 }
 
 export function AgentChatSidebar({ agent, onClose, ...props }) {
-  const { onToggle, setPreview, closePan, rightRef } = useResizableLayout();
+  const { onToggle, setPreview, closePan, rightRef, isFullWidth } = useResizableLayout();
   const isMob = useIsMobile(1024);
 
-  let isExpanded;
-  try {
-    isExpanded = rightRef?.getSize?.().asPercentage === 100 || false;
-  } catch {
-    isExpanded = false;
-  }
-
+  // Use isFullWidth from useResizableLayout context as the source of truth for expansion state
+  const isExpanded = isFullWidth || false;
   const dispatch = useAppDispatch();
   const chatState = useAppSelector((state) =>
     agent ? state.chat.agentChats[agent.id] : undefined
@@ -1049,8 +1044,6 @@ AgentChatSidebar.propTypes = {
     is_preview: PropTypes.bool,
   }).isRequired,
   onClose: PropTypes.func.isRequired,
-  isExpanded: PropTypes.bool,
-  onToggleExpand: PropTypes.func,
 };
 
 export default AgentChatSidebar;
