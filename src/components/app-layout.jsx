@@ -91,8 +91,8 @@ export function AppLayout({ children }) {
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(false);
 
   const openCreateAgentDialog = useCallback(() => {
-    navigate('/create-agent');
-  }, [navigate]);
+    navigate({ pathname: '/create-agent', search: `?back=${location.pathname}` });
+  }, [location.pathname, navigate]);
 
   const handleAgentSidebarClose = useCallback(() => {
     setIsAgentSidebarOpen(false);
