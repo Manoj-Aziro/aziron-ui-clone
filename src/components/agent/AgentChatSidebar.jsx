@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Streamdown } from 'streamdown';
 
+import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
 import { useAgentSidebar } from '@/components/app-layout';
 import DocumentPreview from '@/components/chat/DocumentPreview';
@@ -638,6 +639,12 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 !isAgentMessage &&
                                 msg.fileAttachments &&
                                 msg.fileAttachments.length > 0;
+
+                              // Skip rendering error messages with no displayable content
+                              if (isError && typeof msg.data !== 'string') {
+                                return null;
+                              }
+
                               const wrapperClass = cn(
                                 'text-sm break-words',
                                 isAgentMessage
@@ -670,13 +677,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     <div className={wrapperClass}>
                                       {isAgentMessage ? (
                                         isError ? (
-                                          // Only show user-facing error messages, not internal tool errors
-                                          typeof msg.data === 'string' ? (
-                                            <div className="flex items-start gap-2">
-                                              <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
-                                              <span>{msg.data}</span>
-                                            </div>
-                                          ) : null
+                                          // Error messages - msg.data guaranteed to be string here due to early return
+                                          <div className="flex items-start gap-2">
+                                            <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
+                                            <span>{msg.data}</span>
+                                          </div>
                                         ) : documentData ? (
                                           <DocumentPreview
                                             documentData={documentData}
@@ -779,11 +784,12 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               aria-label={loadingMessage}
                             >
                               <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <div className="thinking-animation" aria-hidden="true">
-                                  <span className="dot"></span>
-                                  <span className="dot"></span>
-                                  <span className="dot"></span>
-                                </div>
+                                <img
+                                  src={AgentLoadingSvg}
+                                  alt="Loading"
+                                  className="h-6 w-6"
+                                  aria-hidden="true"
+                                />
                                 <span className="font-medium">{loadingMessage}</span>
                               </div>
                             </div>
