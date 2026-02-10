@@ -136,7 +136,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
               <DropdownMenuItem
                 onClick={(e) => {
                   e.stopPropagation();
-                  navigate({ pathname: `/agents/${agentId}/edit`, search: `back=${loc.pathname}` });
+                  navigate({ pathname: `/agents/${agentId}/edit`, search: `?back=${loc.pathname}`});
                 }}
                 className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
               >
