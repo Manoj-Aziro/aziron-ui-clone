@@ -27,6 +27,7 @@ const ensureAgentState = (state, agentId) => {
       error: null,
       conversationId: null,
       currentUploadMessageId: null,
+      activeRequestId: null, // Track active request to prevent stale responses
     };
   }
   return state.agentChats[agentId];
@@ -238,6 +239,7 @@ export const sendAgentMessage = createAsyncThunk(
       const state = getState();
       const token = state.auth.token;
       const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
+      const activeRequestId = state.chat?.agentChats?.[agentId]?.activeRequestId ?? null;
       const isFlowAgent = agent?.isFlow === true;
       const firstFile = files && files.length > 0 ? files[0] : null;
 
@@ -790,6 +792,7 @@ export const sendAgentMessage = createAsyncThunk(
                       dispatch(
                         addAgentStreamEvent({
                           agentId,
+                          requestId: activeRequestId,
                           event: {
                             ...parsed,
                             eventType,
@@ -815,6 +818,7 @@ export const sendAgentMessage = createAsyncThunk(
                       dispatch(
                         updateAgentStreamingMessage({
                           agentId,
+                          requestId: activeRequestId,
                           content: fullResponse,
                           id: lastMessageId,
                           model: lastModel,
@@ -1161,8 +1165,13 @@ const chatSlice = createSlice({
       });
     },
     addAgentStreamEvent(state, action) {
-      const { agentId, event } = action.payload;
+      const { agentId, requestId, event } = action.payload;
       const agentState = ensureAgentState(state, agentId);
+
+      // Reject updates from old/cancelled requests (prevents stale responses in new chats)
+      if (requestId && agentState.activeRequestId !== requestId) {
+        return;
+      }
 
       // Extract event details
       const eventType = event?.event_type || event?.type || 'stream_event';
@@ -1196,8 +1205,13 @@ const chatSlice = createSlice({
       }
     },
     updateAgentStreamingMessage(state, action) {
-      const { agentId, content, id, model } = action.payload;
+      const { agentId, requestId, content, id, model } = action.payload;
       const agentState = ensureAgentState(state, agentId);
+
+      // Reject updates from old/cancelled requests (prevents stale responses in new chats)
+      if (requestId && agentState.activeRequestId !== requestId) {
+        return;
+      }
 
       // Find existing streaming message or create new one
       let streamingMessage = agentState.messages.find(
@@ -1279,6 +1293,7 @@ const chatSlice = createSlice({
         error: null,
         conversationId: null,
         currentUploadMessageId: null,
+        activeRequestId: null, // Clear active request to reject pending responses
       };
     },
     stopMessage(state, action) {
@@ -1297,6 +1312,9 @@ const chatSlice = createSlice({
       .addCase(sendAgentMessage.pending, (state, action) => {
         const { agentId, message, fileAttachments } = action.meta.arg;
         const agentState = ensureAgentState(state, agentId);
+        console.log('action pending', action);
+        // Set active request ID to track this specific request
+        agentState.activeRequestId = action.meta.requestId;
 
         if (message?.trim() || fileAttachments) {
           const messageId = generateId();
@@ -1323,6 +1341,16 @@ const chatSlice = createSlice({
 
         // Clear the upload message ID tracking
         agentState.currentUploadMessageId = null;
+        console.log('action fullfilled', action);
+
+        // Reject response if this request was cancelled/superseded by a new chat
+        if (action.meta.requestId !== agentState.activeRequestId) {
+          return;
+        }
+
+        // Clear active request ID
+        agentState.activeRequestId = null;
+
         const currentConversationId = agentState.conversationId ?? null;
 
         // Reject response if conversation ID mismatch (prevents race conditions)
@@ -1370,10 +1398,19 @@ const chatSlice = createSlice({
           meta: {
             arg: { agentId, message, files, fileAttachments },
             aborted,
+            requestId,
           },
           error,
         } = action;
         const agentState = ensureAgentState(state, agentId);
+
+        // Only process if this is the active request
+        if (requestId !== agentState.activeRequestId) {
+          return;
+        }
+
+        // Clear active request ID
+        agentState.activeRequestId = null;
 
         // If aborted, restore the message to currentQuery but keep the user message in chat
         if (aborted) {
