@@ -59,17 +59,17 @@ const findJsonCodeBlocks = (text) => {
 const hasDocumentStructure = (obj) => {
   // Must have metadata with viewType or explicit document indicators
   if (obj?.metadata?.viewType === PREVIEW_VIEW_TYPE) return true;
-  
+
   // Check for specific document/resume structure
   if (obj?.metadata?.type && (obj.metadata.type === 'resume' || obj.metadata.type === 'document')) {
     return true;
   }
-  
+
   // Check for file-like metadata
   if (obj?.metadata && (obj.metadata.filename || obj.metadata.files_metadata)) {
     return true;
   }
-  
+
   return false;
 };
 
@@ -187,12 +187,13 @@ export const extractDocumentData = (raw) => {
       if (extracted) return extracted;
     }
 
-    // Priority 4: Return first candidate with document structure
+    // Priority 4: Check first candidate with document structure
     parsed = candidates[0];
     if (hasDocumentStructure(parsed)) return parsed;
-    
-    // No document structure found - return null to render as regular content
-    return null;
+
+    // Let object handling logic below process candidates[0] if it's an object
+    // Otherwise return null to render as regular content
+    if (!isObject(parsed)) return null;
   }
 
   // Handle object input
