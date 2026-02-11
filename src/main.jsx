@@ -6,6 +6,7 @@ import store from './redux/store';
 import { ThemeProvider } from '@/components/theme-provider';
 import './index.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { getAppReleaseInfo } from '@/utils/appVersion';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -14,6 +15,14 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+const releaseInfo = getAppReleaseInfo();
+console.info(
+  `[Aziron] release=${releaseInfo.release} version=${releaseInfo.version} build=${releaseInfo.buildNumber}`
+);
+if (typeof window !== 'undefined') {
+  window.__AZIRON_RELEASE__ = releaseInfo;
+}
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
