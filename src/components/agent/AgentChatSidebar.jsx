@@ -13,9 +13,18 @@ import {
   X,
 } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Streamdown } from 'streamdown';
+import { useChat as useAiChat } from '@ai-sdk/react';
+import {
+  AssistantRuntimeProvider,
+  getExternalStoreMessages,
+  MessagePrimitive,
+  ThreadPrimitive,
+  useAuiState,
+} from '@assistant-ui/react';
+import { useAISDKRuntime } from '@assistant-ui/react-ai-sdk';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
@@ -37,6 +46,7 @@ import { cn } from '@/lib/utils';
 import {
   resetChat,
   sendAgentMessage,
+  setAgentConversationId,
   setAgentConversationHistory,
   setCurrentQuery,
   updateFileUploadProgress,
@@ -48,6 +58,12 @@ import { getLoadingMessage } from '@/utils/chat-loading';
 import { extractDocumentData } from '@/utils/document-data';
 import { downloadPdf } from '@/utils/download-util';
 import { Group, Panel, Separator } from 'react-resizable-panels';
+import {
+  createAgentSSETransport,
+  isAssistantRuntimeEnabled,
+  mapSidebarMessagesToUiMessages,
+  mapUiMessageToSidebarMessage,
+} from './ai-runtime';
 import {
   createFileAttachmentInfo,
   createFileObject,
@@ -77,7 +93,7 @@ function showLeftPanel(isRpan, isMob) {
 }
 
 export function AgentChatSidebar({ agent, onClose, ...props }) {
-  const { onToggle, setPreview, closePan, rightRef, isFullWidth } = useResizableLayout();
+  const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
   const isMob = useIsMobile(1024);
 
   // Use isFullWidth from useResizableLayout context as the source of truth for expansion state
@@ -86,10 +102,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const chatState = useAppSelector((state) =>
     agent ? state.chat.agentChats[agent.id] : undefined
   );
+  const authToken = useAppSelector((state) => state.auth?.token ?? null);
   const authenticatedUserId = useAppSelector(
     (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
   );
-  const messages = chatState?.messages ?? [];
+  const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
   const conversationId = chatState?.conversationId ?? null;
@@ -111,7 +128,60 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const [historyError, setHistoryError] = useState(null);
   const dragCounterRef = useRef(0);
   const activeRequestRef = useRef(null);
-  const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
+  const assistantModeEnabled = isAssistantRuntimeEnabled();
+  const useAssistantRuntimeForText = assistantModeEnabled && !agent?.isFlow;
+  const [assistantConversationId, setAssistantConversationId] = useState(conversationId);
+  const assistantConversationIdRef = useRef(conversationId);
+  const aiTransport = useMemo(
+    () =>
+      createAgentSSETransport({
+        getAgentId: () => agent?.id,
+        getToken: () => authToken,
+        getConversationId: () => assistantConversationIdRef.current,
+        onConversationId: (nextConversationId) => {
+          if (!nextConversationId || nextConversationId === assistantConversationIdRef.current) {
+            return;
+          }
+          assistantConversationIdRef.current = nextConversationId;
+          setAssistantConversationId(nextConversationId);
+          if (agent?.id) {
+            dispatch(
+              setAgentConversationId({ agentId: agent.id, conversationId: nextConversationId })
+            );
+          }
+        },
+      }),
+    [agent?.id, authToken, dispatch]
+  );
+  const aiChat = useAiChat({
+    id: agent ? `agent-chat-${agent.id}` : 'agent-chat',
+    transport: aiTransport,
+  });
+  const {
+    messages: aiMessages,
+    status: aiStatus,
+    sendMessage: sendAiMessage,
+    stop: stopAiMessage,
+    setMessages: setAiMessages,
+    error: aiError,
+  } = aiChat;
+  const assistantRuntime = useAISDKRuntime(aiChat);
+  const assistantMappedMessages = useMemo(
+    () => aiMessages.map(mapUiMessageToSidebarMessage),
+    [aiMessages]
+  );
+  const effectiveMessages = useAssistantRuntimeForText ? assistantMappedMessages : messages;
+  const effectiveStatus = useAssistantRuntimeForText
+    ? aiStatus === 'submitted' || aiStatus === 'streaming'
+      ? 'loading'
+      : aiStatus === 'error'
+        ? 'failed'
+        : 'idle'
+    : status;
+  const effectiveConversationId = useAssistantRuntimeForText
+    ? assistantConversationId
+    : conversationId;
+  const userMessageCount = effectiveMessages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
   const { setLeftSidebarOpen } = useAgentSidebar();
 
@@ -121,6 +191,29 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       setLeftSidebarOpen(false);
     }
   }, [previewData, isExpanded, setLeftSidebarOpen]);
+
+  useEffect(() => {
+    assistantConversationIdRef.current = assistantConversationId;
+  }, [assistantConversationId]);
+
+  useEffect(() => {
+    if (!useAssistantRuntimeForText) {
+      return;
+    }
+
+    const nextConversationId = conversationId ?? null;
+    assistantConversationIdRef.current = nextConversationId;
+    setAssistantConversationId(nextConversationId);
+    setAiMessages(mapSidebarMessagesToUiMessages(messages));
+  }, [useAssistantRuntimeForText, conversationId, messages, setAiMessages, agent?.id]);
+
+  useEffect(() => {
+    if (!useAssistantRuntimeForText || !aiError) {
+      return;
+    }
+
+    toast.error(aiError.message || 'Assistant request failed');
+  }, [useAssistantRuntimeForText, aiError]);
 
   useEffect(() => {
     setHistoryLoadingId(null);
@@ -251,14 +344,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     }
   };
 
-  if (!agent) {
-    return null;
-  }
-
-  const agentName = agent.name || 'Untitled agent';
-  const quickPrompts = Array.isArray(agent?.quick_prompts) ? agent.quick_prompts : [];
-  const avatar = getAgentAvatar(agent);
-  const isSending = status === 'loading';
+  const isSending = effectiveStatus === 'loading';
 
   const handleSend = () => {
     const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
@@ -271,18 +357,46 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     }
 
     dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
+
+    if (useAssistantRuntimeForText) {
+      sendAiMessage(
+        {
+          text: trimmed,
+          metadata: {
+            agentId: agent.id,
+            conversationId: effectiveConversationId,
+          },
+        },
+        {
+          body: {
+            agentId: agent.id,
+            conversationId: effectiveConversationId,
+          },
+        }
+      ).catch((error) => {
+        toast.error(error?.message || 'Failed to send message');
+      });
+
+      return;
+    }
+
     const request = dispatch(
       sendAgentMessage({
         agentId: agent.id,
         message: trimmed,
         agent,
-        conversationId,
+        conversationId: effectiveConversationId,
       })
     );
     activeRequestRef.current = request;
   };
 
   const handleStopMessage = () => {
+    if (useAssistantRuntimeForText && !isUploading) {
+      stopAiMessage();
+      return;
+    }
+
     if (activeRequestRef.current) {
       activeRequestRef.current.abort();
       activeRequestRef.current = null;
@@ -328,6 +442,19 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
           conversationId: conversationData.id,
         })
       );
+      dispatch(
+        setAgentConversationId({
+          agentId: agent.id,
+          conversationId: conversationData.id,
+        })
+      );
+
+      if (useAssistantRuntimeForText) {
+        assistantConversationIdRef.current = conversationData.id;
+        setAssistantConversationId(conversationData.id);
+        setAiMessages(mapSidebarMessagesToUiMessages(normalizedMessages));
+      }
+
       setIsHistoryOpen(false);
       textareaRef.current?.focus();
     } catch (error) {
@@ -343,6 +470,14 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       return;
     }
     dispatch(resetChat({ agentId: agent.id }));
+    dispatch(setAgentConversationId({ agentId: agent.id, conversationId: null }));
+
+    if (useAssistantRuntimeForText) {
+      assistantConversationIdRef.current = null;
+      setAssistantConversationId(null);
+      setAiMessages([]);
+    }
+
     revokeBlobUrls(selectedFiles);
     setSelectedFiles([]);
     setPreviewData(null);
@@ -437,7 +572,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             agent,
             files: filesToSend,
             fileAttachments: fileAttachmentsWithData,
-            conversationId,
+            conversationId: effectiveConversationId,
             onUploadProgress,
           })
         );
@@ -496,6 +631,71 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     }
   };
 
+  const handleDocumentDownload = useCallback(async (documentData) => {
+    if (!documentData) return;
+
+    try {
+      const documentType = documentData.metadata?.type || 'resume';
+      const documentTemplate = documentData.metadata?.template || 'professional';
+
+      await downloadPdf(
+        documentData.data || documentData,
+        documentType,
+        documentTemplate,
+        documentData.name
+      );
+    } catch (error) {
+      console.error('Failed to download document:', error);
+    }
+  }, []);
+
+  const handleDocumentPreview = useCallback(
+    (documentData) => {
+      if (!documentData) return;
+
+      setPreview();
+      setPreviewData({
+        originalFile: {
+          name: documentData.name || 'document.pdf',
+          type: documentData.type || 'application/pdf',
+          data: documentData.data,
+          size: documentData.size,
+        },
+        convertedData: documentData.data,
+        showOriginal: false,
+        documentType: documentData.metadata?.type || 'resume',
+        documentTemplate: documentData.metadata?.template || 'professional',
+      });
+    },
+    [setPreview]
+  );
+
+  const handleMessageFilePreview = useCallback(
+    async (fileAttachment) => {
+      const result = await handleFilePreview(fileAttachment, import.meta.env.DEV);
+
+      if (!result.success) {
+        toast.error(result.error.title, {
+          description: result.error.description,
+        });
+        return;
+      }
+
+      setPreviewData(result.data);
+      setPreview();
+      setLeftSidebarOpen(false);
+    },
+    [setLeftSidebarOpen, setPreview]
+  );
+
+  if (!agent) {
+    return null;
+  }
+
+  const agentName = agent.name || 'Untitled agent';
+  const quickPrompts = Array.isArray(agent?.quick_prompts) ? agent.quick_prompts : [];
+  const avatar = getAgentAvatar(agent);
+
   const isPreviewEnabled = Boolean(agent?.isPreview ?? agent?.is_preview);
 
   const headerContent = (
@@ -526,7 +726,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
   const classes = getChatSidebarClasses(isExpanded, previewData, cn);
 
-  return (
+  const content = (
     <Group orientation="horizontal">
       {previewData && (
         <>
@@ -605,200 +805,164 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                       className="flex justify-center items-center flex-col w-full"
                     >
                       <SidebarContent className={cn(classes.sidebarContent, 'w-full')}>
-                        <div ref={messagesContainerRef} className={classes.contentContainer}>
-                          {messages.length === 0 ? (
-                            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
-                              <MessageSquare
-                                className="h-10 w-10 text-muted-foreground/60"
-                                aria-hidden="true"
-                              />
-                              <p className="text-sm font-medium">
-                                Start a conversation with {agentName}
-                              </p>
-                            </div>
-                          ) : (
-                            messages.map((msg) => {
-                              const isAgentMessage = msg.sender === 'agent';
-                              const isError = isAgentMessage && msg.error;
-
-                              let documentData =
-                                isAgentMessage && !isError ? extractDocumentData(msg.data) : null;
-
-                              // Merge message metadata into documentData if available
-                              if (documentData && msg.metadata) {
-                                documentData = {
-                                  ...documentData,
-                                  metadata: {
-                                    ...documentData.metadata,
-                                    ...msg.metadata,
-                                  },
-                                };
-                              }
-
-                              const messageAlignment = isAgentMessage
-                                ? 'justify-start'
-                                : 'justify-end';
-                              const hasFileAttachments =
-                                !isAgentMessage &&
-                                msg.fileAttachments &&
-                                msg.fileAttachments.length > 0;
-
-                              // Skip rendering error messages with no displayable content
-                              if (isError && typeof msg.data !== 'string') {
-                                return null;
-                              }
-
-                              const wrapperClass = cn(
-                                'text-sm break-words',
-                                isAgentMessage
-                                  ? isError
-                                    ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
-                                    : 'text-foreground'
-                                  : hasFileAttachments
-                                    ? 'rounded-lg bg-muted p-3 text-foreground'
-                                    : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
-                              );
-
-                              // Set appropriate width based on content type
-                              const containerMaxWidth = isAgentMessage
-                                ? documentData
-                                  ? 'max-w-md' // Constrained width for document previews
-                                  : 'w-full' // Full width for text messages
-                                : hasFileAttachments
-                                  ? 'max-w-[95%] min-w-[280px]'
-                                  : 'max-w-[80%]';
-
-                              return (
-                                <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
-                                  <div
-                                    className={cn(
-                                      'flex flex-col gap-1',
-                                      containerMaxWidth,
-                                      !isAgentMessage && 'items-end'
-                                    )}
-                                  >
-                                    <div className={wrapperClass}>
-                                      {isAgentMessage ? (
-                                        isError ? (
-                                          // Error messages - msg.data guaranteed to be string here due to early return
-                                          <div className="flex items-start gap-2">
-                                            <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
-                                            <span>{msg.data}</span>
-                                          </div>
-                                        ) : documentData ? (
-                                          <DocumentPreview
-                                            documentData={documentData}
-                                            onDownload={async () => {
-                                              try {
-                                                const documentType =
-                                                  documentData.metadata?.type || 'resume';
-                                                const documentTemplate =
-                                                  documentData.metadata?.template || 'professional';
-
-                                                await downloadPdf(
-                                                  documentData.data || documentData,
-                                                  documentType,
-                                                  documentTemplate,
-                                                  documentData.name
-                                                );
-                                              } catch (error) {
-                                                console.error(
-                                                  'Failed to download document:',
-                                                  error
-                                                );
-                                              }
-                                            }}
-                                            onPreview={() => {
-                                              setPreview();
-
-                                              setPreviewData({
-                                                originalFile: {
-                                                  name: documentData.name || 'document.pdf',
-                                                  type: documentData.type || 'application/pdf',
-                                                  data: documentData.data,
-                                                  size: documentData.size,
-                                                },
-                                                convertedData: documentData.data,
-                                                showOriginal: false,
-                                                documentType:
-                                                  documentData.metadata?.type || 'resume',
-                                                documentTemplate:
-                                                  documentData.metadata?.template || 'professional',
-                                              });
-                                            }}
-                                          />
-                                        ) : (
-                                          <div className="min-w-0 overflow-x-auto">
-                                            <Streamdown className="prose prose-sm max-w-none dark:prose-invert">
-                                              {msg.data}
-                                            </Streamdown>
-                                          </div>
-                                        )
-                                      ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
-                                        <div className="flex flex-col gap-2 w-full">
-                                          {msg.fileAttachments.map((fileAttachment, index) => (
-                                            <FileMessageBubble
-                                              key={`${msg.id}-file-${index}`}
-                                              fileAttachment={fileAttachment}
-                                              onClick={async () => {
-                                                const result = await handleFilePreview(
-                                                  fileAttachment,
-                                                  import.meta.env.DEV
-                                                );
-
-                                                if (!result.success) {
-                                                  toast.error(result.error.title, {
-                                                    description: result.error.description,
-                                                  });
-                                                  return;
-                                                }
-
-                                                setPreviewData(result.data);
-                                                setPreview();
-                                                setLeftSidebarOpen(false);
-                                              }}
-                                            />
-                                          ))}
-                                          {typeof msg.data === 'string' && msg.data.trim() && (
-                                            <div className="whitespace-pre-wrap">{msg.data}</div>
-                                          )}
-                                        </div>
-                                      ) : (
-                                        <div className="whitespace-pre-wrap">{msg.data}</div>
-                                      )}
-                                    </div>
-                                    {!isAgentMessage && msg.aborted && (
-                                      <div className="flex items-center gap-1.5 px-2 py-0.5 text-xs text-muted-foreground">
-                                        <AlertCircle className="h-3 w-3" />
-                                        <span>Message aborted</span>
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            })
-                          )}
-
-                          {status === 'loading' && (
-                            <div
-                              className="flex w-full justify-start"
-                              role="status"
-                              aria-live="polite"
-                              aria-label={loadingMessage}
-                            >
-                              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <img
-                                  src={AgentLoadingSvg}
-                                  alt="Loading"
-                                  className="h-6 w-6"
+                        {useAssistantRuntimeForText ? (
+                          <AssistantMessagesViewport
+                            agentName={agentName}
+                            loadingMessage={loadingMessage}
+                            isLoading={isSending || isUploading}
+                            onDocumentDownload={handleDocumentDownload}
+                            onDocumentPreview={handleDocumentPreview}
+                            onFilePreview={handleMessageFilePreview}
+                          />
+                        ) : (
+                          <div ref={messagesContainerRef} className={classes.contentContainer}>
+                            {effectiveMessages.length === 0 ? (
+                              <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
+                                <MessageSquare
+                                  className="h-10 w-10 text-muted-foreground/60"
                                   aria-hidden="true"
                                 />
-                                <span className="font-medium">{loadingMessage}</span>
+                                <p className="text-sm font-medium">
+                                  Start a conversation with {agentName}
+                                </p>
                               </div>
-                            </div>
-                          )}
-                          <div ref={endRef} />
-                        </div>
+                            ) : (
+                              effectiveMessages.map((msg) => {
+                                const isAgentMessage = msg.sender === 'agent';
+                                const isError = isAgentMessage && msg.error;
+
+                                let documentData =
+                                  isAgentMessage && !isError ? extractDocumentData(msg.data) : null;
+
+                                // Merge message metadata into documentData if available
+                                if (documentData && msg.metadata) {
+                                  documentData = {
+                                    ...documentData,
+                                    metadata: {
+                                      ...documentData.metadata,
+                                      ...msg.metadata,
+                                    },
+                                  };
+                                }
+
+                                const messageAlignment = isAgentMessage
+                                  ? 'justify-start'
+                                  : 'justify-end';
+                                const hasFileAttachments =
+                                  !isAgentMessage &&
+                                  msg.fileAttachments &&
+                                  msg.fileAttachments.length > 0;
+
+                                // Skip rendering error messages with no displayable content
+                                if (isError && typeof msg.data !== 'string') {
+                                  return null;
+                                }
+
+                                const wrapperClass = cn(
+                                  'text-sm break-words',
+                                  isAgentMessage
+                                    ? isError
+                                      ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
+                                      : 'text-foreground'
+                                    : hasFileAttachments
+                                      ? 'rounded-lg bg-muted p-3 text-foreground'
+                                      : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
+                                );
+
+                                // Set appropriate width based on content type
+                                const containerMaxWidth = isAgentMessage
+                                  ? documentData
+                                    ? 'max-w-md' // Constrained width for document previews
+                                    : 'w-full' // Full width for text messages
+                                  : hasFileAttachments
+                                    ? 'max-w-[95%] min-w-[280px]'
+                                    : 'max-w-[80%]';
+
+                                return (
+                                  <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
+                                    <div
+                                      className={cn(
+                                        'flex flex-col gap-1',
+                                        containerMaxWidth,
+                                        !isAgentMessage && 'items-end'
+                                      )}
+                                    >
+                                      <div className={wrapperClass}>
+                                        {isAgentMessage ? (
+                                          isError ? (
+                                            // Error messages - msg.data guaranteed to be string here due to early return
+                                            <div className="flex items-start gap-2">
+                                              <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
+                                              <span>{msg.data}</span>
+                                            </div>
+                                          ) : documentData ? (
+                                            <DocumentPreview
+                                              documentData={documentData}
+                                              onDownload={() =>
+                                                handleDocumentDownload(documentData)
+                                              }
+                                              onPreview={() => handleDocumentPreview(documentData)}
+                                            />
+                                          ) : (
+                                            <div className="min-w-0 overflow-x-auto">
+                                              <Streamdown className="prose prose-sm max-w-none dark:prose-invert">
+                                                {msg.data}
+                                              </Streamdown>
+                                            </div>
+                                          )
+                                        ) : msg.fileAttachments &&
+                                          msg.fileAttachments.length > 0 ? (
+                                          <div className="flex flex-col gap-2 w-full">
+                                            {msg.fileAttachments.map((fileAttachment, index) => (
+                                              <FileMessageBubble
+                                                key={`${msg.id}-file-${index}`}
+                                                fileAttachment={fileAttachment}
+                                                onClick={() =>
+                                                  handleMessageFilePreview(fileAttachment)
+                                                }
+                                              />
+                                            ))}
+                                            {typeof msg.data === 'string' && msg.data.trim() && (
+                                              <div className="whitespace-pre-wrap">{msg.data}</div>
+                                            )}
+                                          </div>
+                                        ) : (
+                                          <div className="whitespace-pre-wrap">{msg.data}</div>
+                                        )}
+                                      </div>
+                                      {!isAgentMessage && msg.aborted && (
+                                        <div className="flex items-center gap-1.5 px-2 py-0.5 text-xs text-muted-foreground">
+                                          <AlertCircle className="h-3 w-3" />
+                                          <span>Message aborted</span>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })
+                            )}
+
+                            {effectiveStatus === 'loading' && (
+                              <div
+                                className="flex w-full justify-start"
+                                role="status"
+                                aria-live="polite"
+                                aria-label={loadingMessage}
+                              >
+                                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                  <img
+                                    src={AgentLoadingSvg}
+                                    alt="Loading"
+                                    className="h-6 w-6"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="font-medium">{loadingMessage}</span>
+                                </div>
+                              </div>
+                            )}
+                            <div ref={endRef} />
+                          </div>
+                        )}
                       </SidebarContent>
 
                       {uploadError && (
@@ -1042,6 +1206,14 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       )}
     </Group>
   );
+
+  if (useAssistantRuntimeForText) {
+    return (
+      <AssistantRuntimeProvider runtime={assistantRuntime}>{content}</AssistantRuntimeProvider>
+    );
+  }
+
+  return content;
 }
 
 AgentChatSidebar.propTypes = {
@@ -1056,6 +1228,404 @@ AgentChatSidebar.propTypes = {
 };
 
 export default AgentChatSidebar;
+
+function formatToolPart(toolPart) {
+  if (!toolPart || toolPart.type !== 'tool-call') return '';
+
+  const toJson = (value, fallback = '{}') => {
+    try {
+      return JSON.stringify(value, null, 2);
+    } catch {
+      return fallback;
+    }
+  };
+
+  const argsText =
+    typeof toolPart.argsText === 'string'
+      ? toolPart.argsText
+      : toolPart.args
+        ? toJson(toolPart.args)
+        : '{}';
+  const resultText =
+    toolPart.result == null
+      ? ''
+      : typeof toolPart.result === 'string'
+        ? toolPart.result
+        : toJson(toolPart.result, '[unserializable tool result]');
+
+  const blocks = [`Tool: ${toolPart.toolName || 'unknown'}`, `Args:\n${argsText}`];
+  if (resultText) {
+    blocks.push(`Result:\n${resultText}`);
+  }
+
+  return blocks.join('\n\n');
+}
+
+function normalizeRuntimeFileAttachments(parts = [], fallbackAttachments = []) {
+  if (Array.isArray(fallbackAttachments) && fallbackAttachments.length > 0) {
+    return fallbackAttachments;
+  }
+
+  return parts
+    .filter((part) => part?.type === 'file' && typeof part?.data === 'string')
+    .map((part, index) => ({
+      id: `runtime-file-${index + 1}`,
+      name: part?.filename || `file-${index + 1}`,
+      type: part?.mimeType || 'application/octet-stream',
+      data: part?.data,
+    }));
+}
+
+function buildRuntimeMessageText(parts = []) {
+  const safeParts = Array.isArray(parts) ? parts : [];
+  const textContent = safeParts
+    .filter((part) => part?.type === 'text' && typeof part?.text === 'string')
+    .map((part) => part.text)
+    .join('');
+  const reasoningContent = safeParts
+    .filter((part) => part?.type === 'reasoning' && typeof part?.text === 'string')
+    .map((part) => part.text)
+    .join('');
+  const toolBlocks = safeParts
+    .filter((part) => part?.type === 'tool-call')
+    .map(formatToolPart)
+    .filter(Boolean);
+
+  const sections = [];
+  if (textContent.trim()) {
+    sections.push(textContent.trim());
+  }
+  if (reasoningContent.trim()) {
+    sections.push(reasoningContent.trim());
+  }
+  if (toolBlocks.length > 0) {
+    sections.push(toolBlocks.join('\n\n'));
+  }
+
+  return sections.join('\n\n').trim();
+}
+
+function buildRuntimePartSegments({
+  parts = [],
+  messageId,
+  messageRole,
+  metadata,
+  azironMeta,
+  fileAttachments,
+}) {
+  const sender = messageRole === 'assistant' ? 'agent' : 'user';
+  const baseSegment = {
+    sender,
+    error: Boolean(azironMeta?.error),
+    aborted: Boolean(azironMeta?.aborted),
+    fileAttachments: sender === 'user' ? fileAttachments : [],
+    metadata,
+    segmentSource: 'runtime-part',
+  };
+  const safeParts = Array.isArray(parts) ? parts : [];
+  const segments = [];
+
+  safeParts.forEach((part, index) => {
+    if (part?.type === 'text' && typeof part?.text === 'string' && part.text.trim()) {
+      segments.push({
+        ...baseSegment,
+        id: `${messageId}-text-${index}`,
+        data: part.text,
+      });
+      return;
+    }
+
+    if (part?.type === 'reasoning' && typeof part?.text === 'string' && part.text.trim()) {
+      segments.push({
+        ...baseSegment,
+        id: `${messageId}-reasoning-${index}`,
+        data: part.text,
+      });
+      return;
+    }
+
+    if (part?.type === 'tool-call') {
+      const toolText = formatToolPart(part);
+      if (toolText) {
+        segments.push({
+          ...baseSegment,
+          id: `${messageId}-tool-${index}`,
+          data: toolText,
+        });
+      }
+    }
+  });
+
+  if (segments.length === 0 && sender === 'user' && fileAttachments.length > 0) {
+    segments.push({
+      ...baseSegment,
+      id: `${messageId}-files`,
+      data: '',
+    });
+  }
+
+  return segments;
+}
+
+function AssistantThreadMessage({ onDocumentDownload, onDocumentPreview, onFilePreview }) {
+  const messageId = useAuiState(({ message }) => message.id);
+  const messageRole = useAuiState(({ message }) => message.role);
+  const messageParts = useAuiState(({ message }) => message.parts);
+  const messageStatusType = useAuiState(({ message }) => message.status?.type);
+  const messageStatusReason = useAuiState(({ message }) => message.status?.reason);
+  const messageMetadata = useAuiState(({ message }) => message.metadata);
+  const originalMessages = useAuiState((state) => getExternalStoreMessages(state.message));
+  const metadata = messageMetadata ?? {};
+  const runtimeParts = Array.isArray(messageParts) ? messageParts : [];
+  const azironMeta = metadata?.custom?.aziron ?? {};
+  const fileAttachments = normalizeRuntimeFileAttachments(runtimeParts, azironMeta.fileAttachments);
+  const runtimePartSegments = buildRuntimePartSegments({
+    parts: runtimeParts,
+    messageId,
+    messageRole,
+    metadata,
+    azironMeta,
+    fileAttachments,
+  });
+  const fallbackText = buildRuntimeMessageText(runtimeParts);
+  const runtimeFallbackSegment = {
+    id: messageId,
+    sender: messageRole === 'assistant' ? 'agent' : 'user',
+    data: fallbackText,
+    error: Boolean(azironMeta.error),
+    aborted: Boolean(azironMeta.aborted),
+    fileAttachments,
+    metadata,
+    segmentSource: 'runtime-fallback',
+  };
+  const sourceSegments = Array.isArray(originalMessages)
+    ? originalMessages
+        .map((sourceMessage, index) => {
+          if (
+            !sourceMessage ||
+            typeof sourceMessage !== 'object' ||
+            !Array.isArray(sourceMessage.parts)
+          ) {
+            return null;
+          }
+
+          const mapped = mapUiMessageToSidebarMessage(sourceMessage);
+          return {
+            ...mapped,
+            id: mapped.id || `${messageId}-source-${index}`,
+            segmentSource: 'source',
+          };
+        })
+        .filter(Boolean)
+    : [];
+  let segments = [runtimeFallbackSegment];
+  if (sourceSegments.length > 1) {
+    segments = sourceSegments;
+  } else if (runtimePartSegments.length > 1) {
+    segments = runtimePartSegments;
+  } else if (sourceSegments.length === 1) {
+    segments = sourceSegments;
+  } else if (runtimePartSegments.length === 1) {
+    segments = runtimePartSegments;
+  }
+
+  return (
+    <MessagePrimitive.Root className="w-full">
+      <div className="flex w-full flex-col gap-3">
+        {segments.map((segment, segmentIndex) => {
+          const segmentIsAgent = segment.sender === 'agent';
+          const segmentMetadata = segment.metadata ?? {};
+          const segmentAzironMeta = segmentMetadata?.custom?.aziron ?? {};
+          const segmentIsRuntimeError =
+            segments.length === 1 &&
+            segmentIsAgent &&
+            messageStatusType === 'incomplete' &&
+            messageStatusReason === 'error';
+          const segmentIsError = Boolean(segment.error) || segmentIsRuntimeError;
+          const segmentText =
+            typeof segment.data === 'string'
+              ? segment.data
+              : segment.data == null
+                ? ''
+                : JSON.stringify(segment.data);
+          const segmentFileAttachments =
+            !segmentIsAgent &&
+            Array.isArray(segment.fileAttachments) &&
+            segment.fileAttachments.length > 0
+              ? segment.fileAttachments
+              : !segmentIsAgent &&
+                  segment.segmentSource !== 'source' &&
+                  Array.isArray(fileAttachments) &&
+                  fileAttachments.length > 0
+                ? fileAttachments
+                : [];
+          const segmentHasFileAttachments =
+            !segmentIsAgent &&
+            Array.isArray(segmentFileAttachments) &&
+            segmentFileAttachments.length > 0;
+
+          let segmentDocumentData =
+            segmentIsAgent && !segmentIsError ? extractDocumentData(segmentText) : null;
+          if (segmentDocumentData && segmentMetadata) {
+            segmentDocumentData = {
+              ...segmentDocumentData,
+              metadata: {
+                ...segmentDocumentData.metadata,
+                ...segmentMetadata,
+              },
+            };
+          }
+
+          const messageAlignment = segmentIsAgent ? 'justify-start' : 'justify-end';
+          const wrapperClass = cn(
+            'text-sm break-words',
+            segmentIsAgent
+              ? segmentIsError
+                ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
+                : 'text-foreground'
+              : segmentHasFileAttachments
+                ? 'rounded-lg bg-muted p-3 text-foreground'
+                : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
+          );
+          const containerMaxWidth = segmentIsAgent
+            ? segmentDocumentData
+              ? 'max-w-md'
+              : 'w-full'
+            : segmentHasFileAttachments
+              ? 'max-w-[95%] min-w-[280px]'
+              : 'max-w-[80%]';
+
+          return (
+            <div
+              key={segment.id || `${messageId}-segment-${segmentIndex}`}
+              className={cn('flex w-full', messageAlignment)}
+            >
+              <div
+                className={cn(
+                  'flex flex-col gap-1',
+                  containerMaxWidth,
+                  !segmentIsAgent && 'items-end'
+                )}
+              >
+                <div className={wrapperClass}>
+                  {segmentIsAgent ? (
+                    segmentIsError ? (
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
+                        <span>{segmentText || 'Something went wrong. Please try again.'}</span>
+                      </div>
+                    ) : segmentDocumentData ? (
+                      <DocumentPreview
+                        documentData={segmentDocumentData}
+                        onDownload={() => onDocumentDownload(segmentDocumentData)}
+                        onPreview={() => onDocumentPreview(segmentDocumentData)}
+                      />
+                    ) : (
+                      <div className="min-w-0 overflow-x-auto">
+                        <Streamdown className="prose prose-sm max-w-none dark:prose-invert">
+                          {segmentText}
+                        </Streamdown>
+                      </div>
+                    )
+                  ) : segmentHasFileAttachments ? (
+                    <div className="flex flex-col gap-2 w-full">
+                      {segmentFileAttachments.map((fileAttachment, index) => (
+                        <FileMessageBubble
+                          key={`${segment.id || messageId}-file-${index}`}
+                          fileAttachment={fileAttachment}
+                          onClick={() => onFilePreview(fileAttachment)}
+                        />
+                      ))}
+                      {segmentText ? (
+                        <div className="whitespace-pre-wrap">{segmentText}</div>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="whitespace-pre-wrap">{segmentText}</div>
+                  )}
+                </div>
+
+                {!segmentIsAgent && (segment.aborted || segmentAzironMeta.aborted) && (
+                  <div className="flex items-center gap-1.5 px-2 py-0.5 text-xs text-muted-foreground">
+                    <AlertCircle className="h-3 w-3" />
+                    <span>Message aborted</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+AssistantThreadMessage.propTypes = {
+  onDocumentDownload: PropTypes.func.isRequired,
+  onDocumentPreview: PropTypes.func.isRequired,
+  onFilePreview: PropTypes.func.isRequired,
+};
+
+function AssistantMessagesViewport({
+  agentName,
+  loadingMessage,
+  isLoading,
+  onDocumentDownload,
+  onDocumentPreview,
+  onFilePreview,
+}) {
+  const messageComponent = useMemo(() => {
+    const RuntimeMessage = () => (
+      <AssistantThreadMessage
+        onDocumentDownload={onDocumentDownload}
+        onDocumentPreview={onDocumentPreview}
+        onFilePreview={onFilePreview}
+      />
+    );
+    return RuntimeMessage;
+  }, [onDocumentDownload, onDocumentPreview, onFilePreview]);
+  const messageComponents = useMemo(() => ({ Message: messageComponent }), [messageComponent]);
+
+  return (
+    <ThreadPrimitive.Root className="flex flex-1 min-h-0 flex-col">
+      <ThreadPrimitive.Viewport className="flex-1 overflow-y-auto">
+        <div className="flex flex-1 flex-col gap-4 mx-auto w-full max-w-5xl">
+          <ThreadPrimitive.Empty>
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground py-8">
+              <MessageSquare className="h-10 w-10 text-muted-foreground/60" aria-hidden="true" />
+              <p className="text-sm font-medium">Start a conversation with {agentName}</p>
+            </div>
+          </ThreadPrimitive.Empty>
+
+          <ThreadPrimitive.Messages components={messageComponents} />
+
+          {isLoading ? (
+            <div
+              className="flex w-full justify-start"
+              role="status"
+              aria-live="polite"
+              aria-label={loadingMessage}
+            >
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
+                <span className="font-medium">{loadingMessage}</span>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </ThreadPrimitive.Viewport>
+    </ThreadPrimitive.Root>
+  );
+}
+
+AssistantMessagesViewport.propTypes = {
+  agentName: PropTypes.string.isRequired,
+  loadingMessage: PropTypes.string.isRequired,
+  isLoading: PropTypes.bool.isRequired,
+  onDocumentDownload: PropTypes.func.isRequired,
+  onDocumentPreview: PropTypes.func.isRequired,
+  onFilePreview: PropTypes.func.isRequired,
+};
 
 function HistoryPopover({
   isHistoryOpen,

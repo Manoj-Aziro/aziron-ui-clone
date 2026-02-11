@@ -292,6 +292,13 @@ export const MIME_TYPES_MAP = {
 
 export const DEV_ENV = import.meta.env.DEV;
 
+export const CHAT_RUNTIME_MODES = {
+  LEGACY: 'legacy',
+  ASSISTANT: 'assistant',
+};
+
+export const CHAT_RUNTIME = import.meta.env.VITE_CHAT_RUNTIME || CHAT_RUNTIME_MODES.LEGACY;
+
 /**
  * Document action types enumeration
  */
