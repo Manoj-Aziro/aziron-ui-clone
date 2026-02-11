@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Streamdown } from 'streamdown';
 
+import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
 import { useAgentSidebar } from '@/components/app-layout';
 import DocumentPreview from '@/components/chat/DocumentPreview';
@@ -76,16 +77,11 @@ function showLeftPanel(isRpan, isMob) {
 }
 
 export function AgentChatSidebar({ agent, onClose, ...props }) {
-  const { onToggle, setPreview, closePan, rightRef } = useResizableLayout();
+  const { onToggle, setPreview, closePan, rightRef, isFullWidth } = useResizableLayout();
   const isMob = useIsMobile(1024);
 
-  let isExpanded;
-  try {
-    isExpanded = rightRef?.getSize?.().asPercentage === 100 || false;
-  } catch {
-    isExpanded = false;
-  }
-
+  // Use isFullWidth from useResizableLayout context as the source of truth for expansion state
+  const isExpanded = isFullWidth || false;
   const dispatch = useAppDispatch();
   const chatState = useAppSelector((state) =>
     agent ? state.chat.agentChats[agent.id] : undefined
@@ -296,7 +292,10 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const handleKeyDown = (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      handleSend();
+      // Prevent sending if a request is already in progress
+      if (!isSending) {
+        handleSend();
+      }
     }
   };
 
@@ -643,9 +642,14 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 !isAgentMessage &&
                                 msg.fileAttachments &&
                                 msg.fileAttachments.length > 0;
+
+                              // Skip rendering error messages with no displayable content
+                              if (isError && typeof msg.data !== 'string') {
+                                return null;
+                              }
+
                               const wrapperClass = cn(
-                                'text-sm',
-                                hasFileAttachments && 'max-w-[95%] min-w-[280px]',
+                                'text-sm break-words',
                                 isAgentMessage
                                   ? isError
                                     ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
@@ -655,18 +659,32 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
                               );
 
+                              // Set appropriate width based on content type
+                              const containerMaxWidth = isAgentMessage
+                                ? documentData
+                                  ? 'max-w-md' // Constrained width for document previews
+                                  : 'w-full' // Full width for text messages
+                                : hasFileAttachments
+                                  ? 'max-w-[95%] min-w-[280px]'
+                                  : 'max-w-[80%]';
+
                               return (
                                 <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
                                   <div
                                     className={cn(
-                                      'flex flex-col gap-1 max-w-[85%]',
+                                      'flex flex-col gap-1',
+                                      containerMaxWidth,
                                       !isAgentMessage && 'items-end'
                                     )}
                                   >
                                     <div className={wrapperClass}>
                                       {isAgentMessage ? (
                                         isError ? (
-                                          <span>{msg.data}</span>
+                                          // Error messages - msg.data guaranteed to be string here due to early return
+                                          <div className="flex items-start gap-2">
+                                            <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
+                                            <span>{msg.data}</span>
+                                          </div>
                                         ) : documentData ? (
                                           <DocumentPreview
                                             documentData={documentData}
@@ -710,8 +728,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                             }}
                                           />
                                         ) : (
-                                          <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 break-words">
-                                            <Streamdown className="prose text-sm dark:prose-invert">
+                                          <div className="min-w-0 overflow-x-auto">
+                                            <Streamdown className="prose prose-sm max-w-none dark:prose-invert">
                                               {msg.data}
                                             </Streamdown>
                                           </div>
@@ -742,13 +760,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                             />
                                           ))}
                                           {typeof msg.data === 'string' && msg.data.trim() && (
-                                            <div className="break-anywhere whitespace-pre-line">
-                                              {msg.data}
-                                            </div>
+                                            <div className="whitespace-pre-wrap">{msg.data}</div>
                                           )}
                                         </div>
                                       ) : (
-                                        <div>{msg.data}</div>
+                                        <div className="whitespace-pre-wrap">{msg.data}</div>
                                       )}
                                     </div>
                                     {!isAgentMessage && msg.aborted && (
@@ -764,11 +780,20 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                           )}
 
                           {status === 'loading' && (
-                            <div className="flex w-full justify-start">
-                              <div className="max-w-[85%]">
-                                <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm text-muted-foreground dark:border-zinc-800">
-                                  <span className="shimmer-text font-medium">{loadingMessage}</span>
-                                </div>
+                            <div
+                              className="flex w-full justify-start"
+                              role="status"
+                              aria-live="polite"
+                              aria-label={loadingMessage}
+                            >
+                              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                <img
+                                  src={AgentLoadingSvg}
+                                  alt="Loading"
+                                  className="h-6 w-6"
+                                  aria-hidden="true"
+                                />
+                                <span className="font-medium">{loadingMessage}</span>
                               </div>
                             </div>
                           )}
@@ -1028,8 +1053,6 @@ AgentChatSidebar.propTypes = {
     is_preview: PropTypes.bool,
   }).isRequired,
   onClose: PropTypes.func.isRequired,
-  isExpanded: PropTypes.bool,
-  onToggleExpand: PropTypes.func,
 };
 
 export default AgentChatSidebar;
