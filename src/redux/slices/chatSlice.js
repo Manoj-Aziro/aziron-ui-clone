@@ -677,6 +677,7 @@ export const sendAgentMessage = createAsyncThunk(
         return await processStream();
       } else {
         // Regular agent message
+
         const baseStreamUrl = `${baseUrl}/api/v1/agents/${agentId}/stream`;
 
         const streamEndpoint = existingConversationId
