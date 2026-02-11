@@ -1,6 +1,8 @@
 import {
   AlertCircle,
+  BrainCircuit,
   Check,
+  CheckCircle2,
   Eye,
   FileText,
   History,
@@ -8,14 +10,18 @@ import {
   MessageSquare,
   Paperclip,
   Plus,
+  Search,
   Send,
   Square,
+  Wrench,
   X,
 } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Streamdown } from 'streamdown';
+import ReactMarkdown from 'react-markdown';
+import rehypeHighlight from 'rehype-highlight';
+import remarkGfm from 'remark-gfm';
 
 import { AgentIcon } from '@/components/agent-icon';
 import { useAgentSidebar } from '@/components/app-layout';
@@ -62,6 +68,114 @@ import {
   validateFileSize,
   lazyLoadFileData,
 } from './utils';
+
+const CHAT_EVENT_META = {
+  agent_thinking: { label: 'Agent thinking', icon: BrainCircuit, tone: 'working' },
+  tool_start: { label: 'Tool running', icon: Wrench, tone: 'working' },
+  tool_execution_start: { label: 'Tool running', icon: Wrench, tone: 'working' },
+  tool_complete: { label: 'Tool completed', icon: CheckCircle2, tone: 'success' },
+  tool_execution_complete: { label: 'Tool completed', icon: CheckCircle2, tone: 'success' },
+  vector_search_start: { label: 'Knowledge search', icon: Search, tone: 'working' },
+  vector_search_progress: { label: 'Knowledge search', icon: Search, tone: 'working' },
+  vector_search_complete: {
+    label: 'Knowledge search completed',
+    icon: CheckCircle2,
+    tone: 'success',
+  },
+};
+
+const EVENT_TONE_CLASS = {
+  working: 'border-blue-500/25 bg-blue-500/10 text-blue-700 dark:text-blue-300',
+  success: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  neutral: 'border-border/70 bg-muted/30 text-foreground',
+};
+
+function EventStatusCard({ content, eventType, progressPct }) {
+  const eventMeta = CHAT_EVENT_META[eventType] || {
+    label: 'Agent update',
+    icon: Search,
+    tone: 'neutral',
+  };
+  const Icon = eventMeta.icon;
+  const progress = Number.isFinite(progressPct) ? Math.max(0, Math.min(progressPct, 100)) : null;
+
+  return (
+    <div
+      className={cn(
+        'chat-event rounded-xl border px-3 py-2.5 text-xs',
+        EVENT_TONE_CLASS[eventMeta.tone]
+      )}
+    >
+      <div className="flex items-center gap-2">
+        <Icon className={cn('h-4 w-4', eventMeta.tone === 'working' && 'animate-spin')} />
+        <span className="font-medium">{eventMeta.label}</span>
+      </div>
+      {content ? <p className="mt-2 whitespace-pre-wrap break-anywhere">{content}</p> : null}
+      {progress !== null ? (
+        <div className="mt-2 h-1.5 w-full overflow-hidden rounded bg-background/60">
+          <div className="h-full rounded bg-current/70" style={{ width: progress + '%' }} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+EventStatusCard.propTypes = {
+  content: PropTypes.string,
+  eventType: PropTypes.string,
+  progressPct: PropTypes.number,
+};
+
+function AgentMarkdownMessage({ content, metadata }) {
+  const safeContent = typeof content === 'string' ? content : String(content ?? '');
+  const eventType = metadata?.eventType;
+
+  if (eventType) {
+    return (
+      <EventStatusCard
+        content={safeContent}
+        eventType={eventType}
+        progressPct={metadata?.progressPct}
+      />
+    );
+  }
+
+  return (
+    <div>
+      {metadata?.streaming ? (
+        <span className="mb-2 inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/30 px-2 py-0.5 text-[11px] text-muted-foreground">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          Streaming
+        </span>
+      ) : null}
+      <div className="chat-md text-sm">
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          rehypePlugins={[rehypeHighlight]}
+          components={{
+            a: ({ href, children }) => (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-az-primary underline decoration-az-primary/40 underline-offset-2"
+              >
+                {children}
+              </a>
+            ),
+          }}
+        >
+          {safeContent}
+        </ReactMarkdown>
+      </div>
+    </div>
+  );
+}
+
+AgentMarkdownMessage.propTypes = {
+  content: PropTypes.oneOfType([PropTypes.string, PropTypes.number, PropTypes.object]),
+  metadata: PropTypes.object,
+};
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -711,9 +825,10 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                           />
                                         ) : (
                                           <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 break-words">
-                                            <Streamdown className="prose text-sm dark:prose-invert">
-                                              {msg.data}
-                                            </Streamdown>
+                                            <AgentMarkdownMessage
+                                              content={msg.data}
+                                              metadata={msg.metadata}
+                                            />
                                           </div>
                                         )
                                       ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
