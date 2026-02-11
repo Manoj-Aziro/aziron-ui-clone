@@ -780,6 +780,7 @@ export const sendAgentMessage = createAsyncThunk(
 
                     // Show adaptive card notifications for specific events (but don't add as messages)
                     if (
+                      eventType === 'thinking' ||
                       eventType === 'agent_thinking' ||
                       eventType === 'tool_execution_start' ||
                       eventType === 'tool_start' ||
@@ -799,7 +800,7 @@ export const sendAgentMessage = createAsyncThunk(
                           },
                         })
                       );
-                      // Don't add tool/progress events to fullResponse - they're shown as notifications only
+                      // Don't add thinking/tool/progress events to fullResponse - they're shown as notifications only
                       continue;
                     }
 
