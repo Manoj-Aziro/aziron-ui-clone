@@ -1,3 +1,4 @@
+import { useAgentSidebar } from '@/components/app-layout';
 import { AGNT_CHAT_PAN_STAT } from '@/components/sidebar-left';
 import { ResizableLayoutContext } from '@/hooks/use-resizable-layout';
 import { cn } from '@/lib/utils';
@@ -11,6 +12,7 @@ const DEF_LEFT = '75%';
 const DEF_RIGHT = '25%';
 
 function ResizableLayout({ children, className, ...props }) {
+  const { clearAgentSelection } = useAgentSidebar();
   const [leftRef, setLeftRef] = usePanelCallbackRef();
   const [rightRef, setRightRef] = usePanelCallbackRef();
   const [isFullWidth, setIsFullWidth] = useState(false);
@@ -21,9 +23,7 @@ function ResizableLayout({ children, className, ...props }) {
         const sp = new URLSearchParams(window.location.search);
         const cb = sp.get(AGNT_CHAT_PAN_STAT);
         if (cb === ZERO) {
-          setIsFullWidth(false);
-          if (rightRef?.resize) rightRef.resize(ZERO);
-          if (leftRef?.resize) leftRef.resize(EXP);
+          clearAgentSelection();
         }
       } catch (e) {
         console.error(e);
