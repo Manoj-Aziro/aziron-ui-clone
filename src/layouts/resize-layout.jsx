@@ -1,28 +1,80 @@
+import { AGNT_CHAT_PAN_STAT } from '@/components/sidebar-left';
 import { ResizableLayoutContext } from '@/hooks/use-resizable-layout';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { Group, Panel, usePanelCallbackRef } from 'react-resizable-panels';
 
+export const ZERO = '0%';
+const EXP = '100%';
+const DEF_LEFT = '75%';
+const DEF_RIGHT = '25%';
+
 function ResizableLayout({ children, className, ...props }) {
   const [leftRef, setLeftRef] = usePanelCallbackRef();
   const [rightRef, setRightRef] = usePanelCallbackRef();
   const [isFullWidth, setIsFullWidth] = useState(false);
+
+  useEffect(() => {
+    function applyChatPanelBehaviour() {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const cb = sp.get(AGNT_CHAT_PAN_STAT);
+        if (cb === ZERO) {
+          setIsFullWidth(false);
+          if (rightRef?.resize) rightRef.resize(ZERO);
+          if (leftRef?.resize) leftRef.resize(EXP);
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    // react to back/forward navigation
+    window.addEventListener('popstate', applyChatPanelBehaviour);
+
+    // intercept history API changes (pushState/replaceState)
+    const origPush = history.pushState;
+    const origReplace = history.replaceState;
+    history.pushState = function (...args) {
+      const ret = origPush.apply(this, args);
+      window.dispatchEvent(new Event('locationchange'));
+      return ret;
+    };
+    history.replaceState = function (...args) {
+      const ret = origReplace.apply(this, args);
+      window.dispatchEvent(new Event('locationchange'));
+      return ret;
+    };
+
+    window.addEventListener('locationchange', applyChatPanelBehaviour);
+
+    return () => {
+      window.removeEventListener('popstate', applyChatPanelBehaviour);
+      window.removeEventListener('locationchange', applyChatPanelBehaviour);
+      history.pushState = origPush;
+      history.replaceState = origReplace;
+    };
+  }, [leftRef, rightRef]);
 
   const onToggle = useCallback(() => {
     if (rightRef.getSize().asPercentage !== 100) {
       setIsFullWidth(true);
 
       setTimeout(() => {
-        rightRef.resize('100%');
-        leftRef.resize('0%');
+        const url = new URL(window.location.href);
+        url.searchParams.set(AGNT_CHAT_PAN_STAT, EXP);
+        window.history.replaceState(null, '', url.toString());
+
+        rightRef.resize(EXP);
+        leftRef.resize(ZERO);
       }, 0);
     } else {
       setIsFullWidth(false);
 
       setTimeout(() => {
-        rightRef.resize('25%');
-        leftRef.resize('75%');
+        rightRef.resize(DEF_RIGHT);
+        leftRef.resize(DEF_LEFT);
       }, 0);
     }
   }, [leftRef, rightRef]);
@@ -30,16 +82,16 @@ function ResizableLayout({ children, className, ...props }) {
   const closePan = useCallback(() => {
     setIsFullWidth(false);
 
-    rightRef.resize('25%');
-    leftRef.resize('75%');
+    rightRef.resize(DEF_RIGHT);
+    leftRef.resize(DEF_LEFT);
   }, [leftRef, rightRef]);
 
   const setPreview = useCallback(() => {
     setIsFullWidth(true);
 
     setTimeout(() => {
-      rightRef.resize('100%');
-      leftRef.resize('0%');
+      rightRef.resize(EXP);
+      leftRef.resize(ZERO);
     }, 1);
   }, [leftRef, rightRef]);
 
