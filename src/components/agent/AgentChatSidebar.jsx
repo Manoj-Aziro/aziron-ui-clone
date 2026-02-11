@@ -292,7 +292,10 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const handleKeyDown = (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      handleSend();
+      // Prevent sending if a request is already in progress
+      if (!isSending) {
+        handleSend();
+      }
     }
   };
 
