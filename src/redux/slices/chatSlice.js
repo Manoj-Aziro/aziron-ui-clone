@@ -751,19 +751,18 @@ export const sendAgentMessage = createAsyncThunk(
                   let data = line.trim();
                   if (line.startsWith('data:')) {
                     data = line.substring(5).trim();
-                  }
-
-                  if (data === '[DONE]') {
+                  } else if (data === '[DONE]') {
                     break;
+                  } else if (!data.startsWith('{')) {
+                    // Not a JSON line - skip (could be a comment or malformed line)
+                    console.warn('Skipping non-JSON line in agent stream:', data);
+                    continue;
                   }
-
-                  // Skip if not valid JSON (e.g., SSE event: lines)
-                  if (!data.startsWith('{')) continue;
 
                   try {
                     const parsed = JSON.parse(data);
 
-                    const eventType = parsed.event_type || parsed.type;
+                    const eventType = parsed.event_type;
 
                     // Capture conversation_id from metadata events (create_conversation, stream_complete)
                     if (eventType === 'create_conversation' && parsed.conversation_id) {
@@ -812,11 +811,16 @@ export const sendAgentMessage = createAsyncThunk(
                           ? parsed.message
                           : '';
 
+                    console.log('Chunk content extracted from parsed data:', chunkContent);
                     if (chunkContent) {
                       fullResponse += chunkContent;
                     }
 
+                    console.log('Full response so far:', fullResponse);
+
+                    // Update the last message in the chat with streaming content for agent_response_chunk events
                     if (eventType === 'agent_response_chunk' && parsed.content) {
+                      console.log('Updating streaming message with new chunk content');
                       dispatch(
                         updateAgentStreamingMessage({
                           agentId,
@@ -833,6 +837,8 @@ export const sendAgentMessage = createAsyncThunk(
                       eventType === 'final_response' ||
                       parsed.done === true
                     ) {
+                      console.log('Agent stream indicates response complete. Finalizing message.');
+
                       const { documentData } = normalizePreviewContent(fullResponse);
                       if (documentData?.metadata?.viewType === 'preview') {
                         const metadata = documentData?.metadata || {};
@@ -1182,6 +1188,7 @@ const chatSlice = createSlice({
 
       // Only add messages for important events
       const importantEvents = [
+        'thinking',
         'agent_thinking',
         'tool_execution_start',
         'tool_execution_complete',
@@ -1314,7 +1321,7 @@ const chatSlice = createSlice({
       .addCase(sendAgentMessage.pending, (state, action) => {
         const { agentId, message, fileAttachments } = action.meta.arg;
         const agentState = ensureAgentState(state, agentId);
-        console.log('action pending', action);
+        console.log('sendAgentMessage - pending - action', action);
         // Set active request ID to track this specific request
         agentState.activeRequestId = action.meta.requestId;
 
