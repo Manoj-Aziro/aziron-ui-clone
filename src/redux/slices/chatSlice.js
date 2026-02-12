@@ -778,7 +778,7 @@ export const sendAgentMessage = createAsyncThunk(
                     if (parsed.model) lastModel = parsed.model;
                     if (parsed.usage) usageData = parsed.usage;
 
-                    // Show adaptive card notifications for specific events (but don't add as messages)
+                    // Handle thinking and tool events by dispatching to reducer
                     if (
                       eventType === 'thinking' ||
                       eventType === 'agent_thinking' ||
@@ -800,7 +800,7 @@ export const sendAgentMessage = createAsyncThunk(
                           },
                         })
                       );
-                      // Don't add thinking/tool/progress events to fullResponse - they're shown as notifications only
+                      // Don't add these events to fullResponse - they're handled by the reducer
                       continue;
                     }
 
@@ -811,34 +811,28 @@ export const sendAgentMessage = createAsyncThunk(
                           ? parsed.message
                           : '';
 
-                    console.log('Chunk content extracted from parsed data:', chunkContent);
                     if (chunkContent) {
                       fullResponse += chunkContent;
                     }
 
-                    console.log('Full response so far:', fullResponse);
-
                     // Update the last message in the chat with streaming content for agent_response_chunk events
-                    if (eventType === 'agent_response_chunk' && parsed.content) {
-                      console.log('Updating streaming message with new chunk content');
-                      dispatch(
-                        updateAgentStreamingMessage({
-                          agentId,
-                          requestId: activeRequestId,
-                          content: fullResponse,
-                          id: lastMessageId,
-                          model: lastModel,
-                        })
-                      );
-                    }
+                    // if (eventType === 'agent_response_chunk' && parsed.content) {
+                    //   dispatch(
+                    //     updateAgentStreamingMessage({
+                    //       agentId,
+                    //       requestId: activeRequestId,
+                    //       content: fullResponse,
+                    //       id: lastMessageId,
+                    //       model: lastModel,
+                    //     })
+                    //   );
+                    // }
 
                     if (
                       eventType === 'agent_response_complete' ||
                       eventType === 'final_response' ||
                       parsed.done === true
                     ) {
-                      console.log('Agent stream indicates response complete. Finalizing message.');
-
                       const { documentData } = normalizePreviewContent(fullResponse);
                       if (documentData?.metadata?.viewType === 'preview') {
                         const metadata = documentData?.metadata || {};
@@ -943,7 +937,6 @@ export const sendAgentMessage = createAsyncThunk(
           return await processAgentStream();
         }
 
-        // File upload using XHR (to support progress tracking if callback provided)
         // File upload using XHR (to support progress tracking if callback provided)
         const { rawBody, status, statusText } = await new Promise((resolve, reject) => {
           const xhr = new XMLHttpRequest();
@@ -1182,9 +1175,30 @@ const chatSlice = createSlice({
       }
 
       // Extract event details
-      const eventType = event?.event_type || event?.type || 'stream_event';
-      const content = event?.content || event?.card_summary || '';
-      const visualStatus = event?.visual_status || 'working';
+      const eventType = event?.event_type || '';
+      let content = event?.content || '';
+      const visualStatus = event?.visual_status || '';
+
+      // For thinking events, extract only the reasoning text (not tool_calls JSON)
+      if (eventType === 'thinking' || eventType === 'agent_thinking') {
+        if (content) {
+          // Try to parse the JSON block to extract reasoning field
+          const jsonMatch = content.match(/```json\n([\s\S]*?)\n```/);
+          if (jsonMatch) {
+            try {
+              const thinkingData = JSON.parse(jsonMatch[1]);
+              // If tool_calls and reasoning exist, show only reasoning
+              if (thinkingData.tool_calls && thinkingData.reasoning) {
+                content = thinkingData.reasoning;
+              }
+              // If no tool_calls, keep full content as is
+            } catch {
+              // Failed to parse JSON, keep the full content
+            }
+          }
+          // If no JSON block found, keep entire content as is
+        }
+      }
 
       // Only add messages for important events
       const importantEvents = [
