@@ -8,6 +8,7 @@ import {
   trackChatSuccess,
   trackChatFailure,
 } from '@/utils/analytics';
+import { trace } from '@opentelemetry/api';
 
 const generateId = () =>
   typeof window.crypto !== 'undefined' && window.crypto.randomUUID
@@ -218,6 +219,7 @@ const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) 
   return result;
 };
 
+const tracer = trace.getTracer('events');
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
   async (
@@ -232,6 +234,8 @@ export const sendAgentMessage = createAsyncThunk(
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
+    const span = tracer.startSpan('cvAgent.lifecycle');
+
     try {
       void fileAttachments;
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
@@ -435,6 +439,10 @@ export const sendAgentMessage = createAsyncThunk(
           } else {
             errorType = 'parsing';
           }
+
+          span.setAttribute('cvAgent.documentProcessingError', errorDetails);
+          span.end();
+          console.log('Document formatting failed, returning error card response');
 
           // Track document formatting failure
           trackDocumentFormattingFailure({
@@ -814,11 +822,23 @@ export const sendAgentMessage = createAsyncThunk(
                         const { documentData } = normalizePreviewContent(fullResponse);
                         if (documentData?.metadata?.viewType === 'preview') {
                           const metadata = documentData?.metadata || {};
+                          const docPreviewStart = performance.now();
                           const adaptiveCard = createDocumentPreviewAdaptiveCard({
                             documentData,
                             metadata,
                           });
+                          const docPreviewEnd = performance.now();
 
+                          span.setAttribute(
+                            'cvAgent.documentPreviewTime',
+                            docPreviewEnd - docPreviewStart
+                          );
+
+                          span.end();
+
+                          console.log(
+                            'Document formatting succeeded, returning adaptive card response 839'
+                          );
                           // Track document formatting success (streaming)
                           trackDocumentFormattingSuccess({
                             fileName: metadata?.title || 'document',
@@ -871,11 +891,21 @@ export const sendAgentMessage = createAsyncThunk(
               const { documentData } = normalizePreviewContent(fullResponse);
               if (documentData?.metadata?.viewType === 'preview') {
                 const metadata = documentData?.metadata || {};
+                const docPreviewStart = performance.now();
                 const adaptiveCard = createDocumentPreviewAdaptiveCard({
                   documentData,
                   metadata,
                 });
+                const docPreviewEnd = performance.now();
 
+                span.setAttribute(
+                  'cvAgent.documentPreviewTime.streamEndedNormally',
+                  docPreviewEnd - docPreviewStart
+                );
+
+                span.end();
+
+                console.log('Document formatting succeeded, returning adaptive card response 906');
                 // Track document formatting success (stream end)
                 trackDocumentFormattingSuccess({
                   fileName: metadata?.title || 'document',
@@ -1026,9 +1056,14 @@ export const sendAgentMessage = createAsyncThunk(
             originalFileBase64: fileBase64,
           });
 
+          const adaptiveStart = performance.now();
           const adaptiveCardMessage = JSON.stringify({
             payload: adaptiveCard,
           });
+          const adaptiveEnd = performance.now();
+          span.setAttribute('cvAgent.adaptiveCardCreationTime', adaptiveEnd - adaptiveStart);
+          span.end();
+          console.log('1064');
 
           // Track document formatting success (file upload)
           trackDocumentFormattingSuccess({

@@ -13,14 +13,18 @@ import {
   W3CBaggagePropagator,
   W3CTraceContextPropagator,
 } from '@opentelemetry/core';
-// import {
-//   ConsoleLogRecordExporter,
-//   LoggerProvider,
-//   SimpleLogRecordProcessor,
-// } from '@opentelemetry/sdk-logs';
-// import { logs } from '@opentelemetry/api-logs';
-// import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
-// import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
+import {
+  // ConsoleLogRecordExporter,
+  LoggerProvider,
+  // SimpleLogRecordProcessor,
+  BatchLogRecordProcessor,
+} from '@opentelemetry/sdk-logs';
+import { logs } from '@opentelemetry/api-logs';
+import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
+import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
+import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
+
+import store from '@/redux/store';
 
 export const setupTelemetry = async () => {
   const { ZoneContextManager } = await import('@opentelemetry/context-zone');
@@ -68,6 +72,16 @@ export const setupTelemetry = async () => {
           //todo :FetchInstrumentation is configured to propagate trace headers to every URL (/.+/g). This can leak trace context to third-party origins and can trigger CORS preflights/failures. Restrict propagateTraceHeaderCorsUrls to your backend/collector origins only. Suggested change:          new RegExp(`^${window.location.origin}`),  new RegExp(`^${import.meta.env.VITE_OTEL_URL}`),
           /.+/g, // Propagate to all URLs, for demo purposes
         ],
+        applyCustomAttributesOnSpan: (span, req, res) => {
+          // add userid in the header
+          span.updateName(`${req.method} ${res.url.split('api')[1] || ''}`);
+
+          const userId = store.getState().auth.user.email || 'failed-to-get-from-store';
+          // const userId = localStorage.getItem('userId');
+          if (userId) {
+            span.setAttribute('enduser.id', userId);
+          }
+        },
       }),
       //! Do not delete - this automatically instruments api/xmlhttprequest calls
       // new XMLHttpRequestInstrumentation({
@@ -78,68 +92,75 @@ export const setupTelemetry = async () => {
     ],
   });
 
-  // const meterProvider = new MeterProvider({
-  //   resource,
-  //   readers: [
-  //     new PeriodicExportingMetricReader({
-  //       exporter: new OTLPMetricExporter({
-  //         url: 'http://localhost:8080/otlp-http/v1/metrics', // Update with your collector endpoint
-  //       }),
-  //       exportIntervalMillis: 6000, // Adjust the interval as needed
-  //     }),
-  //   ],
-  // });
+  const meterProvider = new MeterProvider({
+    resource,
+    readers: [
+      new PeriodicExportingMetricReader({
+        exporter: new OTLPMetricExporter({
+          url: 'http://localhost:8080/otlp-http/v1/metrics',
+        }),
+        exportIntervalMillis: 6_000 * 3, // Adjust the interval as needed
+      }),
+    ],
+  });
 
-  // const meter = meterProvider.getMeter('client-mem');
+  const meter = meterProvider.getMeter('client-mem');
 
-  // if (performance.memory) {
-  //   meter
-  //     .createObservableGauge('browser.memory.heap.used', {
-  //       description: 'Used JS heap size in bytes',
-  //       unit: 'bytes',
-  //     })
-  //     .addCallback((observableResult) => {
-  //       observableResult.observe(performance.memory.usedJSHeapSize);
-  //     });
+  if (performance.memory) {
+    meter
+      .createObservableGauge('browser.memory.heap.used', {
+        description: 'Used JS heap size in bytes',
+        unit: 'bytes',
+      })
+      .addCallback((observableResult) => {
+        observableResult.observe(performance.memory.usedJSHeapSize);
+      });
 
-  //   meter
-  //     .createObservableGauge('browser.memory.heap.total', {
-  //       description: 'Total JS heap size in bytes',
-  //       unit: 'bytes',
-  //     })
-  //     .addCallback((observableResult) => {
-  //       observableResult.observe(performance.memory.totalJSHeapSize);
-  //     });
+    meter
+      .createObservableGauge('browser.memory.heap.total', {
+        description: 'Total JS heap size in bytes',
+        unit: 'bytes',
+      })
+      .addCallback((observableResult) => {
+        observableResult.observe(performance.memory.totalJSHeapSize);
+      });
 
-  //   meter
-  //     .createObservableGauge('browser.memory.heap.limit', {
-  //       description: 'JS heap size limit in bytes',
-  //       unit: 'bytes',
-  //     })
-  //     .addCallback((observableResult) => {
-  //       observableResult.observe(performance.memory.jsHeapSizeLimit);
-  //     });
-  // }
+    meter
+      .createObservableGauge('browser.memory.heap.limit', {
+        description: 'JS heap size limit in bytes',
+        unit: 'bytes',
+      })
+      .addCallback((observableResult) => {
+        observableResult.observe(performance.memory.jsHeapSizeLimit);
+      });
+  }
 
-  // // Track DOM node count (memory leak indicator)
-  // meter
-  //   .createObservableGauge('browser.dom.node_count', {
-  //     description: 'Number of DOM nodes',
-  //     unit: 'nodes',
-  //   })
-  //   .addCallback((observableResult) => {
-  //     observableResult.observe(document.querySelectorAll('*').length);
-  //   });
+  // Track DOM node count (memory leak indicator)
+  meter
+    .createObservableGauge('browser.dom.node_count', {
+      description: 'Number of DOM nodes',
+      unit: 'nodes',
+    })
+    .addCallback((observableResult) => {
+      observableResult.observe(document.querySelectorAll('*').length);
+    });
 };
 
-// const loggerProvider = new LoggerProvider({
-//   processors: [new SimpleLogRecordProcessor(new ConsoleLogRecordExporter())],
-// });
+const loggerProvider = new LoggerProvider({
+  // processors: [new SimpleLogRecordProcessor(new ConsoleLogRecordExporter())],
+  processors: [
+    new BatchLogRecordProcessor(
+      new OTLPLogExporter({
+        url: `${import.meta.env.VITE_OTEL_URL}/v1/logs`,
+      })
+    ),
+  ],
+});
 
-//  To create a log record, you first need to get a Logger instance
-// const logger = loggerProvider.getLogger('default');
+// //  To create a log record, you first need to get a Logger instance
+// export const logger = loggerProvider.getLogger('default');
 
 // You can also use global singleton
-// logs.setGlobalLoggerProvider(loggerProvider);
+logs.setGlobalLoggerProvider(loggerProvider);
 
-// export const logger = logs.getLogger('default');
+export const logger = logs.getLogger('default');
