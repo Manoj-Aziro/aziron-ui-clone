@@ -1,5 +1,11 @@
 import { useAgentSidebar } from '@/components/app-layout';
-import { AGNT_CHAT_PAN_STAT, ZERO, DEF_LEFT, DEF_RIGHT, EXP } from '@/constants/sidebar-left-constant';
+import {
+  AGNT_CHAT_PAN_STAT,
+  ZERO,
+  DEF_LEFT,
+  DEF_RIGHT,
+  EXP,
+} from '@/constants/sidebar-left-constant';
 import { ResizableLayoutContext } from '@/hooks/use-resizable-layout';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
@@ -50,7 +56,7 @@ function ResizableLayout({ children, className, ...props }) {
       history.pushState = origPush;
       history.replaceState = origReplace;
     };
-  }, [leftRef, rightRef]);
+  }, [clearAgentSelection]);
 
   const onToggle = useCallback(() => {
     if (rightRef.getSize().asPercentage !== 100) {
