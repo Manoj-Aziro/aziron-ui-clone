@@ -77,7 +77,7 @@ function showLeftPanel(isRpan, isMob) {
 }
 
 export function AgentChatSidebar({ agent, onClose, ...props }) {
-  const { onToggle, setPreview, closePan, rightRef, isFullWidth } = useResizableLayout();
+  const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
   const isMob = useIsMobile(1024);
 
   // Use isFullWidth from useResizableLayout context as the source of truth for expansion state
