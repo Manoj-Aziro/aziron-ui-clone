@@ -1,15 +1,10 @@
 import { useAgentSidebar } from '@/components/app-layout';
-import { AGNT_CHAT_PAN_STAT } from '@/components/sidebar-left';
+import { AGNT_CHAT_PAN_STAT, ZERO, DEF_LEFT, DEF_RIGHT, EXP } from '@/constants/sidebar-left-constant';
 import { ResizableLayoutContext } from '@/hooks/use-resizable-layout';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { Group, Panel, usePanelCallbackRef } from 'react-resizable-panels';
-
-export const ZERO = '0%';
-const EXP = '100%';
-const DEF_LEFT = '75%';
-const DEF_RIGHT = '25%';
 
 function ResizableLayout({ children, className, ...props }) {
   const { clearAgentSelection } = useAgentSidebar();
@@ -26,7 +21,7 @@ function ResizableLayout({ children, className, ...props }) {
           clearAgentSelection();
         }
       } catch (e) {
-        console.error(e);
+        console.error('Failed to apply chat panel behaviour from URL search params', e);
       }
     }
 

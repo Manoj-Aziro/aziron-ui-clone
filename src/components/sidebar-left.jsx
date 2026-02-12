@@ -33,9 +33,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ZERO } from '@/layouts/resize-layout';
-
-export const AGNT_CHAT_PAN_STAT = 'chat-panel';
+import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
 
 const DEFAULT_DATA = {
   teams: [
@@ -62,7 +60,7 @@ const DEFAULT_DATA = {
         },
         {
           title: 'Agents',
-          url: `/agents?${AGNT_CHAT_PAN_STAT}=${ZERO}`,
+          url: `/agents?${AGNT_CHAT_PAN_STAT}=${encodeURIComponent(ZERO)}`,
           icon: ComputerIcon,
           description: 'Create and oversee your team of virtual professionals.',
         },
