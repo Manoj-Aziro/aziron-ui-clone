@@ -18,7 +18,6 @@ const AgentsPage = lazy(() => import('@/pages/Agents'));
 const CreateAgentPage = lazy(() => import('@/components/agent/CreateAgent'));
 const EditAgentPage = lazy(() => import('@/components/agent/EditAgent'));
 const FlowsPage = lazy(() => import('@/pages/Flows'));
-const StoragePage = lazy(() => import('@/pages/Storage'));
 const LogsPage = lazy(() => import('@/pages/Logs'));
 const VaultsPage = lazy(() => import('@/pages/Vaults'));
 const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
@@ -115,7 +114,6 @@ function App() {
                   <Route path="flows" element={<FlowsPage />} />
                   <Route path="flows/create" element={<FlowsPage />} />
                   <Route path="flows/:flowId/edit" element={<FlowsPage />} />
-                  <Route path="storage" element={<StoragePage />} />
                   <Route path="logs" element={<LogsPage />} />
                   <Route path="vaults" element={<VaultsPage />} />
                   <Route path="connectors" element={<ConnectorsPage />} />
