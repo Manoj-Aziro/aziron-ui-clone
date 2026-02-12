@@ -327,7 +327,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
             render={({ field }) => (
               <FormItem className="flex-1 space-y-2">
                 <FormLabel htmlFor="llm-model">LLM model</FormLabel>
-                <FormControl>
+                {/* <FormControl> */}
                   <Select
                     value={field.value || ''}
                     onValueChange={(value) => {
@@ -352,7 +352,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                       </SelectGroup>
                     </SelectContent>
                   </Select>
-                </FormControl>
+                {/* </FormControl> */}
                 <StepFieldHint
                   message={formErrors.llmModel?.message}
                   showValidation={shouldShowValidation('llmModel')}

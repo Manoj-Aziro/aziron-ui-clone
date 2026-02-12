@@ -2,7 +2,7 @@ import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 export default function SettingsTabList({ tabs }) {
   return (
-    <TabsList className="flex flex-col h-fit w-64 gap-1 bg-transparent p-0">
+    <TabsList className="flex flex-col h-fit w-60 gap-1 bg-transparent p-0">
       {tabs.map((tab) => {
         const Icon = tab.icon;
         return (

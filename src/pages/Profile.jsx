@@ -16,8 +16,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
-import AccountSection from '@/components/profile/AccountSection';
-import SettingsTabList from '@/components/profile/SettingsTabList';
+import AccountSection from '@/components/setting/AccountSection';
+import SettingsTabList from '@/components/setting/SettingsTabList';
+import KeySection from '@/components/setting/api-key/KeySection';
 import { useAuthUser } from '@/hooks/use-auth';
 import { fetchUserProfile } from '@/services/userService';
 import { getInitials } from '@/utils/profile';
@@ -79,7 +80,7 @@ export default function Profile() {
 
   const displayUser = profile ?? authUser ?? {};
   return (
-    <div className="flex flex-col gap-4 p-4 w-full items-center">
+    <div className="flex flex-col gap-4 p-4 w-full items-center overflow-x-hidden">
       <div className="w-full space-y-4">
         <div
           className="flex items-center gap-2"
@@ -97,12 +98,20 @@ export default function Profile() {
         <Tabs defaultValue="account" className="flex gap-6">
           <SettingsTabList tabs={PROFILE_TABS} />
 
-          <div className="flex-1">
+          <div className="flex-1 overflow-x-auto">
             <TabsContent value="account" className="mt-0">
               <AccountSection user={displayUser} />
             </TabsContent>
 
-            {PROFILE_TABS.filter((tab) => tab.value !== 'account').map((tab) => (
+            <TabsContent value="api-keys" className="mt-0">
+              <KeySection />
+            </TabsContent>
+
+            <TabsContent value="integration" className="mt-0">
+              <KeySection />
+            </TabsContent>
+
+            {PROFILE_TABS.filter((tab) => !['account', 'api-keys', 'integration'].includes(tab.value)).map((tab) => (
               <TabsContent key={tab.value} value={tab.value} className="mt-0">
                 <Card className="border-border/60 bg-card/80">
                   <CardContent className="py-12 text-center text-sm text-muted-foreground">

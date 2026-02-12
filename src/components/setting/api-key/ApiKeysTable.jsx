@@ -1,0 +1,385 @@
+import { useMemo, useState, memo, useRef } from 'react';
+import PropTypes from 'prop-types';
+import {
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+} from '@tanstack/react-table';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { MoreHorizontal, ArrowDownUp, Eye, Users, Edit, Ban, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Badge } from '@/components/ui/badge';
+
+// Column sizing constants
+const TOTAL_COLUMN_SIZE_UNITS = 8;
+const MIN_WIDTH_PER_UNIT = 10;
+
+// ActionMenu for actions
+function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) {
+  const [open, setOpen] = useState(false);
+  
+  const handleView = () => {
+    setOpen(false);
+    onView?.(row.original);
+  };
+  
+  const handleAssignUser = () => {
+    setOpen(false);
+    onAssignUser?.(row.original);
+  };
+  
+  const handleEdit = () => {
+    setOpen(false);
+    onEdit?.(row.original);
+  };
+  
+  const handleDisable = () => {
+    setOpen(false);
+    onDisable?.(row.original);
+  };
+  
+  const handleDelete = () => {
+    setOpen(false);
+    onDelete?.(row.original);
+  };
+  
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="Actions">
+          <MoreHorizontal className="h-4 w-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-40 p-1">
+        <button
+          className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+          onClick={handleView}
+        >
+          <Eye className="h-4 w-4" />
+          View
+        </button>
+        <button
+          className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+          onClick={handleAssignUser}
+        >
+          <Users className="h-4 w-4" />
+          Assign User
+        </button>
+        <button
+          className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+          onClick={handleEdit}
+        >
+          <Edit className="h-4 w-4" />
+          Edit
+        </button>
+        <button
+          className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+          onClick={handleDisable}
+        >
+          <Ban className="h-4 w-4" />
+          Disable
+        </button>
+        <div className="my-1 h-px bg-border" />
+        <button
+          className="w-full text-left px-3 py-2 hover:bg-destructive/10 text-destructive rounded text-sm flex items-center gap-2"
+          onClick={handleDelete}
+        >
+          <Trash2 className="h-4 w-4" />
+          Delete
+        </button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+ActionMenu.propTypes = {
+  row: PropTypes.object.isRequired,
+  onView: PropTypes.func,
+  onAssignUser: PropTypes.func,
+  onEdit: PropTypes.func,
+  onDisable: PropTypes.func,
+  onDelete: PropTypes.func,
+};
+
+// Memoized date cell component
+const DateCell = memo(function DateCell({ getValue }) {
+  const date = new Date(getValue());
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+});
+
+DateCell.propTypes = {
+  getValue: PropTypes.func.isRequired,
+};
+
+// Status Badge Component
+const StatusBadge = memo(function StatusBadge({ status }) {
+  const isActive = status === 'Active';
+  return <Badge variant={isActive ? 'success' : 'inactive'} className="rounded-xl">{status}</Badge>;
+});
+
+StatusBadge.propTypes = {
+  status: PropTypes.string.isRequired,
+};
+
+function ApiKeysTable({ apiKeys = [], loading = false, onView, onAssignUser, onEdit, onDisable, onDelete }) {
+  const [rowSelection, setRowSelection] = useState({});
+  const tableContainerRef = useRef(null);
+
+  const columns = useMemo(
+    () => [
+      {
+        id: 'select',
+        header: ({ table }) => (
+          <Checkbox
+            checked={table.getIsAllPageRowsSelected()}
+            onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+            aria-label="Select all"
+          />
+        ),
+        cell: ({ row }) => (
+          <Checkbox
+            checked={row.getIsSelected()}
+            onCheckedChange={(value) => row.toggleSelected(!!value)}
+            aria-label="Select row"
+          />
+        ),
+        enableSorting: false,
+        size: 0.5,
+        minSize: 20,
+      },
+      {
+        header: 'API Name',
+        accessorKey: 'name',
+        enableSorting: false,
+        size: 2.5,
+        minSize: 180,
+      },
+      {
+        header: 'Category',
+        accessorKey: 'category',
+        enableSorting: false,
+        size: 2,
+        minSize: 120,
+      },
+      {
+        header: 'Access',
+        accessorKey: 'access',
+        enableSorting: false,
+        size: 1.5,
+        minSize: 100,
+      },
+      {
+        header: () => (
+          <div className="flex items-center gap-1">
+            Last Used
+          </div>
+        ),
+        accessorKey: 'lastUsed',
+        enableSorting: true,
+        cell: (props) => <DateCell {...props} />,
+        size: 2,
+        minSize: 120,
+      },
+      {
+        header: 'No of Users',
+        accessorKey: 'users',
+        enableSorting: false,
+        size: 1.5,
+        minSize: 100,
+      },
+      {
+        header: 'Status',
+        accessorKey: 'status',
+        enableSorting: false,
+        cell: ({ getValue }) => <StatusBadge status={getValue()} />,
+        size: 1.5,
+        minSize: 100,
+      },
+      {
+        header: 'Action',
+        cell: ({ row }) => (
+          <ActionMenu
+            row={row}
+            onView={onView}
+            onAssignUser={onAssignUser}
+            onEdit={onEdit}
+            onDisable={onDisable}
+            onDelete={onDelete}
+          />
+        ),
+        size: 0.5,
+        minSize: 80,
+      },
+    ],
+    [onView, onAssignUser, onEdit, onDisable, onDelete]
+  );
+
+  const table = useReactTable({
+    data: apiKeys,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    onRowSelectionChange: setRowSelection,
+    defaultColumn: {
+      minSize: 0,
+      size: 0,
+    },
+    state: {
+      rowSelection,
+    },
+  });
+
+  const { rows } = table.getRowModel();
+
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => tableContainerRef.current,
+    estimateSize: () => 53,
+    measureElement:
+      typeof window !== 'undefined' && navigator.userAgent.indexOf('Firefox') === -1
+        ? (element) => element?.getBoundingClientRect().height
+        : undefined,
+    overscan: 5,
+  });
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-8">
+        <div className="text-muted-foreground">Loading API keys...</div>
+      </div>
+    );
+  }
+
+  if (apiKeys.length === 0) {
+    return (
+      <div className="rounded-xl border border-border/50 bg-transparent">
+        <div className="flex flex-col items-center justify-center py-12">
+          <div className="text-muted-foreground text-sm">No API keys found</div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div
+        ref={tableContainerRef}
+        className="rounded-xl border border-border/50 bg-transparent"
+        style={{
+          maxHeight: 'calc(100vh - 320px)',
+          position: 'relative',
+          overflowY: 'auto',
+          overflowX: 'auto',
+        }}
+      >
+        <table style={{ display: 'grid', width: '100%' }}>
+            <thead
+              className="border-b"
+              style={{
+                display: 'grid',
+                position: 'sticky',
+                top: 0,
+                zIndex: 100,
+                backgroundColor: 'hsl(var(--background))',
+                boxShadow: '0 2px 4px 0 rgba(0, 0, 0, 0.1)',
+              }}
+            >
+              {table.getHeaderGroups().map((headerGroup) => (
+                <tr
+                  key={headerGroup.id}
+                  style={{
+                    display: 'flex',
+                    width: '100%',
+                    backgroundColor: 'hsl(var(--background))',
+                  }}
+                >
+                  {headerGroup.headers.map((header) => {
+                    return (
+                      <th
+                        key={header.id}
+                        className="px-4 py-3 text-left text-sm font-medium whitespace-nowrap"
+                        style={{
+                          display: 'flex',
+                          flex: `${header.getSize()} 1 0`,
+                          minWidth: `${header.column.columnDef.minSize}px`,
+                          alignItems: 'center',
+                        }}
+                        onClick={
+                          header.column.getCanSort()
+                            ? header.column.getToggleSortingHandler()
+                            : undefined
+                        }
+                      >
+                        <div
+                          className={`flex items-center gap-1 ${header.column.getCanSort() ? 'cursor-pointer' : ''}`}
+                        >
+                          {flexRender(header.column.columnDef.header, header.getContext())}
+                        </div>
+                      </th>
+                    );
+                  })}
+                </tr>
+              ))}
+            </thead>
+            <tbody
+              style={{
+                display: 'grid',
+                height: `${rowVirtualizer.getTotalSize()}px`,
+                position: 'relative',
+              }}
+            >
+              {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                const row = rows[virtualRow.index];
+                return (
+                  <tr
+                    data-index={virtualRow.index}
+                    ref={(node) => rowVirtualizer.measureElement(node)}
+                    key={row.id}
+                    className="border-b last:border-0"
+                    style={{
+                      display: 'flex',
+                      position: 'absolute',
+                      transform: `translateY(${virtualRow.start}px)`,
+                      width: '100%',
+                    }}
+                  >
+                    {row.getVisibleCells().map((cell) => {
+                      return (
+                        <td
+                          key={cell.id}
+                          className="px-4 py-3 text-sm"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            flex: `${cell.column.getSize()} 1 0`,
+                            minWidth: `${cell.column.columnDef.minSize}px`,
+                          }}
+                        >
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+      </div>
+    </div>
+  );
+}
+
+ApiKeysTable.propTypes = {
+  apiKeys: PropTypes.array,
+  loading: PropTypes.bool,
+  onView: PropTypes.func,
+  onAssignUser: PropTypes.func,
+  onEdit: PropTypes.func,
+  onDisable: PropTypes.func,
+  onDelete: PropTypes.func,
+};
+
+export default ApiKeysTable;

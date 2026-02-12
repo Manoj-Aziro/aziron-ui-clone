@@ -143,7 +143,7 @@ function Flows() {
         </div>
         {hasFlows && (
           <div className="flex gap-2">
-            <Button variant="outline" onClick={handleCreateFlow} className="bg-[#222B36]">
+            <Button variant="outline" onClick={handleCreateFlow}>
               <Plus className="h-4 w-4" />
               Create Flow
             </Button>
