@@ -1,18 +1,15 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { sanitizeFileName } from '@/utils';
-import { createDocumentPreviewAdaptiveCard } from '@/utils/document-preview';
-import {
-  trackDocumentFormattingSuccess,
-  trackDocumentFormattingFailure,
-  trackChatSuccess,
-  trackChatFailure,
-} from '@/utils/analytics';
 
 const generateId = () =>
   typeof window.crypto !== 'undefined' && window.crypto.randomUUID
     ? window.crypto.randomUUID()
     : `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+
+const PREVIEW_VIEW_TYPE = 'preview';
+const DEFAULT_DOCUMENT_TYPE = 'application/pdf';
+const DEFAULT_DOCUMENT_NAME = 'document.pdf';
 
 const initialState = {
   agentChats: {}, // { [agentId]: { messages: [], currentQuery: '', status: 'idle', error: null, conversationId: null } }
@@ -135,14 +132,43 @@ const normalizePreviewContent = (rawContent) => {
 const EMPTY_RESPONSE_FALLBACK =
   '⚠️ The agent did not return any content. Please try again or adjust your request.';
 
-const convertFileToBase64 = async (file) => {
-  if (!file) return null;
-  return new Promise((resolve, reject) => {
-    const fileReader = new FileReader();
-    fileReader.readAsDataURL(file);
-    fileReader.onload = () => resolve(fileReader.result);
-    fileReader.onerror = (error) => reject(error);
-  });
+const buildDocumentPreviewPayload = ({
+  documentData,
+  metadata = {},
+  fileName,
+  fileType,
+  fileSize,
+}) => {
+  const resolvedName = sanitizeFileName(
+    fileName || documentData?.name || metadata?.title || DEFAULT_DOCUMENT_NAME
+  );
+  const resolvedType = fileType || documentData?.type || DEFAULT_DOCUMENT_TYPE;
+  const resolvedSize =
+    Number.isFinite(fileSize) && fileSize > 0
+      ? fileSize
+      : Number.isFinite(documentData?.size) && documentData.size > 0
+        ? documentData.size
+        : Number.isFinite(metadata?.size) && metadata.size > 0
+          ? metadata.size
+          : 0;
+
+  const resolvedMetadata = {
+    ...metadata,
+    ...(documentData?.metadata || {}),
+    viewType: PREVIEW_VIEW_TYPE,
+    title: metadata?.title || documentData?.metadata?.title || resolvedName,
+    size: metadata?.size || documentData?.metadata?.size || resolvedSize,
+    type: metadata?.type || documentData?.metadata?.type || 'resume',
+  };
+
+  return {
+    ...(documentData && typeof documentData === 'object' ? documentData : {}),
+    name: resolvedName,
+    type: resolvedType,
+    size: resolvedSize,
+    data: documentData?.data ?? documentData,
+    metadata: resolvedMetadata,
+  };
 };
 
 const parseSseLikeEvents = (rawBody) => {
@@ -336,7 +362,6 @@ export const sendAgentMessage = createAsyncThunk(
                     if (parsed.message?.content) {
                       try {
                         documentData = JSON.parse(parsed.message.content);
-                        console.log('Successfully extracted document data from API');
                       } catch (contentParseError) {
                         console.error('Failed to parse message content:', contentParseError);
                       }
@@ -399,167 +424,27 @@ export const sendAgentMessage = createAsyncThunk(
               'Please try uploading the document again or contact support if the issue persists.';
           }
 
-          // Return error adaptive card - simple structure to inherit parent styles
-          const errorCard = {
-            type: 'AdaptiveCard',
-            $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
-            version: '1.3',
-            body: [
-              {
-                type: 'TextBlock',
-                text: '⚠️ Document Processing Failed',
-                weight: 'Bolder',
-                size: 'Medium',
-                wrap: true,
-              },
-              {
-                type: 'TextBlock',
-                text: errorMessage,
-                wrap: true,
-                spacing: 'Small',
-              },
-              {
-                type: 'TextBlock',
-                text: helpText,
-                wrap: true,
-                spacing: 'Small',
-                isSubtle: true,
-              },
-            ],
-          };
-
-          // Determine error type for analytics
-          let errorType = 'unknown';
-          if (isNetworkError) {
-            errorType = 'network';
-          } else if (documentData?.statusCode) {
-            errorType = 'server';
-          } else {
-            errorType = 'parsing';
-          }
-
-          // Track document formatting failure
-          trackDocumentFormattingFailure({
-            fileName,
-            fileType,
-            fileSize,
-            agentId,
-            errorMessage: errorDetails,
-            errorType,
-          });
-
           return {
             agentId,
             response: {
-              content: JSON.stringify({ payload: errorCard }),
+              content: `⚠️ Document Processing Failed\n\n${errorMessage}\n${helpText}`,
               model: 'document-processor-error',
             },
             conversationId: existingConversationId,
           };
         }
-
-        // Convert first file to base64 for preview
-        const fileBase64 = await convertFileToBase64(firstFile);
-
-        const adaptiveCard = {
-          type: 'AdaptiveCard',
-          $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
-          version: '1.3',
-          body: [
-            {
-              type: 'ColumnSet',
-              columns: [
-                {
-                  type: 'Column',
-                  width: 'auto',
-                  items: [
-                    {
-                      type: 'TextBlock',
-                      text: '📄',
-                      size: 'Large',
-                    },
-                  ],
-                },
-                {
-                  type: 'Column',
-                  width: 'stretch',
-                  items: [
-                    {
-                      type: 'TextBlock',
-                      text: fileName || 'Document',
-                      weight: 'Bolder',
-                      wrap: true,
-                    },
-                    {
-                      type: 'TextBlock',
-                      text: `${Math.round(fileSize / 1024)} KB`,
-                      isSubtle: true,
-                      size: 'Small',
-                      wrap: true,
-                    },
-                  ],
-                },
-              ],
-            },
-            {
-              type: 'ActionSet',
-              actions: [
-                {
-                  type: 'Action.Submit',
-                  title: 'Download',
-                  data: {
-                    action: 'download',
-                    parsedData: {
-                      name: fileName,
-                      type: fileType,
-                      size: fileSize,
-                      data: documentData,
-                      metadata: documentData?.metadata,
-                    },
-                  },
-                },
-                {
-                  type: 'Action.Submit',
-                  title: 'Preview',
-                  data: {
-                    action: 'preview',
-                    parsedData: {
-                      name: fileName,
-                      type: fileType,
-                      size: fileSize,
-                      data: documentData,
-                      metadata: documentData?.metadata,
-                    },
-                    originalFile: {
-                      name: fileName,
-                      type: fileType,
-                      data: fileBase64,
-                      size: fileSize,
-                    },
-                  },
-                },
-              ],
-            },
-          ],
-        };
-
-        const adaptiveCardMessage = JSON.stringify({
-          payload: adaptiveCard,
-        });
-
-        // Track document formatting success
-        trackDocumentFormattingSuccess({
+        const previewPayload = buildDocumentPreviewPayload({
+          documentData,
+          metadata: documentData?.metadata || {},
           fileName,
           fileType,
           fileSize,
-          agentId,
-          model: 'document-processor',
         });
 
         return {
           agentId,
           response: {
-            content: adaptiveCardMessage,
+            content: JSON.stringify(previewPayload),
             model: 'document-processor',
           },
           conversationId: existingConversationId,
@@ -836,25 +721,19 @@ export const sendAgentMessage = createAsyncThunk(
                       const { documentData } = normalizePreviewContent(fullResponse);
                       if (documentData?.metadata?.viewType === 'preview') {
                         const metadata = documentData?.metadata || {};
-                        const adaptiveCard = createDocumentPreviewAdaptiveCard({
+                        const previewPayload = buildDocumentPreviewPayload({
                           documentData,
                           metadata,
-                        });
-
-                        // Track document formatting success (streaming)
-                        trackDocumentFormattingSuccess({
-                          fileName: metadata?.title || 'document',
-                          fileType: metadata?.type || 'unknown',
-                          fileSize: metadata?.size || 0,
-                          agentId,
-                          model: lastModel || 'document-processor',
+                          fileName: metadata?.title,
+                          fileType: metadata?.type,
+                          fileSize: metadata?.size,
                         });
 
                         return {
                           agentId,
                           response: {
                             id: lastMessageId ?? generateId(),
-                            content: JSON.stringify({ payload: adaptiveCard }),
+                            content: JSON.stringify(previewPayload),
                             model: lastModel || 'document-processor',
                             usage: usageData,
                           },
@@ -892,25 +771,19 @@ export const sendAgentMessage = createAsyncThunk(
               const { documentData } = normalizePreviewContent(fullResponse);
               if (documentData?.metadata?.viewType === 'preview') {
                 const metadata = documentData?.metadata || {};
-                const adaptiveCard = createDocumentPreviewAdaptiveCard({
+                const previewPayload = buildDocumentPreviewPayload({
                   documentData,
                   metadata,
-                });
-
-                // Track document formatting success (stream end)
-                trackDocumentFormattingSuccess({
-                  fileName: metadata?.title || 'document',
-                  fileType: metadata?.type || 'unknown',
-                  fileSize: metadata?.size || 0,
-                  agentId,
-                  model: lastModel || 'document-processor',
+                  fileName: metadata?.title,
+                  fileType: metadata?.type,
+                  fileSize: metadata?.size,
                 });
 
                 return {
                   agentId,
                   response: {
                     id: lastMessageId ?? generateId(),
-                    content: JSON.stringify({ payload: adaptiveCard }),
+                    content: JSON.stringify(previewPayload),
                     model: lastModel || 'document-processor',
                     usage: usageData,
                   },
@@ -1022,48 +895,23 @@ export const sendAgentMessage = createAsyncThunk(
         if (documentData?.metadata?.viewType === 'preview') {
           const metadata = documentData?.metadata || {};
           const firstFile = files && files.length > 0 ? files[0] : null;
-          let fileName = metadata?.title || firstFile?.name || 'document.pdf';
+          const fileName = metadata?.title || firstFile?.name || 'document.pdf';
           const fileSize = metadata?.size || 0;
           const fileType =
             metadata?.type === 'resume' ? 'application/pdf' : firstFile?.type || 'application/pdf';
-
-          // Get original file base64 if available from file object
-          let fileBase64 = null;
-          if (firstFile) {
-            try {
-              fileBase64 = await convertFileToBase64(firstFile);
-            } catch (readError) {
-              console.error('Failed to read file as base64:', readError);
-            }
-          }
-
-          const adaptiveCard = createDocumentPreviewAdaptiveCard({
+          const previewPayload = buildDocumentPreviewPayload({
             documentData,
             metadata,
             fileName,
             fileSize,
             fileType,
-            originalFileBase64: fileBase64,
-          });
-
-          const adaptiveCardMessage = JSON.stringify({
-            payload: adaptiveCard,
-          });
-
-          // Track document formatting success (file upload)
-          trackDocumentFormattingSuccess({
-            fileName,
-            fileType,
-            fileSize,
-            agentId,
-            model: model || 'document-processor',
           });
 
           return {
             agentId,
             response: {
               id: parsedBody?.id ?? generateId(),
-              content: adaptiveCardMessage,
+              content: JSON.stringify(previewPayload),
               model: model || 'document-processor',
               usage,
             },
@@ -1136,7 +984,7 @@ const chatSlice = createSlice({
       // Extract event type
       const eventType = notification?.event?.type || notification?.type || 'notification';
 
-      // Skip adding resume_json_preview to chat messages (handled separately as adaptive card)
+      // Skip adding resume_json_preview to chat messages (handled by document preview responses)
       if (eventType === 'resume_json_preview') {
         return;
       }
@@ -1219,7 +1067,6 @@ const chatSlice = createSlice({
           metadata: {
             eventType,
             visualStatus,
-            adaptiveCard: event?.adaptive_card,
             progressPct: event?.progress_pct,
             eventContext: event?.event_context,
             timestamp: event?.timestamp || new Date().toISOString(),
@@ -1264,15 +1111,28 @@ const chatSlice = createSlice({
       const { agentId, fileAttachments } = action.payload;
       const agentState = ensureAgentState(state, agentId);
 
-      // Find the message with the tracked upload ID (not just any last user message)
+      // Prefer the tracked upload message ID; fallback to latest user message with files.
       const currentUploadMessageId = agentState.currentUploadMessageId;
+      let targetMessage = null;
       if (currentUploadMessageId) {
-        const targetMessage = agentState.messages.find((msg) => msg.id === currentUploadMessageId);
+        targetMessage =
+          agentState.messages.find((msg) => msg.id === currentUploadMessageId) || null;
+      }
 
-        if (targetMessage && targetMessage.fileAttachments) {
-          // Update file attachments with progress
-          targetMessage.fileAttachments = fileAttachments;
-        }
+      if (!targetMessage) {
+        targetMessage =
+          [...agentState.messages]
+            .reverse()
+            .find(
+              (msg) =>
+                msg.sender === 'user' &&
+                Array.isArray(msg.fileAttachments) &&
+                msg.fileAttachments.length > 0
+            ) || null;
+      }
+
+      if (targetMessage && targetMessage.fileAttachments) {
+        targetMessage.fileAttachments = fileAttachments;
       }
     },
     addErrorMessage(state, action) {
@@ -1335,7 +1195,6 @@ const chatSlice = createSlice({
       .addCase(sendAgentMessage.pending, (state, action) => {
         const { agentId, message, fileAttachments } = action.meta.arg;
         const agentState = ensureAgentState(state, agentId);
-        console.log('sendAgentMessage - pending - action', action);
         // Set active request ID to track this specific request
         agentState.activeRequestId = action.meta.requestId;
 
@@ -1364,7 +1223,6 @@ const chatSlice = createSlice({
 
         // Clear the upload message ID tracking
         agentState.currentUploadMessageId = null;
-        console.log('action fullfilled', action);
 
         // Reject response if this request was cancelled/superseded by a new chat
         if (action.meta.requestId !== agentState.activeRequestId) {
@@ -1399,27 +1257,12 @@ const chatSlice = createSlice({
         if (targetConversationId !== null) {
           agentState.conversationId = targetConversationId;
         }
-
-        // Track chat success (only for non-document responses to avoid double counting)
-        const isDocumentResponse =
-          response?.model === 'document-processor' ||
-          response?.model === 'document-processor-error';
-        if (!isDocumentResponse) {
-          const hasFileAttachment = Boolean(
-            action.meta?.arg?.files?.length || action.meta?.arg?.fileAttachments?.length
-          );
-          trackChatSuccess({
-            agentId,
-            model: response?.model,
-            hasFileAttachment,
-          });
-        }
       })
       .addCase(sendAgentMessage.rejected, (state, action) => {
         const {
           payload,
           meta: {
-            arg: { agentId, message, files, fileAttachments },
+            arg: { agentId, message },
             aborted,
             requestId,
           },
@@ -1463,14 +1306,6 @@ const chatSlice = createSlice({
         });
         agentState.status = 'failed';
         agentState.error = errorMessage;
-
-        // Track chat failure
-        const hasFileAttachment = Boolean(files?.length || fileAttachments?.length);
-        trackChatFailure({
-          agentId,
-          errorMessage,
-          hasFileAttachment,
-        });
       });
   },
 });
