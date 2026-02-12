@@ -7,6 +7,7 @@ import { ThemeProvider } from '@/components/theme-provider';
 import './index.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { getAppReleaseInfo } from '@/utils/appVersion';
+import { setupTelemetry } from './config/telemetry';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -23,6 +24,9 @@ console.info(
 if (typeof window !== 'undefined') {
   window.__AZIRON_RELEASE__ = releaseInfo;
 }
+setupTelemetry().catch((error) => {
+  console.error('Error setting up telemetry:', error);
+});
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

@@ -197,7 +197,6 @@ function Agents() {
     clearAgentSelection,
     openCreateAgentDialog,
     isAgentSidebarOpen,
-    isAgentSidebarExpanded,
     rightSidebarContainerRef,
   } = useAgentSidebar();
 
@@ -324,7 +323,6 @@ function Agents() {
             key={selectedAgent.id}
             agent={selectedAgent}
             onClose={clearAgentSelection}
-            isExpanded={isAgentSidebarExpanded}
             className="flex"
           />
         </ResizableLayout.RightPanel>

@@ -1,0 +1,32 @@
+<svg width="32" height="32
+    " viewBox="0 0 30 40
+  "
+     xmlns="http://www.w3.org/2000/svg">
+  <style>
+    .spark {
+      animation: sparkMove 2.8s cubic-bezier(.4,0,.2,1) infinite;
+      fill: #2563EB;
+      opacity: 0.9;
+    }
+    .d1 { animation-delay: -1.9s }
+    .d2 { animation-delay: -.95s }
+
+    @keyframes sparkMove {
+      0%   { transform: translate(1px, 1px) scale(0.8); opacity: 0.6 }
+      25%  { transform: translate(13px, 1px) scale(1);   opacity: 1 }
+      50%  { transform: translate(13px, 13px) scale(0.9); opacity: 0.8 }
+      75%  { transform: translate(1px, 13px) scale(1);   opacity: 1 }
+      100% { transform: translate(1px, 1px) scale(0.8); opacity: 0.6 }
+    }
+  </style>
+
+  <!-- Spark shape -->
+  <polygon class="spark"
+    points="12,2 14,10 22,12 14,14 12,22 10,14 2,12 10,10"/>
+
+  <polygon class="spark d1"
+    points="12,2 14,10 22,12 14,14 12,22 10,14 2,12 10,10"/>
+
+  <polygon class="spark d2"
+    points="12,2 14,10 22,12 14,14 12,22 10,14 2,12 10,10"/>
+</svg>

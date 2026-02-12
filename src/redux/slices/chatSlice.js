@@ -27,6 +27,7 @@ const ensureAgentState = (state, agentId) => {
       error: null,
       conversationId: null,
       currentUploadMessageId: null,
+      activeRequestId: null, // Track active request to prevent stale responses
     };
   }
   return state.agentChats[agentId];
@@ -238,6 +239,7 @@ export const sendAgentMessage = createAsyncThunk(
       const state = getState();
       const token = state.auth.token;
       const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
+      const activeRequestId = state.chat?.agentChats?.[agentId]?.activeRequestId ?? null;
       const isFlowAgent = agent?.isFlow === true;
       const firstFile = files && files.length > 0 ? files[0] : null;
 
@@ -675,6 +677,7 @@ export const sendAgentMessage = createAsyncThunk(
         return await processStream();
       } else {
         // Regular agent message
+
         const baseStreamUrl = `${baseUrl}/api/v1/agents/${agentId}/stream`;
 
         const streamEndpoint = existingConversationId
@@ -744,124 +747,143 @@ export const sendAgentMessage = createAsyncThunk(
                 for (const line of lines) {
                   if (!line.trim() || line.startsWith(':')) continue;
 
+                  // Handle both SSE format (data: {...}) and raw JSON format ({...})
+                  let data = line.trim();
                   if (line.startsWith('data:')) {
-                    const data = line.substring(5).trim();
+                    data = line.substring(5).trim();
+                  }
 
-                    if (data === '[DONE]') {
-                      break;
+                  if (data === '[DONE]') {
+                    break;
+                  }
+
+                  // Skip if not valid JSON (e.g., SSE event: lines)
+                  if (!data.startsWith('{')) continue;
+
+                  try {
+                    const parsed = JSON.parse(data);
+
+                    const eventType = parsed.event_type || parsed.type;
+
+                    // Capture conversation_id from metadata events (create_conversation, stream_complete)
+                    if (eventType === 'create_conversation' && parsed.conversation_id) {
+                      newConversationId = parsed.conversation_id;
+                      continue; // Skip displaying metadata events
+                    }
+                    if (eventType === 'stream_complete' && parsed.conversation_id) {
+                      if (!newConversationId) newConversationId = parsed.conversation_id;
+                      continue; // Skip displaying metadata events
                     }
 
-                    try {
-                      const parsed = JSON.parse(data);
+                    if (parsed.id) lastMessageId = parsed.id;
+                    if (parsed.model) lastModel = parsed.model;
+                    if (parsed.usage) usageData = parsed.usage;
 
-                      if (parsed.id) lastMessageId = parsed.id;
-                      if (parsed.model) lastModel = parsed.model;
-                      if (parsed.conversation_id) newConversationId = parsed.conversation_id;
-                      if (parsed.usage) usageData = parsed.usage;
+                    // Show adaptive card notifications for specific events (but don't add as messages)
+                    if (
+                      eventType === 'thinking' ||
+                      eventType === 'agent_thinking' ||
+                      eventType === 'tool_execution_start' ||
+                      eventType === 'tool_start' ||
+                      eventType === 'tool_complete' ||
+                      eventType === 'tool_execution_complete' ||
+                      eventType === 'vector_search_start' ||
+                      eventType === 'vector_search_progress' ||
+                      eventType === 'vector_search_complete'
+                    ) {
+                      dispatch(
+                        addAgentStreamEvent({
+                          agentId,
+                          requestId: activeRequestId,
+                          event: {
+                            ...parsed,
+                            eventType,
+                          },
+                        })
+                      );
+                      // Don't add thinking/tool/progress events to fullResponse - they're shown as notifications only
+                      continue;
+                    }
 
-                      const eventType = parsed.event_type || parsed.type;
+                    const chunkContent =
+                      typeof parsed.content === 'string'
+                        ? parsed.content
+                        : typeof parsed.message === 'string'
+                          ? parsed.message
+                          : '';
 
-                      // Show adaptive card notifications for specific events
-                      if (
-                        eventType === 'agent_thinking' ||
-                        eventType === 'tool_execution_start' ||
-                        eventType === 'tool_start' ||
-                        eventType === 'tool_complete' ||
-                        eventType === 'tool_execution_complete' ||
-                        eventType === 'vector_search_start' ||
-                        eventType === 'vector_search_progress' ||
-                        eventType === 'vector_search_complete'
-                      ) {
-                        dispatch(
-                          addAgentStreamEvent({
-                            agentId,
-                            event: {
-                              ...parsed,
-                              eventType,
-                            },
-                          })
-                        );
-                      }
+                    if (chunkContent) {
+                      fullResponse += chunkContent;
+                    }
 
-                      const chunkContent =
-                        typeof parsed.content === 'string'
-                          ? parsed.content
-                          : typeof parsed.message === 'string'
-                            ? parsed.message
-                            : '';
+                    if (eventType === 'agent_response_chunk' && parsed.content) {
+                      dispatch(
+                        updateAgentStreamingMessage({
+                          agentId,
+                          requestId: activeRequestId,
+                          content: fullResponse,
+                          id: lastMessageId,
+                          model: lastModel,
+                        })
+                      );
+                    }
 
-                      if (chunkContent) {
-                        fullResponse += chunkContent;
-                      }
+                    if (
+                      eventType === 'agent_response_complete' ||
+                      eventType === 'final_response' ||
+                      parsed.done === true
+                    ) {
+                      const { documentData } = normalizePreviewContent(fullResponse);
+                      if (documentData?.metadata?.viewType === 'preview') {
+                        const metadata = documentData?.metadata || {};
+                        const adaptiveCard = createDocumentPreviewAdaptiveCard({
+                          documentData,
+                          metadata,
+                        });
 
-                      if (eventType === 'agent_response_chunk' && parsed.content) {
-                        dispatch(
-                          updateAgentStreamingMessage({
-                            agentId,
-                            content: fullResponse,
-                            id: lastMessageId,
-                            model: lastModel,
-                          })
-                        );
-                      }
-
-                      if (
-                        eventType === 'agent_response_complete' ||
-                        eventType === 'final_response' ||
-                        parsed.done === true
-                      ) {
-                        const { documentData } = normalizePreviewContent(fullResponse);
-                        if (documentData?.metadata?.viewType === 'preview') {
-                          const metadata = documentData?.metadata || {};
-                          const adaptiveCard = createDocumentPreviewAdaptiveCard({
-                            documentData,
-                            metadata,
-                          });
-
-                          // Track document formatting success (streaming)
-                          trackDocumentFormattingSuccess({
-                            fileName: metadata?.title || 'document',
-                            fileType: metadata?.type || 'unknown',
-                            fileSize: metadata?.size || 0,
-                            agentId,
-                            model: lastModel || 'document-processor',
-                          });
-
-                          return {
-                            agentId,
-                            response: {
-                              id: lastMessageId ?? generateId(),
-                              content: JSON.stringify({ payload: adaptiveCard }),
-                              model: lastModel || 'document-processor',
-                              usage: usageData,
-                            },
-                            conversationId: newConversationId,
-                          };
-                        }
+                        // Track document formatting success (streaming)
+                        trackDocumentFormattingSuccess({
+                          fileName: metadata?.title || 'document',
+                          fileType: metadata?.type || 'unknown',
+                          fileSize: metadata?.size || 0,
+                          agentId,
+                          model: lastModel || 'document-processor',
+                        });
 
                         return {
                           agentId,
                           response: {
                             id: lastMessageId ?? generateId(),
-                            content:
-                              fullResponse ||
-                              chunkContent ||
-                              parsed.content ||
-                              parsed.message ||
-                              EMPTY_RESPONSE_FALLBACK,
-                            model: lastModel,
+                            content: JSON.stringify({ payload: adaptiveCard }),
+                            model: lastModel || 'document-processor',
                             usage: usageData,
                           },
                           conversationId: newConversationId,
                         };
                       }
 
-                      if (eventType === 'error' || parsed.error) {
-                        throw new Error(parsed.error || parsed.content || 'Agent streaming failed');
-                      }
-                    } catch (parseError) {
-                      console.error('Failed to parse agent stream data:', parseError, data);
+                      return {
+                        agentId,
+                        response: {
+                          id: lastMessageId ?? generateId(),
+                          content:
+                            fullResponse ||
+                            chunkContent ||
+                            parsed.content ||
+                            parsed.message ||
+                            EMPTY_RESPONSE_FALLBACK,
+                          model: lastModel,
+                          usage: usageData,
+                        },
+                        conversationId: newConversationId,
+                      };
                     }
+
+                    if (eventType === 'error' || parsed.error) {
+                      throw new Error(parsed.error || parsed.content || 'Agent streaming failed');
+                    }
+                  } catch (parseError) {
+                    console.error('Failed to parse agent stream data:', parseError, data);
                   }
                 }
               }
@@ -1102,6 +1124,7 @@ const chatSlice = createSlice({
       agentState.currentQuery = '';
       agentState.status = 'succeeded';
       agentState.error = null;
+
       const nextConversationId = response?.conversation_id ?? response?.conversationId;
       if (nextConversationId) {
         agentState.conversationId = nextConversationId;
@@ -1144,8 +1167,13 @@ const chatSlice = createSlice({
       });
     },
     addAgentStreamEvent(state, action) {
-      const { agentId, event } = action.payload;
+      const { agentId, requestId, event } = action.payload;
       const agentState = ensureAgentState(state, agentId);
+
+      // Reject updates from old/cancelled requests (prevents stale responses in new chats)
+      if (requestId && agentState.activeRequestId !== requestId) {
+        return;
+      }
 
       // Extract event details
       const eventType = event?.event_type || event?.type || 'stream_event';
@@ -1179,8 +1207,13 @@ const chatSlice = createSlice({
       }
     },
     updateAgentStreamingMessage(state, action) {
-      const { agentId, content, id, model } = action.payload;
+      const { agentId, requestId, content, id, model } = action.payload;
       const agentState = ensureAgentState(state, agentId);
+
+      // Reject updates from old/cancelled requests (prevents stale responses in new chats)
+      if (requestId && agentState.activeRequestId !== requestId) {
+        return;
+      }
 
       // Find existing streaming message or create new one
       let streamingMessage = agentState.messages.find(
@@ -1262,6 +1295,7 @@ const chatSlice = createSlice({
         error: null,
         conversationId: null,
         currentUploadMessageId: null,
+        activeRequestId: null, // Clear active request to reject pending responses
       };
     },
     stopMessage(state, action) {
@@ -1280,6 +1314,9 @@ const chatSlice = createSlice({
       .addCase(sendAgentMessage.pending, (state, action) => {
         const { agentId, message, fileAttachments } = action.meta.arg;
         const agentState = ensureAgentState(state, agentId);
+        console.log('action pending', action);
+        // Set active request ID to track this specific request
+        agentState.activeRequestId = action.meta.requestId;
 
         if (message?.trim() || fileAttachments) {
           const messageId = generateId();
@@ -1306,8 +1343,19 @@ const chatSlice = createSlice({
 
         // Clear the upload message ID tracking
         agentState.currentUploadMessageId = null;
+        console.log('action fullfilled', action);
+
+        // Reject response if this request was cancelled/superseded by a new chat
+        if (action.meta.requestId !== agentState.activeRequestId) {
+          return;
+        }
+
+        // Clear active request ID
+        agentState.activeRequestId = null;
+
         const currentConversationId = agentState.conversationId ?? null;
 
+        // Reject response if conversation ID mismatch (prevents race conditions)
         if (
           currentConversationId &&
           targetConversationId &&
@@ -1323,9 +1371,10 @@ const chatSlice = createSlice({
           model: response?.model ?? undefined,
           error: false,
         });
-        agentState.currentQuery = '';
         agentState.status = 'succeeded';
         agentState.error = null;
+
+        // Update conversationId when present to enable successive requests
         if (targetConversationId !== null) {
           agentState.conversationId = targetConversationId;
         }
@@ -1351,10 +1400,19 @@ const chatSlice = createSlice({
           meta: {
             arg: { agentId, message, files, fileAttachments },
             aborted,
+            requestId,
           },
           error,
         } = action;
         const agentState = ensureAgentState(state, agentId);
+
+        // Only process if this is the active request
+        if (requestId !== agentState.activeRequestId) {
+          return;
+        }
+
+        // Clear active request ID
+        agentState.activeRequestId = null;
 
         // If aborted, restore the message to currentQuery but keep the user message in chat
         if (aborted) {
