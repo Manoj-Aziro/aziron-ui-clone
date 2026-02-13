@@ -89,20 +89,6 @@ const PREDEFINED_CATEGORY_SCHEMAS = {
     },
     required: ['host', 'auth_type', 'username', 'port'],
   },
-  adaptive_cards: {
-    type: 'object',
-    properties: {
-      api_endpoint: { type: 'string', description: 'API endpoint URL' },
-      api_key: { type: 'string', description: 'Authentication API key' },
-      template_id: { type: 'string', description: 'Optional template identifier' },
-      enable_actions: {
-        type: 'boolean',
-        description: 'Allow interactive actions in cards',
-        default: true,
-      },
-    },
-    required: ['api_endpoint', 'api_key'],
-  },
   // Default schema for unknown categories
   _default: {
     type: 'object',
