@@ -716,7 +716,10 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               // Handle event groups (thinking or tool execution)
                               if (item.type && item.type.endsWith('-group')) {
                                 return (
-                                  <div key={item.id} className="flex w-full justify-start">
+                                  <div
+                                    key={item.id}
+                                    className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out"
+                                  >
                                     <div className="w-full max-w-full">
                                       <ChatStatusAccordion
                                         steps={item.eventGroupSteps}
@@ -780,7 +783,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   : 'max-w-[80%]';
 
                               return (
-                                <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
+                                <div
+                                  key={msg.id}
+                                  className={cn(
+                                    'flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out',
+                                    messageAlignment
+                                  )}
+                                >
                                   <div
                                     className={cn(
                                       'flex flex-col gap-1',
@@ -840,7 +849,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                           />
                                         ) : (
                                           <div className="min-w-0 overflow-x-auto">
-                                            <Streamdown className="prose prose-sm max-w-none dark:prose-invert">
+                                            <Streamdown
+                                              className="prose prose-sm max-w-none dark:prose-invert"
+                                              animated
+                                              isAnimating={status === 'streaming'}
+                                            >
                                               {msg.data}
                                             </Streamdown>
                                           </div>
