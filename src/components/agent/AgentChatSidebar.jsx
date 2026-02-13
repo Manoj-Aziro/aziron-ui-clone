@@ -19,6 +19,7 @@ import { Streamdown } from 'streamdown';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
+import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { useAgentSidebar } from '@/components/app-layout';
 import DocumentPreview from '@/components/chat/DocumentPreview';
 import FileMessageBubble from '@/components/chat/FileMessageBubble';
@@ -63,6 +64,7 @@ import {
   validateFileSize,
   lazyLoadFileData,
 } from './utils';
+import { VITAL_EVENTS_GROUPS } from './constants';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -74,6 +76,98 @@ function showLeftPanel(isRpan, isMob) {
   } else {
     return true;
   }
+}
+
+// Group consecutive thinking events that appear before agent responses
+function groupImportantEvents(messages) {
+  const result = [];
+  let eventGroup = [];
+  let previousEvent = '';
+  let currentEvent = '';
+
+  for (let i = 0; i < messages.length; i++) {
+    const msg = messages[i];
+
+    const isThinkingEvent =
+      msg.sender === 'agent' &&
+      msg.model === 'stream-event' &&
+      (msg.metadata?.eventType === 'thinking' || msg.metadata?.eventType === 'agent_thinking');
+
+    const isToolExecutionEvent =
+      msg.sender === 'agent' &&
+      msg.model === 'stream-event' &&
+      (msg.metadata?.eventType === 'tool_execution_start' ||
+        msg.metadata?.eventType === 'tool_execution_complete');
+
+    if (isThinkingEvent) {
+      currentEvent = VITAL_EVENTS_GROUPS.REASONING;
+    } else if (isToolExecutionEvent) {
+      currentEvent = VITAL_EVENTS_GROUPS.TOOL_CALL;
+    } else {
+      currentEvent = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
+    }
+
+    if (!previousEvent) previousEvent = currentEvent;
+
+    if (currentEvent !== VITAL_EVENTS_GROUPS.AGENT_ANSWER) {
+      if (previousEvent === currentEvent) {
+        // Add to current event group
+        eventGroup.push(msg);
+      } else {
+        // Different event type - push previous group if exists, start new group
+        if (eventGroup.length > 0) {
+          result.push({
+            type: `${previousEvent}-group`,
+            eventType: previousEvent,
+            id: `${previousEvent}-group-${eventGroup[0].id}`,
+            eventGroupSteps: eventGroup.map((step) => ({
+              id: step.id,
+              content: step.data,
+              timestamp: step.metadata?.timestamp,
+            })),
+          });
+        }
+
+        eventGroup = [msg];
+        previousEvent = currentEvent;
+      }
+    } else {
+      // Current message is AGENT_ANSWER - push any pending event group first
+      if (eventGroup.length > 0) {
+        result.push({
+          type: `${previousEvent}-group`,
+          eventType: previousEvent,
+          id: `${previousEvent}-group-${eventGroup[0].id}`,
+          eventGroupSteps: eventGroup.map((step) => ({
+            id: step.id,
+            content: step.data,
+            timestamp: step.metadata?.timestamp,
+          })),
+        });
+        eventGroup = [];
+      }
+
+      // Add the current message
+      result.push(msg);
+      previousEvent = currentEvent;
+    }
+  }
+
+  // If the last event of an agent reply is not actual message rather thinking/tool event(s), include that in the result array.
+  if (eventGroup.length > 0) {
+    result.push({
+      type: `${previousEvent}-group`,
+      eventType: previousEvent,
+      id: `${previousEvent}-group-${eventGroup[0].id}`,
+      eventGroupSteps: eventGroup.map((step) => ({
+        id: step.id,
+        content: step.data,
+        timestamp: step.metadata?.timestamp,
+      })),
+    });
+  }
+
+  return result;
 }
 
 export function AgentChatSidebar({ agent, onClose, ...props }) {
@@ -526,6 +620,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
   const classes = getChatSidebarClasses(isExpanded, previewData, cn);
 
+  console.log('all messages', groupImportantEvents(messages));
   return (
     <Group orientation="horizontal">
       {previewData && (
@@ -617,7 +712,23 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               </p>
                             </div>
                           ) : (
-                            messages.map((msg) => {
+                            groupImportantEvents(messages).map((item) => {
+                              // Handle event groups (thinking or tool execution)
+                              if (item.type && item.type.endsWith('-group')) {
+                                return (
+                                  <div key={item.id} className="flex w-full justify-start">
+                                    <div className="w-full max-w-full">
+                                      <ChatStatusAccordion
+                                        steps={item.eventGroupSteps}
+                                        eventType={item.eventType}
+                                      />
+                                    </div>
+                                  </div>
+                                );
+                              }
+
+                              // Handle regular message
+                              const msg = item;
                               const isAgentMessage = msg.sender === 'agent';
                               const isError = isAgentMessage && msg.error;
 
