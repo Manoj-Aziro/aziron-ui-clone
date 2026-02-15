@@ -1,13 +1,11 @@
-import PropTypes from 'prop-types';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
 import { Check, Loader2, PencilLine, Plus, X } from 'lucide-react';
+import PropTypes from 'prop-types';
+import { useCallback, useMemo, useState } from 'react';
+import { useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
 import {
   Dialog,
   DialogContent,
@@ -16,27 +14,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Form,
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
-import { getDiscoveryTools, getVaults } from '@/services/apiService';
+import { Label } from '@/components/ui/label';
+import { Separator } from '@/components/ui/separator';
+import apiClient from '@/lib/apiClient';
 import { cn } from '@/lib/utils';
+import { getDiscoveryTools } from '@/services/apiService';
+import { useQuery } from '@tanstack/react-query';
+import { DynamicForm } from './DynamicForm';
 
 const PREDEFINED_CATEGORY_SCHEMAS = {
   postgres: {
@@ -121,6 +105,47 @@ const PREDEFINED_CATEGORY_SCHEMAS = {
     required: ['endpoint', 'api_key'],
   },
 };
+
+async function genDiscoverTools() {
+  const { data } = await getDiscoveryTools();
+
+  const rawToolsData = data.data;
+
+  let allTiles = [];
+  if (rawToolsData && typeof rawToolsData === 'object') {
+    Object.entries(rawToolsData).forEach(([categoryKey, toolsArray]) => {
+      if (!Array.isArray(toolsArray) || toolsArray.length === 0) {
+        return;
+      }
+
+      const categorySchema =
+        PREDEFINED_CATEGORY_SCHEMAS[categoryKey] || PREDEFINED_CATEGORY_SCHEMAS._default;
+
+      const transformedTools = toolsArray.map((tool, index) => ({
+        id: tool?.name || `${categoryKey}-${index}`,
+        name: tool?.name || '',
+        version: tool?.version || '1.0.0',
+        description: tool?.description || '',
+        category: categoryKey,
+        schema: categorySchema,
+      }));
+
+      allTiles.push({
+        type: 'tool_category',
+        category_name: categoryKey,
+        display_name: formatLabel(categoryKey),
+        item_count: transformedTools.length,
+        icon_base64: undefined,
+        items: transformedTools,
+        // For backward compatibility with tool categories
+        tool_count: transformedTools.length,
+        tools: transformedTools,
+      });
+    });
+  }
+
+  return allTiles;
+}
 
 const formatLabel = (value = '') =>
   value
@@ -355,56 +380,89 @@ VaultsModalContent.propTypes = {
   onCancel: PropTypes.func.isRequired,
 };
 
-function ToolCategoryModalContent({
-  activeTile,
-  form,
-  currentDefinition,
-  selectedToolIds,
-  onToggleToolSelection,
-  onSubmit,
-  onCancel,
-}) {
+function ToolCategoryModalContent({ activeTile, selectedToolIds, onCancel }) {
+  const [tile, setTile] = useState(null);
+  const [synKey, setSynKey] = useState(0);
+
+  const form = useForm({
+    defaultValues: {},
+    mode: 'all',
+    shouldUnregister: true,
+  });
+
+  console.log(form, 'fmmmmmmmm');
+
+  function onSubmit(formData) {
+    console.log(formData, 'onsnnnnnnnnnnnnnnnn');
+    form.reset({}, { keepValues: false });
+    setSynKey(synKey + 1);
+  }
+
+  console.log(tile, 'eeeeeeeeeeeettttttttt');
+  console.log(activeTile?.tools?.[0], '9999999999');
+  console.log(activeTile?.tools, 'oooooossssssssss');
+
   return (
-    <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-        <div className="flex flex-col gap-6 lg:flex-row">
-          <div className="space-y-3 lg:w-5/12">
-            <p className="text-sm font-semibold text-foreground">Selected tools</p>
-            <div className="rounded-xl border border-border/60 bg-muted/5 overflow-y-auto h-[72cqh]">
-              {activeTile.tools.map((tool, index) => {
-                const isChecked = selectedToolIds.includes(tool.id);
-                return (
-                  <div key={tool.id}>
-                    {index > 0 && <Separator />}
-                    <Label
-                      htmlFor={`tool-${tool.id}`}
-                      className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground cursor-pointer hover:bg-muted/20"
-                    >
-                      <Checkbox
-                        id={`tool-${tool.id}`}
-                        checked={isChecked}
-                        onCheckedChange={(checked) => onToggleToolSelection(tool.id, checked)}
-                        className="mt-1"
-                      />
-                      <div>
-                        <div className="font-medium capitalize">{formatLabel(tool.name)}</div>
-                        <p className="text-xs text-muted-foreground">{tool.description}</p>
-                      </div>
-                    </Label>
-                  </div>
-                );
-              })}
-              {activeTile.tools.length === 0 && (
-                <div className="px-4 py-3 text-sm text-muted-foreground">No tools found.</div>
-              )}
-            </div>
+    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+      <div className="flex flex-col gap-6 lg:flex-row">
+        <div className="space-y-3 lg:w-5/12">
+          <p className="text-sm font-semibold text-foreground">Selected tools</p>
+          <div className="rounded-xl border border-border/60 bg-muted/5 overflow-y-auto h-[72cqh]">
+            {activeTile?.tools?.map((tool, index) => {
+              const isChecked = selectedToolIds.includes(tool.id);
+              return (
+                <div key={tool.id}>
+                  {index > 0 && <Separator />}
+                  <Label
+                    htmlFor={`tool-${tool.id}`}
+                    className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground cursor-pointer hover:bg-muted/20"
+                  >
+                    <Checkbox
+                      id={`tool-${tool.id}`}
+                      checked={isChecked}
+                      onCheckedChange={() => setTile(tool?.schema?.properties)}
+                      className="mt-1"
+                    />
+                    <div>
+                      <div className="font-medium capitalize">{formatLabel(tool.name)}</div>
+                      <p className="text-xs text-muted-foreground">{tool.description}</p>
+                    </div>
+                  </Label>
+                </div>
+              );
+            })}
+            {activeTile?.tools?.length === 0 && (
+              <div className="px-4 py-3 text-sm text-muted-foreground">No tools found.</div>
+            )}
           </div>
+        </div>
 
-          <Separator orientation="vertical" className="hidden lg:block h-auto" />
+        <Separator orientation="vertical" className="hidden lg:block h-auto" />
 
-          <div className="flex-1 space-y-4 h-[72cqh] overflow-auto">
-            <div className="space-y-4">
-              {currentDefinition.fields.map((field) => (
+        <div className="flex-1 space-y-4 h-[72cqh] overflow-auto">
+          <div className="space-y-4">
+            {Object.entries(tile || activeTile?.tools?.[0]?.schema?.properties || {})?.map(
+              ([label, valObj]) => (
+                <DynamicForm key={label + synKey} label={label} valObj={valObj} form={form} />
+              )
+            )}
+            {/* <DynamicForm
+              label="Select"
+              valObj={{
+                enum: [1, 2],
+              }}
+              setFormVal={setFormVal}
+              form={form}
+            />*/}
+
+            {/* <DynamicForm
+              label="Input"
+              valObj={{
+                enum: [],
+              }}
+              setFormVal={setFormVal}
+            />*/}
+            {/* {currentDefinition.fields.map((field) => (
                 <FormField
                   key={field.name}
                   control={form.control}
@@ -466,19 +524,18 @@ function ToolCategoryModalContent({
                     </FormItem>
                   )}
                 />
-              ))}
-            </div>
+              ))}*/}
           </div>
         </div>
+      </div>
 
-        <DialogFooter className="pt-2">
-          <Button type="button" variant="ghost" onClick={onCancel}>
-            Cancel
-          </Button>
-          <Button type="submit">Save configuration</Button>
-        </DialogFooter>
-      </form>
-    </Form>
+      <DialogFooter className="pt-2">
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit">Save configuration</Button>
+      </DialogFooter>
+    </form>
   );
 }
 
@@ -495,66 +552,30 @@ ToolCategoryModalContent.propTypes = {
 function ConfigurationDialog({
   open,
   activeTile,
-  modalMode,
-  currentDefinition,
   form,
   selectedToolIds,
-  selectedVaultKeys,
   onOpenChange,
   onToggleToolSelection,
-  onToggleVaultSelection,
   onSaveConfiguration,
   onClose,
 }) {
-  if (!activeTile) {
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-          </div>
-        </DialogContent>
-      </Dialog>
-    );
-  }
-
-  const title =
-    activeTile.type === 'vaults'
-      ? 'Select Vaults'
-      : `${modalMode === 'edit' ? 'Edit' : 'Configure'} ${activeTile.display_name || formatLabel(activeTile.category_name)}`;
-
-  const description =
-    activeTile.type === 'vaults'
-      ? 'Choose vaults to store and manage your data securely.'
-      : currentDefinition.description;
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[85vh] h-full [container-type:size] overflow-auto lg:overflow-hidden">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogTitle>title</DialogTitle>
+          {/* //todo : check what description*/}
+          <DialogDescription>Description</DialogDescription>
         </DialogHeader>
 
-        {activeTile.type === 'vaults' ? (
-          <VaultsModalContent
-            items={activeTile.items}
-            selectedVaultKeys={selectedVaultKeys}
-            onToggleSelection={onToggleVaultSelection}
-            onSave={onSaveConfiguration}
-            onCancel={onClose}
-          />
-        ) : (
-          <ToolCategoryModalContent
-            activeTile={activeTile}
-            form={form}
-            currentDefinition={currentDefinition}
-            selectedToolIds={selectedToolIds}
-            onToggleToolSelection={onToggleToolSelection}
-            onSubmit={onSaveConfiguration}
-            onCancel={onClose}
-          />
-        )}
+        <ToolCategoryModalContent
+          activeTile={activeTile}
+          form={form}
+          selectedToolIds={selectedToolIds}
+          onToggleToolSelection={onToggleToolSelection}
+          onSubmit={onSaveConfiguration}
+          onCancel={onClose}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -563,128 +584,63 @@ function ConfigurationDialog({
 ConfigurationDialog.propTypes = {
   open: PropTypes.bool.isRequired,
   activeTile: PropTypes.object,
-  modalMode: PropTypes.string.isRequired,
-  currentDefinition: PropTypes.object.isRequired,
   form: PropTypes.object.isRequired,
   selectedToolIds: PropTypes.array.isRequired,
-  selectedVaultKeys: PropTypes.array.isRequired,
   onOpenChange: PropTypes.func.isRequired,
   onToggleToolSelection: PropTypes.func.isRequired,
-  onToggleVaultSelection: PropTypes.func.isRequired,
   onSaveConfiguration: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
 };
 
 export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} }) {
-  const [tiles, setTiles] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [activeTile, setActiveTile] = useState(null);
+  const [dialogOpen, setDialogOpen] = useState(null);
   const [modalMode, setModalMode] = useState('create');
   const [selectedToolIds, setSelectedToolIds] = useState([]);
   const [selectedVaultKeys, setSelectedVaultKeys] = useState([]);
   const form = useForm({ defaultValues: {} });
 
   const categoryConfigurations = values?.categoryConfigurations;
-  const vaultConfigurations = values?.vaultConfiguration;
   const configurations = useMemo(() => categoryConfigurations || {}, [categoryConfigurations]);
   const selectedCount = Object.keys(configurations).length;
   const selectedVaultsCount = selectedVaultKeys.length;
 
-  const currentDefinition = useMemo(() => getFormDefinition(activeTile), [activeTile]);
+  const {
+    data: tiles,
+    isFetching: isLoading,
+    isError,
+  } = useQuery({
+    queryKey: ['tools-schema'],
+    queryFn: async () => {
+      const { data } = await apiClient.get('api/v1/tools');
 
-  useEffect(() => {
-    let mounted = true;
+      let categories = {};
 
-    const loadAllToolConfigurationStepTiles = async () => {
-      setIsLoading(true);
-
-      try {
-        // Fetch vaults and tool categories in parallel
-        const [vaultsResponse, toolsResponse] = await Promise.all([
-          getVaults().catch((err) => ({ error: err })),
-          getDiscoveryTools().catch((err) => ({ error: err })),
-        ]);
-
-        if (!mounted) return;
-
-        const allTiles = [];
-
-        // 1. Add Tool Categories
-        const rawToolsData = toolsResponse?.data?.data;
-        if (rawToolsData && typeof rawToolsData === 'object') {
-          Object.entries(rawToolsData).forEach(([categoryKey, toolsArray]) => {
-            if (!Array.isArray(toolsArray) || toolsArray.length === 0) {
-              return;
-            }
-
-            const categorySchema =
-              PREDEFINED_CATEGORY_SCHEMAS[categoryKey] || PREDEFINED_CATEGORY_SCHEMAS._default;
-
-            const transformedTools = toolsArray.map((tool, index) => ({
-              id: tool?.name || `${categoryKey}-${index}`,
-              name: tool?.name || '',
-              version: tool?.version || '1.0.0',
-              description: tool?.description || '',
-              category: categoryKey,
-              schema: categorySchema,
-            }));
-
-            allTiles.push({
-              type: 'tool_category',
-              category_name: categoryKey,
-              display_name: formatLabel(categoryKey),
-              item_count: transformedTools.length,
-              icon_base64: undefined,
-              items: transformedTools,
-              // For backward compatibility with tool categories
-              tool_count: transformedTools.length,
-              tools: transformedTools,
-            });
-          });
+      data.tools.forEach((el) => {
+        if (el.category in categories) {
+          categories[el.category].push(el);
+        } else {
+          categories[el.category] = [el];
         }
+      });
 
-        // 3. Add Vaults tile (always last)
-        const vaultsData = vaultsResponse?.data?.data?.env_variables || [];
-        const vaultsList = Array.isArray(vaultsData) ? vaultsData : [];
+      console.log(categories, 'dddddddddddddddddd');
+      return categories;
+    },
+    initialData: {},
+  });
 
-        allTiles.push({
-          type: 'vaults',
-          category_name: 'vaults',
-          display_name: 'Vaults',
-          item_count: vaultsList.length,
-          icon_base64: undefined,
-          items: vaultsList,
-        });
-
-        // Load saved vault selections if they exist
-        if (vaultConfigurations?.selectedVaultKeys) {
-          setSelectedVaultKeys(vaultConfigurations.selectedVaultKeys);
-        }
-
-        if (mounted) {
-          setTiles(allTiles);
-          setIsLoading(false);
-        }
-      } catch (error) {
-        if (mounted) {
-          console.error('Failed to load tiles:', error);
-          setTiles([]);
-          setIsLoading(false);
-        }
-      }
-    };
-
-    loadAllToolConfigurationStepTiles();
-
-    return () => {
-      mounted = false;
-    };
-  }, [vaultConfigurations]);
+  const {
+    data: activeTile,
+    isFetching: iisLoading,
+    isError: DiscvryToolsEr,
+  } = useQuery({
+    queryKey: ['discovery-tools'],
+    queryFn: genDiscoverTools,
+    initialData: { data: [] },
+  });
 
   const closeDialog = useCallback(() => {
     setDialogOpen(false);
-    setActiveTile(null);
     setSelectedToolIds([]);
     form.reset({});
   }, [form]);
@@ -693,10 +649,11 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
     (tile, mode = 'create') => {
       if (!tile) return;
 
+      return setDialogOpen(tile);
+
       // Handle vaults tile
       if (tile.type === 'vaults') {
         setDialogOpen(true);
-        setActiveTile(tile);
         setModalMode(mode);
         return;
       }
@@ -712,7 +669,6 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
           ? existingEntry.selectedToolIds
           : tile.tools.map((tool) => tool.id)
       );
-      setActiveTile(tile);
       setModalMode(mode);
       setDialogOpen(true);
     },
@@ -723,27 +679,8 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
     (formValues) => {
       if (!activeTile) return;
 
-      // Handle vaults
-      if (activeTile.type === 'vaults') {
-        onFieldChange('vaultConfiguration', {
-          selectedVaultKeys,
-          updatedAt: new Date().toISOString(),
-        });
-        closeDialog();
-        return;
-      }
-
       // Handle tool categories
-      const definition = currentDefinition;
       const normalizedValues = { ...formValues };
-      definition.fields.forEach((field) => {
-        if (field.type === 'number' && normalizedValues[field.name] !== '') {
-          normalizedValues[field.name] = Number(normalizedValues[field.name]);
-        }
-        if (field.type === 'switch') {
-          normalizedValues[field.name] = Boolean(normalizedValues[field.name]);
-        }
-      });
 
       const updated = {
         ...configurations,
@@ -758,15 +695,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
       onFieldChange('categoryConfigurations', updated);
       closeDialog();
     },
-    [
-      activeTile,
-      closeDialog,
-      configurations,
-      currentDefinition,
-      onFieldChange,
-      selectedToolIds,
-      selectedVaultKeys,
-    ]
+    [activeTile, closeDialog, configurations, onFieldChange, selectedToolIds, selectedVaultKeys]
   );
 
   const handleDeleteConfiguration = useCallback(
@@ -802,6 +731,8 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
     });
   }, []);
 
+  console.log(dialogOpen, 'oppppppp');
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -821,13 +752,26 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           Loading categories...
         </Card>
-      ) : tiles?.length === 0 ? (
+      ) : Object.entries(tiles)?.length === 0 ? (
         <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">
           No tool categories are available yet.
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {tiles.map((tile) => {
+          {Object.entries(tiles)?.map(([key, valArr]) => {
+            const tile = {};
+            tile.type = 'tool_category';
+            tile.category_name = key;
+            tile.display_name = formatLabel(key);
+            tile.item_count = valArr.length;
+            tile.icon_base64 = undefined;
+            const tools = valArr.map((e) => ({
+              ...e,
+              id: e.name,
+            }));
+
+            tile.tools = tools;
+
             const isVaultsTile = tile.type === 'vaults';
             const isSelected = isVaultsTile
               ? selectedVaultsCount > 0
@@ -848,15 +792,13 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
 
       <ConfigurationDialog
         open={dialogOpen}
-        activeTile={activeTile}
+        activeTile={dialogOpen}
         modalMode={modalMode}
-        currentDefinition={currentDefinition}
         form={form}
         selectedToolIds={selectedToolIds}
-        selectedVaultKeys={selectedVaultKeys}
-        onOpenChange={(open) => (!open ? closeDialog() : setDialogOpen(true))}
+        onOpenChange={(open) => (!open ? closeDialog() : console.log('onOpenChange'))}
+        // onOpenChange={(open) => (!open ? closeDialog() : setDialogOpen(true))}
         onToggleToolSelection={toggleToolSelection}
-        onToggleVaultSelection={toggleVaultSelection}
         onSaveConfiguration={handleSaveConfiguration}
         onClose={closeDialog}
       />
