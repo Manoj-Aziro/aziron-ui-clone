@@ -90,6 +90,7 @@ export function ToolConfigurationStep() {
         </div>
       )}
 
+      {/* //! MODAL */}
       <ConfigurationDialog activeTile={dialogOpen} onClose={closeDialog} />
     </div>
   );

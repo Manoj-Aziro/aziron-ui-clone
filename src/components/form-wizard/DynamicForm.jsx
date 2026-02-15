@@ -1,31 +1,9 @@
-import { useCallback } from 'react';
+import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from '../ui/select';
-import { Switch } from '../ui/switch';
-import {
-  FormControl,
-  FormDescription,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '../ui/form';
-import { Controller } from 'react-hook-form';
 
-export function DynamicForm({ label, valObj, isRequired, setFormVal, form }) {
-  const { type, description, enum: enumArr } = valObj;
-  // const { type, description, enum: enumArr, default: defaultValue } = valObj;
-
-  console.log(form, 'arrrrrrrr');
+export function DynamicForm({ label, valObj, required }) {
+  const { type, description, enum: enumArr, default: defaultValue } = valObj;
 
   let Slot = testObj[type] || testObj.string;
 
@@ -33,29 +11,25 @@ export function DynamicForm({ label, valObj, isRequired, setFormVal, form }) {
     Slot = testObj?.enum;
   }
 
-  return (
-    <section>
-      <Label>{label}</Label>
+  const isRequired = required?.includes(label);
 
-      <Controller
-        name={label || 'justtest'}
-        control={form?.control}
-        key={label}
-        render={({ field }) => {
-          return (
-            <Slot
-              name={label}
-              // onChange={field?.onChange}
-              type={type}
-              enumArr={enumArr}
-              {...field}
-              // defaultValue={defaultValue}
-            />
-          );
-        }}
+  return (
+    <section className="flex flex-col gap-2">
+      <Label>
+        <span>{formatLabel(label)}</span>
+
+        {isRequired && <span className="ml-1 text-destructive">*</span>}
+      </Label>
+
+      <Slot
+        name={label}
+        type={type === 'integer' ? 'number' : type}
+        enumArr={enumArr}
+        defaultValue={defaultValue}
+        required={isRequired}
       />
 
-      {description && <p>{description}</p>}
+      {description && <p className="text-xs text-muted-foreground">{description}</p>}
     </section>
   );
 }
@@ -66,30 +40,120 @@ const testObj = {
   boolean: SwitchComp,
 };
 
-function SelComp({ onChange, enumArr, ...props }) {
+function SelComp({ enumArr, ...props }) {
+  // todo : dark and light mode css
   return (
-    <Select onValueChange={onChange} {...props}>
-      <SelectTrigger>
-        <SelectValue placeholder="Select provider" />
-      </SelectTrigger>
+    <>
+      <style>{`
+        select,
+        ::picker(select) {
+          appearance: base-select;
+        }
 
-      <SelectContent>
-        <SelectGroup>
-          {enumArr?.map((provider) => (
-            <SelectItem key={provider} value={provider}>
-              {provider}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
+        select::picker-icon {
+          color: #999999;
+          transition: 0.3s rotate;
+        }
+
+        select:open::picker-icon {
+          rotate: 180deg;
+        }
+
+        select {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+        }
+
+        option {
+          padding: 8px;
+          background: hsl(210, 100%, 1%);
+        }
+
+        option:first-of-type {
+          border-radius: 8px 8px 0 0;
+        }
+
+        option:last-of-type {
+          border-radius: 0 0 8px 8px;
+        }
+
+        ::picker(select) {
+          border-radius: 8px;
+        }
+
+        option:not(option:last-of-type) {
+          border-bottom: none;
+        }
+
+        option:hover,
+        option:focus {
+          background: white;
+          color: black;
+        }
+
+        option:checked {
+          font-weight: bold;
+        }
+
+        option::checkmark {
+          order: 1;
+          margin-left: auto;
+        }
+
+        ::picker(select) {
+          opacity: 0;
+          transition: all 0.3s allow-discrete;
+        }
+        ::picker(select):popover-open {
+          opacity: 1;
+        }
+        @starting-style {
+          ::picker(select):popover-open {
+            opacity: 0;
+          }
+        }
+        ::picker(select) {
+          top: calc(anchor(bottom) + 5px);
+          left: anchor(0%);
+        }
+
+        `}</style>
+      <select
+        {...props}
+        className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm shadow-sm"
+      >
+        {enumArr?.map((e) => (
+          <option key={e} className="">
+            {e}
+          </option>
+        ))}
+      </select>
+    </>
   );
 }
 
-function InputComp(props) {
+// This avoids passing unsupported enum data to the Input component.
+function InputComp({ enumArr: _enumArr, ...props }) {
   return <Input {...props} />;
 }
 
-function SwitchComp({ ...props }) {
-  return <Switch {...props} />;
+function SwitchComp({ name, defaultValue, required }) {
+  return (
+    <label className="relative inline-flex items-center cursor-pointer">
+      <input
+        name={name}
+        type="checkbox"
+        className="sr-only peer"
+        defaultChecked={defaultValue || false}
+        required={required}
+      />
+
+      {/* Track */}
+      <div className="w-11 h-6 rounded-full peer-checked:bg-primary bg-input  border-transparent transition-colors disabled:cursor-not-allowed disabled:opacity-50"></div>
+
+      {/* Thumb */}
+      <div className="absolute left-1 top-1 w-4 h-4 bg-background pointer-events-none ring-0 rounded-full transition-transform peer-checked:translate-x-5"></div>
+    </label>
+  );
 }
