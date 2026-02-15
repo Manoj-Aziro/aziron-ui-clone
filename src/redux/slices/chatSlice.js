@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { sanitizeFileName } from '@/utils';
+import { trace } from '@opentelemetry/api';
 
 const generateId = () =>
   typeof window.crypto !== 'undefined' && window.crypto.randomUUID
@@ -245,6 +246,7 @@ const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) 
   return result;
 };
 
+const tracer = trace.getTracer('events');
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
   async (
@@ -259,6 +261,8 @@ export const sendAgentMessage = createAsyncThunk(
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
+    const span = tracer.startSpan('cvAgent.lifecycle');
+
     try {
       void fileAttachments;
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
@@ -423,6 +427,9 @@ export const sendAgentMessage = createAsyncThunk(
             helpText =
               'Please try uploading the document again or contact support if the issue persists.';
           }
+
+          span.setAttribute('cvAgent.documentProcessingError', errorDetails);
+          span.end();
 
           return {
             agentId,
@@ -721,6 +728,8 @@ export const sendAgentMessage = createAsyncThunk(
                       const { documentData } = normalizePreviewContent(fullResponse);
                       if (documentData?.metadata?.viewType === 'preview') {
                         const metadata = documentData?.metadata || {};
+
+                        const docPreviewStart = performance.now();
                         const previewPayload = buildDocumentPreviewPayload({
                           documentData,
                           metadata,
@@ -729,6 +738,14 @@ export const sendAgentMessage = createAsyncThunk(
                           fileSize: metadata?.size,
                         });
 
+                        const docPreviewEnd = performance.now();
+
+                        span.setAttribute(
+                          'cvAgent.documentPreviewTime',
+                          docPreviewEnd - docPreviewStart
+                        );
+
+                        span.end();
                         return {
                           agentId,
                           response: {
@@ -771,6 +788,9 @@ export const sendAgentMessage = createAsyncThunk(
               const { documentData } = normalizePreviewContent(fullResponse);
               if (documentData?.metadata?.viewType === 'preview') {
                 const metadata = documentData?.metadata || {};
+
+                const docPreviewStart = performance.now();
+
                 const previewPayload = buildDocumentPreviewPayload({
                   documentData,
                   metadata,
@@ -779,6 +799,14 @@ export const sendAgentMessage = createAsyncThunk(
                   fileSize: metadata?.size,
                 });
 
+                const docPreviewEnd = performance.now();
+
+                span.setAttribute(
+                  'cvAgent.documentPreviewTime.streamEndedNormally',
+                  docPreviewEnd - docPreviewStart
+                );
+
+                span.end();
                 return {
                   agentId,
                   response: {
@@ -899,6 +927,9 @@ export const sendAgentMessage = createAsyncThunk(
           const fileSize = metadata?.size || 0;
           const fileType =
             metadata?.type === 'resume' ? 'application/pdf' : firstFile?.type || 'application/pdf';
+
+          const docPreviewPerfStart = performance.now();
+
           const previewPayload = buildDocumentPreviewPayload({
             documentData,
             metadata,
@@ -906,6 +937,13 @@ export const sendAgentMessage = createAsyncThunk(
             fileSize,
             fileType,
           });
+
+          const docPreviewPerfEnd = performance.now();
+          span.setAttribute(
+            'cvAgent.adaptiveCardCreationTime',
+            docPreviewPerfStart - docPreviewPerfEnd
+          );
+          span.end();
 
           return {
             agentId,
@@ -932,6 +970,8 @@ export const sendAgentMessage = createAsyncThunk(
         };
       }
     } catch (error) {
+      span.setAttribute('cvAgent.error', error.message);
+      span.end();
       const messageText =
         error?.response?.data?.message ??
         error?.message ??
