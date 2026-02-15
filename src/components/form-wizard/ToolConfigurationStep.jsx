@@ -30,7 +30,6 @@ export function ToolConfigurationStep() {
         }
       });
 
-      console.log(categories, 'dddddddddddddddddd');
       return categories;
     },
     initialData: {},

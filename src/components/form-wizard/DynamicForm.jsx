@@ -41,10 +41,19 @@ const testObj = {
 };
 
 function SelComp({ enumArr, ...props }) {
-  // todo : dark and light mode css
   return (
     <>
       <style>{`
+        .scoped {
+          --background: black;
+          --color: white;
+        }
+
+        .scoped.dark {
+          --background: white;
+          --color: black;
+        }
+
         select,
         ::picker(select) {
           appearance: base-select;
@@ -65,9 +74,9 @@ function SelComp({ enumArr, ...props }) {
           align-items: center;
         }
 
-        option {
+        .scoped option {
           padding: 8px;
-          background: hsl(210, 100%, 1%);
+          background-color: var(--background);
         }
 
         option:first-of-type {
@@ -88,8 +97,8 @@ function SelComp({ enumArr, ...props }) {
 
         option:hover,
         option:focus {
-          background: white;
-          color: black;
+          background-color: var(--background);
+          color: var(--color);
         }
 
         option:checked {
@@ -124,7 +133,7 @@ function SelComp({ enumArr, ...props }) {
         className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm shadow-sm"
       >
         {enumArr?.map((e) => (
-          <option key={e} className="">
+          <option key={e} className="scoped">
             {e}
           </option>
         ))}
