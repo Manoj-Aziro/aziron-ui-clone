@@ -1,0 +1,37 @@
+import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
+import { Checkbox } from '../ui/checkbox';
+import { Label } from '../ui/label';
+import { Separator } from '../ui/separator';
+
+export function ToolsList({ activeTile, setActiveFormSchema }) {
+  return (
+    <div className=" overflow-y-auto h-[72cqh] lg:pr-4">
+      <div className="rounded-xl border border-border/60 bg-muted/5">
+        {activeTile?.tools?.map((tool, index) => {
+          return (
+            <div key={tool.id}>
+              {index > 0 && <Separator />}
+              <Label
+                htmlFor={`tool-${tool.id}`}
+                className="flex items-start gap-3 px-4 py-3 text-left text-sm text-foreground cursor-pointer hover:bg-muted/20"
+              >
+                <Checkbox
+                  id={`tool-${tool.id}`}
+                  onCheckedChange={() => setActiveFormSchema(tool?.schema)}
+                  className="mt-1"
+                />
+                <div>
+                  <div className="font-medium capitalize">{formatLabel(tool.name)}</div>
+                  <p className="text-xs text-muted-foreground">{tool.description}</p>
+                </div>
+              </Label>
+            </div>
+          );
+        })}
+        {activeTile?.tools?.length === 0 && (
+          <div className="px-4 py-3 text-sm text-muted-foreground">No tools found.</div>
+        )}
+      </div>
+    </div>
+  );
+}
