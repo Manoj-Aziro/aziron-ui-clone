@@ -59,6 +59,46 @@ export const API_ENDPOINTS = {
     UPDATE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
     DELETE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
   },
+  INVOICE: {
+    // Customers
+    CUSTOMERS: '/api/v1/invoice/customers',
+    CUSTOMER: (id) => `/api/v1/invoice/customers/${id}`,
+    // Projects
+    PROJECTS: '/api/v1/invoice/projects',
+    PROJECT: (id) => `/api/v1/invoice/projects/${id}`,
+    // Currency Rates
+    CURRENCIES: '/api/v1/invoice/currencies',
+    CURRENCY: (id) => `/api/v1/invoice/currencies/${id}`,
+    CURRENCY_RATE: '/api/v1/invoice/currencies/rate',
+    // Invoices
+    INVOICES: '/api/v1/invoice/invoices',
+    INVOICE: (id) => `/api/v1/invoice/invoices/${id}`,
+    INVOICE_NEXT_NUMBER: '/api/v1/invoice/invoices/next-number',
+    INVOICE_SUBMIT: (id) => `/api/v1/invoice/invoices/${id}/submit`,
+    INVOICE_APPROVE: (id) => `/api/v1/invoice/invoices/${id}/approve`,
+    INVOICE_FINALIZE: (id) => `/api/v1/invoice/invoices/${id}/finalize`,
+    INVOICE_VOID: (id) => `/api/v1/invoice/invoices/${id}/void`,
+    INVOICE_MARK_PAID: (id) => `/api/v1/invoice/invoices/${id}/mark-paid`,
+    // Payments
+    PAYMENTS: '/api/v1/invoice/payments',
+    PAYMENT: (id) => `/api/v1/invoice/payments/${id}`,
+    PAYMENT_ALLOCATE: (id) => `/api/v1/invoice/payments/${id}/allocate`,
+    PAYMENT_DEALLOCATE: (id) => `/api/v1/invoice/payments/${id}/deallocate`,
+    PAYMENT_REVERSE: (id) => `/api/v1/invoice/payments/${id}/reverse`,
+    PAYMENT_ADVANCE: '/api/v1/invoice/payments/advance',
+    PAYMENT_BY_INVOICE: (id) => `/api/v1/invoice/payments/invoice/${id}`,
+    PAYMENT_BY_CUSTOMER: (id) => `/api/v1/invoice/payments/customer/${id}`,
+    PAYMENT_SUMMARY: (id) => `/api/v1/invoice/payments/summary/${id}`,
+    PAYMENT_ALLOCATIONS: (id) => `/api/v1/invoice/payments/${id}/allocations`,
+    INVOICE_ALLOCATIONS: (id) => `/api/v1/invoice/invoices/${id}/allocations`,
+    // Reports
+    REPORTS_DASHBOARD: '/api/v1/invoice/reports/dashboard',
+    REPORTS_AGING: '/api/v1/invoice/reports/aging',
+    REPORTS_RECEIVABLES: '/api/v1/invoice/reports/receivables',
+    REPORTS_REVENUE: '/api/v1/invoice/reports/revenue',
+    REPORTS_OVERDUE: '/api/v1/invoice/reports/overdue',
+    REPORTS_PAYMENT_TRENDS: '/api/v1/invoice/reports/payment-trends',
+  },
 };
 
 export const SIDEBAR_ITEMS = {

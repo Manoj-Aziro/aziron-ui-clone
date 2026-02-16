@@ -1,12 +1,17 @@
 'use client';
 import { Link, useLocation } from 'react-router-dom';
+import { ChevronRight } from 'lucide-react';
 import {
   SidebarGroup,
   SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
 } from '@/components/ui/sidebar';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
 
 export function NavMain({ items }) {
@@ -47,6 +52,8 @@ export function NavMain({ items }) {
             {(group.items ?? []).map((item) => {
               const isExternal = Boolean(item.external);
               const isActive = !isExternal && isPathActive(item);
+              const hasSubItems = item.items && item.items.length > 0;
+              
               const icon = item.icon ? (
                 typeof item.icon === 'string' ? (
                   <img src={item.icon} alt="" className="h-4 w-4" />
@@ -54,6 +61,41 @@ export function NavMain({ items }) {
                   <item.icon />
                 )
               ) : null;
+
+              // If item has sub-items, render as collapsible
+              if (hasSubItems) {
+                return (
+                  <Collapsible key={item.title} asChild defaultOpen={isActive} className="group/collapsible">
+                    <SidebarMenuItem>
+                      <CollapsibleTrigger asChild>
+                        <SidebarMenuButton tooltip={item.title} isActive={isActive}>
+                          {icon}
+                          <span>{item.title}</span>
+                          <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+                        </SidebarMenuButton>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <SidebarMenuSub>
+                          {item.items.map((subItem) => {
+                            const subIsActive = isPathActive(subItem);
+                            return (
+                              <SidebarMenuSubItem key={subItem.title}>
+                                <SidebarMenuSubButton asChild isActive={subIsActive}>
+                                  <Link to={subItem.url}>
+                                    <span>{subItem.title}</span>
+                                  </Link>
+                                </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                            );
+                          })}
+                        </SidebarMenuSub>
+                      </CollapsibleContent>
+                    </SidebarMenuItem>
+                  </Collapsible>
+                );
+              }
+
+              // Regular menu item without sub-items
               const content = isExternal ? (
                 <a href={item.url} target="_blank" rel="noopener noreferrer">
                   {icon}

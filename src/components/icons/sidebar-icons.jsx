@@ -189,3 +189,25 @@ export function WorkflowIcon({ className, ...props }) {
     </svg>
   );
 }
+
+export function InvoiceIcon({ className, ...props }) {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={combineClassName(className)}
+      aria-hidden="true"
+      focusable="false"
+      {...props}
+    >
+      <path
+        d="M11.25 1.5V4.5C11.25 4.69891 11.329 4.88968 11.4697 5.03033C11.6103 5.17098 11.8011 5.25 12 5.25H15M6 9H12M6 11.25H12M6 13.5H9M11.25 1.5H4.5C4.10218 1.5 3.72064 1.65804 3.43934 1.93934C3.15804 2.22064 3 2.60218 3 3V15C3 15.3978 3.15804 15.7794 3.43934 16.0607C3.72064 16.342 4.10218 16.5 4.5 16.5H13.5C13.8978 16.5 14.2794 16.342 14.5607 16.0607C14.842 15.7794 15 15.3978 15 15V5.25L11.25 1.5Z"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

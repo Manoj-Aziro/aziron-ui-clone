@@ -1,0 +1,321 @@
+import apiClient from '@/lib/apiClient';
+import { API_ENDPOINTS } from '@/constants';
+
+/**
+ * Invoice API Service
+ * Provides methods for all invoice-related API operations
+ */
+
+// ============================================
+// CUSTOMER APIs
+// ============================================
+
+export const getCustomers = async (params = {}) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.CUSTOMERS, { params });
+  return response.data;
+};
+
+export const getCustomer = async (id) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.CUSTOMER(id));
+  return response.data;
+};
+
+export const createCustomer = async (data) => {
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.CUSTOMERS, data);
+  return response.data;
+};
+
+export const updateCustomer = async (id, data) => {
+  const response = await apiClient.put(API_ENDPOINTS.INVOICE.CUSTOMER(id), data);
+  return response.data;
+};
+
+export const deleteCustomer = async (id) => {
+  const response = await apiClient.delete(API_ENDPOINTS.INVOICE.CUSTOMER(id));
+  return response.data;
+};
+
+// ============================================
+// PROJECT APIs
+// ============================================
+
+export const getProjects = async (params = {}) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.PROJECTS, { params });
+  return response.data;
+};
+
+export const getProject = async (id) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.PROJECT(id));
+  return response.data;
+};
+
+export const createProject = async (data) => {
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.PROJECTS, data);
+  return response.data;
+};
+
+export const updateProject = async (id, data) => {
+  const response = await apiClient.put(API_ENDPOINTS.INVOICE.PROJECT(id), data);
+  return response.data;
+};
+
+export const deleteProject = async (id) => {
+  const response = await apiClient.delete(API_ENDPOINTS.INVOICE.PROJECT(id));
+  return response.data;
+};
+
+// ============================================
+// CURRENCY RATE APIs
+// ============================================
+
+export const getCurrencyRates = async (params = {}) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.CURRENCIES, { params });
+  return response.data;
+};
+
+export const getCurrencyRate = async (month, currency) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.CURRENCY_RATE, {
+    params: { month, currency_code: currency },
+  });
+  return response.data;
+};
+
+export const createCurrencyRate = async (data) => {
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.CURRENCIES, data);
+  return response.data;
+};
+
+export const updateCurrencyRate = async (id, data) => {
+  const response = await apiClient.put(API_ENDPOINTS.INVOICE.CURRENCY(id), data);
+  return response.data;
+};
+
+// ============================================
+// INVOICE APIs
+// ============================================
+
+export const getInvoices = async (params = {}) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICES, { params });
+  return response.data;
+};
+
+export const getInvoice = async (id) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICE(id));
+  return response.data;
+};
+
+export const getNextInvoiceNumber = async (division) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICE_NEXT_NUMBER, {
+    params: { division },
+  });
+  return response.data;
+};
+
+export const createInvoice = async (data) => {
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.INVOICES, data);
+  return response.data;
+};
+
+export const updateInvoice = async (id, data) => {
+  const response = await apiClient.put(API_ENDPOINTS.INVOICE.INVOICE(id), data);
+  return response.data;
+};
+
+export const deleteInvoice = async (id) => {
+  const response = await apiClient.delete(API_ENDPOINTS.INVOICE.INVOICE(id));
+  return response.data;
+};
+
+// Invoice Workflow Actions
+export const submitInvoice = async (id) => {
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.INVOICE_SUBMIT(id));
+  return response.data;
+};
+
+export const approveInvoice = async (id) => {
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.INVOICE_APPROVE(id));
+  return response.data;
+};
+
+export const finalizeInvoice = async (id) => {
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.INVOICE_FINALIZE(id));
+  return response.data;
+};
+
+export const voidInvoice = async (id) => {
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.INVOICE_VOID(id));
+  return response.data;
+};
+
+export const markInvoicePaid = async (id) => {
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.INVOICE_MARK_PAID(id));
+  return response.data;
+};
+
+// ============================================
+// PAYMENT APIs
+// ============================================
+
+export const getPayments = async (params = {}) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.PAYMENTS, { params });
+  return response.data;
+};
+
+export const getPayment = async (id) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.PAYMENT(id));
+  return response.data;
+};
+
+export const recordPayment = async (data) => {
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.PAYMENTS, data);
+  return response.data;
+};
+
+export const allocatePayment = async (id, allocations) => {
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.PAYMENT_ALLOCATE(id), {
+    allocations,
+  });
+  return response.data;
+};
+
+export const deallocatePayment = async (id, data) => {
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.PAYMENT_DEALLOCATE(id), data);
+  return response.data;
+};
+
+export const reversePayment = async (id, reason) => {
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.PAYMENT_REVERSE(id), { reason });
+  return response.data;
+};
+
+export const getAdvancePayments = async (customerId) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.PAYMENT_ADVANCE, {
+    params: { customer_id: customerId },
+  });
+  return response.data;
+};
+
+export const getPaymentsByInvoice = async (invoiceId) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.PAYMENT_BY_INVOICE(invoiceId));
+  return response.data;
+};
+
+export const getPaymentsByCustomer = async (customerId) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.PAYMENT_BY_CUSTOMER(customerId));
+  return response.data;
+};
+
+export const getPaymentSummary = async (customerId) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.PAYMENT_SUMMARY(customerId));
+  return response.data;
+};
+
+export const getPaymentAllocations = async (paymentId) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.PAYMENT_ALLOCATIONS(paymentId));
+  return response.data;
+};
+
+export const getInvoiceAllocations = async (invoiceId) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICE_ALLOCATIONS(invoiceId));
+  return response.data;
+};
+
+// ============================================
+// REPORT APIs
+// ============================================
+
+export const getDashboardReport = async () => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_DASHBOARD);
+  return response.data;
+};
+
+export const getAgingReport = async (params = {}) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_AGING, { params });
+  return response.data;
+};
+
+export const getReceivablesReport = async (params = {}) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_RECEIVABLES, { params });
+  return response.data;
+};
+
+export const getRevenueReport = async (params = {}) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_REVENUE, { params });
+  return response.data;
+};
+
+export const getOverdueReport = async (params = {}) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_OVERDUE, { params });
+  return response.data;
+};
+
+export const getPaymentTrendsReport = async (params = {}) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_PAYMENT_TRENDS, { params });
+  return response.data;
+};
+
+// ============================================
+// UTILITY FUNCTIONS
+// ============================================
+
+/**
+ * Format currency for display
+ */
+export const formatCurrency = (amount, currency = 'INR') => {
+  if (amount == null) return '-';
+
+  const formatter = new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+  return formatter.format(amount);
+};
+
+/**
+ * Format date for display
+ */
+export const formatDate = (date) => {
+  if (!date) return '-';
+  return new Date(date).toLocaleDateString('en-IN', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+};
+
+/**
+ * Get status color for badges
+ */
+export const getStatusColor = (status) => {
+  const colors = {
+    draft: 'bg-gray-500',
+    submitted: 'bg-blue-500',
+    approved: 'bg-green-500',
+    finalized: 'bg-purple-500',
+    paid: 'bg-green-600',
+    voided: 'bg-red-500',
+    partially_paid: 'bg-yellow-500',
+    overdue: 'bg-orange-500',
+  };
+
+  return colors[status] || 'bg-gray-400';
+};
+
+/**
+ * Calculate invoice status based on outstanding and overdue days
+ */
+export const calculateInvoiceStatus = (invoice) => {
+  if (invoice.status === 'voided') return 'voided';
+  if (invoice.status === 'paid') return 'paid';
+  if (invoice.outstanding_amount === 0) return 'paid';
+  if (invoice.outstanding_amount > 0 && invoice.outstanding_amount < invoice.total_invoice_value) {
+    return 'partially_paid';
+  }
+  if (invoice.overdue_days > 0 && invoice.status === 'finalized') {
+    return 'overdue';
+  }
+  return invoice.status;
+};

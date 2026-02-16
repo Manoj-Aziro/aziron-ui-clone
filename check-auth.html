@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Auth Check</title>
+    <style>
+        body { font-family: monospace; padding: 20px; }
+        pre { background: #f5f5f5; padding: 15px; border-radius: 5px; }
+        .section { margin-bottom: 30px; }
+        h2 { color: #333; }
+    </style>
+</head>
+<body>
+    <h1>Authentication Check</h1>
+
+    <div class="section">
+        <h2>1. LocalStorage 'aziron-auth'</h2>
+        <pre id="localStorage"></pre>
+    </div>
+
+    <div class="section">
+        <h2>2. Test API Call with Token</h2>
+        <button onclick="testAPI()">Test API Call</button>
+        <pre id="apiResult"></pre>
+    </div>
+
+    <script>
+        // Check localStorage
+        const authData = localStorage.getItem('aziron-auth');
+        document.getElementById('localStorage').textContent = authData
+            ? JSON.stringify(JSON.parse(authData), null, 2)
+            : 'No auth data found in localStorage';
+
+        // Test API call
+        async function testAPI() {
+            const resultEl = document.getElementById('apiResult');
+            resultEl.textContent = 'Testing...';
+
+            const authData = localStorage.getItem('aziron-auth');
+            if (!authData) {
+                resultEl.textContent = 'ERROR: No auth token found in localStorage';
+                return;
+            }
+
+            const auth = JSON.parse(authData);
+            const token = auth.token;
+
+            if (!token) {
+                resultEl.textContent = 'ERROR: No token in auth data';
+                return;
+            }
+
+            try {
+                const response = await fetch('http://localhost:8080/api/v1/invoice/customers', {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const data = await response.json();
+
+                resultEl.textContent = `Status: ${response.status}\n\n` + JSON.stringify(data, null, 2);
+            } catch (error) {
+                resultEl.textContent = `ERROR: ${error.message}`;
+            }
+        }
+    </script>
+</body>
+</html>

@@ -7,6 +7,14 @@ import dashboardChatReducer from './slices/dashboardChatSlice';
 import documentViewerReducer from './slices/documentViewerSlice';
 import kHubReducer from './slices/kHubSlice';
 
+// Invoice Management Reducers
+import invoiceReducer from './slices/invoiceSlice';
+import customerReducer from './slices/customerSlice';
+import projectReducer from './slices/projectSlice';
+import currencyReducer from './slices/currencySlice';
+import paymentReducer from './slices/paymentSlice';
+import reportReducer from './slices/reportSlice';
+
 const rootReducer = combineReducers({
   auth: authReducer,
   counter: counterReducer,
@@ -14,6 +22,13 @@ const rootReducer = combineReducers({
   dashboardChat: dashboardChatReducer,
   documentViewer: documentViewerReducer,
   kHub: kHubReducer,
+  // Invoice Management
+  invoice: invoiceReducer,
+  customer: customerReducer,
+  project: projectReducer,
+  currency: currencyReducer,
+  payment: paymentReducer,
+  report: reportReducer,
 });
 
 export default rootReducer;
