@@ -19,6 +19,7 @@ import { toast } from 'sonner';
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
+import { SlashCommandAutocomplete } from '@/components/agent/SlashCommandAutocomplete';
 import { useAgentSidebar } from '@/components/app-layout';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
@@ -31,6 +32,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
+import { useSlashCommand } from '@/hooks/useSlashCommand';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import {
@@ -40,7 +42,7 @@ import {
   setCurrentQuery,
   updateFileUploadProgress,
 } from '@/redux/slices/chatSlice';
-import { getConversationDetail, getConversationHistory } from '@/services/apiService';
+import { getConversationDetail, getConversationHistory, getVaults } from '@/services/apiService';
 import { isAbortError, validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { getLoadingMessage } from '@/utils/chat-loading';
@@ -205,6 +207,36 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
   const { setLeftSidebarOpen } = useAgentSidebar();
+  const [vaultVariables, setVaultVariables] = useState([]);
+
+  // Slash command autocomplete for vault variables
+  const slashCommand = useSlashCommand({
+    textareaRef,
+    onInsert: (newText, newCursorPosition) => {
+      dispatch(setCurrentQuery({ agentId: agent.id, query: newText }));
+      // Set cursor position after state update
+      setTimeout(() => {
+        if (textareaRef.current) {
+          textareaRef.current.focus();
+          textareaRef.current.setSelectionRange(newCursorPosition, newCursorPosition);
+        }
+      }, 0);
+    },
+  });
+
+  // Fetch vault variables on mount
+  useEffect(() => {
+    const fetchVaultVariables = async () => {
+      try {
+        const response = await getVaults();
+        const variables = response?.data?.data?.env_variables || [];
+        setVaultVariables(variables);
+      } catch (error) {
+        console.error('[SlashCommand] Failed to fetch vault variables:', error);
+      }
+    };
+    fetchVaultVariables();
+  }, []);
 
   // Automatically collapse/expand left sidebar based on preview state
   useEffect(() => {
@@ -381,6 +413,19 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   };
 
   const handleKeyDown = (event) => {
+    // If autocomplete is open, let it handle keyboard events
+    if (slashCommand.isOpen) {
+      if (
+        event.key === 'Enter' ||
+        event.key === 'Escape' ||
+        event.key === 'ArrowUp' ||
+        event.key === 'ArrowDown'
+      ) {
+        // Don't prevent default or handle here - let the autocomplete's keyboard handler catch it
+        return;
+      }
+    }
+
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       // Prevent sending if a request is already in progress
@@ -955,11 +1000,12 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                           <Textarea
                             ref={textareaRef}
                             value={message}
-                            onChange={(event) =>
-                              dispatch(
-                                setCurrentQuery({ agentId: agent.id, query: event.target.value })
-                              )
-                            }
+                            onChange={(event) => {
+                              const newValue = event.target.value;
+                              const cursorPosition = event.target.selectionStart;
+                              dispatch(setCurrentQuery({ agentId: agent.id, query: newValue }));
+                              slashCommand.handleInputChange(newValue, cursorPosition);
+                            }}
                             onKeyDown={handleKeyDown}
                             placeholder={`Message ${agentName}...`}
                             className={cn(
@@ -1034,6 +1080,18 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                             </div>
                           </div>
                         </div>
+
+                        {/* Slash Command Autocomplete */}
+                        <SlashCommandAutocomplete
+                          isOpen={slashCommand.isOpen}
+                          vaultVariables={vaultVariables}
+                          searchTerm={slashCommand.searchTerm}
+                          onSelect={(variable) => {
+                            slashCommand.handleSelect(variable, message);
+                          }}
+                          onClose={slashCommand.handleClose}
+                          position={slashCommand.autocompletePosition}
+                        />
 
                         {/* Drag and drop overlay */}
                         {isDragging && (
