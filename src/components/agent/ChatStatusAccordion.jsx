@@ -12,22 +12,23 @@ export function ChatStatusAccordion({
   steps,
   eventType = VITAL_EVENTS_GROUPS.REASONING,
   defaultOpen,
+  isStreaming = false,
 }) {
+  const config = EVENT_CONFIG[eventType] || EVENT_CONFIG.REASONING;
+  const IconComponent = config.icon;
+
+  const isOpenByDefault = defaultOpen ?? false;
+
   if (!steps || steps.length === 0) {
     return null;
   }
 
-  const config = EVENT_CONFIG[eventType] || EVENT_CONFIG.REASONING;
-  const IconComponent = config.icon;
-
-  // Default behavior: TOOL_CALL open by default, REASONING closed
-  const isOpenByDefault = defaultOpen ?? false;
-
   return (
     <AccordionPrimitive.Root
+      key={isStreaming ? 'event-accordion-streaming' : 'event-accordion-idle'}
       type="single"
       collapsible
-      defaultValue={isOpenByDefault ? 'event-accordion' : undefined}
+      defaultValue={isStreaming || isOpenByDefault ? 'event-accordion' : undefined}
     >
       <AccordionPrimitive.Item value="event-accordion" className="border-none">
         <AccordionPrimitive.Header className="flex">
@@ -79,4 +80,5 @@ ChatStatusAccordion.propTypes = {
   ).isRequired,
   eventType: PropTypes.oneOf(['REASONING', 'TOOL_CALL']),
   defaultOpen: PropTypes.bool,
+  isStreaming: PropTypes.bool,
 };

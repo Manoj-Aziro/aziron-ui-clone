@@ -7,6 +7,7 @@ import { ThemeProvider } from '@/components/theme-provider';
 import './index.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setupTelemetry } from './config/telemetry';
+import { setApiClientStore } from '@/lib/apiClient';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -15,6 +16,8 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+setApiClientStore(store);
 
 setupTelemetry().catch((error) => {
   console.error('Error setting up telemetry:', error);
