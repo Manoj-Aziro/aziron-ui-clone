@@ -24,13 +24,6 @@ import {
 
 import { Button } from '@/components/ui/button';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -74,31 +67,29 @@ export default function Customers() {
   const form = useForm({
     defaultValues: {
       name: '',
-      division: 'Aziro India',
-      primary_contact_email: '',
-      billing_address: '',
+      email: '',
+      country: '',
       credit_period_days: 30,
-      status: 'active',
+      is_active: true,
     },
   });
 
   useEffect(() => {
     dispatch(fetchCustomers({
-      page: 1,
-      limit: 25,
+      page: pagination.page,
+      limit: pagination.limit,
     }));
-  }, [dispatch]);
+  }, [dispatch, pagination.page, pagination.limit]);
 
   const handleCreate = () => {
     setIsEditMode(false);
     setSelectedCustomer(null);
     form.reset({
       name: '',
-      division: 'Aziro India',
-      primary_contact_email: '',
-      billing_address: '',
+      email: '',
+      country: '',
       credit_period_days: 30,
-      status: 'active',
+      is_active: true,
     });
     setIsDialogOpen(true);
   };
@@ -108,11 +99,10 @@ export default function Customers() {
     setSelectedCustomer(customer);
     form.reset({
       name: customer.name,
-      division: customer.division || 'Aziro India',
-      primary_contact_email: customer.primary_contact_email || '',
-      billing_address: customer.billing_address || '',
+      email: customer.email,
+      country: customer.country,
       credit_period_days: customer.credit_period_days,
-      status: customer.status || 'active',
+      is_active: customer.is_active,
     });
     setIsDialogOpen(true);
   };
@@ -154,27 +144,27 @@ export default function Customers() {
       header: 'Name',
       cell: (info) => <span className="font-medium">{info.getValue()}</span>,
     }),
-    columnHelper.accessor('division', {
-      header: 'Division',
+    columnHelper.accessor('email', {
+      header: 'Email',
       cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
     }),
-    columnHelper.accessor('primary_contact_email', {
-      header: 'Email',
-      cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
+    columnHelper.accessor('country', {
+      header: 'Country',
+      cell: (info) => info.getValue(),
     }),
     columnHelper.accessor('credit_period_days', {
       header: 'Credit Period (Days)',
       cell: (info) => <span className="text-center w-full block">{info.getValue()}</span>,
     }),
-    columnHelper.accessor('status', {
-      header: 'Status',
+    columnHelper.accessor('is_active', {
+      header: 'Active',
       cell: (info) => (
         <span
           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-            info.getValue() === 'active' ? 'bg-green-500 text-white' : 'bg-gray-500 text-white'
+            info.getValue() ? 'bg-green-500 text-white' : 'bg-gray-500 text-white'
           }`}
         >
-          {info.getValue() === 'active' ? 'Active' : 'Inactive'}
+          {info.getValue() ? 'Active' : 'Inactive'}
         </span>
       ),
     }),
@@ -225,21 +215,12 @@ export default function Customers() {
             })
           : updater;
 
-      const newPage = newPagination.pageIndex + 1;
-      const newLimit = newPagination.pageSize;
-
       dispatch(
         setPagination({
-          page: newPage,
-          limit: newLimit,
+          page: newPagination.pageIndex + 1, // Convert to 1-indexed
+          limit: newPagination.pageSize,
         })
       );
-
-      // Fetch customers with new pagination
-      dispatch(fetchCustomers({
-        page: newPage,
-        limit: newLimit,
-      }));
     },
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -346,34 +327,11 @@ export default function Customers() {
 
               <FormField
                 control={form.control}
-                name="division"
-                rules={{ required: 'Division is required' }}
+                name="email"
+                rules={{ required: 'Email is required', pattern: { value: /^\S+@\S+$/i, message: 'Invalid email' } }}
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Division *</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select division" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="Aziro India">Aziro India</SelectItem>
-                        <SelectItem value="Aziro US">Aziro US</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="primary_contact_email"
-                rules={{ pattern: { value: /^\S+@\S+$/i, message: 'Invalid email' } }}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Email</FormLabel>
+                    <FormLabel>Email *</FormLabel>
                     <FormControl>
                       <Input {...field} type="email" placeholder="customer@example.com" />
                     </FormControl>
@@ -384,12 +342,13 @@ export default function Customers() {
 
               <FormField
                 control={form.control}
-                name="billing_address"
+                name="country"
+                rules={{ required: 'Country is required' }}
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Billing Address</FormLabel>
+                    <FormLabel>Country *</FormLabel>
                     <FormControl>
-                      <Input {...field} placeholder="Customer billing address" />
+                      <Input {...field} placeholder="Country" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -406,29 +365,6 @@ export default function Customers() {
                     <FormControl>
                       <Input {...field} type="number" min="1" />
                     </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="status"
-                rules={{ required: 'Status is required' }}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Status *</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select status" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="active">Active</SelectItem>
-                        <SelectItem value="inactive">Inactive</SelectItem>
-                      </SelectContent>
-                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
