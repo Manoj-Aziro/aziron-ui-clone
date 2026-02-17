@@ -33,6 +33,7 @@ import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { useSlashCommand } from '@/hooks/useSlashCommand';
+import { useVaults } from '@/components/flow-builder/hooks';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import {
@@ -42,7 +43,7 @@ import {
   setCurrentQuery,
   updateFileUploadProgress,
 } from '@/redux/slices/chatSlice';
-import { getConversationDetail, getConversationHistory, getVaults } from '@/services/apiService';
+import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { isAbortError, validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { getLoadingMessage } from '@/utils/chat-loading';
@@ -207,7 +208,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
   const { setLeftSidebarOpen } = useAgentSidebar();
-  const [vaultVariables, setVaultVariables] = useState([]);
+  const { vaults: vaultVariables } = useVaults();
 
   // Slash command autocomplete for vault variables
   const slashCommand = useSlashCommand({
@@ -223,20 +224,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       }, 0);
     },
   });
-
-  // Fetch vault variables on mount
-  useEffect(() => {
-    const fetchVaultVariables = async () => {
-      try {
-        const response = await getVaults();
-        const variables = response?.data?.data?.env_variables || [];
-        setVaultVariables(variables);
-      } catch (error) {
-        console.error('[SlashCommand] Failed to fetch vault variables:', error);
-      }
-    };
-    fetchVaultVariables();
-  }, []);
 
   // Automatically collapse/expand left sidebar based on preview state
   useEffect(() => {
@@ -1091,6 +1078,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                           }}
                           onClose={slashCommand.handleClose}
                           position={slashCommand.autocompletePosition}
+                          textareaRef={textareaRef}
                         />
 
                         {/* Drag and drop overlay */}
