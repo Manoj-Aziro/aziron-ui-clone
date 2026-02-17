@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { Key, ChevronRight } from 'lucide-react';
+import { Key } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -164,17 +164,7 @@ export function SlashCommandAutocomplete({
             {/* Content */}
             <div className="flex-1 min-w-0">
               <div className="text-sm font-medium truncate">{variable.key}</div>
-              {variable.description && (
-                <div className="text-xs text-muted-foreground truncate mt-0.5">
-                  {variable.description}
-                </div>
-              )}
             </div>
-
-            {/* Arrow indicator when selected */}
-            {safeSelectedIndex === index && (
-              <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
-            )}
           </button>
         ))}
       </div>

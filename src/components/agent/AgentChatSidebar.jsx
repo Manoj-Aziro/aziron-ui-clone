@@ -996,7 +996,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                             onKeyDown={handleKeyDown}
                             placeholder={`Message ${agentName}...`}
                             className={cn(
-                              'min-h-0 pl-3 pr-3 pb-12 border-0 overflow-auto resize-none  focus-visible:ring-0 h-full'
+                              'min-h-0 pl-3 pr-3 pb-12 border-0 overflow-auto resize-none focus-visible:ring-0 h-full'
                             )}
                             rows={4}
                           />
