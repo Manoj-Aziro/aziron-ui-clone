@@ -44,16 +44,6 @@ function SelComp({ enumArr, ...props }) {
   return (
     <>
       <style>{`
-        .scoped {
-          --background: black;
-          --color: white;
-        }
-
-        .scoped.dark {
-          --background: white;
-          --color: black;
-        }
-
         select,
         ::picker(select) {
           appearance: base-select;
@@ -74,9 +64,8 @@ function SelComp({ enumArr, ...props }) {
           align-items: center;
         }
 
-        .scoped option {
+        option {
           padding: 8px;
-          background-color: var(--background);
         }
 
         option:first-of-type {
@@ -95,12 +84,6 @@ function SelComp({ enumArr, ...props }) {
           border-bottom: none;
         }
 
-        option:hover,
-        option:focus {
-          background-color: var(--background);
-          color: var(--color);
-        }
-
         option:checked {
           font-weight: bold;
         }
@@ -112,11 +95,13 @@ function SelComp({ enumArr, ...props }) {
 
         ::picker(select) {
           opacity: 0;
-          transition: all 0.3s allow-discrete;
+          transition: all 0.1s allow-discrete;
         }
+
         ::picker(select):popover-open {
           opacity: 1;
         }
+
         @starting-style {
           ::picker(select):popover-open {
             opacity: 0;
@@ -133,9 +118,7 @@ function SelComp({ enumArr, ...props }) {
         className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm shadow-sm"
       >
         {enumArr?.map((e) => (
-          <option key={e} className="scoped">
-            {e}
-          </option>
+          <option key={e}>{e}</option>
         ))}
       </select>
     </>
