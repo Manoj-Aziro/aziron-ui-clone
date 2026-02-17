@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { Key, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -14,16 +14,23 @@ export function SlashCommandAutocomplete({
   onSelect,
   onClose,
   position,
+  textareaRef,
 }) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const listRef = useRef(null);
   const itemRefs = useRef([]);
+  const filteredVariablesRef = useRef([]);
 
-  // Filter variables based on search term
-  const filteredVariables = vaultVariables.filter((variable) => {
+  // Memoize filtered variables to prevent unnecessary effect re-runs
+  const filteredVariables = useMemo(() => {
     const search = searchTerm.toLowerCase();
-    return variable.key.toLowerCase().includes(search);
-  });
+    return vaultVariables.filter((variable) => variable.key.toLowerCase().includes(search));
+  }, [vaultVariables, searchTerm]);
+
+  // Keep ref in sync with filtered variables
+  useEffect(() => {
+    filteredVariablesRef.current = filteredVariables;
+  }, [filteredVariables]);
 
   // Calculate selected index based on filtered list (reset to 0 if out of bounds)
   const safeSelectedIndex = selectedIndex >= filteredVariables.length ? 0 : selectedIndex;
@@ -38,26 +45,61 @@ export function SlashCommandAutocomplete({
     }
   }, [safeSelectedIndex]);
 
-  // Handle keyboard navigation
+  // Handle outside click to close autocomplete
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleClickOutside = (e) => {
+      const clickedInsidePalette = listRef.current?.contains(e.target);
+      const clickedInsideTextarea = textareaRef?.current?.contains(e.target);
+
+      if (!clickedInsidePalette && !clickedInsideTextarea) {
+        onClose();
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isOpen, onClose, textareaRef]);
+
+  // Handle keyboard navigation (only when textarea or palette has focus)
   useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (e) => {
+      // Only handle keyboard events if textarea or autocomplete has focus
+      const textareaHasFocus = textareaRef?.current === document.activeElement;
+      const paletteHasFocus = listRef.current?.contains(document.activeElement);
+
+      if (!textareaHasFocus && !paletteHasFocus) return;
+
+      const currentFiltered = filteredVariablesRef.current;
+      const currentLength = currentFiltered.length;
+
       switch (e.key) {
         case 'ArrowDown':
           e.preventDefault();
-          setSelectedIndex((prev) => Math.min(prev + 1, filteredVariables.length - 1));
+          setSelectedIndex((prev) => {
+            if (currentLength === 0) return 0;
+            return Math.min(prev + 1, currentLength - 1);
+          });
           break;
         case 'ArrowUp':
           e.preventDefault();
-          setSelectedIndex((prev) => Math.max(prev - 1, 0));
+          setSelectedIndex((prev) => {
+            if (currentLength === 0) return 0;
+            return Math.max(prev - 1, 0);
+          });
           break;
-        case 'Enter':
+        case 'Enter': {
           e.preventDefault();
-          if (filteredVariables[safeSelectedIndex]) {
-            onSelect(filteredVariables[safeSelectedIndex]);
+          // Use safeSelectedIndex calculation inline
+          const safeIndex = selectedIndex >= currentLength ? 0 : selectedIndex;
+          if (currentFiltered[safeIndex]) {
+            onSelect(currentFiltered[safeIndex]);
           }
           break;
+        }
         case 'Escape':
           e.preventDefault();
           onClose();
@@ -69,7 +111,7 @@ export function SlashCommandAutocomplete({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, selectedIndex, filteredVariables, safeSelectedIndex, onSelect, onClose]);
+  }, [isOpen, selectedIndex, onSelect, onClose, textareaRef]);
 
   if (!isOpen || filteredVariables.length === 0) return null;
 
@@ -106,14 +148,14 @@ export function SlashCommandAutocomplete({
               'w-full px-3 py-2.5 flex items-center gap-3 text-left transition-colors',
               'hover:bg-accent hover:text-accent-foreground',
               'focus:outline-none focus:bg-accent focus:text-accent-foreground',
-              selectedIndex === index && 'bg-accent text-accent-foreground'
+              safeSelectedIndex === index && 'bg-accent text-accent-foreground'
             )}
           >
             {/* Icon */}
             <div
               className={cn(
                 'flex h-7 w-7 items-center justify-center rounded bg-primary/10 flex-shrink-0',
-                selectedIndex === index && 'bg-primary/20'
+                safeSelectedIndex === index && 'bg-primary/20'
               )}
             >
               <Key className="h-3.5 w-3.5 text-primary" />
@@ -130,7 +172,7 @@ export function SlashCommandAutocomplete({
             </div>
 
             {/* Arrow indicator when selected */}
-            {selectedIndex === index && (
+            {safeSelectedIndex === index && (
               <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
             )}
           </button>
@@ -179,6 +221,9 @@ SlashCommandAutocomplete.propTypes = {
   position: PropTypes.shape({
     bottom: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     left: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  }),
+  textareaRef: PropTypes.shape({
+    current: PropTypes.instanceOf(Element),
   }),
 };
 
