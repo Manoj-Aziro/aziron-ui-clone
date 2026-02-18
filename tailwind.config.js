@@ -29,6 +29,8 @@ export default {
       colors: {
         'az-primary': 'var(--az-primary, #4468AE)',
         'az-secondary': 'var(--az-secondary, #222B36)',
+        'az-table-border': '#334155',
+        'az-table-header': '#1E293B',
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
         card: {

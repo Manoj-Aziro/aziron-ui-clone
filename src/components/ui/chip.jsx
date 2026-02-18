@@ -6,7 +6,7 @@ export function Chip({ user, onRemove, className }) {
   return (
     <div
       className={cn(
-        'inline-flex items-center gap-1.5 bg-white dark:bg-white text-black rounded-full px-3 py-1 text-xs font-medium transition-colors',
+        'inline-flex items-center gap-1.5 bg-black dark:bg-white text-white dark:text-black  rounded-full px-3 py-1 text-xs font-medium transition-colors',
         className
       )}
     >

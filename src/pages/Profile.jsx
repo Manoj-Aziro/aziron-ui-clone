@@ -107,11 +107,7 @@ export default function Profile() {
               <KeySection />
             </TabsContent>
 
-            <TabsContent value="integration" className="mt-0">
-              <KeySection />
-            </TabsContent>
-
-            {PROFILE_TABS.filter((tab) => !['account', 'api-keys', 'integration'].includes(tab.value)).map((tab) => (
+            {PROFILE_TABS.filter((tab) => !['account', 'api-keys'].includes(tab.value)).map((tab) => (
               <TabsContent key={tab.value} value={tab.value} className="mt-0">
                 <Card className="border-border/60 bg-card/80">
                   <CardContent className="py-12 text-center text-sm text-muted-foreground">

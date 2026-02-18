@@ -201,7 +201,7 @@ export function CreateApiKeyDialog({ open, onOpenChange, onApiKeyCreated }) {
   return (
     <>
       <Dialog open={open} onOpenChange={handleDialogOpenChange}>
-      <DialogContent className="max-w-2xl bg-az-dialog">
+      <DialogContent className="max-w-2xl dark:bg-az-dialog">
         <DialogHeader>
           <DialogTitle>Create API Key</DialogTitle>
           <DialogDescription>
@@ -218,7 +218,7 @@ export function CreateApiKeyDialog({ open, onOpenChange, onApiKeyCreated }) {
               placeholder="Enter API name"
               value={form.apiName}
               onChange={(e) => handleFieldChange('apiName', e.target.value)}
-              className='bg-az-accent'
+              className='dark:bg-az-accent'
             />
             {errors.apiName && <p className="text-sm text-destructive">{errors.apiName}</p>}
           </div>
@@ -232,7 +232,7 @@ export function CreateApiKeyDialog({ open, onOpenChange, onApiKeyCreated }) {
               value={form.description}
               onChange={(e) => handleFieldChange('description', e.target.value)}
               rows={3}
-              className='bg-az-accent'
+              className='dark:bg-az-accent'
             />
           </div>
 
@@ -243,7 +243,7 @@ export function CreateApiKeyDialog({ open, onOpenChange, onApiKeyCreated }) {
               value={form.category}
               onValueChange={(value) => handleFieldChange('category', value)}
             >
-              <SelectTrigger id="api-category" className="w-full bg-az-accent">
+              <SelectTrigger id="api-category" className="w-full dark:bg-az-accent">
                 <SelectValue placeholder="Select category" />
               </SelectTrigger>
               <SelectContent>
@@ -294,7 +294,7 @@ export function CreateApiKeyDialog({ open, onOpenChange, onApiKeyCreated }) {
                       placeholder="Search users by name or email..."
                       value={form.userSearch}
                       onChange={(e) => handleFieldChange('userSearch', e.target.value)}
-                      className="bg-az-accent pl-9"
+                      className="dark:bg-az-accent pl-9"
                     />
                   </div>
                 </PopoverTrigger>
@@ -349,7 +349,7 @@ export function CreateApiKeyDialog({ open, onOpenChange, onApiKeyCreated }) {
             variant="outline"
             onClick={() => handleDialogOpenChange(false)}
             disabled={isCreating}
-            className="bg-az-accent"
+            className="dark:bg-az-accent"
           >
             <X className="mr-2 h-4 w-4" />
             Cancel

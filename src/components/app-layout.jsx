@@ -3,6 +3,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -122,6 +123,13 @@ export function AppLayout({ children }) {
   const effectiveSelectedAgent = canKeepSidebarOpen ? selectedAgent : null;
   const effectiveIsAgentSidebarOpen = canKeepSidebarOpen ? isAgentSidebarOpen : false;
   const effectiveIsAgentSidebarExpanded = canKeepSidebarOpen ? isAgentSidebarExpanded : false;
+
+  // Close left sidebar automatically when navigating to profile page
+  useEffect(() => {
+    if (pathname === '/profile') {
+      setLeftSidebarOpen(false);
+    }
+  }, [pathname]);
 
   const agentSidebarContextValue = useMemo(
     () => ({
