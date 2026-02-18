@@ -24,12 +24,14 @@ import { toast } from 'sonner';
 
 import { getFlow, createFlow } from '@/services/apiService';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 import { useAgents, useDiscoveryTools, useVaults, useKnowledgeHub } from './hooks';
 import { AddNodeDialog } from './AddNodeDialog';
+import { NodeConfigPanel } from './NodeConfigPanel';
 import { getAgentAvatar } from '@/utils/agent-assets';
-import { LOCAL_STORAGE_KEY, SNAP_GRID, defaultEdgeOptions, MOCK_DATA_FLOW_POST } from './constants';
+import { LOCAL_STORAGE_KEY, SNAP_GRID, defaultEdgeOptions } from './constants';
 import {
   generateId,
   buildNode,
@@ -37,8 +39,10 @@ import {
   serializeFlow,
   loadFlow,
   createDefaultFlow,
+  convertBackendFlowToReactFlow,
 } from './utils';
 import { nodeTypes, edgeTypes } from './FlowNodes';
+import { MOCK_FLOW_RESPONSE } from './mockFlowData';
 
 import './flow-builder.css';
 
@@ -52,7 +56,7 @@ const DEFAULT_FLOW = {
   version: '1.0.0',
 };
 
-function FlowBuilderCanvas({ flowId, onSubmit }) {
+function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, onSubmit }) {
   // Debug refs to avoid stale closure
   const debugNodesRef = useRef([]);
   const debugStepRef = useRef(0);
@@ -61,6 +65,7 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
   const [isDebugMode, setIsDebugMode] = useState(false);
   const [hasHydrated, setHasHydrated] = useState(false);
   const [addNodeEdge, setAddNodeEdge] = useState(null);
+  const [addBranchMode, setAddBranchMode] = useState(null); // { nodeId, direction: 'left' | 'right' }
   const [selectedNode, setSelectedNode] = useState(null);
   const [agentSearch, setAgentSearch] = useState('');
 
@@ -88,7 +93,18 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
   });
 
   // Use createDefaultFlow utility for initial nodes and edges
-  const initialFlow = useMemo(() => createDefaultFlow(), []);
+  const initialFlow = useMemo(() => {
+    // If initial nodes/edges provided, use them
+    if (initialNodes && initialNodes.length > 0) {
+      return {
+        nodes: initialNodes,
+        edges: initialEdges || [],
+      };
+    }
+    // Otherwise create default flow
+    return createDefaultFlow();
+  }, [initialNodes, initialEdges]);
+
   const [nodes, setNodes, onNodesChange] = useNodesState(initialFlow.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialFlow.edges);
 
@@ -149,12 +165,30 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
         if (response?.data) {
           const flowData = response.data;
 
-          // Update flow metadata
-          setFlowMetadata({
-            name: flowData.name || 'Untitled Flow',
-            description: flowData.description || '',
-            version: flowData.version || '1.0.0',
-          });
+          // Convert backend flow format to React Flow format
+          try {
+            const convertedFlow = convertBackendFlowToReactFlow(flowData);
+
+            // Update nodes and edges
+            if (convertedFlow.nodes?.length) {
+              setNodes(convertedFlow.nodes);
+            }
+            if (convertedFlow.edges?.length) {
+              setEdges(convertedFlow.edges);
+            }
+
+            // Update flow metadata
+            setFlowMetadata({
+              name: convertedFlow.name || flowData.name || 'Untitled Flow',
+              description: convertedFlow.description || flowData.description || '',
+              version: convertedFlow.version || flowData.version || '1.0.0',
+            });
+
+            toast.success('Flow loaded successfully');
+          } catch (conversionError) {
+            console.error('Flow conversion error:', conversionError);
+            toast.error('Failed to convert flow format');
+          }
         }
       } catch (error) {
         console.error('Failed to fetch flow:', error);
@@ -163,7 +197,7 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
     };
 
     fetchFlowData();
-  }, [flowId]);
+  }, [flowId, setNodes, setEdges]);
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -171,6 +205,29 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
     }
 
     try {
+      // Load mock flow data for testing (commented out)
+      /*
+      console.log('Loading mock flow data for testing...');
+      const convertedFlow = convertBackendFlowToReactFlow(MOCK_FLOW_RESPONSE);
+      
+      if (convertedFlow.nodes?.length) {
+        setNodes(convertedFlow.nodes);
+      }
+      if (convertedFlow.edges?.length) {
+        setEdges(convertedFlow.edges);
+      }
+      
+      // Update flow metadata
+      setFlowMetadata({
+        name: MOCK_FLOW_RESPONSE.name || 'Untitled Flow',
+        description: MOCK_FLOW_RESPONSE.description || '',
+        version: MOCK_FLOW_RESPONSE.version || '1.0.0',
+      });
+      
+      toast.success('Mock flow loaded for testing');
+      */
+
+      // Original localStorage loading
       const stored = window.localStorage.getItem(LOCAL_STORAGE_KEY);
 
       if (stored) {
@@ -234,12 +291,16 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
             ...defaultEdgeOptions,
             ...connection,
             id: generateId('edge'),
+            data: {
+              ...connection.data,
+              mappings: [], // Will be configured in NodeConfigPanel
+            },
           },
           currentEdges
         )
       );
     },
-    [edges, nodes]
+    [edges, nodes, setEdges]
   );
 
   const handleDrop = useCallback(
@@ -333,6 +394,102 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
     [nodes]
   );
 
+  const handleAddBranchLeft = useCallback((nodeId) => {
+    setAddBranchMode({ nodeId, direction: 'left' });
+  }, []);
+
+  const handleAddBranchRight = useCallback((nodeId) => {
+    setAddBranchMode({ nodeId, direction: 'right' });
+  }, []);
+
+  const handleUpdateNode = useCallback(
+    (updatedNode) => {
+      setNodes((nds) => nds.map((n) => (n.id === updatedNode.id ? updatedNode : n)));
+      setSelectedNode(updatedNode);
+    },
+    [setNodes]
+  );
+
+  const handleAddBranchSelection = useCallback(
+    (type, itemData = null) => {
+      if (!addBranchMode) {
+        return;
+      }
+
+      const sourceNode = nodes.find((node) => node.id === addBranchMode.nodeId);
+      if (!sourceNode) {
+        return;
+      }
+
+      // Calculate position based on direction
+      const offset = addBranchMode.direction === 'left' ? -300 : 300;
+      const position = {
+        x: sourceNode.position.x + offset,
+        y: sourceNode.position.y,
+      };
+
+      // Prepare node data based on type
+      let nodeData = {};
+      let nodeType = type;
+
+      if (type === 'agent' && itemData) {
+        nodeData = {
+          agentId: itemData.id,
+          agentName: itemData.name,
+          agentAvatar: itemData.agentAvatar || getAgentAvatar(itemData),
+        };
+      } else if (type === 'tool' && itemData) {
+        nodeType = `tool_${itemData.value}`;
+        nodeData = {
+          toolName: itemData.value,
+          toolLabel: itemData.label,
+          toolDescription: itemData.description,
+          icon: IconTool,
+        };
+      } else if (type === 'vault' && itemData) {
+        nodeType = `vault_${itemData.key}`;
+        nodeData = {
+          vaultKey: itemData.key,
+          vaultDescription: itemData.description,
+          icon: IconLock,
+        };
+      } else if (type === 'knowledgeHub' && itemData) {
+        nodeType = `knowledgeHub_${itemData.id}`;
+        nodeData = {
+          knowledgeHubId: itemData.id,
+          knowledgeHubName: itemData.name,
+          knowledgeHubDescription: itemData.description,
+          icon: IconDatabase,
+        };
+      }
+
+      const newNode = buildNode(nodeType, position, { data: nodeData });
+      setNodes((current) => current.concat(newNode));
+
+      // Create edge based on direction
+      const newEdge =
+        addBranchMode.direction === 'left'
+          ? {
+              id: generateId('edge'),
+              source: newNode.id,
+              target: sourceNode.id,
+            }
+          : {
+              id: generateId('edge'),
+              source: sourceNode.id,
+              target: newNode.id,
+            };
+
+      setEdges((currentEdges) => currentEdges.concat({ ...defaultEdgeOptions, ...newEdge }));
+
+      setAddBranchMode(null);
+      window.requestAnimationFrame(() =>
+        reactFlowInstance?.fitView?.({ padding: 0.2, includeHiddenNodes: true })
+      );
+    },
+    [addBranchMode, nodes, reactFlowInstance, setEdges, setNodes]
+  );
+
   const handleExecuteFlow = useCallback(async () => {
     if (isExecuting) {
       return;
@@ -400,18 +557,29 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
 
     const nodesToExecute = getExecutionOrder();
 
+    // Keep track of latest node states for sequential execution
+    let currentNodes = [...nodes];
+
     for (const node of nodesToExecute) {
+      // Get the latest version of this node
+      const currentNode = currentNodes.find((n) => n.id === node.id) || node;
+
       // Mark node as executing
       setNodes((nds) =>
-        nds.map((n) => (n.id === node.id ? { ...n, data: { ...n.data, status: 'Executing' } } : n))
+        nds.map((n) =>
+          n.id === currentNode.id ? { ...n, data: { ...n.data, status: 'Executing' } } : n
+        )
       );
 
-      // Set current executing node for sidebar
-      setCurrentExecutingNode(node);
+      // Set current executing node for sidebar with Executing status
+      setCurrentExecutingNode({
+        ...currentNode,
+        data: { ...currentNode.data, status: 'Executing' },
+      });
 
       // Update selectedNode if it's the current executing node
       setSelectedNode((prev) => {
-        if (prev?.id === node.id) {
+        if (prev?.id === currentNode.id) {
           return { ...prev, data: { ...prev.data, status: 'Executing' } };
         }
         return prev;
@@ -420,21 +588,166 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
       // Simulate execution delay
       await new Promise((resolve) => setTimeout(resolve, 1500));
 
-      // Mark node as completed
+      // Calculate output values based on formula
+      const calculatedOutputs = { ...currentNode.data.outputs };
+      const resolvedInputs = { ...currentNode.data.inputs };
+      const formula = currentNode.data.config?.formula;
+
+      if (formula) {
+        try {
+          // Build context for formula evaluation
+          const context = {
+            input: {},
+            nodes: {},
+          };
+
+          // Add current node's inputs to context and resolve mapped values
+          if (currentNode.data.inputs) {
+            Object.entries(currentNode.data.inputs).forEach(([key, input]) => {
+              // If input is mapped from another node, get the value from that node
+              if (input.source === 'node' && input.sourceNode && input.sourceOutput) {
+                const sourceNode = currentNodes.find((n) => n.id === input.sourceNode);
+                if (
+                  sourceNode &&
+                  sourceNode.data.outputs &&
+                  sourceNode.data.outputs[input.sourceOutput]
+                ) {
+                  const resolvedValue = sourceNode.data.outputs[input.sourceOutput].value;
+                  context.input[key] = resolvedValue;
+                  // Update the input with resolved value for display
+                  resolvedInputs[key] = { ...input, value: resolvedValue };
+                } else {
+                  context.input[key] = input.value;
+                }
+              } else {
+                context.input[key] = input.value;
+              }
+            });
+          }
+
+          // Add other nodes' outputs to context (use currentNodes for latest state)
+          currentNodes.forEach((n) => {
+            if (n.id !== currentNode.id && n.data.outputs) {
+              context.nodes[n.id] = {
+                outputs: {},
+              };
+              Object.entries(n.data.outputs).forEach(([key, output]) => {
+                context.nodes[n.id].outputs[key] = output.value;
+              });
+            }
+          });
+
+          console.log(`Executing ${currentNode.data.label}:`, {
+            formula,
+            context,
+            nodeInputs: currentNode.data.inputs,
+          });
+
+          // Replace template variables in formula
+          let evaluableFormula = formula;
+
+          // Replace {{ input.xxx }} with actual values
+          evaluableFormula = evaluableFormula.replace(
+            /\{\{\s*input\.(\w+)\s*\}\}/g,
+            (match, key) => {
+              return context.input[key] !== undefined ? context.input[key] : 'null';
+            }
+          );
+
+          // Replace {{ nodes.xxx.outputs.yyy }} with actual values
+          evaluableFormula = evaluableFormula.replace(
+            /\{\{\s*nodes\.([^.]+)\.outputs\.(\w+)\s*\}\}/g,
+            (match, nodeId, outputKey) => {
+              return context.nodes[nodeId]?.outputs?.[outputKey] !== undefined
+                ? context.nodes[nodeId].outputs[outputKey]
+                : 'null';
+            }
+          );
+
+          // Evaluate the formula
+          const result = eval(evaluableFormula);
+
+          console.log(`Formula result for ${currentNode.data.label}:`, {
+            originalFormula: formula,
+            evaluableFormula,
+            result,
+          });
+
+          // Update first output with result
+          const firstOutputKey = Object.keys(calculatedOutputs)[0];
+          if (firstOutputKey) {
+            calculatedOutputs[firstOutputKey] = {
+              ...calculatedOutputs[firstOutputKey],
+              value: result,
+            };
+          }
+        } catch (error) {
+          console.error('Formula evaluation error:', error);
+          toast.error(`Error in ${currentNode.data.label}: ${error.message}`);
+        }
+      }
+
+      // Mark node as completed with calculated outputs and resolved inputs
       setNodes((nds) =>
-        nds.map((n) => (n.id === node.id ? { ...n, data: { ...n.data, status: 'Completed' } } : n))
+        nds.map((n) =>
+          n.id === currentNode.id
+            ? {
+                ...n,
+                data: {
+                  ...n.data,
+                  status: 'Completed',
+                  outputs: calculatedOutputs,
+                  inputs: resolvedInputs,
+                },
+              }
+            : n
+        )
+      );
+
+      // Update currentNodes array with the calculated outputs and resolved inputs for next iteration
+      currentNodes = currentNodes.map((n) =>
+        n.id === currentNode.id
+          ? {
+              ...n,
+              data: {
+                ...n.data,
+                status: 'Completed',
+                outputs: calculatedOutputs,
+                inputs: resolvedInputs,
+              },
+            }
+          : n
       );
 
       // Update selectedNode if it's the current completed node
       setSelectedNode((prev) => {
-        if (prev?.id === node.id) {
-          return { ...prev, data: { ...prev.data, status: 'Completed' } };
+        if (prev?.id === currentNode.id) {
+          return {
+            ...prev,
+            data: {
+              ...prev.data,
+              status: 'Completed',
+              outputs: calculatedOutputs,
+              inputs: resolvedInputs,
+            },
+          };
         }
         return prev;
       });
 
-      // Add node to executedNodes for sidebar
-      setExecutedNodes((prev) => [...prev, node]);
+      // Add node to executedNodes for sidebar with calculated outputs and resolved inputs
+      setExecutedNodes((prev) => [
+        ...prev,
+        {
+          ...currentNode,
+          data: {
+            ...currentNode.data,
+            status: 'Completed',
+            outputs: calculatedOutputs,
+            inputs: resolvedInputs,
+          },
+        },
+      ]);
     }
 
     setIsExecuting(false);
@@ -590,9 +903,18 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
           onDelete: () => handleDeleteNode(node.id),
           onCopy: () => handleCopyNode(node.id),
           onPlay: () => handlePlayNode(node.id),
+          onAddBranchLeft: () => handleAddBranchLeft(node.id),
+          onAddBranchRight: () => handleAddBranchRight(node.id),
         },
       })),
-    [nodes, handleDeleteNode, handleCopyNode, handlePlayNode]
+    [
+      nodes,
+      handleDeleteNode,
+      handleCopyNode,
+      handlePlayNode,
+      handleAddBranchLeft,
+      handleAddBranchRight,
+    ]
   );
 
   const handleSubmit = useCallback(async () => {
@@ -602,67 +924,180 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
       const starterNode = nodes.find((n) => n.data.isStarter);
       const startNodeId = starterNode?.id || (nodes.length > 0 ? nodes[0].id : null);
 
-      // Helper function to find config from MOCK_DATA_FLOW_POST by node id
-      const findMockConfig = (nodeId) => {
-        const mockNode = MOCK_DATA_FLOW_POST.nodes.find((n) => n.id === nodeId);
-        return mockNode?.config || {};
-      };
+      // Build adjacency list for execution graph
+      const adjacencyList = new Map();
+      const inDegree = new Map();
 
-      // Helper function to find connection description from MOCK_DATA_FLOW_POST
-      const findMockConnectionDescription = (sourceId, targetId) => {
-        const mockConn = MOCK_DATA_FLOW_POST.connections.find(
-          (c) => c.source_node === sourceId && c.target_node === targetId
-        );
-        return mockConn?.description || '';
-      };
+      nodes.forEach((node) => {
+        adjacencyList.set(node.id, []);
+        inDegree.set(node.id, 0);
+      });
 
-      // Build dynamic payload from canvas
+      edges.forEach((edge) => {
+        adjacencyList.get(edge.source).push(edge.target);
+        inDegree.set(edge.target, inDegree.get(edge.target) + 1);
+      });
+
+      // Build execution order (topological sort)
+      const executionOrder = [];
+      const parallelGroups = [];
+      const queue = [];
+
+      nodes.forEach((node) => {
+        if (inDegree.get(node.id) === 0) {
+          queue.push({ id: node.id, level: 0 });
+        }
+      });
+
+      let currentLevel = 0;
+      const processedLevels = new Map();
+
+      while (queue.length > 0) {
+        const currentLevelNodes = queue.filter((item) => item.level === currentLevel);
+
+        if (currentLevelNodes.length === 0) {
+          currentLevel++;
+          continue;
+        }
+
+        const levelNodeIds = currentLevelNodes.map((item) => item.id);
+        parallelGroups.push({
+          level: currentLevel,
+          nodes: levelNodeIds,
+          canRunInParallel: levelNodeIds.length > 1,
+        });
+
+        currentLevelNodes.forEach((item) => {
+          executionOrder.push(item.id);
+          processedLevels.set(item.id, currentLevel);
+          const index = queue.indexOf(item);
+          queue.splice(index, 1);
+
+          const children = adjacencyList.get(item.id) || [];
+          children.forEach((childId) => {
+            const childInDegree = inDegree.get(childId) - 1;
+            inDegree.set(childId, childInDegree);
+
+            if (childInDegree === 0) {
+              queue.push({ id: childId, level: currentLevel + 1 });
+            }
+          });
+        });
+      }
+
+      // Build dynamic payload from canvas - using actual node data
       const flowPayload = {
         id: flowId || `flow-${Date.now()}`,
         name: flowMetadata.name,
         description: flowMetadata.description,
         version: flowMetadata.version,
-        start_node: startNodeId,
-        // Use full variables array from mock
-        variables: MOCK_DATA_FLOW_POST.variables,
-        nodes: nodes.map((node) => {
-          const nodeConfig =
-            node.data.config && Object.keys(node.data.config).length > 0
-              ? node.data.config
-              : findMockConfig(node.id);
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+
+        // Execution configuration
+        execution: {
+          mode: 'graph',
+          timeout: 300000,
+          retryPolicy: {
+            enabled: true,
+            maxRetries: 3,
+            backoff: 'exponential',
+          },
+        },
+
+        // Build variables from actual node inputs marked as global
+        variables: {},
+
+        nodes: nodes.map((node) => ({
+          id: node.id,
+          type: node.data.nodeType || node.type,
+          name: node.data.label,
+          description: node.data.description || '',
+          position: node.position,
+
+          // Use actual node config
+          config: node.data.config || {},
+
+          // Include inputs and outputs
+          inputs: node.data.inputs || {},
+          outputs: node.data.outputs || {},
+
+          // Include dependencies
+          dependencies: edges.filter((e) => e.target === node.id).map((e) => e.source),
+
+          // Execution metadata
+          execution: {
+            status: node.data.status === 'Completed' ? 'completed' : 'idle',
+            startTime: null,
+            endTime: null,
+            duration: null,
+            error: null,
+            retryCount: 0,
+          },
+
+          // UI properties
+          ui: {
+            isStarter: node.data.isStarter || false,
+            isTerminal: node.data.isTerminal || false,
+            showSourceHandle: node.data.showSourceHandle ?? true,
+            showTargetHandle: node.data.showTargetHandle ?? true,
+          },
+        })),
+
+        connections: edges.map((edge) => {
+          // Get source and target nodes
+          const targetNode = nodes.find((n) => n.id === edge.target);
+
+          // Build field-level mappings from target node inputs
+          const fieldMappings = [];
+          if (targetNode?.data?.inputs) {
+            Object.entries(targetNode.data.inputs).forEach(([inputKey, inputConfig]) => {
+              // If this input comes from the source node
+              if (inputConfig.source === 'node' && inputConfig.sourceNode === edge.source) {
+                fieldMappings.push({
+                  sourceOutput: inputConfig.sourceOutput || 'result',
+                  targetInput: inputKey,
+                });
+              }
+            });
+          }
 
           return {
-            id: node.id,
-            type: node.data.nodeType || node.type,
-            name: node.data.label,
-            description: node.data.description || '',
-            enabled: true,
-            config: nodeConfig,
-            position: node.position,
+            id: edge.id,
+            source: edge.source,
+            target: edge.target,
+            sourceHandle: edge.sourceHandle || 'source',
+            targetHandle: edge.targetHandle || 'target',
+            type: edge.type || 'default',
+            label: edge.label || '',
+            data: {
+              mappings: fieldMappings,
+              status: 'idle',
+            },
           };
         }),
-        connections: edges.map((edge) => ({
-          id: edge.id,
-          source_node: edge.source,
-          source_port: 'output',
-          target_node: edge.target,
-          target_port: 'input',
-          description: findMockConnectionDescription(edge.source, edge.target),
-        })),
-        // Use all triggers from mock
-        triggers: MOCK_DATA_FLOW_POST.triggers,
-        // Use enhanced metadata from mock
-        metadata: {
-          ...MOCK_DATA_FLOW_POST.metadata,
-          version_history: [
-            {
-              version: flowMetadata.version || '1.0.0',
-              date: new Date().toISOString().split('T')[0],
-              changes: 'Flow created via builder',
-            },
-          ],
+
+        // Execution graph
+        executionGraph: {
+          executionOrder,
+          parallelGroups,
+          criticalPath: executionOrder,
+          estimatedDuration: parallelGroups.length * 1000,
         },
       };
+
+      // Console log the payload for review with pretty formatting
+      console.log('='.repeat(80));
+      console.log('FLOW SUBMISSION PAYLOAD');
+      console.log('='.repeat(80));
+      console.log(JSON.stringify(flowPayload, null, 2));
+      console.log('='.repeat(80));
+      console.log('Summary:');
+      console.log(`- Total Nodes: ${flowPayload.nodes.length}`);
+      console.log(`- Total Connections: ${flowPayload.connections.length}`);
+      console.log(`- Execution Order: ${flowPayload.executionGraph.executionOrder.join(' → ')}`);
+      console.log(`- Parallel Groups: ${flowPayload.executionGraph.parallelGroups.length}`);
+      console.log('='.repeat(80));
 
       // If parent provided onSubmit handler, call it with the payload
       if (onSubmit) {
@@ -678,7 +1113,37 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
     }
   }, [onSubmit, nodes, edges, flowId, flowMetadata]);
 
-  // Auto-scroll sidebar to latest executed node (force after DOM update)
+  // Add state for editing flow name
+  const [isEditingFlowName, setIsEditingFlowName] = useState(false);
+  const [editingFlowName, setEditingFlowName] = useState(flowMetadata.name);
+
+  // Handle flow name editing
+  const handleFlowNameEdit = useCallback(() => {
+    setIsEditingFlowName(true);
+    setEditingFlowName(flowMetadata.name);
+  }, [flowMetadata.name]);
+
+  const handleFlowNameSave = useCallback(() => {
+    setFlowMetadata((prev) => ({ ...prev, name: editingFlowName }));
+    setIsEditingFlowName(false);
+    toast.success('Flow name updated');
+  }, [editingFlowName]);
+
+  const handleFlowNameCancel = useCallback(() => {
+    setEditingFlowName(flowMetadata.name);
+    setIsEditingFlowName(false);
+  }, [flowMetadata.name]);
+
+  const handleFlowNameKeyDown = useCallback(
+    (e) => {
+      if (e.key === 'Enter') {
+        handleFlowNameSave();
+      } else if (e.key === 'Escape') {
+        handleFlowNameCancel();
+      }
+    },
+    [handleFlowNameSave, handleFlowNameCancel]
+  );
   useEffect(() => {
     if (executedSidebarRef.current) {
       setTimeout(() => {
@@ -693,8 +1158,44 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
   return (
     <>
       <div className="flex justify-between p-4 border-b border-border">
-        <div>
-          <h2 className="text-xl">{flowMetadata.name}</h2>
+        <div className="flex items-center">
+          {isEditingFlowName ? (
+            <div className="flex items-center gap-2">
+              <Input
+                value={editingFlowName}
+                onChange={(e) => setEditingFlowName(e.target.value)}
+                onKeyDown={handleFlowNameKeyDown}
+                onBlur={handleFlowNameSave}
+                className="text-xl h-8 min-w-[200px]"
+                autoFocus
+                placeholder="Enter flow name"
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleFlowNameSave}
+                className="h-8 px-2 text-green-600"
+              >
+                ✓
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleFlowNameCancel}
+                className="h-8 px-2 text-red-600"
+              >
+                ✕
+              </Button>
+            </div>
+          ) : (
+            <h2
+              className="text-xl cursor-pointer hover:text-blue-600 transition-colors"
+              onClick={handleFlowNameEdit}
+              title="Click to edit flow name"
+            >
+              {flowMetadata.name}
+            </h2>
+          )}
         </div>
         <div className="flex flex-row gap-x-2">
           <Button variant="outline" type="button" size="sm" onClick={handleExport}>
@@ -810,6 +1311,64 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
                   <p className="text-xs mt-1 text-muted-foreground">
                     Status: {node.data?.status || 'Completed'}
                   </p>
+
+                  {/* Show Inputs */}
+                  {node.data?.inputs && Object.keys(node.data.inputs).length > 0 && (
+                    <div className="mt-3 p-2 bg-secondary/50 rounded text-xs">
+                      <p className="font-medium mb-1">Inputs:</p>
+                      {Object.entries(node.data.inputs)
+                        .filter(([key, input]) => {
+                          // Show if: has value, is mapped from another node, or is required
+                          return (
+                            (input.value !== null &&
+                              input.value !== undefined &&
+                              input.value !== '') ||
+                            input.source === 'node' ||
+                            input.required
+                          );
+                        })
+                        .map(([key, input]) => (
+                          <div key={key} className="ml-2 mb-1">
+                            <span className="text-muted-foreground">{key}:</span>{' '}
+                            <span className="font-mono">
+                              {input.value !== null && input.value !== undefined
+                                ? JSON.stringify(input.value)
+                                : 'null'}
+                            </span>
+                            {input.source === 'node' && input.sourceNode && (
+                              <span className="text-muted-foreground text-[10px] ml-1">
+                                (from {input.sourceNode})
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                    </div>
+                  )}
+
+                  {/* Show Formula/Calculation */}
+                  {node.data?.config?.formula && (
+                    <div className="mt-2 p-2 bg-primary/10 rounded text-xs">
+                      <p className="font-medium mb-1">Formula:</p>
+                      <p className="font-mono text-[10px] break-all">{node.data.config.formula}</p>
+                    </div>
+                  )}
+
+                  {/* Show Outputs */}
+                  {node.data?.outputs && Object.keys(node.data.outputs).length > 0 && (
+                    <div className="mt-2 p-2 bg-green-500/10 rounded text-xs">
+                      <p className="font-medium mb-1">Outputs:</p>
+                      {Object.entries(node.data.outputs).map(([key, output]) => (
+                        <div key={key} className="ml-2 mb-1">
+                          <span className="text-muted-foreground">{key}:</span>{' '}
+                          <span className="font-mono font-semibold text-green-400">
+                            {output.value !== null && output.value !== undefined
+                              ? JSON.stringify(output.value)
+                              : 'null'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
               {/* Show current executing node if not yet in executedNodes */}
@@ -842,40 +1401,18 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
               'flow-builder__sidebar',
               !selectedNode && 'flow-builder__sidebar--collapsed'
             )}
-            style={{ right: 0 }}
+            style={{ right: 0, overflowY: 'auto', maxHeight: '100vh' }}
           >
             {selectedNode ? (
-              <>
-                <div className="space-y-4">
-                  <div>
-                    <label className="text-sm font-medium">
-                      {selectedNode.data?.label || 'Untitled'}
-                    </label>
-                    <p className="text-sm mt-1 text-muted-foreground">
-                      {selectedNode.data?.description || 'Untitled'}
-                    </p>
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium text-muted-foreground">Type</label>
-                    <p className="text-sm mt-1">{selectedNode.data?.nodeType || 'Unknown'}</p>
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium text-muted-foreground">Status</label>
-                    <p className="text-sm mt-1">{selectedNode.data?.status || 'Idle'}</p>
-                    {selectedNode.data?.status === 'Executing' && (
-                      <p className="text-sm mt-2 text-white font-medium">Node is running...</p>
-                    )}
-                    {selectedNode.data?.status === 'Completed' && (
-                      <p className="text-sm mt-2 text-green-500 font-medium">
-                        Node completed successfully
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </>
+              <NodeConfigPanel
+                node={selectedNode}
+                nodes={nodes}
+                edges={edges}
+                onUpdateNode={handleUpdateNode}
+              />
             ) : (
               <>
-                <div>
+                <div className="p-4">
                   <p className="flow-builder__sidebar-label">Execution in progress</p>
                   <h2 className="flow-builder__sidebar-title">Node execution details</h2>
                 </div>
@@ -949,8 +1486,11 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
       </div>
 
       <AddNodeDialog
-        isOpen={Boolean(addNodeEdge)}
-        onClose={closeAddNodeModal}
+        isOpen={Boolean(addNodeEdge || addBranchMode)}
+        onClose={() => {
+          closeAddNodeModal();
+          setAddBranchMode(null);
+        }}
         agents={agents}
         toolCategories={toolCategories}
         vaults={vaults}
@@ -965,18 +1505,23 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
         knowledgeHubError={knowledgeHubError}
         searchQuery={agentSearch}
         onSearchChange={setAgentSearch}
-        onNodeSelect={handleAddNodeSelection}
+        onNodeSelect={addBranchMode ? handleAddBranchSelection : handleAddNodeSelection}
       />
     </>
   );
 }
 
-export default function FlowBuilder({ flowId, onSubmit }) {
+export default function FlowBuilder({ flowId, initialNodes, initialEdges, onSubmit }) {
   return (
     <ReactFlowProvider>
-      <FlowBuilderCanvas flowId={flowId} onSubmit={onSubmit} />
+      <FlowBuilderCanvas
+        flowId={flowId}
+        initialNodes={initialNodes}
+        initialEdges={initialEdges}
+        onSubmit={onSubmit}
+      />
     </ReactFlowProvider>
   );
 }
 
-export { serializeFlow, loadFlow } from './utils';
+export { serializeFlow, loadFlow, convertBackendFlowToReactFlow } from './utils';

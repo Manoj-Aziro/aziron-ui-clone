@@ -1,4 +1,4 @@
-import { NODE_LIBRARY_MAP, defaultEdgeOptions, MOCK_DATA_FLOW } from './constants';
+import { NODE_LIBRARY_MAP, defaultEdgeOptions } from './constants';
 import { IconTool, IconLock, IconDatabase } from '@tabler/icons-react';
 
 /**
@@ -70,6 +70,63 @@ export function buildNode(type, position, overrides = {}) {
     throw new Error(`Unknown node type: ${type}`);
   }
 
+  // Initialize default inputs and outputs based on node type
+  const defaultInputs = {};
+  const defaultOutputs = {};
+
+  // Common output for most nodes
+  if (!definition.isTerminal) {
+    defaultOutputs.result = {
+      type: 'string',
+      description: 'Main output result from this node',
+      value: null,
+    };
+  }
+
+  // Common input for most nodes (except starter nodes and nodes with specific inputs)
+  if (!definition.isStarter && type !== 'agent' && type !== 'calculation') {
+    defaultInputs.input_data = {
+      type: 'string',
+      required: false,
+      default: '',
+      description: 'Input data for processing',
+      source: 'user',
+      value: null,
+    };
+  }
+
+  // Node-specific defaults
+  if (type === 'calculation') {
+    defaultInputs.operand_a = {
+      type: 'number',
+      required: true,
+      description: 'First operand',
+      source: 'user',
+      value: 0,
+    };
+    defaultInputs.operand_b = {
+      type: 'number',
+      required: true,
+      description: 'Second operand',
+      source: 'user',
+      value: 0,
+    };
+    defaultOutputs.result = {
+      type: 'number',
+      description: 'Calculation result',
+      value: null,
+    };
+  }
+
+  if (type === 'agent') {
+    // Agent nodes start with no default inputs - users add custom inputs as needed
+    defaultOutputs.response = {
+      type: 'string',
+      description: 'Agent response',
+      value: null,
+    };
+  }
+
   return {
     id: overrides.id || generateId(type),
     type: 'base-node',
@@ -84,6 +141,10 @@ export function buildNode(type, position, overrides = {}) {
       showSourceHandle: !definition.isTerminal,
       showTargetHandle: !definition.isStarter,
       status: 'Idle',
+      inputs: defaultInputs,
+      outputs: defaultOutputs,
+      config: {},
+      dependencies: [],
       ...overrides.data,
     },
     dragHandle: '.flow-node__body',
@@ -92,77 +153,106 @@ export function buildNode(type, position, overrides = {}) {
 }
 
 /**
+ * Convert backend flow JSON (like scenario_1_sequential) to React Flow format
+ * @param {Object} backendFlow - Flow from backend with full structure
+ * @returns {Object} Flow with nodes and edges for React Flow
+ */
+export function convertBackendFlowToReactFlow(backendFlow) {
+  if (!backendFlow || !backendFlow.nodes) {
+    throw new Error('Invalid backend flow: missing nodes array');
+  }
+
+  // Convert nodes
+  const reactFlowNodes = backendFlow.nodes.map((backendNode) => {
+    const position = backendNode.position || { x: 0, y: 0 };
+
+    return {
+      id: backendNode.id,
+      type: 'base-node',
+      position,
+      data: {
+        label: backendNode.name || 'Untitled',
+        nodeType: backendNode.type,
+        description: backendNode.description || '',
+        icon: getIconForNodeType(backendNode.type),
+
+        // Input/Output configuration
+        inputs: backendNode.inputs || {},
+        outputs: backendNode.outputs || {},
+        config: backendNode.config || {},
+        dependencies: backendNode.dependencies || [],
+
+        // Execution state
+        status: backendNode.execution?.status === 'completed' ? 'Completed' : 'Idle',
+
+        // UI properties
+        isStarter: backendNode.ui?.isStarter || false,
+        isTerminal: backendNode.ui?.isTerminal || false,
+        showSourceHandle: backendNode.ui?.showSourceHandle ?? true,
+        showTargetHandle: backendNode.ui?.showTargetHandle ?? true,
+      },
+      dragHandle: '.flow-node__body',
+    };
+  });
+
+  // Convert connections/edges
+  const reactFlowEdges = (backendFlow.connections || []).map((connection) => {
+    const edge = {
+      id: connection.id || generateId('edge'),
+      source: connection.source || connection.source_node,
+      target: connection.target || connection.target_node,
+      sourceHandle: connection.sourceHandle || connection.source_port || 'source',
+      targetHandle: connection.targetHandle || connection.target_port || 'target',
+      type: 'addable-edge',
+      animated: false,
+      data: {
+        label: connection.label || '',
+        mappings: connection.data?.mappings || connection.mappings || [],
+        status: connection.data?.status || 'idle',
+      },
+    };
+
+    return edge;
+  });
+
+  return {
+    nodes: reactFlowNodes,
+    edges: reactFlowEdges,
+    name: backendFlow.name || 'Imported Flow',
+    description: backendFlow.description || '',
+    version: backendFlow.version || '1.0.0',
+  };
+}
+
+/**
+ * Get icon component for a node type
+ * @param {string} nodeType - The node type
+ * @returns {Object} Icon component
+ */
+function getIconForNodeType(nodeType) {
+  if (nodeType.startsWith('tool_')) return IconTool;
+  if (nodeType.startsWith('vault_')) return IconLock;
+  if (nodeType.startsWith('knowledgeHub_')) return IconDatabase;
+
+  const nodeDefinition = NODE_LIBRARY_MAP[nodeType];
+  return nodeDefinition?.icon || null;
+}
+
+/**
  * Create the default flow with initial nodes and edges
  * @returns {Object} The default flow {nodes, edges, name, description, version}
  */
 export function createDefaultFlow() {
-  // Use MOCK_DATA_FLOW if available, otherwise use hardcoded default
-  if (MOCK_DATA_FLOW && Array.isArray(MOCK_DATA_FLOW) && MOCK_DATA_FLOW.length > 0) {
-    const mockFlow = MOCK_DATA_FLOW[0];
-    const flow = convertApiFlowToBuilderFlow(mockFlow);
-    return {
-      ...flow,
-      name: mockFlow.name || 'Untitled Flow',
-      description: mockFlow.description || '',
-      version: mockFlow.version || '1.0.0',
-    };
-  }
+  // Start with a simple single input node
+  const nodes = [buildNode('input', { x: 400, y: 300 }, { id: 'node-input-1' })];
 
-  // Fallback to hardcoded flow
-  const nodes = [
-    buildNode('trigger', { x: 80, y: 240 }, { id: 'node-trigger' }),
-    buildNode('jira-details', { x: 320, y: 240 }, { id: 'node-jira-details' }),
-    buildNode('reading-text', { x: 320, y: 420 }, { id: 'node-reading-text' }),
-    buildNode('jira-comments', { x: 580, y: 320 }, { id: 'node-jira-comments' }),
-    buildNode('jira-history', { x: 840, y: 240 }, { id: 'node-jira-history' }),
-    buildNode('history-retrieved', { x: 1100, y: 320 }, { id: 'node-history-retrieved' }),
-    buildNode('rca-analysis', { x: 1380, y: 240 }, { id: 'node-rca-analysis' }),
-    buildNode('rca-complete', { x: 1660, y: 360 }, { id: 'node-rca-complete' }),
-  ];
-
-  const edges = [
-    {
-      id: 'edge-trigger-details',
-      source: 'node-trigger',
-      target: 'node-jira-details',
-    },
-    {
-      id: 'edge-details-reading',
-      source: 'node-jira-details',
-      target: 'node-reading-text',
-    },
-    {
-      id: 'edge-details-comments',
-      source: 'node-jira-details',
-      target: 'node-jira-comments',
-    },
-    {
-      id: 'edge-comments-history',
-      source: 'node-jira-comments',
-      target: 'node-jira-history',
-    },
-    {
-      id: 'edge-history-retrieved',
-      source: 'node-jira-history',
-      target: 'node-history-retrieved',
-    },
-    {
-      id: 'edge-retrieved-analysis',
-      source: 'node-history-retrieved',
-      target: 'node-rca-analysis',
-    },
-    {
-      id: 'edge-analysis-complete',
-      source: 'node-rca-analysis',
-      target: 'node-rca-complete',
-    },
-  ].map((edge) => ({ ...defaultEdgeOptions, ...edge }));
+  const edges = [];
 
   return {
     nodes,
     edges,
-    name: 'JIRA Issue Analyzer',
-    description: 'Analyze JIRA issues and provide root cause analysis',
+    name: 'New Flow',
+    description: 'Start building your flow',
     version: '1.0.0',
   };
 }
@@ -381,30 +471,268 @@ export function validateConnection(connection, nodes, edges) {
 }
 
 /**
- * Serialize a flow to JSON string
+ * Analyze flow dependencies and execution order
+ * @param {Array} nodes - The nodes to analyze
+ * @param {Array} edges - The edges representing connections
+ * @returns {Object} Dependency analysis with execution order and parallel groups
+ */
+export function analyzeDependencies(nodes, edges) {
+  // Build adjacency list and in-degree map
+  const adjacencyList = new Map();
+  const inDegree = new Map();
+  const dependencies = new Map();
+
+  // Initialize
+  nodes.forEach((node) => {
+    adjacencyList.set(node.id, []);
+    inDegree.set(node.id, 0);
+    dependencies.set(node.id, []);
+  });
+
+  // Build graph
+  edges.forEach((edge) => {
+    adjacencyList.get(edge.source).push(edge.target);
+    inDegree.set(edge.target, inDegree.get(edge.target) + 1);
+    dependencies.get(edge.target).push(edge.source);
+  });
+
+  // Topological sort using Kahn's algorithm
+  const executionOrder = [];
+  const parallelGroups = [];
+  const queue = [];
+  const levels = new Map();
+
+  // Find all nodes with no dependencies (level 0)
+  nodes.forEach((node) => {
+    if (inDegree.get(node.id) === 0) {
+      queue.push({ id: node.id, level: 0 });
+      levels.set(node.id, 0);
+    }
+  });
+
+  let currentLevel = 0;
+  let maxLevel = 0;
+
+  while (queue.length > 0) {
+    // Get all nodes at current level
+    const currentLevelNodes = queue.filter((item) => item.level === currentLevel);
+
+    if (currentLevelNodes.length === 0) {
+      currentLevel++;
+      continue;
+    }
+
+    // Add nodes at this level to parallel group
+    const parallelNodeIds = currentLevelNodes.map((item) => item.id);
+    if (parallelNodeIds.length > 0) {
+      parallelGroups.push({
+        level: currentLevel,
+        nodes: parallelNodeIds,
+        canRunInParallel: parallelNodeIds.length > 1,
+      });
+    }
+
+    // Process nodes at current level
+    currentLevelNodes.forEach((item) => {
+      executionOrder.push(item.id);
+      const index = queue.indexOf(item);
+      queue.splice(index, 1);
+
+      // Add children to queue
+      const children = adjacencyList.get(item.id) || [];
+      children.forEach((childId) => {
+        const childInDegree = inDegree.get(childId) - 1;
+        inDegree.set(childId, childInDegree);
+
+        if (childInDegree === 0) {
+          const childLevel = item.level + 1;
+          queue.push({ id: childId, level: childLevel });
+          levels.set(childId, childLevel);
+          maxLevel = Math.max(maxLevel, childLevel);
+        }
+      });
+    });
+  }
+
+  // Find critical path (longest path through the graph)
+  const criticalPath = findCriticalPath(nodes, edges, levels);
+
+  return {
+    executionOrder,
+    parallelGroups,
+    criticalPath,
+    dependencies: Object.fromEntries(dependencies),
+    levels: Object.fromEntries(levels),
+    maxLevel,
+  };
+}
+
+/**
+ * Find the critical path through the flow graph
+ * @param {Array} nodes - The nodes
+ * @param {Array} edges - The edges
+ * @param {Map} levels - Node levels from topological sort
+ * @returns {Array} Node IDs in critical path
+ */
+function findCriticalPath(nodes, edges, levels) {
+  const path = [];
+
+  // Start from the highest level node
+  let maxLevel = 0;
+  let currentNode = null;
+
+  nodes.forEach((node) => {
+    const level = levels.get(node.id) || 0;
+    if (level > maxLevel) {
+      maxLevel = level;
+      currentNode = node.id;
+    }
+  });
+
+  if (!currentNode) return path;
+
+  // Trace back through dependencies
+  path.unshift(currentNode);
+  let currentLevel = maxLevel;
+
+  while (currentLevel > 0) {
+    const incomingEdges = edges.filter((edge) => edge.target === currentNode);
+
+    if (incomingEdges.length === 0) break;
+
+    // Pick the source with the highest level (longest path)
+    let nextNode = null;
+    let nextLevel = -1;
+
+    incomingEdges.forEach((edge) => {
+      const sourceLevel = levels.get(edge.source) || 0;
+      if (sourceLevel > nextLevel) {
+        nextLevel = sourceLevel;
+        nextNode = edge.source;
+      }
+    });
+
+    if (nextNode) {
+      path.unshift(nextNode);
+      currentNode = nextNode;
+      currentLevel = nextLevel;
+    } else {
+      break;
+    }
+  }
+
+  return path;
+}
+
+/**
+ * Serialize a flow to comprehensive JSON string
  * @param {Array} nodes - The nodes to serialize
  * @param {Array} edges - The edges to serialize
+ * @param {Object} metadata - Optional flow metadata
  * @returns {string} JSON string representation
  */
-export function serializeFlow(nodes, edges) {
-  const serializableNodes = nodes.map((node) => ({
-    ...node,
+export function serializeFlow(nodes, edges, metadata = {}) {
+  // Analyze dependencies
+  const analysis = analyzeDependencies(nodes, edges);
+
+  // Prepare nodes with full structure
+  const serializableNodes = nodes.map((node) => {
+    const nodeDependencies = analysis.dependencies[node.id] || [];
+
+    return {
+      id: node.id,
+      type: node.data?.nodeType || node.type,
+      name: node.data?.label || 'Untitled Node',
+      description: node.data?.description || '',
+      position: node.position,
+
+      // Configuration
+      config: node.data?.config || {},
+
+      // Inputs
+      inputs: node.data?.inputs || {},
+
+      // Outputs
+      outputs: node.data?.outputs || {},
+
+      // Dependencies
+      dependencies: nodeDependencies,
+
+      // Execution metadata
+      execution: node.data?.execution || {
+        status: 'idle',
+        startTime: null,
+        endTime: null,
+        duration: null,
+        error: null,
+        retryCount: 0,
+      },
+
+      // UI data
+      ui: {
+        isStarter: node.data?.isStarter || false,
+        isTerminal: node.data?.isTerminal || false,
+        showSourceHandle: node.data?.showSourceHandle !== false,
+        showTargetHandle: node.data?.showTargetHandle !== false,
+      },
+    };
+  });
+
+  // Prepare edges with data mappings
+  const serializableEdges = edges.map((edge) => ({
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+    sourceHandle: edge.sourceHandle || 'source',
+    targetHandle: edge.targetHandle || 'target',
+    type: edge.type || 'default',
+    label: edge.label || '',
     data: {
-      ...node.data,
-      icon: undefined,
+      mappings: edge.data?.mappings || [],
+      status: edge.data?.status || 'idle',
     },
   }));
 
-  const serializableEdges = edges.map((edge) => ({ ...edge }));
+  // Build complete flow structure
+  const flowData = {
+    id: metadata.id || generateId('flow'),
+    name: metadata.name || 'Untitled Flow',
+    description: metadata.description || '',
+    version: metadata.version || '1.0.0',
+    createdAt: metadata.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
 
-  return JSON.stringify(
-    {
-      nodes: serializableNodes,
-      edges: serializableEdges,
+    // Execution configuration
+    execution: {
+      mode: 'graph',
+      timeout: 300000,
+      retryPolicy: {
+        enabled: true,
+        maxRetries: 3,
+        backoff: 'exponential',
+      },
     },
-    null,
-    2
-  );
+
+    // Nodes and connections
+    nodes: serializableNodes,
+    connections: serializableEdges,
+
+    // Execution graph analysis
+    executionGraph: {
+      executionOrder: analysis.executionOrder,
+      parallelGroups: analysis.parallelGroups,
+      criticalPath: analysis.criticalPath,
+      estimatedDuration: null, // Can be calculated based on node timeouts
+    },
+
+    // Global variables
+    variables: metadata.variables || {},
+
+    // Execution results (populated after execution)
+    executionResults: null,
+  };
+
+  return JSON.stringify(flowData, null, 2);
 }
 
 /**
@@ -419,10 +747,53 @@ export function loadFlow(payload) {
 
   try {
     const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
-    const nodes = (Array.isArray(data.nodes) ? data.nodes : []).map((node) => {
-      const nodeType = node?.data?.nodeType;
+
+    // Handle both old and new format
+    const nodesData = data.nodes || [];
+    const edgesData = data.connections || data.edges || [];
+
+    const nodes = (Array.isArray(nodesData) ? nodesData : []).map((node) => {
+      const nodeType = node?.type || node?.data?.nodeType;
       const definition = NODE_LIBRARY_MAP[nodeType] || {};
 
+      // Handle new format with detailed structure
+      if (node.inputs || node.outputs || node.config) {
+        return {
+          id: node.id,
+          type: 'base-node',
+          position: node.position || { x: 0, y: 0 },
+          dragHandle: '.flow-node__body',
+          data: {
+            nodeType,
+            icon: definition.icon,
+            label: node.name || node.label || definition.label || 'Node',
+            description: node.description || definition.description || '',
+
+            // New structure fields
+            inputs: node.inputs || {},
+            outputs: node.outputs || {},
+            config: node.config || {},
+            dependencies: node.dependencies || [],
+            execution: node.execution || {
+              status: 'idle',
+              startTime: null,
+              endTime: null,
+              duration: null,
+              error: null,
+              retryCount: 0,
+            },
+
+            // UI fields
+            showSourceHandle: node.ui?.showSourceHandle !== false,
+            showTargetHandle: node.ui?.showTargetHandle !== false,
+            isStarter: node.ui?.isStarter || definition.isStarter || false,
+            isTerminal: node.ui?.isTerminal || definition.isTerminal || false,
+            status: node.execution?.status || 'Idle',
+          },
+        };
+      }
+
+      // Handle old format (backward compatibility)
       return {
         ...node,
         type: 'base-node',
@@ -444,6 +815,12 @@ export function loadFlow(payload) {
           isStarter: node.data?.isStarter ?? Boolean(definition.isStarter),
           isTerminal: node.data?.isTerminal ?? Boolean(definition.isTerminal),
           status: node.data?.status || 'Idle',
+
+          // Initialize new fields if not present
+          inputs: node.data?.inputs || {},
+          outputs: node.data?.outputs || {},
+          config: node.data?.config || {},
+          dependencies: node.data?.dependencies || [],
         },
         position: {
           x: node.position?.x || 0,
@@ -452,16 +829,32 @@ export function loadFlow(payload) {
       };
     });
 
-    const edges = (Array.isArray(data.edges) ? data.edges : []).map((edge) => ({
+    const edges = (Array.isArray(edgesData) ? edgesData : []).map((edge) => ({
       ...defaultEdgeOptions,
-      ...edge,
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      sourceHandle: edge.sourceHandle || 'source',
+      targetHandle: edge.targetHandle || 'target',
+      type: edge.type || 'addable-edge',
+      label: edge.label || '',
+      data: edge.data || {},
     }));
 
     return {
       nodes,
       edges,
+      metadata: {
+        id: data.id,
+        name: data.name,
+        description: data.description,
+        version: data.version,
+        variables: data.variables,
+        executionGraph: data.executionGraph,
+      },
     };
-  } catch {
+  } catch (error) {
+    console.error('Failed to load flow:', error);
     throw new Error('Invalid flow JSON.');
   }
 }

@@ -34,6 +34,16 @@ export function BaseNode({ data, selected }) {
     data?.onPlay?.();
   };
 
+  const handleAddLeft = (e) => {
+    e.stopPropagation();
+    data?.onAddBranchLeft?.();
+  };
+
+  const handleAddRight = (e) => {
+    e.stopPropagation();
+    data?.onAddBranchRight?.();
+  };
+
   // Special rendering for agent node
   const isAgent = data.nodeType === 'agent';
 
@@ -77,6 +87,26 @@ export function BaseNode({ data, selected }) {
           className="flow-node__handle flow-node__handle--source"
         />
       ) : null}
+      {!data.isStarter && (
+        <button
+          type="button"
+          className="flow-node__add-branch-btn flow-node__add-branch-btn--left"
+          onClick={handleAddLeft}
+          title="Add branch from left"
+        >
+          <IconPlus size={14} stroke={2} />
+        </button>
+      )}
+      {!data.isTerminal && (
+        <button
+          type="button"
+          className="flow-node__add-branch-btn flow-node__add-branch-btn--right"
+          onClick={handleAddRight}
+          title="Add branch to right"
+        >
+          <IconPlus size={14} stroke={2} />
+        </button>
+      )}
       {selected && (
         <div className="flow-node__actions">
           <button
@@ -120,6 +150,10 @@ BaseNode.propTypes = {
     onDelete: PropTypes.func,
     onCopy: PropTypes.func,
     onPlay: PropTypes.func,
+    onAddBranchLeft: PropTypes.func,
+    onAddBranchRight: PropTypes.func,
+    isStarter: PropTypes.bool,
+    isTerminal: PropTypes.bool,
   }).isRequired,
   selected: PropTypes.bool,
 };
@@ -189,20 +223,6 @@ export function AddableEdge({
         </marker>
       </defs>
       <BaseEdge id={id} path={edgePath} markerEnd={customMarkerEnd} style={customStyle} />
-      {!data?.isExecuting && (
-        <EdgeLabelRenderer>
-          <button
-            type="button"
-            className="flow-builder__add-node-button"
-            style={{
-              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-            }}
-            onClick={handleClick}
-          >
-            <IconPlus size={14} />
-          </button>
-        </EdgeLabelRenderer>
-      )}
     </g>
   );
 }

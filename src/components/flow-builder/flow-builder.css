@@ -273,6 +273,51 @@
   transform: translateY(0);
 }
 
+/* Add Branch Buttons */
+.flow-node__add-branch-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--flow-border-color);
+  background: var(--flow-surface);
+  color: var(--flow-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  z-index: 10;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.flow-node:hover .flow-node__add-branch-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.flow-node__add-branch-btn:hover {
+  /* background: var(--flow-accent);
+  color: white; */
+  border-color: var(--flow-accent);
+  transform: translateY(-50%) scale(1.1);
+}
+
+.flow-node__add-branch-btn:active {
+  transform: translateY(-50%) scale(0.95);
+}
+
+.flow-node__add-branch-btn--left {
+  left: -12px;
+}
+
+.flow-node__add-branch-btn--right {
+  right: -12px;
+}
+
 .flow-node__body {
   display: flex;
   align-items: center;
