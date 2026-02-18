@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { BookOpen, Code2, ListChecks, Loader2, Search, Send, Sparkles } from 'lucide-react';
+import { Loader2, Send } from 'lucide-react';
 
 import cityIllustration from '@/assets/svg/city.svg';
 import { Button } from '@/components/ui/button';
@@ -9,14 +9,6 @@ import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
-
-const quickActions = [
-  { label: 'Code', icon: Code2 },
-  { label: 'Learn', icon: BookOpen },
-  { label: 'Prepare', icon: ListChecks },
-  { label: 'Research', icon: Search },
-  { label: 'Summarise', icon: Sparkles },
-];
 
 function LandingView({
   fullName,
@@ -94,19 +86,6 @@ function LandingView({
             </div>
           </div>
         </form>
-
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          {quickActions.map((action) => (
-            <Button
-              key={action.label}
-              variant="outline"
-              className="flex items-center gap-2 rounded-full border-border bg-background/50 px-4 py-2 hover:bg-background/80"
-            >
-              <action.icon className="h-4 w-4" />
-              {action.label}
-            </Button>
-          ))}
-        </div>
       </div>
 
       <div className="pointer-events-none absolute bottom-0 left-0 right-0 flex w-full justify-center overflow-hidden">

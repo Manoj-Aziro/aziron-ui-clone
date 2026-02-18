@@ -15,13 +15,12 @@ import {
 import PropTypes from 'prop-types';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Streamdown } from 'streamdown';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
+import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { useAgentSidebar } from '@/components/app-layout';
-import DocumentPreview from '@/components/chat/DocumentPreview';
-import FileMessageBubble from '@/components/chat/FileMessageBubble';
+import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
 import { SidebarRight } from '@/components/sidebar-right';
@@ -45,7 +44,6 @@ import { getConversationDetail, getConversationHistory } from '@/services/apiSer
 import { isAbortError, validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { getLoadingMessage } from '@/utils/chat-loading';
-import { extractDocumentData } from '@/utils/document-data';
 import { downloadPdf } from '@/utils/download-util';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import {
@@ -63,6 +61,7 @@ import {
   validateFileSize,
   lazyLoadFileData,
 } from './utils';
+import { VITAL_EVENTS_GROUPS } from './constants';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -76,8 +75,100 @@ function showLeftPanel(isRpan, isMob) {
   }
 }
 
+// Group consecutive thinking events that appear before agent responses
+function groupImportantEvents(messages) {
+  const result = [];
+  let eventGroup = [];
+  let previousEvent = '';
+  let currentEvent = '';
+
+  for (let i = 0; i < messages.length; i++) {
+    const msg = messages[i];
+
+    const isThinkingEvent =
+      msg.sender === 'agent' &&
+      msg.model === 'stream-event' &&
+      (msg.metadata?.eventType === 'thinking' || msg.metadata?.eventType === 'agent_thinking');
+
+    const isToolExecutionEvent =
+      msg.sender === 'agent' &&
+      msg.model === 'stream-event' &&
+      (msg.metadata?.eventType === 'tool_execution_start' ||
+        msg.metadata?.eventType === 'tool_execution_complete');
+
+    if (isThinkingEvent) {
+      currentEvent = VITAL_EVENTS_GROUPS.REASONING;
+    } else if (isToolExecutionEvent) {
+      currentEvent = VITAL_EVENTS_GROUPS.TOOL_CALL;
+    } else {
+      currentEvent = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
+    }
+
+    if (!previousEvent) previousEvent = currentEvent;
+
+    if (currentEvent !== VITAL_EVENTS_GROUPS.AGENT_ANSWER) {
+      if (previousEvent === currentEvent) {
+        // Add to current event group
+        eventGroup.push(msg);
+      } else {
+        // Different event type - push previous group if exists, start new group
+        if (eventGroup.length > 0) {
+          result.push({
+            type: `${previousEvent}-group`,
+            eventType: previousEvent,
+            id: `${previousEvent}-group-${eventGroup[0].id}`,
+            eventGroupSteps: eventGroup.map((step) => ({
+              id: step.id,
+              content: step.data,
+              timestamp: step.metadata?.timestamp,
+            })),
+          });
+        }
+
+        eventGroup = [msg];
+        previousEvent = currentEvent;
+      }
+    } else {
+      // Current message is AGENT_ANSWER - push any pending event group first
+      if (eventGroup.length > 0) {
+        result.push({
+          type: `${previousEvent}-group`,
+          eventType: previousEvent,
+          id: `${previousEvent}-group-${eventGroup[0].id}`,
+          eventGroupSteps: eventGroup.map((step) => ({
+            id: step.id,
+            content: step.data,
+            timestamp: step.metadata?.timestamp,
+          })),
+        });
+        eventGroup = [];
+      }
+
+      // Add the current message
+      result.push(msg);
+      previousEvent = currentEvent;
+    }
+  }
+
+  // If the last event of an agent reply is not actual message rather thinking/tool event(s), include that in the result array.
+  if (eventGroup.length > 0) {
+    result.push({
+      type: `${previousEvent}-group`,
+      eventType: previousEvent,
+      id: `${previousEvent}-group-${eventGroup[0].id}`,
+      eventGroupSteps: eventGroup.map((step) => ({
+        id: step.id,
+        content: step.data,
+        timestamp: step.metadata?.timestamp,
+      })),
+    });
+  }
+
+  return result;
+}
+
 export function AgentChatSidebar({ agent, onClose, ...props }) {
-  const { onToggle, setPreview, closePan, rightRef, isFullWidth } = useResizableLayout();
+  const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
   const isMob = useIsMobile(1024);
 
   // Use isFullWidth from useResizableLayout context as the source of truth for expansion state
@@ -496,6 +587,53 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     }
   };
 
+  const handleDocumentDownload = async (documentData) => {
+    try {
+      const documentType = documentData.metadata?.type || 'resume';
+      const documentTemplate = documentData.metadata?.template || 'professional';
+
+      await downloadPdf(
+        documentData.data || documentData,
+        documentType,
+        documentTemplate,
+        documentData.name
+      );
+    } catch (error) {
+      console.error('Failed to download document:', error);
+    }
+  };
+
+  const handleDocumentPreview = (documentData) => {
+    setPreview();
+    setPreviewData({
+      originalFile: {
+        name: documentData.name || 'document.pdf',
+        type: documentData.type || 'application/pdf',
+        data: documentData.data,
+        size: documentData.size,
+      },
+      convertedData: documentData.data,
+      showOriginal: false,
+      documentType: documentData.metadata?.type || 'resume',
+      documentTemplate: documentData.metadata?.template || 'professional',
+    });
+  };
+
+  const handleFileAttachmentClick = async (fileAttachment) => {
+    const result = await handleFilePreview(fileAttachment, import.meta.env.DEV);
+
+    if (!result.success) {
+      toast.error(result.error.title, {
+        description: result.error.description,
+      });
+      return;
+    }
+
+    setPreviewData(result.data);
+    setPreview();
+    setLeftSidebarOpen(false);
+  };
+
   const isPreviewEnabled = Boolean(agent?.isPreview ?? agent?.is_preview);
 
   const headerContent = (
@@ -525,6 +663,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     ) : null;
 
   const classes = getChatSidebarClasses(isExpanded, previewData, cn);
+  const groupedMessages = groupImportantEvents(messages);
 
   return (
     <Group orientation="horizontal">
@@ -617,164 +756,38 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               </p>
                             </div>
                           ) : (
-                            messages.map((msg) => {
-                              const isAgentMessage = msg.sender === 'agent';
-                              const isError = isAgentMessage && msg.error;
-
-                              let documentData =
-                                isAgentMessage && !isError ? extractDocumentData(msg.data) : null;
-
-                              // Merge message metadata into documentData if available
-                              if (documentData && msg.metadata) {
-                                documentData = {
-                                  ...documentData,
-                                  metadata: {
-                                    ...documentData.metadata,
-                                    ...msg.metadata,
-                                  },
-                                };
-                              }
-
-                              const messageAlignment = isAgentMessage
-                                ? 'justify-start'
-                                : 'justify-end';
-                              const hasFileAttachments =
-                                !isAgentMessage &&
-                                msg.fileAttachments &&
-                                msg.fileAttachments.length > 0;
-
-                              // Skip rendering error messages with no displayable content
-                              if (isError && typeof msg.data !== 'string') {
-                                return null;
-                              }
-
-                              const wrapperClass = cn(
-                                'text-sm break-words',
-                                isAgentMessage
-                                  ? isError
-                                    ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
-                                    : 'text-foreground'
-                                  : hasFileAttachments
-                                    ? 'rounded-lg bg-muted p-3 text-foreground'
-                                    : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
-                              );
-
-                              // Set appropriate width based on content type
-                              const containerMaxWidth = isAgentMessage
-                                ? documentData
-                                  ? 'max-w-md' // Constrained width for document previews
-                                  : 'w-full' // Full width for text messages
-                                : hasFileAttachments
-                                  ? 'max-w-[95%] min-w-[280px]'
-                                  : 'max-w-[80%]';
-
-                              return (
-                                <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
+                            groupedMessages.map((item, index) => {
+                              // Handle event groups (thinking or tool execution)
+                              if (item.type && item.type.endsWith('-group')) {
+                                return (
                                   <div
-                                    className={cn(
-                                      'flex flex-col gap-1',
-                                      containerMaxWidth,
-                                      !isAgentMessage && 'items-end'
-                                    )}
+                                    key={item.id}
+                                    className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out"
                                   >
-                                    <div className={wrapperClass}>
-                                      {isAgentMessage ? (
-                                        isError ? (
-                                          // Error messages - msg.data guaranteed to be string here due to early return
-                                          <div className="flex items-start gap-2">
-                                            <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5" />
-                                            <span>{msg.data}</span>
-                                          </div>
-                                        ) : documentData ? (
-                                          <DocumentPreview
-                                            documentData={documentData}
-                                            onDownload={async () => {
-                                              try {
-                                                const documentType =
-                                                  documentData.metadata?.type || 'resume';
-                                                const documentTemplate =
-                                                  documentData.metadata?.template || 'professional';
-
-                                                await downloadPdf(
-                                                  documentData.data || documentData,
-                                                  documentType,
-                                                  documentTemplate,
-                                                  documentData.name
-                                                );
-                                              } catch (error) {
-                                                console.error(
-                                                  'Failed to download document:',
-                                                  error
-                                                );
-                                              }
-                                            }}
-                                            onPreview={() => {
-                                              setPreview();
-
-                                              setPreviewData({
-                                                originalFile: {
-                                                  name: documentData.name || 'document.pdf',
-                                                  type: documentData.type || 'application/pdf',
-                                                  data: documentData.data,
-                                                  size: documentData.size,
-                                                },
-                                                convertedData: documentData.data,
-                                                showOriginal: false,
-                                                documentType:
-                                                  documentData.metadata?.type || 'resume',
-                                                documentTemplate:
-                                                  documentData.metadata?.template || 'professional',
-                                              });
-                                            }}
-                                          />
-                                        ) : (
-                                          <div className="min-w-0 overflow-x-auto">
-                                            <Streamdown className="prose prose-sm max-w-none dark:prose-invert">
-                                              {msg.data}
-                                            </Streamdown>
-                                          </div>
-                                        )
-                                      ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
-                                        <div className="flex flex-col gap-2 w-full">
-                                          {msg.fileAttachments.map((fileAttachment, index) => (
-                                            <FileMessageBubble
-                                              key={`${msg.id}-file-${index}`}
-                                              fileAttachment={fileAttachment}
-                                              onClick={async () => {
-                                                const result = await handleFilePreview(
-                                                  fileAttachment,
-                                                  import.meta.env.DEV
-                                                );
-
-                                                if (!result.success) {
-                                                  toast.error(result.error.title, {
-                                                    description: result.error.description,
-                                                  });
-                                                  return;
-                                                }
-
-                                                setPreviewData(result.data);
-                                                setPreview();
-                                                setLeftSidebarOpen(false);
-                                              }}
-                                            />
-                                          ))}
-                                          {typeof msg.data === 'string' && msg.data.trim() && (
-                                            <div className="whitespace-pre-wrap">{msg.data}</div>
-                                          )}
-                                        </div>
-                                      ) : (
-                                        <div className="whitespace-pre-wrap">{msg.data}</div>
-                                      )}
+                                    <div className="w-full max-w-full">
+                                      <ChatStatusAccordion
+                                        steps={item.eventGroupSteps}
+                                        eventType={item.eventType}
+                                        isStreaming={
+                                          (status === 'loading' || status === 'streaming') &&
+                                          index >= groupedMessages.length - 2
+                                        }
+                                      />
                                     </div>
-                                    {!isAgentMessage && msg.aborted && (
-                                      <div className="flex items-center gap-1.5 px-2 py-0.5 text-xs text-muted-foreground">
-                                        <AlertCircle className="h-3 w-3" />
-                                        <span>Message aborted</span>
-                                      </div>
-                                    )}
                                   </div>
-                                </div>
+                                );
+                              }
+
+                              const msg = item;
+                              return (
+                                <ChatMessageItem
+                                  key={msg.id}
+                                  message={msg}
+                                  isStreaming={status === 'streaming'}
+                                  onDocumentDownload={handleDocumentDownload}
+                                  onDocumentPreview={handleDocumentPreview}
+                                  onFileAttachmentClick={handleFileAttachmentClick}
+                                />
                               );
                             })
                           )}

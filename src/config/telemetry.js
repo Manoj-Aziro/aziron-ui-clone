@@ -22,7 +22,24 @@ import {
 // import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 // import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export const setupTelemetry = async () => {
+  const otelBaseUrl = (import.meta.env.VITE_OTEL_URL || '').trim();
+  if (!otelBaseUrl) {
+    return;
+  }
+
+  const traceExportUrl = new URL('/v1/traces', otelBaseUrl).toString();
+  const backendBaseUrl = (import.meta.env.VITE_BACKEND_BASE_URL || '').trim();
+  const propagateUrls = [];
+
+  if (backendBaseUrl) {
+    propagateUrls.push(new RegExp(`^${escapeRegExp(backendBaseUrl)}`));
+  }
+
+  propagateUrls.push(new RegExp(`^${escapeRegExp(otelBaseUrl)}`));
+
   const { ZoneContextManager } = await import('@opentelemetry/context-zone');
 
   let resource = resourceFromAttributes({
@@ -38,7 +55,7 @@ export const setupTelemetry = async () => {
     spanProcessors: [
       new BatchSpanProcessor(
         new OTLPTraceExporter({
-          url: `${import.meta.env.VITE_OTEL_URL}/v1/traces`,
+          url: traceExportUrl,
         }),
         {
           scheduledDelayMillis: 500, // Adjust the delay as needed
@@ -62,12 +79,9 @@ export const setupTelemetry = async () => {
       new DocumentLoadInstrumentation(),
       new FetchInstrumentation({
         // Ignore certain URLs from being instrumented
-        ignoreUrls: [/localhost:8090\/sockjs-node/], //todo : ignoreUrls only excludes the dev sockjs endpoint. You should also ignore your OTLP collector URL so the exporter’s own network requests aren’t instrumented (avoids noisy spans / potential feedback loops).
+        ignoreUrls: [/localhost:8090\/sockjs-node/, new RegExp(`^${escapeRegExp(otelBaseUrl)}`)],
         // Add custom headers to your outgoing requests
-        propagateTraceHeaderCorsUrls: [
-          //todo :FetchInstrumentation is configured to propagate trace headers to every URL (/.+/g). This can leak trace context to third-party origins and can trigger CORS preflights/failures. Restrict propagateTraceHeaderCorsUrls to your backend/collector origins only. Suggested change:          new RegExp(`^${window.location.origin}`),  new RegExp(`^${import.meta.env.VITE_OTEL_URL}`),
-          /.+/g, // Propagate to all URLs, for demo purposes
-        ],
+        propagateTraceHeaderCorsUrls: propagateUrls,
       }),
       //! Do not delete - this automatically instruments api/xmlhttprequest calls
       // new XMLHttpRequestInstrumentation({
