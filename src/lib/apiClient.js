@@ -1,12 +1,18 @@
 import axios from 'axios';
 
-import store from '@/redux/store';
+import { clearAuthState, loadAuthState } from '@/lib/authStorage';
 import { logout } from '@/redux/slices/authSlice';
 import { propagation, trace, context as otContext, SpanStatusCode } from '@opentelemetry/api';
+import store from '@/redux/store';
 
 const LOGIN_PATH = '/login';
 
 const tracer = trace.getTracer('aziron-ui/api-client');
+let storeRef = null;
+
+export const setApiClientStore = (store) => {
+  storeRef = store;
+};
 
 const redirectToLogin = () => {
   if (typeof window === 'undefined') {
@@ -22,6 +28,26 @@ const apiClient = axios.create({
   baseURL: import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080',
 });
 
+const getToken = () => {
+  const authFromStore = storeRef?.getState?.()?.auth;
+  const tokenFromStore = authFromStore?.token;
+  if (tokenFromStore) {
+    return tokenFromStore;
+  }
+
+  const persistedAuth = loadAuthState();
+  return persistedAuth?.token ?? null;
+};
+
+const clearSessionAndRedirect = () => {
+  if (storeRef?.dispatch) {
+    storeRef.dispatch(logout());
+  } else {
+    clearAuthState();
+  }
+  redirectToLogin();
+};
+
 // Request interceptor for authentication
 apiClient.interceptors.request.use(
   (config) => {
@@ -31,13 +57,10 @@ apiClient.interceptors.request.use(
       return restConfig;
     }
 
-    const state = store.getState();
-    const token = state.auth.token;
+    const token = getToken();
 
     if (!token) {
-      store.dispatch(logout());
-      redirectToLogin();
-
+      clearSessionAndRedirect();
       return Promise.reject(new Error('Missing authentication token'));
     }
     const headers = { ...(restConfig.headers ?? {}) };
@@ -102,7 +125,7 @@ apiClient.interceptors.response.use(
         if (error.response) {
           span.setAttribute('http.status_code', error.response.status);
         }
-        span.setStatus({ code: SpanStatusCode.ERROR, message: error.message }); // 2 == ERROR in semantic conventions
+        span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
         span.end();
       }
     } catch {
@@ -110,8 +133,7 @@ apiClient.interceptors.response.use(
     }
 
     if (error.response?.status === 401) {
-      store.dispatch(logout());
-      redirectToLogin();
+      clearSessionAndRedirect();
     }
 
     return Promise.reject(error);

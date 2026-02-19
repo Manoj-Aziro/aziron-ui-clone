@@ -82,6 +82,8 @@ function Vaults() {
     setOpen(true);
   }, []);
 
+  const [resetTrigger, setResetTrigger] = useState(0);
+
   const handleSecretCreated = useCallback((secret) => {
     setSecrets((prev) => {
       // If editing, replace; else, add
@@ -95,6 +97,8 @@ function Vaults() {
     });
     setEditKey(null);
     setEditVault(null);
+    // Trigger reset to close any open eye icons
+    setResetTrigger((prev) => prev + 1);
   }, []);
 
   const hasSecrets = secrets.length > 0;
@@ -109,11 +113,7 @@ function Vaults() {
           </p>
         </div>
         <div>
-          <Button
-            variant="outline"
-            onClick={() => openCreateVaultDialog()}
-            className="bg-[#222B36]"
-          >
+          <Button variant="outline" onClick={() => openCreateVaultDialog()}>
             <Plus className="h-4 w-4" />
             Add Secret
           </Button>
@@ -148,7 +148,13 @@ function Vaults() {
       />
 
       {!loading && hasSecrets && (
-        <VaultTable vaults={secrets} loading={false} onEdit={handleEdit} onDelete={handleDelete} />
+        <VaultTable
+          vaults={secrets}
+          loading={false}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          triggerReset={resetTrigger}
+        />
       )}
 
       {loading && <VaultTable vaults={[]} loading={true} />}
@@ -156,7 +162,7 @@ function Vaults() {
       {/* Custom Confirm Dialog for Delete */}
       <ConfirmDialog
         open={deleteDialog.open}
-        title="Delete Secret"
+        title="Delete"
         description="Are you sure you want to delete this vault key? This action cannot be undone."
         confirmLabel="Delete"
         cancelLabel="Cancel"

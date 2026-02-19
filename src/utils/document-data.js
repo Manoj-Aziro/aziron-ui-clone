@@ -1,13 +1,9 @@
 /**
  * Utility to parse and detect document payloads from messages.
- * Supports multiple payload formats including AdaptiveCard JSON and direct document structures.
+ * Supports direct JSON payloads and JSON code blocks.
  */
 
-// Constants
-const ADAPTIVE_CARD_TYPE = 'adaptivecard';
-const ACTION_SET_TYPE = 'ActionSet';
 const PREVIEW_VIEW_TYPE = 'preview';
-const ACTION_TYPES = { DOWNLOAD: 'download', PREVIEW: 'preview' };
 const JSON_CODE_BLOCK_REGEX = /```json\s*([\s\S]*?)```/gi;
 
 /**
@@ -50,49 +46,40 @@ const findJsonCodeBlocks = (text) => {
   return blocks;
 };
 
+const isPreviewPayload = (obj) => obj?.metadata?.viewType === PREVIEW_VIEW_TYPE;
+
 /**
  * Checks if an object has document-like structure.
  * @param {Object} obj - Object to check
  * @returns {boolean} True if object has document properties
  */
 const hasDocumentStructure = (obj) => {
-  return Boolean(obj?.metadata || obj?.data || obj?.sections);
-};
+  if (!isObject(obj)) return false;
+  if (isPreviewPayload(obj)) return true;
+  if (isPreviewPayload(obj?.payload)) return true;
 
-/**
- * Checks if an object is an AdaptiveCard.
- * @param {Object} obj - Object to check
- * @returns {boolean} True if object is an AdaptiveCard
- */
-const isAdaptiveCard = (obj) => {
-  return typeof obj?.type === 'string' && obj.type.toLowerCase() === ADAPTIVE_CARD_TYPE;
-};
+  const metadata = isObject(obj.metadata) ? obj.metadata : {};
 
-/**
- * Extracts document data from AdaptiveCard actions.
- * @param {Object} card - AdaptiveCard object
- * @returns {Object|null} Extracted document data or null
- */
-const extractFromAdaptiveCard = (card) => {
-  const actionSet = card.body?.find((item) => item.type === ACTION_SET_TYPE);
-  const actions = actionSet?.actions || [];
-
-  // Try download action first
-  const downloadAction = actions.find((action) => action.data?.action === ACTION_TYPES.DOWNLOAD);
-
-  if (downloadAction?.data?.parsedData) {
-    return downloadAction.data.parsedData;
+  if (metadata.type && (metadata.type === 'resume' || metadata.type === 'document')) {
+    return true;
   }
 
-  // Try preview action as fallback
-  const previewAction = actions.find((action) => action.data?.action === ACTION_TYPES.PREVIEW);
-
-  if (previewAction?.data?.parsedData) {
-    return previewAction.data.parsedData;
+  if (metadata.filename || metadata.files_metadata) {
+    return true;
   }
 
-  // Return direct action data if parsedData not found
-  return downloadAction?.data || null;
+  if (obj.name && (obj.data || obj.type || Object.keys(metadata).length > 0)) {
+    return true;
+  }
+
+  return false;
+};
+
+const normalizeDocumentCandidate = (candidate) => {
+  if (!isObject(candidate)) return null;
+  if (isPreviewPayload(candidate)) return candidate;
+  if (isPreviewPayload(candidate?.payload)) return candidate.payload;
+  return hasDocumentStructure(candidate) ? candidate : null;
 };
 
 /**
@@ -133,7 +120,6 @@ const collectJsonCandidates = (text) => {
  * Extracts document data from message payload.
  * Handles multiple payload formats:
  * - Direct document structure with metadata
- * - AdaptiveCard JSON (nested or top-level)
  * - JSON in markdown code blocks
  *
  * @param {string|Object} raw - Raw message content
@@ -142,9 +128,6 @@ const collectJsonCandidates = (text) => {
 export const extractDocumentData = (raw) => {
   if (raw == null) return null;
 
-  let parsed = raw;
-
-  // Handle string input
   if (typeof raw === 'string') {
     const trimmed = raw.trim();
     if (!trimmed) return null;
@@ -152,45 +135,15 @@ export const extractDocumentData = (raw) => {
     const candidates = collectJsonCandidates(trimmed);
     if (candidates.length === 0) return null;
 
-    // Priority 1: Look for explicit preview metadata
-    const previewCandidate = candidates.find((c) => c?.metadata?.viewType === PREVIEW_VIEW_TYPE);
-    if (previewCandidate) return previewCandidate;
-
-    // Priority 2: Extract from nested AdaptiveCard payload
     for (const candidate of candidates) {
-      if (candidate?.payload && isObject(candidate.payload)) {
-        if (isAdaptiveCard(candidate.payload)) {
-          const extracted = extractFromAdaptiveCard(candidate.payload);
-          if (extracted) return extracted;
-        }
+      const normalized = normalizeDocumentCandidate(candidate);
+      if (normalized) {
+        return normalized;
       }
     }
 
-    // Priority 3: Extract from top-level AdaptiveCard
-    const cardCandidate = candidates.find(isAdaptiveCard);
-    if (cardCandidate) {
-      const extracted = extractFromAdaptiveCard(cardCandidate);
-      if (extracted) return extracted;
-    }
-
-    // Priority 4: Return first candidate with document structure
-    parsed = candidates[0];
-    if (hasDocumentStructure(parsed)) return parsed;
+    return null;
   }
 
-  // Handle object input
-  if (!isObject(parsed)) return null;
-
-  // Check direct preview metadata
-  if (parsed?.metadata?.viewType === PREVIEW_VIEW_TYPE) {
-    return parsed;
-  }
-
-  // Check wrapped in payload
-  if (parsed?.payload?.metadata?.viewType === PREVIEW_VIEW_TYPE) {
-    return parsed.payload;
-  }
-
-  // Check for document-like structure
-  return hasDocumentStructure(parsed) ? parsed : null;
+  return normalizeDocumentCandidate(raw);
 };

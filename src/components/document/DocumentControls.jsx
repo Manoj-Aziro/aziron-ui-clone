@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { Button } from '@/components/ui/button';
-import { ZoomIn, ZoomOut, Download, ChevronDown, HelpCircle } from 'lucide-react';
+import { Download, ChevronDown, Info, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -187,47 +187,71 @@ export default function DocumentControls({
       aria-label="Document controls"
       data-document-controls="true"
     >
-      {/* Zoom Controls */}
-      <div className="flex items-center gap-1 sm:gap-2" role="group" aria-label="Zoom controls">
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onZoomOut}
-                disabled={zoom <= 50}
-                aria-label="Zoom out (Ctrl -)"
-              >
-                <ZoomOut className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Zoom out (Ctrl -)</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-        <span
-          className="text-sm font-medium min-w-[60px] text-center"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          {zoom}%
-        </span>
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onZoomIn}
-                disabled={zoom >= 200}
-                aria-label="Zoom in (Ctrl +)"
-              >
-                <ZoomIn className="h-4 w-4" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Zoom in (Ctrl +)</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+      {/* Left side: Help Button and Zoom Controls */}
+      <div className="flex items-center gap-2">
+        {/* Help Button */}
+        {totalPages !== null && totalPages > 0 && (
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowHelp(true)}
+                  aria-label="Show keyboard shortcuts (Press ?)"
+                  className="gap-1.5"
+                >
+                  <Info className="h-4 w-4" />
+                  <span className="sr-only">Keyboard shortcuts</span>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Keyboard shortcuts (?)</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        )}
+
+        {/* Zoom Controls */}
+        <div className="flex items-center gap-1 sm:gap-2" role="group" aria-label="Zoom controls">
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onZoomOut}
+                  disabled={zoom <= 50}
+                  aria-label="Zoom out (Ctrl -)"
+                >
+                  <ZoomOut className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Zoom out (Ctrl -)</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+          <span
+            className="text-sm font-medium min-w-[60px] text-center"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            {zoom}%
+          </span>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={onZoomIn}
+                  disabled={zoom >= 200}
+                  aria-label="Zoom in (Ctrl +)"
+                >
+                  <ZoomIn className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Zoom in (Ctrl +)</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
       </div>
 
       {/* Page Navigation */}
@@ -266,37 +290,10 @@ export default function DocumentControls({
         </div>
       )}
 
-      {/* Help Button */}
-      {totalPages !== null && totalPages > 0 && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowHelp(true)}
-                aria-label="Show keyboard shortcuts (Press ?)"
-                className="gap-1.5"
-              >
-                <HelpCircle className="h-4 w-4" />
-                <span className="sr-only">Keyboard shortcuts</span>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Keyboard shortcuts (?)</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      )}
-
-      {/* Download Button with Format Selector */}
-      {showFormatSelector ? (
+      {showFormatSelector && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="default"
-              size="sm"
-              className="gap-2"
-              aria-label={`Download document as ${selectedFormat}`}
-            >
+            <Button variant="default" size="sm" className="gap-2" aria-label="Download document">
               <Download className="h-4 w-4" aria-hidden="true" />
               Download {selectedFormat}
               <ChevronDown className="h-3 w-3" aria-hidden="true" />
@@ -323,13 +320,15 @@ export default function DocumentControls({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-      ) : (
+      )}
+
+      {!showFormatSelector && (
         <Button
           variant="default"
           size="sm"
           onClick={handleDownloadClick}
           className="gap-2"
-          aria-label={`Download document - ${downloadLabel}`}
+          aria-label="Download document"
         >
           <Download className="h-4 w-4" aria-hidden="true" />
           {downloadLabel}

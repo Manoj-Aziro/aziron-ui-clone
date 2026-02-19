@@ -1,3 +1,11 @@
+import { useAgentSidebar } from '@/components/app-layout';
+import {
+  AGNT_CHAT_PAN_STAT,
+  ZERO,
+  DEF_LEFT,
+  DEF_RIGHT,
+  EXP,
+} from '@/constants/sidebar-left-constant';
 import { ResizableLayoutContext } from '@/hooks/use-resizable-layout';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
@@ -5,41 +13,86 @@ import { useCallback, useContext, useEffect, useState } from 'react';
 import { Group, Panel, usePanelCallbackRef } from 'react-resizable-panels';
 
 function ResizableLayout({ children, className, ...props }) {
+  const { clearAgentSelection } = useAgentSidebar();
   const [leftRef, setLeftRef] = usePanelCallbackRef();
   const [rightRef, setRightRef] = usePanelCallbackRef();
   const [isFullWidth, setIsFullWidth] = useState(false);
 
+  useEffect(() => {
+    function applyChatPanelBehaviour() {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const cb = sp.get(AGNT_CHAT_PAN_STAT);
+        if (cb === ZERO) {
+          clearAgentSelection();
+        }
+      } catch (e) {
+        console.error('Failed to apply chat panel behaviour from URL search params', e);
+      }
+    }
+
+    // react to back/forward navigation
+    window.addEventListener('popstate', applyChatPanelBehaviour);
+
+    // intercept history API changes (pushState/replaceState)
+    const origPush = history.pushState;
+    const origReplace = history.replaceState;
+    history.pushState = function (...args) {
+      const ret = origPush.apply(this, args);
+      window.dispatchEvent(new Event('locationchange'));
+      return ret;
+    };
+    history.replaceState = function (...args) {
+      const ret = origReplace.apply(this, args);
+      window.dispatchEvent(new Event('locationchange'));
+      return ret;
+    };
+
+    window.addEventListener('locationchange', applyChatPanelBehaviour);
+
+    return () => {
+      window.removeEventListener('popstate', applyChatPanelBehaviour);
+      window.removeEventListener('locationchange', applyChatPanelBehaviour);
+      history.pushState = origPush;
+      history.replaceState = origReplace;
+    };
+  }, [clearAgentSelection]);
+
   const onToggle = useCallback(() => {
-    if (rightRef.getSize().asPercentage !== 100) {
+    if (!isFullWidth) {
       setIsFullWidth(true);
 
       setTimeout(() => {
-        rightRef.resize('100%');
-        leftRef.resize('0%');
+        const url = new URL(window.location.href);
+        url.searchParams.set(AGNT_CHAT_PAN_STAT, EXP);
+        window.history.replaceState(null, '', url.toString());
+
+        rightRef.resize(EXP);
+        leftRef.resize(ZERO);
       }, 0);
     } else {
       setIsFullWidth(false);
 
       setTimeout(() => {
-        rightRef.resize('25%');
-        leftRef.resize('75%');
+        rightRef.resize(DEF_RIGHT);
+        leftRef.resize(DEF_LEFT);
       }, 0);
     }
-  }, [leftRef, rightRef]);
+  }, [leftRef, rightRef, isFullWidth]);
 
   const closePan = useCallback(() => {
     setIsFullWidth(false);
 
-    rightRef.resize('25%');
-    leftRef.resize('75%');
+    rightRef.resize(DEF_RIGHT);
+    leftRef.resize(DEF_LEFT);
   }, [leftRef, rightRef]);
 
   const setPreview = useCallback(() => {
     setIsFullWidth(true);
 
     setTimeout(() => {
-      rightRef.resize('100%');
-      leftRef.resize('0%');
+      rightRef.resize(EXP);
+      leftRef.resize(ZERO);
     }, 1);
   }, [leftRef, rightRef]);
 

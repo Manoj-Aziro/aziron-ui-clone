@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { Loader2, Send } from 'lucide-react';
 
+import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -32,16 +33,31 @@ function ChatView({
   isDatabaseLoading,
 }) {
   const endRef = useRef(null);
+  const lastStreamingScrollAtRef = useRef(0);
+  const lastMessage = conversation.messages[conversation.messages.length - 1];
+  const lastMessageContentLength =
+    typeof lastMessage?.content === 'string' ? lastMessage.content.length : 0;
   const userMessageCount = conversation.messages.filter(
     (message) => message.role === 'user'
   ).length;
   const loadingMessage = getLoadingMessage(userMessageCount);
 
   useEffect(() => {
-    if (endRef.current) {
-      endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (conversation.status === 'loading') {
+      const now = Date.now();
+      if (now - lastStreamingScrollAtRef.current < 80) {
+        return;
+      }
+      lastStreamingScrollAtRef.current = now;
     }
-  }, [conversation.messages.length]);
+
+    if (endRef.current) {
+      endRef.current.scrollIntoView({
+        behavior: conversation.status === 'loading' ? 'auto' : 'smooth',
+        block: 'end',
+      });
+    }
+  }, [conversation.messages.length, conversation.status, lastMessageContentLength]);
 
   const handleKeyDown = useCallback(
     (event) => {
@@ -56,16 +72,20 @@ function ChatView({
   return (
     <div className="flex h-full min-h-[calc(100vh-4rem)] flex-col">
       <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
           {conversation.messages.map((message) => (
             <ChatMessage key={message.id} message={message} />
           ))}
           {conversation.status === 'loading' && (
-            <div className="flex justify-start">
-              <div className="max-w-[85%]">
-                <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm text-muted-foreground dark:border-zinc-800">
-                  <span className="shimmer-text font-medium">{loadingMessage}</span>
-                </div>
+            <div
+              className="flex w-full justify-start"
+              role="status"
+              aria-live="polite"
+              aria-label={loadingMessage}
+            >
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
+                <span className="font-medium">{loadingMessage}</span>
               </div>
             </div>
           )}
@@ -74,7 +94,7 @@ function ChatView({
       </div>
 
       <div className="sticky bottom-0 border-t bg-background/95 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="mx-auto w-full max-w-3xl">
+        <div className="mx-auto w-full max-w-5xl">
           <form onSubmit={onSubmit}>
             <div className="relative rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm">
               <Textarea

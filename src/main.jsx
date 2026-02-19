@@ -6,7 +6,9 @@ import store from './redux/store';
 import { ThemeProvider } from '@/components/theme-provider';
 import './index.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { getAppReleaseInfo } from '@/utils/appVersion';
 import { setupTelemetry } from './config/telemetry';
+import { setApiClientStore } from '@/lib/apiClient';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -16,6 +18,15 @@ export const queryClient = new QueryClient({
   },
 });
 
+setApiClientStore(store);
+
+const releaseInfo = getAppReleaseInfo();
+console.info(
+  `[Aziron] release=${releaseInfo.release} version=${releaseInfo.version} build=${releaseInfo.buildNumber}`
+);
+if (typeof window !== 'undefined') {
+  window.__AZIRON_RELEASE__ = releaseInfo;
+}
 setupTelemetry().catch((error) => {
   console.error('Error setting up telemetry:', error);
 });
