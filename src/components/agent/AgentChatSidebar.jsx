@@ -19,7 +19,7 @@ import { toast } from 'sonner';
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
-import { SlashCommandAutocomplete } from '@/components/agent/SlashCommandAutocomplete';
+import { LexicalMentionEditor } from '@/components/agent/LexicalMentionEditor';
 import { useAgentSidebar } from '@/components/app-layout';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
@@ -28,11 +28,9 @@ import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
-import { Textarea } from '@/components/ui/textarea';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
-import { useSlashCommand } from '@/hooks/useSlashCommand';
 import { useVaults } from '@/components/flow-builder/hooks';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
@@ -210,20 +208,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const { setLeftSidebarOpen } = useAgentSidebar();
   const { vaults: vaultVariables } = useVaults();
 
-  // Slash command autocomplete for vault variables
-  const slashCommand = useSlashCommand({
-    textareaRef,
-    onInsert: (newText, newCursorPosition) => {
-      dispatch(setCurrentQuery({ agentId: agent.id, query: newText }));
-      // Set cursor position after state update
-      setTimeout(() => {
-        if (textareaRef.current) {
-          textareaRef.current.focus();
-          textareaRef.current.setSelectionRange(newCursorPosition, newCursorPosition);
-        }
-      }, 0);
-    },
-  });
+  // Prepare mention data for lexical-beautiful-mentions
+  const mentionData = vaultVariables.map((vault) => ({
+    id: vault.key,
+    display: vault.key,
+  }));
 
   // Automatically collapse/expand left sidebar based on preview state
   useEffect(() => {
@@ -400,19 +389,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   };
 
   const handleKeyDown = (event) => {
-    // If autocomplete is open, let it handle keyboard events
-    if (slashCommand.isOpen) {
-      if (
-        event.key === 'Enter' ||
-        event.key === 'Escape' ||
-        event.key === 'ArrowUp' ||
-        event.key === 'ArrowDown'
-      ) {
-        // Don't prevent default or handle here - let the autocomplete's keyboard handler catch it
-        return;
-      }
-    }
-
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       // Prevent sending if a request is already in progress
@@ -983,25 +959,24 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         onDragOver={handleDragOver}
                         onDrop={handleDrop}
                       >
-                        <div className={cn(classes.footerInner, 'flex-col')}>
-                          <Textarea
-                            ref={textareaRef}
-                            value={message}
-                            onChange={(event) => {
-                              const newValue = event.target.value;
-                              const cursorPosition = event.target.selectionStart;
-                              dispatch(setCurrentQuery({ agentId: agent.id, query: newValue }));
-                              slashCommand.handleInputChange(newValue, cursorPosition);
-                            }}
-                            onKeyDown={handleKeyDown}
-                            placeholder={`Message ${agentName}...`}
-                            className={cn(
-                              'min-h-0 pl-3 pr-3 pb-12 border-0 overflow-auto resize-none focus-visible:ring-0 h-full'
-                            )}
-                            rows={4}
-                          />
+                        <div className={cn(classes.footerInner, 'flex-col h-full')}>
+                          <div className="flex-1 overflow-hidden">
+                            <LexicalMentionEditor
+                              ref={textareaRef}
+                              value={message}
+                              onChange={(event) => {
+                                dispatch(
+                                  setCurrentQuery({ agentId: agent.id, query: event.target.value })
+                                );
+                              }}
+                              onKeyDown={handleKeyDown}
+                              placeholder={`Message ${agentName}...`}
+                              mentionData={mentionData}
+                              className={cn('border-0 focus-visible:ring-0')}
+                            />
+                          </div>
 
-                          <div className="flex flex-wrap items-center gap-1 pr-4 justify-between">
+                          <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 border-t border-border/40">
                             <div>
                               <Button
                                 size="icon"
@@ -1067,19 +1042,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                             </div>
                           </div>
                         </div>
-
-                        {/* Slash Command Autocomplete */}
-                        <SlashCommandAutocomplete
-                          isOpen={slashCommand.isOpen}
-                          vaultVariables={vaultVariables}
-                          searchTerm={slashCommand.searchTerm}
-                          onSelect={(variable) => {
-                            slashCommand.handleSelect(variable, message);
-                          }}
-                          onClose={slashCommand.handleClose}
-                          position={slashCommand.autocompletePosition}
-                          textareaRef={textareaRef}
-                        />
 
                         {/* Drag and drop overlay */}
                         {isDragging && (
