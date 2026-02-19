@@ -1,0 +1,285 @@
+import { forwardRef, useImperativeHandle, useCallback, useEffect } from 'react';
+import PropTypes from 'prop-types';
+import { LexicalComposer } from '@lexical/react/LexicalComposer';
+import { ContentEditable } from '@lexical/react/LexicalContentEditable';
+import { PlainTextPlugin } from '@lexical/react/LexicalPlainTextPlugin';
+import { HistoryPlugin } from '@lexical/react/LexicalHistoryPlugin';
+import { OnChangePlugin } from '@lexical/react/LexicalOnChangePlugin';
+import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
+import { LexicalErrorBoundary } from '@lexical/react/LexicalErrorBoundary';
+import { BeautifulMentionsPlugin, BeautifulMentionNode } from 'lexical-beautiful-mentions';
+import { $getRoot, $createTextNode, KEY_ENTER_COMMAND, COMMAND_PRIORITY_HIGH } from 'lexical';
+import { cn } from '@/lib/utils';
+import { Key } from 'lucide-react';
+
+/**
+ * Plugin to handle keyboard events
+ */
+function KeyboardPlugin({ onKeyDown }) {
+  const [editor] = useLexicalComposerContext();
+
+  useEffect(() => {
+    return editor.registerCommand(
+      KEY_ENTER_COMMAND,
+      (event) => {
+        if (onKeyDown) {
+          onKeyDown(event);
+        }
+        // Return false to allow default behavior (we'll handle it in the callback)
+        return false;
+      },
+      COMMAND_PRIORITY_HIGH
+    );
+  }, [editor, onKeyDown]);
+
+  return null;
+}
+
+KeyboardPlugin.propTypes = {
+  onKeyDown: PropTypes.func,
+};
+
+/**
+ * Plugin to expose editor methods via ref
+ */
+function EditorRefPlugin({ editorRef }) {
+  const [editor] = useLexicalComposerContext();
+
+  useImperativeHandle(editorRef, () => ({
+    focus: () => {
+      editor.focus();
+    },
+    clear: () => {
+      editor.update(() => {
+        const root = $getRoot();
+        root.clear();
+      });
+    },
+    getEditor: () => editor,
+  }));
+
+  return null;
+}
+
+EditorRefPlugin.propTypes = {
+  editorRef: PropTypes.object,
+};
+
+/**
+ * Plugin to sync external value changes to the editor
+ */
+function ValueSyncPlugin({ value }) {
+  const [editor] = useLexicalComposerContext();
+
+  useEffect(() => {
+    editor.update(() => {
+      const root = $getRoot();
+      const currentText = root.getTextContent();
+
+      // Handle empty value (clear the editor)
+      if (value === '' || value === null || value === undefined) {
+        if (currentText !== '') {
+          root.clear();
+        }
+      } else if (currentText !== value) {
+        // Only update if the value has changed
+        root.clear();
+        const textNode = $createTextNode(value);
+        root.append(textNode);
+      }
+    });
+  }, [editor, value]);
+
+  return null;
+}
+
+ValueSyncPlugin.propTypes = {
+  value: PropTypes.string,
+};
+
+/**
+ * LexicalMentionEditor - Textarea with slash command autocomplete using lexical-beautiful-mentions
+ */
+export const LexicalMentionEditor = forwardRef(
+  ({ value, onChange, onKeyDown, placeholder, className, mentionData }, ref) => {
+    // Initial editor configuration
+    const initialConfig = {
+      namespace: 'LexicalMentionEditor',
+      theme: {
+        paragraph: 'mb-1',
+        text: {
+          bold: 'font-bold',
+          italic: 'italic',
+          underline: 'underline',
+        },
+        beautifulMentions: {
+          '@': 'px-1 mx-px align-baseline inline-block rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300 font-medium',
+          '/': 'px-1 mx-px align-baseline inline-block rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300 font-medium',
+        },
+      },
+      onError: (error) => {
+        console.error('Lexical error:', error);
+      },
+      nodes: [BeautifulMentionNode],
+    };
+
+    const handleChange = useCallback(
+      (editorState) => {
+        editorState.read(() => {
+          const root = $getRoot();
+          const textContent = root.getTextContent();
+
+          // Call onChange with event-like structure to match Textarea API
+          if (onChange) {
+            onChange({ target: { value: textContent } });
+          }
+        });
+      },
+      [onChange]
+    );
+
+    // Custom menu component for mentions
+    const MenuComponent = useCallback(({ ...props }) => {
+      return (
+        <div
+          {...props}
+          style={{
+            ...props.style,
+            bottom: 'auto',
+            top: 'auto',
+            transform: 'translateY(calc(-100% - 40px))',
+          }}
+          className="absolute z-[9999] w-80 rounded-lg border border-border bg-popover shadow-lg overflow-hidden"
+        >
+          {/* Header */}
+          <div className="px-3 py-2 border-b border-border bg-muted/50">
+            <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+              <Key className="h-3.5 w-3.5" />
+              <span>Vault Variables</span>
+            </div>
+          </div>
+
+          {/* Content will be rendered by the plugin */}
+          <div className="overflow-y-auto max-h-[200px]">{props.children}</div>
+
+          {/* Footer hint */}
+          <div className="px-3 py-1.5 border-t border-border bg-muted/30">
+            <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
+              <span className="flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+                  ↑↓
+                </kbd>
+                Navigate
+              </span>
+              <span className="flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+                  ↵
+                </kbd>
+                Select
+              </span>
+              <span className="flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+                  Esc
+                </kbd>
+                Close
+              </span>
+            </div>
+          </div>
+        </div>
+      );
+    }, []);
+
+    // Custom menu item component
+    const MenuItemComponent = useCallback(({ selected, item, ...props }) => {
+      return (
+        <button
+          {...props}
+          type="button"
+          className={cn(
+            'w-full px-3 py-2.5 flex items-center gap-3 text-left transition-colors',
+            'hover:bg-accent hover:text-accent-foreground',
+            'focus:outline-none focus:bg-accent focus:text-accent-foreground',
+            selected && 'bg-accent text-accent-foreground'
+          )}
+        >
+          {/* Icon */}
+          <div
+            className={cn(
+              'flex h-7 w-7 items-center justify-center rounded bg-primary/10 flex-shrink-0',
+              selected && 'bg-primary/20'
+            )}
+          >
+            <Key className="h-3.5 w-3.5 text-primary" />
+          </div>
+
+          {/* Content */}
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-medium truncate">{item.value}</div>
+          </div>
+        </button>
+      );
+    }, []);
+
+    return (
+      <LexicalComposer initialConfig={initialConfig}>
+        <div className="relative h-full max-h-full overflow-hidden">
+          <PlainTextPlugin
+            contentEditable={
+              <ContentEditable
+                className={cn(
+                  'outline-none h-full max-h-full overflow-y-auto p-2 px-3 pb-2',
+                  className
+                )}
+                aria-placeholder={placeholder}
+                placeholder={
+                  <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none">
+                    {placeholder}
+                  </div>
+                }
+              />
+            }
+            ErrorBoundary={LexicalErrorBoundary}
+          />
+
+          <HistoryPlugin />
+          <OnChangePlugin onChange={handleChange} />
+          <KeyboardPlugin onKeyDown={onKeyDown} />
+          <EditorRefPlugin editorRef={ref} />
+          <ValueSyncPlugin value={value} />
+
+          {/* Beautiful Mentions Plugin for slash commands */}
+          <BeautifulMentionsPlugin
+            items={{
+              '/': mentionData.map((item) => ({
+                ...item,
+                value: item.display,
+              })),
+            }}
+            menuComponent={MenuComponent}
+            menuItemComponent={MenuItemComponent}
+            insertOnBlur={false}
+            showMentionsOnDelete={false}
+          />
+        </div>
+      </LexicalComposer>
+    );
+  }
+);
+
+LexicalMentionEditor.displayName = 'LexicalMentionEditor';
+
+LexicalMentionEditor.propTypes = {
+  value: PropTypes.string,
+  onChange: PropTypes.func.isRequired,
+  onKeyDown: PropTypes.func,
+  placeholder: PropTypes.string,
+  className: PropTypes.string,
+  mentionData: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.string.isRequired,
+      display: PropTypes.string.isRequired,
+    })
+  ).isRequired,
+};
+
+export default LexicalMentionEditor;
