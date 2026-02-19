@@ -30,11 +30,13 @@ const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export const setupTelemetry = async () => {
   const otelBaseUrl = (import.meta.env.VITE_OTEL_URL || '').trim();
+
   if (!otelBaseUrl) {
     return;
   }
 
-  const traceExportUrl = new URL('/v1/traces', otelBaseUrl).toString();
+  const traceExportUrl = new URL(otelBaseUrl + '/v1/traces').toString();
+
   const backendBaseUrl = (import.meta.env.VITE_BACKEND_BASE_URL || '').trim();
   const propagateUrls = [];
 

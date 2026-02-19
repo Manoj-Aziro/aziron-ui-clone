@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { sanitizeFileName } from '@/utils';
+import { trace } from '@opentelemetry/api';
 
 const generateId = () =>
   typeof window.crypto !== 'undefined' && window.crypto.randomUUID
