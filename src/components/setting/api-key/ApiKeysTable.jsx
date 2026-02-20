@@ -125,6 +125,7 @@ StatusBadge.propTypes = {
 };
 
 function ApiKeysTable({ apiKeys = [], loading = false, onView, onAssignUser, onEdit, onDisable, onDelete }) {
+  // API Endpoint: GET /api/v1/admin/settings/providers/keys
   const [rowSelection, setRowSelection] = useState({});
   const tableContainerRef = useRef(null);
 
@@ -151,52 +152,35 @@ function ApiKeysTable({ apiKeys = [], loading = false, onView, onAssignUser, onE
         minSize: 20,
       },
       {
-        header: 'API Name',
-        accessorKey: 'name',
+        header: 'Key Name',
+        accessorKey: 'key_name',
         enableSorting: false,
-        size: 2.5,
-        minSize: 180,
-      },
-      {
-        header: 'Category',
-        accessorKey: 'category',
-        enableSorting: false,
-        size: 2,
-        minSize: 120,
-      },
-      {
-        header: 'Access',
-        accessorKey: 'access',
-        enableSorting: false,
-        size: 1.5,
-        minSize: 100,
-      },
-      {
-        header: () => (
-          <div className="flex items-center gap-1">
-            Last Used
+        size: 3,
+        minSize: 200,
+        cell: ({ row }) => (
+          <div className="space-y-1">
+            <div className="font-medium">{row.original.key_name}</div>
+            <div className="text-xs text-muted-foreground font-mono">
+              {row.original.masked_key || '••••••••••••••••'}
+            </div>
           </div>
         ),
-        accessorKey: 'lastUsed',
+      },
+      {
+        header: 'Created On',
+        accessorKey: 'created_on',
         enableSorting: true,
         cell: (props) => <DateCell {...props} />,
         size: 2,
         minSize: 120,
       },
       {
-        header: 'No of Users',
-        accessorKey: 'users',
-        enableSorting: false,
-        size: 1.5,
-        minSize: 100,
-      },
-      {
-        header: 'Status',
-        accessorKey: 'status',
-        enableSorting: false,
-        cell: ({ getValue }) => <StatusBadge status={getValue()} />,
-        size: 1.5,
-        minSize: 100,
+        header: 'Updated On',
+        accessorKey: 'updated_on',
+        enableSorting: true,
+        cell: (props) => <DateCell {...props} />,
+        size: 2,
+        minSize: 120,
       },
       {
         header: 'Action',

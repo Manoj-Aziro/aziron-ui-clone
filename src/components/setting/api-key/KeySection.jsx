@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Search, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -6,6 +6,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/u
 import ApiKeysTable from './ApiKeysTable';
 import { CreateApiKeyDialog } from './CreateApiKeyDialog';
 import { ViewApiKeyDialog } from './ViewApiKeyDialog';
+import { getProviderKeys } from '@/services/apiService';
+import { toast } from 'sonner';
 
 // Mock data for demonstration
 const mockApiKeys = [
@@ -159,7 +161,30 @@ function KeySection() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
   const [selectedApiKey, setSelectedApiKey] = useState(null);
-  const [apiKeys, setApiKeys] = useState(mockApiKeys);
+  const [apiKeys, setApiKeys] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  // Fetch API keys on component mount
+  useEffect(() => {
+    const fetchApiKeys = async () => {
+      try {
+        setLoading(true);
+        const response = await getProviderKeys();
+        const data = response?.data || [];
+        setApiKeys(Array.isArray(data) ? data : []);
+        setError(null);
+      } catch (err) {
+        console.error('Failed to fetch API keys:', err);
+        setError(err.message || 'Failed to load API keys');
+        toast.error('Failed to load API keys');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchApiKeys();
+  }, []);
 
   const handleCreateKey = () => {
     setIsCreateDialogOpen(true);
@@ -196,7 +221,8 @@ function KeySection() {
 
   // Filter API keys based on search and status
   const filteredApiKeys = apiKeys.filter((key) => {
-    const matchesSearch = key.name.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch = key.key_name?.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                         key.name?.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStatus = statusFilter === 'all' || key.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
@@ -221,22 +247,6 @@ function KeySection() {
             className="pl-9"
           />
         </div>
-
-<Select value={createdByFilter} onValueChange={setCreatedByFilter}>
-            <SelectTrigger className="w-[180px] h-9" showChevron>
-              <span className="text-sm text-muted-foreground">Created By</span>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Users</SelectItem>
-              {createdByOptions
-                .filter((option) => option !== 'all')
-                .map((option) => (
-                  <SelectItem key={option} value={option}>
-                    {option}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
 
         <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="w-[150px] h-9" showChevron>
@@ -263,7 +273,7 @@ function KeySection() {
 </div>
       <ApiKeysTable
         apiKeys={filteredApiKeys}
-        loading={false}
+        loading={loading}
         onView={handleView}
         onAssignUser={handleAssignUser}
         onEdit={handleEdit}

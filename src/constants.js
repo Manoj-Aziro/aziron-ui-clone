@@ -62,6 +62,13 @@ export const API_ENDPOINTS = {
     UPDATE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
     DELETE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
   },
+  ADMIN: {
+    SETTINGS: {
+      PROVIDERS: {
+        KEYS: '/api/v1/admin/settings/providers/keys',
+      },
+    },
+  },
 };
 
 export const SIDEBAR_ITEMS = {

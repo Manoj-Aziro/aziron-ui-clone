@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   User,
-  Settings,
+  Palette,
   Bell,
   Shield,
   Lock,
@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import AccountSection from '@/components/setting/AccountSection';
+import AppearanceSection from '@/components/setting/AppearanceSection';
 import SettingsTabList from '@/components/setting/SettingsTabList';
 import KeySection from '@/components/setting/api-key/KeySection';
 import { useAuthUser } from '@/hooks/use-auth';
@@ -25,7 +26,7 @@ import { getInitials } from '@/utils/profile';
 
 const PROFILE_TABS = [
   { value: 'account', label: 'Account', icon: User },
-  { value: 'appearance', label: 'Appearance', icon: Settings },
+  { value: 'appearance', label: 'Appearance', icon: Palette },
   { value: 'notification', label: 'Notification', icon: Bell },
   { value: 'security', label: 'Security', icon: Shield },
   { value: 'data-privacy', label: 'Data & Privacy', icon: Lock },
@@ -103,11 +104,15 @@ export default function Profile() {
               <AccountSection user={displayUser} />
             </TabsContent>
 
+            <TabsContent value="appearance" className="mt-0">
+              <AppearanceSection />
+            </TabsContent>
+
             <TabsContent value="api-keys" className="mt-0">
               <KeySection />
             </TabsContent>
 
-            {PROFILE_TABS.filter((tab) => !['account', 'api-keys'].includes(tab.value)).map((tab) => (
+            {PROFILE_TABS.filter((tab) => !['account', 'appearance', 'api-keys'].includes(tab.value)).map((tab) => (
               <TabsContent key={tab.value} value={tab.value} className="mt-0">
                 <Card className="border-border/60 bg-card/80">
                   <CardContent className="py-12 text-center text-sm text-muted-foreground">

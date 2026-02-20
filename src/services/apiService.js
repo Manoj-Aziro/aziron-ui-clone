@@ -284,3 +284,6 @@ export const getVaultValue = (key) => apiClient.get(API_ENDPOINTS.VAULTS.GET_VAL
 export const createVault = (data) => apiClient.post(API_ENDPOINTS.VAULTS.CREATE, data);
 export const updateVault = (key, data) => apiClient.put(API_ENDPOINTS.VAULTS.UPDATE(key), data);
 export const deleteVault = (key) => apiClient.delete(API_ENDPOINTS.VAULTS.DELETE(key));
+
+// Admin Settings API
+export const getProviderKeys = () => apiClient.get(API_ENDPOINTS.ADMIN.SETTINGS.PROVIDERS.KEYS);
