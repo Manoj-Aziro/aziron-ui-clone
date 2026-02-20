@@ -62,6 +62,37 @@ function EditorRefPlugin({ editorRef }) {
       });
     },
     getEditor: () => editor,
+    getTextWithMentions: () => {
+      let result = '';
+      editor.getEditorState().read(() => {
+        const root = $getRoot();
+        const children = root.getChildren();
+
+        children.forEach((child) => {
+          const childText = child.getTextContent();
+          const childChildren = child.getChildren ? child.getChildren() : [];
+
+          let processedText = '';
+          childChildren.forEach((node) => {
+            if (node.__type === 'beautifulMention') {
+              // Extract the mention value and convert to {{variable}} format
+              const mentionValue = node.__value || node.__trigger + node.__value;
+              // Remove the trigger character (/) if present
+              const cleanValue = mentionValue.startsWith('/')
+                ? mentionValue.substring(1)
+                : mentionValue;
+              processedText += `{{${cleanValue}}}`;
+            } else {
+              processedText += node.getTextContent();
+            }
+          });
+
+          // If no children or children didn't process, use the raw text
+          result += processedText || childText;
+        });
+      });
+      return result;
+    },
   }));
 
   return null;
@@ -136,10 +167,47 @@ export const LexicalMentionEditor = forwardRef(
         editorState.read(() => {
           const root = $getRoot();
           const textContent = root.getTextContent();
+          console.log('textContent', textContent);
 
-          // Call onChange with event-like structure to match Textarea API
+          // Extract text with mentions converted to {{variable}} format
+          let textWithMentions = '';
+          const children = root.getChildren();
+          console.log('children', children);
+          children.forEach((child) => {
+            const childChildren = child.getChildren ? child.getChildren() : [];
+            console.log('childChildren', childChildren);
+
+            let processedText = '';
+            childChildren.forEach((node) => {
+              console.log('node', node);
+              if (node.__type === 'beautifulMention') {
+                // Extract the mention value and convert to {{variable}} format
+                console.log('node YES');
+                const mentionValue = node.__value || node.__trigger + node.__value;
+                // Remove the trigger character (/) if present
+                const cleanValue = mentionValue.startsWith('/')
+                  ? mentionValue.substring(1)
+                  : mentionValue;
+                processedText += `{{${cleanValue}}}`;
+              } else {
+                console.log('node NO');
+                processedText += node.getTextContent();
+              }
+            });
+
+            // If no children or children didn't process, use the raw text
+            textWithMentions += processedText || child.getTextContent();
+          });
+          console.log('textWithMentions', textWithMentions);
+
+          // Call onChange with both plain text and transformed text
           if (onChange) {
-            onChange({ target: { value: textContent } });
+            onChange({
+              target: {
+                value: textContent,
+                valueWithMentions: textWithMentions,
+              },
+            });
           }
         });
       },

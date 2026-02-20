@@ -480,11 +480,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const handleSendWithFile = async () => {
     if (selectedFiles.length > 0) {
       setIsUploading(true);
+
+      // Message is already transformed by LexicalMentionEditor
       const userMessage = message.trim();
+
       const filesForAbortRestore = [...selectedFiles]; // Store files for potential restore on abort
 
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
-
       const filesToSend = selectedFiles.map((fileObj) => fileObj.file);
       const fileAttachmentsInfo = selectedFiles.map(createFileAttachmentInfo);
 
@@ -966,8 +968,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               ref={textareaRef}
                               value={message}
                               onChange={(event) => {
+                                // Use valueWithMentions (transformed) if available, otherwise fall back to plain value
+                                const transformedMessage =
+                                  event.target.valueWithMentions || event.target.value;
                                 dispatch(
-                                  setCurrentQuery({ agentId: agent.id, query: event.target.value })
+                                  setCurrentQuery({ agentId: agent.id, query: transformedMessage })
                                 );
                               }}
                               onKeyDown={handleKeyDown}
