@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useCallback, useEffect } from 'react';
+import { forwardRef, useImperativeHandle, useCallback, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { LexicalComposer } from '@lexical/react/LexicalComposer';
 import { ContentEditable } from '@lexical/react/LexicalContentEditable';
@@ -15,28 +15,34 @@ import { Key } from 'lucide-react';
 /**
  * Plugin to handle keyboard events
  */
-function KeyboardPlugin({ onKeyDown }) {
+function KeyboardPlugin({ onKeyDown, isMentionMenuOpen }) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
     return editor.registerCommand(
       KEY_ENTER_COMMAND,
       (event) => {
+        // If mention menu is open, let the plugin handle Enter (return true to prevent default)
+        if (isMentionMenuOpen.current) {
+          return false; // Let beautiful-mentions handle it
+        }
+
+        // Otherwise, handle the enter key for sending message
         if (onKeyDown) {
           onKeyDown(event);
         }
-        // Return false to allow default behavior (we'll handle it in the callback)
         return false;
       },
       COMMAND_PRIORITY_HIGH
     );
-  }, [editor, onKeyDown]);
+  }, [editor, onKeyDown, isMentionMenuOpen]);
 
   return null;
 }
 
 KeyboardPlugin.propTypes = {
   onKeyDown: PropTypes.func,
+  isMentionMenuOpen: PropTypes.object,
 };
 
 /**
@@ -102,6 +108,8 @@ ValueSyncPlugin.propTypes = {
  */
 export const LexicalMentionEditor = forwardRef(
   ({ value, onChange, onKeyDown, placeholder, className, mentionData }, ref) => {
+    const isMentionMenuOpen = useRef(false);
+
     // Initial editor configuration
     const initialConfig = {
       namespace: 'LexicalMentionEditor',
@@ -139,58 +147,70 @@ export const LexicalMentionEditor = forwardRef(
     );
 
     // Custom menu component for mentions
-    const MenuComponent = useCallback(({ ...props }) => {
-      return (
-        <div
-          {...props}
-          style={{
-            ...props.style,
-            bottom: 'auto',
-            top: 'auto',
-            transform: 'translateY(calc(-100% - 40px))',
-          }}
-          className="absolute z-[9999] w-80 rounded-lg border border-border bg-popover shadow-lg overflow-hidden"
-        >
-          {/* Header */}
-          <div className="px-3 py-2 border-b border-border bg-muted/50">
-            <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-              <Key className="h-3.5 w-3.5" />
-              <span>Vault Variables</span>
+    const MenuComponent = useCallback(
+      ({ ...props }) => {
+        // Track that menu is open
+        useEffect(() => {
+          isMentionMenuOpen.current = true;
+          return () => {
+            isMentionMenuOpen.current = false;
+          };
+        }, []);
+
+        return (
+          <div
+            {...props}
+            style={{
+              ...props.style,
+              bottom: 'auto',
+              top: 'auto',
+              transform: 'translateY(calc(-100% - 40px))',
+            }}
+            className="absolute z-[9999] w-80 rounded-lg border border-border bg-popover shadow-lg overflow-hidden"
+          >
+            {/* Header */}
+            <div className="px-3 py-2 border-b border-border bg-muted/50">
+              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <Key className="h-3.5 w-3.5" />
+                <span>Vault Variables</span>
+              </div>
+            </div>
+
+            {/* Content will be rendered by the plugin */}
+            <div className="overflow-y-auto max-h-[200px]">{props.children}</div>
+
+            {/* Footer hint */}
+            <div className="px-3 py-1.5 border-t border-border bg-muted/30">
+              <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
+                <span className="flex items-center gap-1">
+                  <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+                    ↑↓
+                  </kbd>
+                  Navigate
+                </span>
+                <span className="flex items-center gap-1">
+                  <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+                    ↵
+                  </kbd>
+                  Select
+                </span>
+                <span className="flex items-center gap-1">
+                  <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+                    Esc
+                  </kbd>
+                  Close
+                </span>
+              </div>
             </div>
           </div>
-
-          {/* Content will be rendered by the plugin */}
-          <div className="overflow-y-auto max-h-[200px]">{props.children}</div>
-
-          {/* Footer hint */}
-          <div className="px-3 py-1.5 border-t border-border bg-muted/30">
-            <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
-              <span className="flex items-center gap-1">
-                <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
-                  ↑↓
-                </kbd>
-                Navigate
-              </span>
-              <span className="flex items-center gap-1">
-                <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
-                  ↵
-                </kbd>
-                Select
-              </span>
-              <span className="flex items-center gap-1">
-                <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
-                  Esc
-                </kbd>
-                Close
-              </span>
-            </div>
-          </div>
-        </div>
-      );
-    }, []);
+        );
+      },
+      [isMentionMenuOpen]
+    );
 
     // Custom menu item component
     const MenuItemComponent = useCallback(({ selected, item, ...props }) => {
+      console.log('item', item);
       return (
         <button
           {...props}
@@ -214,7 +234,7 @@ export const LexicalMentionEditor = forwardRef(
 
           {/* Content */}
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium truncate">{item.value}</div>
+            <div className="text-sm font-medium truncate">{item.data.display}</div>
           </div>
         </button>
       );
@@ -243,7 +263,7 @@ export const LexicalMentionEditor = forwardRef(
 
           <HistoryPlugin />
           <OnChangePlugin onChange={handleChange} />
-          <KeyboardPlugin onKeyDown={onKeyDown} />
+          <KeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
           <EditorRefPlugin editorRef={ref} />
           <ValueSyncPlugin value={value} />
 
@@ -252,7 +272,7 @@ export const LexicalMentionEditor = forwardRef(
             items={{
               '/': mentionData.map((item) => ({
                 ...item,
-                value: item.display,
+                value: item.value,
               })),
             }}
             menuComponent={MenuComponent}
