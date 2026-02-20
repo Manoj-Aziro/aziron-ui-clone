@@ -109,21 +109,24 @@ function ValueSyncPlugin({ value }) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
-    editor.update(() => {
-      const root = $getRoot();
-      const currentText = root.getTextContent();
+    // Use queueMicrotask to avoid flushSync issues
+    queueMicrotask(() => {
+      editor.update(() => {
+        const root = $getRoot();
+        const currentText = root.getTextContent();
 
-      // Handle empty value (clear the editor)
-      if (value === '' || value === null || value === undefined) {
-        if (currentText !== '') {
+        // Handle empty value (clear the editor)
+        if (value === '' || value === null || value === undefined) {
+          if (currentText !== '') {
+            root.clear();
+          }
+        } else if (currentText !== value) {
+          // Only update if the value has changed
           root.clear();
+          const textNode = $createTextNode(value);
+          root.append(textNode);
         }
-      } else if (currentText !== value) {
-        // Only update if the value has changed
-        root.clear();
-        const textNode = $createTextNode(value);
-        root.append(textNode);
-      }
+      });
     });
   }, [editor, value]);
 
@@ -167,22 +170,18 @@ export const LexicalMentionEditor = forwardRef(
         editorState.read(() => {
           const root = $getRoot();
           const textContent = root.getTextContent();
-          console.log('textContent', textContent);
 
           // Extract text with mentions converted to {{variable}} format
           let textWithMentions = '';
           const children = root.getChildren();
-          console.log('children', children);
+
           children.forEach((child) => {
             const childChildren = child.getChildren ? child.getChildren() : [];
-            console.log('childChildren', childChildren);
 
             let processedText = '';
             childChildren.forEach((node) => {
-              console.log('node', node);
               if (node.__type === 'beautifulMention') {
                 // Extract the mention value and convert to {{variable}} format
-                console.log('node YES');
                 const mentionValue = node.__value || node.__trigger + node.__value;
                 // Remove the trigger character (/) if present
                 const cleanValue = mentionValue.startsWith('/')
@@ -190,7 +189,6 @@ export const LexicalMentionEditor = forwardRef(
                   : mentionValue;
                 processedText += `{{${cleanValue}}}`;
               } else {
-                console.log('node NO');
                 processedText += node.getTextContent();
               }
             });
@@ -198,7 +196,6 @@ export const LexicalMentionEditor = forwardRef(
             // If no children or children didn't process, use the raw text
             textWithMentions += processedText || child.getTextContent();
           });
-          console.log('textWithMentions', textWithMentions);
 
           // Call onChange with both plain text and transformed text
           if (onChange) {
@@ -278,7 +275,6 @@ export const LexicalMentionEditor = forwardRef(
 
     // Custom menu item component
     const MenuItemComponent = useCallback(({ selected, item, ...props }) => {
-      console.log('item', item);
       return (
         <button
           {...props}
