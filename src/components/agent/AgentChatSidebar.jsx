@@ -211,6 +211,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   // Prepare mention data for lexical-beautiful-mentions
   const mentionData = vaultVariables.map((vault) => ({
     id: vault.key,
+    value: vault.key,
     display: vault.key,
   }));
 
