@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
-import { sanitizeFileName } from '@/utils';
+import { logIfNotProd, sanitizeFileName } from '@/utils';
+import { CHAT_ID } from '@/constants/sidebar-left-constant';
 
 const generateId = () =>
   typeof window.crypto !== 'undefined' && window.crypto.randomUUID
@@ -1220,6 +1221,21 @@ const chatSlice = createSlice({
         const agentState = ensureAgentState(state, agentId);
         const requestedConversationId = action.meta?.arg?.conversationId ?? null;
         const targetConversationId = conversationId ?? requestedConversationId ?? null;
+
+        try {
+          const convObj = JSON.parse(JSON.stringify(state));
+
+          const convArr = convObj.agentChats[agentId].messages;
+
+          if (convArr.length === 1 && conversationId) {
+            const sp = new URLSearchParams(window.location.search);
+            sp.set(CHAT_ID, conversationId);
+            const newUrl = `${window.location.pathname}?${sp.toString()}`;
+            window.history.replaceState(null, '', newUrl);
+          }
+        } catch (err) {
+          logIfNotProd('Failed to stringify conversation for URL update:', err.message);
+        }
 
         // Clear the upload message ID tracking
         agentState.currentUploadMessageId = null;

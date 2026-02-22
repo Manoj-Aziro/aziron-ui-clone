@@ -1,95 +1,101 @@
 import { useAgentSidebar } from '@/components/app-layout';
 import {
+  AGENT_ID,
   AGNT_CHAT_PAN_STAT,
-  ZERO,
   DEF_LEFT,
   DEF_RIGHT,
   EXP,
+  PAR,
+  ZERO,
 } from '@/constants/sidebar-left-constant';
 import { ResizableLayoutContext } from '@/hooks/use-resizable-layout';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { Group, Panel, usePanelCallbackRef } from 'react-resizable-panels';
+import { useSearchParams } from 'react-router-dom';
 
 function ResizableLayout({ children, className, ...props }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+
   const { clearAgentSelection } = useAgentSidebar();
+
   const [leftRef, setLeftRef] = usePanelCallbackRef();
   const [rightRef, setRightRef] = usePanelCallbackRef();
+
   const [isFullWidth, setIsFullWidth] = useState(false);
 
   useEffect(() => {
+    const url = new URL(window.location.href);
+    const cb = url.searchParams.get(AGNT_CHAT_PAN_STAT);
+
+    let timer;
     function applyChatPanelBehaviour() {
       try {
-        const sp = new URLSearchParams(window.location.search);
-        const cb = sp.get(AGNT_CHAT_PAN_STAT);
         if (cb === ZERO) {
           clearAgentSelection();
+        } else if (cb === EXP) {
+          setIsFullWidth(true);
+
+          // Without setTimeout, resize wouldn't update.
+          timer = setTimeout(() => {
+            rightRef.resize(EXP);
+            leftRef.resize(ZERO);
+          }, 0);
         }
       } catch (e) {
         console.error('Failed to apply chat panel behaviour from URL search params', e);
       }
     }
 
-    // react to back/forward navigation
-    window.addEventListener('popstate', applyChatPanelBehaviour);
-
-    // intercept history API changes (pushState/replaceState)
-    const origPush = history.pushState;
-    const origReplace = history.replaceState;
-    history.pushState = function (...args) {
-      const ret = origPush.apply(this, args);
-      window.dispatchEvent(new Event('locationchange'));
-      return ret;
-    };
-    history.replaceState = function (...args) {
-      const ret = origReplace.apply(this, args);
-      window.dispatchEvent(new Event('locationchange'));
-      return ret;
-    };
-
-    window.addEventListener('locationchange', applyChatPanelBehaviour);
+    applyChatPanelBehaviour();
 
     return () => {
-      window.removeEventListener('popstate', applyChatPanelBehaviour);
-      window.removeEventListener('locationchange', applyChatPanelBehaviour);
-      history.pushState = origPush;
-      history.replaceState = origReplace;
+      if (timer) clearTimeout(timer);
     };
-  }, [clearAgentSelection]);
+  }, [clearAgentSelection, rightRef, leftRef, searchParams]);
 
   const onToggle = useCallback(() => {
     if (!isFullWidth) {
       setIsFullWidth(true);
 
+      // Without setTimeout, resize wouldn't update.
       setTimeout(() => {
-        const url = new URL(window.location.href);
-        url.searchParams.set(AGNT_CHAT_PAN_STAT, EXP);
-        window.history.replaceState(null, '', url.toString());
-
         rightRef.resize(EXP);
         leftRef.resize(ZERO);
+
+        searchParams.set(AGNT_CHAT_PAN_STAT, EXP);
+        setSearchParams(searchParams, { replace: true });
       }, 0);
     } else {
       setIsFullWidth(false);
 
+      // Without setTimeout, resize wouldn't update.
       setTimeout(() => {
         rightRef.resize(DEF_RIGHT);
         leftRef.resize(DEF_LEFT);
+
+        searchParams.set(AGNT_CHAT_PAN_STAT, PAR);
+        setSearchParams(searchParams, { replace: true });
       }, 0);
     }
-  }, [leftRef, rightRef, isFullWidth]);
+  }, [leftRef, rightRef, isFullWidth, searchParams, setSearchParams]);
 
   const closePan = useCallback(() => {
     setIsFullWidth(false);
 
     rightRef.resize(DEF_RIGHT);
     leftRef.resize(DEF_LEFT);
-  }, [leftRef, rightRef]);
+
+    searchParams.set(AGNT_CHAT_PAN_STAT, ZERO);
+    searchParams.delete(AGENT_ID);
+    setSearchParams(searchParams, { replace: true });
+  }, [leftRef, rightRef, searchParams, setSearchParams]);
 
   const setPreview = useCallback(() => {
     setIsFullWidth(true);
 
+    // Without setTimeout, resize wouldn't update.
     setTimeout(() => {
       rightRef.resize(EXP);
       leftRef.resize(ZERO);

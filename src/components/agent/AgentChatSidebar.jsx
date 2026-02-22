@@ -62,6 +62,7 @@ import {
   lazyLoadFileData,
 } from './utils';
 import { VITAL_EVENTS_GROUPS } from './constants';
+import { AGENT_ID, CHAT_ID } from '@/constants/sidebar-left-constant';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -180,6 +181,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const authenticatedUserId = useAppSelector(
     (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
   );
+
   const messages = chatState?.messages ?? [];
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
@@ -223,6 +225,10 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     let isMounted = true;
 
     const fetchHistory = async () => {
+      const url = new URL(window.location.href);
+      const chatIdFromUrl = url.searchParams.get(CHAT_ID);
+      const agentIdFromUrl = url.searchParams.get(AGENT_ID);
+
       if (!agent?.id) {
         if (isMounted) {
           setConversationHistory({ items: [], isLoading: false, error: null });
@@ -250,6 +256,29 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         );
 
         setConversationHistory({ items: sorted, isLoading: false, error: null });
+
+        if (!chatIdFromUrl) return;
+
+        const chatRes = await getConversationDetail(chatIdFromUrl);
+        const conversationData = chatRes?.data ?? chatRes;
+        const isAgentMatch = agentIdFromUrl === agent.id;
+        const isUserMatch = authenticatedUserId
+          ? conversationData?.user_id === authenticatedUserId
+          : true;
+
+        if (!conversationData || !isAgentMatch || !isUserMatch) {
+          throw new Error('Conversation not available for this agent.');
+        }
+
+        const normalizedMessages = normalizeConversationMessages(conversationData);
+
+        dispatch(
+          setAgentConversationHistory({
+            agentId: agentIdFromUrl,
+            messages: normalizedMessages,
+            conversationId: chatIdFromUrl,
+          })
+        );
       } catch (error) {
         if (!isMounted) return;
         console.error('Failed to fetch conversation history', error);

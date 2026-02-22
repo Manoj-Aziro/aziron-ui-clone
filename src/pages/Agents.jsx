@@ -28,7 +28,10 @@ import { cn } from '@/lib/utils';
 import { getAgents } from '@/services/apiService';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import PropTypes from 'prop-types';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { AGENT_ID, AGNT_CHAT_PAN_STAT, CHAT_ID, PAR } from '@/constants/sidebar-left-constant';
+import { useEffectEvent } from 'react';
+import { useAppSelector } from '@/hooks/useRedux';
 
 function formatCreatedDate(value) {
   if (!value) {
@@ -58,6 +61,8 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
   const avatar = getAgentAvatar(agent);
   const createdDate = formatCreatedDate(agent.created_at);
 
+  const chatState = useAppSelector((state) => state.chat.agentChats);
+
   const descriptionRef = useRef(null);
 
   const loc = useLocation();
@@ -66,6 +71,18 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
   const handleSelect = () => {
     if (onSelect) {
       onSelect(agent);
+
+      const params = new URLSearchParams(loc.search);
+      params.set(AGENT_ID, agentId);
+      params.set(AGNT_CHAT_PAN_STAT, PAR);
+
+      if (chatState[agentId]) {
+        params.set(CHAT_ID, chatState[agentId].conversationId);
+      } else {
+        params.delete(CHAT_ID);
+      }
+
+      navigate({ pathname: loc.pathname, search: `?${params.toString()}` });
     }
   };
 
@@ -92,7 +109,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
         // include a transparent border by default so hover/selected borders don't shift layout
         'min-w-[20rem] w-full flex h-full flex-col justify-between border border-border',
         onSelect &&
-          'cursor-pointer transition-shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-lg hover:border-primary/60 hover:ring-1 hover:ring-ring',
+          'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-lg hover:border-primary/60 hover:ring-1 hover:ring-ring',
         isSelected && 'border-primary/60 shadow-lg ring-1 ring-ring'
       )}
     >
@@ -136,7 +153,10 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
               <DropdownMenuItem
                 onClick={(e) => {
                   e.stopPropagation();
-                  navigate({ pathname: `/agents/${agentId}/edit`, search: `?back=${loc.pathname}`});
+                  navigate({
+                    pathname: `/agents/${agentId}/edit`,
+                    search: `?back=${loc.pathname}`,
+                  });
                 }}
                 className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
               >
@@ -188,6 +208,7 @@ function AgentsSkeleton() {
 }
 
 function Agents() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [agents, setAgents] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -199,6 +220,20 @@ function Agents() {
     isAgentSidebarOpen,
     rightSidebarContainerRef,
   } = useAgentSidebar();
+
+  const chatState = useAppSelector((state) => state.chat.agentChats);
+  //  Open AgentChatSidebar during page refreshes.
+  const setAgntIfInSp = useEffectEvent((data) => {
+    const agntIdSp = searchParams.get(AGENT_ID);
+
+    if (!agntIdSp) return;
+
+    const agId = data.filter((e) => e.id === agntIdSp);
+
+    if (!agId) return;
+
+    selectAgent(agId[0]);
+  });
 
   useEffect(() => {
     let isMounted = true;
@@ -213,6 +248,8 @@ function Agents() {
 
         if (isMounted) {
           setAgents(data);
+
+          setAgntIfInSp(data);
         }
       } catch (fetchError) {
         if (isMounted) {
@@ -252,9 +289,29 @@ function Agents() {
     (agent) => {
       if (agent) {
         selectAgent(agent);
+
+        if (chatState[agent.id]) {
+          // Without setTimeout, searchParams wouldn't update.
+          setTimeout(() => {
+            const { conversationId } = chatState[agent.id];
+            searchParams.set(CHAT_ID, conversationId);
+            searchParams.set(AGNT_CHAT_PAN_STAT, PAR);
+            searchParams.set(AGENT_ID, agent.id);
+
+            setSearchParams(searchParams, { replace: true });
+          }, 0);
+        } else {
+          setTimeout(() => {
+            searchParams.delete(CHAT_ID);
+            searchParams.set(AGNT_CHAT_PAN_STAT, PAR);
+            searchParams.set(AGENT_ID, agent.id);
+
+            setSearchParams(searchParams, { replace: true });
+          }, 0);
+        }
       }
     },
-    [selectAgent]
+    [selectAgent, chatState, searchParams, setSearchParams]
   );
 
   const isSidebarOpen = Boolean(
