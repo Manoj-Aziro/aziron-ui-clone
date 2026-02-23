@@ -978,6 +978,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               onKeyDown={handleKeyDown}
                               placeholder={`Message ${agentName}...`}
                               mentionData={mentionData}
+                              menuHeader={'Vault Variables'}
+                              mentionTrigger={'@'}
                               className={cn('border-0 focus-visible:ring-0')}
                             />
                           </div>

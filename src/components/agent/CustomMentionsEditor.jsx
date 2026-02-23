@@ -52,18 +52,18 @@ CustomKeyboardPlugin.propTypes = {
 };
 
 /**
- * Plugin to track slash character and trigger dropdown on click
+ * Plugin to track mention trigger character and trigger dropdown on click
  */
-function CustomSlashTrackerPlugin({ hasSlashRef }) {
+function CustomTriggerTrackerPlugin({ hasTriggerRef, mentionTrigger }) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
-    // Track changes to detect slash character
+    // Track changes to detect mention trigger character
     const removeUpdateListener = editor.registerUpdateListener(({ editorState }) => {
       editorState.read(() => {
         const root = $getRoot();
         const textContent = root.getTextContent();
-        hasSlashRef.current = textContent.includes('/');
+        hasTriggerRef.current = textContent.includes(mentionTrigger);
       });
     });
 
@@ -71,25 +71,25 @@ function CustomSlashTrackerPlugin({ hasSlashRef }) {
     const removeClickListener = editor.registerCommand(
       CLICK_COMMAND,
       () => {
-        if (hasSlashRef.current) {
+        if (hasTriggerRef.current) {
           editor.update(() => {
             const selection = $getSelection();
             if (selection) {
               const root = $getRoot();
               const textContent = root.getTextContent();
-              const slashIndex = textContent.lastIndexOf('/');
+              const triggerIndex = textContent.lastIndexOf(mentionTrigger);
 
-              if (slashIndex !== -1) {
-                // Position cursor after the slash to trigger dropdown
+              if (triggerIndex !== -1) {
+                // Position cursor after the trigger to trigger dropdown
                 const anchor = selection.anchor;
                 const node = anchor.getNode();
 
-                // Check if clicking near the slash
+                // Check if clicking near the trigger
                 const offset = anchor.offset;
-                if (Math.abs(offset - slashIndex) <= 2) {
-                  // Trigger the mentions menu by positioning cursor after slash
+                if (Math.abs(offset - triggerIndex) <= 2) {
+                  // Trigger the mentions menu by positioning cursor after trigger
                   try {
-                    node.select(slashIndex + 1, slashIndex + 1);
+                    node.select(triggerIndex + 1, triggerIndex + 1);
                   } catch (e) {
                     // Fallback: just ensure cursor is in the right place
                   }
@@ -107,19 +107,20 @@ function CustomSlashTrackerPlugin({ hasSlashRef }) {
       removeUpdateListener();
       removeClickListener();
     };
-  }, [editor, hasSlashRef]);
+  }, [editor, hasTriggerRef, mentionTrigger]);
 
   return null;
 }
 
-CustomSlashTrackerPlugin.propTypes = {
-  hasSlashRef: PropTypes.object,
+CustomTriggerTrackerPlugin.propTypes = {
+  hasTriggerRef: PropTypes.object,
+  mentionTrigger: PropTypes.string,
 };
 
 /**
  * Plugin to expose editor methods via ref
  */
-function CustomEditorRefPlugin({ editorRef }) {
+function CustomEditorRefPlugin({ editorRef, mentionTrigger }) {
   const [editor] = useLexicalComposerContext();
 
   useImperativeHandle(editorRef, () => ({
@@ -148,9 +149,9 @@ function CustomEditorRefPlugin({ editorRef }) {
             if (node.__type === 'beautifulMention') {
               // Extract the mention value and convert to {{variable}} format
               const mentionValue = node.__value || node.__trigger + node.__value;
-              // Remove the trigger character (/) if present
-              const cleanValue = mentionValue.startsWith('/')
-                ? mentionValue.substring(1)
+              // Remove the trigger character if present
+              const cleanValue = mentionValue.startsWith(mentionTrigger)
+                ? mentionValue.substring(mentionTrigger.length)
                 : mentionValue;
               processedText += `{{${cleanValue}}}`;
             } else {
@@ -171,6 +172,7 @@ function CustomEditorRefPlugin({ editorRef }) {
 
 CustomEditorRefPlugin.propTypes = {
   editorRef: PropTypes.object,
+  mentionTrigger: PropTypes.string,
 };
 
 /**
@@ -212,9 +214,22 @@ CustomValueSyncPlugin.propTypes = {
  * CustomMentionsEditor - Textarea with slash command autocomplete using lexical-beautiful-mentions
  */
 export const CustomMentionsEditor = forwardRef(
-  ({ value, onChange, onKeyDown, placeholder, className, mentionData }, ref) => {
+  (
+    {
+      value,
+      onChange,
+      onKeyDown,
+      placeholder,
+      className,
+      mentionData = [],
+      mentionTrigger = '/',
+      menuHeader = 'List',
+    },
+    ref
+  ) => {
     const isMentionMenuOpen = useRef(false);
-    const hasSlashRef = useRef(false);
+    const hasTriggerRef = useRef(false);
+    const hasMentions = mentionData.length > 0;
 
     // Initial editor configuration
     const initialConfig = {
@@ -245,29 +260,34 @@ export const CustomMentionsEditor = forwardRef(
 
           // Extract text with mentions converted to {{variable}} format
           let textWithMentions = '';
-          const children = root.getChildren();
 
-          children.forEach((child) => {
-            const childChildren = child.getChildren ? child.getChildren() : [];
+          if (hasMentions) {
+            const children = root.getChildren();
 
-            let processedText = '';
-            childChildren.forEach((node) => {
-              if (node.__type === 'beautifulMention') {
-                // Extract the mention value and convert to {{variable}} format
-                const mentionValue = node.__value || node.__trigger + node.__value;
-                // Remove the trigger character (/) if present
-                const cleanValue = mentionValue.startsWith('/')
-                  ? mentionValue.substring(1)
-                  : mentionValue;
-                processedText += `{{${cleanValue}}}`;
-              } else {
-                processedText += node.getTextContent();
-              }
+            children.forEach((child) => {
+              const childChildren = child.getChildren ? child.getChildren() : [];
+
+              let processedText = '';
+              childChildren.forEach((node) => {
+                if (node.__type === 'beautifulMention') {
+                  // Extract the mention value and convert to {{variable}} format
+                  const mentionValue = node.__value || node.__trigger + node.__value;
+                  // Remove the trigger character if present
+                  const cleanValue = mentionValue.startsWith(mentionTrigger)
+                    ? mentionValue.substring(mentionTrigger.length)
+                    : mentionValue;
+                  processedText += `{{${cleanValue}}}`;
+                } else {
+                  processedText += node.getTextContent();
+                }
+              });
+
+              // If no children or children didn't process, use the raw text
+              textWithMentions += processedText || child.getTextContent();
             });
-
-            // If no children or children didn't process, use the raw text
-            textWithMentions += processedText || child.getTextContent();
-          });
+          } else {
+            textWithMentions = textContent;
+          }
 
           // Call onChange with both plain text and transformed text
           if (onChange) {
@@ -280,10 +300,8 @@ export const CustomMentionsEditor = forwardRef(
           }
         });
       },
-      [onChange]
-    );
-
-    // Custom menu component for mentions
+      [onChange, hasMentions, mentionTrigger]
+    ); // Custom menu component for mentions
     const MenuComponent = useCallback(
       ({ ...props }) => {
         // Track that menu is open
@@ -308,7 +326,7 @@ export const CustomMentionsEditor = forwardRef(
             {/* Header */}
             <div className="px-3 py-2 border-b border-border bg-muted/50">
               <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <span>Vault Variables</span>
+                <span>{menuHeader}</span>
               </div>
             </div>
 
@@ -341,7 +359,7 @@ export const CustomMentionsEditor = forwardRef(
           </div>
         );
       },
-      [isMentionMenuOpen]
+      [isMentionMenuOpen, menuHeader]
     );
 
     // Custom menu item component
@@ -420,23 +438,30 @@ export const CustomMentionsEditor = forwardRef(
           <HistoryPlugin />
           <OnChangePlugin onChange={handleChange} />
           <CustomKeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
-          <CustomSlashTrackerPlugin hasSlashRef={hasSlashRef} />
-          <CustomEditorRefPlugin editorRef={ref} />
+          {hasMentions && (
+            <CustomTriggerTrackerPlugin
+              hasTriggerRef={hasTriggerRef}
+              mentionTrigger={mentionTrigger}
+            />
+          )}
+          <CustomEditorRefPlugin editorRef={ref} mentionTrigger={mentionTrigger} />
           <CustomValueSyncPlugin value={value} />
 
-          {/* Beautiful Mentions Plugin for slash commands */}
-          <BeautifulMentionsPlugin
-            items={{
-              '/': mentionData.map((item) => ({
-                ...item,
-                value: item.value,
-              })),
-            }}
-            menuComponent={MenuComponent}
-            menuItemComponent={MenuItemComponent}
-            insertOnBlur={false}
-            showMentionsOnDelete={false}
-          />
+          {/* Beautiful Mentions Plugin for slash commands - only if mentions are provided */}
+          {hasMentions && (
+            <BeautifulMentionsPlugin
+              items={{
+                [mentionTrigger]: mentionData.map((item) => ({
+                  ...item,
+                  value: item.value,
+                })),
+              }}
+              menuComponent={MenuComponent}
+              menuItemComponent={MenuItemComponent}
+              insertOnBlur={false}
+              showMentionsOnDelete={false}
+            />
+          )}
         </div>
       </LexicalComposer>
     );
@@ -455,8 +480,11 @@ CustomMentionsEditor.propTypes = {
     PropTypes.shape({
       id: PropTypes.string.isRequired,
       display: PropTypes.string.isRequired,
+      value: PropTypes.string,
     })
-  ).isRequired,
+  ),
+  mentionTrigger: PropTypes.string,
+  menuHeader: PropTypes.string,
 };
 
 export default CustomMentionsEditor;
