@@ -8,7 +8,14 @@ import { OnChangePlugin } from '@lexical/react/LexicalOnChangePlugin';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { LexicalErrorBoundary } from '@lexical/react/LexicalErrorBoundary';
 import { BeautifulMentionsPlugin, BeautifulMentionNode } from 'lexical-beautiful-mentions';
-import { $getRoot, $createTextNode, KEY_ENTER_COMMAND, COMMAND_PRIORITY_HIGH } from 'lexical';
+import {
+  $getRoot,
+  $createTextNode,
+  $getSelection,
+  KEY_ENTER_COMMAND,
+  COMMAND_PRIORITY_HIGH,
+  CLICK_COMMAND,
+} from 'lexical';
 import { cn } from '@/lib/utils';
 import { Key } from 'lucide-react';
 
@@ -43,6 +50,71 @@ function KeyboardPlugin({ onKeyDown, isMentionMenuOpen }) {
 KeyboardPlugin.propTypes = {
   onKeyDown: PropTypes.func,
   isMentionMenuOpen: PropTypes.object,
+};
+
+/**
+ * Plugin to track slash character and trigger dropdown on click
+ */
+function SlashTrackerPlugin({ hasSlashRef }) {
+  const [editor] = useLexicalComposerContext();
+
+  useEffect(() => {
+    // Track changes to detect slash character
+    const removeUpdateListener = editor.registerUpdateListener(({ editorState }) => {
+      editorState.read(() => {
+        const root = $getRoot();
+        const textContent = root.getTextContent();
+        hasSlashRef.current = textContent.includes('/');
+      });
+    });
+
+    // Listen for click events
+    const removeClickListener = editor.registerCommand(
+      CLICK_COMMAND,
+      () => {
+        if (hasSlashRef.current) {
+          editor.update(() => {
+            const selection = $getSelection();
+            if (selection) {
+              const root = $getRoot();
+              const textContent = root.getTextContent();
+              const slashIndex = textContent.lastIndexOf('/');
+
+              if (slashIndex !== -1) {
+                // Position cursor after the slash to trigger dropdown
+                const anchor = selection.anchor;
+                const node = anchor.getNode();
+
+                // Check if clicking near the slash
+                const offset = anchor.offset;
+                if (Math.abs(offset - slashIndex) <= 2) {
+                  // Trigger the mentions menu by positioning cursor after slash
+                  try {
+                    node.select(slashIndex + 1, slashIndex + 1);
+                  } catch (e) {
+                    // Fallback: just ensure cursor is in the right place
+                  }
+                }
+              }
+            }
+          });
+        }
+        return false;
+      },
+      COMMAND_PRIORITY_HIGH
+    );
+
+    return () => {
+      removeUpdateListener();
+      removeClickListener();
+    };
+  }, [editor, hasSlashRef]);
+
+  return null;
+}
+
+SlashTrackerPlugin.propTypes = {
+  hasSlashRef: PropTypes.object,
 };
 
 /**
@@ -138,15 +210,16 @@ ValueSyncPlugin.propTypes = {
 };
 
 /**
- * LexicalMentionEditor - Textarea with slash command autocomplete using lexical-beautiful-mentions
+ * CustomMentionsEditor - Textarea with slash command autocomplete using lexical-beautiful-mentions
  */
-export const LexicalMentionEditor = forwardRef(
+export const CustomMentionsEditor = forwardRef(
   ({ value, onChange, onKeyDown, placeholder, className, mentionData }, ref) => {
     const isMentionMenuOpen = useRef(false);
+    const hasSlashRef = useRef(false);
 
     // Initial editor configuration
     const initialConfig = {
-      namespace: 'LexicalMentionEditor',
+      namespace: 'CustomMentionsEditor',
       theme: {
         paragraph: 'mb-1',
         text: {
@@ -328,6 +401,7 @@ export const LexicalMentionEditor = forwardRef(
           <HistoryPlugin />
           <OnChangePlugin onChange={handleChange} />
           <KeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
+          <SlashTrackerPlugin hasSlashRef={hasSlashRef} />
           <EditorRefPlugin editorRef={ref} />
           <ValueSyncPlugin value={value} />
 
@@ -350,9 +424,9 @@ export const LexicalMentionEditor = forwardRef(
   }
 );
 
-LexicalMentionEditor.displayName = 'LexicalMentionEditor';
+CustomMentionsEditor.displayName = 'CustomMentionsEditor';
 
-LexicalMentionEditor.propTypes = {
+CustomMentionsEditor.propTypes = {
   value: PropTypes.string,
   onChange: PropTypes.func.isRequired,
   onKeyDown: PropTypes.func,
@@ -366,4 +440,4 @@ LexicalMentionEditor.propTypes = {
   ).isRequired,
 };
 
-export default LexicalMentionEditor;
+export default CustomMentionsEditor;
