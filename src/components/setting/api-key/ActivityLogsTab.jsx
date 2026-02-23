@@ -1,40 +1,43 @@
 import { useRef, useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { Search, ArrowUpDown, Download } from 'lucide-react';
+import { Search, ArrowUpDown } from 'lucide-react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-export function ActivityLogsTab({ 
-  activityLogs, 
-  activitySearch, 
-  setActivitySearch, 
-  activitySortConfig, 
-  handleActivitySort, 
+export function ActivityLogsTab({
+  activityLogs,
+  activitySearch,
+  setActivitySearch,
+  activitySortConfig,
+  handleActivitySort,
   formatDateTime,
-  apiKeyName 
+  apiKeyName,
 }) {
   const activityTableRef = useRef(null);
 
   // Filter and sort activity logs
-  const filteredActivityLogs = useMemo(() => 
-    activityLogs.filter(
-      (log) => log.performedBy.toLowerCase().includes(activitySearch.toLowerCase())
-    ), [activityLogs, activitySearch]
+  const filteredActivityLogs = useMemo(
+    () =>
+      activityLogs.filter((log) =>
+        log.performedBy.toLowerCase().includes(activitySearch.toLowerCase())
+      ),
+    [activityLogs, activitySearch]
   );
 
-  const sortedActivityLogs = useMemo(() => 
-    [...filteredActivityLogs].sort((a, b) => {
-      const aValue = a[activitySortConfig.key];
-      const bValue = b[activitySortConfig.key];
-      const direction = activitySortConfig.direction === 'asc' ? 1 : -1;
+  const sortedActivityLogs = useMemo(
+    () =>
+      [...filteredActivityLogs].sort((a, b) => {
+        const aValue = a[activitySortConfig.key];
+        const bValue = b[activitySortConfig.key];
+        const direction = activitySortConfig.direction === 'asc' ? 1 : -1;
 
-      if (activitySortConfig.key === 'dateTime') {
-        return (new Date(aValue) - new Date(bValue)) * direction;
-      }
+        if (activitySortConfig.key === 'dateTime') {
+          return (new Date(aValue) - new Date(bValue)) * direction;
+        }
 
-      return aValue.localeCompare(bValue) * direction;
-    }), [filteredActivityLogs, activitySortConfig]
+        return aValue.localeCompare(bValue) * direction;
+      }),
+    [filteredActivityLogs, activitySortConfig]
   );
 
   // Virtual scrolling
@@ -68,7 +71,7 @@ export function ActivityLogsTab({
   };
 
   return (
-    <div className="flex flex-col" style={{ height: 'calc(100vh - 60vh)'}}>
+    <div className="flex flex-col" style={{ height: 'calc(100vh - 40vh)' }}>
       {/* Search and Export */}
       <div className="flex items-center justify-between gap-4 mb-4 px-1 shrink-0">
         <div className="relative w-[300px]">
@@ -80,16 +83,16 @@ export function ActivityLogsTab({
             className="pl-9 focus-visible:ring-offset-0"
           />
         </div>
-        <Button variant="outline" onClick={handleExportCSV} className="gap-2">
+        {/* <Button variant="outline" onClick={handleExportCSV} className="gap-2">
           <Download className="h-4 w-4" />
           Export
-        </Button>
+        </Button> */}
       </div>
 
       {/* Activity Logs Table */}
       <div className="flex-1 rounded-xl border border-az-table-border bg-transparent flex flex-col min-h-0">
-        <div 
-          ref={activityTableRef} 
+        <div
+          ref={activityTableRef}
           className="flex-1 overflow-y-auto"
           style={{
             scrollbarWidth: 'thin',
@@ -111,7 +114,10 @@ export function ActivityLogsTab({
               background: #475569;
             }
           `}</style>
-          <table className="w-full activity-table-scroll" style={{ display: 'grid', minWidth: '100%' }}>
+          <table
+            className="w-full activity-table-scroll"
+            style={{ display: 'grid', minWidth: '100%' }}
+          >
             <thead
               className="border-b border-az-table-border"
               style={{
@@ -123,8 +129,11 @@ export function ActivityLogsTab({
                 boxShadow: '0 2px 4px 0 rgba(0, 0, 0, 0.1)',
               }}
             >
-              <tr className="text-muted-foreground bg-az-dialog" style={{ display: 'flex', width: '100%'}}>
-                <th className="px-4 py-3 text-left text-sm font-medium" style={{ display: 'flex', flex: '1.5 1 0', alignItems: 'center' }}>
+              <tr className="bg-az-dialog" style={{ display: 'flex', width: '100%' }}>
+                <th
+                  className="px-4 py-3 text-left text-sm font-medium"
+                  style={{ display: 'flex', flex: '1.5 1 0', alignItems: 'center' }}
+                >
                   <button
                     onClick={() => handleActivitySort('dateTime')}
                     className="flex items-center gap-1 hover:text-foreground"
@@ -133,22 +142,41 @@ export function ActivityLogsTab({
                     <ArrowUpDown className="h-3 w-3" />
                   </button>
                 </th>
-                <th className="px-4 py-3 text-left text-sm font-medium" style={{ display: 'flex', flex: '2 1 0', alignItems: 'center' }}>
+                <th
+                  className="px-4 py-3 text-left text-sm font-medium"
+                  style={{ display: 'flex', flex: '2 1 0', alignItems: 'center' }}
+                >
+                  Action
+                </th>
+                <th
+                  className="px-4 py-3 text-left text-sm font-medium"
+                  style={{ display: 'flex', flex: '1.5 1 0', alignItems: 'center' }}
+                >
+                  {' '}
                   <button
                     onClick={() => handleActivitySort('action')}
                     className="flex items-center gap-1 hover:text-foreground"
                   >
-                    Action
-                    <ArrowUpDown className="h-3 w-3" />
+                    Performed By <ArrowUpDown className="h-3 w-3" />
                   </button>
                 </th>
-                <th className="px-4 py-3 text-left text-sm font-medium" style={{ display: 'flex', flex: '1.5 1 0', alignItems: 'center' }}>Performed By</th>
               </tr>
             </thead>
-            <tbody style={{ display: 'block', height: `${activityVirtualizer.getTotalSize()}px`, position: 'relative', width: '100%' }}>
+            <tbody
+              style={{
+                display: 'block',
+                height: `${activityVirtualizer.getTotalSize()}px`,
+                position: 'relative',
+                width: '100%',
+              }}
+            >
               {sortedActivityLogs.length === 0 ? (
                 <tr style={{ display: 'flex', width: '100%' }}>
-                  <td colSpan={3} className="px-4 py-12 text-center text-muted-foreground" style={{ display: 'flex', flex: '1 1 0', justifyContent: 'center' }}>
+                  <td
+                    colSpan={3}
+                    className="px-4 py-12 text-center text-muted-foreground"
+                    style={{ display: 'flex', flex: '1 1 0', justifyContent: 'center' }}
+                  >
                     No activity logs found
                   </td>
                 </tr>
@@ -165,11 +193,42 @@ export function ActivityLogsTab({
                         position: 'absolute',
                         transform: `translateY(${virtualRow.start}px)`,
                         width: '100%',
+                        height: '53px', // fixed row height
+                        overflow: 'hidden',
+                        zIndex: 1,
                       }}
                     >
-                      <td className="px-4 py-3 text-sm" style={{ display: 'flex', flex: '1.5 1 0', alignItems: 'center' }}>{formatDateTime(log.dateTime)}</td>
-                      <td className="px-4 py-3 text-sm" style={{ display: 'flex', flex: '2 1 0', alignItems: 'center' }}>{log.action}</td>
-                      <td className="px-4 py-3 text-sm" style={{ display: 'flex', flex: '1.5 1 0', alignItems: 'center' }}>
+                      <td
+                        className="px-4 py-3 text-sm"
+                        style={{
+                          display: 'flex',
+                          flex: '1.5 1 0',
+                          alignItems: 'center',
+                          height: '100%',
+                        }}
+                      >
+                        {formatDateTime(log.dateTime)}
+                      </td>
+                      <td
+                        className="px-4 py-3 text-sm"
+                        style={{
+                          display: 'flex',
+                          flex: '2 1 0',
+                          alignItems: 'center',
+                          height: '100%',
+                        }}
+                      >
+                        {log.action}
+                      </td>
+                      <td
+                        className="px-4 py-3 text-sm"
+                        style={{
+                          display: 'flex',
+                          flex: '1.5 1 0',
+                          alignItems: 'center',
+                          height: '100%',
+                        }}
+                      >
                         {log.performedBy}
                       </td>
                     </tr>

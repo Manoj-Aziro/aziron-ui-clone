@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { MoreHorizontal, ArrowDownUp, Eye, Users, Edit, Ban, Trash2 } from 'lucide-react';
+import ConfirmDeleteApiKeyDialog from './ConfirmDeleteApiKeyDialog';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -20,78 +21,92 @@ const MIN_WIDTH_PER_UNIT = 10;
 // ActionMenu for actions
 function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) {
   const [open, setOpen] = useState(false);
-  
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+
   const handleView = () => {
     setOpen(false);
     onView?.(row.original);
   };
-  
+
   const handleAssignUser = () => {
     setOpen(false);
     onAssignUser?.(row.original);
   };
-  
+
   const handleEdit = () => {
     setOpen(false);
     onEdit?.(row.original);
   };
-  
+
   const handleDisable = () => {
     setOpen(false);
     onDisable?.(row.original);
   };
-  
+
   const handleDelete = () => {
     setOpen(false);
+    setShowDeleteDialog(true);
+  };
+
+  const handleConfirmDelete = () => {
+    setShowDeleteDialog(false);
     onDelete?.(row.original);
   };
-  
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Actions">
-          <MoreHorizontal className="h-4 w-4" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-40 p-1">
-        <button
-          className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
-          onClick={handleView}
-        >
-          <Eye className="h-4 w-4" />
-          View
-        </button>
-        <button
-          className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
-          onClick={handleAssignUser}
-        >
-          <Users className="h-4 w-4" />
-          Assign User
-        </button>
-        <button
-          className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
-          onClick={handleEdit}
-        >
-          <Edit className="h-4 w-4" />
-          Edit
-        </button>
-        <button
-          className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
-          onClick={handleDisable}
-        >
-          <Ban className="h-4 w-4" />
-          Disable
-        </button>
-        <div className="my-1 h-px bg-border" />
-        <button
-          className="w-full text-left px-3 py-2 hover:bg-destructive/10 text-destructive rounded text-sm flex items-center gap-2"
-          onClick={handleDelete}
-        >
-          <Trash2 className="h-4 w-4" />
-          Delete
-        </button>
-      </PopoverContent>
-    </Popover>
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label="Actions">
+            <MoreHorizontal className="h-4 w-4" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-40 p-1">
+          <button
+            className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+            onClick={handleView}
+          >
+            <Eye className="h-4 w-4" />
+            View
+          </button>
+          <button
+            className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+            onClick={handleAssignUser}
+          >
+            <Users className="h-4 w-4" />
+            Assign User
+          </button>
+          <button
+            className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+            onClick={handleEdit}
+          >
+            <Edit className="h-4 w-4" />
+            Edit
+          </button>
+          <button
+            className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+            onClick={handleDisable}
+          >
+            <Ban className="h-4 w-4" />
+            Disable
+          </button>
+          <div className="my-1 h-px bg-border" />
+          <button
+            className="w-full text-left px-3 py-2 hover:bg-destructive/10 text-destructive rounded text-sm flex items-center gap-2"
+            onClick={handleDelete}
+          >
+            <Trash2 className="h-4 w-4" />
+            Delete
+          </button>
+        </PopoverContent>
+      </Popover>
+      <ConfirmDeleteApiKeyDialog
+        open={showDeleteDialog}
+        onClose={() => setShowDeleteDialog(false)}
+        onConfirm={handleConfirmDelete}
+        apiKeyName={row.original.key_name}
+      />
+    </>
   );
 }
 
@@ -117,17 +132,59 @@ DateCell.propTypes = {
 // Status Badge Component
 const StatusBadge = memo(function StatusBadge({ status }) {
   const isActive = status === 'Active';
-  return <Badge variant={isActive ? 'success' : 'inactive'} className="rounded-xl">{status}</Badge>;
+  return (
+    <Badge variant={isActive ? 'success' : 'inactive'} className="rounded-xl">
+      {status}
+    </Badge>
+  );
 });
 
 StatusBadge.propTypes = {
   status: PropTypes.string.isRequired,
 };
 
-function ApiKeysTable({ apiKeys = [], loading = false, onView, onAssignUser, onEdit, onDisable, onDelete }) {
-  // API Endpoint: GET /api/v1/admin/settings/providers/keys
+// Temporary dummy data for table rendering while API integration is updated
+// TODO: Replace this with real API data once backend wiring is ready
+const DUMMY_API_KEYS = [
+  {
+    id: 'uuid-789',
+    provider: 'openai',
+    key_name: 'openai-production',
+    display_name: 'OpenAI Production Key',
+    base_url: 'https://api.openai.com/v1',
+    allowed_models: ['gpt-4', 'gpt-3.5-turbo'],
+    has_api_key: true,
+    masked_api_key: 'sk-proj-abcXXXXXXXXXXhi789',
+    created_at: '2026-02-06T10:30:00Z',
+    updated_at: '2026-02-06T10:30:00Z',
+  },
+  {
+    id: 'uuid-790',
+    provider: 'anthropic',
+    key_name: 'anthropic-dev',
+    display_name: 'Anthropic Development',
+    has_api_key: true,
+    masked_api_key: 'sk-ant-apiXXXXXXXXXXapi123',
+    created_at: '2026-02-06T11:00:00Z',
+    updated_at: '2026-02-06T11:00:00Z',
+  },
+];
+
+function ApiKeysTable({
+  apiKeys = [],
+  loading = false,
+  onView,
+  onAssignUser,
+  onEdit,
+  onDisable,
+  onDelete,
+}) {
+  // NOTE: API integration (GET /api/v1/admin/settings/providers/keys) is temporarily
+  // disabled in favor of dummy data while the table UI is refined.
   const [rowSelection, setRowSelection] = useState({});
   const tableContainerRef = useRef(null);
+
+  const tableData = apiKeys && apiKeys.length > 0 ? apiKeys : DUMMY_API_KEYS;
 
   const columns = useMemo(
     () => [
@@ -159,25 +216,35 @@ function ApiKeysTable({ apiKeys = [], loading = false, onView, onAssignUser, onE
         minSize: 200,
         cell: ({ row }) => (
           <div className="space-y-1">
-            <div className="font-medium">{row.original.key_name}</div>
+            <div className="">{row.original.key_name}</div>
             <div className="text-xs text-muted-foreground font-mono">
-              {row.original.masked_key || '••••••••••••••••'}
+              {row.original.masked_api_key || '••••••••••••••••'}
             </div>
           </div>
         ),
       },
       {
+        header: 'Provider',
+        accessorKey: 'provider',
+        enableSorting: false,
+        size: 1.5,
+        minSize: 120,
+        cell: ({ getValue }) => <span className="text-sm capitalize">{getValue()}</span>,
+      },
+      {
         header: 'Created On',
-        accessorKey: 'created_on',
+        accessorKey: 'created_at',
         enableSorting: true,
+        sortingFn: 'datetime',
         cell: (props) => <DateCell {...props} />,
         size: 2,
         minSize: 120,
       },
       {
         header: 'Updated On',
-        accessorKey: 'updated_on',
+        accessorKey: 'updated_at',
         enableSorting: true,
+        sortingFn: 'datetime',
         cell: (props) => <DateCell {...props} />,
         size: 2,
         minSize: 120,
@@ -202,7 +269,7 @@ function ApiKeysTable({ apiKeys = [], loading = false, onView, onAssignUser, onE
   );
 
   const table = useReactTable({
-    data: apiKeys,
+    data: tableData,
     columns,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -237,9 +304,11 @@ function ApiKeysTable({ apiKeys = [], loading = false, onView, onAssignUser, onE
     );
   }
 
-  if (apiKeys.length === 0) {
+  // Show empty state only when there is truly no data,
+  // not when falling back to local dummy rows.
+  if (!loading && tableData.length === 0) {
     return (
-      <div className="rounded-xl border border-border/50 bg-transparent">
+      <div className="rounded-xl border border-border bg-transparent">
         <div className="flex flex-col items-center justify-center py-12">
           <div className="text-muted-foreground text-sm">No API keys found</div>
         </div>
@@ -251,106 +320,109 @@ function ApiKeysTable({ apiKeys = [], loading = false, onView, onAssignUser, onE
     <div className="space-y-4">
       <div
         ref={tableContainerRef}
-        className="rounded-xl border border-border/50 bg-transparent"
+        className="rounded-xl border border-border bg-transparent"
         style={{
-          maxHeight: 'calc(100vh - 320px)',
+          minHeight: 'calc(100vh - 340px)',
           position: 'relative',
           overflowY: 'auto',
           overflowX: 'auto',
         }}
       >
         <table style={{ display: 'grid', width: '100%' }}>
-            <thead
-              className="border-b"
-              style={{
-                display: 'grid',
-                position: 'sticky',
-                top: 0,
-                zIndex: 100,
-                backgroundColor: 'hsl(var(--background))',
-                boxShadow: '0 2px 4px 0 rgba(0, 0, 0, 0.1)',
-              }}
-            >
-              {table.getHeaderGroups().map((headerGroup) => (
+          <thead
+            className="border-b"
+            style={{
+              display: 'grid',
+              position: 'sticky',
+              top: 0,
+              zIndex: 100,
+              // backgroundColor: 'hsl(var(--background))',
+              boxShadow: '0 2px 4px 0 rgba(0, 0, 0, 0.1)',
+            }}
+          >
+            {table.getHeaderGroups().map((headerGroup) => (
+              <tr
+                key={headerGroup.id}
+                style={{
+                  display: 'flex',
+                  width: '100%',
+                  // backgroundColor: 'hsl(var(--background))',
+                }}
+              >
+                {headerGroup.headers.map((header) => {
+                  return (
+                    <th
+                      key={header.id}
+                      className="px-4 py-3 text-left text-sm font-medium whitespace-nowrap"
+                      style={{
+                        display: 'flex',
+                        flex: `${header.getSize()} 1 0`,
+                        minWidth: `${header.column.columnDef.minSize}px`,
+                        alignItems: 'center',
+                      }}
+                      onClick={
+                        header.column.getCanSort()
+                          ? header.column.getToggleSortingHandler()
+                          : undefined
+                      }
+                    >
+                      <div
+                        className={`flex items-center gap-1 ${header.column.getCanSort() ? 'cursor-pointer' : ''}`}
+                      >
+                        {flexRender(header.column.columnDef.header, header.getContext())}
+                        {header.column.getCanSort() && (
+                          <ArrowDownUp className={`h-4 w-4 transition-opacity`} />
+                        )}
+                      </div>
+                    </th>
+                  );
+                })}
+              </tr>
+            ))}
+          </thead>
+          <tbody
+            style={{
+              display: 'grid',
+              height: `${rowVirtualizer.getTotalSize()}px`,
+              position: 'relative',
+            }}
+          >
+            {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+              const row = rows[virtualRow.index];
+              return (
                 <tr
-                  key={headerGroup.id}
+                  data-index={virtualRow.index}
+                  ref={(node) => rowVirtualizer.measureElement(node)}
+                  key={row.id}
+                  className="border-b last:border-0"
                   style={{
                     display: 'flex',
+                    position: 'absolute',
+                    transform: `translateY(${virtualRow.start}px)`,
                     width: '100%',
-                    backgroundColor: 'hsl(var(--background))',
                   }}
                 >
-                  {headerGroup.headers.map((header) => {
+                  {row.getVisibleCells().map((cell) => {
                     return (
-                      <th
-                        key={header.id}
-                        className="px-4 py-3 text-left text-sm font-medium whitespace-nowrap"
+                      <td
+                        key={cell.id}
+                        className="px-4 py-3 text-sm"
                         style={{
                           display: 'flex',
-                          flex: `${header.getSize()} 1 0`,
-                          minWidth: `${header.column.columnDef.minSize}px`,
                           alignItems: 'center',
+                          flex: `${cell.column.getSize()} 1 0`,
+                          minWidth: `${cell.column.columnDef.minSize}px`,
                         }}
-                        onClick={
-                          header.column.getCanSort()
-                            ? header.column.getToggleSortingHandler()
-                            : undefined
-                        }
                       >
-                        <div
-                          className={`flex items-center gap-1 ${header.column.getCanSort() ? 'cursor-pointer' : ''}`}
-                        >
-                          {flexRender(header.column.columnDef.header, header.getContext())}
-                        </div>
-                      </th>
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </td>
                     );
                   })}
                 </tr>
-              ))}
-            </thead>
-            <tbody
-              style={{
-                display: 'grid',
-                height: `${rowVirtualizer.getTotalSize()}px`,
-                position: 'relative',
-              }}
-            >
-              {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-                const row = rows[virtualRow.index];
-                return (
-                  <tr
-                    data-index={virtualRow.index}
-                    ref={(node) => rowVirtualizer.measureElement(node)}
-                    key={row.id}
-                    className="border-b last:border-0"
-                    style={{
-                      display: 'flex',
-                      position: 'absolute',
-                      transform: `translateY(${virtualRow.start}px)`,
-                      width: '100%',
-                    }}
-                  >
-                    {row.getVisibleCells().map((cell) => {
-                      return (
-                        <td
-                          key={cell.id}
-                          className="px-4 py-3 text-sm"
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            flex: `${cell.column.getSize()} 1 0`,
-                            minWidth: `${cell.column.columnDef.minSize}px`,
-                          }}
-                        >
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );
