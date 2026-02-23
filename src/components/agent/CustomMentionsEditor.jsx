@@ -17,7 +17,6 @@ import {
   CLICK_COMMAND,
 } from 'lexical';
 import { cn } from '@/lib/utils';
-import { Key } from 'lucide-react';
 
 /**
  * Plugin to handle keyboard events
@@ -309,7 +308,6 @@ export const CustomMentionsEditor = forwardRef(
             {/* Header */}
             <div className="px-3 py-2 border-b border-border bg-muted/50">
               <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <Key className="h-3.5 w-3.5" />
                 <span>Vault Variables</span>
               </div>
             </div>
@@ -348,6 +346,26 @@ export const CustomMentionsEditor = forwardRef(
 
     // Custom menu item component
     const MenuItemComponent = useCallback(({ selected, item, ...props }) => {
+      // Generate color based on first letter
+      const firstLetter = item.data.display?.[0]?.toUpperCase();
+      const charCode = firstLetter.charCodeAt(0);
+
+      // Color palette with light backgrounds and dark text
+      const colorPairs = [
+        { bg: 'bg-blue-100', text: 'text-blue-700' },
+        { bg: 'bg-purple-100', text: 'text-purple-700' },
+        { bg: 'bg-pink-100', text: 'text-pink-700' },
+        { bg: 'bg-red-100', text: 'text-red-700' },
+        { bg: 'bg-orange-100', text: 'text-orange-700' },
+        { bg: 'bg-yellow-100', text: 'text-yellow-700' },
+        { bg: 'bg-green-100', text: 'text-green-700' },
+        { bg: 'bg-teal-100', text: 'text-teal-700' },
+        { bg: 'bg-cyan-100', text: 'text-cyan-700' },
+        { bg: 'bg-indigo-100', text: 'text-indigo-700' },
+      ];
+
+      const colorPair = colorPairs[charCode % colorPairs.length];
+
       return (
         <button
           {...props}
@@ -359,14 +377,15 @@ export const CustomMentionsEditor = forwardRef(
             selected && 'bg-accent text-accent-foreground'
           )}
         >
-          {/* Icon */}
+          {/* Avatar with first letter - light background with dark text */}
           <div
             className={cn(
-              'flex h-7 w-7 items-center justify-center rounded bg-primary/10 flex-shrink-0',
-              selected && 'bg-primary/20'
+              'flex h-7 w-7 items-center justify-center rounded font-semibold text-xs flex-shrink-0',
+              colorPair.bg,
+              colorPair.text
             )}
           >
-            <Key className="h-3.5 w-3.5 text-primary" />
+            {firstLetter}
           </div>
 
           {/* Content */}
