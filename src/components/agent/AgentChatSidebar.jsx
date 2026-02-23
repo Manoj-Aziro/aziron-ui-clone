@@ -979,7 +979,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               placeholder={`Message ${agentName}...`}
                               mentionData={mentionData}
                               menuHeader={'Vault Variables'}
-                              mentionTrigger={'@'}
+                              mentionTrigger={'/'}
                               className={cn('border-0 focus-visible:ring-0')}
                             />
                           </div>
