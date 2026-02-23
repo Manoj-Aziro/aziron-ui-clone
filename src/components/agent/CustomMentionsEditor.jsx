@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 /**
  * Plugin to handle keyboard events
  */
-function KeyboardPlugin({ onKeyDown, isMentionMenuOpen }) {
+function CustomKeyboardPlugin({ onKeyDown, isMentionMenuOpen }) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
@@ -46,7 +46,7 @@ function KeyboardPlugin({ onKeyDown, isMentionMenuOpen }) {
   return null;
 }
 
-KeyboardPlugin.propTypes = {
+CustomKeyboardPlugin.propTypes = {
   onKeyDown: PropTypes.func,
   isMentionMenuOpen: PropTypes.object,
 };
@@ -54,7 +54,7 @@ KeyboardPlugin.propTypes = {
 /**
  * Plugin to track slash character and trigger dropdown on click
  */
-function SlashTrackerPlugin({ hasSlashRef }) {
+function CustomSlashTrackerPlugin({ hasSlashRef }) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
@@ -112,14 +112,14 @@ function SlashTrackerPlugin({ hasSlashRef }) {
   return null;
 }
 
-SlashTrackerPlugin.propTypes = {
+CustomSlashTrackerPlugin.propTypes = {
   hasSlashRef: PropTypes.object,
 };
 
 /**
  * Plugin to expose editor methods via ref
  */
-function EditorRefPlugin({ editorRef }) {
+function CustomEditorRefPlugin({ editorRef }) {
   const [editor] = useLexicalComposerContext();
 
   useImperativeHandle(editorRef, () => ({
@@ -169,14 +169,14 @@ function EditorRefPlugin({ editorRef }) {
   return null;
 }
 
-EditorRefPlugin.propTypes = {
+CustomEditorRefPlugin.propTypes = {
   editorRef: PropTypes.object,
 };
 
 /**
  * Plugin to sync external value changes to the editor
  */
-function ValueSyncPlugin({ value }) {
+function CustomValueSyncPlugin({ value }) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
@@ -204,7 +204,7 @@ function ValueSyncPlugin({ value }) {
   return null;
 }
 
-ValueSyncPlugin.propTypes = {
+CustomValueSyncPlugin.propTypes = {
   value: PropTypes.string,
 };
 
@@ -419,10 +419,10 @@ export const CustomMentionsEditor = forwardRef(
 
           <HistoryPlugin />
           <OnChangePlugin onChange={handleChange} />
-          <KeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
-          <SlashTrackerPlugin hasSlashRef={hasSlashRef} />
-          <EditorRefPlugin editorRef={ref} />
-          <ValueSyncPlugin value={value} />
+          <CustomKeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
+          <CustomSlashTrackerPlugin hasSlashRef={hasSlashRef} />
+          <CustomEditorRefPlugin editorRef={ref} />
+          <CustomValueSyncPlugin value={value} />
 
           {/* Beautiful Mentions Plugin for slash commands */}
           <BeautifulMentionsPlugin
