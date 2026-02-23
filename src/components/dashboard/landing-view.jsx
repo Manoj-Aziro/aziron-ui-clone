@@ -3,7 +3,8 @@ import { Loader2, Send } from 'lucide-react';
 
 import cityIllustration from '@/assets/svg/city.svg';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
+import { useVaults } from '@/components/flow-builder/hooks';
 
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
@@ -30,6 +31,14 @@ function LandingView({
   databaseOptions,
   isDatabaseLoading,
 }) {
+  const { vaults: vaultVariables } = useVaults();
+
+  const mentionData = (vaultVariables || []).map((vault) => ({
+    id: vault.key,
+    value: vault.key,
+    display: vault.key,
+  }));
+
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-center px-4 lg:px-8 overflow-hidden">
       <div className="flex w-full max-w-4xl flex-col items-center gap-4 text-center">
@@ -39,14 +48,18 @@ function LandingView({
 
         <form onSubmit={onSubmit} className="w-full max-w-2xl">
           <div className="relative rounded-2xl gradient-border-ring bg-background/50 p-4 backdrop-blur-sm">
-            <Textarea
-              value={inputValue}
-              onChange={onInputChange}
-              onKeyDown={onKeyDown}
-              placeholder="Hi there! I'm your internal AI assistant. How can I make your day easier?"
-              rows={3}
-              className="min-h-[3.5rem] max-h-32 overflow-y-auto resize-none border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
-            />
+            <div className="min-h-[3.5rem] max-h-32">
+              <CustomMentionsEditor
+                value={inputValue}
+                onChange={onInputChange}
+                onKeyDown={onKeyDown}
+                placeholder="Hi there! I'm your internal AI assistant. How can I make your day easier?"
+                className="border-0 bg-transparent text-base text-left placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
+                mentionData={mentionData}
+                mentionTrigger="/"
+                menuHeader="Vault Variables"
+              />
+            </div>
 
             <div className="mt-4 flex items-center gap-3">
               <div className="flex flex-1 flex-nowrap items-center gap-3 overflow-x-auto">

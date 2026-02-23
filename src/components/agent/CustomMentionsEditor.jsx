@@ -301,7 +301,9 @@ export const CustomMentionsEditor = forwardRef(
         });
       },
       [onChange, hasMentions, mentionTrigger]
-    ); // Custom menu component for mentions
+    );
+
+    // Custom menu component for mentions
     const MenuComponent = useCallback(
       ({ ...props }) => {
         // Track that menu is open

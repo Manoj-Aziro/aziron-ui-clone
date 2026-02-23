@@ -4,7 +4,8 @@ import { Loader2, Send } from 'lucide-react';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
+import { useVaults } from '@/components/flow-builder/hooks';
 
 import ChatMessage from './chat-message';
 import DatabaseSelector from './database-selector';
@@ -32,8 +33,16 @@ function ChatView({
   databaseOptions,
   isDatabaseLoading,
 }) {
+  const { vaults: vaultVariables } = useVaults();
   const endRef = useRef(null);
   const lastStreamingScrollAtRef = useRef(0);
+
+  const mentionData = (vaultVariables || []).map((vault) => ({
+    id: vault.key,
+    value: vault.key,
+    display: vault.key,
+  }));
+
   const lastMessage = conversation.messages[conversation.messages.length - 1];
   const lastMessageContentLength =
     typeof lastMessage?.content === 'string' ? lastMessage.content.length : 0;
@@ -97,14 +106,18 @@ function ChatView({
         <div className="mx-auto w-full max-w-5xl">
           <form onSubmit={onSubmit}>
             <div className="relative rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm">
-              <Textarea
-                value={inputValue}
-                onChange={onInputChange}
-                onKeyDown={handleKeyDown}
-                placeholder="Type your next message..."
-                rows={2}
-                className="min-h-[3.5rem] max-h-32 overflow-y-auto resize-none border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
-              />
+              <div className="min-h-[3.5rem] max-h-32">
+                <CustomMentionsEditor
+                  value={inputValue}
+                  onChange={onInputChange}
+                  onKeyDown={handleKeyDown}
+                  placeholder="Type your next message..."
+                  className="border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
+                  mentionData={mentionData}
+                  mentionTrigger="/"
+                  menuHeader="Vault Variables"
+                />
+              </div>
 
               <div className="mt-4 flex items-center gap-3">
                 <div className="flex flex-1 flex-nowrap items-center gap-3 overflow-x-auto">
