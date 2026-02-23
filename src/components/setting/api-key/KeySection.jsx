@@ -9,6 +9,7 @@ import CreateApiKeyCard from './CreateApiKeyCard';
 import { ApiKeySuccessDialog } from './ApiKeySuccessDialog';
 // import { getProviderKeys } from '@/services/apiService';
 import { toast } from 'sonner';
+import { createProviderKey } from '@/services/apiService';
 
 function KeySection() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -80,35 +81,46 @@ function KeySection() {
   };
 
   const handleCreateSubmit = async () => {
-    if (!createForm.apiKeyName || !createForm.providerApiKey) {
-      toast.error('Please fill in the required fields.');
-      return;
-    }
-
+    // Validation is handled in CreateApiKeyCard, so assume valid here
     try {
       setIsSubmitting(true);
-
-      // TODO: Replace with real create provider key API call
-      const now = new Date().toISOString();
-      const generatedKey = `sk_${Math.random()
-        .toString(36)
-        .substring(2, 15)}${Math.random().toString(36).substring(2, 15)}***${Math.random()
-        .toString(36)
-        .substring(2, 5)}`;
-      const newApiKey = {
-        id: Date.now(),
-        key_name: createForm.apiKeyName,
-        masked_key: '••••••••••••••••',
-        created_on: now,
-        updated_on: now,
-        status: 'Active',
+      // Compose request body as per API spec
+      const reqBody = {
+        provider: createForm.provider,
+        api_key_name: createForm.apiKeyName,
+        display_name: createForm.apiKeyName,
+        api_key: createForm.providerApiKey,
+        allow_all_models: true, // adjust if you want to support model selection
+        allowed_models: [], // TODO: wire up selected models if needed
+        description: createForm.description,
       };
+      // If you have model selection, set allow_all_models and allowed_models accordingly
+      if (createForm.providerModels && Array.isArray(createForm.providerModels) && createForm.providerModels.length > 0) {
+        reqBody.allow_all_models = false;
+        reqBody.allowed_models = createForm.providerModels;
+      } else {
+        reqBody.allow_all_models = true;
+        reqBody.allowed_models = [];
+      }
 
-      handleApiKeyCreated(newApiKey);
+      // Call API using project convention
+      const response = await createProviderKey(reqBody);
+      const data = response?.data;
+      if (!data) throw new Error('No data returned');
+
+      // Add new key to table (adapt fields as needed)
+      handleApiKeyCreated({
+        id: data.id || Date.now(),
+        key_name: data.api_key_name || reqBody.api_key_name,
+        masked_key: data.masked_key || '••••••••••••••••',
+        created_on: data.created_on || new Date().toISOString(),
+        updated_on: data.updated_on || new Date().toISOString(),
+        status: data.status || 'Active',
+      });
       toast.success('API key created');
       setCreatedApiKey({
-        name: createForm.apiKeyName.trim(),
-        key: generatedKey,
+        name: reqBody.api_key_name.trim(),
+        key: data.api_key || reqBody.api_key,
       });
       setSuccessDialogOpen(true);
       resetCreateForm();

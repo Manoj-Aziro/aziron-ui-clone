@@ -1,3 +1,6 @@
+// Create Provider API Key
+export const createProviderKey = (data) =>
+  apiClient.post('/api/v1/admin/settings/providers/key', data);
 import apiClient from '@/lib/apiClient';
 import { API_ENDPOINTS } from '@/constants';
 
