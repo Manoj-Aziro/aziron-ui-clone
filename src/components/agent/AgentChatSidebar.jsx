@@ -19,7 +19,7 @@ import { toast } from 'sonner';
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
-import { LexicalMentionEditor } from '@/components/agent/LexicalMentionEditor';
+import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
 import { useAgentSidebar } from '@/components/app-layout';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
@@ -481,7 +481,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     if (selectedFiles.length > 0) {
       setIsUploading(true);
 
-      // Message is already transformed by LexicalMentionEditor
+      // Message is already transformed by CustomMentionsEditor
       const userMessage = message.trim();
 
       const filesForAbortRestore = [...selectedFiles]; // Store files for potential restore on abort
@@ -964,7 +964,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                       >
                         <div className={cn(classes.footerInner, 'flex-col h-full')}>
                           <div className="flex-1 overflow-hidden">
-                            <LexicalMentionEditor
+                            <CustomMentionsEditor
                               ref={textareaRef}
                               value={message}
                               onChange={(event) => {
