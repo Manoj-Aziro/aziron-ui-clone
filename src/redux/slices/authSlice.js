@@ -69,11 +69,11 @@ export const ssoLogin = createAsyncThunk('auth/ssoLogin', async (code, { rejectW
 
     const ssoPayload = {
       authType: 'sso',
-      provider: 'Microsoft',
+      provider: 'azure',
       provider_info: {
         code,
         providerType: 'oauth',
-        provider: 'Microsoft',
+        provider: 'azure',
         redirectUri,
         clientId,
         tenantId,
