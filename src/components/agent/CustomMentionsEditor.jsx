@@ -587,6 +587,7 @@ export const CustomMentionsEditor = forwardRef(
             }}
             menuComponent={MenuComponent}
             menuItemComponent={MenuItemComponent}
+            menuItemLimit={false}
             insertOnBlur={false}
             showMentionsOnDelete={false}
           />
