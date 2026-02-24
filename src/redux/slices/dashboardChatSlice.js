@@ -321,6 +321,9 @@ export const sendDashboardMessage = createAsyncThunk(
       return rejectWithValue({ conversationId: id, error: 'Message cannot be empty.' });
     }
 
+    // Convert display format (/variable) to API format ({{variable}})
+    const apiMessage = trimmed.replace(/\/([a-zA-Z0-9_-]+)/g, '{{$1}}');
+
     dispatch(ensureConversationExists({ conversationId: id }));
     dispatch(
       addMessage({
@@ -372,7 +375,7 @@ export const sendDashboardMessage = createAsyncThunk(
       userId: userId || 'unknown-user',
       provider: providerValue,
       model,
-      message: trimmed,
+      message: apiMessage,
       config: {
         mcp_tools_enabled: toolsEnabled,
         tool_categories: normalizedToolCategories,

@@ -267,10 +267,8 @@ export default function Dashboard() {
   }, [routeConversationId, conversations, dispatch, navigate, hasHydrated]);
 
   const handleInputChange = useCallback((event) => {
-    // CustomMentionsEditor provides both value and valueWithMentions
-    // Use valueWithMentions if available (contains {{variable}} format)
-    const newValue = event.target.valueWithMentions || event.target.value;
-    setInputValue(newValue);
+    // Store display format (with /variable) for UI consistency
+    setInputValue(event.target.value);
   }, []);
 
   const handleSend = useCallback(

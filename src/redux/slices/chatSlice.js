@@ -261,6 +261,10 @@ export const sendAgentMessage = createAsyncThunk(
   ) => {
     try {
       void fileAttachments;
+
+      // Convert display format (/variable) to API format ({{variable}})
+      const apiMessage = message ? message.replace(/\/([a-zA-Z0-9_-]+)/g, '{{$1}}') : message;
+
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
       const state = getState();
       const token = state.auth.token;
@@ -279,7 +283,7 @@ export const sendAgentMessage = createAsyncThunk(
           const apiFormData = new FormData();
           apiFormData.append('embedding_provider', 'openai');
           apiFormData.append('embedding_model', 'text-embedding-3-large');
-          apiFormData.append('user_request', message || '');
+          apiFormData.append('user_request', apiMessage || '');
 
           // For inputs, append as Blob without filename
           const inputsBlob = new Blob(['{}'], { type: 'application/json' });
@@ -577,8 +581,8 @@ export const sendAgentMessage = createAsyncThunk(
 
         if (hasFileUpload) {
           const formData = new FormData();
-          if (message) {
-            formData.append('message', message);
+          if (apiMessage) {
+            formData.append('message', apiMessage);
           }
           formData.append('orchestration_mode', orchestration_mode);
 
@@ -591,7 +595,7 @@ export const sendAgentMessage = createAsyncThunk(
         } else {
           headers['Content-Type'] = 'application/json';
           requestBody = JSON.stringify({
-            message,
+            message: apiMessage,
             orchestration_mode,
           });
         }
