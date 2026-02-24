@@ -26,6 +26,8 @@ import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 
 import store from '@/redux/store';
 
+// TODO: Initialize LoggerProvider inside setupTelemetry only after validating VITE_OTEL_URL, to avoid configuring logging when telemetry is disabled.
+
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export const setupTelemetry = async () => {
@@ -88,14 +90,25 @@ export const setupTelemetry = async () => {
         ignoreUrls: [/localhost:8090\/sockjs-node/, new RegExp(`^${escapeRegExp(otelBaseUrl)}`)],
         // Add custom headers to your outgoing requests
         propagateTraceHeaderCorsUrls: [
-          //todo :FetchInstrumentation is configured to propagate trace headers to every URL (/.+/g). This can leak trace context to third-party origins and can trigger CORS preflights/failures. Restrict propagateTraceHeaderCorsUrls to your backend/collector origins only. Suggested change:          new RegExp(`^${window.location.origin}`),  new RegExp(`^${import.meta.env.VITE_OTEL_URL}`),
-          /.+/g, // Propagate to all URLs, for demo purposes
+            ...propagateUrls, // Propagate only to backend and OTEL collector
         ],
         applyCustomAttributesOnSpan: (span, req, res) => {
-          // add userid in the header
-          span.updateName(`${req.method} ${res.url.split('api')[1] || ''}`);
+          // add user ID as span attribute for tracing
+          let pathname = '';
+          try {
+            pathname = new URL(res.url).pathname;
+            // Extract the part after '/api' if it exists
+            const apiIndex = pathname.indexOf('/api');
+            if (apiIndex !== -1) {
+              pathname = pathname.substring(apiIndex + 4);
+            }
+          } catch (e) {
+            // If URL parsing fails, use empty string
+            pathname = '';
+          }
+          span.updateName(`${req.method} ${pathname}`);
 
-          const userId = store.getState().auth.user.email || 'failed-to-get-from-store';
+          const userId = store?.getState()?.auth?.user?.email || 'failed-to-get-from-store';
           // const userId = localStorage.getItem('userId');
           if (userId) {
             span.setAttribute('enduser.id', userId);
@@ -116,9 +129,10 @@ export const setupTelemetry = async () => {
     readers: [
       new PeriodicExportingMetricReader({
         exporter: new OTLPMetricExporter({
-          url: 'http://localhost:8080/otlp-http/v1/metrics',
+          url: new URL(otelBaseUrl + '/v1/metrics').toString(),
+          // url: 'http://localhost:8080/otlp-http/v1/metrics',
         }),
-        exportIntervalMillis: 6_000 * 3, // Adjust the interval as needed
+        exportIntervalMillis: 60 * 1_000 * 3, // Adjust the interval as needed
       }),
     ],
   });

@@ -106,9 +106,9 @@ apiClient.interceptors.response.use(
         span.setAttribute('http.status_code', response.status);
         span.setAttribute(
           'enduser.id',
-          store.getState().auth.user.email || 'failed-to-get-from-store'
+          store?.getState()?.auth?.user?.email || 'failed-to-get-from-store'
         );
-        span.setStatus({ code: SpanStatusCode.OK }); // 1 == OK in semantic conventions
+        span.setStatus({ code: SpanStatusCode.OK });  // mark span as successful
         span.end();
       }
     } catch {

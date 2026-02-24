@@ -1,7 +1,6 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { sanitizeFileName } from '@/utils';
-import { trace } from '@opentelemetry/api';
 
 const generateId = () =>
   typeof window.crypto !== 'undefined' && window.crypto.randomUUID
@@ -246,7 +245,6 @@ const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) 
   return result;
 };
 
-const tracer = trace.getTracer('events');
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
   async (
@@ -261,7 +259,6 @@ export const sendAgentMessage = createAsyncThunk(
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
-    const span = tracer.startSpan('cvAgent.lifecycle');
 
     try {
       void fileAttachments;
