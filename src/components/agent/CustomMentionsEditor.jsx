@@ -177,7 +177,7 @@ CustomTriggerTrackerPlugin.propTypes = {
 /**
  * Plugin to expose editor methods via ref
  */
-function CustomEditorRefPlugin({ editorRef, mentionTrigger }) {
+function CustomEditorRefPlugin({ editorRef }) {
   const [editor] = useLexicalComposerContext();
 
   useImperativeHandle(editorRef, () => ({
@@ -191,38 +191,6 @@ function CustomEditorRefPlugin({ editorRef, mentionTrigger }) {
       });
     },
     getEditor: () => editor,
-    getTextWithMentions: () => {
-      let apiText = '';
-      editor.getEditorState().read(() => {
-        const root = $getRoot();
-        const children = root.getChildren();
-
-        children.forEach((child) => {
-          const childText = child.getTextContent();
-          const childChildren = child.getChildren ? child.getChildren() : [];
-
-          let processedApiText = '';
-          childChildren.forEach((node) => {
-            if (node.__type === 'beautifulMention') {
-              // Extract the mention value
-              const mentionValue = node.__value || node.__trigger + node.__value;
-              // Remove the trigger character if present
-              const cleanValue = mentionValue.startsWith(mentionTrigger)
-                ? mentionValue.substring(mentionTrigger.length)
-                : mentionValue;
-              // API format: {{variable}}
-              processedApiText += `{{${cleanValue}}}`;
-            } else {
-              processedApiText += node.getTextContent();
-            }
-          });
-
-          // If no children or children didn't process, use the raw text
-          apiText += processedApiText || childText;
-        });
-      });
-      return apiText;
-    },
   }));
 
   return null;
@@ -230,7 +198,6 @@ function CustomEditorRefPlugin({ editorRef, mentionTrigger }) {
 
 CustomEditorRefPlugin.propTypes = {
   editorRef: PropTypes.object,
-  mentionTrigger: PropTypes.string,
 };
 
 /**
@@ -383,50 +350,18 @@ export const CustomMentionsEditor = forwardRef(
           const root = $getRoot();
           const textContent = root.getTextContent();
 
-          // Extract text with mentions in API format
-          let apiText = '';
-
-          if (hasMentions) {
-            const children = root.getChildren();
-
-            children.forEach((child) => {
-              const childChildren = child.getChildren ? child.getChildren() : [];
-
-              let processedApiText = '';
-              childChildren.forEach((node) => {
-                if (node.__type === 'beautifulMention') {
-                  // Extract the mention value
-                  const mentionValue = node.__value || node.__trigger + node.__value;
-                  // Remove the trigger character if present
-                  const cleanValue = mentionValue.startsWith(mentionTrigger)
-                    ? mentionValue.substring(mentionTrigger.length)
-                    : mentionValue;
-                  // API format: {{variable}}
-                  processedApiText += `{{${cleanValue}}}`;
-                } else {
-                  processedApiText += node.getTextContent();
-                }
-              });
-
-              // If no children or children didn't process, use the raw text
-              apiText += processedApiText || child.getTextContent();
-            });
-          } else {
-            apiText = textContent;
-          }
-
-          // Call onChange with textContent (display format for UI) and valueWithMentions (API format for backend)
+          // Call onChange with textContent (display format for UI)
+          // Conversion to API format happens in Redux slices
           if (onChange) {
             onChange({
               target: {
                 value: textContent,
-                valueWithMentions: apiText,
               },
             });
           }
         });
       },
-      [onChange, hasMentions, mentionTrigger]
+      [onChange]
     );
 
     // Custom menu component wrapper for mentions
@@ -523,7 +458,7 @@ export const CustomMentionsEditor = forwardRef(
               mentionTrigger={mentionTrigger}
             />
           )}
-          <CustomEditorRefPlugin editorRef={ref} mentionTrigger={mentionTrigger} />
+          <CustomEditorRefPlugin editorRef={ref} />
           <CustomValueSyncPlugin value={value} />
 
           {/* Beautiful Mentions Plugin for slash commands - only if mentions are provided */}
