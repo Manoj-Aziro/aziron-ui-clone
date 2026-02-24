@@ -67,45 +67,102 @@ function CustomTriggerTrackerPlugin({ hasTriggerRef, mentionTrigger }) {
       });
     });
 
+    // Function to check and trigger dropdown if cursor is after trigger
+    const checkAndTriggerDropdown = () => {
+      if (hasTriggerRef.current) {
+        editor.update(() => {
+          const selection = $getSelection();
+          if (selection) {
+            const root = $getRoot();
+            const textContent = root.getTextContent();
+
+            // Find all trigger positions
+            const triggerPositions = [];
+            let pos = textContent.indexOf(mentionTrigger);
+            while (pos !== -1) {
+              triggerPositions.push(pos);
+              pos = textContent.indexOf(mentionTrigger, pos + 1);
+            }
+
+            if (triggerPositions.length > 0) {
+              const anchor = selection.anchor;
+
+              // Get cursor position in the full text
+              let cursorOffset = 0;
+              const children = root.getChildren();
+              let found = false;
+
+              for (const child of children) {
+                const childText = child.getTextContent();
+                const childChildren = child.getChildren ? child.getChildren() : [];
+
+                for (const node of childChildren) {
+                  if (node === anchor.getNode()) {
+                    cursorOffset += anchor.offset;
+                    found = true;
+                    break;
+                  }
+                  cursorOffset += node.getTextContent().length;
+                }
+
+                if (found) break;
+                if (childChildren.length === 0) {
+                  cursorOffset += childText.length;
+                }
+              }
+
+              // Check if cursor is right after any trigger (within 5 characters)
+              for (const triggerPos of triggerPositions) {
+                if (cursorOffset >= triggerPos && cursorOffset <= triggerPos + 5) {
+                  // Force re-position cursor to trigger the dropdown
+                  try {
+                    const node = anchor.getNode();
+                    const currentOffset = anchor.offset;
+                    // Simulate typing to trigger the mention plugin
+                    if (currentOffset > 0) {
+                      node.select(currentOffset, currentOffset);
+                    }
+                  } catch {
+                    // Fallback: just ensure cursor is in the right place
+                  }
+                  break;
+                }
+              }
+            }
+          }
+        });
+      }
+    };
+
     // Listen for click events
     const removeClickListener = editor.registerCommand(
       CLICK_COMMAND,
       () => {
-        if (hasTriggerRef.current) {
-          editor.update(() => {
-            const selection = $getSelection();
-            if (selection) {
-              const root = $getRoot();
-              const textContent = root.getTextContent();
-              const triggerIndex = textContent.lastIndexOf(mentionTrigger);
-
-              if (triggerIndex !== -1) {
-                // Position cursor after the trigger to trigger dropdown
-                const anchor = selection.anchor;
-                const node = anchor.getNode();
-
-                // Check if clicking near the trigger
-                const offset = anchor.offset;
-                if (Math.abs(offset - triggerIndex) <= 2) {
-                  // Trigger the mentions menu by positioning cursor after trigger
-                  try {
-                    node.select(triggerIndex + 1, triggerIndex + 1);
-                  } catch (e) {
-                    // Fallback: just ensure cursor is in the right place
-                  }
-                }
-              }
-            }
-          });
-        }
+        // Small delay to ensure editor state is updated after click
+        setTimeout(checkAndTriggerDropdown, 10);
         return false;
       },
       COMMAND_PRIORITY_HIGH
     );
 
+    // Listen for focus events (when editor regains focus after toggle)
+    const removeFocusListener = editor.registerRootListener((rootElement) => {
+      if (rootElement) {
+        const handleFocus = () => {
+          setTimeout(checkAndTriggerDropdown, 10);
+        };
+        rootElement.addEventListener('focus', handleFocus);
+
+        return () => {
+          rootElement.removeEventListener('focus', handleFocus);
+        };
+      }
+    });
+
     return () => {
       removeUpdateListener();
       removeClickListener();
+      removeFocusListener();
     };
   }, [editor, hasTriggerRef, mentionTrigger]);
 
@@ -183,8 +240,8 @@ function CustomValueSyncPlugin({ value }) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
-    // Use queueMicrotask to avoid flushSync issues
-    queueMicrotask(() => {
+    // Use setTimeout to avoid flushSync issues
+    setTimeout(() => {
       editor.update(() => {
         const root = $getRoot();
         const currentText = root.getTextContent();
@@ -209,6 +266,73 @@ function CustomValueSyncPlugin({ value }) {
 
 CustomValueSyncPlugin.propTypes = {
   value: PropTypes.string,
+};
+
+/**
+ * Custom menu component for mentions dropdown
+ */
+function MentionsMenuComponent({ menuHeader, isMentionMenuOpenRef, ...props }) {
+  // Track that menu is open when component mounts/unmounts
+  useEffect(() => {
+    isMentionMenuOpenRef.current = true;
+    return () => {
+      isMentionMenuOpenRef.current = false;
+    };
+  });
+
+  return (
+    <div
+      {...props}
+      style={{
+        ...props.style,
+        bottom: 'auto',
+        top: 'auto',
+        transform: 'translateY(calc(-100% - 40px))',
+      }}
+      className="absolute z-[9999] w-80 rounded-lg border border-border bg-popover shadow-lg overflow-hidden"
+    >
+      {/* Header */}
+      <div className="px-3 py-2 border-b border-border bg-muted/50">
+        <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          <span>{menuHeader}</span>
+        </div>
+      </div>
+
+      {/* Content will be rendered by the plugin */}
+      <div className="overflow-y-auto max-h-[200px]">{props.children}</div>
+
+      {/* Footer hint */}
+      <div className="px-3 py-1.5 border-t border-border bg-muted/30">
+        <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
+          <span className="flex items-center gap-1">
+            <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+              ↑↓
+            </kbd>
+            Navigate
+          </span>
+          <span className="flex items-center gap-1">
+            <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+              ↵
+            </kbd>
+            Select
+          </span>
+          <span className="flex items-center gap-1">
+            <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
+              Esc
+            </kbd>
+            Close
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+MentionsMenuComponent.propTypes = {
+  menuHeader: PropTypes.string,
+  isMentionMenuOpenRef: PropTypes.object,
+  children: PropTypes.node,
+  style: PropTypes.object,
 };
 
 /**
@@ -305,65 +429,16 @@ export const CustomMentionsEditor = forwardRef(
       [onChange, hasMentions, mentionTrigger]
     );
 
-    // Custom menu component for mentions
+    // Custom menu component wrapper for mentions
     const MenuComponent = useCallback(
-      ({ ...props }) => {
-        // Track that menu is open
-        useEffect(() => {
-          isMentionMenuOpen.current = true;
-          return () => {
-            isMentionMenuOpen.current = false;
-          };
-        }, []);
-
-        return (
-          <div
-            {...props}
-            style={{
-              ...props.style,
-              bottom: 'auto',
-              top: 'auto',
-              transform: 'translateY(calc(-100% - 40px))',
-            }}
-            className="absolute z-[9999] w-80 rounded-lg border border-border bg-popover shadow-lg overflow-hidden"
-          >
-            {/* Header */}
-            <div className="px-3 py-2 border-b border-border bg-muted/50">
-              <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                <span>{menuHeader}</span>
-              </div>
-            </div>
-
-            {/* Content will be rendered by the plugin */}
-            <div className="overflow-y-auto max-h-[200px]">{props.children}</div>
-
-            {/* Footer hint */}
-            <div className="px-3 py-1.5 border-t border-border bg-muted/30">
-              <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
-                <span className="flex items-center gap-1">
-                  <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
-                    ↑↓
-                  </kbd>
-                  Navigate
-                </span>
-                <span className="flex items-center gap-1">
-                  <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
-                    ↵
-                  </kbd>
-                  Select
-                </span>
-                <span className="flex items-center gap-1">
-                  <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
-                    Esc
-                  </kbd>
-                  Close
-                </span>
-              </div>
-            </div>
-          </div>
-        );
-      },
-      [isMentionMenuOpen, menuHeader]
+      (props) => (
+        <MentionsMenuComponent
+          menuHeader={menuHeader}
+          isMentionMenuOpenRef={isMentionMenuOpen}
+          {...props}
+        />
+      ),
+      [menuHeader, isMentionMenuOpen]
     );
 
     // Custom menu item component
