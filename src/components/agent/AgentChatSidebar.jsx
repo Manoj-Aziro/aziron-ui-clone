@@ -370,6 +370,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       return;
     }
 
+    // Keep display format for UI (Redux stores this)
+    // The backend conversion will happen in the API call
     dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
     const request = dispatch(
       sendAgentMessage({
@@ -481,7 +483,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     if (selectedFiles.length > 0) {
       setIsUploading(true);
 
-      // Message is already transformed by CustomMentionsEditor
+      // Keep display format for UI (Redux stores this)
       const userMessage = message.trim();
 
       const filesForAbortRestore = [...selectedFiles]; // Store files for potential restore on abort
@@ -968,11 +970,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               ref={textareaRef}
                               value={message}
                               onChange={(event) => {
-                                // Use valueWithMentions (transformed) if available, otherwise fall back to plain value
-                                const transformedMessage =
-                                  event.target.valueWithMentions || event.target.value;
+                                // Store display text (with /variable format) for UI consistency
                                 dispatch(
-                                  setCurrentQuery({ agentId: agent.id, query: transformedMessage })
+                                  setCurrentQuery({ agentId: agent.id, query: event.target.value })
                                 );
                               }}
                               onKeyDown={handleKeyDown}
