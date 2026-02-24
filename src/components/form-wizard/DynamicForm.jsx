@@ -1,17 +1,27 @@
 import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { Controller } from 'react-hook-form';
 
-export function DynamicForm({ label, valObj, required }) {
+export function DynamicForm({ label, valObj, required, form }) {
   const { type, description, enum: enumArr, default: defaultValue } = valObj;
 
-  let Slot = testObj[type] || testObj.string;
+  let Slot = fieldObj[type] || fieldObj.string;
 
   if (enumArr?.length > 0) {
-    Slot = testObj?.enum;
+    Slot = fieldObj?.enum;
   }
 
   const isRequired = required?.includes(label);
+
+  let registrationObj = {};
+  if (isRequired) {
+    registrationObj = form?.register(label, {
+      required: `${formatLabel(label)} is required`,
+    });
+  } else {
+    registrationObj = form?.register(label);
+  }
 
   return (
     <section className="flex flex-col gap-2">
@@ -23,10 +33,11 @@ export function DynamicForm({ label, valObj, required }) {
 
       <Slot
         name={label}
-        type={type === 'integer' ? 'number' : type}
+        type={type === 'integer' ? 'number' : type === 'boolean' ? 'checkbox' : 'text'}
         enumArr={enumArr}
         defaultValue={defaultValue}
-        required={isRequired}
+        {...registrationObj}
+        formState={form?.formState}
       />
 
       {description && <p className="text-xs text-muted-foreground">{description}</p>}
@@ -34,16 +45,66 @@ export function DynamicForm({ label, valObj, required }) {
   );
 }
 
-const testObj = {
+const fieldObj = {
   enum: SelComp,
   string: InputComp,
   boolean: SwitchComp,
 };
 
-function SelComp({ enumArr, ...props }) {
+function SelComp({ enumArr, formState, defaultValue, ...props }) {
   return (
     <>
-      <style>{`
+      <style>{SELCOMP_STYLES}</style>
+      <select
+        {...props}
+        className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm shadow-sm"
+      >
+        {enumArr?.map((e) => (
+          <option key={e}>{e}</option>
+        ))}
+      </select>
+
+      {formState?.errors && formState?.errors[props.name] && (
+        <p className="text-xs text-destructive mt-1">{formState.errors[props.name].message}</p>
+      )}
+    </>
+  );
+}
+
+// This avoids passing unsupported enum data to the Input component.
+function InputComp({ enumArr: _enumArr, formState, ...props }) {
+  return (
+    <>
+      <Input {...props} />
+
+      {formState?.errors && formState?.errors[props.name] && (
+        <p className="text-xs text-destructive mt-1">{formState.errors[props.name].message}</p>
+      )}
+    </>
+  );
+}
+
+function SwitchComp({ enumArr: _enumArr, formState, defaultValue: _dv, ...props }) {
+  return (
+    <>
+      <label className="relative inline-flex items-center cursor-pointer">
+        <input className="sr-only peer" {...props} />
+
+        {/* Track */}
+        <div className="w-11 h-6 rounded-full peer-checked:bg-primary bg-input  border-transparent transition-colors disabled:cursor-not-allowed disabled:opacity-50"></div>
+
+        {/* Thumb */}
+        <div className="absolute left-1 top-1 w-4 h-4 bg-background pointer-events-none ring-0 rounded-full transition-transform peer-checked:translate-x-5"></div>
+      </label>
+
+      {formState?.errors && formState?.errors[props.name] && (
+        <p className="text-xs text-destructive mt-1">{formState.errors[props.name].message}</p>
+      )}
+    </>
+  );
+}
+
+const SELCOMP_STYLES = `
         select,
         ::picker(select) {
           appearance: base-select;
@@ -112,40 +173,4 @@ function SelComp({ enumArr, ...props }) {
           left: anchor(0%);
         }
 
-        `}</style>
-      <select
-        {...props}
-        className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm shadow-sm"
-      >
-        {enumArr?.map((e) => (
-          <option key={e}>{e}</option>
-        ))}
-      </select>
-    </>
-  );
-}
-
-// This avoids passing unsupported enum data to the Input component.
-function InputComp({ enumArr: _enumArr, ...props }) {
-  return <Input {...props} />;
-}
-
-function SwitchComp({ name, defaultValue, required }) {
-  return (
-    <label className="relative inline-flex items-center cursor-pointer">
-      <input
-        name={name}
-        type="checkbox"
-        className="sr-only peer"
-        defaultChecked={defaultValue || false}
-        required={required}
-      />
-
-      {/* Track */}
-      <div className="w-11 h-6 rounded-full peer-checked:bg-primary bg-input  border-transparent transition-colors disabled:cursor-not-allowed disabled:opacity-50"></div>
-
-      {/* Thumb */}
-      <div className="absolute left-1 top-1 w-4 h-4 bg-background pointer-events-none ring-0 rounded-full transition-transform peer-checked:translate-x-5"></div>
-    </label>
-  );
-}
+        `;

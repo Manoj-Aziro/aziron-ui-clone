@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ConfigurationDialog } from './ConfigurationDialog';
 import { TileCard } from './TileCard';
 
-export function ToolConfigurationStep() {
+export function ToolConfigurationStep({ onFieldChange }) {
   const [dialogOpen, setDialogOpen] = useState(null);
 
   const {
@@ -41,6 +41,8 @@ export function ToolConfigurationStep() {
 
   const openDialog = useCallback((tile) => {
     if (!tile) return;
+
+    tile.tools[0].defaultValue = true;
 
     return setDialogOpen(tile);
   }, []);
@@ -90,7 +92,11 @@ export function ToolConfigurationStep() {
       )}
 
       {/* //! MODAL */}
-      <ConfigurationDialog activeTile={dialogOpen} onClose={closeDialog} />
+      <ConfigurationDialog
+        activeTile={dialogOpen}
+        onClose={closeDialog}
+        onFieldChange={onFieldChange}
+      />
     </div>
   );
 }

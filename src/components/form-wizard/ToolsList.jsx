@@ -3,7 +3,7 @@ import { Checkbox } from '../ui/checkbox';
 import { Label } from '../ui/label';
 import { Separator } from '../ui/separator';
 
-export function ToolsList({ activeTile, setActiveFormSchema }) {
+export function ToolsList({ activeTile, handleActiveFormSchema, removeActiveFormSchema }) {
   return (
     <div className=" overflow-y-auto h-[72cqh] lg:pr-4">
       <div className="rounded-xl border border-border/60 bg-muted/5">
@@ -17,8 +17,15 @@ export function ToolsList({ activeTile, setActiveFormSchema }) {
               >
                 <Checkbox
                   id={`tool-${tool.id}`}
-                  onCheckedChange={() => setActiveFormSchema(tool?.schema)}
+                  onCheckedChange={(checked) => {
+                    if (checked) {
+                      handleActiveFormSchema(tool);
+                    } else {
+                      removeActiveFormSchema(tool);
+                    }
+                  }}
                   className="mt-1"
+                  defaultChecked={tool.defaultValue || false}
                 />
                 <div>
                   <div className="font-medium capitalize">{formatLabel(tool.name)}</div>
