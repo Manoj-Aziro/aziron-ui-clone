@@ -2,8 +2,7 @@ import axios from 'axios';
 
 import { clearAuthState, loadAuthState } from '@/lib/authStorage';
 import { logout } from '@/redux/slices/authSlice';
-import { propagation, trace, context as otContext, SpanStatusCode } from '@opentelemetry/api';
-import store from '@/redux/store';
+import { context as otContext, propagation, SpanStatusCode, trace } from '@opentelemetry/api';
 
 const LOGIN_PATH = '/login';
 
@@ -106,7 +105,7 @@ apiClient.interceptors.response.use(
         span.setAttribute('http.status_code', response.status);
         span.setAttribute(
           'enduser.id',
-          store?.getState()?.auth?.user?.email || 'failed-to-get-from-store'
+          storeRef?.getState()?.auth?.user?.email || 'failed-to-get-from-store'
         );
         span.setStatus({ code: SpanStatusCode.OK });  // mark span as successful
         span.end();
