@@ -135,7 +135,7 @@ function CustomEditorRefPlugin({ editorRef, mentionTrigger }) {
     },
     getEditor: () => editor,
     getTextWithMentions: () => {
-      let result = '';
+      let apiText = '';
       editor.getEditorState().read(() => {
         const root = $getRoot();
         const children = root.getChildren();
@@ -144,26 +144,27 @@ function CustomEditorRefPlugin({ editorRef, mentionTrigger }) {
           const childText = child.getTextContent();
           const childChildren = child.getChildren ? child.getChildren() : [];
 
-          let processedText = '';
+          let processedApiText = '';
           childChildren.forEach((node) => {
             if (node.__type === 'beautifulMention') {
-              // Extract the mention value and convert to {{variable}} format
+              // Extract the mention value
               const mentionValue = node.__value || node.__trigger + node.__value;
               // Remove the trigger character if present
               const cleanValue = mentionValue.startsWith(mentionTrigger)
                 ? mentionValue.substring(mentionTrigger.length)
                 : mentionValue;
-              processedText += `{{${cleanValue}}}`;
+              // API format: {{variable}}
+              processedApiText += `{{${cleanValue}}}`;
             } else {
-              processedText += node.getTextContent();
+              processedApiText += node.getTextContent();
             }
           });
 
           // If no children or children didn't process, use the raw text
-          result += processedText || childText;
+          apiText += processedApiText || childText;
         });
       });
-      return result;
+      return apiText;
     },
   }));
 
@@ -258,8 +259,8 @@ export const CustomMentionsEditor = forwardRef(
           const root = $getRoot();
           const textContent = root.getTextContent();
 
-          // Extract text with mentions converted to {{variable}} format
-          let textWithMentions = '';
+          // Extract text with mentions in API format
+          let apiText = '';
 
           if (hasMentions) {
             const children = root.getChildren();
@@ -267,34 +268,35 @@ export const CustomMentionsEditor = forwardRef(
             children.forEach((child) => {
               const childChildren = child.getChildren ? child.getChildren() : [];
 
-              let processedText = '';
+              let processedApiText = '';
               childChildren.forEach((node) => {
                 if (node.__type === 'beautifulMention') {
-                  // Extract the mention value and convert to {{variable}} format
+                  // Extract the mention value
                   const mentionValue = node.__value || node.__trigger + node.__value;
                   // Remove the trigger character if present
                   const cleanValue = mentionValue.startsWith(mentionTrigger)
                     ? mentionValue.substring(mentionTrigger.length)
                     : mentionValue;
-                  processedText += `{{${cleanValue}}}`;
+                  // API format: {{variable}}
+                  processedApiText += `{{${cleanValue}}}`;
                 } else {
-                  processedText += node.getTextContent();
+                  processedApiText += node.getTextContent();
                 }
               });
 
               // If no children or children didn't process, use the raw text
-              textWithMentions += processedText || child.getTextContent();
+              apiText += processedApiText || child.getTextContent();
             });
           } else {
-            textWithMentions = textContent;
+            apiText = textContent;
           }
 
-          // Call onChange with both plain text and transformed text
+          // Call onChange with textContent (display format for UI) and valueWithMentions (API format for backend)
           if (onChange) {
             onChange({
               target: {
                 value: textContent,
-                valueWithMentions: textWithMentions,
+                valueWithMentions: apiText,
               },
             });
           }

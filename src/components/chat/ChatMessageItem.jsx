@@ -7,6 +7,7 @@ import { extractDocumentData } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
 import FileMessageBubble from './FileMessageBubble';
+import MentionText from './MentionText';
 
 const resolveSender = (message) => {
   if (typeof message?.sender === 'string') {
@@ -139,10 +140,10 @@ export function ChatMessageItem({
                   }
                 />
               ))}
-              {content.trim() && <div className="whitespace-pre-wrap">{content}</div>}
+              {content.trim() && <MentionText text={content} />}
             </div>
           ) : (
-            <div className="whitespace-pre-wrap">{content}</div>
+            <MentionText text={content} />
           )}
         </div>
         {!isAgentMessage && message?.aborted && (
