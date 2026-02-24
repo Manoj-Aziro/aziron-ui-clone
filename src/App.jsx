@@ -43,7 +43,6 @@ const ReceivablesReportPage = lazy(() => import('@/pages/invoice/reports/Receiva
 const RevenueReportPage = lazy(() => import('@/pages/invoice/reports/RevenueReport'));
 const PaymentTrendsPage = lazy(() => import('@/pages/invoice/reports/PaymentTrends'));
 const OverdueReportPage = lazy(() => import('@/pages/invoice/reports/OverdueInvoices'));
-const DiagnosticTestPage = lazy(() => import('@/pages/invoice/DiagnosticTest'));
 
 function RequireAuth() {
   const { isAuthenticated } = useAuth();
@@ -164,7 +163,6 @@ function App() {
                   <Route path="invoices">
                     <Route index element={<Navigate to="/invoices/dashboard" replace />} />
                     <Route path="dashboard" element={<InvoiceDashboard />} />
-                    <Route path="diagnostic" element={<DiagnosticTestPage />} />
                     <Route path="list" element={<InvoiceListPage />} />
                     <Route path="create" element={<InvoiceCreatePage />} />
                     <Route path=":invoiceId/edit" element={<InvoiceEditPage />} />

@@ -42,7 +42,7 @@ const columnHelper = createColumnHelper();
 export default function PaymentTrends() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { paymentTrendsReport, loading } = useSelector((state) => state.report);
+  const { paymentTrends, loading } = useSelector((state) => state.report);
   const [sorting, setSorting] = useState([]);
   const [filters, setFilters] = useState({
     date_from: '',
@@ -70,7 +70,11 @@ export default function PaymentTrends() {
     toast.info('Export feature coming soon');
   };
 
-  const trendsData = paymentTrendsReport || [];
+  const trendsData = Array.isArray(paymentTrends?.trends)
+    ? paymentTrends.trends
+    : Array.isArray(paymentTrends)
+      ? paymentTrends
+      : [];
   const totalPayments = trendsData.reduce((sum, item) => sum + (item.total_payments || 0), 0);
   const totalAmount = trendsData.reduce((sum, item) => sum + (item.total_amount || 0), 0);
   const averagePayment = totalPayments > 0 ? totalAmount / totalPayments : 0;

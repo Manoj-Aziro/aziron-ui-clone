@@ -40,7 +40,7 @@ const columnHelper = createColumnHelper();
 export default function ReceivablesReport() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { receivablesReport, loading } = useSelector((state) => state.report);
+  const { receivables, loading } = useSelector((state) => state.report);
   const { customers } = useSelector((state) => state.customer);
   const [sorting, setSorting] = useState([]);
   const [customerId, setCustomerId] = useState('');
@@ -64,9 +64,13 @@ export default function ReceivablesReport() {
     toast.info('Export feature coming soon');
   };
 
-  const receivables = receivablesReport?.receivables || [];
-  const totalOutstanding = receivables.reduce((sum, r) => sum + r.total_outstanding, 0);
-  const totalInvoices = receivables.reduce((sum, r) => sum + r.invoice_count, 0);
+  const receivablesData = Array.isArray(receivables?.receivables)
+    ? receivables.receivables
+    : Array.isArray(receivables)
+      ? receivables
+      : [];
+  const totalOutstanding = receivablesData.reduce((sum, r) => sum + r.total_outstanding, 0);
+  const totalInvoices = receivablesData.reduce((sum, r) => sum + r.invoice_count, 0);
 
   const columns = [
     columnHelper.accessor('customer_name', {
@@ -97,7 +101,7 @@ export default function ReceivablesReport() {
   ];
 
   const table = useReactTable({
-    data: receivables,
+    data: receivablesData,
     columns,
     state: { sorting },
     onSortingChange: setSorting,
@@ -184,7 +188,7 @@ export default function ReceivablesReport() {
         <div className="rounded-lg border bg-card p-6">
           <p className="text-sm text-muted-foreground">Total Customers</p>
           <p className="text-3xl font-bold mt-2">
-            {receivables.length}
+            {receivablesData.length}
           </p>
         </div>
 
@@ -197,7 +201,7 @@ export default function ReceivablesReport() {
       </div>
 
       {/* Receivables Table */}
-      {receivables.length === 0 ? (
+      {receivablesData.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
             <EmptyTitle>All invoices are fully paid!</EmptyTitle>

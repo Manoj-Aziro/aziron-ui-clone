@@ -47,7 +47,7 @@ const columnHelper = createColumnHelper();
 export default function OverdueInvoices() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { overdueReport, loading, overduePagination } = useSelector((state) => state.report);
+  const { overdue, loading, overduePagination } = useSelector((state) => state.report);
   const { customers } = useSelector((state) => state.customer);
   const [sorting, setSorting] = useState([]);
   const [filters, setFilters] = useState({
@@ -101,7 +101,11 @@ export default function OverdueInvoices() {
     toast.info('Export feature coming soon');
   };
 
-  const overdueInvoices = overdueReport?.overdue_invoices || [];
+  const overdueInvoices = Array.isArray(overdue?.overdue_invoices)
+    ? overdue.overdue_invoices
+    : Array.isArray(overdue)
+      ? overdue
+      : [];
   const totalOverdueAmount = overdueInvoices.reduce((sum, inv) => sum + inv.outstanding, 0);
   const avgOverdueDays =
     overdueInvoices.length > 0

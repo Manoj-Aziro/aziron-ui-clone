@@ -35,7 +35,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 
 export default function InvoiceEdit() {
-  const { id } = useParams();
+  const { invoiceId } = useParams();
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { currentInvoice: invoice, loading } = useSelector((state) => state.invoice);
@@ -63,10 +63,10 @@ export default function InvoiceEdit() {
   useEffect(() => {
     dispatch(fetchCustomers());
     dispatch(fetchProjects());
-    if (id) {
-      dispatch(fetchInvoice(id));
+    if (invoiceId) {
+      dispatch(fetchInvoice(invoiceId));
     }
-  }, [dispatch, id]);
+  }, [dispatch, invoiceId]);
 
   // Pre-fill form when invoice data is loaded
   useEffect(() => {
@@ -74,7 +74,7 @@ export default function InvoiceEdit() {
       // Check if invoice is draft
       if (invoice.status !== 'draft') {
         toast.error('Only draft invoices can be edited');
-        navigate(`/invoice/invoices/${invoice.id}`);
+        navigate(`/invoices/${invoice.id}`);
         return;
       }
 
@@ -129,7 +129,7 @@ export default function InvoiceEdit() {
 
       await dispatch(updateInvoice({ id: invoice.id, data: payload })).unwrap();
       toast.success('Invoice updated successfully');
-      navigate(`/invoice/invoices/${invoice.id}`);
+      navigate(`/invoices/${invoice.id}`);
     } catch (err) {
       toast.error(err?.message || 'Failed to update invoice');
     } finally {
@@ -153,7 +153,7 @@ export default function InvoiceEdit() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => navigate(`/invoice/invoices/${invoice.id}`)}
+            onClick={() => navigate(`/invoices/${invoice.id}`)}
           >
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back to Invoice
@@ -431,7 +431,7 @@ export default function InvoiceEdit() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => navigate(`/invoice/invoices/${invoice.id}`)}
+                  onClick={() => navigate(`/invoices/${invoice.id}`)}
                 >
                   Cancel
                 </Button>

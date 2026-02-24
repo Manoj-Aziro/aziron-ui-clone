@@ -35,7 +35,6 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
-  FormDescription,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import {
@@ -168,7 +167,7 @@ export default function AdvancePayments() {
     setIsSubmitting(true);
     try {
       const payload = {
-        payment_id: selectedPayment.id,
+        id: selectedPayment.id,
         allocations: allocations.map((a) => ({
           invoice_id: a.invoice_id,
           amount: a.amount,
@@ -187,14 +186,9 @@ export default function AdvancePayments() {
     }
   };
 
-  const getCustomerName = (customerId) => {
-    const customer = customers.find((c) => c.id === customerId);
-    return customer?.name || 'Unknown';
-  };
-
   const selectedCustomer = customers.find((c) => c.id === selectedCustomerId);
   const availableAmount = selectedPayment
-    ? selectedPayment.amount - (selectedPayment.allocated_amount || 0)
+    ? selectedPayment.payment_amount - (selectedPayment.allocated_amount || 0)
     : 0;
   const totalAllocated = allocations.reduce((sum, a) => sum + a.amount, 0);
   const remainingAvailable = availableAmount - totalAllocated;

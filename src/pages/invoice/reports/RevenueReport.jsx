@@ -51,7 +51,7 @@ const columnHelper = createColumnHelper();
 export default function RevenueReport() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { revenueReport, loading } = useSelector((state) => state.report);
+  const { revenue, loading } = useSelector((state) => state.report);
   const [sorting, setSorting] = useState([]);
   const [filters, setFilters] = useState({
     date_from: '',
@@ -78,7 +78,11 @@ export default function RevenueReport() {
     toast.info('Export feature coming soon');
   };
 
-  const revenueData = revenueReport?.data || [];
+  const revenueData = Array.isArray(revenue?.data)
+    ? revenue.data
+    : Array.isArray(revenue)
+      ? revenue
+      : [];
   const totalRevenue = revenueData.reduce((sum, item) => sum + item.revenue, 0);
   const averageRevenue = revenueData.length > 0 ? totalRevenue / revenueData.length : 0;
 

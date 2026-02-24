@@ -232,7 +232,7 @@ export default function InvoiceCreate() {
 
       const result = await dispatch(createInvoice(payload)).unwrap();
       toast.success('Invoice created successfully');
-      navigate(`/invoice/invoices/${result.id}`);
+      navigate(`/invoices/${result.id}`);
     } catch (err) {
       toast.error(err?.message || 'Failed to create invoice');
     } finally {

@@ -206,7 +206,7 @@ export default function Payments() {
         if (invoiceId) {
           return (
             <button
-              onClick={() => navigate(`/invoice/invoices/${invoiceId}`)}
+              onClick={() => navigate(`/invoices/${invoiceId}`)}
               className="font-medium text-az-primary hover:underline"
             >
               {invoiceNumber}

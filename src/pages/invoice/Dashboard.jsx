@@ -32,10 +32,26 @@ import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 
+function DashboardTooltip({ active, payload, label }) {
+  if (active && payload && payload.length) {
+    return (
+      <div className="rounded-lg border bg-card p-3 shadow-md">
+        <p className="font-medium mb-1">{label}</p>
+        {payload.map((entry, index) => (
+          <p key={index} className="text-sm" style={{ color: entry.color }}>
+            {entry.name}: ₹{(entry.value || 0).toLocaleString()}
+          </p>
+        ))}
+      </div>
+    );
+  }
+  return null;
+}
+
 export default function Dashboard() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { dashboardData, loading } = useSelector((state) => state.report);
+  const { dashboard, loading } = useSelector((state) => state.report);
   const { invoices } = useSelector((state) => state.invoice);
 
   useEffect(() => {
@@ -46,32 +62,15 @@ export default function Dashboard() {
   const recentInvoices = invoices.slice(0, 10);
 
   // Extract data from dashboard report
-  const stats = dashboardData?.stats || {
+  const stats = dashboard?.stats || {
     total_invoices: 0,
     total_value: 0,
     total_outstanding: 0,
     collection_rate: 0,
   };
 
-  const revenueData = dashboardData?.revenue_trend || [];
-  const agingData = dashboardData?.aging_summary || [];
-
-  // Custom tooltip for charts
-  const CustomTooltip = ({ active, payload, label }) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="rounded-lg border bg-card p-3 shadow-md">
-          <p className="font-medium mb-1">{label}</p>
-          {payload.map((entry, index) => (
-            <p key={index} className="text-sm" style={{ color: entry.color }}>
-              {entry.name}: ₹{entry.value.toLocaleString()}
-            </p>
-          ))}
-        </div>
-      );
-    }
-    return null;
-  };
+  const revenueData = dashboard?.revenue_trend || [];
+  const agingData = dashboard?.aging_summary || [];
 
   if (loading) {
     return (
@@ -180,7 +179,7 @@ export default function Dashboard() {
                   fontSize={12}
                   tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
                 />
-                <Tooltip content={<CustomTooltip />} />
+                <Tooltip content={<DashboardTooltip />} />
                 <Legend />
                 <Line
                   type="monotone"
@@ -219,7 +218,7 @@ export default function Dashboard() {
                   fontSize={12}
                   tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
                 />
-                <Tooltip content={<CustomTooltip />} />
+                <Tooltip content={<DashboardTooltip />} />
                 <Legend />
                 <Bar
                   dataKey="amount"
@@ -274,7 +273,7 @@ export default function Dashboard() {
                 <TableRow
                   key={invoice.id}
                   className="cursor-pointer hover:bg-muted/50"
-                  onClick={() => navigate(`/invoice/invoices/${invoice.id}`)}
+                  onClick={() => navigate(`/invoices/${invoice.id}`)}
                 >
                   <TableCell className="font-medium">
                     {invoice.invoice_number}
