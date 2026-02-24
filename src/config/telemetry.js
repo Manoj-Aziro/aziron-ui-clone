@@ -102,7 +102,7 @@ export const setupTelemetry = async () => {
             if (apiIndex !== -1) {
               pathname = pathname.substring(apiIndex + 4);
             }
-          } catch (e) {
+          } catch {
             // If URL parsing fails, use empty string
             pathname = '';
           }
