@@ -95,27 +95,7 @@ const DEFAULT_DATA = {
           url: '/connectors',
           icon: ConnectorsIcon,
         },
-        {
-          title: 'Templates',
-          url: '/templates',
-          icon: TemplatesIcon,
-        },
-      ],
-    },
-    {
-      label: 'MANAGE',
-      items: [
-        {
-          title: 'Usage',
-          url: '/usage',
-          icon: UsageIcon,
-        },
-        {
-          title: 'Resources',
-          url: '/resources',
-          icon: ResourcesIcon,
-        },
-      ],
+      ]
     },
     {
       label: 'SUPPORT',
