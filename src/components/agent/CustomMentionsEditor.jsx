@@ -1,4 +1,5 @@
-import { forwardRef, useImperativeHandle, useCallback, useEffect, useRef } from 'react';
+import { forwardRef, useImperativeHandle, useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
 import { LexicalComposer } from '@lexical/react/LexicalComposer';
 import { ContentEditable } from '@lexical/react/LexicalContentEditable';
@@ -17,6 +18,7 @@ import {
   CLICK_COMMAND,
 } from 'lexical';
 import { cn } from '@/lib/utils';
+import { CreateVaultDialog } from '@/components/vault/CreateVaultDialog';
 
 /**
  * Plugin to handle keyboard events
@@ -49,6 +51,77 @@ function CustomKeyboardPlugin({ onKeyDown, isMentionMenuOpen }) {
 CustomKeyboardPlugin.propTypes = {
   onKeyDown: PropTypes.func,
   isMentionMenuOpen: PropTypes.object,
+};
+
+/**
+ * Plugin to handle context menu for selected text
+ */
+function ContextMenuPlugin({ onAddToVault }) {
+  const [editor] = useLexicalComposerContext();
+  const [contextMenu, setContextMenu] = useState(null);
+
+  useEffect(() => {
+    const editorElement = editor.getRootElement();
+    if (!editorElement) return;
+
+    const handleContextMenu = (event) => {
+      editor.getEditorState().read(() => {
+        const selection = $getSelection();
+        if (selection && !selection.isCollapsed()) {
+          const selectedText = selection.getTextContent();
+          if (selectedText.trim()) {
+            event.preventDefault();
+            setContextMenu({
+              x: event.clientX,
+              y: event.clientY,
+              text: selectedText.trim(),
+            });
+          }
+        }
+      });
+    };
+
+    const handleClick = () => {
+      setContextMenu(null);
+    };
+
+    editorElement.addEventListener('contextmenu', handleContextMenu);
+    document.addEventListener('click', handleClick);
+
+    return () => {
+      editorElement.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('click', handleClick);
+    };
+  }, [editor]);
+
+  if (!contextMenu) return null;
+
+  return createPortal(
+    <div
+      className="fixed z-[10000] min-w-[200px] rounded-lg border border-border bg-popover shadow-lg"
+      style={{
+        left: `${contextMenu.x}px`,
+        top: `${contextMenu.y}px`,
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+        onClick={() => {
+          onAddToVault(contextMenu.text);
+          setContextMenu(null);
+        }}
+      >
+        <span className="font-mono text-base">{'{ }'}</span>
+        <span>Add to vault</span>
+      </button>
+    </div>,
+    document.body
+  );
+}
+
+ContextMenuPlugin.propTypes = {
+  onAddToVault: PropTypes.func.isRequired,
 };
 
 /**
@@ -238,7 +311,15 @@ CustomValueSyncPlugin.propTypes = {
 /**
  * Custom menu component for mentions dropdown
  */
-function MentionsMenuComponent({ menuHeader, isMentionMenuOpenRef, ...props }) {
+function MentionsMenuComponent({
+  menuHeader,
+  isMentionMenuOpenRef,
+  /* eslint-disable-next-line no-unused-vars */
+  loading,
+  /* eslint-disable-next-line no-unused-vars */
+  open,
+  ...props
+}) {
   // Track that menu is open when component mounts/unmounts
   useEffect(() => {
     isMentionMenuOpenRef.current = true;
@@ -300,6 +381,8 @@ MentionsMenuComponent.propTypes = {
   isMentionMenuOpenRef: PropTypes.object,
   children: PropTypes.node,
   style: PropTypes.object,
+  loading: PropTypes.bool,
+  open: PropTypes.bool,
 };
 
 /**
@@ -316,12 +399,36 @@ export const CustomMentionsEditor = forwardRef(
       mentionData = [],
       mentionTrigger = '/',
       menuHeader = 'List',
+      onVaultCreated,
     },
     ref
   ) => {
     const isMentionMenuOpen = useRef(false);
     const hasTriggerRef = useRef(false);
-    const hasMentions = mentionData.length > 0;
+
+    // Vault dialog state
+    const [vaultDialogOpen, setVaultDialogOpen] = useState(false);
+    const [selectedTextForVault, setSelectedTextForVault] = useState('');
+
+    console.log('mentionData', mentionData);
+    // Handle adding selected text to vault
+    const handleAddToVault = useCallback((text) => {
+      setSelectedTextForVault(text);
+      setVaultDialogOpen(true);
+    }, []);
+
+    // Handle vault creation success
+    const handleVaultCreated = useCallback(
+      (vaultData) => {
+        setVaultDialogOpen(false);
+        setSelectedTextForVault('');
+        // Notify parent component to refresh vault data
+        if (onVaultCreated) {
+          onVaultCreated(vaultData);
+        }
+      },
+      [onVaultCreated]
+    );
 
     // Initial editor configuration
     const initialConfig = {
@@ -377,56 +484,66 @@ export const CustomMentionsEditor = forwardRef(
     );
 
     // Custom menu item component
-    const MenuItemComponent = useCallback(({ selected, item, ...props }) => {
-      // Generate color based on first letter
-      const firstLetter = item.data.display?.[0]?.toUpperCase();
-      const charCode = firstLetter.charCodeAt(0);
+    const MenuItemComponent = useCallback(
+      ({
+        selected,
+        item,
+        /* eslint-disable-next-line no-unused-vars */
+        itemValue,
+        ...props
+      }) => {
+        console.log('props', props);
+        // Generate color based on first letter
+        const firstLetter = item.data.display?.[0]?.toUpperCase();
+        const charCode = firstLetter.charCodeAt(0);
 
-      // Color palette with light backgrounds and dark text
-      const colorPairs = [
-        { bg: 'bg-blue-100', text: 'text-blue-700' },
-        { bg: 'bg-purple-100', text: 'text-purple-700' },
-        { bg: 'bg-pink-100', text: 'text-pink-700' },
-        { bg: 'bg-red-100', text: 'text-red-700' },
-        { bg: 'bg-orange-100', text: 'text-orange-700' },
-        { bg: 'bg-yellow-100', text: 'text-yellow-700' },
-        { bg: 'bg-green-100', text: 'text-green-700' },
-        { bg: 'bg-teal-100', text: 'text-teal-700' },
-        { bg: 'bg-cyan-100', text: 'text-cyan-700' },
-        { bg: 'bg-indigo-100', text: 'text-indigo-700' },
-      ];
+        // Color palette with light backgrounds and dark text
+        const colorPairs = [
+          { bg: 'bg-blue-100', text: 'text-blue-700' },
+          { bg: 'bg-purple-100', text: 'text-purple-700' },
+          { bg: 'bg-pink-100', text: 'text-pink-700' },
+          { bg: 'bg-red-100', text: 'text-red-700' },
+          { bg: 'bg-orange-100', text: 'text-orange-700' },
+          { bg: 'bg-yellow-100', text: 'text-yellow-700' },
+          { bg: 'bg-green-100', text: 'text-green-700' },
+          { bg: 'bg-teal-100', text: 'text-teal-700' },
+          { bg: 'bg-cyan-100', text: 'text-cyan-700' },
+          { bg: 'bg-indigo-100', text: 'text-indigo-700' },
+        ];
 
-      const colorPair = colorPairs[charCode % colorPairs.length];
+        const colorPair = colorPairs[charCode % colorPairs.length];
 
-      return (
-        <button
-          {...props}
-          type="button"
-          className={cn(
-            'w-full px-3 py-2.5 flex items-center gap-3 text-left transition-colors',
-            'hover:bg-accent hover:text-accent-foreground',
-            'focus:outline-none focus:bg-accent focus:text-accent-foreground',
-            selected && 'bg-accent text-accent-foreground'
-          )}
-        >
-          {/* Avatar with first letter - light background with dark text */}
-          <div
+        return (
+          <button
+            {...props}
+            type="button"
             className={cn(
-              'flex h-7 w-7 items-center justify-center rounded font-semibold text-xs flex-shrink-0',
-              colorPair.bg,
-              colorPair.text
+              'w-full px-3 py-2.5 flex items-center gap-3 text-left transition-colors',
+              'hover:bg-accent hover:text-accent-foreground',
+              'focus:outline-none focus:bg-accent focus:text-accent-foreground',
+              selected && 'bg-accent text-accent-foreground'
             )}
           >
-            {firstLetter}
-          </div>
+            {/* Avatar with first letter - light background with dark text */}
+            <div
+              className={cn(
+                'flex h-7 w-7 items-center justify-center rounded font-semibold text-xs flex-shrink-0',
+                colorPair.bg,
+                colorPair.text
+              )}
+            >
+              {firstLetter}
+            </div>
 
-          {/* Content */}
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium truncate">{item.data.display}</div>
-          </div>
-        </button>
-      );
-    }, []);
+            {/* Content */}
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-medium truncate">{item.data.display}</div>
+            </div>
+          </button>
+        );
+      },
+      []
+    );
 
     return (
       <LexicalComposer initialConfig={initialConfig}>
@@ -452,7 +569,7 @@ export const CustomMentionsEditor = forwardRef(
           <HistoryPlugin />
           <OnChangePlugin onChange={handleChange} />
           <CustomKeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
-          {hasMentions && (
+          {mentionData.length > 0 && (
             <CustomTriggerTrackerPlugin
               hasTriggerRef={hasTriggerRef}
               mentionTrigger={mentionTrigger}
@@ -460,23 +577,28 @@ export const CustomMentionsEditor = forwardRef(
           )}
           <CustomEditorRefPlugin editorRef={ref} />
           <CustomValueSyncPlugin value={value} />
+          <ContextMenuPlugin onAddToVault={handleAddToVault} />
 
-          {/* Beautiful Mentions Plugin for slash commands - only if mentions are provided */}
-          {hasMentions && (
-            <BeautifulMentionsPlugin
-              items={{
-                [mentionTrigger]: mentionData.map((item) => ({
-                  ...item,
-                  value: item.value,
-                })),
-              }}
-              menuComponent={MenuComponent}
-              menuItemComponent={MenuItemComponent}
-              insertOnBlur={false}
-              showMentionsOnDelete={false}
-            />
-          )}
+          {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
+          <BeautifulMentionsPlugin
+            key={`mentions-${mentionData.length}`}
+            items={{
+              [mentionTrigger]: mentionData,
+            }}
+            menuComponent={MenuComponent}
+            menuItemComponent={MenuItemComponent}
+            insertOnBlur={false}
+            showMentionsOnDelete={false}
+          />
         </div>
+
+        {/* Vault Creation Dialog */}
+        <CreateVaultDialog
+          open={vaultDialogOpen}
+          onOpenChange={setVaultDialogOpen}
+          onVaultCreated={handleVaultCreated}
+          editVault={{ value: selectedTextForVault }}
+        />
       </LexicalComposer>
     );
   }
@@ -499,6 +621,7 @@ CustomMentionsEditor.propTypes = {
   ),
   mentionTrigger: PropTypes.string,
   menuHeader: PropTypes.string,
+  onVaultCreated: PropTypes.func,
 };
 
 export default CustomMentionsEditor;
