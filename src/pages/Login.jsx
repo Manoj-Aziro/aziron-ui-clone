@@ -39,7 +39,7 @@ export default function Login() {
   const [vscodeDone, setVscodeDone] = useState(false);
 
   // -----------------------------
-  // Handle Google / VS Code OAuth callback
+  // Handle Microsoft / VS Code OAuth callback
   // -----------------------------
   useEffect(() => {
     if (!authCode || hasProcessedRef.current) return;
@@ -122,7 +122,10 @@ export default function Login() {
     return out;
   };
 
-  const isValid = useMemo(() => Object.values(validateAll(values)).every((m) => !m), [values, validateAll]);
+  const isValid = useMemo(
+    () => Object.values(validateAll(values)).every((m) => !m),
+    [values, validateAll]
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -165,12 +168,16 @@ export default function Login() {
   };
 
   // -----------------------------
-  // Handle Google SSO login
+  // Handle Microsoft SSO login
   // -----------------------------
   const handleSSOLogin = () => {
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-    if (!clientId)
-      return toast.error('Google OAuth is not properly configured. Please contact support.');
+    const clientId = import.meta.env.VITE_MICROSOFT_CLIENT_ID;
+    const tenantId = import.meta.env.VITE_MICROSOFT_TENANT_ID || 'common';
+    const scope = import.meta.env.VITE_MICROSOFT_SCOPE || 'openid profile email offline_access';
+
+    if (!clientId) {
+      return toast.error('Microsoft OAuth is not properly configured. Please contact support.');
+    }
 
     const redirectUri = `${window.location.origin}/auth/callback`;
 
@@ -185,13 +192,13 @@ export default function Login() {
       client_id: clientId,
       redirect_uri: redirectUri,
       response_type: 'code',
-      scope: 'email profile',
-      access_type: 'offline',
-      prompt: 'consent',
+      response_mode: 'query',
+      scope,
+      prompt: 'select_account',
       state,
     });
 
-    window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+    window.location.href = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/authorize?${params.toString()}`;
   };
 
   // -----------------------------
