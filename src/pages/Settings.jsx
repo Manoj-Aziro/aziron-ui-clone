@@ -39,7 +39,7 @@ const PROFILE_TABS = [
 const getUserId = (user) =>
   user?.id ?? user?.user_id ?? user?.userId ?? user?.uuid ?? user?.userID ?? '';
 
-export default function Profile() {
+export default function Settings() {
   const navigate = useNavigate();
   const authUser = useAuthUser();
   const userId = useMemo(() => getUserId(authUser), [authUser]);
@@ -83,9 +83,7 @@ export default function Profile() {
   return (
     <div className="flex flex-col gap-4 p-4 w-full items-center overflow-x-hidden">
       <div className="w-full space-y-4">
-        <div
-          className="flex items-center gap-2"
-        >
+        <div className="flex items-center gap-2">
           <Button variant="ghost" size="icon" onClick={() => navigate(-1)} className="h-12 w-12">
             <ArrowLeft size={24} />
           </Button>
@@ -112,7 +110,9 @@ export default function Profile() {
               <KeySection />
             </TabsContent>
 
-            {PROFILE_TABS.filter((tab) => !['account', 'appearance', 'api-keys'].includes(tab.value)).map((tab) => (
+            {PROFILE_TABS.filter(
+              (tab) => !['account', 'appearance', 'api-keys'].includes(tab.value)
+            ).map((tab) => (
               <TabsContent key={tab.value} value={tab.value} className="mt-0">
                 <Card className="border-border/60 bg-card/80">
                   <CardContent className="py-12 text-center text-sm text-muted-foreground">

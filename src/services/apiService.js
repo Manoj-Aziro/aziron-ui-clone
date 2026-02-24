@@ -290,3 +290,6 @@ export const deleteVault = (key) => apiClient.delete(API_ENDPOINTS.VAULTS.DELETE
 
 // Admin Settings API
 export const getProviderKeys = () => apiClient.get(API_ENDPOINTS.ADMIN.SETTINGS.PROVIDERS.KEYS);
+
+// Fetch AI Providers List
+export const getProviders = () => apiClient.get('/api/v1/admin/settings/providers');

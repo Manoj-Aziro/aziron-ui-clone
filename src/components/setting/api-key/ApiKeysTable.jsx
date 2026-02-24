@@ -61,7 +61,7 @@ function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) 
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-40 p-1">
+        <PopoverContent align="end" className="w-40 p-1" style={{ zIndex: 200 }}>
           <button
             className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
             onClick={handleView}
