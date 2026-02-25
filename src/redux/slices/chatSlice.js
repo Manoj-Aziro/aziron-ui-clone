@@ -259,6 +259,7 @@ export const sendAgentMessage = createAsyncThunk(
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
+
     try {
       void fileAttachments;
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';

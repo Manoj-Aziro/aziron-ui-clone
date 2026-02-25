@@ -2,7 +2,7 @@ import axios from 'axios';
 
 import { clearAuthState, loadAuthState } from '@/lib/authStorage';
 import { logout } from '@/redux/slices/authSlice';
-import { propagation, trace, context as otContext, SpanStatusCode } from '@opentelemetry/api';
+import { context as otContext, propagation, SpanStatusCode, trace } from '@opentelemetry/api';
 
 const LOGIN_PATH = '/login';
 
@@ -73,7 +73,7 @@ apiClient.interceptors.request.use(
     }
     try {
       const span = tracer.startSpan(
-        `HTTP ${String(restConfig.method || 'GET').toUpperCase()} ${restConfig.url}`,
+        `${String(restConfig.method || 'GET').toUpperCase()} ${restConfig.url}`,
         { attributes: { 'http.method': restConfig.method, 'http.url': restConfig.url } }
       );
       // todo : A span is started in this try block; if any subsequent step throws (e.g., propagation.inject), the catch path returns without ending the span, which leaks spans. Ensure any created span is ended on the error path as well (or restructure so only the response/error interceptors own span.end()).
@@ -103,7 +103,11 @@ apiClient.interceptors.response.use(
 
       if (span) {
         span.setAttribute('http.status_code', response.status);
-        span.setStatus({ code: SpanStatusCode.OK });
+        span.setAttribute(
+          'enduser.id',
+          storeRef?.getState()?.auth?.user?.email || 'failed-to-get-from-store'
+        );
+        span.setStatus({ code: SpanStatusCode.OK });  // mark span as successful
         span.end();
       }
     } catch {
