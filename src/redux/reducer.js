@@ -13,6 +13,7 @@ import customerReducer from './slices/customerSlice';
 import projectReducer from './slices/projectSlice';
 import currencyReducer from './slices/currencySlice';
 import paymentReducer from './slices/paymentSlice';
+import creditNoteReducer from './slices/creditNoteSlice';
 import reportReducer from './slices/reportSlice';
 
 const rootReducer = combineReducers({
@@ -28,6 +29,7 @@ const rootReducer = combineReducers({
   project: projectReducer,
   currency: currencyReducer,
   payment: paymentReducer,
+  creditNote: creditNoteReducer,
   report: reportReducer,
 });
 

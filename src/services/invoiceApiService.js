@@ -221,6 +221,23 @@ export const getInvoiceAllocations = async (invoiceId) => {
 };
 
 // ============================================
+// CREDIT NOTE APIs
+// ============================================
+
+export const createCreditNote = async (invoiceId, data) => {
+  const response = await apiClient.post(
+    API_ENDPOINTS.INVOICE.INVOICE_CREDIT_NOTES(invoiceId),
+    data
+  );
+  return response.data;
+};
+
+export const getCreditNotesByInvoice = async (invoiceId) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICE_CREDIT_NOTES(invoiceId));
+  return response.data;
+};
+
+// ============================================
 // REPORT APIs
 // ============================================
 

@@ -1,7 +1,17 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Edit, Send, CheckCircle, FileCheck, XCircle, Trash2, DollarSign } from 'lucide-react';
+import {
+  ArrowLeft,
+  Edit,
+  Send,
+  CheckCircle,
+  FileCheck,
+  XCircle,
+  Trash2,
+  DollarSign,
+  FileMinus,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -13,9 +23,11 @@ import {
   deleteInvoice,
 } from '@/redux/slices/invoiceSlice';
 import { fetchPayments } from '@/redux/slices/paymentSlice';
+import { fetchCreditNotesByInvoice } from '@/redux/slices/creditNoteSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
 import { PaymentRecordDialog } from '@/components/invoice/PaymentRecordDialog';
+import { CreditNoteCreateDialog } from '@/components/invoice/CreditNoteCreateDialog';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -39,6 +51,7 @@ export default function InvoiceDetail() {
   const navigate = useNavigate();
   const { currentInvoice: invoice, loading } = useSelector((state) => state.invoice);
   const { payments } = useSelector((state) => state.payment);
+  const { creditNotes, loading: creditNotesLoading } = useSelector((state) => state.creditNote);
   const { customers } = useSelector((state) => state.customer);
   const { projects } = useSelector((state) => state.project);
 
@@ -47,11 +60,13 @@ export default function InvoiceDetail() {
   const [actionType, setActionType] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
+  const [creditNoteDialogOpen, setCreditNoteDialogOpen] = useState(false);
 
   useEffect(() => {
     if (id) {
       dispatch(fetchInvoice(id));
       dispatch(fetchPayments({ invoice_id: id }));
+      dispatch(fetchCreditNotesByInvoice(id));
     }
   }, [dispatch, id]);
 
@@ -66,8 +81,9 @@ export default function InvoiceDetail() {
 
   // Get payment allocations for this invoice
   const fetchedInvoicePayments = payments.filter(
-    (payment) => payment.invoice_id === invoice?.id ||
-    payment.allocations?.some(alloc => alloc.invoice_id === invoice?.id)
+    (payment) =>
+      payment.invoice_id === invoice?.id ||
+      payment.allocations?.some((alloc) => alloc.invoice_id === invoice?.id)
   );
 
   const embeddedInvoicePayments = Array.isArray(invoice?.payments) ? invoice.payments : [];
@@ -80,21 +96,54 @@ export default function InvoiceDetail() {
 
   const invoicePayments = Array.from(mergedInvoicePaymentsMap.values());
 
+  const fetchedInvoiceCreditNotes = Array.isArray(creditNotes) ? creditNotes : [];
+  const embeddedInvoiceCreditNotes = Array.isArray(invoice?.credit_notes)
+    ? invoice.credit_notes
+    : [];
+  const mergedInvoiceCreditNotesMap = new Map();
+
+  [...embeddedInvoiceCreditNotes, ...fetchedInvoiceCreditNotes].forEach((creditNote) => {
+    if (!creditNote || !creditNote.id) return;
+    mergedInvoiceCreditNotesMap.set(creditNote.id, creditNote);
+  });
+
+  const invoiceCreditNotes = Array.from(mergedInvoiceCreditNotesMap.values());
+
   const toNumber = (value) => {
     const parsed = Number(value);
     return Number.isFinite(parsed) ? parsed : 0;
   };
 
   const totalInvoiceAmount = toNumber(invoice?.total_amount ?? invoice?.total_invoice_value);
-  const apiOutstandingAmount = toNumber(invoice?.outstanding_amount);
+  const rawOutstandingAmount = Number(invoice?.outstanding_amount);
+  const hasApiOutstandingAmount = Number.isFinite(rawOutstandingAmount);
+  const apiOutstandingAmount = hasApiOutstandingAmount ? rawOutstandingAmount : 0;
+  const totalCreditedAmount = invoiceCreditNotes.reduce((sum, note) => {
+    const status = String(note.status || '').toLowerCase();
+    const amount = toNumber(note.amount);
+
+    if (status === 'rejected') {
+      return sum;
+    }
+    return sum + amount;
+  }, 0);
   const totalReceivedFromPayments = invoicePayments.reduce((sum, payment) => {
     const amount = toNumber(payment.payment_amount ?? payment.amount);
     return payment.is_reversal ? sum - amount : sum + amount;
   }, 0);
-  const totalReceived = invoicePayments.length > 0
-    ? Math.max(totalReceivedFromPayments, 0)
-    : Math.max(totalInvoiceAmount - apiOutstandingAmount, 0);
-  const outstandingAmount = Math.max(totalInvoiceAmount - totalReceived, 0);
+  const totalReceived =
+    invoicePayments.length > 0
+      ? Math.max(totalReceivedFromPayments, 0)
+      : hasApiOutstandingAmount
+        ? Math.max(totalInvoiceAmount - apiOutstandingAmount - totalCreditedAmount, 0)
+        : 0;
+  const outstandingFromTransactions = Math.max(
+    totalInvoiceAmount - totalReceived - totalCreditedAmount,
+    0
+  );
+  const outstandingAmount = hasApiOutstandingAmount
+    ? Math.max(apiOutstandingAmount, 0)
+    : outstandingFromTransactions;
 
   const handleAction = (type) => {
     setActionType(type);
@@ -153,21 +202,24 @@ export default function InvoiceDetail() {
       case 'submit':
         return {
           title: 'Submit Invoice',
-          description: 'Are you sure you want to submit this invoice for approval? Once submitted, you cannot edit it.',
+          description:
+            'Are you sure you want to submit this invoice for approval? Once submitted, you cannot edit it.',
           confirmText: 'Submit',
           variant: 'default',
         };
       case 'approve':
         return {
           title: 'Approve Invoice',
-          description: 'Are you sure you want to approve this invoice? It will move to the finalization stage.',
+          description:
+            'Are you sure you want to approve this invoice? It will move to the finalization stage.',
           confirmText: 'Approve',
           variant: 'default',
         };
       case 'finalize':
         return {
           title: 'Finalize Invoice',
-          description: 'Are you sure you want to finalize this invoice? It will be ready for payment processing.',
+          description:
+            'Are you sure you want to finalize this invoice? It will be ready for payment processing.',
           confirmText: 'Finalize',
           variant: 'default',
         };
@@ -181,7 +233,8 @@ export default function InvoiceDetail() {
       case 'delete':
         return {
           title: 'Delete Invoice',
-          description: 'Are you sure you want to delete this invoice? This action cannot be undone.',
+          description:
+            'Are you sure you want to delete this invoice? This action cannot be undone.',
           confirmText: 'Delete',
           variant: 'destructive',
         };
@@ -196,6 +249,23 @@ export default function InvoiceDetail() {
   const canFinalize = invoice?.status === 'approved';
   const canVoid = ['draft', 'submitted', 'approved'].includes(invoice?.status);
   const canDelete = invoice?.status === 'draft';
+  const canCreateCreditNote =
+    outstandingAmount > 0 && ['finalized', 'paid'].includes(invoice?.status);
+
+  const getCreditNoteStatusClass = (status) => {
+    const normalizedStatus = String(status || '').toLowerCase();
+
+    switch (normalizedStatus) {
+      case 'approved':
+        return 'bg-green-100 text-green-800';
+      case 'rejected':
+        return 'bg-red-100 text-red-800';
+      case 'draft':
+        return 'bg-yellow-100 text-yellow-800';
+      default:
+        return 'bg-slate-100 text-slate-700';
+    }
+  };
 
   if (loading || !invoice) {
     return (
@@ -212,11 +282,7 @@ export default function InvoiceDetail() {
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <header className="space-y-4">
         <div className="flex items-center gap-4">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => navigate('/invoices/list')}
-          >
+          <Button variant="ghost" size="sm" onClick={() => navigate('/invoices/list')}>
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back to Invoices
           </Button>
@@ -292,8 +358,15 @@ export default function InvoiceDetail() {
             </Button>
           )}
 
+          {canCreateCreditNote && (
+            <Button variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
+              <FileMinus className="h-4 w-4 mr-2" />
+              Create Credit Note
+            </Button>
+          )}
+
           {/* Record Payment Button - Show if invoice has outstanding balance */}
-          {outstandingAmount > 0 && (invoice.status === 'finalized' || invoice.status === 'paid') && (
+          {canCreateCreditNote && (
             <Button
               onClick={() => setPaymentDialogOpen(true)}
               className="bg-green-600 hover:bg-green-700"
@@ -316,12 +389,22 @@ export default function InvoiceDetail() {
         }}
       />
 
+      <CreditNoteCreateDialog
+        invoice={invoice}
+        currentOutstanding={outstandingAmount}
+        open={creditNoteDialogOpen}
+        onOpenChange={setCreditNoteDialogOpen}
+      />
+
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="payments">
             Payments {invoicePayments.length > 0 && `(${invoicePayments.length})`}
+          </TabsTrigger>
+          <TabsTrigger value="credit-notes">
+            Credit Notes {invoiceCreditNotes.length > 0 && `(${invoiceCreditNotes.length})`}
           </TabsTrigger>
         </TabsList>
 
@@ -365,17 +448,23 @@ export default function InvoiceDetail() {
                 </div>
                 <div>
                   <span className="text-muted-foreground">Invoice Date</span>
-                  <p className="font-medium"><DateDisplay date={invoice.invoice_date} /></p>
+                  <p className="font-medium">
+                    <DateDisplay date={invoice.invoice_date} />
+                  </p>
                 </div>
                 {invoice.invoiced_until && (
                   <div>
                     <span className="text-muted-foreground">Invoiced Until</span>
-                    <p className="font-medium"><DateDisplay date={invoice.invoiced_until} /></p>
+                    <p className="font-medium">
+                      <DateDisplay date={invoice.invoiced_until} />
+                    </p>
                   </div>
                 )}
                 <div>
                   <span className="text-muted-foreground">Due Date</span>
-                  <p className="font-medium"><DateDisplay date={invoice.due_date} /></p>
+                  <p className="font-medium">
+                    <DateDisplay date={invoice.due_date} />
+                  </p>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Credit Period</span>
@@ -452,6 +541,10 @@ export default function InvoiceDetail() {
                   <span className="text-muted-foreground">Amount Paid</span>
                   <CurrencyDisplay amount={totalReceived} currency={invoice.currency} />
                 </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Credit Notes Applied</span>
+                  <CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} />
+                </div>
                 <div className="flex justify-between pt-3 border-t font-medium text-base">
                   <span>Outstanding</span>
                   <CurrencyDisplay amount={outstandingAmount} currency={invoice.currency} />
@@ -474,7 +567,7 @@ export default function InvoiceDetail() {
             {/* Payment Summary Card */}
             <div className="rounded-lg border bg-card p-6">
               <h3 className="text-lg font-semibold mb-4">Payment Summary</h3>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div>
                   <span className="text-sm text-muted-foreground">Total Invoice Value</span>
                   <p className="text-2xl font-semibold mt-1">
@@ -485,6 +578,12 @@ export default function InvoiceDetail() {
                   <span className="text-sm text-muted-foreground">Total Received</span>
                   <p className="text-2xl font-semibold text-green-600 mt-1">
                     <CurrencyDisplay amount={totalReceived} currency={invoice.currency} />
+                  </p>
+                </div>
+                <div>
+                  <span className="text-sm text-muted-foreground">Total Credited</span>
+                  <p className="text-2xl font-semibold text-blue-600 mt-1">
+                    <CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} />
                   </p>
                 </div>
                 <div>
@@ -500,7 +599,7 @@ export default function InvoiceDetail() {
             <div className="rounded-lg border bg-card">
               <div className="p-4 border-b flex items-center justify-between">
                 <h3 className="text-lg font-semibold">Payment History</h3>
-                {outstandingAmount > 0 && (
+                {canCreateCreditNote && (
                   <Button
                     size="sm"
                     onClick={() => setPaymentDialogOpen(true)}
@@ -511,15 +610,12 @@ export default function InvoiceDetail() {
                   </Button>
                 )}
               </div>
-              
+
               {invoicePayments.length === 0 ? (
                 <div className="p-12 text-center">
                   <p className="text-muted-foreground mb-4">No payments recorded yet</p>
-                  {outstandingAmount > 0 && (
-                    <Button
-                      variant="outline"
-                      onClick={() => setPaymentDialogOpen(true)}
-                    >
+                  {canCreateCreditNote && (
+                    <Button variant="outline" onClick={() => setPaymentDialogOpen(true)}>
                       <DollarSign className="h-4 w-4 mr-2" />
                       Record First Payment
                     </Button>
@@ -540,20 +636,24 @@ export default function InvoiceDetail() {
                   </TableHeader>
                   <TableBody>
                     {invoicePayments.map((payment) => (
-                      <TableRow key={payment.id} className={payment.is_reversal ? 'line-through text-red-500' : ''}>
+                      <TableRow
+                        key={payment.id}
+                        className={payment.is_reversal ? 'line-through text-red-500' : ''}
+                      >
                         <TableCell>
                           <DateDisplay date={payment.payment_date} />
                         </TableCell>
                         <TableCell className="font-medium">
-                          <CurrencyDisplay amount={payment.payment_amount} currency={payment.currency || invoice.currency} />
+                          <CurrencyDisplay
+                            amount={payment.payment_amount}
+                            currency={payment.currency || invoice.currency}
+                          />
                           {payment.is_reversal && <span className="ml-2 text-xs">(Reversed)</span>}
                         </TableCell>
                         <TableCell>
                           <span className="text-muted-foreground">{payment.payment_method}</span>
                         </TableCell>
-                        <TableCell>
-                          {payment.reference_number || '-'}
-                        </TableCell>
+                        <TableCell>{payment.reference_number || '-'}</TableCell>
                         <TableCell className="text-xs text-muted-foreground">
                           {payment.recorded_by || '-'}
                         </TableCell>
@@ -561,12 +661,114 @@ export default function InvoiceDetail() {
                           {payment.remarks || '-'}
                         </TableCell>
                         <TableCell>
-                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                            payment.is_reversal
-                              ? 'bg-red-100 text-red-800'
-                              : 'bg-green-100 text-green-800'
-                          }`}>
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                              payment.is_reversal
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-green-100 text-green-800'
+                            }`}
+                          >
                             {payment.is_reversal ? 'Reversed' : 'Received'}
+                          </span>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* Credit Notes Tab */}
+        <TabsContent value="credit-notes">
+          <div className="space-y-4">
+            <div className="rounded-lg border bg-card p-6">
+              <h3 className="text-lg font-semibold mb-4">Credit Note Summary</h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <span className="text-sm text-muted-foreground">Invoice Amount</span>
+                  <p className="text-2xl font-semibold mt-1">
+                    <CurrencyDisplay amount={totalInvoiceAmount} currency={invoice.currency} />
+                  </p>
+                </div>
+                <div>
+                  <span className="text-sm text-muted-foreground">Total Credited</span>
+                  <p className="text-2xl font-semibold text-blue-600 mt-1">
+                    <CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} />
+                  </p>
+                </div>
+                <div>
+                  <span className="text-sm text-muted-foreground">Outstanding</span>
+                  <p className="text-2xl font-semibold text-orange-600 mt-1">
+                    <CurrencyDisplay amount={outstandingAmount} currency={invoice.currency} />
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-lg border bg-card">
+              <div className="p-4 border-b flex items-center justify-between">
+                <h3 className="text-lg font-semibold">Credit Notes</h3>
+                {canCreateCreditNote && (
+                  <Button size="sm" variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
+                    <FileMinus className="h-4 w-4 mr-2" />
+                    Create Credit Note
+                  </Button>
+                )}
+              </div>
+
+              {creditNotesLoading ? (
+                <div className="p-8">
+                  <Skeleton className="h-8 w-full" />
+                </div>
+              ) : invoiceCreditNotes.length === 0 ? (
+                <div className="p-12 text-center">
+                  <p className="text-muted-foreground mb-4">No credit notes created yet</p>
+                  {canCreateCreditNote && (
+                    <Button variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
+                      <FileMinus className="h-4 w-4 mr-2" />
+                      Create First Credit Note
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Credit Note #</TableHead>
+                      <TableHead>Credit Date</TableHead>
+                      <TableHead>Amount</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Reason</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {invoiceCreditNotes.map((creditNote) => (
+                      <TableRow key={creditNote.id}>
+                        <TableCell className="font-medium">
+                          {creditNote.credit_note_number || '-'}
+                        </TableCell>
+                        <TableCell>
+                          <DateDisplay date={creditNote.credit_date} />
+                        </TableCell>
+                        <TableCell className="font-medium">
+                          <CurrencyDisplay amount={creditNote.amount} currency={invoice.currency} />
+                        </TableCell>
+                        <TableCell className="capitalize">
+                          {creditNote.credit_type || 'partial'}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground max-w-xs truncate">
+                          {creditNote.reason || '-'}
+                        </TableCell>
+                        <TableCell>
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getCreditNoteStatusClass(
+                              creditNote.status
+                            )}`}
+                          >
+                            {creditNote.status || 'draft'}
                           </span>
                         </TableCell>
                       </TableRow>

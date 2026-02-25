@@ -91,6 +91,12 @@ export const API_ENDPOINTS = {
     PAYMENT_SUMMARY: (id) => `/api/v1/ar/payments/summary/${id}`,
     PAYMENT_ALLOCATIONS: (id) => `/api/v1/ar/payments/${id}/allocations`,
     INVOICE_ALLOCATIONS: (id) => `/api/v1/ar/invoices/${id}/allocations`,
+    // Credit Notes
+    CREDIT_NOTES: '/api/v1/ar/credit-notes',
+    CREDIT_NOTE: (id) => `/api/v1/ar/credit-notes/${id}`,
+    INVOICE_CREDIT_NOTES: (id) => `/api/v1/ar/invoices/${id}/credit-notes`,
+    CREDIT_NOTE_APPROVE: (id) => `/api/v1/ar/credit-notes/${id}/approve`,
+    CREDIT_NOTE_REJECT: (id) => `/api/v1/ar/credit-notes/${id}/reject`,
     // Reports
     REPORTS_DASHBOARD: '/api/v1/ar/reports/dashboard',
     REPORTS_AGING: '/api/v1/ar/reports/aging',
