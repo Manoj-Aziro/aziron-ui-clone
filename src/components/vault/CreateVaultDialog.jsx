@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
 import { createVault, updateVault } from '@/services/apiService';
+import { invalidateVaultCache } from '@/hooks/use-vault-value';
 import {
   Select,
   SelectContent,
@@ -128,6 +129,8 @@ export function CreateVaultDialog({
       if (isEdit && editKey) {
         // PUT update
         response = await updateVault(editKey, payload);
+        // Invalidate cache for the updated key
+        invalidateVaultCache(editKey);
         toast.success('Vault updated successfully.');
       } else {
         // POST create
