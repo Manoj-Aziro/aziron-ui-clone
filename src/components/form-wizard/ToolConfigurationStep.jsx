@@ -47,6 +47,14 @@ export function ToolConfigurationStep({ onFieldChange }) {
     return setDialogOpen(tile);
   }, []);
 
+  if (isError) {
+    return (
+      <Card className="flex items-center justify-center p-10 text-sm text-muted-foreground">
+        Failed to load tool categories. Please try again later.
+      </Card>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
