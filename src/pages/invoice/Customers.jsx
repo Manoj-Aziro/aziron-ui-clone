@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Plus, Trash2, Edit } from 'lucide-react';
+import { Plus, Trash2, Edit, ChevronsUpDown } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -66,13 +66,21 @@ import {
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
+import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Checkbox } from '@/components/ui/checkbox';
 
 const columnHelper = createColumnHelper();
+const CUSTOMER_CURRENCY_OPTIONS = INVOICE_CURRENCY_OPTIONS.map((currency) => ({
+  value: currency.value,
+  label: currency.shortLabel,
+}));
 
 const CUSTOMER_DEFAULT_VALUES = {
   name: '',
   billing_book: 'India Billing',
   division: 'Aziro India',
+  currencies: [],
   credit_period_days: 30,
   team_category: 'Digital',
   status: 'active',
@@ -97,6 +105,40 @@ const toOptionalNumber = (value) => {
   return Number.isFinite(parsed) ? parsed : undefined;
 };
 
+const normalizeCurrencyValues = (value) => {
+  if (Array.isArray(value)) {
+    return value.map((entry) => toTrimmedString(entry)).filter(Boolean);
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+
+    if (trimmed.includes(',')) {
+      return trimmed
+        .split(',')
+        .map((entry) => toTrimmedString(entry))
+        .filter(Boolean);
+    }
+
+    return [trimmed];
+  }
+
+  return [];
+};
+
+const sanitizeCurrencies = (value) => {
+  const allowedCurrencyCodes = new Set(CUSTOMER_CURRENCY_OPTIONS.map((currency) => currency.value));
+  const normalized = normalizeCurrencyValues(value).filter((currencyCode) =>
+    allowedCurrencyCodes.has(currencyCode)
+  );
+
+  return Array.from(new Set(normalized));
+};
+
+const getCustomerCurrencies = (customer) =>
+  sanitizeCurrencies(customer?.currencies ?? customer?.currency ?? '');
+
 const buildCustomerPayload = (formData) => {
   const payload = {
     name: toTrimmedString(formData.name),
@@ -106,6 +148,11 @@ const buildCustomerPayload = (formData) => {
     team_category: formData.team_category,
     status: formData.status || 'active',
   };
+
+  const selectedCurrencies = sanitizeCurrencies(formData.currencies);
+  if (selectedCurrencies.length > 0) {
+    payload.currencies = selectedCurrencies;
+  }
 
   [
     'primary_contact_name',
@@ -138,6 +185,7 @@ export default function Customers() {
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [customerToDelete, setCustomerToDelete] = useState(null);
+  const [currencyPopoverOpen, setCurrencyPopoverOpen] = useState(false);
 
   const form = useForm({
     defaultValues: CUSTOMER_DEFAULT_VALUES,
@@ -156,6 +204,7 @@ export default function Customers() {
     setIsEditMode(false);
     setSelectedCustomer(null);
     form.reset(CUSTOMER_DEFAULT_VALUES);
+    setCurrencyPopoverOpen(false);
     setIsDialogOpen(true);
   };
 
@@ -166,6 +215,7 @@ export default function Customers() {
       name: customer.name || '',
       billing_book: customer.billing_book || 'India Billing',
       division: customer.division || 'Aziro India',
+      currencies: getCustomerCurrencies(customer),
       credit_period_days: customer.credit_period_days ?? 30,
       team_category: customer.team_category || 'Digital',
       status: customer.status || 'active',
@@ -181,6 +231,7 @@ export default function Customers() {
       website: customer.website || '',
       notes: customer.notes || '',
     });
+    setCurrencyPopoverOpen(false);
     setIsDialogOpen(true);
   };
 
@@ -213,6 +264,7 @@ export default function Customers() {
       }
       setIsDialogOpen(false);
       form.reset(CUSTOMER_DEFAULT_VALUES);
+      setCurrencyPopoverOpen(false);
     } catch (err) {
       toast.error(err?.message || 'Failed to save customer');
     }
@@ -466,6 +518,68 @@ export default function Customers() {
                       <FormMessage />
                     </FormItem>
                   )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="currencies"
+                  render={({ field }) => {
+                    const selectedCurrencies = sanitizeCurrencies(field.value);
+                    const selectedLabel =
+                      selectedCurrencies.length > 0
+                        ? selectedCurrencies.join(', ')
+                        : 'Select currencies';
+
+                    const toggleCurrency = (currencyCode) => {
+                      const nextValues = selectedCurrencies.includes(currencyCode)
+                        ? selectedCurrencies.filter((code) => code !== currencyCode)
+                        : [...selectedCurrencies, currencyCode];
+                      field.onChange(nextValues);
+                    };
+
+                    return (
+                      <FormItem>
+                        <FormLabel>Currencies</FormLabel>
+                        <Popover open={currencyPopoverOpen} onOpenChange={setCurrencyPopoverOpen}>
+                          <PopoverTrigger asChild>
+                            <FormControl>
+                              <button
+                                type="button"
+                                role="combobox"
+                                aria-expanded={currencyPopoverOpen}
+                                className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                              >
+                                <span className="truncate text-left text-muted-foreground">
+                                  {selectedLabel}
+                                </span>
+                                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                              </button>
+                            </FormControl>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            align="start"
+                            className="w-[var(--radix-popover-trigger-width)] p-2"
+                          >
+                            <div className="space-y-2">
+                              {CUSTOMER_CURRENCY_OPTIONS.map((currency) => (
+                                <label
+                                  key={currency.value}
+                                  className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-muted"
+                                >
+                                  <Checkbox
+                                    checked={selectedCurrencies.includes(currency.value)}
+                                    onCheckedChange={() => toggleCurrency(currency.value)}
+                                  />
+                                  <span className="text-sm">{currency.label}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </PopoverContent>
+                        </Popover>
+                        <FormMessage />
+                      </FormItem>
+                    );
+                  }}
                 />
 
                 <FormField
