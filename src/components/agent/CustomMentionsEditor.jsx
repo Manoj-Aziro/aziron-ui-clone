@@ -121,28 +121,33 @@ function ContextMenuPlugin({ onAddToVault }) {
     if (!editorElement) return;
 
     const handleContextMenu = (event) => {
-      editor.getEditorState().read(() => {
-        const selection = $getSelection();
-        if (selection && !selection.isCollapsed()) {
-          const selectedText = selection.getTextContent();
-          if (selectedText.trim()) {
-            event.preventDefault();
-            // Store selection info for later replacement
-            selectionRef.current = {
-              anchorKey: selection.anchor.key,
-              anchorOffset: selection.anchor.offset,
-              focusKey: selection.focus.key,
-              focusOffset: selection.focus.offset,
-            };
-            setContextMenu({
-              x: event.clientX,
-              y: event.clientY,
-              text: selectedText.trim(),
-              selectionInfo: selectionRef.current,
-            });
+      try {
+        editor.getEditorState().read(() => {
+          const selection = $getSelection();
+          if (selection && !selection.isCollapsed()) {
+            const selectedText = selection.getTextContent();
+            if (selectedText.trim()) {
+              event.preventDefault();
+              // Store selection info for later replacement
+              selectionRef.current = {
+                anchorKey: selection.anchor.key,
+                anchorOffset: selection.anchor.offset,
+                focusKey: selection.focus.key,
+                focusOffset: selection.focus.offset,
+              };
+              setContextMenu({
+                x: event.clientX,
+                y: event.clientY,
+                text: selectedText.trim(),
+                selectionInfo: selectionRef.current,
+              });
+            }
           }
-        }
-      });
+        });
+      } catch (error) {
+        console.error('Error reading editor state in context menu handler:', error);
+        // Gracefully handle error - context menu simply won't appear
+      }
     };
 
     const handleClick = () => {
