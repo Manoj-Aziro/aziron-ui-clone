@@ -48,7 +48,11 @@ const CustomVaultMentionComponent = forwardRef(({ value, children, ...other }, r
   return (
     <Tooltip open={isOpen} onOpenChange={setIsOpen}>
       <TooltipTrigger asChild>
-        <span {...other} ref={ref}>
+        <span
+          {...other}
+          ref={ref}
+          className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400"
+        >
           {children}
         </span>
       </TooltipTrigger>
@@ -706,12 +710,12 @@ export const CustomMentionsEditor = forwardRef(
               contentEditable={
                 <ContentEditable
                   className={cn(
-                    'outline-none h-full max-h-full overflow-y-auto p-2 px-3 pb-2',
+                    'outline-none h-full max-h-full overflow-y-auto p-2 px-3 pb-2 text-sm',
                     className
                   )}
                   aria-placeholder={placeholder}
                   placeholder={
-                    <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none">
+                    <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none text-sm">
                       {placeholder}
                     </div>
                   }
