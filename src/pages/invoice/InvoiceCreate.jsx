@@ -6,7 +6,6 @@ import { ArrowLeft, ArrowRight, Check, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
-  getNextInvoiceNumber,
   createInvoice,
 } from '@/redux/slices/invoiceSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
@@ -25,6 +24,7 @@ import {
 } from '@/components/ui/form';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
@@ -33,8 +33,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Skeleton } from '@/components/ui/skeleton';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
+import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 
 const STEPS = [
   { number: 1, title: 'Basic Information', description: 'Customer and project details' },
@@ -48,8 +48,6 @@ export default function InvoiceCreate() {
   const { customers } = useSelector((state) => state.customer);
   const { projects } = useSelector((state) => state.project);
   const [currentStep, setCurrentStep] = useState(1);
-  const [nextInvoiceNumber, setNextInvoiceNumber] = useState('');
-  const [isLoadingNumber, setIsLoadingNumber] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [conversionRate, setConversionRate] = useState(null);
   const [conversionRateError, setConversionRateError] = useState('');
@@ -57,14 +55,19 @@ export default function InvoiceCreate() {
 
   const form = useForm({
     defaultValues: {
+      invoice_number: '',
       customer_id: '',
       project_id: '',
       invoice_month: '',
       invoice_date: new Date().toISOString().split('T')[0],
+      invoiced_until: '',
       po_number: '',
+      num_resources: '',
       currency: 'INR',
       gross_revenue: '',
       reimbursement: '0',
+      tp_data: '',
+      remarks: '',
       apply_gst: false,
     },
   });
@@ -77,19 +80,6 @@ export default function InvoiceCreate() {
     dispatch(fetchCustomers());
     dispatch(fetchProjects());
     dispatch(fetchCurrencyRates());
-
-    // Get next invoice number
-    const fetchNumber = async () => {
-      try {
-        const result = await dispatch(getNextInvoiceNumber()).unwrap();
-        setNextInvoiceNumber(result.next_invoice_number);
-      } catch {
-        toast.error('Failed to get next invoice number');
-      } finally {
-        setIsLoadingNumber(false);
-      }
-    };
-    fetchNumber();
   }, [dispatch]);
 
   // Auto-apply GST based on project
@@ -98,6 +88,15 @@ export default function InvoiceCreate() {
       form.setValue('apply_gst', selectedProject.gst_applicable);
     }
   }, [selectedProject, form]);
+
+  // Keep project selection valid when customer changes.
+  useEffect(() => {
+    if (!watchedValues.project_id) return;
+    const currentProject = projects.find((project) => project.id === watchedValues.project_id);
+    if (!currentProject || currentProject.customer_id !== watchedValues.customer_id) {
+      form.setValue('project_id', '');
+    }
+  }, [watchedValues.customer_id, watchedValues.project_id, projects, form]);
 
   // Currency conversion effect
   useEffect(() => {
@@ -177,10 +176,15 @@ export default function InvoiceCreate() {
 
   // Invoice date validation
   const validateInvoiceDate = (value) => {
-    const selectedDate = new Date(value);
+    if (!value) return true;
+    const [year, month, day] = value.split('-').map(Number);
+    const selectedDate = new Date(year, (month || 1) - 1, day || 1);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    
+
+    if (Number.isNaN(selectedDate.getTime())) {
+      return 'Invalid invoice date';
+    }
     if (selectedDate > today) {
       return 'Invoice date cannot be in the future';
     }
@@ -191,7 +195,7 @@ export default function InvoiceCreate() {
     let fieldsToValidate = [];
 
     if (step === 1) {
-      fieldsToValidate = ['customer_id', 'project_id', 'invoice_month', 'invoice_date'];
+      fieldsToValidate = ['invoice_number', 'customer_id', 'project_id', 'invoice_month', 'invoice_date'];
     } else if (step === 2) {
       fieldsToValidate = ['currency', 'gross_revenue'];
     }
@@ -217,17 +221,19 @@ export default function InvoiceCreate() {
     setIsSubmitting(true);
     try {
       const payload = {
+        invoice_number: data.invoice_number.trim(),
         customer_id: data.customer_id,
         project_id: data.project_id,
-        invoice_month: data.invoice_month,
+        month: data.invoice_month,
         invoice_date: data.invoice_date,
+        invoiced_until: data.invoiced_until || null,
         po_number: data.po_number || null,
+        num_resources: data.num_resources ? parseInt(data.num_resources, 10) : null,
         currency: data.currency,
         gross_revenue: parseFloat(data.gross_revenue),
-        reimbursement: parseFloat(data.reimbursement),
-        gst_amount: totals.gstAmount,
-        total_amount: totals.totalAmount,
-        credit_period_days: selectedCustomer?.credit_period_days || 30,
+        reimbursement_amount: parseFloat(data.reimbursement || 0),
+        tp_data: data.tp_data || null,
+        remarks: data.remarks || null,
       };
 
       const result = await dispatch(createInvoice(payload)).unwrap();
@@ -239,15 +245,6 @@ export default function InvoiceCreate() {
       setIsSubmitting(false);
     }
   };
-
-  if (isLoadingNumber) {
-    return (
-      <section className="space-y-6 px-4 py-6 lg:px-8">
-        <Skeleton className="h-12 w-64" />
-        <Skeleton className="h-96 w-full" />
-      </section>
-    );
-  }
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
@@ -263,9 +260,7 @@ export default function InvoiceCreate() {
           </Button>
         </div>
         <h1 className="text-3xl font-semibold text-foreground">Create Invoice</h1>
-        <p className="text-muted-foreground">
-          Invoice Number: <span className="font-medium text-foreground">{nextInvoiceNumber}</span>
-        </p>
+        <p className="text-muted-foreground">Create invoice with manual invoice number</p>
       </header>
 
       {/* Progress Steps */}
@@ -314,25 +309,47 @@ export default function InvoiceCreate() {
 
                   <FormField
                     control={form.control}
+                    name="invoice_number"
+                    rules={{
+                      required: 'Invoice number is required',
+                      validate: (value) => {
+                        if (!value?.trim()) {
+                          return 'Invoice number is required';
+                        }
+                        return true;
+                      },
+                    }}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Invoice Number *</FormLabel>
+                        <FormControl>
+                          <Input {...field} placeholder="e.g. INV-2026-0001" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
                     name="customer_id"
                     rules={{ required: 'Customer is required' }}
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Customer *</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value}>
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select customer" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {customers.map((customer) => (
-                              <SelectItem key={customer.id} value={customer.id}>
-                                {customer.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <FormControl>
+                          <EntitySearchSelect
+                            value={field.value}
+                            onValueChange={field.onChange}
+                            placeholder="Select customer"
+                            searchPlaceholder="Search customer..."
+                            emptyText="No customers found"
+                            options={customers.map((customer) => ({
+                              value: customer.id,
+                              label: customer.name,
+                            }))}
+                          />
+                        </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -345,26 +362,22 @@ export default function InvoiceCreate() {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Project *</FormLabel>
-                        <Select
-                          onValueChange={field.onChange}
-                          value={field.value}
-                          disabled={!watchedValues.customer_id}
-                        >
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select project" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {projects
-                              .filter((p) => p.customer_id === watchedValues.customer_id)
-                              .map((project) => (
-                                <SelectItem key={project.id} value={project.id}>
-                                  {project.name}
-                                </SelectItem>
-                              ))}
-                          </SelectContent>
-                        </Select>
+                        <FormControl>
+                          <EntitySearchSelect
+                            value={field.value}
+                            onValueChange={field.onChange}
+                            disabled={!watchedValues.customer_id}
+                            placeholder="Select project"
+                            searchPlaceholder="Search project..."
+                            emptyText="No projects found"
+                            options={projects
+                              .filter((project) => project.customer_id === watchedValues.customer_id)
+                              .map((project) => ({
+                                value: project.id,
+                                label: project.name,
+                              }))}
+                          />
+                        </FormControl>
                         <FormDescription>
                           Projects filtered by selected customer
                         </FormDescription>
@@ -408,6 +421,46 @@ export default function InvoiceCreate() {
                     />
                   </div>
 
+                  <div className="grid grid-cols-2 gap-4">
+                    <FormField
+                      control={form.control}
+                      name="invoiced_until"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Invoiced Until (Optional)</FormLabel>
+                          <FormControl>
+                            <Input {...field} type="date" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="num_resources"
+                      rules={{
+                        validate: (value) => {
+                          if (!value) return true;
+                          const num = parseInt(value, 10);
+                          if (!Number.isInteger(num) || num < 0) {
+                            return 'No. of resources must be a non-negative integer';
+                          }
+                          return true;
+                        },
+                      }}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>No. of Resources (Optional)</FormLabel>
+                          <FormControl>
+                            <Input {...field} type="number" min="0" step="1" placeholder="0" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+
                   <FormField
                     control={form.control}
                     name="po_number"
@@ -416,6 +469,34 @@ export default function InvoiceCreate() {
                         <FormLabel>PO Number (Optional)</FormLabel>
                         <FormControl>
                           <Input {...field} placeholder="Purchase Order Number" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="tp_data"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>TP Data (Optional)</FormLabel>
+                        <FormControl>
+                          <Input {...field} placeholder="e.g. TP-2026-Q1" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="remarks"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Remarks (Optional)</FormLabel>
+                        <FormControl>
+                          <Textarea {...field} rows={3} placeholder="Additional notes..." />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -601,6 +682,10 @@ export default function InvoiceCreate() {
                       <h3 className="font-medium mb-2">Basic Information</h3>
                       <div className="grid grid-cols-2 gap-4 text-sm">
                         <div>
+                          <span className="text-muted-foreground">Invoice Number:</span>
+                          <p className="font-medium">{watchedValues.invoice_number}</p>
+                        </div>
+                        <div>
                           <span className="text-muted-foreground">Customer:</span>
                           <p className="font-medium">{selectedCustomer?.name}</p>
                         </div>
@@ -612,14 +697,38 @@ export default function InvoiceCreate() {
                           <span className="text-muted-foreground">Invoice Month:</span>
                           <p className="font-medium">{watchedValues.invoice_month}</p>
                         </div>
+                        {watchedValues.invoiced_until && (
+                          <div>
+                            <span className="text-muted-foreground">Invoiced Until:</span>
+                            <p className="font-medium">{watchedValues.invoiced_until}</p>
+                          </div>
+                        )}
                         <div>
                           <span className="text-muted-foreground">Invoice Date:</span>
                           <p className="font-medium">{watchedValues.invoice_date}</p>
                         </div>
+                        {watchedValues.num_resources && (
+                          <div>
+                            <span className="text-muted-foreground">No. of Resources:</span>
+                            <p className="font-medium">{watchedValues.num_resources}</p>
+                          </div>
+                        )}
                         {watchedValues.po_number && (
                           <div>
                             <span className="text-muted-foreground">PO Number:</span>
                             <p className="font-medium">{watchedValues.po_number}</p>
+                          </div>
+                        )}
+                        {watchedValues.tp_data && (
+                          <div>
+                            <span className="text-muted-foreground">TP Data:</span>
+                            <p className="font-medium">{watchedValues.tp_data}</p>
+                          </div>
+                        )}
+                        {watchedValues.remarks && (
+                          <div className="col-span-2">
+                            <span className="text-muted-foreground">Remarks:</span>
+                            <p className="font-medium whitespace-pre-wrap">{watchedValues.remarks}</p>
                           </div>
                         )}
                       </div>

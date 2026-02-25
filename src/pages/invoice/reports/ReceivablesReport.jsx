@@ -15,13 +15,6 @@ import { fetchReceivablesReport } from '@/redux/slices/reportSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 
 import { Button } from '@/components/ui/button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -34,6 +27,7 @@ import {
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from '@/components/ui/empty';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
+import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 
 const columnHelper = createColumnHelper();
 
@@ -152,19 +146,20 @@ export default function ReceivablesReport() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="space-y-2">
             <label className="text-sm font-medium">Filter by Customer</label>
-            <Select value={customerId} onValueChange={setCustomerId}>
-              <SelectTrigger>
-                <SelectValue placeholder="All Customers" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="">All Customers</SelectItem>
-                {customers.map((customer) => (
-                  <SelectItem key={customer.id} value={customer.id}>
-                    {customer.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <EntitySearchSelect
+              value={customerId}
+              onValueChange={setCustomerId}
+              placeholder="All Customers"
+              searchPlaceholder="Search customer..."
+              emptyText="No customers found"
+              options={[
+                { value: '', label: 'All Customers' },
+                ...customers.map((customer) => ({
+                  value: customer.id,
+                  label: customer.name,
+                })),
+              ]}
+            />
           </div>
 
           <div className="space-y-2 flex items-end gap-2">

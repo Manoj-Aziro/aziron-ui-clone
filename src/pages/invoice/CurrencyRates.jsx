@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -51,13 +52,30 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMedia } from '@/components/ui/empty';
+import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
+
+const toMonthInputValue = (monthValue) => {
+  if (!monthValue) return '';
+  if (/^\d{4}-\d{2}$/.test(monthValue)) return monthValue;
+
+  const parsed = new Date(monthValue);
+  if (Number.isNaN(parsed.getTime())) return '';
+
+  const year = parsed.getUTCFullYear();
+  const month = String(parsed.getUTCMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
+};
+
+const toMonthPayloadValue = (monthValue) => {
+  if (!monthValue) return '';
+  return `${monthValue}-01T00:00:00Z`;
+};
 
 export default function CurrencyRates() {
   const dispatch = useDispatch();
   const { rates, loading, error } = useSelector((state) => state.currency);
-  const { user } = useSelector((state) => state.auth);
   const [sorting, setSorting] = useState([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
@@ -66,8 +84,10 @@ export default function CurrencyRates() {
   const form = useForm({
     defaultValues: {
       month: '',
-      currency: 'USD',
-      rate: '',
+      currency_code: 'INR',
+      conversion_rate: '',
+      division: 'Aziro India',
+      billing_book: 'India Billing',
     },
   });
 
@@ -80,8 +100,10 @@ export default function CurrencyRates() {
     setSelectedRate(null);
     form.reset({
       month: '',
-      currency: 'USD',
-      rate: '',
+      currency_code: 'INR',
+      conversion_rate: '',
+      division: 'Aziro India',
+      billing_book: 'India Billing',
     });
     setIsDialogOpen(true);
   };
@@ -90,19 +112,23 @@ export default function CurrencyRates() {
     setIsEditMode(true);
     setSelectedRate(rate);
     form.reset({
-      month: rate.month,
-      currency: rate.currency,
-      rate: rate.rate,
+      month: toMonthInputValue(rate.month),
+      currency_code: rate.currency_code || rate.currency || 'INR',
+      conversion_rate: String(rate.conversion_rate ?? rate.rate ?? ''),
+      division: rate.division || 'Aziro India',
+      billing_book: rate.billing_book || 'India Billing',
     });
     setIsDialogOpen(true);
   };
 
   const onSubmit = async (data) => {
     try {
-      // Convert rate to number
       const payload = {
-        ...data,
-        rate: parseFloat(data.rate),
+        month: toMonthPayloadValue(data.month),
+        currency_code: data.currency_code,
+        conversion_rate: parseFloat(data.conversion_rate),
+        division: data.division.trim(),
+        billing_book: data.billing_book.trim(),
       };
 
       if (isEditMode) {
@@ -121,8 +147,10 @@ export default function CurrencyRates() {
 
   const formatMonth = (month) => {
     if (!month) return 'Unknown';
-    const [year, monthNum] = month.split('-');
-    const date = new Date(year, monthNum - 1);
+    const normalized = toMonthInputValue(month);
+    if (!normalized) return 'Unknown';
+    const [year, monthNum] = normalized.split('-');
+    const date = new Date(Number(year), Number(monthNum) - 1);
     return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long' });
   };
 
@@ -131,7 +159,8 @@ export default function CurrencyRates() {
       header: 'Month',
       cell: (info) => <span className="font-medium">{formatMonth(info.getValue())}</span>,
     }),
-    columnHelper.accessor('currency', {
+    columnHelper.accessor((row) => row.currency_code || row.currency || '-', {
+      id: 'currency_code',
       header: 'Currency',
       cell: (info) => (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-blue-500 text-white">
@@ -139,7 +168,8 @@ export default function CurrencyRates() {
         </span>
       ),
     }),
-    columnHelper.accessor('rate', {
+    columnHelper.accessor((row) => row.conversion_rate ?? row.rate ?? 0, {
+      id: 'conversion_rate',
       header: 'Exchange Rate',
       cell: (info) => (
         <span className="font-medium">
@@ -205,7 +235,7 @@ export default function CurrencyRates() {
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
           <p className="font-medium">Error loading currency rates</p>
-          <p className="text-sm text-destructive/80">{error}</p>
+          <p className="text-sm text-destructive/80">{getErrorMessage(error, 'Failed to load currency rates')}</p>
         </div>
       )}
 
@@ -266,6 +296,9 @@ export default function CurrencyRates() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{isEditMode ? 'Edit Currency Rate' : 'Add Currency Rate'}</DialogTitle>
+            <DialogDescription>
+              Configure the monthly conversion rate used for invoice calculations.
+            </DialogDescription>
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -286,7 +319,7 @@ export default function CurrencyRates() {
 
               <FormField
                 control={form.control}
-                name="currency"
+                name="currency_code"
                 rules={{ required: 'Currency is required' }}
                 render={({ field }) => (
                   <FormItem>
@@ -298,8 +331,9 @@ export default function CurrencyRates() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
+                        <SelectItem value="INR">INR (Indian Rupee)</SelectItem>
                         <SelectItem value="USD">USD (US Dollar)</SelectItem>
-                        <SelectItem value="EUR">EUR (Euro)</SelectItem>
+                        <SelectItem value="EURO">EURO</SelectItem>
                         <SelectItem value="GBP">GBP (British Pound)</SelectItem>
                       </SelectContent>
                     </Select>
@@ -310,7 +344,7 @@ export default function CurrencyRates() {
 
               <FormField
                 control={form.control}
-                name="rate"
+                name="conversion_rate"
                 rules={{
                   required: 'Exchange rate is required',
                   validate: (value) => {
@@ -323,7 +357,7 @@ export default function CurrencyRates() {
                 }}
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Exchange Rate (to INR) *</FormLabel>
+                    <FormLabel>Conversion Rate *</FormLabel>
                     <FormControl>
                       <Input
                         {...field}
@@ -332,6 +366,42 @@ export default function CurrencyRates() {
                         min="0"
                         placeholder="e.g., 83.5000"
                       />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="division"
+                rules={{
+                  required: 'Division is required',
+                  validate: (value) => (value?.trim() ? true : 'Division is required'),
+                }}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Division *</FormLabel>
+                    <FormControl>
+                      <Input {...field} placeholder="e.g., Aziro India" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="billing_book"
+                rules={{
+                  required: 'Billing book is required',
+                  validate: (value) => (value?.trim() ? true : 'Billing book is required'),
+                }}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Billing Book *</FormLabel>
+                    <FormControl>
+                      <Input {...field} placeholder="e.g., India Billing" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

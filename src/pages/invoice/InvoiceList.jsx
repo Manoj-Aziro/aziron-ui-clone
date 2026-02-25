@@ -49,7 +49,9 @@ import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { InvoiceTableActions } from '@/components/invoice/InvoiceTableActions';
+import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { DataTablePagination } from '@/components/ui/pagination';
+import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
 
@@ -335,42 +337,38 @@ export default function InvoiceList() {
 
             <div className="space-y-2">
               <label className="text-sm font-medium">Customer</label>
-              <Select
+              <EntitySearchSelect
                 value={localFilters.customer_id}
                 onValueChange={(value) => handleFilterChange('customer_id', value)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="All Customers" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">All Customers</SelectItem>
-                  {customers.map((customer) => (
-                    <SelectItem key={customer.id} value={customer.id}>
-                      {customer.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder="All Customers"
+                searchPlaceholder="Search customer..."
+                emptyText="No customers found"
+                options={[
+                  { value: '', label: 'All Customers' },
+                  ...customers.map((customer) => ({
+                    value: customer.id,
+                    label: customer.name,
+                  })),
+                ]}
+              />
             </div>
 
             <div className="space-y-2">
               <label className="text-sm font-medium">Project</label>
-              <Select
+              <EntitySearchSelect
                 value={localFilters.project_id}
                 onValueChange={(value) => handleFilterChange('project_id', value)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="All Projects" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">All Projects</SelectItem>
-                  {projects.map((project) => (
-                    <SelectItem key={project.id} value={project.id}>
-                      {project.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder="All Projects"
+                searchPlaceholder="Search project..."
+                emptyText="No projects found"
+                options={[
+                  { value: '', label: 'All Projects' },
+                  ...projects.map((project) => ({
+                    value: project.id,
+                    label: project.name,
+                  })),
+                ]}
+              />
             </div>
 
             <div className="space-y-2">
@@ -431,7 +429,7 @@ export default function InvoiceList() {
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
           <p className="font-medium">Error loading invoices</p>
-          <p className="text-sm text-destructive/80">{error}</p>
+          <p className="text-sm text-destructive/80">{getErrorMessage(error, 'Failed to load invoices')}</p>
         </div>
       )}
 

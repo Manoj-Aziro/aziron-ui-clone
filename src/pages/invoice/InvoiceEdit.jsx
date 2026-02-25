@@ -23,6 +23,7 @@ import {
   FormDescription,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
@@ -33,6 +34,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
+import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 
 export default function InvoiceEdit() {
   const { invoiceId } = useParams();
@@ -49,10 +51,14 @@ export default function InvoiceEdit() {
       project_id: '',
       invoice_month: '',
       invoice_date: '',
+      invoiced_until: '',
       po_number: '',
+      num_resources: '',
       currency: 'INR',
       gross_revenue: '',
       reimbursement: '0',
+      tp_data: '',
+      remarks: '',
       apply_gst: false,
     },
   });
@@ -81,16 +87,29 @@ export default function InvoiceEdit() {
       form.reset({
         customer_id: invoice.customer_id,
         project_id: invoice.project_id,
-        invoice_month: invoice.invoice_month,
+        invoice_month: invoice.invoice_month || invoice.month || '',
         invoice_date: invoice.invoice_date,
+        invoiced_until: invoice.invoiced_until || '',
         po_number: invoice.po_number || '',
+        num_resources: invoice.num_resources != null ? String(invoice.num_resources) : '',
         currency: invoice.currency,
         gross_revenue: invoice.gross_revenue.toString(),
-        reimbursement: invoice.reimbursement.toString(),
+        reimbursement: String(invoice.reimbursement ?? invoice.reimbursement_amount ?? 0),
+        tp_data: invoice.tp_data || '',
+        remarks: invoice.remarks || '',
         apply_gst: invoice.gst_amount > 0,
       });
     }
   }, [invoice, form, navigate]);
+
+  // Keep project selection valid when customer changes.
+  useEffect(() => {
+    if (!watchedValues.project_id) return;
+    const currentProject = projects.find((project) => project.id === watchedValues.project_id);
+    if (!currentProject || currentProject.customer_id !== watchedValues.customer_id) {
+      form.setValue('project_id', '');
+    }
+  }, [watchedValues.customer_id, watchedValues.project_id, projects, form]);
 
   // Calculate totals
   const calculateTotals = () => {
@@ -117,14 +136,16 @@ export default function InvoiceEdit() {
       const payload = {
         customer_id: data.customer_id,
         project_id: data.project_id,
-        invoice_month: data.invoice_month,
+        month: data.invoice_month,
         invoice_date: data.invoice_date,
+        invoiced_until: data.invoiced_until || null,
         po_number: data.po_number || null,
+        num_resources: data.num_resources ? parseInt(data.num_resources, 10) : null,
         currency: data.currency,
         gross_revenue: parseFloat(data.gross_revenue),
-        reimbursement: parseFloat(data.reimbursement),
-        gst_amount: totals.gstAmount,
-        total_amount: totals.totalAmount,
+        reimbursement_amount: parseFloat(data.reimbursement || 0),
+        tp_data: data.tp_data || null,
+        remarks: data.remarks || null,
       };
 
       await dispatch(updateInvoice({ id: invoice.id, data: payload })).unwrap();
@@ -182,20 +203,19 @@ export default function InvoiceEdit() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Customer *</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select customer" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {customers.map((customer) => (
-                            <SelectItem key={customer.id} value={customer.id}>
-                              {customer.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <FormControl>
+                        <EntitySearchSelect
+                          value={field.value}
+                          onValueChange={field.onChange}
+                          placeholder="Select customer"
+                          searchPlaceholder="Search customer..."
+                          emptyText="No customers found"
+                          options={customers.map((customer) => ({
+                            value: customer.id,
+                            label: customer.name,
+                          }))}
+                        />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -208,26 +228,22 @@ export default function InvoiceEdit() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Project *</FormLabel>
-                      <Select
-                        onValueChange={field.onChange}
-                        value={field.value}
-                        disabled={!watchedValues.customer_id}
-                      >
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select project" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {projects
-                            .filter((p) => p.customer_id === watchedValues.customer_id)
-                            .map((project) => (
-                              <SelectItem key={project.id} value={project.id}>
-                                {project.name}
-                              </SelectItem>
-                            ))}
-                        </SelectContent>
-                      </Select>
+                      <FormControl>
+                        <EntitySearchSelect
+                          value={field.value}
+                          onValueChange={field.onChange}
+                          disabled={!watchedValues.customer_id}
+                          placeholder="Select project"
+                          searchPlaceholder="Search project..."
+                          emptyText="No projects found"
+                          options={projects
+                            .filter((project) => project.customer_id === watchedValues.customer_id)
+                            .map((project) => ({
+                              value: project.id,
+                              label: project.name,
+                            }))}
+                        />
+                      </FormControl>
                       <FormDescription>
                         Projects filtered by selected customer
                       </FormDescription>
@@ -268,6 +284,46 @@ export default function InvoiceEdit() {
                   />
                 </div>
 
+                <div className="grid grid-cols-2 gap-4">
+                  <FormField
+                    control={form.control}
+                    name="invoiced_until"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Invoiced Until (Optional)</FormLabel>
+                        <FormControl>
+                          <Input {...field} type="date" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="num_resources"
+                    rules={{
+                      validate: (value) => {
+                        if (!value) return true;
+                        const num = parseInt(value, 10);
+                        if (!Number.isInteger(num) || num < 0) {
+                          return 'No. of resources must be a non-negative integer';
+                        }
+                        return true;
+                      },
+                    }}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>No. of Resources (Optional)</FormLabel>
+                        <FormControl>
+                          <Input {...field} type="number" min="0" step="1" placeholder="0" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
                 <FormField
                   control={form.control}
                   name="po_number"
@@ -276,6 +332,34 @@ export default function InvoiceEdit() {
                       <FormLabel>PO Number (Optional)</FormLabel>
                       <FormControl>
                         <Input {...field} placeholder="Purchase Order Number" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="tp_data"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>TP Data (Optional)</FormLabel>
+                      <FormControl>
+                        <Input {...field} placeholder="e.g. TP-2026-Q1" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="remarks"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Remarks (Optional)</FormLabel>
+                      <FormControl>
+                        <Textarea {...field} rows={3} placeholder="Additional notes..." />
                       </FormControl>
                       <FormMessage />
                     </FormItem>

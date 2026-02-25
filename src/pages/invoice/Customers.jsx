@@ -17,8 +17,6 @@ import {
   createCustomer,
   updateCustomer,
   deleteCustomer,
-  setCurrentCustomer,
-  clearCurrentCustomer,
   setPagination,
 } from '@/redux/slices/customerSlice';
 
@@ -33,6 +31,7 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -58,6 +57,7 @@ import {
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMedia } from '@/components/ui/empty';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTablePagination } from '@/components/ui/pagination';
+import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
 
@@ -264,7 +264,7 @@ export default function Customers() {
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
           <p className="font-medium">Error loading customers</p>
-          <p className="text-sm text-destructive/80">{error}</p>
+          <p className="text-sm text-destructive/80">{getErrorMessage(error, 'Failed to load customers')}</p>
         </div>
       )}
 
@@ -326,6 +326,9 @@ export default function Customers() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{isEditMode ? 'Edit Customer' : 'Create Customer'}</DialogTitle>
+            <DialogDescription>
+              Add or update customer details used for invoicing and billing.
+            </DialogDescription>
           </DialogHeader>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">

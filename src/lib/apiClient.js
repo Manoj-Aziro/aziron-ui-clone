@@ -2,7 +2,7 @@ import axios from 'axios';
 
 import store from '@/redux/store';
 import { logout } from '@/redux/slices/authSlice';
-import { propagation, trace, context as otContext } from '@opentelemetry/api';
+import { propagation, trace, context as otContext, SpanStatusCode } from '@opentelemetry/api';
 
 const LOGIN_PATH = '/login';
 
@@ -81,7 +81,7 @@ apiClient.interceptors.response.use(
 
       if (span) {
         span.setAttribute('http.status_code', response.status);
-        span.setStatus({ code: SpanStatus.OK }); // 1 == OK in semantic conventions
+        span.setStatus({ code: SpanStatusCode.OK });
         span.end();
       }
     } catch {
@@ -98,7 +98,7 @@ apiClient.interceptors.response.use(
         if (error.response) {
           span.setAttribute('http.status_code', error.response.status);
         }
-        span.setStatus({ code: 2, message: error.message }); // 2 == ERROR in semantic conventions
+        span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
         span.end();
       }
     } catch {

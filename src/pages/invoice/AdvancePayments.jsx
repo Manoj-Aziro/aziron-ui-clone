@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -57,7 +58,9 @@ import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMe
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { PaymentMethodBadge } from '@/components/invoice/PaymentMethodBadge';
+import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { DataTablePagination } from '@/components/ui/pagination';
+import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
 
@@ -305,18 +308,17 @@ export default function AdvancePayments() {
       <div className="rounded-lg border bg-card p-4">
         <div className="max-w-md">
           <label className="text-sm font-medium mb-2 block">Select Customer</label>
-          <Select value={selectedCustomerId} onValueChange={setSelectedCustomerId}>
-            <SelectTrigger>
-              <SelectValue placeholder="Choose a customer to view advance payments" />
-            </SelectTrigger>
-            <SelectContent>
-              {customers.map((customer) => (
-                <SelectItem key={customer.id} value={customer.id}>
-                  {customer.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <EntitySearchSelect
+            value={selectedCustomerId}
+            onValueChange={setSelectedCustomerId}
+            placeholder="Choose a customer to view advance payments"
+            searchPlaceholder="Search customer..."
+            emptyText="No customers found"
+            options={customers.map((customer) => ({
+              value: customer.id,
+              label: customer.name,
+            }))}
+          />
         </div>
       </div>
 
@@ -337,7 +339,7 @@ export default function AdvancePayments() {
           {error && (
             <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
               <p className="font-medium">Error loading advance payments</p>
-              <p className="text-sm text-destructive/80">{error}</p>
+              <p className="text-sm text-destructive/80">{getErrorMessage(error, 'Failed to load advance payments')}</p>
             </div>
           )}
 
@@ -405,6 +407,9 @@ export default function AdvancePayments() {
         <DialogContent className="max-w-3xl">
           <DialogHeader>
             <DialogTitle>Allocate Advance Payment</DialogTitle>
+            <DialogDescription>
+              Allocate available advance payment amounts to one or more invoices.
+            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">

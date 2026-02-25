@@ -29,6 +29,7 @@ import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
+import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 
 export default function AgingReport() {
   const dispatch = useDispatch();
@@ -135,22 +136,20 @@ export default function AgingReport() {
 
         <div className="flex-1 min-w-[200px]">
           <label className="text-sm font-medium mb-2 block">Customer</label>
-          <Select
+          <EntitySearchSelect
             value={filters.customer_id}
             onValueChange={(value) => handleFilterChange('customer_id', value)}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="All Customers" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="">All Customers</SelectItem>
-              {customers.map((customer) => (
-                <SelectItem key={customer.id} value={customer.id}>
-                  {customer.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            placeholder="All Customers"
+            searchPlaceholder="Search customer..."
+            emptyText="No customers found"
+            options={[
+              { value: '', label: 'All Customers' },
+              ...customers.map((customer) => ({
+                value: customer.id,
+                label: customer.name,
+              })),
+            ]}
+          />
         </div>
 
         <div className="flex-1 min-w-[200px]">

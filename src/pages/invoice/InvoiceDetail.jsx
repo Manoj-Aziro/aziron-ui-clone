@@ -65,10 +65,36 @@ export default function InvoiceDetail() {
   const project = projects.find((p) => p.id === invoice?.project_id);
 
   // Get payment allocations for this invoice
-  const invoicePayments = payments.filter(
+  const fetchedInvoicePayments = payments.filter(
     (payment) => payment.invoice_id === invoice?.id ||
     payment.allocations?.some(alloc => alloc.invoice_id === invoice?.id)
   );
+
+  const embeddedInvoicePayments = Array.isArray(invoice?.payments) ? invoice.payments : [];
+  const mergedInvoicePaymentsMap = new Map();
+
+  [...embeddedInvoicePayments, ...fetchedInvoicePayments].forEach((payment) => {
+    if (!payment || !payment.id) return;
+    mergedInvoicePaymentsMap.set(payment.id, payment);
+  });
+
+  const invoicePayments = Array.from(mergedInvoicePaymentsMap.values());
+
+  const toNumber = (value) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+
+  const totalInvoiceAmount = toNumber(invoice?.total_amount ?? invoice?.total_invoice_value);
+  const apiOutstandingAmount = toNumber(invoice?.outstanding_amount);
+  const totalReceivedFromPayments = invoicePayments.reduce((sum, payment) => {
+    const amount = toNumber(payment.payment_amount ?? payment.amount);
+    return payment.is_reversal ? sum - amount : sum + amount;
+  }, 0);
+  const totalReceived = invoicePayments.length > 0
+    ? Math.max(totalReceivedFromPayments, 0)
+    : Math.max(totalInvoiceAmount - apiOutstandingAmount, 0);
+  const outstandingAmount = Math.max(totalInvoiceAmount - totalReceived, 0);
 
   const handleAction = (type) => {
     setActionType(type);
@@ -267,7 +293,7 @@ export default function InvoiceDetail() {
           )}
 
           {/* Record Payment Button - Show if invoice has outstanding balance */}
-          {invoice.outstanding_amount > 0 && (invoice.status === 'finalized' || invoice.status === 'paid') && (
+          {outstandingAmount > 0 && (invoice.status === 'finalized' || invoice.status === 'paid') && (
             <Button
               onClick={() => setPaymentDialogOpen(true)}
               className="bg-green-600 hover:bg-green-700"
@@ -335,12 +361,18 @@ export default function InvoiceDetail() {
               <div className="space-y-3 text-sm">
                 <div>
                   <span className="text-muted-foreground">Invoice Month</span>
-                  <p className="font-medium">{invoice.invoice_month}</p>
+                  <p className="font-medium">{invoice.invoice_month || invoice.month || '-'}</p>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Invoice Date</span>
                   <p className="font-medium"><DateDisplay date={invoice.invoice_date} /></p>
                 </div>
+                {invoice.invoiced_until && (
+                  <div>
+                    <span className="text-muted-foreground">Invoiced Until</span>
+                    <p className="font-medium"><DateDisplay date={invoice.invoiced_until} /></p>
+                  </div>
+                )}
                 <div>
                   <span className="text-muted-foreground">Due Date</span>
                   <p className="font-medium"><DateDisplay date={invoice.due_date} /></p>
@@ -353,6 +385,24 @@ export default function InvoiceDetail() {
                   <div>
                     <span className="text-muted-foreground">PO Number</span>
                     <p className="font-medium">{invoice.po_number}</p>
+                  </div>
+                )}
+                {invoice.num_resources != null && (
+                  <div>
+                    <span className="text-muted-foreground">No. of Resources</span>
+                    <p className="font-medium">{invoice.num_resources}</p>
+                  </div>
+                )}
+                {invoice.tp_data && (
+                  <div>
+                    <span className="text-muted-foreground">TP Data</span>
+                    <p className="font-medium">{invoice.tp_data}</p>
+                  </div>
+                )}
+                {invoice.remarks && (
+                  <div>
+                    <span className="text-muted-foreground">Remarks</span>
+                    <p className="font-medium whitespace-pre-wrap">{invoice.remarks}</p>
                   </div>
                 )}
               </div>
@@ -372,7 +422,10 @@ export default function InvoiceDetail() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Reimbursement</span>
-                  <CurrencyDisplay amount={invoice.reimbursement} currency={invoice.currency} />
+                  <CurrencyDisplay
+                    amount={invoice.reimbursement ?? invoice.reimbursement_amount}
+                    currency={invoice.currency}
+                  />
                 </div>
                 {invoice.gst_amount > 0 && (
                   <div className="flex justify-between">
@@ -393,18 +446,15 @@ export default function InvoiceDetail() {
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Total Amount</span>
-                  <CurrencyDisplay amount={invoice.total_amount} currency={invoice.currency} />
+                  <CurrencyDisplay amount={totalInvoiceAmount} currency={invoice.currency} />
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Amount Paid</span>
-                  <CurrencyDisplay
-                    amount={invoice.total_amount - invoice.outstanding_amount}
-                    currency={invoice.currency}
-                  />
+                  <CurrencyDisplay amount={totalReceived} currency={invoice.currency} />
                 </div>
                 <div className="flex justify-between pt-3 border-t font-medium text-base">
                   <span>Outstanding</span>
-                  <CurrencyDisplay amount={invoice.outstanding_amount} currency={invoice.currency} />
+                  <CurrencyDisplay amount={outstandingAmount} currency={invoice.currency} />
                 </div>
                 {invoice.status === 'paid' && (
                   <div className="pt-2">
@@ -428,22 +478,19 @@ export default function InvoiceDetail() {
                 <div>
                   <span className="text-sm text-muted-foreground">Total Invoice Value</span>
                   <p className="text-2xl font-semibold mt-1">
-                    <CurrencyDisplay amount={invoice.total_amount} currency={invoice.currency} />
+                    <CurrencyDisplay amount={totalInvoiceAmount} currency={invoice.currency} />
                   </p>
                 </div>
                 <div>
                   <span className="text-sm text-muted-foreground">Total Received</span>
                   <p className="text-2xl font-semibold text-green-600 mt-1">
-                    <CurrencyDisplay
-                      amount={invoice.total_amount - invoice.outstanding_amount}
-                      currency={invoice.currency}
-                    />
+                    <CurrencyDisplay amount={totalReceived} currency={invoice.currency} />
                   </p>
                 </div>
                 <div>
                   <span className="text-sm text-muted-foreground">Outstanding</span>
                   <p className="text-2xl font-semibold text-orange-600 mt-1">
-                    <CurrencyDisplay amount={invoice.outstanding_amount} currency={invoice.currency} />
+                    <CurrencyDisplay amount={outstandingAmount} currency={invoice.currency} />
                   </p>
                 </div>
               </div>
@@ -453,7 +500,7 @@ export default function InvoiceDetail() {
             <div className="rounded-lg border bg-card">
               <div className="p-4 border-b flex items-center justify-between">
                 <h3 className="text-lg font-semibold">Payment History</h3>
-                {invoice.outstanding_amount > 0 && (
+                {outstandingAmount > 0 && (
                   <Button
                     size="sm"
                     onClick={() => setPaymentDialogOpen(true)}
@@ -468,7 +515,7 @@ export default function InvoiceDetail() {
               {invoicePayments.length === 0 ? (
                 <div className="p-12 text-center">
                   <p className="text-muted-foreground mb-4">No payments recorded yet</p>
-                  {invoice.outstanding_amount > 0 && (
+                  {outstandingAmount > 0 && (
                     <Button
                       variant="outline"
                       onClick={() => setPaymentDialogOpen(true)}

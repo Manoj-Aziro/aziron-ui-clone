@@ -39,6 +39,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DataTablePagination } from '@/components/ui/pagination';
+import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 
 const columnHelper = createColumnHelper();
 
@@ -138,22 +139,20 @@ export default function AgingReport() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="space-y-2">
               <label className="text-sm font-medium">Customer</label>
-              <Select
+              <EntitySearchSelect
                 value={filters.customer_id}
                 onValueChange={(value) => setFilters({ ...filters, customer_id: value })}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="All Customers" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">All Customers</SelectItem>
-                  {customers.map((customer) => (
-                    <SelectItem key={customer.id} value={customer.id}>
-                      {customer.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                placeholder="All Customers"
+                searchPlaceholder="Search customer..."
+                emptyText="No customers found"
+                options={[
+                  { value: '', label: 'All Customers' },
+                  ...customers.map((customer) => ({
+                    value: customer.id,
+                    label: customer.name,
+                  })),
+                ]}
+              />
             </div>
 
             <div className="space-y-2">
