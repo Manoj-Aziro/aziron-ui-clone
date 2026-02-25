@@ -10,6 +10,10 @@ import { login, ssoLogin } from '@/redux/slices/authSlice';
 import { buildVscodeCallbackUrl, extractRedirectUriFromSearch } from '@/utils/oauth';
 
 const VS_CODE_REDIRECT_DELAY_MS = 800;
+const MS_OAUTH_STATE_STORAGE_KEY = 'ms_oauth_state';
+
+const createOAuthStateNonce = () =>
+  window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export default function Login() {
   const location = useLocation();
@@ -45,6 +49,15 @@ export default function Login() {
     if (!authCode || hasProcessedRef.current) return;
     hasProcessedRef.current = true;
 
+    const expectedState = window.sessionStorage.getItem(MS_OAUTH_STATE_STORAGE_KEY);
+    if (!stateParam || !expectedState || stateParam !== expectedState) {
+      toast.error('Authentication failed: Invalid OAuth state. Please try signing in again.');
+      window.sessionStorage.removeItem(MS_OAUTH_STATE_STORAGE_KEY);
+      navigate('/login', { replace: true });
+      return;
+    }
+    window.sessionStorage.removeItem(MS_OAUTH_STATE_STORAGE_KEY);
+
     dispatch(ssoLogin(authCode))
       .unwrap()
       .then((res) => {
@@ -66,7 +79,7 @@ export default function Login() {
         );
         navigate('/login', { replace: true });
       });
-  }, [authCode, dispatch, isVscodeFlow, vscodeRedirectUri, navigate]);
+  }, [authCode, dispatch, isVscodeFlow, stateParam, vscodeRedirectUri, navigate]);
 
   // -----------------------------
   // Normal username/password form
@@ -183,10 +196,11 @@ export default function Login() {
 
     const vscodeCandidate = extractRedirectUriFromSearch(location.search);
     const stateObj = vscodeCandidate
-      ? { vscode: true, redirectUri: vscodeCandidate }
-      : { vscode: false };
+      ? { nonce: createOAuthStateNonce(), vscode: true, redirectUri: vscodeCandidate }
+      : { nonce: createOAuthStateNonce(), vscode: false };
 
     const state = window.btoa(JSON.stringify(stateObj));
+    window.sessionStorage.setItem(MS_OAUTH_STATE_STORAGE_KEY, state);
 
     const params = new window.URLSearchParams({
       client_id: clientId,
