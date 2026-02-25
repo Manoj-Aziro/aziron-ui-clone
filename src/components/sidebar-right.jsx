@@ -83,12 +83,8 @@ SidebarRight.propTypes = {
   headerActions: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
   children: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
   className: PropTypes.string,
-  style: PropTypes.object,
-  initialWidth: PropTypes.number,
-  maxWidthRatio: PropTypes.number,
   showExpandToggle: PropTypes.bool,
   showCloseButton: PropTypes.bool,
   expandAriaLabel: PropTypes.string,
   collapseAriaLabel: PropTypes.string,
-  containerRef: PropTypes.oneOfType([PropTypes.func, PropTypes.shape({ current: PropTypes.any })]),
 };
