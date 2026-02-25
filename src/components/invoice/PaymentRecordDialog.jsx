@@ -3,6 +3,7 @@ import { useDispatch } from 'react-redux';
 import { useForm } from 'react-hook-form';
 import { DollarSign, Calendar, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { getErrorMessage } from '@/lib/getErrorMessage';
 
 import { recordPayment } from '@/redux/slices/paymentSlice';
 import { fetchInvoice } from '@/redux/slices/invoiceSlice';
@@ -110,7 +111,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
         onSuccess();
       }
     } catch (err) {
-      toast.error(err?.message || 'Failed to record payment');
+      toast.error(getErrorMessage(err, 'Failed to record payment'));
     } finally {
       setIsSubmitting(false);
     }

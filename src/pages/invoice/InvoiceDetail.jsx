@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Edit, XCircle, DollarSign, FileMinus } from 'lucide-react';
-import { toast } from 'sonner';
+import { ArrowLeft, Edit, DollarSign, FileMinus } from 'lucide-react';
 
-import { fetchInvoice, voidInvoice } from '@/redux/slices/invoiceSlice';
+import { fetchInvoice } from '@/redux/slices/invoiceSlice';
 import { fetchPayments } from '@/redux/slices/paymentSlice';
 import { fetchCreditNotesByInvoice } from '@/redux/slices/creditNoteSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
@@ -23,7 +22,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
@@ -46,8 +44,6 @@ export default function InvoiceDetail() {
   const { projects } = useSelector((state) => state.project);
 
   const [activeTab, setActiveTab] = useState('overview');
-  const [actionDialogOpen, setActionDialogOpen] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [creditNoteDialogOpen, setCreditNoteDialogOpen] = useState(false);
 
@@ -137,28 +133,7 @@ export default function InvoiceDetail() {
     ? Math.max(apiOutstandingAmount, 0)
     : outstandingFromTransactions;
 
-  const handleConfirmAction = async () => {
-    setIsProcessing(true);
-    try {
-      const invoiceId = invoice?.id ?? id;
-
-      if (!isValidInvoiceId(invoiceId)) {
-        throw new Error('Invalid invoice id');
-      }
-
-      await dispatch(voidInvoice(invoiceId)).unwrap();
-      toast.success('Invoice voided successfully');
-      setActionDialogOpen(false);
-      dispatch(fetchInvoice(id));
-    } catch (err) {
-      toast.error(err?.message || 'Failed to void invoice');
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
   const canEdit = invoice?.status === 'draft';
-  const canVoid = ['draft', 'submitted', 'approved'].includes(invoice?.status);
   const normalizedInvoiceStatus = String(invoice?.status || '').toLowerCase();
   const isVoided = normalizedInvoiceStatus === 'void' || normalizedInvoiceStatus === 'voided';
   const canCreateCreditNote = outstandingAmount > 0 && !isVoided;
@@ -228,17 +203,6 @@ export default function InvoiceDetail() {
 
         {/* Action Buttons */}
         <div className="flex flex-wrap gap-2">
-          {canVoid && (
-            <Button
-              variant="outline"
-              onClick={() => setActionDialogOpen(true)}
-              className="text-orange-500 hover:text-orange-600"
-            >
-              <XCircle className="h-4 w-4 mr-2" />
-              Void Invoice
-            </Button>
-          )}
-
           {canCreateCreditNote && (
             <Button variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
               <FileMinus className="h-4 w-4 mr-2" />
@@ -663,18 +627,6 @@ export default function InvoiceDetail() {
           </div>
         </TabsContent>
       </Tabs>
-
-      {/* Action Confirmation Dialog */}
-      <ConfirmDialog
-        open={actionDialogOpen}
-        onOpenChange={setActionDialogOpen}
-        onConfirm={handleConfirmAction}
-        title="Void Invoice"
-        description="Are you sure you want to void this invoice? This action cannot be undone."
-        confirmText={isProcessing ? 'Processing...' : 'Void'}
-        variant="destructive"
-        disabled={isProcessing}
-      />
     </section>
   );
 }

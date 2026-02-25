@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
+import { getErrorMessage } from '@/lib/getErrorMessage';
 
 import {
   fetchInvoice,
@@ -161,7 +162,7 @@ export default function InvoiceEdit() {
       toast.success('Invoice updated successfully');
       navigate(`/invoices/${targetInvoiceId}`);
     } catch (err) {
-      toast.error(err?.message || 'Failed to update invoice');
+      toast.error(getErrorMessage(err, 'Failed to update invoice'));
     } finally {
       setIsSubmitting(false);
     }

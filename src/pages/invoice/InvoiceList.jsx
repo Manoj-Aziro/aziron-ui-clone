@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Filter, X } from 'lucide-react';
@@ -12,7 +12,7 @@ import {
 } from '@tanstack/react-table';
 import { toast } from 'sonner';
 
-import { fetchInvoices, setFilters, setPagination, voidInvoice } from '@/redux/slices/invoiceSlice';
+import { fetchInvoices, setFilters, setPagination } from '@/redux/slices/invoiceSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
 
@@ -53,9 +53,20 @@ import { getErrorMessage } from '@/lib/getErrorMessage';
 const columnHelper = createColumnHelper();
 const DEFAULT_INVOICE_LIST_SORT = '-created_at';
 
+const normalizeInvoiceListSort = (sort) => {
+  if (!sort) return DEFAULT_INVOICE_LIST_SORT;
+
+  const normalizedSort = String(sort).trim().toLowerCase();
+  if (normalizedSort === 'aging' || normalizedSort === '-aging') {
+    return DEFAULT_INVOICE_LIST_SORT;
+  }
+
+  return sort;
+};
+
 const withInvoiceListSort = (params = {}) => ({
   ...params,
-  sort: params.sort || DEFAULT_INVOICE_LIST_SORT,
+  sort: normalizeInvoiceListSort(params.sort),
 });
 
 const resolveInvoiceId = (invoice) => {
@@ -91,6 +102,14 @@ const getInvoiceAgeDays = (invoice) => {
 
   const msPerDay = 24 * 60 * 60 * 1000;
   return Math.max(0, Math.floor((today - invoiceDate) / msPerDay));
+};
+
+const getCreatedAtTimestamp = (invoice) => {
+  const createdAtValue = invoice?.created_at;
+  if (!createdAtValue) return 0;
+
+  const timestamp = new Date(createdAtValue).getTime();
+  return Number.isNaN(timestamp) ? 0 : timestamp;
 };
 
 const renderAgingValue = (ageDays) => {
@@ -178,23 +197,6 @@ export default function InvoiceList() {
     navigate(`/invoices/${invoiceId}/edit`);
   };
 
-  const handleVoid = async (invoice) => {
-    try {
-      const invoiceId = resolveInvoiceId(invoice);
-      if (!invoiceId) throw new Error('Invoice ID is missing for this record');
-
-      await dispatch(voidInvoice(invoiceId)).unwrap();
-      toast.success('Invoice voided successfully');
-      dispatch(
-        fetchInvoices(
-          withInvoiceListSort({ ...filters, page: pagination.page, limit: pagination.limit })
-        )
-      );
-    } catch (err) {
-      toast.error(err?.message || 'Failed to void invoice');
-    }
-  };
-
   const getCustomerName = (customerId) => {
     const customer = customers.find((c) => c.id === customerId);
     return customer?.name || 'Unknown';
@@ -204,6 +206,22 @@ export default function InvoiceList() {
     const project = projects.find((p) => p.id === projectId);
     return project?.name || 'Unknown';
   };
+
+  const sortedInvoices = useMemo(
+    () =>
+      [...invoices].sort((a, b) => {
+        const createdAtDiff = getCreatedAtTimestamp(b) - getCreatedAtTimestamp(a);
+        if (createdAtDiff !== 0) return createdAtDiff;
+
+        const invoiceDateDiff =
+          (parseInvoiceDate(b?.invoice_date)?.getTime() || 0) -
+          (parseInvoiceDate(a?.invoice_date)?.getTime() || 0);
+        if (invoiceDateDiff !== 0) return invoiceDateDiff;
+
+        return String(b?.invoice_number || '').localeCompare(String(a?.invoice_number || ''));
+      }),
+    [invoices]
+  );
 
   const columns = [
     columnHelper.accessor('invoice_number', {
@@ -249,6 +267,7 @@ export default function InvoiceList() {
       id: 'aging',
       header: 'Aging',
       cell: (info) => renderAgingValue(info.getValue()),
+      enableSorting: false,
     }),
     columnHelper.accessor('status', {
       header: 'Status',
@@ -262,14 +281,13 @@ export default function InvoiceList() {
           invoice={props.row.original}
           onView={() => handleView(props.row.original)}
           onEdit={() => handleEdit(props.row.original)}
-          onVoid={() => handleVoid(props.row.original)}
         />
       ),
     }),
   ];
 
   const table = useReactTable({
-    data: invoices,
+    data: sortedInvoices,
     columns,
     state: {
       sorting,

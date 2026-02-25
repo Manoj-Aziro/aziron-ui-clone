@@ -3,6 +3,7 @@ import { useDispatch } from 'react-redux';
 import { useForm } from 'react-hook-form';
 import { FileMinus, Calendar, DollarSign, FileText, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { getErrorMessage } from '@/lib/getErrorMessage';
 
 import { createCreditNote, fetchCreditNotesByInvoice } from '@/redux/slices/creditNoteSlice';
 import { fetchInvoice } from '@/redux/slices/invoiceSlice';
@@ -122,7 +123,7 @@ export function CreditNoteCreateDialog({
         onSuccess();
       }
     } catch (err) {
-      toast.error(err?.message || 'Failed to create credit note');
+      toast.error(getErrorMessage(err, 'Failed to create credit note'));
     } finally {
       setIsSubmitting(false);
     }

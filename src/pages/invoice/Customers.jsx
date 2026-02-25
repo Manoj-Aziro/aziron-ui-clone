@@ -46,6 +46,7 @@ import {
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -81,6 +82,8 @@ const CUSTOMER_DEFAULT_VALUES = {
   billing_book: 'India Billing',
   division: 'Aziro India',
   currencies: [],
+  is_gst_applicable: false,
+  gst_percentage: '18.00',
   credit_period_days: 30,
   team_category: 'Digital',
   status: 'active',
@@ -137,21 +140,30 @@ const sanitizeCurrencies = (value) => {
 };
 
 const getCustomerCurrencies = (customer) =>
-  sanitizeCurrencies(customer?.currencies ?? customer?.currency ?? '');
+  sanitizeCurrencies(
+    customer?.supported_currencies ?? customer?.currencies ?? customer?.currency ?? ''
+  );
 
 const buildCustomerPayload = (formData) => {
+  const isGstApplicable = Boolean(formData.is_gst_applicable);
   const payload = {
     name: toTrimmedString(formData.name),
     billing_book: formData.billing_book,
     division: formData.division,
+    is_gst_applicable: isGstApplicable,
     credit_period_days: toOptionalNumber(formData.credit_period_days) ?? 30,
     team_category: formData.team_category,
     status: formData.status || 'active',
   };
 
   const selectedCurrencies = sanitizeCurrencies(formData.currencies);
-  if (selectedCurrencies.length > 0) {
-    payload.currencies = selectedCurrencies;
+  payload.supported_currencies = selectedCurrencies;
+
+  if (isGstApplicable) {
+    const gstPercentage = toOptionalNumber(formData.gst_percentage);
+    payload.gst_percentage = gstPercentage !== undefined ? Number(gstPercentage.toFixed(2)) : 0;
+  } else {
+    payload.gst_percentage = 0;
   }
 
   [
@@ -186,6 +198,7 @@ export default function Customers() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [customerToDelete, setCustomerToDelete] = useState(null);
   const [currencyPopoverOpen, setCurrencyPopoverOpen] = useState(false);
+  const [isGstApplicable, setIsGstApplicable] = useState(CUSTOMER_DEFAULT_VALUES.is_gst_applicable);
 
   const form = useForm({
     defaultValues: CUSTOMER_DEFAULT_VALUES,
@@ -204,11 +217,13 @@ export default function Customers() {
     setIsEditMode(false);
     setSelectedCustomer(null);
     form.reset(CUSTOMER_DEFAULT_VALUES);
+    setIsGstApplicable(CUSTOMER_DEFAULT_VALUES.is_gst_applicable);
     setCurrencyPopoverOpen(false);
     setIsDialogOpen(true);
   };
 
   const handleEdit = (customer) => {
+    const customerIsGstApplicable = Boolean(customer.is_gst_applicable);
     setIsEditMode(true);
     setSelectedCustomer(customer);
     form.reset({
@@ -216,6 +231,11 @@ export default function Customers() {
       billing_book: customer.billing_book || 'India Billing',
       division: customer.division || 'Aziro India',
       currencies: getCustomerCurrencies(customer),
+      is_gst_applicable: customerIsGstApplicable,
+      gst_percentage:
+        customer.gst_percentage !== null && customer.gst_percentage !== undefined
+          ? String(customer.gst_percentage)
+          : '',
       credit_period_days: customer.credit_period_days ?? 30,
       team_category: customer.team_category || 'Digital',
       status: customer.status || 'active',
@@ -231,6 +251,7 @@ export default function Customers() {
       website: customer.website || '',
       notes: customer.notes || '',
     });
+    setIsGstApplicable(customerIsGstApplicable);
     setCurrencyPopoverOpen(false);
     setIsDialogOpen(true);
   };
@@ -264,6 +285,7 @@ export default function Customers() {
       }
       setIsDialogOpen(false);
       form.reset(CUSTOMER_DEFAULT_VALUES);
+      setIsGstApplicable(CUSTOMER_DEFAULT_VALUES.is_gst_applicable);
       setCurrencyPopoverOpen(false);
     } catch (err) {
       toast.error(err?.message || 'Failed to save customer');
@@ -581,6 +603,79 @@ export default function Customers() {
                     );
                   }}
                 />
+
+                <FormField
+                  control={form.control}
+                  name="is_gst_applicable"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-row items-center justify-between rounded-md border px-3 py-2 md:col-span-2">
+                      <FormLabel>Apply GST</FormLabel>
+                      <FormControl>
+                        <Switch
+                          checked={isGstApplicable}
+                          onCheckedChange={(checked) => {
+                            const nextValue = Boolean(checked);
+                            setIsGstApplicable(nextValue);
+                            field.onChange(nextValue);
+                            if (nextValue) {
+                              const existingGstPercentage = toTrimmedString(
+                                form.getValues('gst_percentage')
+                              );
+                              if (!existingGstPercentage) {
+                                form.setValue('gst_percentage', '18.00');
+                              }
+                            }
+                          }}
+                        />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+
+                {isGstApplicable && (
+                  <FormField
+                    control={form.control}
+                    name="gst_percentage"
+                    rules={{
+                      required: 'GST percentage is required',
+                      validate: (value) => {
+                        const trimmedValue = toTrimmedString(value);
+                        if (!trimmedValue) return 'GST percentage is required';
+                        if (!/^\d{1,2}(\.\d{1,2})?$/.test(trimmedValue)) {
+                          return 'Enter up to 2 digits and 2 decimals (e.g. 18.00)';
+                        }
+                        const parsedValue = Number(trimmedValue);
+                        if (
+                          !Number.isFinite(parsedValue) ||
+                          parsedValue <= 0 ||
+                          parsedValue > 99.99
+                        ) {
+                          return 'GST percentage must be between 0.01 and 99.99';
+                        }
+                        return true;
+                      },
+                    }}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>GST Percentage *</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            inputMode="decimal"
+                            placeholder="18.00"
+                            onChange={(event) => {
+                              const nextValue = event.target.value;
+                              if (!nextValue || /^\d{0,2}(\.\d{0,2})?$/.test(nextValue)) {
+                                field.onChange(nextValue);
+                              }
+                            }}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
 
                 <FormField
                   control={form.control}

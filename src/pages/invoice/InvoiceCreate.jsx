@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Check, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
 import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
+import { getErrorMessage } from '@/lib/getErrorMessage';
 
 import {
   createInvoice,
@@ -243,7 +244,7 @@ export default function InvoiceCreate() {
 
       navigate(`/invoices/${invoiceId}`);
     } catch (err) {
-      toast.error(err?.message || 'Failed to create invoice');
+      toast.error(getErrorMessage(err, 'Failed to create invoice'));
     } finally {
       setIsSubmitting(false);
     }

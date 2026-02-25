@@ -1,16 +1,14 @@
-import { MoreHorizontal, Eye, Edit, XCircle } from 'lucide-react';
+import { MoreHorizontal, Eye, Edit } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 
-export function InvoiceTableActions({ invoice, onView, onEdit, onVoid }) {
+export function InvoiceTableActions({ invoice, onView, onEdit }) {
   const canEdit = invoice.status === 'draft';
-  const canVoid = ['draft', 'submitted', 'approved'].includes(invoice.status);
 
   return (
     <DropdownMenu>
@@ -36,15 +34,6 @@ export function InvoiceTableActions({ invoice, onView, onEdit, onVoid }) {
             <Edit className="mr-2 h-4 w-4" />
             Edit
           </DropdownMenuItem>
-        )}
-        {canVoid && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={onVoid} className="text-destructive">
-              <XCircle className="mr-2 h-4 w-4" />
-              Void Invoice
-            </DropdownMenuItem>
-          </>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
