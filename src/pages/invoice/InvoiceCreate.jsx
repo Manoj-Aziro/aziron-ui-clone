@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { ArrowLeft, ArrowRight, Check, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
+import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
 
 import {
   createInvoice,
@@ -32,7 +34,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 
@@ -71,7 +72,7 @@ export default function InvoiceCreate() {
       invoice_number: '',
       customer_id: '',
       project_id: '',
-      invoice_month: '',
+      invoice_month: getCurrentMonthInputValue(),
       invoice_date: new Date().toISOString().split('T')[0],
       invoiced_until: '',
       po_number: '',
@@ -80,7 +81,6 @@ export default function InvoiceCreate() {
       gross_revenue: '',
       reimbursement: '0',
       notes: '',
-      apply_gst: false,
     },
   });
 
@@ -93,13 +93,6 @@ export default function InvoiceCreate() {
     dispatch(fetchProjects());
     dispatch(fetchCurrencyRates());
   }, [dispatch]);
-
-  // Auto-apply GST based on project
-  useEffect(() => {
-    if (selectedProject) {
-      form.setValue('apply_gst', selectedProject.gst_applicable);
-    }
-  }, [selectedProject, form]);
 
   // Keep project selection valid when customer changes.
   useEffect(() => {
@@ -164,21 +157,17 @@ export default function InvoiceCreate() {
   const calculateTotals = () => {
     const grossRevenue = parseFloat(watchedValues.gross_revenue) || 0;
     const reimbursement = parseFloat(watchedValues.reimbursement) || 0;
-    
+
     // Sale Value = Gross Revenue + Reimbursement
     const saleValue = grossRevenue + reimbursement;
-    
-    // GST = Sale Value × 0.18 IF project has GST applicable
-    const gstAmount = watchedValues.apply_gst ? saleValue * 0.18 : 0;
-    
-    // Total Invoice Value = ROUND(Sale Value + GST, 2)
-    const totalAmount = Math.round((saleValue + gstAmount) * 100) / 100;
+
+    // Total Invoice Value = ROUND(Sale Value, 2)
+    const totalAmount = Math.round(saleValue * 100) / 100;
 
     return {
       grossRevenue,
       reimbursement,
       saleValue,
-      gstAmount,
       totalAmount,
       usdRevenue,
     };
@@ -524,8 +513,11 @@ export default function InvoiceCreate() {
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            <SelectItem value="INR">INR (₹)</SelectItem>
-                            <SelectItem value="USD">USD ($)</SelectItem>
+                            {INVOICE_CURRENCY_OPTIONS.map((currency) => (
+                              <SelectItem key={currency.value} value={currency.value}>
+                                {currency.shortLabel}
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                         <FormMessage />
@@ -596,29 +588,6 @@ export default function InvoiceCreate() {
                     )}
                   />
 
-                  <FormField
-                    control={form.control}
-                    name="apply_gst"
-                    render={({ field }) => (
-                      <FormItem className="flex items-center justify-between rounded-lg border p-4">
-                        <div className="space-y-0.5">
-                          <FormLabel className="text-base">Apply GST (18%)</FormLabel>
-                          <FormDescription>
-                            {selectedProject?.gst_applicable
-                              ? 'Project has GST enabled'
-                              : 'Toggle to apply GST to this invoice'}
-                          </FormDescription>
-                        </div>
-                        <FormControl>
-                          <Switch
-                            checked={field.value}
-                            onCheckedChange={field.onChange}
-                          />
-                        </FormControl>
-                      </FormItem>
-                    )}
-                  />
-
                   {/* Currency Conversion Rate Warning */}
                   {conversionRateError && (
                     <Alert variant="destructive">
@@ -643,12 +612,6 @@ export default function InvoiceCreate() {
                         <span className="text-muted-foreground">Sale Value:</span>
                         <CurrencyDisplay amount={totals.saleValue} currency={watchedValues.currency} />
                       </div>
-                      {watchedValues.apply_gst && (
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">GST (18%):</span>
-                          <CurrencyDisplay amount={totals.gstAmount} currency={watchedValues.currency} />
-                        </div>
-                      )}
                       <div className="flex justify-between pt-2 border-t font-medium text-base">
                         <span>Total Invoice Value:</span>
                         <CurrencyDisplay amount={totals.totalAmount} currency={watchedValues.currency} />
@@ -747,12 +710,6 @@ export default function InvoiceCreate() {
                           <span className="text-muted-foreground">Sale Value:</span>
                           <CurrencyDisplay amount={totals.saleValue} currency={watchedValues.currency} />
                         </div>
-                        {watchedValues.apply_gst && (
-                          <div className="flex justify-between">
-                            <span className="text-muted-foreground">GST (18%):</span>
-                            <CurrencyDisplay amount={totals.gstAmount} currency={watchedValues.currency} />
-                          </div>
-                        )}
                         <div className="flex justify-between pt-2 border-t font-medium text-base">
                           <span>Total Amount:</span>
                           <CurrencyDisplay amount={totals.totalAmount} currency={watchedValues.currency} />

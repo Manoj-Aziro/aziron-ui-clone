@@ -12,12 +12,9 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import { toast } from 'sonner';
+import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
 
-import {
-  fetchPayments,
-  recordPayment,
-  setPagination,
-} from '@/redux/slices/paymentSlice';
+import { fetchPayments, recordPayment, setPagination } from '@/redux/slices/paymentSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchInvoices } from '@/redux/slices/invoiceSlice';
 
@@ -56,7 +53,14 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMedia } from '@/components/ui/empty';
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+  EmptyContent,
+  EmptyMedia,
+} from '@/components/ui/empty';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { PaymentMethodBadge } from '@/components/invoice/PaymentMethodBadge';
@@ -65,6 +69,7 @@ import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
+const DEFAULT_PAYMENT_METHOD = 'Wire Transfer';
 
 export default function Payments() {
   const dispatch = useDispatch();
@@ -90,8 +95,6 @@ export default function Payments() {
       invoice_id: '',
       payment_date: new Date().toISOString().split('T')[0],
       amount: '',
-      payment_method: 'Wire Transfer',
-      reference_number: '',
       currency: 'INR',
     },
   });
@@ -99,11 +102,13 @@ export default function Payments() {
   const watchedCustomerId = form.watch('customer_id');
 
   useEffect(() => {
-    dispatch(fetchPayments({
-      page: pagination.page,
-      limit: pagination.limit,
-      ...localFilters,
-    }));
+    dispatch(
+      fetchPayments({
+        page: pagination.page,
+        limit: pagination.limit,
+        ...localFilters,
+      })
+    );
     dispatch(fetchCustomers());
     dispatch(fetchInvoices({ limit: 1000 })); // Load all invoices with high limit to resolve invoice numbers
   }, [dispatch, pagination.page, pagination.limit, localFilters]);
@@ -133,8 +138,6 @@ export default function Payments() {
       invoice_id: '',
       payment_date: new Date().toISOString().split('T')[0],
       amount: '',
-      payment_method: 'Wire Transfer',
-      reference_number: '',
       currency: 'INR',
     });
     setIsDialogOpen(true);
@@ -148,8 +151,7 @@ export default function Payments() {
         invoice_id: data.invoice_id || null, // If no invoice, it's an advance payment
         payment_date: data.payment_date,
         payment_amount: parseFloat(data.amount),
-        payment_method: data.payment_method,
-        reference_number: data.reference_number || null,
+        payment_method: DEFAULT_PAYMENT_METHOD,
         currency: data.currency,
       };
 
@@ -181,9 +183,7 @@ export default function Payments() {
   };
 
   // Filter invoices by selected customer
-  const filteredInvoices = invoices.filter(
-    (invoice) => invoice.customer_id === watchedCustomerId
-  );
+  const filteredInvoices = invoices.filter((invoice) => invoice.customer_id === watchedCustomerId);
 
   const columns = [
     columnHelper.accessor('payment_date', {
@@ -192,20 +192,19 @@ export default function Payments() {
     }),
     columnHelper.accessor('reference_number', {
       header: 'Reference #',
-      cell: (info) => (
-        <span className="font-medium">{info.getValue() || '-'}</span>
-      ),
+      cell: (info) => <span className="font-medium">{info.getValue() || '-'}</span>,
     }),
     columnHelper.accessor('customer_id', {
       header: 'Customer',
-      cell: (info) => <span className="text-muted-foreground">{getCustomerName(info.getValue())}</span>,
+      cell: (info) => (
+        <span className="text-muted-foreground">{getCustomerName(info.getValue())}</span>
+      ),
     }),
     columnHelper.accessor('invoice_id', {
       header: 'Invoice #',
       cell: (info) => {
         const invoiceId = info.getValue();
-        const normalizedInvoiceId =
-          invoiceId == null ? '' : String(invoiceId).trim();
+        const normalizedInvoiceId = invoiceId == null ? '' : String(invoiceId).trim();
         const hasValidInvoiceId =
           normalizedInvoiceId !== '' &&
           normalizedInvoiceId !== 'undefined' &&
@@ -228,10 +227,7 @@ export default function Payments() {
     columnHelper.accessor('payment_amount', {
       header: 'Amount',
       cell: (info) => (
-        <CurrencyDisplay
-          amount={info.getValue()}
-          currency={info.row.original.currency}
-        />
+        <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
       ),
     }),
     columnHelper.accessor('payment_method', {
@@ -288,9 +284,7 @@ export default function Payments() {
       <header className="space-y-2 flex justify-between items-start">
         <div>
           <h1 className="text-3xl font-semibold text-foreground">Payments</h1>
-          <p className="text-muted-foreground">
-            Record and track customer payments
-          </p>
+          <p className="text-muted-foreground">Record and track customer payments</p>
         </div>
         <div className="flex gap-2">
           <Button
@@ -380,7 +374,9 @@ export default function Payments() {
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
           <p className="font-medium">Error loading payments</p>
-          <p className="text-sm text-destructive/80">{getErrorMessage(error, 'Failed to load payments')}</p>
+          <p className="text-sm text-destructive/80">
+            {getErrorMessage(error, 'Failed to load payments')}
+          </p>
         </div>
       )}
 
@@ -398,13 +394,13 @@ export default function Payments() {
             </EmptyMedia>
             <EmptyTitle>No payments recorded yet</EmptyTitle>
             <EmptyDescription>
-              {Object.values(localFilters).some(v => v)
+              {Object.values(localFilters).some((v) => v)
                 ? 'Try adjusting your filters to see more results'
                 : 'Record your first payment to start tracking received funds'}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            {Object.values(localFilters).some(v => v) ? (
+            {Object.values(localFilters).some((v) => v) ? (
               <Button onClick={handleClearFilters}>Clear Filters</Button>
             ) : (
               <Button onClick={handleRecordPayment}>Record Payment</Button>
@@ -507,9 +503,7 @@ export default function Payments() {
                           ))}
                         </SelectContent>
                       </Select>
-                      <FormDescription>
-                        Leave blank to record as advance payment
-                      </FormDescription>
+                      <FormDescription>Leave blank to record as advance payment</FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -544,8 +538,11 @@ export default function Payments() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="INR">INR (₹)</SelectItem>
-                          <SelectItem value="USD">USD ($)</SelectItem>
+                          {INVOICE_CURRENCY_OPTIONS.map((currency) => (
+                            <SelectItem key={currency.value} value={currency.value}>
+                              {currency.shortLabel}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -570,52 +567,7 @@ export default function Payments() {
                     <FormItem>
                       <FormLabel>Amount *</FormLabel>
                       <FormControl>
-                        <Input
-                          {...field}
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          placeholder="0.00"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="payment_method"
-                  rules={{ required: 'Payment method is required' }}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Payment Method *</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select method" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="Wire Transfer">Wire Transfer</SelectItem>
-                          <SelectItem value="ACH">ACH</SelectItem>
-                          <SelectItem value="Check">Check</SelectItem>
-                          <SelectItem value="Cash">Cash</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="reference_number"
-                  render={({ field }) => (
-                    <FormItem className="col-span-2">
-                      <FormLabel>Reference Number (Optional)</FormLabel>
-                      <FormControl>
-                        <Input {...field} placeholder="Transaction reference or check number" />
+                        <Input {...field} type="number" step="0.01" min="0" placeholder="0.00" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -624,11 +576,7 @@ export default function Payments() {
               </div>
 
               <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsDialogOpen(false)}
-                >
+                <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
                   Cancel
                 </Button>
                 <Button type="submit" disabled={isSubmitting}>

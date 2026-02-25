@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { useForm } from 'react-hook-form';
-import { DollarSign, Calendar, CreditCard, FileText, AlertCircle } from 'lucide-react';
+import { DollarSign, Calendar, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { recordPayment } from '@/redux/slices/paymentSlice';
@@ -25,26 +25,12 @@ import {
   FormDescription,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { CurrencyDisplay } from './CurrencyDisplay';
 
-const PAYMENT_METHODS = [
-  'Wire Transfer',
-  'Check',
-  'ACH',
-  'Credit Card',
-  'Cash',
-  'Other',
-];
+const DEFAULT_PAYMENT_METHOD = 'Wire Transfer';
 
 export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) {
   const dispatch = useDispatch();
@@ -54,28 +40,27 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
     defaultValues: {
       payment_date: new Date().toISOString().split('T')[0],
       payment_amount: '',
-      payment_method: 'Wire Transfer',
-      reference_number: '',
       notes: '',
     },
   });
 
   const watchedAmount = form.watch('payment_amount');
-  const remainingOutstanding = (invoice?.outstanding_amount || 0) - (parseFloat(watchedAmount) || 0);
+  const remainingOutstanding =
+    (invoice?.outstanding_amount || 0) - (parseFloat(watchedAmount) || 0);
 
   // Validation: Payment date cannot be before invoice date
   const validatePaymentDate = (value) => {
     if (!invoice) return true;
-    
+
     const paymentDate = new Date(value);
     const invoiceDate = new Date(invoice.invoice_date);
     const today = new Date();
-    
+
     // Reset time parts for comparison
     paymentDate.setHours(0, 0, 0, 0);
     invoiceDate.setHours(0, 0, 0, 0);
     today.setHours(0, 0, 0, 0);
-    
+
     if (paymentDate < invoiceDate) {
       return 'Payment date cannot be before invoice date';
     }
@@ -88,7 +73,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
   // Validation: Amount must be positive and not exceed outstanding
   const validateAmount = (value) => {
     if (!invoice) return true;
-    
+
     const amount = parseFloat(value);
     if (isNaN(amount) || amount <= 0) {
       return 'Amount must be greater than 0';
@@ -107,21 +92,20 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
         customer_id: invoice.customer_id,
         payment_date: data.payment_date,
         payment_amount: parseFloat(data.payment_amount),
-        payment_method: data.payment_method,
-        reference_number: data.reference_number || null,
+        payment_method: DEFAULT_PAYMENT_METHOD,
         remarks: data.notes || null,
       };
 
       await dispatch(recordPayment(payload)).unwrap();
       toast.success('Payment recorded successfully');
-      
+
       // Refresh invoice data
       await dispatch(fetchInvoice(invoice.id));
-      
+
       // Reset form and close dialog
       form.reset();
       onOpenChange(false);
-      
+
       if (onSuccess) {
         onSuccess();
       }
@@ -174,11 +158,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
                     Payment Date *
                   </FormLabel>
                   <FormControl>
-                    <Input
-                      {...field}
-                      type="date"
-                      max={new Date().toISOString().split('T')[0]}
-                    />
+                    <Input {...field} type="date" max={new Date().toISOString().split('T')[0]} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -200,66 +180,15 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
                     Amount *
                   </FormLabel>
                   <FormControl>
-                    <Input
-                      {...field}
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      placeholder="0.00"
-                    />
+                    <Input {...field} type="number" step="0.01" min="0" placeholder="0.00" />
                   </FormControl>
                   <FormDescription>
-                    Maximum: <CurrencyDisplay amount={invoice.outstanding_amount} currency={invoice.currency} />
+                    Maximum:{' '}
+                    <CurrencyDisplay
+                      amount={invoice.outstanding_amount}
+                      currency={invoice.currency}
+                    />
                   </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            {/* Payment Method */}
-            <FormField
-              control={form.control}
-              name="payment_method"
-              rules={{ required: 'Payment method is required' }}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="flex items-center gap-2">
-                    <CreditCard className="h-4 w-4" />
-                    Payment Method *
-                  </FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select payment method" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {PAYMENT_METHODS.map((method) => (
-                        <SelectItem key={method} value={method}>
-                          {method}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            {/* Reference Number */}
-            <FormField
-              control={form.control}
-              name="reference_number"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="flex items-center gap-2">
-                    <FileText className="h-4 w-4" />
-                    Reference Number
-                  </FormLabel>
-                  <FormControl>
-                    <Input {...field} placeholder="Transaction reference or check number" />
-                  </FormControl>
-                  <FormDescription>Optional but recommended for tracking</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -291,8 +220,13 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
                 <AlertDescription>
                   <div className="flex items-center justify-between">
                     <span>Remaining Outstanding:</span>
-                    <span className={`font-semibold ${remainingOutstanding === 0 ? 'text-green-600' : ''}`}>
-                      <CurrencyDisplay amount={Math.max(0, remainingOutstanding)} currency={invoice.currency} />
+                    <span
+                      className={`font-semibold ${remainingOutstanding === 0 ? 'text-green-600' : ''}`}
+                    >
+                      <CurrencyDisplay
+                        amount={Math.max(0, remainingOutstanding)}
+                        currency={invoice.currency}
+                      />
                     </span>
                   </div>
                   {remainingOutstanding === 0 && (

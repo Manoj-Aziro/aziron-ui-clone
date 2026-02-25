@@ -10,6 +10,7 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import { toast } from 'sonner';
+import { CURRENCY_RATE_OPTIONS } from '@/constants';
 
 import {
   fetchCurrencyRates,
@@ -331,10 +332,11 @@ export default function CurrencyRates() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="INR">INR (Indian Rupee)</SelectItem>
-                        <SelectItem value="USD">USD (US Dollar)</SelectItem>
-                        <SelectItem value="EURO">EURO</SelectItem>
-                        <SelectItem value="GBP">GBP (British Pound)</SelectItem>
+                        {CURRENCY_RATE_OPTIONS.map((currency) => (
+                          <SelectItem key={currency.value} value={currency.value}>
+                            {currency.longLabel}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <FormMessage />

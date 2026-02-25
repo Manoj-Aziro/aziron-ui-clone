@@ -107,6 +107,24 @@ export const API_ENDPOINTS = {
   },
 };
 
+const CURRENCY_METADATA = {
+  INR: { symbol: '₹', name: 'Indian Rupee' },
+  USD: { symbol: '$', name: 'US Dollar' },
+  AUD: { symbol: 'A$', name: 'Australian Dollar' },
+  EURO: { symbol: '€', name: 'Euro' },
+  GBP: { symbol: '£', name: 'British Pound' },
+};
+
+const buildCurrencyOption = (code) => ({
+  value: code,
+  shortLabel: `${code} (${CURRENCY_METADATA[code].symbol})`,
+  longLabel: `${code} (${CURRENCY_METADATA[code].name})`,
+});
+
+export const INVOICE_CURRENCY_OPTIONS = ['INR', 'USD', 'AUD'].map(buildCurrencyOption);
+
+export const CURRENCY_RATE_OPTIONS = ['INR', 'USD', 'AUD', 'EURO', 'GBP'].map(buildCurrencyOption);
+
 export const SIDEBAR_ITEMS = {
   BUILD: {
     GROUP_LABEL: 'BUILD',

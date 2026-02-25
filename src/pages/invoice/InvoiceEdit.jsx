@@ -4,6 +4,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
+import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
 
 import {
   fetchInvoice,
@@ -59,12 +60,10 @@ export default function InvoiceEdit() {
       invoice_month: '',
       invoice_date: '',
       invoiced_until: '',
-      po_number: '',
       num_resources: '',
       currency: 'INR',
       gross_revenue: '',
       reimbursement: '0',
-      tp_data: '',
       notes: '',
       apply_gst: false,
     },
@@ -99,12 +98,10 @@ export default function InvoiceEdit() {
         invoice_month: invoice.invoice_month || invoice.month || '',
         invoice_date: invoice.invoice_date,
         invoiced_until: invoice.invoiced_until || '',
-        po_number: invoice.po_number || '',
         num_resources: invoice.num_resources != null ? String(invoice.num_resources) : '',
         currency: invoice.currency,
         gross_revenue: invoice.gross_revenue.toString(),
         reimbursement: String(invoice.reimbursement ?? invoice.reimbursement_amount ?? 0),
-        tp_data: invoice.tp_data || '',
         notes: invoice.notes || invoice.remarks || '',
         apply_gst: invoice.gst_amount > 0,
       });
@@ -153,12 +150,10 @@ export default function InvoiceEdit() {
         month: data.invoice_month,
         invoice_date: data.invoice_date,
         invoiced_until: data.invoiced_until || null,
-        po_number: data.po_number || null,
         num_resources: data.num_resources ? parseInt(data.num_resources, 10) : null,
         currency: data.currency,
         gross_revenue: parseFloat(data.gross_revenue),
         reimbursement_amount: parseFloat(data.reimbursement || 0),
-        tp_data: data.tp_data || null,
         remarks: data.notes || null,
       };
 
@@ -344,34 +339,6 @@ export default function InvoiceEdit() {
 
                 <FormField
                   control={form.control}
-                  name="po_number"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>PO Number (Optional)</FormLabel>
-                      <FormControl>
-                        <Input {...field} placeholder="Purchase Order Number" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="tp_data"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>TP Data (Optional)</FormLabel>
-                      <FormControl>
-                        <Input {...field} placeholder="e.g. TP-2026-Q1" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
                   name="notes"
                   render={({ field }) => (
                     <FormItem>
@@ -403,8 +370,11 @@ export default function InvoiceEdit() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="INR">INR (₹)</SelectItem>
-                          <SelectItem value="USD">USD ($)</SelectItem>
+                          {INVOICE_CURRENCY_OPTIONS.map((currency) => (
+                            <SelectItem key={currency.value} value={currency.value}>
+                              {currency.shortLabel}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                       <FormMessage />

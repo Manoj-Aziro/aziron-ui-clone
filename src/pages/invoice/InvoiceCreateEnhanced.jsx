@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { ArrowLeft, ArrowRight, Check, AlertCircle, Save } from 'lucide-react';
 import { toast } from 'sonner';
+import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
 
 import {
   getNextInvoiceNumber,
@@ -63,7 +64,7 @@ export default function InvoiceCreateEnhanced() {
     defaultValues: {
       customer_id: '',
       project_id: '',
-      invoice_month: '',
+      invoice_month: getCurrentMonthInputValue(),
       invoice_date: new Date().toISOString().split('T')[0],
       po_number: '',
       currency: 'INR',

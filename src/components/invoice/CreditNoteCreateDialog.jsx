@@ -191,7 +191,6 @@ export function CreditNoteCreateDialog({
                   <FormControl>
                     <Input {...field} type="date" max={getTodayDate()} />
                   </FormControl>
-                  <FormDescription>Payload format: YYYY-MM-DDT00:00:00Z</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}

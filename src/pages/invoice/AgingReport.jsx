@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Download, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
+import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
 
 import { fetchAgingReport } from '@/redux/slices/reportSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
@@ -163,8 +164,11 @@ export default function AgingReport() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="">All Currencies</SelectItem>
-              <SelectItem value="INR">INR (₹)</SelectItem>
-              <SelectItem value="USD">USD ($)</SelectItem>
+              {INVOICE_CURRENCY_OPTIONS.map((currency) => (
+                <SelectItem key={currency.value} value={currency.value}>
+                  {currency.shortLabel}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
