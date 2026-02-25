@@ -54,13 +54,19 @@ export function CreateVaultDialog({
     setIsCreating(false);
   }, []);
 
-  // Pre-fill form in edit mode
+  // Pre-fill form in edit mode or when creating from selected text
   useEffect(() => {
     if (open && isEdit && editVault) {
       setForm({
         keyName: editVault.key || '',
         value: typeof editVault.value === 'string' ? editVault.value : '',
         category: editVault.category || 'workspace',
+      });
+    } else if (open && !isEdit && editVault?.key) {
+      // Pre-populate key name when creating from selected text
+      setForm({
+        ...initialFormState,
+        keyName: editVault.key,
       });
     } else if (open && !isEdit) {
       setForm(initialFormState);

@@ -8,7 +8,11 @@ import { HistoryPlugin } from '@lexical/react/LexicalHistoryPlugin';
 import { OnChangePlugin } from '@lexical/react/LexicalOnChangePlugin';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { LexicalErrorBoundary } from '@lexical/react/LexicalErrorBoundary';
-import { BeautifulMentionsPlugin, BeautifulMentionNode } from 'lexical-beautiful-mentions';
+import {
+  BeautifulMentionsPlugin,
+  BeautifulMentionNode,
+  $createBeautifulMentionNode,
+} from 'lexical-beautiful-mentions';
 import {
   $getRoot,
   $createTextNode,
@@ -59,6 +63,7 @@ CustomKeyboardPlugin.propTypes = {
 function ContextMenuPlugin({ onAddToVault }) {
   const [editor] = useLexicalComposerContext();
   const [contextMenu, setContextMenu] = useState(null);
+  const selectionRef = useRef(null);
 
   useEffect(() => {
     const editorElement = editor.getRootElement();
@@ -71,10 +76,18 @@ function ContextMenuPlugin({ onAddToVault }) {
           const selectedText = selection.getTextContent();
           if (selectedText.trim()) {
             event.preventDefault();
+            // Store selection info for later replacement
+            selectionRef.current = {
+              anchorKey: selection.anchor.key,
+              anchorOffset: selection.anchor.offset,
+              focusKey: selection.focus.key,
+              focusOffset: selection.focus.offset,
+            };
             setContextMenu({
               x: event.clientX,
               y: event.clientY,
               text: selectedText.trim(),
+              selectionInfo: selectionRef.current,
             });
           }
         }
@@ -108,7 +121,7 @@ function ContextMenuPlugin({ onAddToVault }) {
       <button
         className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
         onClick={() => {
-          onAddToVault(contextMenu.text);
+          onAddToVault(contextMenu.text, contextMenu.selectionInfo);
           setContextMenu(null);
         }}
       >
@@ -250,8 +263,14 @@ CustomTriggerTrackerPlugin.propTypes = {
 /**
  * Plugin to expose editor methods via ref
  */
-function CustomEditorRefPlugin({ editorRef }) {
+function CustomEditorRefPlugin({ editorRef, editorInstanceRef }) {
   const [editor] = useLexicalComposerContext();
+
+  useEffect(() => {
+    if (editorInstanceRef) {
+      editorInstanceRef.current = editor;
+    }
+  }, [editor, editorInstanceRef]);
 
   useImperativeHandle(editorRef, () => ({
     focus: () => {
@@ -271,6 +290,7 @@ function CustomEditorRefPlugin({ editorRef }) {
 
 CustomEditorRefPlugin.propTypes = {
   editorRef: PropTypes.object,
+  editorInstanceRef: PropTypes.object,
 };
 
 /**
@@ -405,15 +425,18 @@ export const CustomMentionsEditor = forwardRef(
   ) => {
     const isMentionMenuOpen = useRef(false);
     const hasTriggerRef = useRef(false);
+    const editorInstanceRef = useRef(null);
 
     // Vault dialog state
     const [vaultDialogOpen, setVaultDialogOpen] = useState(false);
     const [selectedTextForVault, setSelectedTextForVault] = useState('');
+    const [selectionInfo, setSelectionInfo] = useState(null);
 
     console.log('mentionData', mentionData);
     // Handle adding selected text to vault
-    const handleAddToVault = useCallback((text) => {
+    const handleAddToVault = useCallback((text, selectionData) => {
       setSelectedTextForVault(text);
+      setSelectionInfo(selectionData);
       setVaultDialogOpen(true);
     }, []);
 
@@ -421,13 +444,79 @@ export const CustomMentionsEditor = forwardRef(
     const handleVaultCreated = useCallback(
       (vaultData) => {
         setVaultDialogOpen(false);
+
+        // Replace selected text with mention node
+        if (selectionInfo && editorInstanceRef.current && vaultData?.key) {
+          editorInstanceRef.current.update(() => {
+            const root = $getRoot();
+            const nodes = root.getAllTextNodes();
+
+            // Find the text node that contains the selection
+            for (const node of nodes) {
+              if (node.getKey() === selectionInfo.anchorKey) {
+                const textContent = node.getTextContent();
+                const startOffset = Math.min(selectionInfo.anchorOffset, selectionInfo.focusOffset);
+                const endOffset = Math.max(selectionInfo.anchorOffset, selectionInfo.focusOffset);
+
+                // Split the text into before, mention, and after parts
+                const beforeText = textContent.substring(0, startOffset);
+                const afterText = textContent.substring(endOffset);
+
+                // Create the mention node
+                const mentionNode = $createBeautifulMentionNode(mentionTrigger, vaultData.key, {
+                  id: vaultData.key,
+                  display: vaultData.key,
+                });
+
+                // Update the text node with the before text
+                if (beforeText) {
+                  node.setTextContent(beforeText);
+                  // Insert mention after the before text
+                  node.insertAfter(mentionNode);
+
+                  // Add after text if exists
+                  if (afterText) {
+                    const afterNode = $createTextNode(afterText);
+                    mentionNode.insertAfter(afterNode);
+                    // Set cursor after the mention
+                    afterNode.select(0, 0);
+                  } else {
+                    // Add a space after mention for better UX
+                    const spaceNode = $createTextNode(' ');
+                    mentionNode.insertAfter(spaceNode);
+                    spaceNode.select(1, 1);
+                  }
+                } else {
+                  // Replace the entire node
+                  node.replace(mentionNode);
+
+                  // Add after text if exists
+                  if (afterText) {
+                    const afterNode = $createTextNode(afterText);
+                    mentionNode.insertAfter(afterNode);
+                    afterNode.select(0, 0);
+                  } else {
+                    // Add a space after mention
+                    const spaceNode = $createTextNode(' ');
+                    mentionNode.insertAfter(spaceNode);
+                    spaceNode.select(1, 1);
+                  }
+                }
+                break;
+              }
+            }
+          });
+        }
+
         setSelectedTextForVault('');
+        setSelectionInfo(null);
+
         // Notify parent component to refresh vault data
         if (onVaultCreated) {
           onVaultCreated(vaultData);
         }
       },
-      [onVaultCreated]
+      [onVaultCreated, selectionInfo, mentionTrigger]
     );
 
     // Initial editor configuration
@@ -575,7 +664,7 @@ export const CustomMentionsEditor = forwardRef(
               mentionTrigger={mentionTrigger}
             />
           )}
-          <CustomEditorRefPlugin editorRef={ref} />
+          <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
           <CustomValueSyncPlugin value={value} />
           <ContextMenuPlugin onAddToVault={handleAddToVault} />
 
@@ -598,7 +687,7 @@ export const CustomMentionsEditor = forwardRef(
           open={vaultDialogOpen}
           onOpenChange={setVaultDialogOpen}
           onVaultCreated={handleVaultCreated}
-          editVault={{ value: selectedTextForVault }}
+          editVault={{ key: selectedTextForVault }}
         />
       </LexicalComposer>
     );
