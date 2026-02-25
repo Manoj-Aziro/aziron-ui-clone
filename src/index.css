@@ -281,6 +281,16 @@ body,
     border-radius: 0.375rem;
     padding: 0.125rem 0.375rem;
   }
+
+  /* Streamdown + Tailwind v3 dark-mode fallback for Shiki token colors */
+  .dark .prose [data-streamdown='code-block-body'] {
+    background-color: var(--shiki-dark-bg, hsl(var(--code-block-bg))) !important;
+  }
+
+  .dark .prose [data-streamdown='code-block-body'] span {
+    color: var(--shiki-dark, hsl(var(--code-block-foreground))) !important;
+    background-color: var(--shiki-dark-bg, transparent) !important;
+  }
 }
 
 @keyframes shimmer {

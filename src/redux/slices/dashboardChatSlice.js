@@ -57,6 +57,8 @@ const getUserIdFromState = (state) => {
   );
 };
 
+const getAuthTokenFromState = (state) => state?.auth?.token ?? null;
+
 const coercePositiveInteger = (value, fallback) => {
   const parsed = Number(value);
   if (Number.isFinite(parsed) && parsed > 0) {
@@ -138,6 +140,39 @@ const dashboardChatSlice = createSlice({
       });
       conversation.updatedAt = message.createdAt ?? new Date().toISOString();
     },
+    upsertStreamingAssistantMessage(state, action) {
+      const { conversationId, messageId, content, metadata } = action.payload ?? {};
+      if (!conversationId || !messageId) {
+        return;
+      }
+
+      const conversation = getConversation(state, conversationId);
+      const existingMessage = conversation.messages.find(
+        (message) => message.id === messageId && message.role === 'assistant'
+      );
+
+      if (existingMessage) {
+        if (typeof content === 'string') {
+          existingMessage.content = content;
+        }
+        existingMessage.metadata = {
+          ...(existingMessage.metadata ?? {}),
+          ...(metadata ?? {}),
+        };
+        existingMessage.error = false;
+      } else {
+        conversation.messages.push({
+          id: messageId,
+          role: 'assistant',
+          content: typeof content === 'string' ? content : '',
+          createdAt: new Date().toISOString(),
+          metadata: metadata ?? undefined,
+          error: false,
+        });
+      }
+
+      conversation.updatedAt = new Date().toISOString();
+    },
     setConversationStatus(state, action) {
       const { conversationId, status, error = null } = action.payload;
       if (!conversationId) {
@@ -181,7 +216,19 @@ const dashboardChatSlice = createSlice({
       .addCase('dashboardChat/sendMessage/fulfilled', (state, action) => {
         const { conversationId, agentMessage } = action.payload;
         const conversation = getConversation(state, conversationId);
-        conversation.messages.push(agentMessage);
+        const existingMessageIndex = conversation.messages.findIndex(
+          (message) => message.id === agentMessage?.id && message.role === 'assistant'
+        );
+
+        if (existingMessageIndex >= 0) {
+          conversation.messages[existingMessageIndex] = {
+            ...conversation.messages[existingMessageIndex],
+            ...agentMessage,
+            error: false,
+          };
+        } else {
+          conversation.messages.push(agentMessage);
+        }
         conversation.updatedAt = agentMessage.createdAt ?? new Date().toISOString();
         conversation.status = 'succeeded';
         conversation.error = null;
@@ -189,6 +236,7 @@ const dashboardChatSlice = createSlice({
       .addCase('dashboardChat/sendMessage/rejected', (state, action) => {
         const { payload } = action;
         const conversationId = payload?.conversationId ?? action.meta?.arg?.conversationId;
+        const streamingMessageId = payload?.agentMessageId ?? null;
         const errorMessage =
           payload?.error ??
           action.error?.message ??
@@ -199,13 +247,39 @@ const dashboardChatSlice = createSlice({
         }
 
         const conversation = getConversation(state, conversationId);
-        conversation.messages.push({
-          id: generateId(),
-          role: 'assistant',
-          content: errorMessage,
-          createdAt: new Date().toISOString(),
-          error: true,
-        });
+        const streamingMessageIndex =
+          streamingMessageId != null
+            ? conversation.messages.findIndex(
+                (message) => message.id === streamingMessageId && message.role === 'assistant'
+              )
+            : -1;
+
+        if (streamingMessageIndex >= 0) {
+          const existingContent = conversation.messages[streamingMessageIndex]?.content ?? '';
+          if (typeof existingContent === 'string' && existingContent.trim().length === 0) {
+            conversation.messages[streamingMessageIndex] = {
+              ...conversation.messages[streamingMessageIndex],
+              content: errorMessage,
+              error: true,
+            };
+          } else {
+            conversation.messages.push({
+              id: generateId(),
+              role: 'assistant',
+              content: errorMessage,
+              createdAt: new Date().toISOString(),
+              error: true,
+            });
+          }
+        } else {
+          conversation.messages.push({
+            id: generateId(),
+            role: 'assistant',
+            content: errorMessage,
+            createdAt: new Date().toISOString(),
+            error: true,
+          });
+        }
         conversation.updatedAt = new Date().toISOString();
         conversation.status = 'failed';
         conversation.error = errorMessage;
@@ -217,6 +291,7 @@ export const {
   hydrateFromStorage,
   ensureConversationExists,
   addMessage,
+  upsertStreamingAssistantMessage,
   setConversationStatus,
   setActiveConversation,
   clearConversation,
@@ -238,7 +313,7 @@ export const sendDashboardMessage = createAsyncThunk(
     },
     thunkAPI
   ) => {
-    const { dispatch, getState, rejectWithValue } = thunkAPI;
+    const { dispatch, getState, rejectWithValue, signal } = thunkAPI;
     const trimmed = message?.trim();
     const id = conversationId ?? generateId();
 
@@ -276,6 +351,7 @@ export const sendDashboardMessage = createAsyncThunk(
 
     const state = getState();
     const userId = getUserIdFromState(state);
+    const token = getAuthTokenFromState(state);
 
     const normalizedToolCategories = Array.isArray(toolCategories)
       ? toolCategories
@@ -287,6 +363,7 @@ export const sendDashboardMessage = createAsyncThunk(
       : [];
     const toolsEnabled = normalizedToolCategories.length > 0 || normalizedAllowedTools.length > 0;
     const requestId = createRequestId();
+    const assistantMessageId = generateId();
     const providerValue = typeof provider === 'string' ? provider.trim() : '';
     const databaseIdValue = typeof databaseId === 'string' ? databaseId.trim() : '';
     const payload = {
@@ -311,27 +388,83 @@ export const sendDashboardMessage = createAsyncThunk(
     }
 
     try {
-      const response = await sendSearchMessage(payload);
+      let streamedContent = '';
+      let streamedModel = null;
+      let streamedConversationId = null;
+      let streamedUsage = null;
+      let streamedMetadata = null;
+      let streamedBackendMessageId = null;
+
+      const response = await sendSearchMessage(payload, {
+        token,
+        signal,
+        onChunk: (chunk) => {
+          const chunkContent =
+            typeof chunk?.content === 'string' ? chunk.content : streamedContent || '';
+
+          streamedContent = chunkContent;
+          streamedModel = chunk?.model || streamedModel;
+          streamedConversationId = chunk?.conversationId || streamedConversationId;
+          streamedUsage = chunk?.usage || streamedUsage;
+          streamedMetadata = chunk?.metadata || streamedMetadata;
+          streamedBackendMessageId = chunk?.id || streamedBackendMessageId;
+
+          dispatch(
+            upsertStreamingAssistantMessage({
+              conversationId: id,
+              messageId: assistantMessageId,
+              content: chunkContent,
+              metadata: {
+                provider: payload.provider,
+                model: streamedModel || payload.model,
+                requestId,
+                toolCategories: normalizedToolCategories,
+                allowedTools: normalizedAllowedTools,
+                toolsEnabled,
+                databaseId: payload.database_id,
+                streaming: true,
+                conversationId: streamedConversationId,
+                usage: streamedUsage,
+                backendMessageId: streamedBackendMessageId,
+                streamMetadata: streamedMetadata,
+              },
+            })
+          );
+        },
+      });
       const responseContent =
-        response?.response?.content ?? response?.content ?? response?.data?.content ?? '';
+        streamedContent ||
+        response?.response?.content ||
+        response?.content ||
+        response?.data?.content ||
+        '';
       const trimmedContent = typeof responseContent === 'string' ? responseContent.trim() : '';
       const content =
         trimmedContent.length > 0 ? responseContent : 'The assistant returned an empty response.';
+      const resolvedModel = response?.model || streamedModel || payload.model;
+      const resolvedConversationId =
+        response?.conversation_id || response?.conversationId || streamedConversationId || null;
+      const resolvedUsage = response?.usage || streamedUsage || null;
+
       return {
         conversationId: id,
         agentMessage: {
-          id: generateId(),
+          id: assistantMessageId,
           role: 'assistant',
           content,
           createdAt: new Date().toISOString(),
           metadata: {
             provider: payload.provider,
-            model: payload.model,
+            model: resolvedModel,
             requestId,
             toolCategories: normalizedToolCategories,
             allowedTools: normalizedAllowedTools,
             toolsEnabled,
             databaseId: payload.database_id,
+            conversationId: resolvedConversationId,
+            usage: resolvedUsage,
+            backendMessageId: streamedBackendMessageId || response?.id || null,
+            streaming: Boolean(response?.streaming || streamedContent),
             rawResponse: response,
           },
         },
@@ -345,6 +478,7 @@ export const sendDashboardMessage = createAsyncThunk(
 
       return rejectWithValue({
         conversationId: id,
+        agentMessageId: assistantMessageId,
         error: errorMessage,
       });
     }

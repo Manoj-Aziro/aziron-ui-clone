@@ -8,6 +8,7 @@ import './index.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { getAppReleaseInfo } from '@/utils/appVersion';
 import { setupTelemetry } from './config/telemetry';
+import { setApiClientStore } from '@/lib/apiClient';
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -16,6 +17,8 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+setApiClientStore(store);
 
 const releaseInfo = getAppReleaseInfo();
 console.info(

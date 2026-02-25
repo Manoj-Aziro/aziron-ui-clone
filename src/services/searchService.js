@@ -1,9 +1,192 @@
 import apiClient from '@/lib/apiClient';
 import { API_ENDPOINTS } from '@/constants';
 
-export async function sendMessage(payload) {
-  const response = await apiClient.post(API_ENDPOINTS.SEARCH.MESSAGE, payload);
-  return response?.data ?? response;
+const DEFAULT_SEARCH_PAYLOAD = {
+  stream_direct_response: true,
+};
+
+const BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
+
+const parseJsonSafe = (value) => {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+};
+
+const createSearchUrl = () => new URL(API_ENDPOINTS.SEARCH.MESSAGE, BASE_URL).toString();
+
+const resolveChunkPayload = (event) =>
+  event?.chunk && typeof event.chunk === 'object' ? event.chunk : event;
+
+const resolveDeltaContent = (event, chunkPayload) => {
+  if (typeof chunkPayload?.content === 'string') {
+    return chunkPayload.content;
+  }
+  if (typeof event?.content === 'string') {
+    return event.content;
+  }
+  return '';
+};
+
+const toErrorMessage = (status, responseText) => {
+  const parsed = parseJsonSafe(responseText);
+  return (
+    parsed?.message ||
+    parsed?.error ||
+    `Search request failed with status ${status}. Please try again.`
+  );
+};
+
+const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => {
+  if (!token) {
+    throw new Error('Missing authentication token');
+  }
+
+  const response = await fetch(createSearchUrl(), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+    signal,
+  });
+
+  if (!response.ok) {
+    const responseText = await response.text();
+    throw new Error(toErrorMessage(response.status, responseText));
+  }
+
+  if (!response.body || typeof response.body.getReader !== 'function') {
+    const fallback = await response.text();
+    return parseJsonSafe(fallback) ?? { content: fallback };
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let rawBody = '';
+  let sawSseData = false;
+  let fullContent = '';
+  let messageId = null;
+  let model = null;
+  let conversationId = null;
+  let usage = null;
+  let metadata = null;
+  let lastEvent = null;
+
+  const processLine = (line) => {
+    const trimmedLine = line.trim();
+    if (!trimmedLine || trimmedLine.startsWith(':')) {
+      return;
+    }
+
+    if (!trimmedLine.startsWith('data:')) {
+      return;
+    }
+
+    sawSseData = true;
+    const dataStr = trimmedLine.slice(5).trim();
+    if (!dataStr || dataStr === '[DONE]') {
+      return;
+    }
+
+    const parsedEvent = parseJsonSafe(dataStr);
+    if (!parsedEvent) {
+      return;
+    }
+
+    const chunkPayload = resolveChunkPayload(parsedEvent);
+    const delta = resolveDeltaContent(parsedEvent, chunkPayload);
+
+    if (delta) {
+      fullContent += delta;
+    }
+
+    messageId = chunkPayload?.id || parsedEvent?.id || messageId;
+    model = chunkPayload?.model || parsedEvent?.model || model;
+    conversationId =
+      chunkPayload?.conversation_id || parsedEvent?.conversation_id || conversationId;
+    usage = chunkPayload?.usage || parsedEvent?.usage || usage;
+    metadata = chunkPayload?.metadata || parsedEvent?.metadata || metadata;
+    lastEvent = parsedEvent;
+
+    if (typeof onChunk === 'function') {
+      onChunk({
+        id: messageId,
+        delta,
+        content: fullContent,
+        model,
+        conversationId,
+        usage,
+        metadata,
+        raw: parsedEvent,
+      });
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+
+    const decoded = decoder.decode(value, { stream: true });
+    rawBody += decoded;
+    buffer += decoded;
+
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+    lines.forEach(processLine);
+  }
+
+  const finalDecoded = decoder.decode();
+  if (finalDecoded) {
+    rawBody += finalDecoded;
+    buffer += finalDecoded;
+  }
+  if (buffer.trim()) {
+    processLine(buffer);
+  }
+
+  if (!sawSseData) {
+    return parseJsonSafe(rawBody.trim()) ?? { content: rawBody };
+  }
+
+  return {
+    id: messageId,
+    content: fullContent || '',
+    model,
+    usage,
+    metadata,
+    conversation_id: conversationId,
+    streaming: true,
+    rawResponse: lastEvent,
+  };
+};
+
+export async function sendMessage(payload, options = {}) {
+  const requestBody = {
+    ...DEFAULT_SEARCH_PAYLOAD,
+    ...(payload ?? {}),
+  };
+
+  if (!requestBody.stream_direct_response) {
+    const response = await apiClient.post(API_ENDPOINTS.SEARCH.MESSAGE, requestBody);
+    return response?.data ?? response;
+  }
+
+  return postMessageWithStreaming({
+    payload: requestBody,
+    token: options?.token,
+    signal: options?.signal,
+    onChunk: options?.onChunk,
+  });
 }
 
 export default { sendMessage };

@@ -1,6 +1,5 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'react-router-dom';
-import { GoogleOAuthProvider } from '@react-oauth/google';
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
@@ -81,56 +80,54 @@ function AuthCallbackRedirect() {
 
 function App() {
   return (
-    <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
-      <ErrorBoundary
-        fallback={<LoadingScreen message="Something went wrong. Please refresh the page." />}
+    <ErrorBoundary
+      fallback={<LoadingScreen message="Something went wrong. Please refresh the page." />}
+    >
+      <BrowserRouter
+        future={{
+          v7_startTransition: true,
+          v7_relativeSplatPath: true,
+        }}
       >
-        <BrowserRouter
-          future={{
-            v7_startTransition: true,
-            v7_relativeSplatPath: true,
-          }}
-        >
-          <Suspense fallback={<LoadingScreen />}>
-            <Routes>
-              <Route element={<RequireGuest />}>
-                <Route path="/login" element={<LoginLayout />}>
-                  <Route index element={<LoginPage />} />
-                </Route>
+        <Suspense fallback={<LoadingScreen />}>
+          <Routes>
+            <Route element={<RequireGuest />}>
+              <Route path="/login" element={<LoginLayout />}>
+                <Route index element={<LoginPage />} />
               </Route>
+            </Route>
 
-              <Route path="/auth/callback" element={<AuthCallbackRedirect />} />
+            <Route path="/auth/callback" element={<AuthCallbackRedirect />} />
 
-              <Route element={<RequireAuth />}>
-                <Route path="/" element={<AppLayout />}>
-                  <Route index element={<Navigate to="/dashboard" replace />} />
-                  <Route path="dashboard">
-                    <Route index element={<DashboardPage />} />
-                    <Route path=":conversationId" element={<DashboardPage />} />
-                  </Route>
-                  <Route path="agents" element={<AgentsPage />} />
-                  <Route path="create-agent" element={<CreateAgentPage />} />
-                  <Route path="agents/:agentId/edit" element={<EditAgentPage />} />
-                  <Route path="flows" element={<FlowsPage />} />
-                  <Route path="flows/create" element={<FlowsPage />} />
-                  <Route path="flows/:flowId/edit" element={<FlowsPage />} />
-                  <Route path="logs" element={<LogsPage />} />
-                  <Route path="vaults" element={<VaultsPage />} />
-                  <Route path="connectors" element={<ConnectorsPage />} />
-                  <Route path="templates" element={<TemplatesPage />} />
-                  <Route path="usage" element={<UsagePage />} />
-                  <Route path="resources" element={<ResourcesPage />} />
-                  <Route path="knowledge-hub" element={<KnowledgeHub />} />
-
-                  <Route path="*" element={<NotFoundPage />} />
+            <Route element={<RequireAuth />}>
+              <Route path="/" element={<AppLayout />}>
+                <Route index element={<Navigate to="/dashboard" replace />} />
+                <Route path="dashboard">
+                  <Route index element={<DashboardPage />} />
+                  <Route path=":conversationId" element={<DashboardPage />} />
                 </Route>
+                <Route path="agents" element={<AgentsPage />} />
+                <Route path="create-agent" element={<CreateAgentPage />} />
+                <Route path="agents/:agentId/edit" element={<EditAgentPage />} />
+                <Route path="flows" element={<FlowsPage />} />
+                <Route path="flows/create" element={<FlowsPage />} />
+                <Route path="flows/:flowId/edit" element={<FlowsPage />} />
+                <Route path="logs" element={<LogsPage />} />
+                <Route path="vaults" element={<VaultsPage />} />
+                <Route path="connectors" element={<ConnectorsPage />} />
+                <Route path="templates" element={<TemplatesPage />} />
+                <Route path="usage" element={<UsagePage />} />
+                <Route path="resources" element={<ResourcesPage />} />
+                <Route path="knowledge-hub" element={<KnowledgeHub />} />
+
+                <Route path="*" element={<NotFoundPage />} />
               </Route>
-            </Routes>
-          </Suspense>
-        </BrowserRouter>
-        <Toaster />
-      </ErrorBoundary>
-    </GoogleOAuthProvider>
+            </Route>
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
+      <Toaster />
+    </ErrorBoundary>
   );
 }
 
