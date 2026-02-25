@@ -293,3 +293,6 @@ export const getProviderKeys = () => apiClient.get(API_ENDPOINTS.ADMIN.SETTINGS.
 
 // Fetch AI Providers List
 export const getProviders = () => apiClient.get('/api/v1/admin/settings/providers');
+
+// Get allowed providers for current user
+export const getAllowedProviders = () => apiClient.get('/api/v1/users/allowed-providers');

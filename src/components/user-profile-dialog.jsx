@@ -79,7 +79,7 @@ export function UserProfileDialog({ open, onOpenChange }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-5xl w-[95%] md:w-[85%] lg:w-[75%] p-0 gap-0 overflow-y-auto">
         <DialogHeader className="px-6 pt-6 text-left">
-          <DialogTitle className="text-2xl font-semibold">My Profile</DialogTitle>
+          <DialogTitle className="text-2xl font-semibold">Settings</DialogTitle>
           {status === 'loading' && (
             <p className="text-xs text-muted-foreground">Syncing profile details...</p>
           )}

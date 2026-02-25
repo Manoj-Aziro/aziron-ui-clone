@@ -124,9 +124,9 @@ export function AppLayout({ children }) {
   const effectiveIsAgentSidebarOpen = canKeepSidebarOpen ? isAgentSidebarOpen : false;
   const effectiveIsAgentSidebarExpanded = canKeepSidebarOpen ? isAgentSidebarExpanded : false;
 
-  // Close left sidebar automatically when navigating to profile page
+  // Close left sidebar automatically when navigating to settings page
   useEffect(() => {
-    if (pathname === '/profile') {
+    if (pathname === '/settings') {
       setLeftSidebarOpen(false);
     }
   }, [pathname]);

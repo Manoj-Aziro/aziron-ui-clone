@@ -169,8 +169,8 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
     navigate('/login', { replace: true });
   };
 
-  const handleOpenProfile = () => {
-    navigate('/profile');
+  const handleOpenSettings = () => {
+    navigate('/settings');
   };
 
   return (
@@ -198,8 +198,8 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" className="w-[--radix-popper-anchor-width]">
-                <DropdownMenuItem onSelect={handleOpenProfile}>
-                  <span>My Profile</span>
+                <DropdownMenuItem onSelect={handleOpenSettings}>
+                  <span>Settings</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={handleLogout}>

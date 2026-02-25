@@ -23,15 +23,23 @@ import {
   SelectTrigger,
 } from '@/components/ui/select';
 import aiVoiceIcon from '@/assets/svg/ai-voice.svg';
+import { getAllowedProviders } from '@/services/apiService';
 
-const PROVIDER_OPTIONS = [
-  'OpenAI',
-  'Azure OpenAI',
-  'Anthropic',
-  'Google Vertex AI',
-  'Cohere',
-  'Custom Provider',
-];
+// NOTE: provider options are fetched from the API (`/api/v1/users/allowed-providers`).
+// No local mock providers are used — empty results will show a clear message.
+
+const PROVIDER_LABELS = {
+  openai: 'OpenAI',
+  anthropic: 'Anthropic',
+  'azure openai': 'Azure OpenAI',
+  'google vertex ai': 'Google Vertex AI',
+  cohere: 'Cohere',
+};
+
+function capitalizeWord(s) {
+  if (!s) return s;
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 
 const PROVIDER_MODELS = ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini'];
 
@@ -52,6 +60,9 @@ export function CreateApiKeyCard({
   const [providerError, setProviderError] = useState('');
   const [modelsError, setModelsError] = useState('');
   const [selectedModels, setSelectedModels] = useState([]);
+  const [providerOptions, setProviderOptions] = useState([]);
+  const [isLoadingProviders, setIsLoadingProviders] = useState(false);
+  const [providersError, setProvidersError] = useState('');
 
   const handleFieldChange = (field, value) => {
     onChange?.({ field, value });
@@ -135,6 +146,68 @@ export function CreateApiKeyCard({
   }, [providerApiKey]);
 
   const hasValidatedKey = validationStatus === 'success';
+
+  useEffect(() => {
+    let mounted = true;
+    const fetchProviders = async () => {
+      setIsLoadingProviders(true);
+      setProvidersError('');
+      try {
+        const res = await getAllowedProviders();
+        // Support multiple response shapes:
+        // - res.data = ['anthropic','openai']
+        // - res.data = { data: ['anthropic','openai'], success: true }
+        // - res.data = { providers: [...] }
+        console.debug('allowed providers response', res);
+
+        const payload = res?.data;
+        let rawList = [];
+
+        if (Array.isArray(payload)) {
+          rawList = payload;
+        } else if (Array.isArray(payload?.data)) {
+          rawList = payload.data;
+        } else if (Array.isArray(payload?.providers)) {
+          rawList = payload.providers;
+        }
+
+        // Normalize into { label, value } items
+        const items = (rawList || []).map((it) => {
+          if (typeof it === 'string') {
+            const raw = String(it);
+            const key = raw.toLowerCase();
+            const label = PROVIDER_LABELS[key] || capitalizeWord(raw);
+            return { label, value: raw };
+          }
+          const rawLabel = it.name || it.provider || it.id || JSON.stringify(it);
+          const value = it.provider || it.name || it.id || rawLabel;
+          const label = PROVIDER_LABELS[String(value).toLowerCase()] || rawLabel;
+          return { label, value };
+        });
+
+        if (mounted) {
+          setProviderOptions(items);
+          if (!items || items.length === 0) {
+            setProvidersError('No providers available');
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch allowed providers:', error);
+        if (mounted) {
+          setProvidersError('Failed to load providers');
+          setProviderOptions([]);
+        }
+      } finally {
+        if (mounted) setIsLoadingProviders(false);
+      }
+    };
+
+    fetchProviders();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const toggleModel = (model) => {
     setSelectedModels((prev) => {
@@ -226,11 +299,23 @@ export function CreateApiKeyCard({
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  {PROVIDER_OPTIONS.map((option) => (
-                    <SelectItem key={option} value={option}>
-                      {option}
+                  {isLoadingProviders && (
+                    <SelectItem key="loading" value="">
+                      Loading providers...
                     </SelectItem>
-                  ))}
+                  )}
+                  {!isLoadingProviders && providersError && (
+                    <SelectItem key="error" value="">
+                      Failed to load providers
+                    </SelectItem>
+                  )}
+                  {!isLoadingProviders &&
+                    providerOptions.length > 0 &&
+                    providerOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
                 </SelectGroup>
               </SelectContent>
             </Select>
