@@ -1,4 +1,13 @@
-import { forwardRef, useImperativeHandle, useCallback, useEffect, useRef, useState } from 'react';
+// Libraries
+import {
+  forwardRef,
+  useImperativeHandle,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useMemo,
+} from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
 import { LexicalComposer } from '@lexical/react/LexicalComposer';
@@ -10,9 +19,10 @@ import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext
 import { LexicalErrorBoundary } from '@lexical/react/LexicalErrorBoundary';
 import {
   BeautifulMentionsPlugin,
-  BeautifulMentionNode,
   $createBeautifulMentionNode,
+  createBeautifulMentionNode,
 } from 'lexical-beautiful-mentions';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   $getRoot,
   $createTextNode,
@@ -21,8 +31,49 @@ import {
   COMMAND_PRIORITY_HIGH,
   CLICK_COMMAND,
 } from 'lexical';
+import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+// Local imports
 import { CreateVaultDialog } from '@/components/vault/CreateVaultDialog';
+import { useVaultValue } from '@/hooks/use-vault-value';
+
+/**
+ * Custom Mention Component with hover tooltip showing vault value
+ */
+const CustomVaultMentionComponent = forwardRef(({ value, children, ...other }, ref) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const { value: vaultValue, loading, error } = useVaultValue(value, isOpen);
+
+  return (
+    <Tooltip open={isOpen} onOpenChange={setIsOpen}>
+      <TooltipTrigger asChild>
+        <span {...other} ref={ref}>
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="max-w-sm break-words">
+        {loading && (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Loader2 className="h-3 w-3 animate-spin" />
+            <span>Loading...</span>
+          </div>
+        )}
+        {error && !loading && <p className="text-xs text-destructive">Failed to fetch value</p>}
+        {vaultValue !== null && !loading && !error && (
+          <code className="text-xs whitespace-pre-wrap">{vaultValue || '(empty)'}</code>
+        )}
+      </TooltipContent>
+    </Tooltip>
+  );
+});
+
+CustomVaultMentionComponent.displayName = 'CustomVaultMentionComponent';
+
+CustomVaultMentionComponent.propTypes = {
+  value: PropTypes.string.isRequired,
+  children: PropTypes.node,
+};
 
 /**
  * Plugin to handle keyboard events
@@ -519,26 +570,32 @@ export const CustomMentionsEditor = forwardRef(
       [onVaultCreated, selectionInfo, mentionTrigger]
     );
 
-    // Initial editor configuration
-    const initialConfig = {
-      namespace: 'CustomMentionsEditor',
-      theme: {
-        paragraph: 'mb-1',
-        text: {
-          bold: 'font-bold',
-          italic: 'italic',
-          underline: 'underline',
+    // Initial editor configuration with custom mention node
+    const initialConfig = useMemo(() => {
+      const [CustomMentionNode, replacement] = createBeautifulMentionNode(
+        CustomVaultMentionComponent
+      );
+
+      return {
+        namespace: 'CustomMentionsEditor',
+        theme: {
+          paragraph: 'mb-1',
+          text: {
+            bold: 'font-bold',
+            italic: 'italic',
+            underline: 'underline',
+          },
+          beautifulMentions: {
+            '@': 'px-1 mx-px align-baseline inline-block rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300 font-medium cursor-pointer',
+            '/': 'px-1 mx-px align-baseline inline-block rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300 font-medium cursor-pointer',
+          },
         },
-        beautifulMentions: {
-          '@': 'px-1 mx-px align-baseline inline-block rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300 font-medium',
-          '/': 'px-1 mx-px align-baseline inline-block rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300 font-medium',
+        onError: (error) => {
+          console.error('Lexical error:', error);
         },
-      },
-      onError: (error) => {
-        console.error('Lexical error:', error);
-      },
-      nodes: [BeautifulMentionNode],
-    };
+        nodes: [CustomMentionNode, replacement],
+      };
+    }, []);
 
     const handleChange = useCallback(
       (editorState) => {
@@ -635,61 +692,63 @@ export const CustomMentionsEditor = forwardRef(
     );
 
     return (
-      <LexicalComposer initialConfig={initialConfig}>
-        <div className="relative h-full max-h-full overflow-hidden">
-          <PlainTextPlugin
-            contentEditable={
-              <ContentEditable
-                className={cn(
-                  'outline-none h-full max-h-full overflow-y-auto p-2 px-3 pb-2',
-                  className
-                )}
-                aria-placeholder={placeholder}
-                placeholder={
-                  <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none">
-                    {placeholder}
-                  </div>
-                }
-              />
-            }
-            ErrorBoundary={LexicalErrorBoundary}
-          />
-
-          <HistoryPlugin />
-          <OnChangePlugin onChange={handleChange} />
-          <CustomKeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
-          {mentionData.length > 0 && (
-            <CustomTriggerTrackerPlugin
-              hasTriggerRef={hasTriggerRef}
-              mentionTrigger={mentionTrigger}
+      <TooltipProvider delayDuration={300}>
+        <LexicalComposer initialConfig={initialConfig}>
+          <div className="relative h-full max-h-full overflow-hidden">
+            <PlainTextPlugin
+              contentEditable={
+                <ContentEditable
+                  className={cn(
+                    'outline-none h-full max-h-full overflow-y-auto p-2 px-3 pb-2',
+                    className
+                  )}
+                  aria-placeholder={placeholder}
+                  placeholder={
+                    <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none">
+                      {placeholder}
+                    </div>
+                  }
+                />
+              }
+              ErrorBoundary={LexicalErrorBoundary}
             />
-          )}
-          <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
-          <CustomValueSyncPlugin value={value} />
-          <ContextMenuPlugin onAddToVault={handleAddToVault} />
 
-          {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
-          <BeautifulMentionsPlugin
-            key={`mentions-${mentionData.length}`}
-            items={{
-              [mentionTrigger]: mentionData,
-            }}
-            menuComponent={MenuComponent}
-            menuItemComponent={MenuItemComponent}
-            menuItemLimit={false}
-            insertOnBlur={false}
-            showMentionsOnDelete={false}
+            <HistoryPlugin />
+            <OnChangePlugin onChange={handleChange} />
+            <CustomKeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
+            {mentionData.length > 0 && (
+              <CustomTriggerTrackerPlugin
+                hasTriggerRef={hasTriggerRef}
+                mentionTrigger={mentionTrigger}
+              />
+            )}
+            <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
+            <CustomValueSyncPlugin value={value} />
+            <ContextMenuPlugin onAddToVault={handleAddToVault} />
+
+            {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
+            <BeautifulMentionsPlugin
+              key={`mentions-${mentionData.length}`}
+              items={{
+                [mentionTrigger]: mentionData,
+              }}
+              menuComponent={MenuComponent}
+              menuItemComponent={MenuItemComponent}
+              menuItemLimit={false}
+              insertOnBlur={false}
+              showMentionsOnDelete={false}
+            />
+          </div>
+
+          {/* Vault Creation Dialog */}
+          <CreateVaultDialog
+            open={vaultDialogOpen}
+            onOpenChange={setVaultDialogOpen}
+            onVaultCreated={handleVaultCreated}
+            editVault={{ key: selectedTextForVault }}
           />
-        </div>
-
-        {/* Vault Creation Dialog */}
-        <CreateVaultDialog
-          open={vaultDialogOpen}
-          onOpenChange={setVaultDialogOpen}
-          onVaultCreated={handleVaultCreated}
-          editVault={{ key: selectedTextForVault }}
-        />
-      </LexicalComposer>
+        </LexicalComposer>
+      </TooltipProvider>
     );
   }
 );
