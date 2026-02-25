@@ -14,6 +14,15 @@ const ensureValidId = (value, label = 'id') => {
   return normalized;
 };
 
+const sanitizeQueryParams = (params = {}) =>
+  Object.fromEntries(
+    Object.entries(params).filter(([, value]) => {
+      if (value === null || value === undefined) return false;
+      if (typeof value === 'string') return value.trim() !== '';
+      return true;
+    })
+  );
+
 // ============================================
 // CUSTOMER APIs
 // ============================================
@@ -103,7 +112,9 @@ export const updateCurrencyRate = async (id, data) => {
 // ============================================
 
 export const getInvoices = async (params = {}) => {
-  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICES, { params });
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICES, {
+    params: sanitizeQueryParams(params),
+  });
   return response.data;
 };
 

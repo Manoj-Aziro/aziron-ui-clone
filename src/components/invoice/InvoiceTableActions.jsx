@@ -1,4 +1,4 @@
-import { MoreHorizontal, Eye, Edit, Send, CheckCircle, FileCheck, XCircle } from 'lucide-react';
+import { MoreHorizontal, Eye, Edit, XCircle } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,19 +8,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 
-export function InvoiceTableActions({
-  invoice,
-  onView,
-  onEdit,
-  onSubmit,
-  onApprove,
-  onFinalize,
-  onVoid,
-}) {
+export function InvoiceTableActions({ invoice, onView, onEdit, onVoid }) {
   const canEdit = invoice.status === 'draft';
-  const canSubmit = invoice.status === 'draft';
-  const canApprove = invoice.status === 'submitted';
-  const canFinalize = invoice.status === 'approved';
   const canVoid = ['draft', 'submitted', 'approved'].includes(invoice.status);
 
   return (
@@ -48,30 +37,6 @@ export function InvoiceTableActions({
             Edit
           </DropdownMenuItem>
         )}
-
-        <DropdownMenuSeparator />
-
-        {canSubmit && (
-          <DropdownMenuItem onClick={onSubmit}>
-            <Send className="mr-2 h-4 w-4" />
-            Submit for Approval
-          </DropdownMenuItem>
-        )}
-
-        {canApprove && (
-          <DropdownMenuItem onClick={onApprove}>
-            <CheckCircle className="mr-2 h-4 w-4" />
-            Approve
-          </DropdownMenuItem>
-        )}
-
-        {canFinalize && (
-          <DropdownMenuItem onClick={onFinalize}>
-            <FileCheck className="mr-2 h-4 w-4" />
-            Finalize
-          </DropdownMenuItem>
-        )}
-
         {canVoid && (
           <>
             <DropdownMenuSeparator />

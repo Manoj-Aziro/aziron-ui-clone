@@ -12,15 +12,7 @@ import {
 } from '@tanstack/react-table';
 import { toast } from 'sonner';
 
-import {
-  fetchInvoices,
-  setFilters,
-  setPagination,
-  submitInvoice,
-  approveInvoice,
-  finalizeInvoice,
-  voidInvoice,
-} from '@/redux/slices/invoiceSlice';
+import { fetchInvoices, setFilters, setPagination, voidInvoice } from '@/redux/slices/invoiceSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
 
@@ -42,7 +34,14 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMedia } from '@/components/ui/empty';
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+  EmptyContent,
+  EmptyMedia,
+} from '@/components/ui/empty';
 import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
@@ -52,6 +51,12 @@ import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
+const DEFAULT_INVOICE_LIST_SORT = '-created_at';
+
+const withInvoiceListSort = (params = {}) => ({
+  ...params,
+  sort: params.sort || DEFAULT_INVOICE_LIST_SORT,
+});
 
 const resolveInvoiceId = (invoice) => {
   const candidate = invoice?.id ?? invoice?.invoice_id;
@@ -124,7 +129,7 @@ export default function InvoiceList() {
   });
 
   useEffect(() => {
-    dispatch(fetchInvoices({ ...filters, page: 1, limit: 25 }));
+    dispatch(fetchInvoices(withInvoiceListSort({ ...filters, page: 1, limit: 25 })));
     dispatch(fetchCustomers());
     dispatch(fetchProjects());
   }, [dispatch]);
@@ -135,7 +140,9 @@ export default function InvoiceList() {
 
   const handleApplyFilters = () => {
     dispatch(setFilters(localFilters));
-    dispatch(fetchInvoices({ ...localFilters, page: 1, limit: pagination.limit }));
+    dispatch(
+      fetchInvoices(withInvoiceListSort({ ...localFilters, page: 1, limit: pagination.limit }))
+    );
   };
 
   const handleClearFilters = () => {
@@ -150,7 +157,7 @@ export default function InvoiceList() {
     };
     setLocalFilters(emptyFilters);
     dispatch(setFilters(emptyFilters));
-    dispatch(fetchInvoices({ page: 1, limit: pagination.limit }));
+    dispatch(fetchInvoices(withInvoiceListSort({ page: 1, limit: pagination.limit })));
   };
 
   const handleView = (invoice) => {
@@ -171,45 +178,6 @@ export default function InvoiceList() {
     navigate(`/invoices/${invoiceId}/edit`);
   };
 
-  const handleSubmit = async (invoice) => {
-    try {
-      const invoiceId = resolveInvoiceId(invoice);
-      if (!invoiceId) throw new Error('Invoice ID is missing for this record');
-
-      await dispatch(submitInvoice(invoiceId)).unwrap();
-      toast.success('Invoice submitted for approval');
-      dispatch(fetchInvoices({ ...filters, page: pagination.page, limit: pagination.limit }));
-    } catch (err) {
-      toast.error(err?.message || 'Failed to submit invoice');
-    }
-  };
-
-  const handleApprove = async (invoice) => {
-    try {
-      const invoiceId = resolveInvoiceId(invoice);
-      if (!invoiceId) throw new Error('Invoice ID is missing for this record');
-
-      await dispatch(approveInvoice(invoiceId)).unwrap();
-      toast.success('Invoice approved successfully');
-      dispatch(fetchInvoices({ ...filters, page: pagination.page, limit: pagination.limit }));
-    } catch (err) {
-      toast.error(err?.message || 'Failed to approve invoice');
-    }
-  };
-
-  const handleFinalize = async (invoice) => {
-    try {
-      const invoiceId = resolveInvoiceId(invoice);
-      if (!invoiceId) throw new Error('Invoice ID is missing for this record');
-
-      await dispatch(finalizeInvoice(invoiceId)).unwrap();
-      toast.success('Invoice finalized successfully');
-      dispatch(fetchInvoices({ ...filters, page: pagination.page, limit: pagination.limit }));
-    } catch (err) {
-      toast.error(err?.message || 'Failed to finalize invoice');
-    }
-  };
-
   const handleVoid = async (invoice) => {
     try {
       const invoiceId = resolveInvoiceId(invoice);
@@ -217,7 +185,11 @@ export default function InvoiceList() {
 
       await dispatch(voidInvoice(invoiceId)).unwrap();
       toast.success('Invoice voided successfully');
-      dispatch(fetchInvoices({ ...filters, page: pagination.page, limit: pagination.limit }));
+      dispatch(
+        fetchInvoices(
+          withInvoiceListSort({ ...filters, page: pagination.page, limit: pagination.limit })
+        )
+      );
     } catch (err) {
       toast.error(err?.message || 'Failed to void invoice');
     }
@@ -251,28 +223,26 @@ export default function InvoiceList() {
     }),
     columnHelper.accessor('customer_id', {
       header: 'Customer',
-      cell: (info) => <span className="text-muted-foreground">{getCustomerName(info.getValue())}</span>,
+      cell: (info) => (
+        <span className="text-muted-foreground">{getCustomerName(info.getValue())}</span>
+      ),
     }),
     columnHelper.accessor('project_id', {
       header: 'Project',
-      cell: (info) => <span className="text-muted-foreground">{getProjectName(info.getValue())}</span>,
+      cell: (info) => (
+        <span className="text-muted-foreground">{getProjectName(info.getValue())}</span>
+      ),
     }),
     columnHelper.accessor('total_amount', {
       header: 'Amount',
       cell: (info) => (
-        <CurrencyDisplay
-          amount={info.getValue()}
-          currency={info.row.original.currency}
-        />
+        <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
       ),
     }),
     columnHelper.accessor('outstanding_amount', {
       header: 'Outstanding',
       cell: (info) => (
-        <CurrencyDisplay
-          amount={info.getValue()}
-          currency={info.row.original.currency}
-        />
+        <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
       ),
     }),
     columnHelper.accessor((row) => getInvoiceAgeDays(row), {
@@ -292,9 +262,6 @@ export default function InvoiceList() {
           invoice={props.row.original}
           onView={() => handleView(props.row.original)}
           onEdit={() => handleEdit(props.row.original)}
-          onSubmit={() => handleSubmit(props.row.original)}
-          onApprove={() => handleApprove(props.row.original)}
-          onFinalize={() => handleFinalize(props.row.original)}
           onVoid={() => handleVoid(props.row.original)}
         />
       ),
@@ -334,7 +301,7 @@ export default function InvoiceList() {
       );
 
       // Fetch invoices with new pagination
-      dispatch(fetchInvoices({ ...filters, page: newPage, limit: newLimit }));
+      dispatch(fetchInvoices(withInvoiceListSort({ ...filters, page: newPage, limit: newLimit })));
     },
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -346,9 +313,7 @@ export default function InvoiceList() {
       <header className="space-y-2 flex justify-between items-start">
         <div>
           <h1 className="text-3xl font-semibold text-foreground">Invoices</h1>
-          <p className="text-muted-foreground">
-            Manage and track all customer invoices
-          </p>
+          <p className="text-muted-foreground">Manage and track all customer invoices</p>
         </div>
         <div className="flex gap-2">
           <Button
@@ -485,7 +450,9 @@ export default function InvoiceList() {
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
           <p className="font-medium">Error loading invoices</p>
-          <p className="text-sm text-destructive/80">{getErrorMessage(error, 'Failed to load invoices')}</p>
+          <p className="text-sm text-destructive/80">
+            {getErrorMessage(error, 'Failed to load invoices')}
+          </p>
         </div>
       )}
 
@@ -503,13 +470,13 @@ export default function InvoiceList() {
             </EmptyMedia>
             <EmptyTitle>No invoices found</EmptyTitle>
             <EmptyDescription>
-              {Object.values(localFilters).some(v => v)
+              {Object.values(localFilters).some((v) => v)
                 ? 'Try adjusting your filters to see more results'
                 : 'Create your first invoice to start tracking revenue'}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            {Object.values(localFilters).some(v => v) ? (
+            {Object.values(localFilters).some((v) => v) ? (
               <Button onClick={handleClearFilters}>Clear Filters</Button>
             ) : (
               <Button onClick={() => navigate('/invoices/create')}>Create Invoice</Button>
@@ -551,7 +518,6 @@ export default function InvoiceList() {
           <DataTablePagination table={table} />
         </div>
       )}
-
     </section>
   );
 }

@@ -1,25 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useParams, useNavigate } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Edit,
-  Send,
-  CheckCircle,
-  FileCheck,
-  XCircle,
-  DollarSign,
-  FileMinus,
-} from 'lucide-react';
+import { ArrowLeft, Edit, XCircle, DollarSign, FileMinus } from 'lucide-react';
 import { toast } from 'sonner';
 
-import {
-  fetchInvoice,
-  submitInvoice,
-  approveInvoice,
-  finalizeInvoice,
-  voidInvoice,
-} from '@/redux/slices/invoiceSlice';
+import { fetchInvoice, voidInvoice } from '@/redux/slices/invoiceSlice';
 import { fetchPayments } from '@/redux/slices/paymentSlice';
 import { fetchCreditNotesByInvoice } from '@/redux/slices/creditNoteSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
@@ -62,7 +47,6 @@ export default function InvoiceDetail() {
 
   const [activeTab, setActiveTab] = useState('overview');
   const [actionDialogOpen, setActionDialogOpen] = useState(false);
-  const [actionType, setActionType] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [creditNoteDialogOpen, setCreditNoteDialogOpen] = useState(false);
@@ -153,99 +137,31 @@ export default function InvoiceDetail() {
     ? Math.max(apiOutstandingAmount, 0)
     : outstandingFromTransactions;
 
-  const handleAction = (type) => {
-    setActionType(type);
-    setActionDialogOpen(true);
-  };
-
   const handleConfirmAction = async () => {
     setIsProcessing(true);
     try {
-      let action;
-      let successMessage;
       const invoiceId = invoice?.id ?? id;
 
       if (!isValidInvoiceId(invoiceId)) {
         throw new Error('Invalid invoice id');
       }
 
-      switch (actionType) {
-        case 'submit':
-          action = submitInvoice(invoiceId);
-          successMessage = 'Invoice submitted for approval';
-          break;
-        case 'approve':
-          action = approveInvoice(invoiceId);
-          successMessage = 'Invoice approved successfully';
-          break;
-        case 'finalize':
-          action = finalizeInvoice(invoiceId);
-          successMessage = 'Invoice finalized successfully';
-          break;
-        case 'void':
-          action = voidInvoice(invoiceId);
-          successMessage = 'Invoice voided successfully';
-          break;
-        default:
-          throw new Error('Unknown action type');
-      }
-
-      await dispatch(action).unwrap();
-      toast.success(successMessage);
+      await dispatch(voidInvoice(invoiceId)).unwrap();
+      toast.success('Invoice voided successfully');
       setActionDialogOpen(false);
       dispatch(fetchInvoice(id));
     } catch (err) {
-      toast.error(err?.message || `Failed to ${actionType} invoice`);
+      toast.error(err?.message || 'Failed to void invoice');
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const getActionDialogContent = () => {
-    switch (actionType) {
-      case 'submit':
-        return {
-          title: 'Submit Invoice',
-          description:
-            'Are you sure you want to submit this invoice for approval? Once submitted, you cannot edit it.',
-          confirmText: 'Submit',
-          variant: 'default',
-        };
-      case 'approve':
-        return {
-          title: 'Approve Invoice',
-          description:
-            'Are you sure you want to approve this invoice? It will move to the finalization stage.',
-          confirmText: 'Approve',
-          variant: 'default',
-        };
-      case 'finalize':
-        return {
-          title: 'Finalize Invoice',
-          description:
-            'Are you sure you want to finalize this invoice? It will be ready for payment processing.',
-          confirmText: 'Finalize',
-          variant: 'default',
-        };
-      case 'void':
-        return {
-          title: 'Void Invoice',
-          description: 'Are you sure you want to void this invoice? This action cannot be undone.',
-          confirmText: 'Void',
-          variant: 'destructive',
-        };
-      default:
-        return {};
-    }
-  };
-
   const canEdit = invoice?.status === 'draft';
-  const canSubmit = invoice?.status === 'draft';
-  const canApprove = invoice?.status === 'submitted';
-  const canFinalize = invoice?.status === 'approved';
   const canVoid = ['draft', 'submitted', 'approved'].includes(invoice?.status);
-  const canCreateCreditNote =
-    outstandingAmount > 0 && ['finalized', 'paid'].includes(invoice?.status);
+  const normalizedInvoiceStatus = String(invoice?.status || '').toLowerCase();
+  const isVoided = normalizedInvoiceStatus === 'void' || normalizedInvoiceStatus === 'voided';
+  const canCreateCreditNote = outstandingAmount > 0 && !isVoided;
 
   const getCreditNoteStatusClass = (status) => {
     const normalizedStatus = String(status || '').toLowerCase();
@@ -274,8 +190,6 @@ export default function InvoiceDetail() {
       </section>
     );
   }
-
-  const dialogContent = getActionDialogContent();
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
@@ -314,31 +228,10 @@ export default function InvoiceDetail() {
 
         {/* Action Buttons */}
         <div className="flex flex-wrap gap-2">
-          {canSubmit && (
-            <Button onClick={() => handleAction('submit')}>
-              <Send className="h-4 w-4 mr-2" />
-              Submit for Approval
-            </Button>
-          )}
-
-          {canApprove && (
-            <Button onClick={() => handleAction('approve')}>
-              <CheckCircle className="h-4 w-4 mr-2" />
-              Approve
-            </Button>
-          )}
-
-          {canFinalize && (
-            <Button onClick={() => handleAction('finalize')}>
-              <FileCheck className="h-4 w-4 mr-2" />
-              Finalize
-            </Button>
-          )}
-
           {canVoid && (
             <Button
               variant="outline"
-              onClick={() => handleAction('void')}
+              onClick={() => setActionDialogOpen(true)}
               className="text-orange-500 hover:text-orange-600"
             >
               <XCircle className="h-4 w-4 mr-2" />
@@ -479,7 +372,9 @@ export default function InvoiceDetail() {
                 {(invoice.notes || invoice.remarks) && (
                   <div>
                     <span className="text-muted-foreground">Notes</span>
-                    <p className="font-medium whitespace-pre-wrap">{invoice.notes || invoice.remarks}</p>
+                    <p className="font-medium whitespace-pre-wrap">
+                      {invoice.notes || invoice.remarks}
+                    </p>
                   </div>
                 )}
               </div>
@@ -774,10 +669,10 @@ export default function InvoiceDetail() {
         open={actionDialogOpen}
         onOpenChange={setActionDialogOpen}
         onConfirm={handleConfirmAction}
-        title={dialogContent.title}
-        description={dialogContent.description}
-        confirmText={isProcessing ? 'Processing...' : dialogContent.confirmText}
-        variant={dialogContent.variant}
+        title="Void Invoice"
+        description="Are you sure you want to void this invoice? This action cannot be undone."
+        confirmText={isProcessing ? 'Processing...' : 'Void'}
+        variant="destructive"
         disabled={isProcessing}
       />
     </section>

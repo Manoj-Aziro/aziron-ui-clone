@@ -1,6 +1,11 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import * as invoiceApi from '@/services/invoiceApiService';
 
+const toPositiveInt = (value) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : null;
+};
+
 export const initialInvoiceState = {
   invoices: [],
   currentInvoice: null,
@@ -181,7 +186,37 @@ const invoiceSlice = createSlice({
       .addCase(fetchInvoices.fulfilled, (state, action) => {
         state.loading = false;
         state.invoices = action.payload.data || [];
-        state.pagination = action.payload.pagination || initialInvoiceState.pagination;
+
+        const apiPagination = action.payload.pagination || {};
+        const requestedPage = toPositiveInt(action.meta.arg?.page);
+        const requestedLimit = toPositiveInt(action.meta.arg?.limit);
+
+        const nextPage =
+          toPositiveInt(apiPagination.page ?? apiPagination.current_page) ??
+          requestedPage ??
+          state.pagination.page;
+        const nextLimit =
+          requestedLimit ??
+          toPositiveInt(apiPagination.limit ?? apiPagination.page_size) ??
+          state.pagination.limit;
+        const nextTotal =
+          toPositiveInt(apiPagination.total ?? apiPagination.total_items) ?? state.pagination.total;
+
+        const nextTotalPagesRaw =
+          apiPagination.totalPages ??
+          apiPagination.total_pages ??
+          apiPagination.page_count ??
+          null;
+        const derivedTotalPages = Math.ceil(nextTotal / nextLimit) || 0;
+        const nextTotalPages = toPositiveInt(nextTotalPagesRaw) ?? derivedTotalPages;
+
+        state.pagination = {
+          ...state.pagination,
+          page: nextPage,
+          limit: nextLimit,
+          total: nextTotal,
+          totalPages: nextTotalPages,
+        };
       })
       .addCase(fetchInvoices.rejected, (state, action) => {
         state.loading = false;
