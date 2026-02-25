@@ -501,7 +501,14 @@ export const CustomMentionsEditor = forwardRef(
       (vaultData) => {
         setVaultDialogOpen(false);
 
+        // Notify parent component to refresh vault data FIRST
+        // This ensures mentionData is updated before we insert the mention node
+        if (onVaultCreated) {
+          onVaultCreated(vaultData);
+        }
+
         // Replace selected text with mention node
+        // Using vaultData directly (not relying on refetched mentionData) to avoid race condition
         if (selectionInfo && editorInstanceRef.current && vaultData?.key) {
           editorInstanceRef.current.update(() => {
             const root = $getRoot();
@@ -518,7 +525,7 @@ export const CustomMentionsEditor = forwardRef(
                 const beforeText = textContent.substring(0, startOffset);
                 const afterText = textContent.substring(endOffset);
 
-                // Create the mention node
+                // Create the mention node using vaultData directly
                 const mentionNode = $createBeautifulMentionNode(mentionTrigger, vaultData.key, {
                   id: vaultData.key,
                   display: vaultData.key,
@@ -566,11 +573,6 @@ export const CustomMentionsEditor = forwardRef(
 
         setSelectedTextForVault('');
         setSelectionInfo(null);
-
-        // Notify parent component to refresh vault data
-        if (onVaultCreated) {
-          onVaultCreated(vaultData);
-        }
       },
       [onVaultCreated, selectionInfo, mentionTrigger]
     );
