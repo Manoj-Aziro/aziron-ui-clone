@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { FcGoogle } from 'react-icons/fc';
+import { BsMicrosoft } from 'react-icons/bs';
 import { Eye, EyeOff } from 'lucide-react';
 
 import azironLogo from '@/assets/svg/azironLogo.svg';
@@ -110,8 +110,8 @@ export function LoginForm({
           </span>
         </div>
         <Button variant="outline" className="w-full" type="button" onClick={onSSOLogin}>
-          <FcGoogle className="mr-2 h-4 w-4" />
-          Sign in with Google
+          <BsMicrosoft className="mr-2 h-4 w-4" />
+          Sign in with Microsoft
         </Button>
       </div>
       <a href="#" className="ml-auto text-sm underline-offset-4 hover:underline">
