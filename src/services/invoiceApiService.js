@@ -1,5 +1,5 @@
 import apiClient from '@/lib/apiClient';
-import { API_ENDPOINTS } from '@/constants';
+import { API_ENDPOINTS, CURRENCY_CONFIG } from '@/constants';
 
 /**
  * Invoice API Service
@@ -264,33 +264,47 @@ export const getCreditNotesByInvoice = async (invoiceId) => {
 // REPORT APIs
 // ============================================
 
-export const getDashboardReport = async () => {
-  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_DASHBOARD);
+export const getDashboardReport = async (params = {}) => {
+  // Support both old (currency string) and new (params object) formats
+  const queryParams = typeof params === 'string' ? { currency: params } : { currency: 'USD', ...params };
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_DASHBOARD, {
+    params: queryParams
+  });
   return response.data;
 };
 
 export const getAgingReport = async (params = {}) => {
-  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_AGING, { params });
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_AGING, {
+    params: { ...params, currency: params.currency || 'USD' }
+  });
   return response.data;
 };
 
 export const getReceivablesReport = async (params = {}) => {
-  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_RECEIVABLES, { params });
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_RECEIVABLES, {
+    params: { ...params, currency: params.currency || 'USD' }
+  });
   return response.data;
 };
 
 export const getRevenueReport = async (params = {}) => {
-  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_REVENUE, { params });
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_REVENUE, {
+    params: { ...params, currency: params.currency || 'USD' }
+  });
   return response.data;
 };
 
 export const getOverdueReport = async (params = {}) => {
-  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_OVERDUE, { params });
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_OVERDUE, {
+    params: { ...params, currency: params.currency || 'USD' }
+  });
   return response.data;
 };
 
 export const getPaymentTrendsReport = async (params = {}) => {
-  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_PAYMENT_TRENDS, { params });
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_PAYMENT_TRENDS, {
+    params: { ...params, currency: params.currency || 'USD' }
+  });
   return response.data;
 };
 
@@ -301,17 +315,26 @@ export const getPaymentTrendsReport = async (params = {}) => {
 /**
  * Format currency for display
  */
-export const formatCurrency = (amount, currency = 'INR') => {
+export const formatCurrency = (amount, currency = 'USD') => {
   if (amount == null) return '-';
 
-  const formatter = new Intl.NumberFormat('en-IN', {
+  const config = CURRENCY_CONFIG[currency] || CURRENCY_CONFIG.USD;
+
+  const formatter = new Intl.NumberFormat(config.locale, {
     style: 'currency',
-    currency: currency,
+    currency: config.currency,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
 
   return formatter.format(amount);
+};
+
+/**
+ * Get currency symbol
+ */
+export const getCurrencySymbol = (currency = 'USD') => {
+  return CURRENCY_CONFIG[currency]?.symbol || '$';
 };
 
 /**

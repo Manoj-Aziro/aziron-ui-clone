@@ -108,11 +108,17 @@ export const API_ENDPOINTS = {
 };
 
 const CURRENCY_METADATA = {
-  INR: { symbol: '₹', name: 'Indian Rupee' },
-  USD: { symbol: '$', name: 'US Dollar' },
-  AUD: { symbol: 'A$', name: 'Australian Dollar' },
-  EURO: { symbol: '€', name: 'Euro' },
-  GBP: { symbol: '£', name: 'British Pound' },
+  INR: { symbol: '₹', name: 'Indian Rupee', locale: 'en-IN' },
+  USD: { symbol: '$', name: 'US Dollar', locale: 'en-US' },
+  AUD: { symbol: 'A$', name: 'Australian Dollar', locale: 'en-AU' },
+  EURO: { symbol: '€', name: 'Euro', locale: 'en-GB' },
+  GBP: { symbol: '£', name: 'British Pound', locale: 'en-GB' },
+};
+
+export const CURRENCY_CONFIG = {
+  USD: { locale: 'en-US', currency: 'USD', symbol: '$' },
+  INR: { locale: 'en-IN', currency: 'INR', symbol: '₹' },
+  AUD: { locale: 'en-AU', currency: 'AUD', symbol: 'A$' },
 };
 
 const buildCurrencyOption = (code) => ({

@@ -1,7 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { FileText, DollarSign, AlertCircle, TrendingUp } from 'lucide-react';
+import { FileText, DollarSign, AlertCircle, TrendingUp, Receipt } from 'lucide-react';
+import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
+import { CurrencySelector } from '@/components/invoice/CurrencySelector';
+import { DatePicker } from '@/components/invoice/DatePicker';
+import { getCurrencySymbol } from '@/services/invoiceApiService';
 import {
   LineChart,
   Line,
@@ -32,14 +36,14 @@ import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 
-function DashboardTooltip({ active, payload, label }) {
+function DashboardTooltip({ active, payload, label, currencySymbol }) {
   if (active && payload && payload.length) {
     return (
       <div className="rounded-lg border bg-card p-3 shadow-md">
         <p className="font-medium mb-1">{label}</p>
         {payload.map((entry, index) => (
           <p key={index} className="text-sm" style={{ color: entry.color }}>
-            {entry.name}: ₹{(entry.value || 0).toLocaleString()}
+            {entry.name}: {currencySymbol}{(entry.value || 0).toLocaleString()}
           </p>
         ))}
       </div>
@@ -68,23 +72,37 @@ const resolveInvoiceId = (invoice) => {
 export default function Dashboard() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const [selectedCurrency, setSelectedCurrency] = useCurrencyPreference('USD');
+  const [startDate, setStartDate] = useState(null);
+  const [endDate, setEndDate] = useState(null);
   const { dashboard, loading } = useSelector((state) => state.report);
   const { invoices } = useSelector((state) => state.invoice);
 
   useEffect(() => {
-    dispatch(fetchDashboardReport());
-    dispatch(fetchInvoices({ limit: 10, sort: '-created_at' })); // Get 10 most recent invoices
-  }, [dispatch]);
+    const params = { currency: selectedCurrency };
+    if (startDate) {
+      params.date_from = startDate.toISOString().split('T')[0];
+    }
+    if (endDate) {
+      params.date_to = endDate.toISOString().split('T')[0];
+    }
+    dispatch(fetchDashboardReport(params));
+    dispatch(fetchInvoices({ limit: 10, sort: '-created_at' }));
+  }, [dispatch, selectedCurrency, startDate, endDate]);
 
   const recentInvoices = invoices.slice(0, 10);
 
   // Support both legacy dashboard shape and current backend payload shape.
   const dashboardData = dashboard?.data ?? dashboard ?? {};
   const statsSource = dashboardData?.stats ?? dashboardData;
+  const reportCurrency = dashboardData?.currency || selectedCurrency;
+  const currencySymbol = getCurrencySymbol(reportCurrency);
+  
   const stats = {
     total_invoices: toNumber(statsSource?.total_invoices),
     total_value: toNumber(statsSource?.total_value ?? statsSource?.total_invoice_value),
     total_outstanding: toNumber(statsSource?.total_outstanding),
+    total_reimbursement: toNumber(statsSource?.total_reimbursement),
     collection_rate: toNumber(statsSource?.collection_rate),
   };
 
@@ -122,13 +140,39 @@ export default function Dashboard() {
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-semibold text-foreground">Invoice Dashboard</h1>
-        <p className="text-muted-foreground">Overview of your invoice management system</p>
+      <header className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="space-y-2">
+            <h1 className="text-3xl font-semibold text-foreground">Invoice Dashboard</h1>
+            <p className="text-muted-foreground">Overview of your invoice management system</p>
+          </div>
+          <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
+        </div>
+        <div className="flex items-center gap-4 flex-wrap">
+          <div className="flex items-center gap-2">
+            <label className="text-sm font-medium">From:</label>
+            <DatePicker value={startDate} onChange={setStartDate} placeholder="Start date" />
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-sm font-medium">To:</label>
+            <DatePicker value={endDate} onChange={setEndDate} placeholder="End date" />
+          </div>
+          {(startDate || endDate) && (
+            <button
+              onClick={() => {
+                setStartDate(null);
+                setEndDate(null);
+              }}
+              className="text-sm text-muted-foreground hover:text-foreground"
+            >
+              Clear dates
+            </button>
+          )}
+        </div>
       </header>
 
       {/* Stats Cards */}
-      <div className="grid items-stretch gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid items-stretch gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-5">
         {/* Total Invoices */}
         <div className="rounded-lg border bg-card p-6 space-y-3">
           <div className="flex items-center justify-between">
@@ -148,8 +192,8 @@ export default function Dashboard() {
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </div>
           <div className="space-y-1">
-            <p className="text-3xl font-bold">₹{(stats.total_value || 0).toLocaleString()}</p>
-            <p className="text-xs text-muted-foreground">All invoices</p>
+            <p className="text-2xl lg:text-3xl font-bold break-words">{currencySymbol}{(stats.total_value || 0).toLocaleString()}</p>
+            <p className="text-xs text-muted-foreground">All invoices ({reportCurrency})</p>
           </div>
         </div>
 
@@ -160,10 +204,26 @@ export default function Dashboard() {
             <AlertCircle className="h-4 w-4 text-orange-500" />
           </div>
           <div className="space-y-1">
-            <p className="text-3xl font-bold text-orange-500">
-              ₹{(stats.total_outstanding || 0).toLocaleString()}
+            <p className="text-2xl lg:text-3xl font-bold text-orange-500 break-words">
+              {currencySymbol}{(stats.total_outstanding || 0).toLocaleString()}
             </p>
-            <p className="text-xs text-muted-foreground">Pending collection</p>
+            <p className="text-xs text-muted-foreground">Pending collection ({reportCurrency})</p>
+          </div>
+        </div>
+
+        {/* Reimbursement */}
+        <div className="rounded-lg border bg-card p-6 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-muted-foreground">Reimbursement</span>
+            <Receipt className="h-4 w-4 text-blue-500" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-2xl lg:text-3xl font-bold text-blue-500 break-words">
+              {currencySymbol}{(stats.total_reimbursement || 0).toLocaleString()}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {startDate || endDate ? 'Selected period' : 'All time'} ({reportCurrency})
+            </p>
           </div>
         </div>
 
@@ -205,9 +265,9 @@ export default function Dashboard() {
                   <YAxis
                     stroke="hsl(var(--muted-foreground))"
                     fontSize={12}
-                    tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
+                    tickFormatter={(value) => `${currencySymbol}${(value / 1000).toFixed(0)}K`}
                   />
-                  <Tooltip content={<DashboardTooltip />} />
+                  <Tooltip content={<DashboardTooltip currencySymbol={currencySymbol} />} />
                   <Legend />
                   <Line
                     type="monotone"
@@ -225,9 +285,9 @@ export default function Dashboard() {
                   <YAxis
                     stroke="hsl(var(--muted-foreground))"
                     fontSize={12}
-                    tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
+                    tickFormatter={(value) => `${currencySymbol}${(value / 1000).toFixed(0)}K`}
                   />
-                  <Tooltip content={<DashboardTooltip />} />
+                  <Tooltip content={<DashboardTooltip currencySymbol={currencySymbol} />} />
                   <Legend />
                   <Bar
                     dataKey="revenue"
@@ -259,9 +319,9 @@ export default function Dashboard() {
                 <YAxis
                   stroke="hsl(var(--muted-foreground))"
                   fontSize={12}
-                  tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
+                  tickFormatter={(value) => `${currencySymbol}${(value / 1000).toFixed(0)}K`}
                 />
-                <Tooltip content={<DashboardTooltip />} />
+                <Tooltip content={<DashboardTooltip currencySymbol={currencySymbol} />} />
                 <Legend />
                 <Bar
                   dataKey="amount"

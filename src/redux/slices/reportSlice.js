@@ -26,9 +26,12 @@ export const initialReportState = {
 
 export const fetchDashboardReport = createAsyncThunk(
   'report/fetchDashboard',
-  async (_, { rejectWithValue }) => {
+  async (params = {}, { rejectWithValue }) => {
     try {
-      const response = await invoiceApi.getDashboardReport();
+      // Support both old (currency string) and new (params object) formats
+      const currency = typeof params === 'string' ? params : params.currency || 'USD';
+      const queryParams = typeof params === 'string' ? { currency } : params;
+      const response = await invoiceApi.getDashboardReport(queryParams);
       return response;
     } catch (error) {
       return rejectWithValue(error.response?.data || error.message);

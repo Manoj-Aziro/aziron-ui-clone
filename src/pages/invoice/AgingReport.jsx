@@ -3,8 +3,9 @@ import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Download, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
-import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
 
+import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
+import { CurrencySelector } from '@/components/invoice/CurrencySelector';
 import { fetchAgingReport } from '@/redux/slices/reportSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
@@ -36,10 +37,10 @@ export default function AgingReport() {
   const dispatch = useDispatch();
   const [viewMode, setViewMode] = useState('division');
   const [loading, setLoading] = useState(false);
+  const [selectedCurrency, setSelectedCurrency] = useCurrencyPreference('USD');
   const [filters, setFilters] = useState({
     division: '',
     customer_id: '',
-    currency: '',
   });
 
   const { aging: reportData } = useSelector((state) => state.report);
@@ -60,6 +61,7 @@ export default function AgingReport() {
     try {
       const params = {
         view: viewMode,
+        currency: selectedCurrency,
         ...Object.fromEntries(
           Object.entries(filters).filter(([, v]) => v !== '')
         ),
@@ -80,7 +82,6 @@ export default function AgingReport() {
     setFilters({
       division: '',
       customer_id: '',
-      currency: '',
     });
   };
 
@@ -91,6 +92,7 @@ export default function AgingReport() {
 
   // Get unique divisions from projects
   const divisions = [...new Set(projects.map((p) => p.division).filter(Boolean))];
+  const reportCurrency = reportData?.currency || selectedCurrency;
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
@@ -101,7 +103,8 @@ export default function AgingReport() {
             Analyze outstanding receivables by aging bracket
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-center">
+          <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
           <Button onClick={fetchReportData} variant="outline" size="sm">
             <RefreshCw className="h-4 w-4 mr-2" />
             Refresh
@@ -153,26 +156,6 @@ export default function AgingReport() {
           />
         </div>
 
-        <div className="flex-1 min-w-[200px]">
-          <label className="text-sm font-medium mb-2 block">Currency</label>
-          <Select
-            value={filters.currency}
-            onValueChange={(value) => handleFilterChange('currency', value)}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="All Currencies" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="">All Currencies</SelectItem>
-              {INVOICE_CURRENCY_OPTIONS.map((currency) => (
-                <SelectItem key={currency.value} value={currency.value}>
-                  {currency.shortLabel}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
         <Button onClick={handleClearFilters} variant="outline" size="sm">
           Clear Filters
         </Button>
@@ -222,8 +205,15 @@ function DivisionCurrencyView({ data, loading }) {
     );
   }
 
+  const reportCurrency = data?.currency || data[0]?.currency || 'USD';
+
   return (
     <div className="rounded-lg border bg-card">
+      <div className="p-4 border-b bg-muted/50">
+        <p className="text-sm text-muted-foreground">
+          All amounts in <span className="font-semibold">{reportCurrency}</span>
+        </p>
+      </div>
       <Table>
         <TableHeader>
           <TableRow>

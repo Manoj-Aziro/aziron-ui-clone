@@ -17,6 +17,9 @@ import {
   setAgingPage,
 } from '@/redux/slices/reportSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
+import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
+import { CurrencySelector } from '@/components/invoice/CurrencySelector';
+import { formatCurrency, getCurrencySymbol } from '@/services/invoiceApiService';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -49,6 +52,7 @@ export default function AgingReport() {
   const [reportData, setReportData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [sorting, setSorting] = useState([]);
+  const [selectedCurrency, setSelectedCurrency] = useCurrencyPreference('USD');
   const [filters, setFilters] = useState({
     customer_id: '',
     division: '',
@@ -66,12 +70,12 @@ export default function AgingReport() {
 
   useEffect(() => {
     fetchReportData();
-  }, []);
+  }, [selectedCurrency]);
 
   const fetchReportData = async () => {
     setLoading(true);
     try {
-      const params = {};
+      const params = { currency: selectedCurrency };
       if (filters.customer_id) params.customer_id = filters.customer_id;
       if (filters.division) params.division = filters.division;
       if (filters.date_from) params.date_from = filters.date_from;
@@ -117,7 +121,8 @@ export default function AgingReport() {
             Analyze outstanding receivables by aging bracket
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-center">
+          <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
           <Button onClick={fetchReportData} variant="outline" size="sm">
             <RefreshCw className="h-4 w-4 mr-2" />
             Refresh
@@ -218,7 +223,7 @@ export default function AgingReport() {
 
         {/* Summary View */}
         <TabsContent value="summary">
-          <SummaryView data={reportData} loading={loading} />
+          <SummaryView data={reportData} loading={loading} currency={selectedCurrency} />
         </TabsContent>
 
         {/* Detail View */}
@@ -226,6 +231,7 @@ export default function AgingReport() {
           <DetailView
             data={reportData}
             loading={loading}
+            currency={selectedCurrency}
             sorting={sorting}
             setSorting={setSorting}
             pagination={agingPagination}
@@ -250,7 +256,7 @@ export default function AgingReport() {
 }
 
 // Summary View Component
-function SummaryView({ data, loading }) {
+function SummaryView({ data, loading, currency = 'USD' }) {
   if (loading) return <Skeleton className="h-96 w-full" />;
   if (!data) {
     return (
@@ -262,10 +268,12 @@ function SummaryView({ data, loading }) {
     );
   }
 
+  const reportCurrency = data.currency || currency;
+
   return (
     <div className="space-y-6">
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Total Invoices</CardDescription>
@@ -274,17 +282,9 @@ function SummaryView({ data, loading }) {
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Total Outstanding</CardDescription>
+            <CardDescription>Total Outstanding ({reportCurrency})</CardDescription>
             <CardTitle className="text-2xl">
-              ₹{(data.total_outstanding || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Outstanding (USD)</CardDescription>
-            <CardTitle className="text-2xl">
-              ${(data.total_outstanding_usd || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}
+              {formatCurrency(data.total_outstanding || 0, reportCurrency)}
             </CardTitle>
           </CardHeader>
         </Card>
@@ -294,7 +294,7 @@ function SummaryView({ data, loading }) {
       <Card>
         <CardHeader>
           <CardTitle>Aging Analysis</CardTitle>
-          <CardDescription>Outstanding amounts grouped by aging period</CardDescription>
+          <CardDescription>Outstanding amounts grouped by aging period in {reportCurrency}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="rounded-lg border">
@@ -303,16 +303,15 @@ function SummaryView({ data, loading }) {
                 <TableRow>
                   <TableHead>Aging Period</TableHead>
                   <TableHead className="text-right">Invoice Count</TableHead>
-                  <TableHead className="text-right">Total Amount (INR)</TableHead>
-                  <TableHead className="text-right">Total Amount (USD)</TableHead>
+                  <TableHead className="text-right">Total Amount ({reportCurrency})</TableHead>
                   <TableHead className="text-right">% of Total</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {data.buckets && data.buckets.length > 0 ? (
                   data.buckets.map((bucket, index) => {
-                    const percentage = data.total_outstanding > 0 
-                      ? ((bucket.total_amount / data.total_outstanding) * 100).toFixed(1)
+                    const percentage = data.total_outstanding > 0
+                      ? (((bucket.total_amount || 0) / data.total_outstanding) * 100).toFixed(1)
                       : 0;
                     
                     return (
@@ -320,10 +319,7 @@ function SummaryView({ data, loading }) {
                         <TableCell className="font-medium">{bucket.bucket}</TableCell>
                         <TableCell className="text-right">{bucket.count}</TableCell>
                         <TableCell className="text-right">
-                          ₹{bucket.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          ${bucket.total_usd.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+                          {formatCurrency(bucket.total_amount || 0, reportCurrency)}
                         </TableCell>
                         <TableCell className="text-right">{percentage}%</TableCell>
                       </TableRow>
@@ -331,7 +327,7 @@ function SummaryView({ data, loading }) {
                   })
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">
                       No aging data available
                     </TableCell>
                   </TableRow>
@@ -346,7 +342,9 @@ function SummaryView({ data, loading }) {
 }
 
 // Detail View Component
-function DetailView({ data, loading, sorting, setSorting, pagination, setPagination }) {
+function DetailView({ data, loading, currency = 'USD', sorting, setSorting, pagination, setPagination }) {
+  const reportCurrency = data?.currency || currency;
+
   const columns = [
     columnHelper.accessor('invoice_number', {
       header: 'Invoice #',
@@ -365,18 +363,18 @@ function DetailView({ data, loading, sorting, setSorting, pagination, setPaginat
       cell: (info) => new Date(info.getValue()).toLocaleDateString('en-IN'),
     }),
     columnHelper.accessor('total_amount', {
-      header: 'Total Amount',
+      header: `Total Amount (${reportCurrency})`,
       cell: (info) => (
         <span className="text-right block">
-          ₹{info.getValue().toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+          {formatCurrency(info.getValue() || 0, reportCurrency)}
         </span>
       ),
     }),
     columnHelper.accessor('outstanding', {
-      header: 'Outstanding',
+      header: `Outstanding (${reportCurrency})`,
       cell: (info) => (
         <span className="text-right font-semibold block">
-          ₹{info.getValue().toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+          {formatCurrency(info.getValue() || 0, reportCurrency)}
         </span>
       ),
     }),
