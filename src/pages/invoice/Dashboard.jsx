@@ -48,6 +48,11 @@ function DashboardTooltip({ active, payload, label }) {
   return null;
 }
 
+const toNumber = (value) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
 export default function Dashboard() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -61,16 +66,30 @@ export default function Dashboard() {
 
   const recentInvoices = invoices.slice(0, 10);
 
-  // Extract data from dashboard report
-  const stats = dashboard?.stats || {
-    total_invoices: 0,
-    total_value: 0,
-    total_outstanding: 0,
-    collection_rate: 0,
+  // Support both legacy dashboard shape and current backend payload shape.
+  const dashboardData = dashboard?.data ?? dashboard ?? {};
+  const statsSource = dashboardData?.stats ?? dashboardData;
+  const stats = {
+    total_invoices: toNumber(statsSource?.total_invoices),
+    total_value: toNumber(statsSource?.total_value ?? statsSource?.total_invoice_value),
+    total_outstanding: toNumber(statsSource?.total_outstanding),
+    collection_rate: toNumber(statsSource?.collection_rate),
   };
 
-  const revenueData = dashboard?.revenue_trend || [];
-  const agingData = dashboard?.aging_summary || [];
+  const hasRevenueTrend =
+    Array.isArray(dashboardData?.revenue_trend) && dashboardData.revenue_trend.length > 0;
+
+  const revenueData = hasRevenueTrend
+    ? dashboardData.revenue_trend.map((item) => ({
+        month: item?.month || '',
+        revenue: toNumber(item?.revenue),
+      }))
+    : Object.entries(dashboardData?.revenue_by_division || {}).map(([division, revenue]) => ({
+        division,
+        revenue: toNumber(revenue),
+      }));
+
+  const agingData = Array.isArray(dashboardData?.aging_summary) ? dashboardData.aging_summary : [];
 
   if (loading) {
     return (
@@ -117,9 +136,7 @@ export default function Dashboard() {
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </div>
           <div className="space-y-1">
-            <p className="text-3xl font-bold">
-              ₹{(stats.total_value || 0).toLocaleString()}
-            </p>
+            <p className="text-3xl font-bold">₹{(stats.total_value || 0).toLocaleString()}</p>
             <p className="text-xs text-muted-foreground">All invoices</p>
           </div>
         </div>
@@ -159,7 +176,9 @@ export default function Dashboard() {
         <div className="rounded-lg border bg-card p-6 space-y-4">
           <div>
             <h2 className="text-lg font-semibold">Revenue Trend</h2>
-            <p className="text-sm text-muted-foreground">Last 6 months</p>
+            <p className="text-sm text-muted-foreground">
+              {hasRevenueTrend ? 'Last 6 months' : 'By division'}
+            </p>
           </div>
           {revenueData.length === 0 ? (
             <div className="h-80 flex items-center justify-center">
@@ -167,29 +186,45 @@ export default function Dashboard() {
             </div>
           ) : (
             <ResponsiveContainer width="100%" height={320}>
-              <LineChart data={revenueData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis
-                  dataKey="month"
-                  stroke="hsl(var(--muted-foreground))"
-                  fontSize={12}
-                />
-                <YAxis
-                  stroke="hsl(var(--muted-foreground))"
-                  fontSize={12}
-                  tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
-                />
-                <Tooltip content={<DashboardTooltip />} />
-                <Legend />
-                <Line
-                  type="monotone"
-                  dataKey="revenue"
-                  name="Revenue"
-                  stroke="hsl(var(--chart-1))"
-                  strokeWidth={2}
-                  dot={{ fill: 'hsl(var(--chart-1))' }}
-                />
-              </LineChart>
+              {hasRevenueTrend ? (
+                <LineChart data={revenueData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                  <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                  <YAxis
+                    stroke="hsl(var(--muted-foreground))"
+                    fontSize={12}
+                    tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
+                  />
+                  <Tooltip content={<DashboardTooltip />} />
+                  <Legend />
+                  <Line
+                    type="monotone"
+                    dataKey="revenue"
+                    name="Revenue"
+                    stroke="hsl(var(--chart-1))"
+                    strokeWidth={2}
+                    dot={{ fill: 'hsl(var(--chart-1))' }}
+                  />
+                </LineChart>
+              ) : (
+                <BarChart data={revenueData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                  <XAxis dataKey="division" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                  <YAxis
+                    stroke="hsl(var(--muted-foreground))"
+                    fontSize={12}
+                    tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
+                  />
+                  <Tooltip content={<DashboardTooltip />} />
+                  <Legend />
+                  <Bar
+                    dataKey="revenue"
+                    name="Revenue"
+                    fill="hsl(var(--chart-1))"
+                    radius={[4, 4, 0, 0]}
+                  />
+                </BarChart>
+              )}
             </ResponsiveContainer>
           )}
         </div>
@@ -208,11 +243,7 @@ export default function Dashboard() {
             <ResponsiveContainer width="100%" height={320}>
               <BarChart data={agingData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis
-                  dataKey="bucket"
-                  stroke="hsl(var(--muted-foreground))"
-                  fontSize={12}
-                />
+                <XAxis dataKey="bucket" stroke="hsl(var(--muted-foreground))" fontSize={12} />
                 <YAxis
                   stroke="hsl(var(--muted-foreground))"
                   fontSize={12}
@@ -251,9 +282,7 @@ export default function Dashboard() {
           <Empty>
             <EmptyHeader>
               <EmptyTitle>No invoices yet</EmptyTitle>
-              <EmptyDescription>
-                Create your first invoice to see it here
-              </EmptyDescription>
+              <EmptyDescription>Create your first invoice to see it here</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
@@ -275,9 +304,7 @@ export default function Dashboard() {
                   className="cursor-pointer hover:bg-muted/50"
                   onClick={() => navigate(`/invoices/${invoice.id}`)}
                 >
-                  <TableCell className="font-medium">
-                    {invoice.invoice_number}
-                  </TableCell>
+                  <TableCell className="font-medium">{invoice.invoice_number}</TableCell>
                   <TableCell>
                     <DateDisplay date={invoice.invoice_date} />
                   </TableCell>
@@ -285,10 +312,7 @@ export default function Dashboard() {
                     {invoice.customer?.name || 'Unknown'}
                   </TableCell>
                   <TableCell>
-                    <CurrencyDisplay
-                      amount={invoice.total_amount}
-                      currency={invoice.currency}
-                    />
+                    <CurrencyDisplay amount={invoice.total_amount} currency={invoice.currency} />
                   </TableCell>
                   <TableCell>
                     <CurrencyDisplay
