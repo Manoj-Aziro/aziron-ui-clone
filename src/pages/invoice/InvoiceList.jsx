@@ -65,6 +65,45 @@ const resolveInvoiceId = (invoice) => {
   return normalized;
 };
 
+const parseInvoiceDate = (value) => {
+  if (!value) return null;
+
+  const parsed =
+    typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      ? new Date(`${value}T00:00:00`)
+      : new Date(value);
+
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const getInvoiceAgeDays = (invoice) => {
+  const invoiceDate = parseInvoiceDate(invoice?.invoice_date);
+  if (!invoiceDate) return null;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  invoiceDate.setHours(0, 0, 0, 0);
+
+  const msPerDay = 24 * 60 * 60 * 1000;
+  return Math.max(0, Math.floor((today - invoiceDate) / msPerDay));
+};
+
+const renderAgingValue = (ageDays) => {
+  if (ageDays == null) {
+    return <span className="text-muted-foreground">-</span>;
+  }
+
+  if (ageDays <= 9) {
+    return <span className="text-emerald-700 font-medium">{ageDays}d </span>;
+  }
+
+  if (ageDays > 30) {
+    return <span className="text-red-600 font-semibold">{ageDays}d </span>;
+  }
+
+  return <span className="text-orange-600 font-medium">{ageDays}d </span>;
+};
+
 export default function InvoiceList() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -235,6 +274,11 @@ export default function InvoiceList() {
           currency={info.row.original.currency}
         />
       ),
+    }),
+    columnHelper.accessor((row) => getInvoiceAgeDays(row), {
+      id: 'aging',
+      header: 'Aging',
+      cell: (info) => renderAgingValue(info.getValue()),
     }),
     columnHelper.accessor('status', {
       header: 'Status',
