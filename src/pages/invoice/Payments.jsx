@@ -204,12 +204,18 @@ export default function Payments() {
       header: 'Invoice #',
       cell: (info) => {
         const invoiceId = info.getValue();
+        const normalizedInvoiceId =
+          invoiceId == null ? '' : String(invoiceId).trim();
+        const hasValidInvoiceId =
+          normalizedInvoiceId !== '' &&
+          normalizedInvoiceId !== 'undefined' &&
+          normalizedInvoiceId !== 'null';
         const invoiceNumber = getInvoiceNumber(invoiceId);
 
-        if (invoiceId) {
+        if (hasValidInvoiceId) {
           return (
             <button
-              onClick={() => navigate(`/invoices/${invoiceId}`)}
+              onClick={() => navigate(`/invoices/${normalizedInvoiceId}`)}
               className="font-medium text-az-primary hover:underline"
             >
               {invoiceNumber}

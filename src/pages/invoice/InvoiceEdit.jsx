@@ -36,8 +36,15 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 
+const isValidInvoiceId = (value) => {
+  if (value == null) return false;
+  const normalized = String(value).trim();
+  return normalized !== '' && normalized !== 'undefined' && normalized !== 'null';
+};
+
 export default function InvoiceEdit() {
-  const { invoiceId } = useParams();
+  const { invoiceId: routeInvoiceId } = useParams();
+  const invoiceId = isValidInvoiceId(routeInvoiceId) ? String(routeInvoiceId).trim() : null;
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { currentInvoice: invoice, loading } = useSelector((state) => state.invoice);
@@ -58,7 +65,7 @@ export default function InvoiceEdit() {
       gross_revenue: '',
       reimbursement: '0',
       tp_data: '',
-      remarks: '',
+      notes: '',
       apply_gst: false,
     },
   });
@@ -69,10 +76,12 @@ export default function InvoiceEdit() {
   useEffect(() => {
     dispatch(fetchCustomers());
     dispatch(fetchProjects());
-    if (invoiceId) {
-      dispatch(fetchInvoice(invoiceId));
+    if (!invoiceId) {
+      navigate('/invoices/list', { replace: true });
+      return;
     }
-  }, [dispatch, invoiceId]);
+    dispatch(fetchInvoice(invoiceId));
+  }, [dispatch, invoiceId, navigate]);
 
   // Pre-fill form when invoice data is loaded
   useEffect(() => {
@@ -80,7 +89,7 @@ export default function InvoiceEdit() {
       // Check if invoice is draft
       if (invoice.status !== 'draft') {
         toast.error('Only draft invoices can be edited');
-        navigate(`/invoices/${invoice.id}`);
+        navigate(`/invoices/${invoice.id || invoiceId}`);
         return;
       }
 
@@ -96,11 +105,11 @@ export default function InvoiceEdit() {
         gross_revenue: invoice.gross_revenue.toString(),
         reimbursement: String(invoice.reimbursement ?? invoice.reimbursement_amount ?? 0),
         tp_data: invoice.tp_data || '',
-        remarks: invoice.remarks || '',
+        notes: invoice.notes || invoice.remarks || '',
         apply_gst: invoice.gst_amount > 0,
       });
     }
-  }, [invoice, form, navigate]);
+  }, [invoice, form, navigate, invoiceId]);
 
   // Keep project selection valid when customer changes.
   useEffect(() => {
@@ -133,6 +142,11 @@ export default function InvoiceEdit() {
   const onSubmit = async (data) => {
     setIsSubmitting(true);
     try {
+      const targetInvoiceId = invoice?.id || invoiceId;
+      if (!isValidInvoiceId(targetInvoiceId)) {
+        throw new Error('Invalid invoice id');
+      }
+
       const payload = {
         customer_id: data.customer_id,
         project_id: data.project_id,
@@ -145,18 +159,22 @@ export default function InvoiceEdit() {
         gross_revenue: parseFloat(data.gross_revenue),
         reimbursement_amount: parseFloat(data.reimbursement || 0),
         tp_data: data.tp_data || null,
-        remarks: data.remarks || null,
+        remarks: data.notes || null,
       };
 
-      await dispatch(updateInvoice({ id: invoice.id, data: payload })).unwrap();
+      await dispatch(updateInvoice({ id: targetInvoiceId, data: payload })).unwrap();
       toast.success('Invoice updated successfully');
-      navigate(`/invoices/${invoice.id}`);
+      navigate(`/invoices/${targetInvoiceId}`);
     } catch (err) {
       toast.error(err?.message || 'Failed to update invoice');
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  if (!invoiceId) {
+    return null;
+  }
 
   if (loading || !invoice) {
     return (
@@ -174,7 +192,7 @@ export default function InvoiceEdit() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => navigate(`/invoices/${invoice.id}`)}
+            onClick={() => navigate(`/invoices/${invoice.id || invoiceId}`)}
           >
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back to Invoice
@@ -354,10 +372,10 @@ export default function InvoiceEdit() {
 
                 <FormField
                   control={form.control}
-                  name="remarks"
+                  name="notes"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Remarks (Optional)</FormLabel>
+                      <FormLabel>Notes (Optional)</FormLabel>
                       <FormControl>
                         <Textarea {...field} rows={3} placeholder="Additional notes..." />
                       </FormControl>

@@ -46,7 +46,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -56,13 +56,134 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMedia } from '@/components/ui/empty';
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+  EmptyContent,
+  EmptyMedia,
+} from '@/components/ui/empty';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
+
+const PROJECT_DEFAULT_VALUES = {
+  name: '',
+  project_code: '',
+  customer_id: '',
+  billing_type: 'fixed_price',
+  status: 'active',
+  description: '',
+  start_date: '',
+  end_date: '',
+  estimated_hours: '',
+  hourly_rate: '',
+  fixed_price: '',
+  currency: 'USD',
+  project_manager: '',
+  team_size: '',
+  priority: 'medium',
+  notes: '',
+};
+
+const toTrimmedString = (value) => String(value ?? '').trim();
+
+const toCodeToken = (value) =>
+  toTrimmedString(value)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+
+const createRandomCodeToken = (length = 4) => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let token = '';
+
+  for (let i = 0; i < length; i += 1) {
+    token += chars[Math.floor(Math.random() * chars.length)];
+  }
+
+  return token;
+};
+
+const normalizeProjectCode = (value) =>
+  toTrimmedString(value)
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .replace(/-{2,}/g, '-')
+    .slice(0, 50);
+
+const generateProjectCode = ({ projectName, customerName, randomToken }) => {
+  const customerToken = toCodeToken(customerName).slice(0, 3) || 'CUS';
+  const projectToken = toCodeToken(projectName).slice(0, 5) || 'PROJ';
+  const suffixToken = toCodeToken(randomToken).slice(0, 4) || createRandomCodeToken(4);
+
+  return `${customerToken}-${projectToken}-${suffixToken}`;
+};
+
+const toOptionalNumber = (value) => {
+  if (value === '' || value === null || value === undefined) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
+const toIsoDateStart = (value) => {
+  const date = toTrimmedString(value);
+  return date ? `${date}T00:00:00Z` : undefined;
+};
+
+const toInputDate = (value) => {
+  const normalized = toTrimmedString(value);
+  return normalized ? normalized.slice(0, 10) : '';
+};
+
+const normalizeProjectStatus = (project) => {
+  if (project.status) return project.status;
+  if (typeof project.is_active === 'boolean') {
+    return project.is_active ? 'active' : 'inactive';
+  }
+  return 'active';
+};
+
+const buildProjectPayload = (formData) => {
+  const payload = {
+    name: toTrimmedString(formData.name),
+    project_code: normalizeProjectCode(formData.project_code),
+    customer_id: formData.customer_id,
+    billing_type: formData.billing_type,
+    status: formData.status,
+  };
+
+  const currency = toTrimmedString(formData.currency);
+  if (currency) payload.currency = currency.toUpperCase();
+
+  const startDate = toIsoDateStart(formData.start_date);
+  const endDate = toIsoDateStart(formData.end_date);
+  if (startDate) payload.start_date = startDate;
+  if (endDate) payload.end_date = endDate;
+
+  const estimatedHours = toOptionalNumber(formData.estimated_hours);
+  const hourlyRate = toOptionalNumber(formData.hourly_rate);
+  const fixedPrice = toOptionalNumber(formData.fixed_price);
+  const teamSize = toOptionalNumber(formData.team_size);
+
+  if (estimatedHours !== undefined) payload.estimated_hours = estimatedHours;
+  if (hourlyRate !== undefined) payload.hourly_rate = hourlyRate;
+  if (fixedPrice !== undefined) payload.fixed_price = fixedPrice;
+  if (teamSize !== undefined) payload.team_size = Math.max(1, Math.trunc(teamSize));
+
+  ['description', 'project_manager', 'priority', 'notes'].forEach((field) => {
+    const value = toTrimmedString(formData[field]);
+    if (value) {
+      payload[field] = value;
+    }
+  });
+
+  return payload;
+};
 
 export default function Projects() {
   const dispatch = useDispatch();
@@ -74,37 +195,53 @@ export default function Projects() {
   const [selectedProject, setSelectedProject] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [projectToDelete, setProjectToDelete] = useState(null);
+  const [selectedBillingType, setSelectedBillingType] = useState(
+    PROJECT_DEFAULT_VALUES.billing_type
+  );
+  const [isProjectCodeManuallyEdited, setIsProjectCodeManuallyEdited] = useState(false);
+  const [projectCodeSuffix, setProjectCodeSuffix] = useState(() => createRandomCodeToken(4));
 
   const form = useForm({
-    defaultValues: {
-      name: '',
-      customer_id: '',
-      division: '',
-      team: '',
-      gst_applicable: false,
-      is_active: true,
-    },
+    defaultValues: PROJECT_DEFAULT_VALUES,
   });
 
   useEffect(() => {
-    dispatch(fetchProjects({
-      page: pagination.page,
-      limit: pagination.limit,
-    }));
+    dispatch(
+      fetchProjects({
+        page: pagination.page,
+        limit: pagination.limit,
+      })
+    );
     dispatch(fetchCustomers());
   }, [dispatch, pagination.page, pagination.limit]);
+
+  const getCustomerNameById = (customerId) => {
+    const customer = customers.find((c) => c.id === customerId);
+    return customer?.name || '';
+  };
+
+  const updateAutoProjectCode = (projectName, customerId) => {
+    if (isProjectCodeManuallyEdited) return;
+
+    const generatedCode = generateProjectCode({
+      projectName,
+      customerName: getCustomerNameById(customerId),
+      randomToken: projectCodeSuffix,
+    });
+
+    form.setValue('project_code', generatedCode, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+  };
 
   const handleCreate = () => {
     setIsEditMode(false);
     setSelectedProject(null);
-    form.reset({
-      name: '',
-      customer_id: '',
-      division: '',
-      team: '',
-      gst_applicable: false,
-      is_active: true,
-    });
+    form.reset(PROJECT_DEFAULT_VALUES);
+    setSelectedBillingType(PROJECT_DEFAULT_VALUES.billing_type);
+    setIsProjectCodeManuallyEdited(false);
+    setProjectCodeSuffix(createRandomCodeToken(4));
     setIsDialogOpen(true);
   };
 
@@ -112,13 +249,26 @@ export default function Projects() {
     setIsEditMode(true);
     setSelectedProject(project);
     form.reset({
-      name: project.name,
-      customer_id: project.customer_id,
-      division: project.division,
-      team: project.team,
-      gst_applicable: project.gst_applicable,
-      is_active: project.is_active,
+      name: project.name || '',
+      project_code: project.project_code || '',
+      customer_id: project.customer_id || '',
+      billing_type: project.billing_type || 'fixed_price',
+      status: normalizeProjectStatus(project),
+      description: project.description || '',
+      start_date: toInputDate(project.start_date),
+      end_date: toInputDate(project.end_date),
+      estimated_hours: project.estimated_hours ?? '',
+      hourly_rate: project.hourly_rate ?? '',
+      fixed_price: project.fixed_price ?? '',
+      currency: project.currency || 'USD',
+      project_manager: project.project_manager || '',
+      team_size: project.team_size ?? '',
+      priority: project.priority || 'medium',
+      notes: project.notes || '',
     });
+    setSelectedBillingType(project.billing_type || 'fixed_price');
+    setIsProjectCodeManuallyEdited(Boolean(project.project_code));
+    setProjectCodeSuffix(createRandomCodeToken(4));
     setIsDialogOpen(true);
   };
 
@@ -140,23 +290,30 @@ export default function Projects() {
 
   const onSubmit = async (data) => {
     try {
+      const payload = buildProjectPayload(data);
+
       if (isEditMode) {
-        await dispatch(updateProject({ id: selectedProject.id, data })).unwrap();
+        await dispatch(updateProject({ id: selectedProject.id, data: payload })).unwrap();
         toast.success('Project updated successfully');
       } else {
-        await dispatch(createProject(data)).unwrap();
+        await dispatch(createProject(payload)).unwrap();
         toast.success('Project created successfully');
       }
       setIsDialogOpen(false);
-      form.reset();
+      form.reset(PROJECT_DEFAULT_VALUES);
+      setSelectedBillingType(PROJECT_DEFAULT_VALUES.billing_type);
+      setIsProjectCodeManuallyEdited(false);
+      setProjectCodeSuffix(createRandomCodeToken(4));
     } catch (err) {
       toast.error(err?.message || 'Failed to save project');
     }
   };
 
-  const getCustomerName = (customerId) => {
-    const customer = customers.find((c) => c.id === customerId);
-    return customer?.name || 'Unknown';
+  const statusBadgeClass = (status) => {
+    if (status === 'active') return 'bg-green-500 text-white';
+    if (status === 'completed') return 'bg-blue-500 text-white';
+    if (status === 'on_hold') return 'bg-amber-500 text-white';
+    return 'bg-gray-500 text-white';
   };
 
   const columns = [
@@ -164,39 +321,39 @@ export default function Projects() {
       header: 'Project Name',
       cell: (info) => <span className="font-medium">{info.getValue()}</span>,
     }),
+    columnHelper.accessor('project_code', {
+      header: 'Code',
+      cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
+    }),
     columnHelper.accessor('customer_id', {
       header: 'Customer',
-      cell: (info) => <span className="text-muted-foreground">{getCustomerName(info.getValue())}</span>,
-    }),
-    columnHelper.accessor('division', {
-      header: 'Division',
-      cell: (info) => info.getValue(),
-    }),
-    columnHelper.accessor('team', {
-      header: 'Team',
-      cell: (info) => info.getValue(),
-    }),
-    columnHelper.accessor('gst_applicable', {
-      header: 'GST',
       cell: (info) => (
-        <span
-          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-            info.getValue() ? 'bg-blue-500 text-white' : 'bg-gray-500 text-white'
-          }`}
-        >
-          {info.getValue() ? 'Yes' : 'No'}
+        <span className="text-muted-foreground">
+          {getCustomerNameById(info.getValue()) || 'Unknown'}
         </span>
       ),
     }),
-    columnHelper.accessor('is_active', {
-      header: 'Active',
+    columnHelper.accessor('billing_type', {
+      header: 'Billing Type',
+      cell: (info) => (
+        <span className="text-muted-foreground">
+          {info.getValue() === 'time_and_material' ? 'Time & Material' : 'Fixed Price'}
+        </span>
+      ),
+    }),
+    columnHelper.accessor('currency', {
+      header: 'Currency',
+      cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
+    }),
+    columnHelper.accessor('status', {
+      header: 'Status',
       cell: (info) => (
         <span
-          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-            info.getValue() ? 'bg-green-500 text-white' : 'bg-gray-500 text-white'
-          }`}
+          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${statusBadgeClass(
+            info.getValue()
+          )}`}
         >
-          {info.getValue() ? 'Active' : 'Inactive'}
+          {info.getValue() || 'inactive'}
         </span>
       ),
     }),
@@ -205,11 +362,7 @@ export default function Projects() {
       header: 'Actions',
       cell: (props) => (
         <div className="flex gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => handleEdit(props.row.original)}
-          >
+          <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
             <Edit className="h-4 w-4" />
           </Button>
           <Button
@@ -261,7 +414,7 @@ export default function Projects() {
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="space-y-2 flex justify-between items-start">
+      <header className="flex items-start justify-between space-y-2">
         <div>
           <h1 className="text-3xl font-semibold text-foreground">Projects</h1>
           <p className="text-muted-foreground">
@@ -269,15 +422,17 @@ export default function Projects() {
           </p>
         </div>
         <Button variant="outline" onClick={handleCreate}>
-          <Plus className="h-4 w-4 mr-2" />
+          <Plus className="mr-2 h-4 w-4" />
           Add Project
         </Button>
       </header>
 
       {error && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
+        <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
           <p className="font-medium">Error loading projects</p>
-          <p className="text-sm text-destructive/80">{getErrorMessage(error, 'Failed to load projects')}</p>
+          <p className="text-sm text-destructive/80">
+            {getErrorMessage(error, 'Failed to load projects')}
+          </p>
         </div>
       )}
 
@@ -294,9 +449,7 @@ export default function Projects() {
               <Plus className="h-10 w-10 text-muted-foreground" />
             </EmptyMedia>
             <EmptyTitle>No projects yet</EmptyTitle>
-            <EmptyDescription>
-              Create a project to link invoices to customers
-            </EmptyDescription>
+            <EmptyDescription>Create a project to link invoices to customers</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Button onClick={handleCreate}>Add Project</Button>
@@ -334,9 +487,8 @@ export default function Projects() {
         </div>
       )}
 
-      {/* Create/Edit Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-4xl">
           <DialogHeader>
             <DialogTitle>{isEditMode ? 'Edit Project' : 'Create Project'}</DialogTitle>
             <DialogDescription>
@@ -349,12 +501,58 @@ export default function Projects() {
                 <FormField
                   control={form.control}
                   name="name"
-                  rules={{ required: 'Project name is required', minLength: { value: 2, message: 'Name must be at least 2 characters' } }}
+                  rules={{
+                    required: 'Project name is required',
+                    minLength: { value: 2, message: 'Name must be at least 2 characters' },
+                  }}
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Project Name *</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Project name" />
+                        <Input
+                          {...field}
+                          placeholder="Project name"
+                          onChange={(event) => {
+                            const nextName = event.target.value;
+                            field.onChange(nextName);
+                            updateAutoProjectCode(nextName, form.getValues('customer_id'));
+                          }}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="project_code"
+                  rules={{ required: 'Project code is required' }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Project Code *</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="PROJ-2026-001"
+                          onChange={(event) => {
+                            const normalizedCode = normalizeProjectCode(event.target.value);
+
+                            if (normalizedCode) {
+                              field.onChange(normalizedCode);
+                              setIsProjectCodeManuallyEdited(true);
+                              return;
+                            }
+
+                            setIsProjectCodeManuallyEdited(false);
+                            const regeneratedCode = generateProjectCode({
+                              projectName: form.getValues('name'),
+                              customerName: getCustomerNameById(form.getValues('customer_id')),
+                              randomToken: projectCodeSuffix,
+                            });
+                            field.onChange(regeneratedCode);
+                          }}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -371,7 +569,10 @@ export default function Projects() {
                       <FormControl>
                         <EntitySearchSelect
                           value={field.value}
-                          onValueChange={field.onChange}
+                          onValueChange={(value) => {
+                            field.onChange(value);
+                            updateAutoProjectCode(form.getValues('name'), value);
+                          }}
                           placeholder="Select customer"
                           searchPlaceholder="Search customer..."
                           emptyText="No customers found"
@@ -388,20 +589,26 @@ export default function Projects() {
 
                 <FormField
                   control={form.control}
-                  name="division"
-                  rules={{ required: 'Division is required' }}
+                  name="billing_type"
+                  rules={{ required: 'Billing type is required' }}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Division *</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
+                      <FormLabel>Billing Type *</FormLabel>
+                      <Select
+                        onValueChange={(value) => {
+                          field.onChange(value);
+                          setSelectedBillingType(value);
+                        }}
+                        value={field.value}
+                      >
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Select division" />
+                            <SelectValue placeholder="Select billing type" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="Aziro India">Aziro India</SelectItem>
-                          <SelectItem value="Aziro US">Aziro US</SelectItem>
+                          <SelectItem value="fixed_price">Fixed Price</SelectItem>
+                          <SelectItem value="time_and_material">Time & Material</SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -411,49 +618,111 @@ export default function Projects() {
 
                 <FormField
                   control={form.control}
-                  name="team"
-                  rules={{ required: 'Team is required' }}
+                  name="status"
+                  rules={{ required: 'Status is required' }}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Team *</FormLabel>
+                      <FormLabel>Status *</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select status" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="active">Active</SelectItem>
+                          <SelectItem value="on_hold">On Hold</SelectItem>
+                          <SelectItem value="completed">Completed</SelectItem>
+                          <SelectItem value="inactive">Inactive</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="currency"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Currency</FormLabel>
                       <FormControl>
-                        <Input {...field} placeholder="Team name" />
+                        <Input {...field} placeholder="USD" maxLength={3} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
-              </div>
 
-              <div className="flex items-center gap-8">
                 <FormField
                   control={form.control}
-                  name="gst_applicable"
+                  name="start_date"
                   render={({ field }) => (
-                    <FormItem className="flex items-center gap-2 space-y-0">
+                    <FormItem>
+                      <FormLabel>Start Date</FormLabel>
                       <FormControl>
-                        <Switch
-                          checked={field.value}
-                          onCheckedChange={field.onChange}
-                        />
+                        <Input {...field} type="date" />
                       </FormControl>
-                      <FormLabel className="!mt-0 cursor-pointer">GST Applicable (18%)</FormLabel>
+                      <FormMessage />
                     </FormItem>
                   )}
                 />
 
                 <FormField
                   control={form.control}
-                  name="is_active"
+                  name="end_date"
                   render={({ field }) => (
-                    <FormItem className="flex items-center gap-2 space-y-0">
+                    <FormItem>
+                      <FormLabel>End Date</FormLabel>
                       <FormControl>
-                        <Switch
-                          checked={field.value}
-                          onCheckedChange={field.onChange}
-                        />
+                        <Input {...field} type="date" />
                       </FormControl>
-                      <FormLabel className="!mt-0 cursor-pointer">Active</FormLabel>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                {selectedBillingType === 'time_and_material' ? (
+                  <FormField
+                    control={form.control}
+                    name="hourly_rate"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Hourly Rate</FormLabel>
+                        <FormControl>
+                          <Input {...field} type="number" min="0" step="0.01" placeholder="85.00" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                ) : null}
+
+                <FormField
+                  control={form.control}
+                  name="project_manager"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Project Manager</FormLabel>
+                      <FormControl>
+                        <Input {...field} placeholder="Project manager name" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="notes"
+                  render={({ field }) => (
+                    <FormItem className="col-span-2">
+                      <FormLabel>Notes</FormLabel>
+                      <FormControl>
+                        <Textarea {...field} rows={3} placeholder="Additional project notes" />
+                      </FormControl>
+                      <FormMessage />
                     </FormItem>
                   )}
                 />
@@ -470,7 +739,6 @@ export default function Projects() {
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirmation Dialog */}
       <ConfirmDialog
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}

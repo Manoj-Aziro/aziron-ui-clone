@@ -53,6 +53,18 @@ const toNumber = (value) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
+const resolveInvoiceId = (invoice) => {
+  const candidate = invoice?.id ?? invoice?.invoice_id;
+  if (candidate == null) return null;
+
+  const normalized = String(candidate).trim();
+  if (!normalized || normalized === 'undefined' || normalized === 'null') {
+    return null;
+  }
+
+  return normalized;
+};
+
 export default function Dashboard() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -298,12 +310,17 @@ export default function Dashboard() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {recentInvoices.map((invoice) => (
-                <TableRow
-                  key={invoice.id}
-                  className="cursor-pointer hover:bg-muted/50"
-                  onClick={() => navigate(`/invoices/${invoice.id}`)}
-                >
+              {recentInvoices.map((invoice) => {
+                const invoiceId = resolveInvoiceId(invoice);
+
+                return (
+                  <TableRow
+                    key={invoiceId || invoice.invoice_number}
+                    className={invoiceId ? 'cursor-pointer hover:bg-muted/50' : ''}
+                    onClick={() => {
+                      if (invoiceId) navigate(`/invoices/${invoiceId}`);
+                    }}
+                  >
                   <TableCell className="font-medium">{invoice.invoice_number}</TableCell>
                   <TableCell>
                     <DateDisplay date={invoice.invoice_date} />
@@ -323,8 +340,9 @@ export default function Dashboard() {
                   <TableCell>
                     <InvoiceStatusBadge status={invoice.status} />
                   </TableCell>
-                </TableRow>
-              ))}
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         )}

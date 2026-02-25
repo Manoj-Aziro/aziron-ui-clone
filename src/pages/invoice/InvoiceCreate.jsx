@@ -42,6 +42,19 @@ const STEPS = [
   { number: 3, title: 'Review & Submit', description: 'Confirm invoice details' },
 ];
 
+const resolveInvoiceId = (payload) => {
+  const invoice = payload?.data ?? payload ?? {};
+  const candidate = invoice?.id ?? invoice?.invoice_id;
+  if (candidate == null) return null;
+
+  const normalized = String(candidate).trim();
+  if (!normalized || normalized === 'undefined' || normalized === 'null') {
+    return null;
+  }
+
+  return normalized;
+};
+
 export default function InvoiceCreate() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -66,8 +79,7 @@ export default function InvoiceCreate() {
       currency: 'INR',
       gross_revenue: '',
       reimbursement: '0',
-      tp_data: '',
-      remarks: '',
+      notes: '',
       apply_gst: false,
     },
   });
@@ -179,14 +191,9 @@ export default function InvoiceCreate() {
     if (!value) return true;
     const [year, month, day] = value.split('-').map(Number);
     const selectedDate = new Date(year, (month || 1) - 1, day || 1);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
 
     if (Number.isNaN(selectedDate.getTime())) {
       return 'Invalid invoice date';
-    }
-    if (selectedDate > today) {
-      return 'Invoice date cannot be in the future';
     }
     return true;
   };
@@ -232,13 +239,20 @@ export default function InvoiceCreate() {
         currency: data.currency,
         gross_revenue: parseFloat(data.gross_revenue),
         reimbursement_amount: parseFloat(data.reimbursement || 0),
-        tp_data: data.tp_data || null,
-        remarks: data.remarks || null,
+        remarks: data.notes || null,
       };
 
       const result = await dispatch(createInvoice(payload)).unwrap();
+      const invoiceId = resolveInvoiceId(result);
       toast.success('Invoice created successfully');
-      navigate(`/invoices/${result.id}`);
+
+      if (!invoiceId) {
+        toast.error('Invoice created but invoice ID is missing');
+        navigate('/invoices/list');
+        return;
+      }
+
+      navigate(`/invoices/${invoiceId}`);
     } catch (err) {
       toast.error(err?.message || 'Failed to create invoice');
     } finally {
@@ -477,24 +491,10 @@ export default function InvoiceCreate() {
 
                   <FormField
                     control={form.control}
-                    name="tp_data"
+                    name="notes"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>TP Data (Optional)</FormLabel>
-                        <FormControl>
-                          <Input {...field} placeholder="e.g. TP-2026-Q1" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="remarks"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Remarks (Optional)</FormLabel>
+                        <FormLabel>Notes (Optional)</FormLabel>
                         <FormControl>
                           <Textarea {...field} rows={3} placeholder="Additional notes..." />
                         </FormControl>
@@ -719,16 +719,10 @@ export default function InvoiceCreate() {
                             <p className="font-medium">{watchedValues.po_number}</p>
                           </div>
                         )}
-                        {watchedValues.tp_data && (
-                          <div>
-                            <span className="text-muted-foreground">TP Data:</span>
-                            <p className="font-medium">{watchedValues.tp_data}</p>
-                          </div>
-                        )}
-                        {watchedValues.remarks && (
+                        {watchedValues.notes && (
                           <div className="col-span-2">
-                            <span className="text-muted-foreground">Remarks:</span>
-                            <p className="font-medium whitespace-pre-wrap">{watchedValues.remarks}</p>
+                            <span className="text-muted-foreground">Notes:</span>
+                            <p className="font-medium whitespace-pre-wrap">{watchedValues.notes}</p>
                           </div>
                         )}
                       </div>

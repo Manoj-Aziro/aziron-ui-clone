@@ -56,7 +56,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
       payment_amount: '',
       payment_method: 'Wire Transfer',
       reference_number: '',
-      remarks: '',
+      notes: '',
     },
   });
 
@@ -109,7 +109,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
         payment_amount: parseFloat(data.payment_amount),
         payment_method: data.payment_method,
         reference_number: data.reference_number || null,
-        remarks: data.remarks || null,
+        remarks: data.notes || null,
       };
 
       await dispatch(recordPayment(payload)).unwrap();
@@ -265,13 +265,13 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
               )}
             />
 
-            {/* Remarks */}
+            {/* Notes */}
             <FormField
               control={form.control}
-              name="remarks"
+              name="notes"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Remarks</FormLabel>
+                  <FormLabel>Notes</FormLabel>
                   <FormControl>
                     <Textarea
                       {...field}

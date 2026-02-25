@@ -1,4 +1,4 @@
-import { MoreHorizontal, Eye, Edit, Trash2, Send, CheckCircle, FileCheck, XCircle } from 'lucide-react';
+import { MoreHorizontal, Eye, Edit, Send, CheckCircle, FileCheck, XCircle } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,7 +8,15 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 
-export function InvoiceTableActions({ invoice, onView, onEdit, onDelete, onSubmit, onApprove, onFinalize, onVoid }) {
+export function InvoiceTableActions({
+  invoice,
+  onView,
+  onEdit,
+  onSubmit,
+  onApprove,
+  onFinalize,
+  onVoid,
+}) {
   const canEdit = invoice.status === 'draft';
   const canSubmit = invoice.status === 'draft';
   const canApprove = invoice.status === 'submitted';
@@ -70,16 +78,6 @@ export function InvoiceTableActions({ invoice, onView, onEdit, onDelete, onSubmi
             <DropdownMenuItem onClick={onVoid} className="text-destructive">
               <XCircle className="mr-2 h-4 w-4" />
               Void Invoice
-            </DropdownMenuItem>
-          </>
-        )}
-
-        {canEdit && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={onDelete} className="text-destructive">
-              <Trash2 className="mr-2 h-4 w-4" />
-              Delete
             </DropdownMenuItem>
           </>
         )}

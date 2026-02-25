@@ -6,6 +6,14 @@ import { API_ENDPOINTS } from '@/constants';
  * Provides methods for all invoice-related API operations
  */
 
+const ensureValidId = (value, label = 'id') => {
+  const normalized = String(value ?? '').trim();
+  if (!normalized || normalized === 'undefined' || normalized === 'null') {
+    throw new Error(`Invalid ${label}`);
+  }
+  return normalized;
+};
+
 // ============================================
 // CUSTOMER APIs
 // ============================================
@@ -100,7 +108,7 @@ export const getInvoices = async (params = {}) => {
 };
 
 export const getInvoice = async (id) => {
-  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICE(id));
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICE(ensureValidId(id, 'invoice id')));
   return response.data;
 };
 
@@ -196,7 +204,9 @@ export const getAdvancePayments = async (customerId) => {
 };
 
 export const getPaymentsByInvoice = async (invoiceId) => {
-  const response = await apiClient.get(API_ENDPOINTS.INVOICE.PAYMENT_BY_INVOICE(invoiceId));
+  const response = await apiClient.get(
+    API_ENDPOINTS.INVOICE.PAYMENT_BY_INVOICE(ensureValidId(invoiceId, 'invoice id'))
+  );
   return response.data;
 };
 
@@ -226,14 +236,16 @@ export const getInvoiceAllocations = async (invoiceId) => {
 
 export const createCreditNote = async (invoiceId, data) => {
   const response = await apiClient.post(
-    API_ENDPOINTS.INVOICE.INVOICE_CREDIT_NOTES(invoiceId),
+    API_ENDPOINTS.INVOICE.INVOICE_CREDIT_NOTES(ensureValidId(invoiceId, 'invoice id')),
     data
   );
   return response.data;
 };
 
 export const getCreditNotesByInvoice = async (invoiceId) => {
-  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICE_CREDIT_NOTES(invoiceId));
+  const response = await apiClient.get(
+    API_ENDPOINTS.INVOICE.INVOICE_CREDIT_NOTES(ensureValidId(invoiceId, 'invoice id'))
+  );
   return response.data;
 };
 

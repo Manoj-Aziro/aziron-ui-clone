@@ -8,7 +8,6 @@ import {
   CheckCircle,
   FileCheck,
   XCircle,
-  Trash2,
   DollarSign,
   FileMinus,
 } from 'lucide-react';
@@ -20,7 +19,6 @@ import {
   approveInvoice,
   finalizeInvoice,
   voidInvoice,
-  deleteInvoice,
 } from '@/redux/slices/invoiceSlice';
 import { fetchPayments } from '@/redux/slices/paymentSlice';
 import { fetchCreditNotesByInvoice } from '@/redux/slices/creditNoteSlice';
@@ -45,8 +43,15 @@ import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 
+const isValidInvoiceId = (value) => {
+  if (value == null) return false;
+  const normalized = String(value).trim();
+  return normalized !== '' && normalized !== 'undefined' && normalized !== 'null';
+};
+
 export default function InvoiceDetail() {
-  const { invoiceId: id } = useParams();
+  const { invoiceId: routeInvoiceId } = useParams();
+  const id = isValidInvoiceId(routeInvoiceId) ? String(routeInvoiceId).trim() : null;
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { currentInvoice: invoice, loading } = useSelector((state) => state.invoice);
@@ -63,12 +68,15 @@ export default function InvoiceDetail() {
   const [creditNoteDialogOpen, setCreditNoteDialogOpen] = useState(false);
 
   useEffect(() => {
-    if (id) {
-      dispatch(fetchInvoice(id));
-      dispatch(fetchPayments({ invoice_id: id }));
-      dispatch(fetchCreditNotesByInvoice(id));
+    if (!id) {
+      navigate('/invoices/list', { replace: true });
+      return;
     }
-  }, [dispatch, id]);
+
+    dispatch(fetchInvoice(id));
+    dispatch(fetchPayments({ invoice_id: id }));
+    dispatch(fetchCreditNotesByInvoice(id));
+  }, [dispatch, id, navigate]);
 
   // Load customers and projects data
   useEffect(() => {
@@ -155,27 +163,28 @@ export default function InvoiceDetail() {
     try {
       let action;
       let successMessage;
+      const invoiceId = invoice?.id ?? id;
+
+      if (!isValidInvoiceId(invoiceId)) {
+        throw new Error('Invalid invoice id');
+      }
 
       switch (actionType) {
         case 'submit':
-          action = submitInvoice(invoice.id);
+          action = submitInvoice(invoiceId);
           successMessage = 'Invoice submitted for approval';
           break;
         case 'approve':
-          action = approveInvoice(invoice.id);
+          action = approveInvoice(invoiceId);
           successMessage = 'Invoice approved successfully';
           break;
         case 'finalize':
-          action = finalizeInvoice(invoice.id);
+          action = finalizeInvoice(invoiceId);
           successMessage = 'Invoice finalized successfully';
           break;
         case 'void':
-          action = voidInvoice(invoice.id);
+          action = voidInvoice(invoiceId);
           successMessage = 'Invoice voided successfully';
-          break;
-        case 'delete':
-          action = deleteInvoice(invoice.id);
-          successMessage = 'Invoice deleted successfully';
           break;
         default:
           throw new Error('Unknown action type');
@@ -184,12 +193,7 @@ export default function InvoiceDetail() {
       await dispatch(action).unwrap();
       toast.success(successMessage);
       setActionDialogOpen(false);
-
-      if (actionType === 'delete') {
-        navigate('/invoices/list');
-      } else {
-        dispatch(fetchInvoice(id));
-      }
+      dispatch(fetchInvoice(id));
     } catch (err) {
       toast.error(err?.message || `Failed to ${actionType} invoice`);
     } finally {
@@ -230,14 +234,6 @@ export default function InvoiceDetail() {
           confirmText: 'Void',
           variant: 'destructive',
         };
-      case 'delete':
-        return {
-          title: 'Delete Invoice',
-          description:
-            'Are you sure you want to delete this invoice? This action cannot be undone.',
-          confirmText: 'Delete',
-          variant: 'destructive',
-        };
       default:
         return {};
     }
@@ -248,7 +244,6 @@ export default function InvoiceDetail() {
   const canApprove = invoice?.status === 'submitted';
   const canFinalize = invoice?.status === 'approved';
   const canVoid = ['draft', 'submitted', 'approved'].includes(invoice?.status);
-  const canDelete = invoice?.status === 'draft';
   const canCreateCreditNote =
     outstandingAmount > 0 && ['finalized', 'paid'].includes(invoice?.status);
 
@@ -266,6 +261,10 @@ export default function InvoiceDetail() {
         return 'bg-slate-100 text-slate-700';
     }
   };
+
+  if (!id) {
+    return null;
+  }
 
   if (loading || !invoice) {
     return (
@@ -344,17 +343,6 @@ export default function InvoiceDetail() {
             >
               <XCircle className="h-4 w-4 mr-2" />
               Void Invoice
-            </Button>
-          )}
-
-          {canDelete && (
-            <Button
-              variant="outline"
-              onClick={() => handleAction('delete')}
-              className="text-destructive hover:text-destructive"
-            >
-              <Trash2 className="h-4 w-4 mr-2" />
-              Delete
             </Button>
           )}
 
@@ -488,10 +476,10 @@ export default function InvoiceDetail() {
                     <p className="font-medium">{invoice.tp_data}</p>
                   </div>
                 )}
-                {invoice.remarks && (
+                {(invoice.notes || invoice.remarks) && (
                   <div>
-                    <span className="text-muted-foreground">Remarks</span>
-                    <p className="font-medium whitespace-pre-wrap">{invoice.remarks}</p>
+                    <span className="text-muted-foreground">Notes</span>
+                    <p className="font-medium whitespace-pre-wrap">{invoice.notes || invoice.remarks}</p>
                   </div>
                 )}
               </div>
@@ -630,7 +618,7 @@ export default function InvoiceDetail() {
                       <TableHead>Method</TableHead>
                       <TableHead>Reference</TableHead>
                       <TableHead>Recorded By</TableHead>
-                      <TableHead>Remarks</TableHead>
+                      <TableHead>Notes</TableHead>
                       <TableHead>Status</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -658,7 +646,7 @@ export default function InvoiceDetail() {
                           {payment.recorded_by || '-'}
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground max-w-xs truncate">
-                          {payment.remarks || '-'}
+                          {payment.notes || payment.remarks || '-'}
                         </TableCell>
                         <TableCell>
                           <span

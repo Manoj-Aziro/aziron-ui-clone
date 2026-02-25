@@ -16,7 +16,6 @@ import {
   fetchInvoices,
   setFilters,
   setPagination,
-  deleteInvoice,
   submitInvoice,
   approveInvoice,
   finalizeInvoice,
@@ -44,7 +43,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMedia } from '@/components/ui/empty';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
@@ -55,6 +53,18 @@ import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
 
+const resolveInvoiceId = (invoice) => {
+  const candidate = invoice?.id ?? invoice?.invoice_id;
+  if (candidate == null) return null;
+
+  const normalized = String(candidate).trim();
+  if (!normalized || normalized === 'undefined' || normalized === 'null') {
+    return null;
+  }
+
+  return normalized;
+};
+
 export default function InvoiceList() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -63,8 +73,6 @@ export default function InvoiceList() {
   const { projects } = useSelector((state) => state.project);
   const [sorting, setSorting] = useState([]);
   const [showFilters, setShowFilters] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [invoiceToDelete, setInvoiceToDelete] = useState(null);
 
   const [localFilters, setLocalFilters] = useState({
     status: '',
@@ -107,33 +115,29 @@ export default function InvoiceList() {
   };
 
   const handleView = (invoice) => {
-    navigate(`/invoices/${invoice.id}`);
+    const invoiceId = resolveInvoiceId(invoice);
+    if (!invoiceId) {
+      toast.error('Invoice ID is missing for this record');
+      return;
+    }
+    navigate(`/invoices/${invoiceId}`);
   };
 
   const handleEdit = (invoice) => {
-    navigate(`/invoices/${invoice.id}/edit`);
-  };
-
-  const handleDeleteClick = (invoice) => {
-    setInvoiceToDelete(invoice);
-    setDeleteDialogOpen(true);
-  };
-
-  const handleDeleteConfirm = async () => {
-    try {
-      await dispatch(deleteInvoice(invoiceToDelete.id)).unwrap();
-      toast.success('Invoice deleted successfully');
-      setDeleteDialogOpen(false);
-      setInvoiceToDelete(null);
-      dispatch(fetchInvoices({ ...filters, page: 1, limit: pagination.limit }));
-    } catch (err) {
-      toast.error(err?.message || 'Failed to delete invoice');
+    const invoiceId = resolveInvoiceId(invoice);
+    if (!invoiceId) {
+      toast.error('Invoice ID is missing for this record');
+      return;
     }
+    navigate(`/invoices/${invoiceId}/edit`);
   };
 
   const handleSubmit = async (invoice) => {
     try {
-      await dispatch(submitInvoice(invoice.id)).unwrap();
+      const invoiceId = resolveInvoiceId(invoice);
+      if (!invoiceId) throw new Error('Invoice ID is missing for this record');
+
+      await dispatch(submitInvoice(invoiceId)).unwrap();
       toast.success('Invoice submitted for approval');
       dispatch(fetchInvoices({ ...filters, page: pagination.page, limit: pagination.limit }));
     } catch (err) {
@@ -143,7 +147,10 @@ export default function InvoiceList() {
 
   const handleApprove = async (invoice) => {
     try {
-      await dispatch(approveInvoice(invoice.id)).unwrap();
+      const invoiceId = resolveInvoiceId(invoice);
+      if (!invoiceId) throw new Error('Invoice ID is missing for this record');
+
+      await dispatch(approveInvoice(invoiceId)).unwrap();
       toast.success('Invoice approved successfully');
       dispatch(fetchInvoices({ ...filters, page: pagination.page, limit: pagination.limit }));
     } catch (err) {
@@ -153,7 +160,10 @@ export default function InvoiceList() {
 
   const handleFinalize = async (invoice) => {
     try {
-      await dispatch(finalizeInvoice(invoice.id)).unwrap();
+      const invoiceId = resolveInvoiceId(invoice);
+      if (!invoiceId) throw new Error('Invoice ID is missing for this record');
+
+      await dispatch(finalizeInvoice(invoiceId)).unwrap();
       toast.success('Invoice finalized successfully');
       dispatch(fetchInvoices({ ...filters, page: pagination.page, limit: pagination.limit }));
     } catch (err) {
@@ -163,7 +173,10 @@ export default function InvoiceList() {
 
   const handleVoid = async (invoice) => {
     try {
-      await dispatch(voidInvoice(invoice.id)).unwrap();
+      const invoiceId = resolveInvoiceId(invoice);
+      if (!invoiceId) throw new Error('Invoice ID is missing for this record');
+
+      await dispatch(voidInvoice(invoiceId)).unwrap();
       toast.success('Invoice voided successfully');
       dispatch(fetchInvoices({ ...filters, page: pagination.page, limit: pagination.limit }));
     } catch (err) {
@@ -235,7 +248,6 @@ export default function InvoiceList() {
           invoice={props.row.original}
           onView={() => handleView(props.row.original)}
           onEdit={() => handleEdit(props.row.original)}
-          onDelete={() => handleDeleteClick(props.row.original)}
           onSubmit={() => handleSubmit(props.row.original)}
           onApprove={() => handleApprove(props.row.original)}
           onFinalize={() => handleFinalize(props.row.original)}
@@ -496,16 +508,6 @@ export default function InvoiceList() {
         </div>
       )}
 
-      {/* Delete Confirmation Dialog */}
-      <ConfirmDialog
-        open={deleteDialogOpen}
-        onOpenChange={setDeleteDialogOpen}
-        onConfirm={handleDeleteConfirm}
-        title="Delete Invoice"
-        description={`Are you sure you want to delete invoice "${invoiceToDelete?.invoice_number}"? This action cannot be undone.`}
-        confirmText="Delete"
-        variant="destructive"
-      />
     </section>
   );
 }

@@ -182,15 +182,11 @@ export default function InvoiceCreateEnhanced() {
 
   const totals = calculateTotals();
 
-  // Validation for future dates
+  // Invoice date validation
   const validateInvoiceDate = (value) => {
+    if (!value) return true;
     const selectedDate = new Date(value);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    
-    if (selectedDate > today) {
-      return 'Invoice date cannot be in the future';
-    }
+    if (Number.isNaN(selectedDate.getTime())) return 'Invalid invoice date';
     return true;
   };
 
