@@ -100,8 +100,8 @@ function ContextMenuPlugin({ onAddToVault }) {
     <div
       className="fixed z-[10000] min-w-[200px] rounded-lg border border-border bg-popover shadow-lg"
       style={{
-        left: `${contextMenu.x}px`,
-        top: `${contextMenu.y}px`,
+        left: `${contextMenu.x + 10}px`,
+        top: `${contextMenu.y - 60}px`,
       }}
       onClick={(e) => e.stopPropagation()}
     >

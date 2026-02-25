@@ -31,7 +31,7 @@ const initialFormState = {
   category: 'workspace',
 };
 
-const CATEGORY_OPTIONS = ['workspace', 'project', 'agent'];
+const CATEGORY_OPTIONS = ['workspace', 'credential', 'project', 'agent'].sort();
 
 export function CreateVaultDialog({
   open,
