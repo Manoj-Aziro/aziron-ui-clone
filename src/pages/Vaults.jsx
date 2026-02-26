@@ -7,6 +7,7 @@ import { CreateVaultDialog } from '@/components/vault/CreateVaultDialog';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { VaultTable } from '@/components/vault';
 import { getVaults, deleteVault } from '@/services/apiService';
+import { invalidateVaultCache } from '@/hooks/use-vault-value';
 import { toast } from 'sonner';
 
 // Mock function to simulate API call
@@ -67,6 +68,8 @@ function Vaults() {
     setDeleteLoading(true);
     try {
       await deleteVault(deleteDialog.key);
+      // Invalidate cache for the deleted key
+      invalidateVaultCache(deleteDialog.key);
       setSecrets((prev) => prev.filter((v) => v.key !== deleteDialog.key));
       setDeleteDialog({ open: false, key: null });
     } catch {

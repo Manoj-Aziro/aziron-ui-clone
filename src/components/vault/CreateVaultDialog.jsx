@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
 import { createVault, updateVault } from '@/services/apiService';
+import { invalidateVaultCache } from '@/hooks/use-vault-value';
 import {
   Select,
   SelectContent,
@@ -31,7 +32,7 @@ const initialFormState = {
   category: 'workspace',
 };
 
-const CATEGORY_OPTIONS = ['workspace', 'project', 'agent'];
+const CATEGORY_OPTIONS = ['workspace', 'credential', 'project', 'agent'].sort();
 
 export function CreateVaultDialog({
   open,
@@ -54,13 +55,19 @@ export function CreateVaultDialog({
     setIsCreating(false);
   }, []);
 
-  // Pre-fill form in edit mode
+  // Pre-fill form in edit mode or when creating from selected text
   useEffect(() => {
     if (open && isEdit && editVault) {
       setForm({
         keyName: editVault.key || '',
         value: typeof editVault.value === 'string' ? editVault.value : '',
         category: editVault.category || 'workspace',
+      });
+    } else if (open && !isEdit && editVault?.key) {
+      // Pre-populate key name when creating from selected text
+      setForm({
+        ...initialFormState,
+        keyName: editVault.key,
       });
     } else if (open && !isEdit) {
       setForm(initialFormState);
@@ -122,10 +129,15 @@ export function CreateVaultDialog({
       if (isEdit && editKey) {
         // PUT update
         response = await updateVault(editKey, payload);
+        // Invalidate cache for the updated key
+        invalidateVaultCache(editKey);
         toast.success('Vault updated successfully.');
       } else {
         // POST create
-        response = await createVault(payload);
+        response = await createVault({
+          ...payload,
+          category: form.category,
+        });
         toast.success('Vault created successfully.');
       }
       onVaultCreated?.(response.data?.data || payload);

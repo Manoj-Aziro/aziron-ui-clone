@@ -206,7 +206,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
   const { setLeftSidebarOpen } = useAgentSidebar();
-  const { vaults: vaultVariables } = useVaults();
+  const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
 
   // Prepare mention data for lexical-beautiful-mentions
   const mentionData = vaultVariables.map((vault) => ({
@@ -214,7 +214,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     value: vault.key,
     display: vault.key,
   }));
-
   // Automatically collapse/expand left sidebar based on preview state
   useEffect(() => {
     if (previewData && isExpanded) {
@@ -981,6 +980,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               menuHeader={'Vault Variables'}
                               mentionTrigger={'/'}
                               className={cn('border-0 focus-visible:ring-0')}
+                              onVaultCreated={refetchVaults}
                             />
                           </div>
 

@@ -33,7 +33,7 @@ function ChatView({
   databaseOptions,
   isDatabaseLoading,
 }) {
-  const { vaults: vaultVariables } = useVaults();
+  const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const endRef = useRef(null);
   const lastStreamingScrollAtRef = useRef(0);
 
@@ -116,6 +116,7 @@ function ChatView({
                   mentionData={mentionData}
                   mentionTrigger="/"
                   menuHeader="Vault Variables"
+                  onVaultCreated={refetchVaults}
                 />
               </div>
 

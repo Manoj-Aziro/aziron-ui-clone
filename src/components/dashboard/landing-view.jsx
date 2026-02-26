@@ -39,7 +39,7 @@ function LandingView({
   databaseOptions,
   isDatabaseLoading,
 }) {
-  const { vaults: vaultVariables } = useVaults();
+  const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
 
   const mentionData = (vaultVariables || []).map((vault) => ({
     id: vault.key,
@@ -66,6 +66,7 @@ function LandingView({
                 mentionData={mentionData}
                 mentionTrigger="/"
                 menuHeader="Vault Variables"
+                onVaultCreated={refetchVaults}
               />
             </div>
 

@@ -9,12 +9,12 @@ export const VITAL_EVENTS_GROUPS = {
 export const EVENT_CONFIG = {
   REASONING: {
     icon: Brain,
-    label: 'Show thinking',
+    label: 'Thinking',
     iconColor: 'text-red-400 dark:text-red-300',
   },
   TOOL_CALL: {
     icon: Wrench,
-    label: 'Show tool execution(s)',
+    label: 'Tool execution(s)',
     iconColor: 'text-blue-600 dark:text-blue-400',
   },
 };
