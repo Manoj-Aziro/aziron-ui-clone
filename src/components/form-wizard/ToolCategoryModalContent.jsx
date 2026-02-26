@@ -1,4 +1,3 @@
-import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import PropTypes from 'prop-types';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -11,8 +10,8 @@ import { ToolsList } from './ToolsList';
 function createDefVals(schemaArr) {
   const defVals = {};
 
-  schemaArr.forEach((schema) => {
-    Object.entries(schema?.schema?.properties || {}).forEach(([label, valObj]) => {
+  schemaArr?.forEach((schema) => {
+    Object.entries(schema?.schema?.properties || {})?.forEach(([label, valObj]) => {
       defVals[label] = valObj?.default || (valObj?.type === 'boolean' ? false : '');
     });
   });
@@ -21,10 +20,10 @@ function createDefVals(schemaArr) {
 }
 
 export function ToolCategoryModalContent({ activeTile, onCancel, onFieldChange, onClose }) {
-  const firstFormSchema = activeTile?.tools?.[0];
+  const firstFormSchema = activeTile?.tools;
   const [activeFormSchema, setActiveFormSchema] = useState(null);
 
-  const currentActiveSchema = activeFormSchema || [firstFormSchema];
+  const currentActiveSchema = activeFormSchema || firstFormSchema;
 
   const form = useForm({
     defaultValues: createDefVals(currentActiveSchema),
@@ -81,6 +80,7 @@ export function ToolCategoryModalContent({ activeTile, onCancel, onFieldChange, 
 
           <ToolsList
             activeTile={activeTile}
+            // activeTile={memoizedActiveTile}
             handleActiveFormSchema={handleActiveFormSchema}
             removeActiveFormSchema={removeActiveFormSchema}
             onSubmit={onSubmit}
@@ -94,18 +94,20 @@ export function ToolCategoryModalContent({ activeTile, onCancel, onFieldChange, 
             {currentActiveSchema?.map((schema) => {
               return (
                 <div key={schema?.name} className="space-y-1">
-                  <p className="text-sm font-medium text-foreground">{formatLabel(schema?.name)}</p>
+                  {/* <p className="text-sm font-medium text-foreground">{formatLabel(schema?.name)}</p>*/}
 
                   <div>
-                    {Object.entries(schema?.schema?.properties || {}).map(([label, valObj]) => (
-                      <DynamicForm
-                        key={label}
-                        label={label}
-                        valObj={valObj}
-                        required={schema?.schema?.required}
-                        form={form}
-                      />
-                    ))}
+                    {Object.entries(schema?.schema?.properties || {}).map(([label, valObj]) => {
+                      return (
+                        <DynamicForm
+                          key={label}
+                          label={label}
+                          valObj={valObj}
+                          required={schema?.schema?.required}
+                          form={form}
+                        />
+                      );
+                    })}
                   </div>
                 </div>
               );

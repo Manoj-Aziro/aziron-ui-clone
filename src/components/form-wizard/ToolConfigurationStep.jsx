@@ -42,8 +42,6 @@ export function ToolConfigurationStep({ onFieldChange }) {
   const openDialog = useCallback((tile) => {
     if (!tile) return;
 
-    tile.tools[0].defaultValue = true;
-
     return setDialogOpen(tile);
   }, []);
 

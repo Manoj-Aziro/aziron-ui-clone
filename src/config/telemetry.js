@@ -90,7 +90,7 @@ export const setupTelemetry = async () => {
         ignoreUrls: [/localhost:8090\/sockjs-node/, new RegExp(`^${escapeRegExp(otelBaseUrl)}`)],
         // Add custom headers to your outgoing requests
         propagateTraceHeaderCorsUrls: [
-            ...propagateUrls, // Propagate only to backend and OTEL collector
+          ...propagateUrls, // Propagate only to backend and OTEL collector
         ],
         applyCustomAttributesOnSpan: (span, req, res) => {
           // add user ID as span attribute for tracing
@@ -139,14 +139,14 @@ export const setupTelemetry = async () => {
 
   const meter = meterProvider.getMeter('client-mem');
 
-  if (performance.memory) {
+  if (window.performance.memory) {
     meter
       .createObservableGauge('browser.memory.heap.used', {
         description: 'Used JS heap size in bytes',
         unit: 'bytes',
       })
       .addCallback((observableResult) => {
-        observableResult.observe(performance.memory.usedJSHeapSize);
+        observableResult.observe(window.performance.memory.usedJSHeapSize);
       });
 
     meter
@@ -155,7 +155,7 @@ export const setupTelemetry = async () => {
         unit: 'bytes',
       })
       .addCallback((observableResult) => {
-        observableResult.observe(performance.memory.totalJSHeapSize);
+        observableResult.observe(window.performance.memory.totalJSHeapSize);
       });
 
     meter
@@ -164,7 +164,7 @@ export const setupTelemetry = async () => {
         unit: 'bytes',
       })
       .addCallback((observableResult) => {
-        observableResult.observe(performance.memory.jsHeapSizeLimit);
+        observableResult.observe(window.performance.memory.jsHeapSizeLimit);
       });
   }
 

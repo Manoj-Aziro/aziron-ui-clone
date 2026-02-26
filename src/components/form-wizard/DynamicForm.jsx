@@ -1,10 +1,16 @@
 import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
-import { Controller } from 'react-hook-form';
+import { cn } from '@/lib/utils';
 
 export function DynamicForm({ label, valObj, required, form }) {
-  const { type, description, enum: enumArr, default: defaultValue } = valObj;
+  const {
+    type,
+    description,
+    enum: enumArr,
+    default: defaultValue,
+    'x-preconfigured': xPreconfigured,
+  } = valObj;
 
   let Slot = fieldObj[type] || fieldObj.string;
 
@@ -23,8 +29,12 @@ export function DynamicForm({ label, valObj, required, form }) {
     registrationObj = form?.register(label);
   }
 
+  if (!xPreconfigured) {
+    return null;
+  }
+
   return (
-    <section className="flex flex-col gap-2">
+    <section className={cn('flex flex-col gap-2', !xPreconfigured && 'hidden')}>
       <Label>
         <span>{formatLabel(label)}</span>
 
@@ -51,7 +61,11 @@ const fieldObj = {
   boolean: SwitchComp,
 };
 
-function SelComp({ enumArr, formState, defaultValue, ...props }) {
+/*
+  Note on `_defaultValue`:
+  We destructure and rename `defaultValue` to `_defaultValue` to intentionally ignore it here.
+*/
+function SelComp({ enumArr, formState, defaultValue: _defaultValue, ...props }) {
   return (
     <>
       <style>{SELCOMP_STYLES}</style>
@@ -71,7 +85,7 @@ function SelComp({ enumArr, formState, defaultValue, ...props }) {
   );
 }
 
-// This avoids passing unsupported enum data to the Input component.
+// _enumArr This avoids passing unsupported enum data to the Input component.
 function InputComp({ enumArr: _enumArr, formState, ...props }) {
   return (
     <>
@@ -84,6 +98,7 @@ function InputComp({ enumArr: _enumArr, formState, ...props }) {
   );
 }
 
+// _enumArr This avoids passing unsupported enum data to the Input component.
 function SwitchComp({ enumArr: _enumArr, formState, defaultValue: _dv, ...props }) {
   return (
     <>
