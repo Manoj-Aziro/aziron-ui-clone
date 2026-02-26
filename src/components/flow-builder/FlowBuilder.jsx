@@ -42,7 +42,6 @@ import {
   convertBackendFlowToReactFlow,
 } from './utils';
 import { nodeTypes, edgeTypes } from './FlowNodes';
-import { MOCK_FLOW_RESPONSE } from './mockFlowData';
 
 import './flow-builder.css';
 
