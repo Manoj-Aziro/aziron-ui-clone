@@ -95,6 +95,11 @@ export default function InvoiceCreate() {
     dispatch(fetchCurrencyRates());
   }, [dispatch]);
 
+  // Warm the invoice detail chunk to avoid a full-screen Suspense flash after create.
+  useEffect(() => {
+    import('@/pages/invoice/InvoiceDetail');
+  }, []);
+
   // Keep project selection valid when customer changes.
   useEffect(() => {
     if (!watchedValues.project_id) return;

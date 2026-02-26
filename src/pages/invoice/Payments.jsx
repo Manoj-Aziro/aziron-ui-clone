@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Filter, X } from 'lucide-react';
-import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
   flexRender,
@@ -11,31 +10,12 @@ import {
   getPaginationRowModel,
   useReactTable,
 } from '@tanstack/react-table';
-import { toast } from 'sonner';
-import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
 
-import { fetchPayments, recordPayment, setPagination } from '@/redux/slices/paymentSlice';
+import { fetchPayments, setPagination } from '@/redux/slices/paymentSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchInvoices } from '@/redux/slices/invoiceSlice';
 
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-  FormDescription,
-} from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -69,7 +49,6 @@ import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
-const DEFAULT_PAYMENT_METHOD = 'Wire Transfer';
 
 export default function Payments() {
   const dispatch = useDispatch();
@@ -79,8 +58,6 @@ export default function Payments() {
   const { invoices } = useSelector((state) => state.invoice);
   const [sorting, setSorting] = useState([]);
   const [showFilters, setShowFilters] = useState(false);
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [localFilters, setLocalFilters] = useState({
     customer_id: '',
@@ -88,18 +65,6 @@ export default function Payments() {
     date_from: '',
     date_to: '',
   });
-
-  const form = useForm({
-    defaultValues: {
-      customer_id: '',
-      invoice_id: '',
-      payment_date: new Date().toISOString().split('T')[0],
-      amount: '',
-      currency: 'INR',
-    },
-  });
-
-  const watchedCustomerId = form.watch('customer_id');
 
   useEffect(() => {
     dispatch(
@@ -132,45 +97,6 @@ export default function Payments() {
     dispatch(fetchPayments());
   };
 
-  const handleRecordPayment = () => {
-    form.reset({
-      customer_id: '',
-      invoice_id: '',
-      payment_date: new Date().toISOString().split('T')[0],
-      amount: '',
-      currency: 'INR',
-    });
-    setIsDialogOpen(true);
-  };
-
-  const onSubmit = async (data) => {
-    setIsSubmitting(true);
-    try {
-      const payload = {
-        customer_id: data.customer_id,
-        invoice_id: data.invoice_id || null, // If no invoice, it's an advance payment
-        payment_date: data.payment_date,
-        payment_amount: parseFloat(data.amount),
-        payment_method: DEFAULT_PAYMENT_METHOD,
-        currency: data.currency,
-      };
-
-      await dispatch(recordPayment(payload)).unwrap();
-      toast.success(
-        payload.invoice_id
-          ? 'Payment recorded successfully'
-          : 'Advance payment recorded successfully'
-      );
-      setIsDialogOpen(false);
-      form.reset();
-      dispatch(fetchPayments());
-    } catch (err) {
-      toast.error(err?.message || 'Failed to record payment');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   const getCustomerName = (customerId) => {
     const customer = customers.find((c) => c.id === customerId);
     return customer?.name || 'Unknown';
@@ -181,9 +107,6 @@ export default function Payments() {
     const invoice = invoices.find((i) => i.id === invoiceId);
     return invoice?.invoice_number || 'Unknown';
   };
-
-  // Filter invoices by selected customer
-  const filteredInvoices = invoices.filter((invoice) => invoice.customer_id === watchedCustomerId);
 
   const columns = [
     columnHelper.accessor('payment_date', {
@@ -294,10 +217,6 @@ export default function Payments() {
             <Filter className="h-4 w-4 mr-2" />
             {showFilters ? 'Hide Filters' : 'Show Filters'}
           </Button>
-          <Button variant="outline" onClick={handleRecordPayment}>
-            <Plus className="h-4 w-4 mr-2" />
-            Record Payment
-          </Button>
         </div>
       </header>
 
@@ -402,9 +321,7 @@ export default function Payments() {
           <EmptyContent>
             {Object.values(localFilters).some((v) => v) ? (
               <Button onClick={handleClearFilters}>Clear Filters</Button>
-            ) : (
-              <Button onClick={handleRecordPayment}>Record Payment</Button>
-            )}
+            ) : null}
           </EmptyContent>
         </Empty>
       ) : (
@@ -438,155 +355,6 @@ export default function Payments() {
           <DataTablePagination table={table} />
         </div>
       )}
-
-      {/* Record Payment Dialog */}
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Record Payment</DialogTitle>
-            <DialogDescription>
-              Enter payment details and optionally link it to an invoice.
-            </DialogDescription>
-          </DialogHeader>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <FormField
-                  control={form.control}
-                  name="customer_id"
-                  rules={{ required: 'Customer is required' }}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Customer *</FormLabel>
-                      <FormControl>
-                        <EntitySearchSelect
-                          value={field.value}
-                          onValueChange={field.onChange}
-                          placeholder="Select customer"
-                          searchPlaceholder="Search customer..."
-                          emptyText="No customers found"
-                          options={customers.map((customer) => ({
-                            value: customer.id,
-                            label: customer.name,
-                          }))}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="invoice_id"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Invoice (Optional)</FormLabel>
-                      <Select
-                        onValueChange={field.onChange}
-                        value={field.value}
-                        disabled={!watchedCustomerId}
-                      >
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select invoice or leave blank" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="">Advance Payment (No Invoice)</SelectItem>
-                          {filteredInvoices.map((invoice) => (
-                            <SelectItem key={invoice.id} value={invoice.id}>
-                              {invoice.invoice_number} - Outstanding:{' '}
-                              {invoice.currency === 'INR' ? '₹' : '$'}
-                              {invoice.outstanding_amount.toFixed(2)}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormDescription>Leave blank to record as advance payment</FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="payment_date"
-                  rules={{ required: 'Payment date is required' }}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Payment Date *</FormLabel>
-                      <FormControl>
-                        <Input {...field} type="date" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="currency"
-                  rules={{ required: 'Currency is required' }}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Currency *</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select currency" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {INVOICE_CURRENCY_OPTIONS.map((currency) => (
-                            <SelectItem key={currency.value} value={currency.value}>
-                              {currency.shortLabel}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="amount"
-                  rules={{
-                    required: 'Amount is required',
-                    validate: (value) => {
-                      const num = parseFloat(value);
-                      if (isNaN(num) || num <= 0) {
-                        return 'Amount must be a positive number';
-                      }
-                      return true;
-                    },
-                  }}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Amount *</FormLabel>
-                      <FormControl>
-                        <Input {...field} type="number" step="0.01" min="0" placeholder="0.00" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting ? 'Recording...' : 'Record Payment'}
-                </Button>
-              </DialogFooter>
-            </form>
-          </Form>
-        </DialogContent>
-      </Dialog>
     </section>
   );
 }

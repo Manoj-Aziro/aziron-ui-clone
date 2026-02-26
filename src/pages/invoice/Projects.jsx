@@ -83,7 +83,6 @@ const PROJECT_DEFAULT_VALUES = {
   estimated_hours: '',
   hourly_rate: '',
   fixed_price: '',
-  currency: 'USD',
   project_manager: '',
   team_size: '',
   priority: 'medium',
@@ -156,9 +155,6 @@ const buildProjectPayload = (formData) => {
     billing_type: formData.billing_type,
     status: formData.status,
   };
-
-  const currency = toTrimmedString(formData.currency);
-  if (currency) payload.currency = currency.toUpperCase();
 
   const startDate = toIsoDateStart(formData.start_date);
   const endDate = toIsoDateStart(formData.end_date);
@@ -260,7 +256,6 @@ export default function Projects() {
       estimated_hours: project.estimated_hours ?? '',
       hourly_rate: project.hourly_rate ?? '',
       fixed_price: project.fixed_price ?? '',
-      currency: project.currency || 'USD',
       project_manager: project.project_manager || '',
       team_size: project.team_size ?? '',
       priority: project.priority || 'medium',
@@ -636,20 +631,6 @@ export default function Projects() {
                           <SelectItem value="inactive">Inactive</SelectItem>
                         </SelectContent>
                       </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="currency"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Currency</FormLabel>
-                      <FormControl>
-                        <Input {...field} placeholder="USD" maxLength={3} />
-                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}

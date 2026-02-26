@@ -32,12 +32,24 @@ const isValidInvoiceId = (value) => {
   return normalized !== '' && normalized !== 'undefined' && normalized !== 'null';
 };
 
+const resolveInvoiceId = (invoice) => {
+  const candidate = invoice?.id ?? invoice?.invoice_id;
+  if (candidate == null) return null;
+
+  const normalized = String(candidate).trim();
+  if (!normalized || normalized === 'undefined' || normalized === 'null') {
+    return null;
+  }
+
+  return normalized;
+};
+
 export default function InvoiceDetail() {
   const { invoiceId: routeInvoiceId } = useParams();
   const id = isValidInvoiceId(routeInvoiceId) ? String(routeInvoiceId).trim() : null;
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const { currentInvoice: invoice, loading } = useSelector((state) => state.invoice);
+  const { currentInvoice: invoice } = useSelector((state) => state.invoice);
   const { payments } = useSelector((state) => state.payment);
   const { creditNotes, loading: creditNotesLoading } = useSelector((state) => state.creditNote);
   const { customers } = useSelector((state) => state.customer);
@@ -157,7 +169,9 @@ export default function InvoiceDetail() {
     return null;
   }
 
-  if (loading || !invoice) {
+  const hasRouteInvoiceData = resolveInvoiceId(invoice) === id;
+
+  if (!hasRouteInvoiceData) {
     return (
       <section className="space-y-6 px-4 py-6 lg:px-8">
         <Skeleton className="h-12 w-64" />
