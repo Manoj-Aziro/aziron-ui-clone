@@ -1,0 +1,734 @@
+import { useState, useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { Plus, Trash2, Edit } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import {
+  createColumnHelper,
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  getPaginationRowModel,
+  useReactTable,
+} from '@tanstack/react-table';
+import { toast } from 'sonner';
+
+import {
+  fetchProjects,
+  createProject,
+  updateProject,
+  deleteProject,
+  setPagination,
+} from '@/redux/slices/projectSlice';
+import { fetchCustomers } from '@/redux/slices/customerSlice';
+
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+  EmptyContent,
+  EmptyMedia,
+} from '@/components/ui/empty';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
+import { DataTablePagination } from '@/components/ui/pagination';
+import { getErrorMessage } from '@/lib/getErrorMessage';
+
+const columnHelper = createColumnHelper();
+
+const PROJECT_DEFAULT_VALUES = {
+  name: '',
+  project_code: '',
+  customer_id: '',
+  billing_type: 'fixed_price',
+  status: 'active',
+  description: '',
+  start_date: '',
+  end_date: '',
+  estimated_hours: '',
+  hourly_rate: '',
+  fixed_price: '',
+  project_manager: '',
+  team_size: '',
+  priority: 'medium',
+  notes: '',
+};
+
+const toTrimmedString = (value) => String(value ?? '').trim();
+
+const toCodeToken = (value) =>
+  toTrimmedString(value)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+
+const createRandomCodeToken = (length = 4) => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let token = '';
+
+  for (let i = 0; i < length; i += 1) {
+    token += chars[Math.floor(Math.random() * chars.length)];
+  }
+
+  return token;
+};
+
+const normalizeProjectCode = (value) =>
+  toTrimmedString(value)
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .replace(/-{2,}/g, '-')
+    .slice(0, 50);
+
+const generateProjectCode = ({ projectName, customerName, randomToken }) => {
+  const customerToken = toCodeToken(customerName).slice(0, 3) || 'CUS';
+  const projectToken = toCodeToken(projectName).slice(0, 5) || 'PROJ';
+  const suffixToken = toCodeToken(randomToken).slice(0, 4) || createRandomCodeToken(4);
+
+  return `${customerToken}-${projectToken}-${suffixToken}`;
+};
+
+const toOptionalNumber = (value) => {
+  if (value === '' || value === null || value === undefined) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
+const toIsoDateStart = (value) => {
+  const date = toTrimmedString(value);
+  return date ? `${date}T00:00:00Z` : undefined;
+};
+
+const toInputDate = (value) => {
+  const normalized = toTrimmedString(value);
+  return normalized ? normalized.slice(0, 10) : '';
+};
+
+const normalizeProjectStatus = (project) => {
+  if (project.status) return project.status;
+  if (typeof project.is_active === 'boolean') {
+    return project.is_active ? 'active' : 'inactive';
+  }
+  return 'active';
+};
+
+const buildProjectPayload = (formData) => {
+  const payload = {
+    name: toTrimmedString(formData.name),
+    project_code: normalizeProjectCode(formData.project_code),
+    customer_id: formData.customer_id,
+    billing_type: formData.billing_type,
+    status: formData.status,
+  };
+
+  const startDate = toIsoDateStart(formData.start_date);
+  const endDate = toIsoDateStart(formData.end_date);
+  if (startDate) payload.start_date = startDate;
+  if (endDate) payload.end_date = endDate;
+
+  const estimatedHours = toOptionalNumber(formData.estimated_hours);
+  const hourlyRate = toOptionalNumber(formData.hourly_rate);
+  const fixedPrice = toOptionalNumber(formData.fixed_price);
+  const teamSize = toOptionalNumber(formData.team_size);
+
+  if (estimatedHours !== undefined) payload.estimated_hours = estimatedHours;
+  if (hourlyRate !== undefined) payload.hourly_rate = hourlyRate;
+  if (fixedPrice !== undefined) payload.fixed_price = fixedPrice;
+  if (teamSize !== undefined) payload.team_size = Math.max(1, Math.trunc(teamSize));
+
+  ['description', 'project_manager', 'priority', 'notes'].forEach((field) => {
+    const value = toTrimmedString(formData[field]);
+    if (value) {
+      payload[field] = value;
+    }
+  });
+
+  return payload;
+};
+
+export default function Projects() {
+  const dispatch = useDispatch();
+  const { projects, loading, error, pagination } = useSelector((state) => state.project);
+  const { customers } = useSelector((state) => state.customer);
+  const [sorting, setSorting] = useState([]);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [selectedProject, setSelectedProject] = useState(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [projectToDelete, setProjectToDelete] = useState(null);
+  const [selectedBillingType, setSelectedBillingType] = useState(
+    PROJECT_DEFAULT_VALUES.billing_type
+  );
+  const [isProjectCodeManuallyEdited, setIsProjectCodeManuallyEdited] = useState(false);
+  const [projectCodeSuffix, setProjectCodeSuffix] = useState(() => createRandomCodeToken(4));
+
+  const form = useForm({
+    defaultValues: PROJECT_DEFAULT_VALUES,
+  });
+
+  useEffect(() => {
+    dispatch(
+      fetchProjects({
+        page: pagination.page,
+        limit: pagination.limit,
+      })
+    );
+    dispatch(fetchCustomers());
+  }, [dispatch, pagination.page, pagination.limit]);
+
+  const getCustomerNameById = (customerId) => {
+    const customer = customers.find((c) => c.id === customerId);
+    return customer?.name || '';
+  };
+
+  const updateAutoProjectCode = (projectName, customerId) => {
+    if (isProjectCodeManuallyEdited) return;
+
+    const generatedCode = generateProjectCode({
+      projectName,
+      customerName: getCustomerNameById(customerId),
+      randomToken: projectCodeSuffix,
+    });
+
+    form.setValue('project_code', generatedCode, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+  };
+
+  const handleCreate = () => {
+    setIsEditMode(false);
+    setSelectedProject(null);
+    form.reset(PROJECT_DEFAULT_VALUES);
+    setSelectedBillingType(PROJECT_DEFAULT_VALUES.billing_type);
+    setIsProjectCodeManuallyEdited(false);
+    setProjectCodeSuffix(createRandomCodeToken(4));
+    setIsDialogOpen(true);
+  };
+
+  const handleEdit = (project) => {
+    setIsEditMode(true);
+    setSelectedProject(project);
+    form.reset({
+      name: project.name || '',
+      project_code: project.project_code || '',
+      customer_id: project.customer_id || '',
+      billing_type: project.billing_type || 'fixed_price',
+      status: normalizeProjectStatus(project),
+      description: project.description || '',
+      start_date: toInputDate(project.start_date),
+      end_date: toInputDate(project.end_date),
+      estimated_hours: project.estimated_hours ?? '',
+      hourly_rate: project.hourly_rate ?? '',
+      fixed_price: project.fixed_price ?? '',
+      project_manager: project.project_manager || '',
+      team_size: project.team_size ?? '',
+      priority: project.priority || 'medium',
+      notes: project.notes || '',
+    });
+    setSelectedBillingType(project.billing_type || 'fixed_price');
+    setIsProjectCodeManuallyEdited(Boolean(project.project_code));
+    setProjectCodeSuffix(createRandomCodeToken(4));
+    setIsDialogOpen(true);
+  };
+
+  const handleDeleteClick = (project) => {
+    setProjectToDelete(project);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleDeleteConfirm = async () => {
+    try {
+      await dispatch(deleteProject(projectToDelete.id)).unwrap();
+      toast.success('Project deleted successfully');
+      setDeleteDialogOpen(false);
+      setProjectToDelete(null);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to delete project');
+    }
+  };
+
+  const onSubmit = async (data) => {
+    try {
+      const payload = buildProjectPayload(data);
+
+      if (isEditMode) {
+        await dispatch(updateProject({ id: selectedProject.id, data: payload })).unwrap();
+        toast.success('Project updated successfully');
+      } else {
+        await dispatch(createProject(payload)).unwrap();
+        toast.success('Project created successfully');
+      }
+      setIsDialogOpen(false);
+      form.reset(PROJECT_DEFAULT_VALUES);
+      setSelectedBillingType(PROJECT_DEFAULT_VALUES.billing_type);
+      setIsProjectCodeManuallyEdited(false);
+      setProjectCodeSuffix(createRandomCodeToken(4));
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save project');
+    }
+  };
+
+  const statusBadgeClass = (status) => {
+    if (status === 'active') return 'bg-green-500 text-white';
+    if (status === 'completed') return 'bg-blue-500 text-white';
+    if (status === 'on_hold') return 'bg-amber-500 text-white';
+    return 'bg-gray-500 text-white';
+  };
+
+  const columns = [
+    columnHelper.accessor('name', {
+      header: 'Project Name',
+      cell: (info) => <span className="font-medium">{info.getValue()}</span>,
+    }),
+    columnHelper.accessor('project_code', {
+      header: 'Code',
+      cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
+    }),
+    columnHelper.accessor('customer_id', {
+      header: 'Customer',
+      cell: (info) => (
+        <span className="text-muted-foreground">
+          {getCustomerNameById(info.getValue()) || 'Unknown'}
+        </span>
+      ),
+    }),
+    columnHelper.accessor('billing_type', {
+      header: 'Billing Type',
+      cell: (info) => (
+        <span className="text-muted-foreground">
+          {info.getValue() === 'time_and_material' ? 'Time & Material' : 'Fixed Price'}
+        </span>
+      ),
+    }),
+    columnHelper.accessor('currency', {
+      header: 'Currency',
+      cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
+    }),
+    columnHelper.accessor('status', {
+      header: 'Status',
+      cell: (info) => (
+        <span
+          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${statusBadgeClass(
+            info.getValue()
+          )}`}
+        >
+          {info.getValue() || 'inactive'}
+        </span>
+      ),
+    }),
+    columnHelper.display({
+      id: 'actions',
+      header: 'Actions',
+      cell: (props) => (
+        <div className="flex gap-2">
+          <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
+            <Edit className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => handleDeleteClick(props.row.original)}
+            className="text-destructive hover:text-destructive"
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
+      ),
+    }),
+  ];
+
+  const table = useReactTable({
+    data: projects,
+    columns,
+    state: {
+      sorting,
+      pagination: {
+        pageIndex: pagination.page - 1,
+        pageSize: pagination.limit,
+      },
+    },
+    pageCount: pagination.totalPages,
+    manualPagination: true,
+    onSortingChange: setSorting,
+    onPaginationChange: (updater) => {
+      const newPagination =
+        typeof updater === 'function'
+          ? updater({
+              pageIndex: pagination.page - 1,
+              pageSize: pagination.limit,
+            })
+          : updater;
+
+      dispatch(
+        setPagination({
+          page: newPagination.pageIndex + 1,
+          limit: newPagination.pageSize,
+        })
+      );
+    },
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+  });
+
+  return (
+    <section className="space-y-6 px-4 py-6 lg:px-8">
+      <header className="flex items-start justify-between space-y-2">
+        <div>
+          <h1 className="text-3xl font-semibold text-foreground">Projects</h1>
+          <p className="text-muted-foreground">
+            Manage projects for organizing invoices by customer
+          </p>
+        </div>
+        <Button variant="outline" onClick={handleCreate}>
+          <Plus className="mr-2 h-4 w-4" />
+          Add Project
+        </Button>
+      </header>
+
+      {error && (
+        <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
+          <p className="font-medium">Error loading projects</p>
+          <p className="text-sm text-destructive/80">
+            {getErrorMessage(error, 'Failed to load projects')}
+          </p>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-12 w-full" />
+          ))}
+        </div>
+      ) : projects.length === 0 ? (
+        <Empty className="border border-dashed border-border/70 bg-card/50">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Plus className="h-10 w-10 text-muted-foreground" />
+            </EmptyMedia>
+            <EmptyTitle>No projects yet</EmptyTitle>
+            <EmptyDescription>Create a project to link invoices to customers</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button onClick={handleCreate}>Add Project</Button>
+          </EmptyContent>
+        </Empty>
+      ) : (
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              {table.getHeaderGroups().map((headerGroup) => (
+                <TableRow key={headerGroup.id}>
+                  {headerGroup.headers.map((header) => (
+                    <TableHead key={header.id}>
+                      {header.isPlaceholder
+                        ? null
+                        : flexRender(header.column.columnDef.header, header.getContext())}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {table.getRowModel().rows.map((row) => (
+                <TableRow key={row.id}>
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell key={cell.id}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <DataTablePagination table={table} />
+        </div>
+      )}
+
+      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <DialogContent className="max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>{isEditMode ? 'Edit Project' : 'Create Project'}</DialogTitle>
+            <DialogDescription>
+              Set project details to associate invoices with customers and teams.
+            </DialogDescription>
+          </DialogHeader>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="name"
+                  rules={{
+                    required: 'Project name is required',
+                    minLength: { value: 2, message: 'Name must be at least 2 characters' },
+                  }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Project Name *</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="Project name"
+                          onChange={(event) => {
+                            const nextName = event.target.value;
+                            field.onChange(nextName);
+                            updateAutoProjectCode(nextName, form.getValues('customer_id'));
+                          }}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="project_code"
+                  rules={{ required: 'Project code is required' }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Project Code *</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="PROJ-2026-001"
+                          onChange={(event) => {
+                            const normalizedCode = normalizeProjectCode(event.target.value);
+
+                            if (normalizedCode) {
+                              field.onChange(normalizedCode);
+                              setIsProjectCodeManuallyEdited(true);
+                              return;
+                            }
+
+                            setIsProjectCodeManuallyEdited(false);
+                            const regeneratedCode = generateProjectCode({
+                              projectName: form.getValues('name'),
+                              customerName: getCustomerNameById(form.getValues('customer_id')),
+                              randomToken: projectCodeSuffix,
+                            });
+                            field.onChange(regeneratedCode);
+                          }}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="customer_id"
+                  rules={{ required: 'Customer is required' }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Customer *</FormLabel>
+                      <FormControl>
+                        <EntitySearchSelect
+                          value={field.value}
+                          onValueChange={(value) => {
+                            field.onChange(value);
+                            updateAutoProjectCode(form.getValues('name'), value);
+                          }}
+                          placeholder="Select customer"
+                          searchPlaceholder="Search customer..."
+                          emptyText="No customers found"
+                          options={customers.map((customer) => ({
+                            value: customer.id,
+                            label: customer.name,
+                          }))}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="billing_type"
+                  rules={{ required: 'Billing type is required' }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Billing Type *</FormLabel>
+                      <Select
+                        onValueChange={(value) => {
+                          field.onChange(value);
+                          setSelectedBillingType(value);
+                        }}
+                        value={field.value}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select billing type" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="fixed_price">Fixed Price</SelectItem>
+                          <SelectItem value="time_and_material">Time & Material</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="status"
+                  rules={{ required: 'Status is required' }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Status *</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select status" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="active">Active</SelectItem>
+                          <SelectItem value="on_hold">On Hold</SelectItem>
+                          <SelectItem value="completed">Completed</SelectItem>
+                          <SelectItem value="inactive">Inactive</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="start_date"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Start Date</FormLabel>
+                      <FormControl>
+                        <Input {...field} type="date" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="end_date"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>End Date</FormLabel>
+                      <FormControl>
+                        <Input {...field} type="date" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                {selectedBillingType === 'time_and_material' ? (
+                  <FormField
+                    control={form.control}
+                    name="hourly_rate"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Hourly Rate</FormLabel>
+                        <FormControl>
+                          <Input {...field} type="number" min="0" step="0.01" placeholder="85.00" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                ) : null}
+
+                <FormField
+                  control={form.control}
+                  name="project_manager"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Project Manager</FormLabel>
+                      <FormControl>
+                        <Input {...field} placeholder="Project manager name" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="notes"
+                  render={({ field }) => (
+                    <FormItem className="col-span-2">
+                      <FormLabel>Notes</FormLabel>
+                      <FormControl>
+                        <Textarea {...field} rows={3} placeholder="Additional project notes" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit">{isEditMode ? 'Update' : 'Create'}</Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        onConfirm={handleDeleteConfirm}
+        title="Delete Project"
+        description={`Are you sure you want to delete "${projectToDelete?.name}"? This action cannot be undone.`}
+        confirmText="Delete"
+        variant="destructive"
+      />
+    </section>
+  );
+}

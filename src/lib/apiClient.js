@@ -1,17 +1,20 @@
 import axios from 'axios';
 
-import { clearAuthState, loadAuthState } from '@/lib/authStorage';
 import { logout } from '@/redux/slices/authSlice';
-import { context as otContext, propagation, SpanStatusCode, trace } from '@opentelemetry/api';
+import { propagation, trace, context as otContext, SpanStatusCode } from '@opentelemetry/api';
 
 const LOGIN_PATH = '/login';
 
 const tracer = trace.getTracer('aziron-ui/api-client');
-let storeRef = null;
+
+// Lazy store injection to avoid circular imports
+let _store = null;
 
 export const setApiClientStore = (store) => {
-  storeRef = store;
+  _store = store;
 };
+
+const getStore = () => _store;
 
 const redirectToLogin = () => {
   if (typeof window === 'undefined') {
@@ -27,26 +30,6 @@ const apiClient = axios.create({
   baseURL: import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080',
 });
 
-const getToken = () => {
-  const authFromStore = storeRef?.getState?.()?.auth;
-  const tokenFromStore = authFromStore?.token;
-  if (tokenFromStore) {
-    return tokenFromStore;
-  }
-
-  const persistedAuth = loadAuthState();
-  return persistedAuth?.token ?? null;
-};
-
-const clearSessionAndRedirect = () => {
-  if (storeRef?.dispatch) {
-    storeRef.dispatch(logout());
-  } else {
-    clearAuthState();
-  }
-  redirectToLogin();
-};
-
 // Request interceptor for authentication
 apiClient.interceptors.request.use(
   (config) => {
@@ -56,10 +39,14 @@ apiClient.interceptors.request.use(
       return restConfig;
     }
 
-    const token = getToken();
+    const store = getStore();
+    const state = store?.getState();
+    const token = state?.auth?.token;
 
     if (!token) {
-      clearSessionAndRedirect();
+      store?.dispatch(logout());
+      redirectToLogin();
+
       return Promise.reject(new Error('Missing authentication token'));
     }
     const headers = { ...(restConfig.headers ?? {}) };
@@ -73,7 +60,7 @@ apiClient.interceptors.request.use(
     }
     try {
       const span = tracer.startSpan(
-        `${String(restConfig.method || 'GET').toUpperCase()} ${restConfig.url}`,
+        `HTTP ${String(restConfig.method || 'GET').toUpperCase()} ${restConfig.url}`,
         { attributes: { 'http.method': restConfig.method, 'http.url': restConfig.url } }
       );
       // todo : A span is started in this try block; if any subsequent step throws (e.g., propagation.inject), the catch path returns without ending the span, which leaks spans. Ensure any created span is ended on the error path as well (or restructure so only the response/error interceptors own span.end()).
@@ -103,11 +90,7 @@ apiClient.interceptors.response.use(
 
       if (span) {
         span.setAttribute('http.status_code', response.status);
-        span.setAttribute(
-          'enduser.id',
-          storeRef?.getState()?.auth?.user?.email || 'failed-to-get-from-store'
-        );
-        span.setStatus({ code: SpanStatusCode.OK });  // mark span as successful
+        span.setStatus({ code: SpanStatusCode.OK });
         span.end();
       }
     } catch {
@@ -132,7 +115,9 @@ apiClient.interceptors.response.use(
     }
 
     if (error.response?.status === 401) {
-      clearSessionAndRedirect();
+      const store = getStore();
+      store?.dispatch(logout());
+      redirectToLogin();
     }
 
     return Promise.reject(error);

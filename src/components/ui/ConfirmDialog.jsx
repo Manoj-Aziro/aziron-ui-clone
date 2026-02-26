@@ -14,23 +14,53 @@ export function ConfirmDialog({
   description,
   onConfirm,
   onCancel,
+  onOpenChange,
+  confirmText,
   confirmLabel = 'Delete',
   cancelLabel = 'Cancel',
   loading = false,
+  disabled = false,
+  variant = 'destructive',
 }) {
+  const resolvedConfirmLabel = confirmText || confirmLabel;
+
+  const handleOpenChange = (nextOpen) => {
+    if (onOpenChange) {
+      onOpenChange(nextOpen);
+      return;
+    }
+
+    if (!nextOpen) {
+      onCancel?.();
+    }
+  };
+
+  const handleCancel = () => {
+    if (onCancel) {
+      onCancel();
+      return;
+    }
+    onOpenChange?.(false);
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onCancel}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={onCancel} disabled={loading}>
+          <Button variant="outline" onClick={handleCancel} disabled={loading || disabled}>
             {cancelLabel}
           </Button>
-          <Button variant="destructive" onClick={onConfirm} loading={loading}>
-            {confirmLabel}
+          <Button
+            variant={variant}
+            onClick={onConfirm}
+            disabled={loading || disabled}
+            aria-busy={loading}
+          >
+            {resolvedConfirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>
