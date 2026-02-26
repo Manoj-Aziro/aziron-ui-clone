@@ -118,7 +118,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
         {/* RIGHT SIDE OPTIONS MENU */}
         <div className="ml-auto flex items-start">
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+            {/* <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 aria-label="More options"
@@ -127,7 +127,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
               >
                 <IconDotsVertical className="h-4 w-4" />
               </button>
-            </DropdownMenuTrigger>
+            </DropdownMenuTrigger>*/}
 
             <DropdownMenuContent
               align="end"
@@ -136,7 +136,10 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
               <DropdownMenuItem
                 onClick={(e) => {
                   e.stopPropagation();
-                  navigate({ pathname: `/agents/${agentId}/edit`, search: `?back=${loc.pathname}`});
+                  navigate({
+                    pathname: `/agents/${agentId}/edit`,
+                    search: `?back=${loc.pathname}`,
+                  });
                 }}
                 className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
               >
