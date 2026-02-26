@@ -4,7 +4,7 @@ import { createSlice } from '@reduxjs/toolkit';
  * @typedef {Object} DocumentViewerState
  * @property {boolean} isOpen - Whether the viewer is open
  * @property {{ name: string, type: string, data: string, size: number } | null} originalFile - Original file data with name, type, data (base64), and size
- * @property {Object|null} convertedData - JSON document data from adaptive card
+ * @property {Object|null} convertedData - JSON document data for preview rendering
  * @property {number} zoom - Current zoom level percentage
  * @property {number} currentPage - Current page number
  */

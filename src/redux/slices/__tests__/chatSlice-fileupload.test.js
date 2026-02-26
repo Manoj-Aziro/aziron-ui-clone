@@ -362,21 +362,18 @@ describe('chatSlice - File Upload Features', () => {
   });
 
   describe('Document Processing Responses', () => {
-    it('should handle document preview adaptive card response', () => {
+    it('should handle document preview payload response', () => {
       const agentId = 'agent-1';
 
-      const adaptiveCard = {
-        type: 'AdaptiveCard',
-
-        version: '1.3',
-
-        body: [
-          {
-            type: 'TextBlock',
-
-            text: 'Document Preview',
-          },
-        ],
+      const previewPayload = {
+        metadata: {
+          viewType: 'preview',
+          title: 'Document Preview',
+          type: 'resume',
+        },
+        data: {
+          summary: 'Sample preview content',
+        },
       };
 
       store.dispatch(
@@ -384,7 +381,7 @@ describe('chatSlice - File Upload Features', () => {
           agentId,
 
           response: {
-            content: JSON.stringify({ payload: adaptiveCard }),
+            content: JSON.stringify(previewPayload),
 
             model: 'document-processor',
           },
@@ -407,24 +404,14 @@ describe('chatSlice - File Upload Features', () => {
     it('should handle document processing errors', () => {
       const agentId = 'agent-1';
 
-      const errorCard = {
-        type: 'AdaptiveCard',
-
-        body: [
-          {
-            type: 'TextBlock',
-
-            text: '⚠️ Document Processing Failed',
-          },
-        ],
-      };
+      const errorMessage = '⚠️ Document Processing Failed\n\nFailed to process "test.pdf".';
 
       store.dispatch(
         addAgentMessage({
           agentId,
 
           response: {
-            content: JSON.stringify({ payload: errorCard }),
+            content: errorMessage,
 
             model: 'document-processor-error',
           },

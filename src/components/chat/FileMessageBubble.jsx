@@ -31,6 +31,37 @@ export function FileMessageBubble({ fileAttachment, className, onClick }) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
+  // Get file extension or simplified type
+  const getFileType = () => {
+    if (!type && !name) return null;
+
+    // Try to get extension from filename first
+    const fileExt = name?.split('.').pop()?.toUpperCase();
+    if (fileExt && fileExt.length <= 4 && fileExt !== name.toUpperCase()) {
+      return fileExt;
+    }
+
+    // Handle common MIME types with cleaner names
+    if (type) {
+      if (type.includes('pdf')) return 'PDF';
+      if (type.includes('word') || type.includes('document')) return 'DOCX';
+      if (type.includes('sheet') || type.includes('excel')) return 'XLSX';
+      if (type.includes('presentation') || type.includes('powerpoint')) return 'PPTX';
+      if (type.includes('text/plain')) return 'TXT';
+      if (type.includes('image/')) return type.split('/')[1]?.toUpperCase();
+
+      // Default: get part after /
+      const typePart = type.split('/')[1];
+      if (typePart && typePart.length <= 10) {
+        return typePart.toUpperCase();
+      }
+    }
+
+    return null;
+  };
+
+  const fileType = getFileType();
+
   // Get appropriate icon
   const getFileIcon = () => {
     if (isImage) return <ImageIcon className="h-5 w-5 text-blue-500" />;
@@ -89,11 +120,14 @@ export function FileMessageBubble({ fileAttachment, className, onClick }) {
               <span className="flex-shrink-0">{uploadProgress}%</span>
             </>
           )}
-          {type && !isUploading && (
+          {fileType && !isUploading && (
             <>
               <span className="mx-1.5 flex-shrink-0">•</span>
-              <span className="uppercase tracking-wide truncate" title={`File type: ${type}`}>
-                {type.split('/')[1] || type}
+              <span
+                className="uppercase tracking-wide flex-shrink-0"
+                title={`File type: ${type || 'Unknown'}`}
+              >
+                {fileType}
               </span>
             </>
           )}

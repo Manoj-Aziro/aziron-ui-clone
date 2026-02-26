@@ -42,7 +42,7 @@ const extractFileMetadata = (documentData) => {
 
 /**
  * DocumentPreview component displays document information with action buttons.
- * Replaces AdaptiveCard rendering with a custom React component.
+ * Renders preview payloads with native React UI.
  *
  * @component
  * @param {Object} props
