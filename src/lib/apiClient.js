@@ -1,12 +1,20 @@
 import axios from 'axios';
 
-import store from '@/redux/store';
 import { logout } from '@/redux/slices/authSlice';
 import { propagation, trace, context as otContext, SpanStatusCode } from '@opentelemetry/api';
 
 const LOGIN_PATH = '/login';
 
 const tracer = trace.getTracer('aziron-ui/api-client');
+
+// Lazy store injection to avoid circular imports
+let _store = null;
+
+export const setApiClientStore = (store) => {
+  _store = store;
+};
+
+const getStore = () => _store;
 
 const redirectToLogin = () => {
   if (typeof window === 'undefined') {
@@ -31,11 +39,12 @@ apiClient.interceptors.request.use(
       return restConfig;
     }
 
-    const state = store.getState();
-    const token = state.auth.token;
+    const store = getStore();
+    const state = store?.getState();
+    const token = state?.auth?.token;
 
     if (!token) {
-      store.dispatch(logout());
+      store?.dispatch(logout());
       redirectToLogin();
 
       return Promise.reject(new Error('Missing authentication token'));
@@ -106,7 +115,8 @@ apiClient.interceptors.response.use(
     }
 
     if (error.response?.status === 401) {
-      store.dispatch(logout());
+      const store = getStore();
+      store?.dispatch(logout());
       redirectToLogin();
     }
 
