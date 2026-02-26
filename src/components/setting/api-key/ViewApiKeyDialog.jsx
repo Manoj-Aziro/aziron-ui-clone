@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -218,6 +218,8 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
 
   if (!apiKey) return null;
 
+  // Using provided `apiKey` prop (from the table) instead of fetching remotely.
+
   return (
     <Card className="w-full mx-auto border-border/60 bg-card/90 dark:bg-az-dialog p-2 flex flex-col">
       <CardHeader className="pb-4">
@@ -234,8 +236,7 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
             </Button>
           )}
         </div>
-        <CardTitle className="text-2xl">{apiKey.name}</CardTitle>
-        <p className="">Integration Key</p>
+        <CardTitle className="text-xl">Integration Key</CardTitle>
 
         <CardDescription className="text-sm">
           Connect your Adobe account to enable seamless content integration.
@@ -282,14 +283,15 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
                 <div className="flex flex-col gap-2">
                   <div>
                     <span className="text-xs text-muted-foreground">Key Name</span>
-                    <div className="font-mono text-base">openai-production</div>
+                    <div className="font-mono text-base">{apiKey?.key_name}</div>
                   </div>
                   <div>
                     <span className="text-xs text-muted-foreground">Description</span>
                     <div className="font-mono text-base">
-                      Production OpenAI key for backend AI requests.
+                      {apiKey?.description || 'Integration Key'}
                     </div>
                   </div>
+                  {/* no inline key error — using `apiKey` prop values from the table */}
                 </div>
               </section>
 
@@ -301,11 +303,15 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
                 <div className="flex flex-col gap-2">
                   <div>
                     <span className="text-xs text-muted-foreground">API Key</span>
-                    <div className="font-mono text-base">sk-proj-abcXXXXXXXXXXhi789</div>
+                    <div className="font-mono text-base">
+                      {apiKey?.masked_api_key || '••••••••••••••'}
+                    </div>
                   </div>
                   <div>
                     <span className="text-xs text-muted-foreground">Last Validated</span>
-                    <div className="font-mono text-base">06 Feb 2026 at 10:30 AM</div>
+                    <div className="font-mono text-base">
+                      {apiKey?.updated_at ? formatDateTime(apiKey?.updated_at) : 'Never'}
+                    </div>
                   </div>
                 </div>
               </section>
@@ -318,7 +324,13 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
                 <div className="flex flex-col gap-2">
                   <div>
                     <span className="text-xs text-muted-foreground">Access Level</span>
-                    <div className="font-mono text-base">Restricted to selected models</div>
+                    <div className="font-mono text-base">
+                      {apiKey
+                        ? apiKey.allow_all_models || apiKey.allow_all
+                          ? 'All models'
+                          : `Restricted to ${Array.isArray(apiKey.allowed_models) ? apiKey.allowed_models.length : 'selected'} models`
+                        : 'Restricted to selected models'}
+                    </div>
                   </div>
                 </div>
               </section>
@@ -342,6 +354,7 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
               setSortConfig={setSortConfig}
               availableUsers={availableUsers}
               formatDate={formatDate}
+              apiKeyName={apiKey?.key_name || apiKey?.name}
             />
           </TabsContent>
 

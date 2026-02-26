@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   User,
@@ -80,21 +80,20 @@ export default function Settings() {
   }, [userId]);
 
   const displayUser = profile ?? authUser ?? {};
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') || 'account';
+  const [activeTab, setActiveTab] = useState(initialTab);
+
+  useEffect(() => {
+    // keep the URL in sync with current tab (replace history to avoid stacking)
+    setSearchParams({ tab: activeTab }, { replace: true });
+  }, [activeTab, setSearchParams]);
+
   return (
     <div className="flex flex-col gap-4 p-4 w-full items-center overflow-x-hidden">
       <div className="w-full space-y-4">
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" onClick={() => navigate(-1)} className="h-12 w-12">
-            <ArrowLeft size={24} />
-          </Button>
 
-          <div className="flex flex-col">
-            <h1 className="text-[22px] font-semibold text-foreground">Settings</h1>
-            <p className="text-muted-foreground text-sm">Manage your preferences</p>
-          </div>
-        </div>
-
-        <Tabs defaultValue="account" className="flex gap-6">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="flex gap-6">
           <SettingsTabList tabs={PROFILE_TABS} />
 
           <div className="flex-1 overflow-x-auto">

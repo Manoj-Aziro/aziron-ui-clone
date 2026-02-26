@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Search, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,7 +9,7 @@ import CreateApiKeyCard from './CreateApiKeyCard';
 import { ApiKeySuccessDialog } from './ApiKeySuccessDialog';
 // import { getProviderKeys } from '@/services/apiService';
 import { toast } from 'sonner';
-import { createProviderKey } from '@/services/apiService';
+import { createProviderKey, getProviderKeys, updateProviderKey } from '@/services/apiService';
 
 function KeySection() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -25,6 +25,7 @@ function KeySection() {
     provider: '',
     providerApiKey: '',
   });
+  const [editingKey, setEditingKey] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successDialogOpen, setSuccessDialogOpen] = useState(false);
   const [createdApiKey, setCreatedApiKey] = useState(null);
@@ -34,27 +35,27 @@ function KeySection() {
   // Once ready, re-enable the fetch logic below and the
   // corresponding `getProviderKeys` import.
   //
-  // useEffect(() => {
-  //   const fetchApiKeys = async () => {
-  //     try {
-  //       setLoading(true);
-  //       const response = await getProviderKeys();
-  //       const data = response?.data || [];
-  //       setApiKeys(Array.isArray(data) ? data : []);
-  //       setError(null);
-  //     } catch (err) {
-  //       console.error('Failed to fetch API keys:', err);
-  //       setError(err.message || 'Failed to load API keys');
-  //       toast.error('Failed to load API keys');
-  //     } finally {
-  //       setLoading(false);
-  //     }
-  //   };
-  //
-  //   fetchApiKeys();
-  // }, []);
+  useEffect(() => {
+    const fetchApiKeys = async () => {
+      try {
+        setLoading(true);
+        const response = await getProviderKeys();
+        const data = response?.data?.data || [];
+        setApiKeys(Array.isArray(data) ? data : []);
+      } catch (err) {
+        console.error('Failed to fetch API keys:', err);
+        toast.error('Failed to load API keys');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchApiKeys();
+  }, [createdApiKey]);
 
   const handleCreateKey = () => {
+    resetCreateForm();
+    setEditingKey(null);
     setShowCreateCard(true);
   };
 
@@ -78,56 +79,109 @@ function KeySection() {
   const handleCreateCancel = () => {
     resetCreateForm();
     setShowCreateCard(false);
+    setEditingKey(null);
   };
 
   const handleCreateSubmit = async () => {
     // Validation is handled in CreateApiKeyCard, so assume valid here
     try {
       setIsSubmitting(true);
-      // Compose request body as per API spec
-      const reqBody = {
-        provider: createForm.provider,
-        api_key_name: createForm.apiKeyName,
-        display_name: createForm.apiKeyName,
-        api_key: createForm.providerApiKey,
-        allow_all_models: true, // adjust if you want to support model selection
-        allowed_models: [], // TODO: wire up selected models if needed
-        description: createForm.description,
-      };
-      // If you have model selection, set allow_all_models and allowed_models accordingly
-      if (createForm.providerModels && Array.isArray(createForm.providerModels) && createForm.providerModels.length > 0) {
-        reqBody.allow_all_models = false;
-        reqBody.allowed_models = createForm.providerModels;
+
+      // If editingKey is set, run update flow
+      if (editingKey) {
+        const keyNameToUpdate = editingKey.key_name || editingKey.name || editingKey.api_key_name;
+        const reqBody = {
+          display_name: createForm.apiKeyName,
+          api_key_name: createForm.apiKeyName,
+          description: createForm.description,
+          allow_all_models: true,
+          allowed_models: [],
+        };
+        if (
+          createForm.providerModels &&
+          Array.isArray(createForm.providerModels) &&
+          createForm.providerModels.length > 0
+        ) {
+          reqBody.allow_all_models = false;
+          reqBody.allowed_models = createForm.providerModels;
+        }
+        // include provider API key only if supplied (user pasted a new key)
+        if (createForm.providerApiKey && (createForm.providerApiKey || '').trim()) {
+          reqBody.api_key = createForm.providerApiKey;
+        }
+
+        const response = await updateProviderKey(reqBody);
+        const data = response?.data;
+        if (!data) throw new Error('No data returned');
+
+        // Update the key in local state
+        setApiKeys((prev) =>
+          prev.map((k) => {
+            if (
+              k.id === editingKey.id ||
+              k.key_name === keyNameToUpdate ||
+              k.name === keyNameToUpdate
+            ) {
+              return {
+                ...k,
+                key_name: reqBody.api_key_name,
+                display_name: reqBody.display_name,
+                description: reqBody.description,
+                allowed_models: reqBody.allowed_models,
+                allow_all_models: reqBody.allow_all_models,
+                updated_at: data.updated_at || data.updated_on || new Date().toISOString(),
+              };
+            }
+            return k;
+          })
+        );
+
+        toast.success('API key updated');
+        resetCreateForm();
+        setEditingKey(null);
+        setShowCreateCard(false);
       } else {
-        reqBody.allow_all_models = true;
-        reqBody.allowed_models = [];
+        // Create flow
+        const reqBody = {
+          provider: createForm.provider,
+          api_key_name: createForm.apiKeyName,
+          display_name: createForm.apiKeyName,
+          api_key: createForm.providerApiKey,
+          allow_all_models: true, // adjust if you want to support model selection
+          allowed_models: [], // TODO: wire up selected models if needed
+          description: createForm.description,
+        };
+        // If you have model selection, set allow_all_models and allowed_models accordingly
+        if (
+          createForm.providerModels &&
+          Array.isArray(createForm.providerModels) &&
+          createForm.providerModels.length > 0
+        ) {
+          reqBody.allow_all_models = false;
+          reqBody.allowed_models = createForm.providerModels;
+        } else {
+          reqBody.allow_all_models = true;
+          reqBody.allowed_models = [];
+        }
+
+        // Call API using project convention
+        const response = await createProviderKey(reqBody);
+        const data = response?.data;
+        if (!data) throw new Error('No data returned');
+
+        // After creating, trigger a server fetch to reload the table data
+        // (avoid inserting local data to keep server as the source of truth)
+        setCreatedApiKey({
+          name: reqBody.api_key_name.trim(),
+          key: data.api_key || reqBody.api_key,
+        });
+        setSuccessDialogOpen(true);
+        resetCreateForm();
+        setShowCreateCard(false);
       }
-
-      // Call API using project convention
-      const response = await createProviderKey(reqBody);
-      const data = response?.data;
-      if (!data) throw new Error('No data returned');
-
-      // Add new key to table (adapt fields as needed)
-      handleApiKeyCreated({
-        id: data.id || Date.now(),
-        key_name: data.api_key_name || reqBody.api_key_name,
-        masked_key: data.masked_key || '••••••••••••••••',
-        created_on: data.created_on || new Date().toISOString(),
-        updated_on: data.updated_on || new Date().toISOString(),
-        status: data.status || 'Active',
-      });
-      toast.success('API key created');
-      setCreatedApiKey({
-        name: reqBody.api_key_name.trim(),
-        key: data.api_key || reqBody.api_key,
-      });
-      setSuccessDialogOpen(true);
-      resetCreateForm();
-      setShowCreateCard(false);
     } catch (err) {
-      console.error('Failed to create API key:', err);
-      toast.error('Failed to create API key');
+      console.error('Failed to create/update API key:', err);
+      toast.error('Failed to create/update API key');
     } finally {
       setIsSubmitting(false);
     }
@@ -144,23 +198,42 @@ function KeySection() {
   };
 
   const handleAssignUser = (apiKey) => {
-    console.log('Assign user to API key:', apiKey);
     // TODO: Implement assign user functionality
   };
 
   const handleEdit = (apiKey) => {
-    console.log('Edit API key:', apiKey);
-    // TODO: Implement edit functionality
+    // Open the create card pre-filled with table data for editing
+    const prefill = {
+      apiKeyName: apiKey.key_name || apiKey.name || '',
+      description: apiKey.description || apiKey.display_name || '',
+      provider: apiKey.provider || '',
+      providerApiKey: '', // do not populate secret from table
+    };
+    setCreateForm(prefill);
+    setEditingKey(apiKey);
+    setShowCreateCard(true);
   };
 
   const handleDisable = (apiKey) => {
-    console.log('Disable API key:', apiKey);
     // TODO: Implement disable functionality
   };
 
   const handleDelete = (apiKey) => {
-    console.log('Delete API key:', apiKey);
-    // TODO: Implement delete functionality
+    // After a successful delete (handled by ConfirmDeleteApiKeyDialog),
+    // refresh the table from the server so deleted rows are removed.
+    (async () => {
+      try {
+        setLoading(true);
+        const response = await getProviderKeys();
+        const data = response?.data?.data || [];
+        setApiKeys(Array.isArray(data) ? data : []);
+      } catch (err) {
+        console.error('Failed to refresh API keys after delete:', err);
+        toast.error('Failed to refresh API keys');
+      } finally {
+        setLoading(false);
+      }
+    })();
   };
 
   // Filter API keys based on search and status
@@ -184,6 +257,7 @@ function KeySection() {
           onChange={handleCreateCardChange}
           onCancel={handleCreateCancel}
           onCreate={handleCreateSubmit}
+          mode={editingKey ? 'edit' : 'create'}
         />
       ) : viewMode === 'view' && selectedApiKey ? (
         <ViewApiKeyCard apiKey={selectedApiKey} onBack={handleBackToTable} />

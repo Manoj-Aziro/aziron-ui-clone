@@ -322,7 +322,7 @@ function ApiKeysTable({
         ref={tableContainerRef}
         className="rounded-xl border border-border bg-transparent"
         style={{
-          minHeight: 'calc(100vh - 340px)',
+          minHeight: 'calc(100vh - 280px)',
           position: 'relative',
           overflowY: 'auto',
           overflowX: 'auto',

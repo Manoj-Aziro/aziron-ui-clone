@@ -23,7 +23,10 @@ import {
   SelectTrigger,
 } from '@/components/ui/select';
 import aiVoiceIcon from '@/assets/svg/ai-voice.svg';
-import { getAllowedProviders } from '@/services/apiService';
+import {
+  getAllowedProviders,
+  validateProviderKey as validateProviderKeyService,
+} from '@/services/apiService';
 
 // NOTE: provider options are fetched from the API (`/api/v1/users/allowed-providers`).
 // No local mock providers are used — empty results will show a clear message.
@@ -52,6 +55,7 @@ export function CreateApiKeyCard({
   onChange,
   onCancel,
   onCreate,
+  mode = 'create',
 }) {
   const [isApiKeyVisible, setIsApiKeyVisible] = useState(false);
   const [validationStatus, setValidationStatus] = useState('idle'); // idle | validating | success
@@ -60,6 +64,7 @@ export function CreateApiKeyCard({
   const [providerError, setProviderError] = useState('');
   const [modelsError, setModelsError] = useState('');
   const [selectedModels, setSelectedModels] = useState([]);
+  const [availableProviderModels, setAvailableProviderModels] = useState([]);
   const [providerOptions, setProviderOptions] = useState([]);
   const [isLoadingProviders, setIsLoadingProviders] = useState(false);
   const [providersError, setProvidersError] = useState('');
@@ -110,6 +115,8 @@ export function CreateApiKeyCard({
     const trimmed = text.trim();
     if (trimmed) {
       handleFieldChange('providerApiKey', trimmed);
+      // validate immediately on paste only
+      validateProviderKey(trimmed);
     }
   };
 
@@ -118,8 +125,15 @@ export function CreateApiKeyCard({
     setIsApiKeyVisible((prev) => !prev);
   };
 
-  const validateProviderKey = async () => {
-    const value = (providerApiKey || '').trim();
+  const validateProviderKey = async (valueOverride) => {
+    const value = (valueOverride || providerApiKey || '').trim();
+    // Ensure a provider is selected before validating
+    const selectedProvider = typeof provider === 'string' && provider.trim() ? provider.trim() : '';
+    if (!selectedProvider) {
+      setProviderError('Provider is required.');
+      return;
+    }
+    setProviderError('');
     if (!value) {
       setValidationStatus('idle');
       setApiKeyError('Provider API Key is required.');
@@ -128,18 +142,50 @@ export function CreateApiKeyCard({
     setApiKeyError('');
     try {
       setValidationStatus('validating');
-      // Placeholder for real validation call
-      await new Promise((resolve) => setTimeout(resolve, 800));
-      setValidationStatus('success');
+      const payload = {
+        provider:
+          typeof selectedProvider === 'string' ? selectedProvider.toLowerCase() : selectedProvider,
+        api_key: value,
+      };
+
+      const res = await validateProviderKeyService(payload);
+
+      const result = res?.data;
+      if (result?.success) {
+        setValidationStatus('success');
+        // Support response shapes where models live in result.data.models
+        const modelsFromResult =
+          (Array.isArray(result.models) && result.models) ||
+          (Array.isArray(result.data?.models) && result.data.models) ||
+          [];
+        setAvailableProviderModels(modelsFromResult);
+        // do not auto-select models; user can pick from dropdown
+      } else {
+        setValidationStatus('failed');
+        const msg = result?.message || 'Validation failed';
+        throw new Error(msg);
+      }
     } catch (error) {
       console.error('Failed to validate API key:', error);
-      setValidationStatus('idle');
+      setValidationStatus('failed');
+      setApiKeyError(error?.message || 'Failed to validate API key.');
     }
   };
+
+  // Reset validation state when provider changes
+  useEffect(() => {
+    setValidationStatus('idle');
+    setSelectedModels([]);
+    handleFieldChange('providerModels', []);
+    setAvailableProviderModels([]);
+    if (apiKeyError) setApiKeyError('');
+    if (providerError) setProviderError('');
+  }, [provider]);
 
   useEffect(() => {
     setValidationStatus('idle');
     setSelectedModels([]);
+    setAvailableProviderModels([]);
     if (providerApiKey) {
       handleFieldChange('providerModels', []);
     }
@@ -154,11 +200,6 @@ export function CreateApiKeyCard({
       setProvidersError('');
       try {
         const res = await getAllowedProviders();
-        // Support multiple response shapes:
-        // - res.data = ['anthropic','openai']
-        // - res.data = { data: ['anthropic','openai'], success: true }
-        // - res.data = { providers: [...] }
-        console.debug('allowed providers response', res);
 
         const payload = res?.data;
         let rawList = [];
@@ -230,7 +271,9 @@ export function CreateApiKeyCard({
     <Card className="w-full border-border/60 bg-card/90 dark:bg-az-dialog">
       <form onSubmit={handleSubmit} className="flex flex-col h-full">
         <CardHeader className="pb-4">
-          <CardTitle className="text-lg font-semibold">Create API Key</CardTitle>
+          <CardTitle className="text-lg font-semibold">
+            {mode === 'edit' ? 'Update API Key' : 'Create API Key'}
+          </CardTitle>
           <CardDescription className="text-base">
             Securely generate and manage access for integrations.
           </CardDescription>
@@ -340,8 +383,8 @@ export function CreateApiKeyCard({
                       if (apiKeyError) setApiKeyError('');
                     }}
                     onPaste={handlePasteApiKey}
-                    onBlur={validateProviderKey}
-                    placeholder="Enter provider-issued secret key"
+                    // validation triggered only on paste
+                    placeholder="Paste secret key"
                     className="dark:bg-az-accent font-mono tracking-tight pr-16"
                     // required removed, handled by React validation
                   />
@@ -367,7 +410,6 @@ export function CreateApiKeyCard({
                   Enter the API key issued by the provider. It will be encrypted and never shown
                   again.
                 </p>
-                {apiKeyError && <p className="text-xs text-destructive mt-1">{apiKeyError}</p>}
               </div>
               <p className="text-sm flex gap-4">
                 <div className="h-3 w-3">
@@ -385,7 +427,14 @@ export function CreateApiKeyCard({
                   )}
                   {validationStatus === 'idle' && <span>Waiting for validation</span>}
                   {validationStatus === 'success' && (
-                    <span className="">API key validated successfully.</span>
+                    <>
+                      {' '}
+                      <span className="">API key validated successfully.</span>
+                      <p> {(availableProviderModels.length || 0) + ' models available'}</p>
+                    </>
+                  )}
+                  {validationStatus === 'failed' && (
+                    <span className="text-destructive">Validation Failed</span>
                   )}
                 </div>
               </p>
@@ -414,31 +463,44 @@ export function CreateApiKeyCard({
                   </PopoverTrigger>
                   <PopoverContent className="w-[280px] p-2" align="start" sideOffset={4}>
                     <div className="flex flex-col gap-1">
-                      {PROVIDER_MODELS.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const allSelected = selectedModels.length === PROVIDER_MODELS.length;
-                            const next = allSelected ? [] : [...PROVIDER_MODELS];
-                            setSelectedModels(next);
-                            handleFieldChange('providerModels', next);
-                          }}
-                          className="flex w-full items-center justify-between rounded px-2 py-1.5 text-sm hover:bg-muted"
-                        >
-                          <div className="flex items-center gap-2">
-                            <Checkbox
-                              checked={
-                                selectedModels.length === PROVIDER_MODELS.length &&
-                                PROVIDER_MODELS.length > 0
-                              }
-                              className="h-3.5 w-3.5"
-                            />
-                            <span className="truncate text-left">Select all models</span>
-                          </div>
-                        </button>
-                      )}
-                      {PROVIDER_MODELS.length > 0 && <div className="my-1 h-px bg-border" />}
-                      {PROVIDER_MODELS.map((model) => {
+                      {(() => {
+                        const modelsSource =
+                          availableProviderModels.length > 0
+                            ? availableProviderModels
+                            : PROVIDER_MODELS;
+                        return (
+                          modelsSource.length > 0 && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const allSelected = selectedModels.length === modelsSource.length;
+                                  const next = allSelected ? [] : [...modelsSource];
+                                  setSelectedModels(next);
+                                  handleFieldChange('providerModels', next);
+                                }}
+                                className="flex w-full items-center justify-between rounded px-2 py-1.5 text-sm hover:bg-muted"
+                              >
+                                <div className="flex items-center gap-2">
+                                  <Checkbox
+                                    checked={
+                                      selectedModels.length === modelsSource.length &&
+                                      modelsSource.length > 0
+                                    }
+                                    className="h-3.5 w-3.5"
+                                  />
+                                  <span className="truncate text-left">Select all models</span>
+                                </div>
+                              </button>
+                              <div className="my-1 h-px bg-border" />
+                            </>
+                          )
+                        );
+                      })()}
+                      {(availableProviderModels.length > 0
+                        ? availableProviderModels
+                        : PROVIDER_MODELS
+                      ).map((model) => {
                         const checked = selectedModels.includes(model);
                         return (
                           <button
@@ -469,11 +531,10 @@ export function CreateApiKeyCard({
                     <button
                       key={model}
                       type="button"
-                      onClick={() => clearModel(model)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-border p-2 text-xs text-foreground hover:bg-muted"
+                      className="inline-flex items-center gap-1 rounded-lg border border-border p-2 text-xs text-foreground"
                     >
-                      <span className="truncate max-w-[120px]">{model}</span>
-                      <X className="h-3 w-3" />
+                      <span className="truncate max-w-[120px] mr-1">{model}</span>
+                      <X className="h-3 w-3" onClick={() => clearModel(model)} />
                     </button>
                   ))}
                 </div>
@@ -493,9 +554,15 @@ export function CreateApiKeyCard({
             <X className="mr-2 h-4 w-4" />
             Cancel
           </Button>
-          <Button type="submit" variant="primary" disabled={isSubmitting}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={
+              isSubmitting || (!(mode === 'edit') && !hasValidatedKey) || !(apiKeyName || '').trim()
+            }
+          >
             <ChevronRight className="mr-2 h-4 w-4" />
-            Create API Key
+            {mode === 'edit' ? 'Update API Key' : 'Create API Key'}
           </Button>
         </CardFooter>
       </form>
@@ -512,6 +579,7 @@ CreateApiKeyCard.propTypes = {
   onChange: PropTypes.func,
   onCancel: PropTypes.func,
   onCreate: PropTypes.func,
+  mode: PropTypes.oneOf(['create', 'edit']),
 };
 
 export default CreateApiKeyCard;

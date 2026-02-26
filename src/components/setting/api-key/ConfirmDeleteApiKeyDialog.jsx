@@ -9,10 +9,14 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
+import { deleteProviderKey } from '@/services/apiService';
+import { toast } from 'sonner';
 
 function ConfirmDeleteApiKeyDialog({ open, onClose, onConfirm, apiKeyName }) {
   const [confirmText, setConfirmText] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const isConfirmed = confirmText.trim().toUpperCase() === 'DELETE';
 
   return (
@@ -47,18 +51,38 @@ function ConfirmDeleteApiKeyDialog({ open, onClose, onConfirm, apiKeyName }) {
           </ul>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose} disabled={isDeleting}>
             Cancel
           </Button>
           <Button
             variant="destructive"
-            disabled={!isConfirmed}
-            onClick={() => {
-              onConfirm?.();
-              setConfirmText('');
+            disabled={!isConfirmed || isDeleting}
+            onClick={async () => {
+              setDeleteError('');
+              setIsDeleting(true);
+              try {
+                await deleteProviderKey(apiKeyName);
+                toast.success('API key deleted successfully');
+                onConfirm?.();
+                setConfirmText('');
+                onClose?.();
+              } catch (err) {
+                console.error('Failed to delete provider key:', err);
+                const msg = err?.message || 'Failed to delete API key';
+                setDeleteError(msg);
+                toast.error('Failed to delete API key');
+              } finally {
+                setIsDeleting(false);
+              }
             }}
           >
-            Confirm Delete
+            {isDeleting ? (
+              <span className="inline-flex items-center gap-2">
+                <Loader2 className="h-4 w-4 animate-spin" /> Deleting...
+              </span>
+            ) : (
+              'Confirm Delete'
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
-const ROLE_OPTIONS = ['Admin', 'Editor', 'Viewer'];
+const ROLE_OPTIONS = ['User', 'User Group'];
 
 export function UsersGroupsTab({
   assignedUsers,
@@ -94,10 +94,13 @@ export function UsersGroupsTab({
   };
 
   return (
-    <div className="flex flex-col h-full" style={{ height: 'calc(100vh - 40vh)' }}>
+    <div className="flex flex-col h-full">
       {/* Add User Section */}
       {!isAddingUser && assignedUsers.length === 0 && (
-        <div className="text-center py-12 border border-border rounded-lg">
+        <div
+          className="text-center py-12 border border-border rounded-lg"
+          style={{ minHeight: 'calc(100vh - 345px)' }}
+        >
           <p className="text-muted-foreground mb-4">No users are assigned.</p>
           <Button variant="primary" onClick={() => setIsAddingUser(true)} className="gap-2">
             <UserPlus className="h-4 w-4" />
@@ -131,6 +134,10 @@ export function UsersGroupsTab({
             style={{
               scrollbarWidth: 'thin',
               scrollbarColor: '#334155 transparent',
+              minHeight: 'calc(100vh - 370px)',
+              position: 'relative',
+              overflowY: 'auto',
+              overflowX: 'auto',
             }}
           >
             <style>{`
@@ -196,7 +203,7 @@ export function UsersGroupsTab({
                       onClick={() => handleSort('role')}
                       className="flex items-center gap-1 hover:text-foreground"
                     >
-                      Role
+                      Type
                     </button>
                   </th>
                   <th

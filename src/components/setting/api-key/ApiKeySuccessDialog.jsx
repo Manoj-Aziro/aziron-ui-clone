@@ -2,6 +2,7 @@ import { useState } from 'react';
 import PropTypes from 'prop-types';
 import { Copy, Check } from 'lucide-react';
 import { toast } from 'sonner';
+import { useNavigate } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -15,6 +16,7 @@ import {
 
 export function ApiKeySuccessDialog({ open, onOpenChange, apiKeyData }) {
   const [copied, setCopied] = useState(false);
+  const navigate = useNavigate();
 
   const handleCopy = () => {
     navigator.clipboard.writeText(apiKeyData.key);
@@ -25,7 +27,8 @@ export function ApiKeySuccessDialog({ open, onOpenChange, apiKeyData }) {
 
   const handleGoToApiKeys = () => {
     onOpenChange(false);
-    // Navigate to API keys section if needed
+    // Navigate to Settings page, API Keys tab
+    navigate('/settings?tab=api-keys');
   };
 
   return (

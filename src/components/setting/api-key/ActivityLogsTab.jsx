@@ -71,7 +71,7 @@ export function ActivityLogsTab({
   };
 
   return (
-    <div className="flex flex-col" style={{ height: 'calc(100vh - 40vh)' }}>
+    <div className="flex flex-col">
       {/* Search and Export */}
       <div className="flex items-center justify-between gap-4 mb-4 px-1 shrink-0">
         <div className="relative w-[300px]">
@@ -97,7 +97,11 @@ export function ActivityLogsTab({
           style={{
             scrollbarWidth: 'thin',
             scrollbarColor: '#334155 transparent',
-          }}
+          maxHeight: 'calc(100vh - 400px)',
+          position: 'relative',
+          overflowY: 'auto',
+          overflowX: 'auto',
+        }}
         >
           <style>{`
             .activity-table-scroll::-webkit-scrollbar {
