@@ -24,7 +24,8 @@ const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
 const TemplatesPage = lazy(() => import('@/pages/Templates'));
 const UsagePage = lazy(() => import('@/pages/Usage'));
 const ResourcesPage = lazy(() => import('@/pages/Resources'));
-const KnowledgeHub = lazy(() => import('./pages/KnowledgeHub'));
+const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
+const WorkspacePage = lazy(() => import('@/pages/Workspace'));
 
 function RequireAuth() {
   const { isAuthenticated } = useAuth();
@@ -114,6 +115,10 @@ function App() {
                   <Route path="flows" element={<FlowsPage />} />
                   <Route path="flows/create" element={<FlowsPage />} />
                   <Route path="flows/:flowId/edit" element={<FlowsPage />} />
+                  <Route path="workspace">
+                    <Route index element={<WorkspacePage />} />
+                    <Route path=":pulseId" element={<WorkspacePage />} />
+                  </Route>
                   <Route path="logs" element={<LogsPage />} />
                   <Route path="vaults" element={<VaultsPage />} />
                   <Route path="connectors" element={<ConnectorsPage />} />
