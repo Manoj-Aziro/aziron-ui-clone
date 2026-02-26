@@ -132,13 +132,20 @@ function ContextMenuPlugin({ onAddToVault }) {
             const selectedText = selection.getTextContent();
             if (selectedText.trim()) {
               event.preventDefault();
-              // Store selection info for later replacement
-              selectionRef.current = {
-                anchorKey: selection.anchor.key,
-                anchorOffset: selection.anchor.offset,
-                focusKey: selection.focus.key,
-                focusOffset: selection.focus.offset,
-              };
+              const isSingleTextNodeSelection =
+                selection.anchor.key === selection.focus.key &&
+                selection.anchor.type === 'text' &&
+                selection.focus.type === 'text';
+
+              // Store selection info only for single-node ranges; multi-node selections
+              // can still create a vault key but won't be replaced inline.
+              selectionRef.current = isSingleTextNodeSelection
+                ? {
+                    nodeKey: selection.anchor.key,
+                    startOffset: Math.min(selection.anchor.offset, selection.focus.offset),
+                    endOffset: Math.max(selection.anchor.offset, selection.focus.offset),
+                  }
+                : null;
               setContextMenu({
                 x: event.clientX,
                 y: event.clientY,
@@ -391,15 +398,11 @@ CustomValueSyncPlugin.propTypes = {
 /**
  * Custom menu component for mentions dropdown
  */
-function MentionsMenuComponent({
-  menuHeader,
-  isMentionMenuOpenRef,
-  /* eslint-disable-next-line no-unused-vars */
-  loading,
-  /* eslint-disable-next-line no-unused-vars */
-  open,
-  ...props
-}) {
+function MentionsMenuComponent({ menuHeader, isMentionMenuOpenRef, loading, open, ...props }) {
+  // These are part of the BeautifulMentions menu component contract.
+  void loading;
+  void open;
+
   // Track that menu is open when component mounts/unmounts
   useEffect(() => {
     isMentionMenuOpenRef.current = true;
@@ -520,10 +523,9 @@ export const CustomMentionsEditor = forwardRef(
 
             // Find the text node that contains the selection
             for (const node of nodes) {
-              if (node.getKey() === selectionInfo.anchorKey) {
+              if (node.getKey() === selectionInfo.nodeKey) {
                 const textContent = node.getTextContent();
-                const startOffset = Math.min(selectionInfo.anchorOffset, selectionInfo.focusOffset);
-                const endOffset = Math.max(selectionInfo.anchorOffset, selectionInfo.focusOffset);
+                const { startOffset, endOffset } = selectionInfo;
 
                 // Split the text into before, mention, and after parts
                 const beforeText = textContent.substring(0, startOffset);
@@ -702,6 +704,13 @@ export const CustomMentionsEditor = forwardRef(
       []
     );
 
+    const mentionItems = useMemo(
+      () => ({
+        [mentionTrigger]: mentionData,
+      }),
+      [mentionTrigger, mentionData]
+    );
+
     return (
       <TooltipProvider delayDuration={300}>
         <LexicalComposer initialConfig={initialConfig}>
@@ -739,10 +748,7 @@ export const CustomMentionsEditor = forwardRef(
 
             {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
             <BeautifulMentionsPlugin
-              key={`mentions-${mentionData.length}`}
-              items={{
-                [mentionTrigger]: mentionData,
-              }}
+              items={mentionItems}
               menuComponent={MenuComponent}
               menuItemComponent={MenuItemComponent}
               menuItemLimit={false}

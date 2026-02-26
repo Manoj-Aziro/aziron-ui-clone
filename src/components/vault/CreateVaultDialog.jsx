@@ -134,7 +134,10 @@ export function CreateVaultDialog({
         toast.success('Vault updated successfully.');
       } else {
         // POST create
-        response = await createVault(payload);
+        response = await createVault({
+          ...payload,
+          category: form.category,
+        });
         toast.success('Vault created successfully.');
       }
       onVaultCreated?.(response.data?.data || payload);

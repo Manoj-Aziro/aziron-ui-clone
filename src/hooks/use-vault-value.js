@@ -48,6 +48,16 @@ export function useVaultValue(key, enabled = false) {
   const hasAttemptedFetch = useRef(false);
 
   useEffect(() => {
+    hasAttemptedFetch.current = false;
+  }, [key]);
+
+  useEffect(() => {
+    if (!enabled) {
+      hasAttemptedFetch.current = false;
+    }
+  }, [enabled]);
+
+  useEffect(() => {
     if (enabled && !hasAttemptedFetch.current && key) {
       hasAttemptedFetch.current = true;
 
