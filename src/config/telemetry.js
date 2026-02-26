@@ -19,8 +19,8 @@ import {
 //   SimpleLogRecordProcessor,
 // } from '@opentelemetry/sdk-logs';
 // import { logs } from '@opentelemetry/api-logs';
-import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
-import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
+// import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
+// import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 
 const getNormalizedUrl = (url) =>
   String(url || '')
@@ -104,48 +104,48 @@ export const setupTelemetry = async () => {
     ],
   });
 
-  const meterProvider = new MeterProvider({
-    resource,
-    readers: [
-      new PeriodicExportingMetricReader({
-        exporter: new OTLPMetricExporter({
-          url: 'http://localhost:8080/otlp-http/v1/metrics', // Update with your collector endpoint
-        }),
-        exportIntervalMillis: 6000, // Adjust the interval as needed
-      }),
-    ],
-  });
+  // const meterProvider = new MeterProvider({
+  //   resource,
+  //   readers: [
+  //     new PeriodicExportingMetricReader({
+  //       exporter: new OTLPMetricExporter({
+  //         url: 'http://localhost:8080/otlp-http/v1/metrics', // Update with your collector endpoint
+  //       }),
+  //       exportIntervalMillis: 6000, // Adjust the interval as needed
+  //     }),
+  //   ],
+  // });
 
-  const meter = meterProvider.getMeter('client-mem');
+  // const meter = meterProvider.getMeter('client-mem');
 
-  if (window.performance.memory) {
-    meter
-      .createObservableGauge('browser.memory.heap.used', {
-        description: 'Used JS heap size in bytes',
-        unit: 'bytes',
-      })
-      .addCallback((observableResult) => {
-        observableResult.observe(window.performance.memory.usedJSHeapSize);
-      });
+  // if (performance.memory) {
+  //   meter
+  //     .createObservableGauge('browser.memory.heap.used', {
+  //       description: 'Used JS heap size in bytes',
+  //       unit: 'bytes',
+  //     })
+  //     .addCallback((observableResult) => {
+  //       observableResult.observe(performance.memory.usedJSHeapSize);
+  //     });
 
-    meter
-      .createObservableGauge('browser.memory.heap.total', {
-        description: 'Total JS heap size in bytes',
-        unit: 'bytes',
-      })
-      .addCallback((observableResult) => {
-        observableResult.observe(window.performance.memory.totalJSHeapSize);
-      });
+  //   meter
+  //     .createObservableGauge('browser.memory.heap.total', {
+  //       description: 'Total JS heap size in bytes',
+  //       unit: 'bytes',
+  //     })
+  //     .addCallback((observableResult) => {
+  //       observableResult.observe(performance.memory.totalJSHeapSize);
+  //     });
 
-    meter
-      .createObservableGauge('browser.memory.heap.limit', {
-        description: 'JS heap size limit in bytes',
-        unit: 'bytes',
-      })
-      .addCallback((observableResult) => {
-        observableResult.observe(window.performance.memory.jsHeapSizeLimit);
-      });
-  }
+  //   meter
+  //     .createObservableGauge('browser.memory.heap.limit', {
+  //       description: 'JS heap size limit in bytes',
+  //       unit: 'bytes',
+  //     })
+  //     .addCallback((observableResult) => {
+  //       observableResult.observe(performance.memory.jsHeapSizeLimit);
+  //     });
+  // }
 
   // // Track DOM node count (memory leak indicator)
   // meter
