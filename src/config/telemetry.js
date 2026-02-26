@@ -13,42 +13,43 @@ import {
   W3CBaggagePropagator,
   W3CTraceContextPropagator,
 } from '@opentelemetry/core';
-import {
-  // ConsoleLogRecordExporter,
-  LoggerProvider,
-  // SimpleLogRecordProcessor,
-  BatchLogRecordProcessor,
-} from '@opentelemetry/sdk-logs';
-import { logs } from '@opentelemetry/api-logs';
-import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
+// import {
+//   ConsoleLogRecordExporter,
+//   LoggerProvider,
+//   SimpleLogRecordProcessor,
+// } from '@opentelemetry/sdk-logs';
+// import { logs } from '@opentelemetry/api-logs';
 import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 
-import store from '@/redux/store';
-
-// TODO: Initialize LoggerProvider inside setupTelemetry only after validating VITE_OTEL_URL, to avoid configuring logging when telemetry is disabled.
-
+const getNormalizedUrl = (url) =>
+  String(url || '')
+    .trim()
+    .replace(/\/+$/, '');
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export const setupTelemetry = async () => {
-  const otelBaseUrl = (import.meta.env.VITE_OTEL_URL || '').trim();
+  const otelBaseUrl = getNormalizedUrl(import.meta.env.VITE_OTEL_URL);
 
   if (!otelBaseUrl) {
+    if (import.meta.env.DEV) {
+      console.info('[Aziron] telemetry disabled: VITE_OTEL_URL is not set');
+    }
     return;
   }
 
-  const traceExportUrl = new URL(otelBaseUrl + '/v1/traces').toString();
+  const { ZoneContextManager } = await import('@opentelemetry/context-zone');
+  const backendBaseUrl = getNormalizedUrl(import.meta.env.VITE_BACKEND_BASE_URL);
+  const traceHeaderCorsUrls = [new RegExp(`^${escapeRegExp(otelBaseUrl)}`)];
+  const sameOrigin = typeof window !== 'undefined' ? window.location.origin : '';
 
-  const backendBaseUrl = (import.meta.env.VITE_BACKEND_BASE_URL || '').trim();
-  const propagateUrls = [];
-
-  if (backendBaseUrl) {
-    propagateUrls.push(new RegExp(`^${escapeRegExp(backendBaseUrl)}`));
+  if (sameOrigin) {
+    traceHeaderCorsUrls.push(new RegExp(`^${escapeRegExp(sameOrigin)}`));
   }
 
-  propagateUrls.push(new RegExp(`^${escapeRegExp(otelBaseUrl)}`));
-
-  const { ZoneContextManager } = await import('@opentelemetry/context-zone');
+  if (backendBaseUrl) {
+    traceHeaderCorsUrls.push(new RegExp(`^${escapeRegExp(backendBaseUrl)}`));
+  }
 
   let resource = resourceFromAttributes({
     [ATTR_SERVICE_NAME]: 'react-app',
@@ -63,7 +64,7 @@ export const setupTelemetry = async () => {
     spanProcessors: [
       new BatchSpanProcessor(
         new OTLPTraceExporter({
-          url: traceExportUrl,
+          url: `${otelBaseUrl}/v1/traces`,
         }),
         {
           scheduledDelayMillis: 500, // Adjust the delay as needed
@@ -87,33 +88,12 @@ export const setupTelemetry = async () => {
       new DocumentLoadInstrumentation(),
       new FetchInstrumentation({
         // Ignore certain URLs from being instrumented
-        ignoreUrls: [/localhost:8090\/sockjs-node/, new RegExp(`^${escapeRegExp(otelBaseUrl)}`)],
-        // Add custom headers to your outgoing requests
-        propagateTraceHeaderCorsUrls: [
-          ...propagateUrls, // Propagate only to backend and OTEL collector
+        ignoreUrls: [
+          /localhost:8090\/sockjs-node/,
+          new RegExp(`^${escapeRegExp(otelBaseUrl)}/v1/traces`),
         ],
-        applyCustomAttributesOnSpan: (span, req, res) => {
-          // add user ID as span attribute for tracing
-          let pathname = '';
-          try {
-            pathname = new URL(res.url).pathname;
-            // Extract the part after '/api' if it exists
-            const apiIndex = pathname.indexOf('/api');
-            if (apiIndex !== -1) {
-              pathname = pathname.substring(apiIndex + 4);
-            }
-          } catch {
-            // If URL parsing fails, use empty string
-            pathname = '';
-          }
-          span.updateName(`${req.method} ${pathname}`);
-
-          const userId = store?.getState()?.auth?.user?.email || 'failed-to-get-from-store';
-          // const userId = localStorage.getItem('userId');
-          if (userId) {
-            span.setAttribute('enduser.id', userId);
-          }
-        },
+        // Add custom headers to your outgoing requests
+        propagateTraceHeaderCorsUrls: traceHeaderCorsUrls,
       }),
       //! Do not delete - this automatically instruments api/xmlhttprequest calls
       // new XMLHttpRequestInstrumentation({
@@ -129,10 +109,9 @@ export const setupTelemetry = async () => {
     readers: [
       new PeriodicExportingMetricReader({
         exporter: new OTLPMetricExporter({
-          url: new URL(otelBaseUrl + '/v1/metrics').toString(),
-          // url: 'http://localhost:8080/otlp-http/v1/metrics',
+          url: 'http://localhost:8080/otlp-http/v1/metrics', // Update with your collector endpoint
         }),
-        exportIntervalMillis: 60 * 1_000 * 3, // Adjust the interval as needed
+        exportIntervalMillis: 6000, // Adjust the interval as needed
       }),
     ],
   });
@@ -168,32 +147,25 @@ export const setupTelemetry = async () => {
       });
   }
 
-  // Track DOM node count (memory leak indicator)
-  meter
-    .createObservableGauge('browser.dom.node_count', {
-      description: 'Number of DOM nodes',
-      unit: 'nodes',
-    })
-    .addCallback((observableResult) => {
-      observableResult.observe(document.querySelectorAll('*').length);
-    });
+  // // Track DOM node count (memory leak indicator)
+  // meter
+  //   .createObservableGauge('browser.dom.node_count', {
+  //     description: 'Number of DOM nodes',
+  //     unit: 'nodes',
+  //   })
+  //   .addCallback((observableResult) => {
+  //     observableResult.observe(document.querySelectorAll('*').length);
+  //   });
 };
 
-const loggerProvider = new LoggerProvider({
-  // processors: [new SimpleLogRecordProcessor(new ConsoleLogRecordExporter())],
-  processors: [
-    new BatchLogRecordProcessor(
-      new OTLPLogExporter({
-        url: `${import.meta.env.VITE_OTEL_URL}/v1/logs`,
-      })
-    ),
-  ],
-});
+// const loggerProvider = new LoggerProvider({
+//   processors: [new SimpleLogRecordProcessor(new ConsoleLogRecordExporter())],
+// });
 
-// //  To create a log record, you first need to get a Logger instance
-// export const logger = loggerProvider.getLogger('default');
+//  To create a log record, you first need to get a Logger instance
+// const logger = loggerProvider.getLogger('default');
 
 // You can also use global singleton
-logs.setGlobalLoggerProvider(loggerProvider);
+// logs.setGlobalLoggerProvider(loggerProvider);
 
-export const logger = logs.getLogger('default');
+// export const logger = logs.getLogger('default');

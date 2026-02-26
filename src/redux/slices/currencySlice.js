@@ -1,0 +1,100 @@
+import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import * as invoiceApi from '@/services/invoiceApiService';
+
+export const initialCurrencyState = {
+  rates: [],
+  currentRate: null,
+  loading: false,
+  error: null,
+};
+
+export const fetchCurrencyRates = createAsyncThunk(
+  'currency/fetchRates',
+  async (params, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.getCurrencyRates(params);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const fetchCurrencyRate = createAsyncThunk(
+  'currency/fetchRate',
+  async ({ month, currency }, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.getCurrencyRate(month, currency);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const createCurrencyRate = createAsyncThunk(
+  'currency/createRate',
+  async (data, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.createCurrencyRate(data);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const updateCurrencyRate = createAsyncThunk(
+  'currency/updateRate',
+  async ({ id, data }, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.updateCurrencyRate(id, data);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+const currencySlice = createSlice({
+  name: 'currency',
+  initialState: initialCurrencyState,
+  reducers: {
+    setCurrentRate: (state, action) => {
+      state.currentRate = action.payload;
+    },
+    clearCurrentRate: (state) => {
+      state.currentRate = null;
+    },
+  },
+  extraReducers: (builder) => {
+    builder
+      .addCase(fetchCurrencyRates.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchCurrencyRates.fulfilled, (state, action) => {
+        state.loading = false;
+        state.rates = action.payload.data || [];
+      })
+      .addCase(fetchCurrencyRates.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(fetchCurrencyRate.fulfilled, (state, action) => {
+        state.currentRate = action.payload.data;
+      })
+      .addCase(createCurrencyRate.fulfilled, (state, action) => {
+        state.rates.push(action.payload.data);
+      })
+      .addCase(updateCurrencyRate.fulfilled, (state, action) => {
+        const index = state.rates.findIndex((r) => r.id === action.payload.data.id);
+        if (index !== -1) {
+          state.rates[index] = action.payload.data;
+        }
+      });
+  },
+});
+
+export const { setCurrentRate, clearCurrentRate } = currencySlice.actions;
+export default currencySlice.reducer;
