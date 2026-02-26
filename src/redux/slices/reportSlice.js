@@ -146,7 +146,12 @@ const reportSlice = createSlice({
         state.loading = false;
         state.error = action.payload;
       })
+      .addCase(fetchAgingReport.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
       .addCase(fetchAgingReport.fulfilled, (state, action) => {
+        state.loading = false;
         state.aging = action.payload.data;
         // Update pagination if provided by backend
         if (action.payload.pagination) {
@@ -156,13 +161,40 @@ const reportSlice = createSlice({
           };
         }
       })
+      .addCase(fetchAgingReport.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(fetchReceivablesReport.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
       .addCase(fetchReceivablesReport.fulfilled, (state, action) => {
+        state.loading = false;
         state.receivables = action.payload.data;
       })
+      .addCase(fetchReceivablesReport.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(fetchRevenueReport.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
       .addCase(fetchRevenueReport.fulfilled, (state, action) => {
+        state.loading = false;
         state.revenue = action.payload.data;
       })
+      .addCase(fetchRevenueReport.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(fetchOverdueReport.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
       .addCase(fetchOverdueReport.fulfilled, (state, action) => {
+        state.loading = false;
         state.overdue = action.payload.data;
         // Update pagination if provided by backend
         if (action.payload.pagination) {
@@ -172,8 +204,21 @@ const reportSlice = createSlice({
           };
         }
       })
+      .addCase(fetchOverdueReport.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(fetchPaymentTrendsReport.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
       .addCase(fetchPaymentTrendsReport.fulfilled, (state, action) => {
+        state.loading = false;
         state.paymentTrends = action.payload.data;
+      })
+      .addCase(fetchPaymentTrendsReport.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
       });
   },
 });

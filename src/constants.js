@@ -119,6 +119,9 @@ export const CURRENCY_CONFIG = {
   USD: { locale: 'en-US', currency: 'USD', symbol: '$' },
   INR: { locale: 'en-IN', currency: 'INR', symbol: '₹' },
   AUD: { locale: 'en-AU', currency: 'AUD', symbol: 'A$' },
+  EURO: { locale: 'en-GB', currency: 'EUR', symbol: '€' },
+  EUR: { locale: 'en-GB', currency: 'EUR', symbol: '€' },
+  GBP: { locale: 'en-GB', currency: 'GBP', symbol: '£' },
 };
 
 const buildCurrencyOption = (code) => ({

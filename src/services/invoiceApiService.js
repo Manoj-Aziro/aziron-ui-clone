@@ -119,7 +119,9 @@ export const getInvoices = async (params = {}) => {
 };
 
 export const getInvoice = async (id) => {
-  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICE(ensureValidId(id, 'invoice id')));
+  const response = await apiClient.get(
+    API_ENDPOINTS.INVOICE.INVOICE(ensureValidId(id, 'invoice id'))
+  );
   return response.data;
 };
 
@@ -176,7 +178,9 @@ export const markInvoicePaid = async (id) => {
 // ============================================
 
 export const getPayments = async (params = {}) => {
-  const response = await apiClient.get(API_ENDPOINTS.INVOICE.PAYMENTS, { params });
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.PAYMENTS, {
+    params: sanitizeQueryParams(params),
+  });
   return response.data;
 };
 
@@ -266,44 +270,45 @@ export const getCreditNotesByInvoice = async (invoiceId) => {
 
 export const getDashboardReport = async (params = {}) => {
   // Support both old (currency string) and new (params object) formats
-  const queryParams = typeof params === 'string' ? { currency: params } : { currency: 'USD', ...params };
+  const queryParams =
+    typeof params === 'string' ? { currency: params } : { currency: 'USD', ...params };
   const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_DASHBOARD, {
-    params: queryParams
+    params: queryParams,
   });
   return response.data;
 };
 
 export const getAgingReport = async (params = {}) => {
   const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_AGING, {
-    params: { ...params, currency: params.currency || 'USD' }
+    params: { ...params, currency: params.currency || 'USD' },
   });
   return response.data;
 };
 
 export const getReceivablesReport = async (params = {}) => {
   const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_RECEIVABLES, {
-    params: { ...params, currency: params.currency || 'USD' }
+    params: { ...params, currency: params.currency || 'USD' },
   });
   return response.data;
 };
 
 export const getRevenueReport = async (params = {}) => {
   const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_REVENUE, {
-    params: { ...params, currency: params.currency || 'USD' }
+    params: { ...params, currency: params.currency || 'USD' },
   });
   return response.data;
 };
 
 export const getOverdueReport = async (params = {}) => {
   const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_OVERDUE, {
-    params: { ...params, currency: params.currency || 'USD' }
+    params: { ...params, currency: params.currency || 'USD' },
   });
   return response.data;
 };
 
 export const getPaymentTrendsReport = async (params = {}) => {
   const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_PAYMENT_TRENDS, {
-    params: { ...params, currency: params.currency || 'USD' }
+    params: { ...params, currency: params.currency || 'USD' },
   });
   return response.data;
 };

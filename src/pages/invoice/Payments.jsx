@@ -67,6 +67,11 @@ export default function Payments() {
   });
 
   useEffect(() => {
+    dispatch(fetchCustomers());
+    dispatch(fetchInvoices({ limit: 1000 })); // Load all invoices with high limit to resolve invoice numbers
+  }, [dispatch]);
+
+  useEffect(() => {
     dispatch(
       fetchPayments({
         page: pagination.page,
@@ -74,8 +79,6 @@ export default function Payments() {
         ...localFilters,
       })
     );
-    dispatch(fetchCustomers());
-    dispatch(fetchInvoices({ limit: 1000 })); // Load all invoices with high limit to resolve invoice numbers
   }, [dispatch, pagination.page, pagination.limit, localFilters]);
 
   const handleFilterChange = (key, value) => {

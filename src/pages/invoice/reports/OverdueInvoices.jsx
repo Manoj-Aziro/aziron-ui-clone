@@ -73,6 +73,8 @@ export default function OverdueInvoices() {
     params.page = overduePagination.page;
     params.limit = overduePagination.limit;
     dispatch(fetchOverdueReport(params));
+    // Intentionally fetch on page/size changes only; filter fetch is user-triggered via Apply.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, overduePagination.page, overduePagination.limit]);
 
   const handleApplyFilters = () => {
@@ -82,19 +84,32 @@ export default function OverdueInvoices() {
     if (filters.date_from) params.date_from = filters.date_from;
     if (filters.date_to) params.date_to = filters.date_to;
     if (filters.min_days > 0) params.min_days = filters.min_days;
-    params.page = overduePagination.page;
+    params.page = 1;
     params.limit = overduePagination.limit;
-    dispatch(setOverduePage(1)); // Reset to first page on filter change
-    dispatch(fetchOverdueReport(params));
+
+    if (overduePagination.page === 1) {
+      dispatch(fetchOverdueReport(params));
+      return;
+    }
+
+    // Reset to first page on filter change; fetch is handled by pagination effect.
+    dispatch(setOverduePage(1));
   };
 
   const handleClearFilters = () => {
     setFilters({ customer_id: '', division: '', date_from: '', date_to: '', min_days: 0 });
+
+    if (overduePagination.page === 1) {
+      dispatch(
+        fetchOverdueReport({
+          page: 1,
+          limit: overduePagination.limit,
+        })
+      );
+      return;
+    }
+
     dispatch(setOverduePage(1));
-    dispatch(fetchOverdueReport({
-      page: 1,
-      limit: overduePagination.limit
-    }));
   };
 
   const handleExport = () => {
@@ -157,10 +172,10 @@ export default function OverdueInvoices() {
           days > 90
             ? 'text-red-600 font-bold'
             : days > 60
-            ? 'text-orange-600 font-semibold'
-            : days > 30
-            ? 'text-yellow-600 font-medium'
-            : 'text-foreground';
+              ? 'text-orange-600 font-semibold'
+              : days > 30
+                ? 'text-yellow-600 font-medium'
+                : 'text-foreground';
         return <span className={colorClass}>{days}</span>;
       },
     }),
@@ -184,17 +199,20 @@ export default function OverdueInvoices() {
     manualPagination: true,
     onSortingChange: setSorting,
     onPaginationChange: (updater) => {
-      const newPagination = typeof updater === 'function'
-        ? updater({
-            pageIndex: overduePagination.page - 1,
-            pageSize: overduePagination.limit
-          })
-        : updater;
+      const newPagination =
+        typeof updater === 'function'
+          ? updater({
+              pageIndex: overduePagination.page - 1,
+              pageSize: overduePagination.limit,
+            })
+          : updater;
 
-      dispatch(setOverduePagination({
-        page: newPagination.pageIndex + 1,
-        limit: newPagination.pageSize
-      }));
+      dispatch(
+        setOverduePagination({
+          page: newPagination.pageIndex + 1,
+          limit: newPagination.pageSize,
+        })
+      );
     },
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -281,9 +299,7 @@ export default function OverdueInvoices() {
               min="0"
               placeholder="0"
               value={filters.min_days}
-              onChange={(e) =>
-                setFilters({ ...filters, min_days: parseInt(e.target.value) || 0 })
-              }
+              onChange={(e) => setFilters({ ...filters, min_days: parseInt(e.target.value) || 0 })}
             />
           </div>
 

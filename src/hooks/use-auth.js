@@ -10,6 +10,14 @@ export const selectAuthRefreshToken = (state) => state.auth.refreshToken;
 export const selectAuthExpiry = (state) => state.auth.expiresAt;
 export const selectIsAuthenticated = (state) => state.auth.isAuthenticated;
 
+export function isAdminUser(user) {
+  const normalizedRole = String(user?.role || '')
+    .trim()
+    .toLowerCase();
+
+  return normalizedRole === 'admin' || user?.super_user === true;
+}
+
 export function useAuth() {
   return useAppSelector(selectAuth);
 }

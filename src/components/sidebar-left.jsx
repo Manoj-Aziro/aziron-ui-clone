@@ -13,7 +13,7 @@ import {
 import { APP_NAME } from '@/constants';
 import { NavMain } from '@/components/nav-main';
 import { TeamSwitcher } from '@/components/team-switcher';
-import { useAuthUser, useAuthActions } from '@/hooks/use-auth';
+import { useAuthUser, useAuthActions, isAdminUser } from '@/hooks/use-auth';
 import { useNavigate } from 'react-router-dom';
 import {
   Sidebar,
@@ -174,10 +174,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   const user = authUser ?? data.user ?? DEFAULT_DATA.user;
   const navigate = useNavigate();
   const { logout } = useAuthActions();
-  const normalizedRole = String(user?.role || '')
-    .trim()
-    .toLowerCase();
-  const isAdmin = normalizedRole === 'admin' || user?.super_user === true;
+  const isAdmin = isAdminUser(user);
 
   const getUserLogo = (user) => {
     const { first_name, last_name } = user || {};

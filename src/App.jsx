@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'rea
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
-import { useAuth } from '@/hooks/use-auth';
+import { useAuth, isAdminUser } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 
 const AppLayout = lazy(() =>
@@ -62,7 +62,7 @@ function RequireAdmin() {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
-  if (user?.role !== 'admin') {
+  if (!isAdminUser(user)) {
     return <Navigate to="/dashboard" replace />;
   }
 
