@@ -5,11 +5,8 @@ import {
   ConnectorsIcon,
   InvoiceIcon,
   KeyIcon,
-  ResourcesIcon,
   StorageIcon,
-  TemplatesIcon,
   TextFileIcon,
-  UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 
@@ -96,10 +93,11 @@ const DEFAULT_DATA = {
           url: '/connectors',
           icon: ConnectorsIcon,
         },
-      ]
+      ],
     },
     {
       label: 'FINANCE',
+      adminOnly: true,
       items: [
         {
           title: 'Invoice Management',
@@ -176,7 +174,10 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   const user = authUser ?? data.user ?? DEFAULT_DATA.user;
   const navigate = useNavigate();
   const { logout } = useAuthActions();
-  const isAdmin = user?.role === 'admin';
+  const normalizedRole = String(user?.role || '')
+    .trim()
+    .toLowerCase();
+  const isAdmin = normalizedRole === 'admin' || user?.super_user === true;
 
   const getUserLogo = (user) => {
     const { first_name, last_name } = user || {};
@@ -195,6 +196,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
 
   // Filter navigation items based on admin-only flag
   const filteredNavMain = data.navMain
+    .filter((section) => !section.adminOnly || isAdmin)
     .map((section) => ({
       ...section,
       items: section.items.filter((item) => !item.adminOnly || (item.adminOnly && isAdmin)),
