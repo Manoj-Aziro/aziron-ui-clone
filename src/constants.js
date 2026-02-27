@@ -68,8 +68,82 @@ export const API_ENDPOINTS = {
         KEYS: '/api/v1/admin/settings/providers/keys',
       },
     },
+
+    INVOICE: {
+      // Customers
+      CUSTOMERS: '/api/v1/ar/customers',
+      CUSTOMER: (id) => `/api/v1/ar/customers/${id}`,
+      // Projects
+      PROJECTS: '/api/v1/ar/projects',
+      PROJECT: (id) => `/api/v1/ar/projects/${id}`,
+      // Currency Rates
+      CURRENCIES: '/api/v1/ar/currencies',
+      CURRENCY: (id) => `/api/v1/ar/currencies/${id}`,
+      CURRENCY_RATE: '/api/v1/ar/currencies/rate',
+      // Invoices
+      INVOICES: '/api/v1/ar/invoices',
+      INVOICE: (id) => `/api/v1/ar/invoices/${id}`,
+      INVOICE_NEXT_NUMBER: '/api/v1/ar/invoices/next-number',
+      INVOICE_SUBMIT: (id) => `/api/v1/ar/invoices/${id}/submit`,
+      INVOICE_APPROVE: (id) => `/api/v1/ar/invoices/${id}/approve`,
+      INVOICE_FINALIZE: (id) => `/api/v1/ar/invoices/${id}/finalize`,
+      INVOICE_VOID: (id) => `/api/v1/ar/invoices/${id}/void`,
+      INVOICE_MARK_PAID: (id) => `/api/v1/ar/invoices/${id}/mark-paid`,
+      // Payments
+      PAYMENTS: '/api/v1/ar/payments',
+      PAYMENT: (id) => `/api/v1/ar/payments/${id}`,
+      PAYMENT_ALLOCATE: (id) => `/api/v1/ar/payments/${id}/allocate`,
+      PAYMENT_DEALLOCATE: (id) => `/api/v1/ar/payments/${id}/deallocate`,
+      PAYMENT_REVERSE: (id) => `/api/v1/ar/payments/${id}/reverse`,
+      PAYMENT_ADVANCE: '/api/v1/ar/payments/advance',
+      PAYMENT_BY_INVOICE: (id) => `/api/v1/ar/payments/invoice/${id}`,
+      PAYMENT_BY_CUSTOMER: (id) => `/api/v1/ar/payments/customer/${id}`,
+      PAYMENT_SUMMARY: (id) => `/api/v1/ar/payments/summary/${id}`,
+      PAYMENT_ALLOCATIONS: (id) => `/api/v1/ar/payments/${id}/allocations`,
+      INVOICE_ALLOCATIONS: (id) => `/api/v1/ar/invoices/${id}/allocations`,
+      // Credit Notes
+      CREDIT_NOTES: '/api/v1/ar/credit-notes',
+      CREDIT_NOTE: (id) => `/api/v1/ar/credit-notes/${id}`,
+      INVOICE_CREDIT_NOTES: (id) => `/api/v1/ar/invoices/${id}/credit-notes`,
+      CREDIT_NOTE_APPROVE: (id) => `/api/v1/ar/credit-notes/${id}/approve`,
+      CREDIT_NOTE_REJECT: (id) => `/api/v1/ar/credit-notes/${id}/reject`,
+      // Reports
+      REPORTS_DASHBOARD: '/api/v1/ar/reports/dashboard',
+      REPORTS_AGING: '/api/v1/ar/reports/aging',
+      REPORTS_RECEIVABLES: '/api/v1/ar/reports/receivables',
+      REPORTS_REVENUE: '/api/v1/ar/reports/revenue',
+      REPORTS_OVERDUE: '/api/v1/ar/reports/overdue',
+      REPORTS_PAYMENT_TRENDS: '/api/v1/ar/reports/payment-trends',
+    },
   },
 };
+
+const CURRENCY_METADATA = {
+  INR: { symbol: '₹', name: 'Indian Rupee', locale: 'en-IN' },
+  USD: { symbol: '$', name: 'US Dollar', locale: 'en-US' },
+  AUD: { symbol: 'A$', name: 'Australian Dollar', locale: 'en-AU' },
+  EURO: { symbol: '€', name: 'Euro', locale: 'en-GB' },
+  GBP: { symbol: '£', name: 'British Pound', locale: 'en-GB' },
+};
+
+export const CURRENCY_CONFIG = {
+  USD: { locale: 'en-US', currency: 'USD', symbol: '$' },
+  INR: { locale: 'en-IN', currency: 'INR', symbol: '₹' },
+  AUD: { locale: 'en-AU', currency: 'AUD', symbol: 'A$' },
+  EURO: { locale: 'en-GB', currency: 'EUR', symbol: '€' },
+  EUR: { locale: 'en-GB', currency: 'EUR', symbol: '€' },
+  GBP: { locale: 'en-GB', currency: 'GBP', symbol: '£' },
+};
+
+const buildCurrencyOption = (code) => ({
+  value: code,
+  shortLabel: `${code} (${CURRENCY_METADATA[code].symbol})`,
+  longLabel: `${code} (${CURRENCY_METADATA[code].name})`,
+});
+
+export const INVOICE_CURRENCY_OPTIONS = ['INR', 'USD', 'AUD'].map(buildCurrencyOption);
+
+export const CURRENCY_RATE_OPTIONS = ['INR', 'USD', 'AUD', 'EURO', 'GBP'].map(buildCurrencyOption);
 
 export const SIDEBAR_ITEMS = {
   BUILD: {

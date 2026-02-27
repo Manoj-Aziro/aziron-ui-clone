@@ -3,19 +3,17 @@ import { Command, LifeBuoy, Settings2, Sparkles, User2, ChevronUp } from 'lucide
 import {
   ComputerIcon,
   ConnectorsIcon,
+  InvoiceIcon,
   KeyIcon,
-  ResourcesIcon,
   StorageIcon,
-  TemplatesIcon,
   TextFileIcon,
-  UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 
 import { APP_NAME } from '@/constants';
 import { NavMain } from '@/components/nav-main';
 import { TeamSwitcher } from '@/components/team-switcher';
-import { useAuthUser, useAuthActions } from '@/hooks/use-auth';
+import { useAuthUser, useAuthActions, isAdminUser } from '@/hooks/use-auth';
 import { useNavigate } from 'react-router-dom';
 import {
   Sidebar,
@@ -34,6 +32,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
 
 const DEFAULT_DATA = {
   teams: [
@@ -60,7 +59,7 @@ const DEFAULT_DATA = {
         },
         {
           title: 'Agents',
-          url: '/agents',
+          url: `/agents?${AGNT_CHAT_PAN_STAT}=${encodeURIComponent(ZERO)}`,
           icon: ComputerIcon,
           description: 'Create and oversee your team of virtual professionals.',
         },
@@ -95,25 +94,48 @@ const DEFAULT_DATA = {
           url: '/connectors',
           icon: ConnectorsIcon,
         },
-        {
-          title: 'Templates',
-          url: '/templates',
-          icon: TemplatesIcon,
-        },
       ],
     },
     {
-      label: 'MANAGE',
+      label: 'FINANCE',
+      adminOnly: true,
       items: [
         {
-          title: 'Usage',
-          url: '/usage',
-          icon: UsageIcon,
-        },
-        {
-          title: 'Resources',
-          url: '/resources',
-          icon: ResourcesIcon,
+          title: 'Invoice Management',
+          url: '/invoices/dashboard',
+          icon: InvoiceIcon,
+          description: 'Manage invoices, payments, and financial reports',
+          adminOnly: true,
+          items: [
+            {
+              title: 'Dashboard',
+              url: '/invoices/dashboard',
+            },
+            {
+              title: 'Customers',
+              url: '/invoice-customers',
+            },
+            {
+              title: 'Projects',
+              url: '/invoice-projects',
+            },
+            {
+              title: 'Currency Rates',
+              url: '/currency-rates',
+            },
+            {
+              title: 'Invoices',
+              url: '/invoices/list',
+            },
+            {
+              title: 'Payments',
+              url: '/payments',
+            },
+            {
+              title: 'Reports',
+              url: '/invoice-reports',
+            },
+          ],
         },
       ],
     },
@@ -153,6 +175,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   const user = authUser ?? data.user ?? DEFAULT_DATA.user;
   const navigate = useNavigate();
   const { logout } = useAuthActions();
+  const isAdmin = isAdminUser(user);
 
   const getUserLogo = (user) => {
     const { first_name, last_name } = user || {};
@@ -172,6 +195,14 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   const handleOpenSettings = () => {
     navigate('/settings');
   };
+  // Filter navigation items based on admin-only flag
+  const filteredNavMain = data.navMain
+    .filter((section) => !section.adminOnly || isAdmin)
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => !item.adminOnly || (item.adminOnly && isAdmin)),
+    }))
+    .filter((section) => section.items.length > 0);
 
   return (
     <Sidebar className="border-r-0 p-2 bg-sidebar" {...props}>
@@ -179,7 +210,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
         <TeamSwitcher />
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={data.navMain} />
+        <NavMain items={filteredNavMain} />
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>

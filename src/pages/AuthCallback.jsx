@@ -28,10 +28,7 @@ function AuthCallback() {
     () => extractRedirectUriFromSearch(location.search),
     [location.search]
   );
-  const isVscodeFlow = useMemo(
-    () => isVscodeRedirect(redirectCandidate),
-    [redirectCandidate]
-  );
+  const isVscodeFlow = useMemo(() => isVscodeRedirect(redirectCandidate), [redirectCandidate]);
   const vscodeRedirectUri = useMemo(
     () => (isVscodeFlow ? redirectCandidate : getVscodeCallbackUri()),
     [isVscodeFlow, redirectCandidate]
@@ -49,7 +46,7 @@ function AuthCallback() {
     const error = params.get('error');
     const errorDescription = params.get('error_description');
 
-    // Handle OAuth errors from Google
+    // Handle OAuth provider errors
     if (error) {
       toast.error(`Authentication failed: ${errorDescription || error}`);
       navigate('/login');

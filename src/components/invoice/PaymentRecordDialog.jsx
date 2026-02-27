@@ -1,0 +1,260 @@
+import { useState } from 'react';
+import { useDispatch } from 'react-redux';
+import { useForm } from 'react-hook-form';
+import { DollarSign, Calendar, AlertCircle } from 'lucide-react';
+import { toast } from 'sonner';
+import { getErrorMessage } from '@/lib/getErrorMessage';
+
+import { recordPayment } from '@/redux/slices/paymentSlice';
+import { fetchInvoice } from '@/redux/slices/invoiceSlice';
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+  FormDescription,
+} from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { CurrencyDisplay } from './CurrencyDisplay';
+
+const DEFAULT_PAYMENT_METHOD = 'Wire Transfer';
+
+export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) {
+  const dispatch = useDispatch();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const form = useForm({
+    defaultValues: {
+      payment_date: new Date().toISOString().split('T')[0],
+      payment_amount: '',
+      notes: '',
+    },
+  });
+
+  const watchedAmount = form.watch('payment_amount');
+  const remainingOutstanding =
+    (invoice?.outstanding_amount || 0) - (parseFloat(watchedAmount) || 0);
+
+  // Validation: Payment date cannot be before invoice date
+  const validatePaymentDate = (value) => {
+    if (!invoice) return true;
+
+    const paymentDate = new Date(value);
+    const invoiceDate = new Date(invoice.invoice_date);
+    const today = new Date();
+
+    // Reset time parts for comparison
+    paymentDate.setHours(0, 0, 0, 0);
+    invoiceDate.setHours(0, 0, 0, 0);
+    today.setHours(0, 0, 0, 0);
+
+    if (paymentDate < invoiceDate) {
+      return 'Payment date cannot be before invoice date';
+    }
+    if (paymentDate > today) {
+      return 'Payment date cannot be in the future';
+    }
+    return true;
+  };
+
+  // Validation: Amount must be positive and not exceed outstanding
+  const validateAmount = (value) => {
+    if (!invoice) return true;
+
+    const amount = parseFloat(value);
+    if (isNaN(amount) || amount <= 0) {
+      return 'Amount must be greater than 0';
+    }
+    if (amount > invoice.outstanding_amount) {
+      return `Amount cannot exceed outstanding balance (${invoice.outstanding_amount.toFixed(2)})`;
+    }
+    return true;
+  };
+
+  const onSubmit = async (data) => {
+    setIsSubmitting(true);
+    try {
+      const payload = {
+        invoice_id: invoice.id,
+        customer_id: invoice.customer_id,
+        payment_date: data.payment_date,
+        payment_amount: parseFloat(data.payment_amount),
+        payment_method: DEFAULT_PAYMENT_METHOD,
+        remarks: data.notes || null,
+      };
+
+      await dispatch(recordPayment(payload)).unwrap();
+      toast.success('Payment recorded successfully');
+
+      // Refresh invoice data
+      await dispatch(fetchInvoice(invoice.id));
+
+      // Reset form and close dialog
+      form.reset();
+      onOpenChange(false);
+
+      if (onSuccess) {
+        onSuccess();
+      }
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to record payment'));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (!invoice) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[500px]">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <DollarSign className="h-5 w-5" />
+            Record Payment
+          </DialogTitle>
+          <DialogDescription>
+            Invoice: <span className="font-medium">{invoice.invoice_number}</span>
+          </DialogDescription>
+        </DialogHeader>
+
+        {/* Outstanding Balance Info */}
+        <div className="rounded-lg border bg-muted/50 p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-muted-foreground">Current Outstanding:</span>
+            <span className="text-lg font-semibold">
+              <CurrencyDisplay amount={invoice.outstanding_amount} currency={invoice.currency} />
+            </span>
+          </div>
+        </div>
+
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            {/* Payment Date */}
+            <FormField
+              control={form.control}
+              name="payment_date"
+              rules={{
+                required: 'Payment date is required',
+                validate: validatePaymentDate,
+              }}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="flex items-center gap-2">
+                    <Calendar className="h-4 w-4" />
+                    Payment Date *
+                  </FormLabel>
+                  <FormControl>
+                    <Input {...field} type="date" max={new Date().toISOString().split('T')[0]} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {/* Payment Amount */}
+            <FormField
+              control={form.control}
+              name="payment_amount"
+              rules={{
+                required: 'Payment amount is required',
+                validate: validateAmount,
+              }}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="flex items-center gap-2">
+                    <DollarSign className="h-4 w-4" />
+                    Amount *
+                  </FormLabel>
+                  <FormControl>
+                    <Input {...field} type="number" step="0.01" min="0" placeholder="0.00" />
+                  </FormControl>
+                  <FormDescription>
+                    Maximum:{' '}
+                    <CurrencyDisplay
+                      amount={invoice.outstanding_amount}
+                      currency={invoice.currency}
+                    />
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {/* Notes */}
+            <FormField
+              control={form.control}
+              name="notes"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Notes</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      {...field}
+                      placeholder="Additional notes about this payment..."
+                      rows={3}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {/* Remaining Outstanding Preview */}
+            {watchedAmount && parseFloat(watchedAmount) > 0 && (
+              <Alert className={remainingOutstanding === 0 ? 'border-green-500 bg-green-50' : ''}>
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>
+                  <div className="flex items-center justify-between">
+                    <span>Remaining Outstanding:</span>
+                    <span
+                      className={`font-semibold ${remainingOutstanding === 0 ? 'text-green-600' : ''}`}
+                    >
+                      <CurrencyDisplay
+                        amount={Math.max(0, remainingOutstanding)}
+                        currency={invoice.currency}
+                      />
+                    </span>
+                  </div>
+                  {remainingOutstanding === 0 && (
+                    <p className="mt-1 text-xs text-green-600">
+                      This payment will fully settle the invoice
+                    </p>
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+                disabled={isSubmitting}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? 'Recording...' : 'Record Payment'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  );
+}

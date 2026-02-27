@@ -89,20 +89,6 @@ const PREDEFINED_CATEGORY_SCHEMAS = {
     },
     required: ['host', 'auth_type', 'username', 'port'],
   },
-  adaptive_cards: {
-    type: 'object',
-    properties: {
-      api_endpoint: { type: 'string', description: 'API endpoint URL' },
-      api_key: { type: 'string', description: 'Authentication API key' },
-      template_id: { type: 'string', description: 'Optional template identifier' },
-      enable_actions: {
-        type: 'boolean',
-        description: 'Allow interactive actions in cards',
-        default: true,
-      },
-    },
-    required: ['api_endpoint', 'api_key'],
-  },
   // Default schema for unknown categories
   _default: {
     type: 'object',
@@ -231,7 +217,7 @@ function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration }) {
     <Card
       className={cn(
         'relative flex items-center gap-4 overflow-hidden border border-border/60 bg-card/60 p-4 transition focus-within:ring-2 focus-within:ring-ring',
-        isSelected ? 'border-emerald-500/60 bg-emerald-500/5' : undefined
+        isSelected && 'border-emerald-500/60 bg-emerald-500/5'
       )}
     >
       {isSelected && (
@@ -368,9 +354,9 @@ function ToolCategoryModalContent({
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         <div className="flex flex-col gap-6 lg:flex-row">
-          <div className="space-y-3 lg:w-5/12">
+          <div className="space-y-3 lg:w-5/12 lg:h-[72cqh]">
             <p className="text-sm font-semibold text-foreground">Selected tools</p>
-            <div className="rounded-xl border border-border/60 bg-muted/5 max-h-[420px] overflow-y-auto">
+            <div className="rounded-xl border border-border/60 bg-muted/5 overflow-y-auto h-[70cqh]">
               {activeTile.tools.map((tool, index) => {
                 const isChecked = selectedToolIds.includes(tool.id);
                 return (
@@ -402,7 +388,7 @@ function ToolCategoryModalContent({
 
           <Separator orientation="vertical" className="hidden lg:block h-auto" />
 
-          <div className="flex-1 space-y-4">
+          <div className="flex-1 space-y-4 h-[72cqh] overflow-auto">
             <div className="space-y-4">
               {currentDefinition.fields.map((field) => (
                 <FormField
@@ -530,7 +516,7 @@ function ConfigurationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-w-4xl max-h-[85vh] h-full [container-type:size] overflow-auto lg:overflow-hidden">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -826,7 +812,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange = () => {} })
           No tool categories are available yet.
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {tiles.map((tile) => {
             const isVaultsTile = tile.type === 'vaults';
             const isSelected = isVaultsTile

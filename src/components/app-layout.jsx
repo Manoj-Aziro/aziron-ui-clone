@@ -32,11 +32,10 @@ const ROUTE_BREADCRUMBS = {
   '/dashboard': [{ title: 'Home', href: '/dashboard' }, { title: 'Dashboard' }],
   '/agents': [{ title: 'Home', href: '/agents' }, { title: 'Agents' }],
   '/flows': [{ title: 'Home', href: '/agents' }, { title: 'Flows' }],
-  '/storage': [{ title: 'Platform', href: '/storage' }, { title: 'Storage' }],
-  '/logs': [{ title: 'Platform', href: '/storage' }, { title: 'Logs' }],
-  '/vaults': [{ title: 'Platform', href: '/storage' }, { title: 'Vaults' }],
-  '/connectors': [{ title: 'Platform', href: '/storage' }, { title: 'Connectors' }],
-  '/templates': [{ title: 'Platform', href: '/storage' }, { title: 'Templates' }],
+  '/logs': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Logs' }],
+  '/vaults': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Vaults' }],
+  '/connectors': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Connectors' }],
+  '/templates': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Templates' }],
   '/usage': [{ title: 'Manage', href: '/usage' }, { title: 'Usage' }],
   '/resources': [{ title: 'Manage', href: '/usage' }, { title: 'Resources' }],
   '/create-agent': [{ title: 'Agents', href: '/agents' }, { title: 'Create Agent' }],
@@ -56,10 +55,8 @@ export function useAgentSidebar() {
     return {
       selectedAgent: null,
       isAgentSidebarOpen: false,
-      isAgentSidebarExpanded: false,
       selectAgent: () => {},
       clearAgentSelection: () => {},
-      toggleAgentSidebarExpand: () => {},
       openCreateAgentDialog: () => {},
       rightSidebarContainerRef: { current: null },
       leftSidebarOpen: true,
@@ -87,18 +84,16 @@ export function AppLayout({ children }) {
   const navigate = useNavigate();
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [isAgentSidebarOpen, setIsAgentSidebarOpen] = useState(false);
-  const [isAgentSidebarExpanded, setIsAgentSidebarExpanded] = useState(false);
   const rightSidebarContainerRef = useRef(null);
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(false);
 
   const openCreateAgentDialog = useCallback(() => {
-    navigate('/create-agent');
-  }, [navigate]);
+    navigate({ pathname: '/create-agent', search: `?back=${location.pathname}` });
+  }, [location.pathname, navigate]);
 
   const handleAgentSidebarClose = useCallback(() => {
     setIsAgentSidebarOpen(false);
     setSelectedAgent(null);
-    setIsAgentSidebarExpanded(false);
   }, []);
 
   const handleAgentSelect = useCallback(
@@ -110,19 +105,13 @@ export function AppLayout({ children }) {
 
       setSelectedAgent(agent);
       setIsAgentSidebarOpen(true);
-      setIsAgentSidebarExpanded(false);
     },
     [handleAgentSidebarClose]
   );
 
-  const handleAgentSidebarExpandToggle = useCallback(() => {
-    setIsAgentSidebarExpanded((previous) => !previous);
-  }, []);
-
   const canKeepSidebarOpen = pathname.startsWith('/agents') || pathname.startsWith('/flows');
   const effectiveSelectedAgent = canKeepSidebarOpen ? selectedAgent : null;
   const effectiveIsAgentSidebarOpen = canKeepSidebarOpen ? isAgentSidebarOpen : false;
-  const effectiveIsAgentSidebarExpanded = canKeepSidebarOpen ? isAgentSidebarExpanded : false;
 
   // Close left sidebar automatically when navigating to settings page
   useEffect(() => {
@@ -135,8 +124,6 @@ export function AppLayout({ children }) {
     () => ({
       selectedAgent: effectiveSelectedAgent,
       isAgentSidebarOpen: effectiveIsAgentSidebarOpen,
-      isAgentSidebarExpanded: effectiveIsAgentSidebarExpanded,
-      toggleAgentSidebarExpand: handleAgentSidebarExpandToggle,
       selectAgent: handleAgentSelect,
       clearAgentSelection: handleAgentSidebarClose,
       openCreateAgentDialog,
@@ -147,10 +134,8 @@ export function AppLayout({ children }) {
     [
       effectiveSelectedAgent,
       effectiveIsAgentSidebarOpen,
-      effectiveIsAgentSidebarExpanded,
       handleAgentSelect,
       handleAgentSidebarClose,
-      handleAgentSidebarExpandToggle,
       openCreateAgentDialog,
       rightSidebarContainerRef,
       leftSidebarOpen,
@@ -159,11 +144,10 @@ export function AppLayout({ children }) {
   );
 
   const isRightSidebarVisible = effectiveIsAgentSidebarOpen && Boolean(effectiveSelectedAgent);
-  const isRightSidebarExpanded = effectiveIsAgentSidebarExpanded;
 
   const content = children ?? <Outlet />;
   const rightSidebarContainerClassName = isRightSidebarVisible
-    ? cn('flex h-full min-h-0 flex-shrink-0', isRightSidebarExpanded ? 'flex-1' : undefined)
+    ? 'flex h-full min-h-0 flex-shrink-0'
     : 'hidden';
 
   return (
