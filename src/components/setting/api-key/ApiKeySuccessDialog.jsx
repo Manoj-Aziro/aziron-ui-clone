@@ -5,14 +5,7 @@ import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
 
 export function ApiKeySuccessDialog({ open, onOpenChange, apiKeyData }) {
   const [copied, setCopied] = useState(false);
@@ -33,17 +26,21 @@ export function ApiKeySuccessDialog({ open, onOpenChange, apiKeyData }) {
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onOpenChange(false)} modal>
-      <DialogContent className="max-w-lg bg-az-dialog" hideClose onPointerDownOutside={(e) => e.preventDefault()}>
+      <DialogContent
+        className="max-w-lg bg-az-dialog"
+        hideClose
+        onPointerDownOutside={(e) => e.preventDefault()}
+      >
+        <h1 className="text-[22px] font-semibold text-foreground">API Key Created Successfully</h1>
 
-            <h1 className="text-[22px] font-semibold text-foreground">API Key Created Successfully</h1>
-        
         <div className="space-y-4">
           {/* API Key Display */}
           <div className="space-y-2 p-4 pt-8 pb-4">
             <h1 className="text-md text-foreground">User Data Api</h1>
             <div className="flex items-center gap-2">
-
-              <code className="flex-1 text-lg font-mono truncate text-muted-foreground">{apiKeyData.key}</code>
+              <code className="flex-1 text-lg font-mono truncate text-muted-foreground">
+                {apiKeyData.key}
+              </code>
               <button
                 type="button"
                 onClick={handleCopy}
@@ -59,10 +56,10 @@ export function ApiKeySuccessDialog({ open, onOpenChange, apiKeyData }) {
           </div>
 
           {/* Warning Message */}
-            <p className="text-md text-muted-foreground py-2">
-              This action cannot be undone. This will permanently delete your account and remove
-              your data from our servers.
-            </p>
+          <p className="text-md text-muted-foreground py-2">
+            This action cannot be undone. This will permanently delete your account and remove your
+            data from our servers.
+          </p>
         </div>
 
         <DialogFooter>

@@ -14,10 +14,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 
-// Column sizing constants
-const TOTAL_COLUMN_SIZE_UNITS = 8;
-const MIN_WIDTH_PER_UNIT = 10;
-
 // ActionMenu for actions
 function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) {
   const [open, setOpen] = useState(false);
@@ -143,33 +139,6 @@ StatusBadge.propTypes = {
   status: PropTypes.string.isRequired,
 };
 
-// Temporary dummy data for table rendering while API integration is updated
-// TODO: Replace this with real API data once backend wiring is ready
-const DUMMY_API_KEYS = [
-  {
-    id: 'uuid-789',
-    provider: 'openai',
-    key_name: 'openai-production',
-    display_name: 'OpenAI Production Key',
-    base_url: 'https://api.openai.com/v1',
-    allowed_models: ['gpt-4', 'gpt-3.5-turbo'],
-    has_api_key: true,
-    masked_api_key: 'sk-proj-abcXXXXXXXXXXhi789',
-    created_at: '2026-02-06T10:30:00Z',
-    updated_at: '2026-02-06T10:30:00Z',
-  },
-  {
-    id: 'uuid-790',
-    provider: 'anthropic',
-    key_name: 'anthropic-dev',
-    display_name: 'Anthropic Development',
-    has_api_key: true,
-    masked_api_key: 'sk-ant-apiXXXXXXXXXXapi123',
-    created_at: '2026-02-06T11:00:00Z',
-    updated_at: '2026-02-06T11:00:00Z',
-  },
-];
-
 function ApiKeysTable({
   apiKeys = [],
   loading = false,
@@ -179,12 +148,10 @@ function ApiKeysTable({
   onDisable,
   onDelete,
 }) {
-  // NOTE: API integration (GET /api/v1/admin/settings/providers/keys) is temporarily
-  // disabled in favor of dummy data while the table UI is refined.
   const [rowSelection, setRowSelection] = useState({});
   const tableContainerRef = useRef(null);
 
-  const tableData = apiKeys && apiKeys.length > 0 ? apiKeys : DUMMY_API_KEYS;
+  const tableData = apiKeys;
 
   const columns = useMemo(
     () => [
@@ -298,7 +265,12 @@ function ApiKeysTable({
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-8">
+      <div
+        className="flex items-center justify-center py-8"
+        style={{
+          minHeight: 'calc(100vh - 280px)',
+        }}
+      >
         <div className="text-muted-foreground">Loading API keys...</div>
       </div>
     );
@@ -308,7 +280,12 @@ function ApiKeysTable({
   // not when falling back to local dummy rows.
   if (!loading && tableData.length === 0) {
     return (
-      <div className="rounded-xl border border-border bg-transparent">
+      <div
+        className="rounded-xl border border-border bg-transparent"
+        style={{
+          minHeight: 'calc(100vh - 280px)',
+        }}
+      >
         <div className="flex flex-col items-center justify-center py-12">
           <div className="text-muted-foreground text-sm">No API keys found</div>
         </div>

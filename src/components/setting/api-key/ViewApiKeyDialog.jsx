@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import PropTypes from 'prop-types';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -41,7 +41,6 @@ const MOCK_USERS = [
   },
 ];
 
-const ROLE_OPTIONS = ['Admin', 'Editor', 'Viewer'];
 const MOCK_ACTIVITY_LOGS = [
   { id: 1, dateTime: '2024-01-03T23:03:00', action: 'API Key Created', performedBy: 'John Doe' },
   {
@@ -168,21 +167,6 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
     key: 'dateTime',
     direction: 'desc',
   });
-
-  // Calculate relative time
-  const getRelativeTime = (dateString) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffInMs = now - date;
-    const diffInDays = Math.floor(diffInMs / (1000 * 60 * 60 * 24));
-
-    if (diffInDays === 0) return 'Today';
-    if (diffInDays === 1) return '1 day ago';
-    if (diffInDays < 7) return `${diffInDays} days ago`;
-    if (diffInDays < 30) return `${Math.floor(diffInDays / 7)} weeks ago`;
-    if (diffInDays < 365) return `${Math.floor(diffInDays / 30)} months ago`;
-    return `${Math.floor(diffInDays / 365)} years ago`;
-  };
 
   const formatDate = (dateString) => {
     const date = new Date(dateString);

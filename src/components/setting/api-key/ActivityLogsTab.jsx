@@ -48,28 +48,6 @@ export function ActivityLogsTab({
     overscan: 5,
   });
 
-  const handleExportCSV = () => {
-    const headers = ['Date & Time', 'Action', 'Performed By'];
-    const rows = sortedActivityLogs.map((log) => [
-      formatDateTime(log.dateTime),
-      log.action,
-      log.performedBy,
-    ]);
-
-    const csvContent = [
-      headers.join(','),
-      ...rows.map((row) => row.map((cell) => `"${cell}"`).join(',')),
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `activity-logs-${apiKeyName}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   return (
     <div className="flex flex-col">
       {/* Search and Export */}
@@ -83,10 +61,6 @@ export function ActivityLogsTab({
             className="pl-9 focus-visible:ring-offset-0"
           />
         </div>
-        {/* <Button variant="outline" onClick={handleExportCSV} className="gap-2">
-          <Download className="h-4 w-4" />
-          Export
-        </Button> */}
       </div>
 
       {/* Activity Logs Table */}
@@ -97,11 +71,11 @@ export function ActivityLogsTab({
           style={{
             scrollbarWidth: 'thin',
             scrollbarColor: '#334155 transparent',
-          maxHeight: 'calc(100vh - 400px)',
-          position: 'relative',
-          overflowY: 'auto',
-          overflowX: 'auto',
-        }}
+            maxHeight: 'calc(100vh - 400px)',
+            position: 'relative',
+            overflowY: 'auto',
+            overflowX: 'auto',
+          }}
         >
           <style>{`
             .activity-table-scroll::-webkit-scrollbar {

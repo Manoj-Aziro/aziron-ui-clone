@@ -1,27 +1,23 @@
 import { useState, useEffect } from 'react';
-import { Check, Palette } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 
 // Theme mode options
 const THEME_MODES = [
   {
     id: 'light',
     name: 'Light',
-    description: 'Clean and bright interface',
     cssClass: 'bg-white text-gray-900',
   },
   {
     id: 'dark',
     name: 'Dark',
-    description: 'Easy on the eyes in low light',
     cssClass: 'bg-gray-900 text-gray-100',
   },
   {
     id: 'system',
     name: 'System',
-    description: 'Follows your system preference',
     cssClass: 'bg-gradient-to-br from-white via-gray-100 to-gray-900 text-gray-700',
   },
 ];
@@ -39,8 +35,6 @@ export default function AppearanceSection() {
     return null;
   }
 
-  const currentTheme = theme === 'system' ? systemTheme : theme;
-
   const handleThemeChange = (themeId) => {
     setTheme(themeId);
   };
@@ -48,8 +42,8 @@ export default function AppearanceSection() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Appearance</h1>
-        <p className="text-muted-foreground mt-2">
+        <h1 className="text-md font-semibold tracking-tight">Appearance</h1>
+        <p className="text-muted-foreground mt-2 text-sm">
           Manage your appearance settings and preferences.
         </p>
       </div>
@@ -57,9 +51,6 @@ export default function AppearanceSection() {
       <Card className="border-border/60 bg-card/80">
         <CardHeader className="pb-6">
           <div className="flex items-center gap-3">
-            {/* <div className="p-2 rounded-lg bg-primary/10">
-              <Palette className="h-5 w-5 text-primary" />
-            </div> */}
             <div>
               <CardTitle className="text-lg">Theme Preferences</CardTitle>
             </div>

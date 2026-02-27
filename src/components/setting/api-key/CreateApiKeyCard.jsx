@@ -28,9 +28,6 @@ import {
   validateProviderKey as validateProviderKeyService,
 } from '@/services/apiService';
 
-// NOTE: provider options are fetched from the API (`/api/v1/users/allowed-providers`).
-// No local mock providers are used — empty results will show a clear message.
-
 const PROVIDER_LABELS = {
   openai: 'OpenAI',
   anthropic: 'Anthropic',

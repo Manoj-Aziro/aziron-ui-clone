@@ -7,7 +7,6 @@ import ApiKeysTable from './ApiKeysTable';
 import { ViewApiKeyCard } from './ViewApiKeyDialog';
 import CreateApiKeyCard from './CreateApiKeyCard';
 import { ApiKeySuccessDialog } from './ApiKeySuccessDialog';
-// import { getProviderKeys } from '@/services/apiService';
 import { toast } from 'sonner';
 import { createProviderKey, getProviderKeys, updateProviderKey } from '@/services/apiService';
 
@@ -30,11 +29,6 @@ function KeySection() {
   const [successDialogOpen, setSuccessDialogOpen] = useState(false);
   const [createdApiKey, setCreatedApiKey] = useState(null);
 
-  // NOTE: API integration for provider keys is temporarily disabled
-  // while the API keys table UI is being updated.
-  // Once ready, re-enable the fetch logic below and the
-  // corresponding `getProviderKeys` import.
-  //
   useEffect(() => {
     const fetchApiKeys = async () => {
       try {
@@ -57,10 +51,6 @@ function KeySection() {
     resetCreateForm();
     setEditingKey(null);
     setShowCreateCard(true);
-  };
-
-  const handleApiKeyCreated = (newApiKey) => {
-    setApiKeys((prev) => [newApiKey, ...prev]);
   };
 
   const handleCreateCardChange = ({ field, value }) => {

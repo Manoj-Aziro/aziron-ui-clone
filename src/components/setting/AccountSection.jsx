@@ -71,7 +71,7 @@ export default function AccountSection({ user }) {
     <>
       <div className="flex flex-col">
         <h1 className="text-md font-semibold text-foreground">Account</h1>
-        <p className="text-muted-foreground text-sm">Manage your account setting and preferences</p>
+        <p className="text-muted-foreground mt-2 text-sm">Manage your account setting and preferences</p>
       </div>
       <Card className="border-border/60 bg-card/80 mt-6">
         <CardHeader className="py-5">
@@ -96,8 +96,7 @@ export default function AccountSection({ user }) {
                 )}
               </Avatar>
               <div className="space-y-3">
-                <p className="text-sm font-medium">
-                  {' '}
+                <div className="text-sm font-medium">
                   <div className="flex items-center gap-2">
                     <Input
                       id="avatar-upload"
@@ -114,7 +113,7 @@ export default function AccountSection({ user }) {
                       Change Avatar
                     </button>
                   </div>
-                </p>
+                </div>
                 {uploadError && <p className="text-xs text-red-500">{uploadError}</p>}
                 <p className="text-xs text-muted-foreground">JPG, GIF, or PNG. Max size of 800KB</p>
               </div>
