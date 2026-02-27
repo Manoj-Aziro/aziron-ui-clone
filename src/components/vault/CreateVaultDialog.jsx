@@ -64,7 +64,7 @@ export function CreateVaultDialog({
         category: editVault.category || 'workspace',
       });
     } else if (open && !isEdit && editVault?.value) {
-      // Pre-populate key name when creating from selected text
+      // Pre-populate value name when creating from selected text
       setForm({
         ...initialFormState,
         value: editVault.value,

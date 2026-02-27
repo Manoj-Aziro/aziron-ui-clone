@@ -201,6 +201,9 @@ function SelectionActionPlugin({ onAddToVault }) {
   );
 }
 
+SelectionActionPlugin.propTypes = {
+  onAddToVault: PropTypes.func.isRequired,
+};
 /**
  * Plugin to track mention trigger character and trigger dropdown on click
  */
