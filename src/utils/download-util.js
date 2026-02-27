@@ -1,8 +1,6 @@
 import React from 'react';
-import { pdf } from '@react-pdf/renderer';
-import { Packer } from 'docx';
 
-import { getTemplateComponent } from './template-util';
+import { getDownloadTemplateComponent } from './template-util';
 import { DOCUMENT_ACTION_TYPES } from '@/constants';
 
 export const downloadPdf = async (documentData, type, template, originalFileName = null) => {
@@ -21,13 +19,10 @@ export const downloadPdf = async (documentData, type, template, originalFileName
     // Remove any existing extension and add .pdf
     const fileName = baseFileName.replace(/\.[^/.]+$/, '') + '.pdf';
 
-    // Get download template from registry
-    const DownloadTemplate = getTemplateComponent(
-      type,
-      template,
-      DOCUMENT_ACTION_TYPES.DOWNLOAD,
-      'pdf'
-    );
+    const [pdfModule, DownloadTemplate] = await Promise.all([
+      import('@react-pdf/renderer'),
+      getDownloadTemplateComponent(type, template, 'pdf'),
+    ]);
 
     if (!DownloadTemplate) {
       console.error(
@@ -37,7 +32,9 @@ export const downloadPdf = async (documentData, type, template, originalFileName
     }
 
     // Generate PDF blob using @react-pdf/renderer
-    const blob = await pdf(React.createElement(DownloadTemplate, { documentData })).toBlob();
+    const blob = await pdfModule
+      .pdf(React.createElement(DownloadTemplate, { documentData }))
+      .toBlob();
 
     // Create download link
     downloadBlob(blob, fileName);
@@ -62,13 +59,10 @@ export const downloadDocx = async (documentData, type, template, originalFileNam
 
     // Remove any existing extension and add .docx
     const fileName = baseFileName.replace(/\.[^/.]+$/, '') + '.docx';
-    // Get DOCX template from registry (using 'docx' variant)
-    const DocxTemplate = getTemplateComponent(
-      type,
-      template,
-      DOCUMENT_ACTION_TYPES.DOWNLOAD,
-      'docx'
-    );
+    const [docxModule, DocxTemplate] = await Promise.all([
+      import('docx'),
+      getDownloadTemplateComponent(type, template, 'docx'),
+    ]);
 
     if (!DocxTemplate) {
       console.error(
@@ -81,7 +75,7 @@ export const downloadDocx = async (documentData, type, template, originalFileNam
     const doc = await DocxTemplate({ documentData });
 
     // Generate docx blob
-    const blob = await Packer.toBlob(doc);
+    const blob = await docxModule.Packer.toBlob(doc);
 
     // Create download link
     downloadBlob(blob, fileName);

@@ -10,8 +10,6 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
-import professionalDlTemplate from './templates/resume/download/pdf/professionalDlTemplate';
-import professionalDlDocxTemplate from './templates/resume/download/docx/professionalDlTemplate';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -262,8 +260,6 @@ export const PAGE_PADDING = 160; // header + footer space
  *   [type]: {
  *     [template]: {
  *       preview: Component,     // HTML-based component for in-app preview (React component)
- *       download: Component,    // PDF-optimized component for downloads (@react-pdf/renderer component)
- *       docx: AsyncFunction,    // DOCX generator function for downloads (docx library)
  *       metadata: {
  *         name: string,
  *         description: string,
@@ -277,17 +273,12 @@ export const PAGE_PADDING = 160; // header + footer space
  * Usage:
  * - Backend sends: { type: 'resume', template: 'professional' }
  * - Preview: TEMPLATE_REGISTRY['resume']['professional'].preview
- * - PDF Download: TEMPLATE_REGISTRY['resume']['professional'].download
- * - DOCX Download: TEMPLATE_REGISTRY['resume']['professional'].docx
+ * - Download templates are lazy-loaded via template-util download loader map
  */
 export const TEMPLATE_REGISTRY = {
   resume: {
     professional: {
       preview: professionalTemplate,
-      download: {
-        pdf: professionalDlTemplate, // PDF download
-        docx: professionalDlDocxTemplate, // DOCX download
-      },
       metadata: {
         name: 'Professional Resume',
         description: 'Professional Resume template with clean layout',

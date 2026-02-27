@@ -1,5 +1,21 @@
 import { TEMPLATE_REGISTRY } from '@/constants';
 
+const DOWNLOAD_TEMPLATE_LOADERS = {
+  resume: {
+    professional: {
+      pdf: () => import('@/templates/resume/download/pdf/professionalDlTemplate'),
+      docx: () => import('@/templates/resume/download/docx/professionalDlTemplate'),
+    },
+  },
+};
+
+const resolveModuleComponent = (moduleRecord) => {
+  if (typeof moduleRecord?.default === 'function') {
+    return moduleRecord.default;
+  }
+  return null;
+};
+
 /**
  * Helper function to get template component
  * @param {string} type - Type of document (e.g., 'resume', 'invoice')
@@ -27,6 +43,47 @@ export function getTemplateComponent(
     );
   }
   return component;
+}
+
+/**
+ * Lazily load download templates so heavy PDF/DOCX libraries stay out of the initial bundle.
+ * @param {string} type - Type of document (e.g., 'resume')
+ * @param {string} template - Template identifier (e.g., 'professional')
+ * @param {string} format - Download format ('pdf' | 'docx')
+ * @returns {Promise<Function|null>} Template factory/component
+ */
+export async function getDownloadTemplateComponent(
+  type,
+  template = 'professional',
+  format = 'pdf'
+) {
+  const loader = DOWNLOAD_TEMPLATE_LOADERS[type]?.[template]?.[format];
+
+  if (typeof loader !== 'function') {
+    console.warn(
+      `[getDownloadTemplateComponent] Template loader not found: type="${type}", template="${template}", format="${format}"`
+    );
+    return null;
+  }
+
+  try {
+    const moduleRecord = await loader();
+    const component = resolveModuleComponent(moduleRecord);
+
+    if (!component) {
+      console.warn(
+        `[getDownloadTemplateComponent] Invalid module export for: type="${type}", template="${template}", format="${format}"`
+      );
+    }
+
+    return component;
+  } catch (error) {
+    console.error(
+      `[getDownloadTemplateComponent] Failed to load template: type="${type}", template="${template}", format="${format}"`,
+      error
+    );
+    return null;
+  }
 }
 
 /**
