@@ -1,53 +1,54 @@
-import { useState, useEffect } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
-import { Plus, Trash2, Edit } from 'lucide-react';
-import { useForm } from 'react-hook-form';
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  getSortedRowModel,
-  getPaginationRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
-import { toast } from 'sonner';
-
-import {
-  fetchProjects,
-  createProject,
-  updateProject,
-  deleteProject,
-  setPagination,
-} from '@/redux/slices/projectSlice';
-import { fetchCustomers } from '@/redux/slices/customerSlice';
-
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
-import { Skeleton } from '@/components/ui/skeleton';
+ import { useState, useEffect } from 'react';
+ import { useDispatch, useSelector } from 'react-redux';
+ import { Plus, Trash2, Edit, Check, X } from 'lucide-react';
+ import { useForm } from 'react-hook-form';
+ import {
+   createColumnHelper,
+   flexRender,
+   getCoreRowModel,
+   getSortedRowModel,
+   getPaginationRowModel,
+   useReactTable,
+ } from '@tanstack/react-table';
+ import { toast } from 'sonner';
+ 
+ import {
+   fetchProjects,
+   createProject,
+   updateProject,
+   deleteProject,
+   setPagination,
+ } from '@/redux/slices/projectSlice';
+ import { fetchCustomers } from '@/redux/slices/customerSlice';
+ 
+ import { Button } from '@/components/ui/button';
+ import {
+   Dialog,
+   DialogContent,
+   DialogDescription,
+   DialogHeader,
+   DialogTitle,
+   DialogFooter,
+ } from '@/components/ui/dialog';
+ import {
+   Form,
+   FormControl,
+   FormField,
+   FormItem,
+   FormLabel,
+   FormMessage,
+ } from '@/components/ui/form';
+ import { Input } from '@/components/ui/input';
+ import {
+   Select,
+   SelectContent,
+   SelectItem,
+   SelectTrigger,
+   SelectValue,
+ } from '@/components/ui/select';
+ import { Textarea } from '@/components/ui/textarea';
+ import { Switch } from '@/components/ui/switch';
+ import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
@@ -77,6 +78,9 @@ const PROJECT_DEFAULT_VALUES = {
   customer_id: '',
   billing_type: 'fixed_price',
   status: 'active',
+  credit_period_days: 30,
+  gst_applicable: true,
+  gst_percentage: '18.00',
   description: '',
   start_date: '',
   end_date: '',
@@ -148,13 +152,23 @@ const normalizeProjectStatus = (project) => {
 };
 
 const buildProjectPayload = (formData) => {
+  const isGstApplicable = Boolean(formData.gst_applicable);
   const payload = {
     name: toTrimmedString(formData.name),
     project_code: normalizeProjectCode(formData.project_code),
     customer_id: formData.customer_id,
     billing_type: formData.billing_type,
     status: formData.status,
+    credit_period_days: toOptionalNumber(formData.credit_period_days) ?? 30,
+    gst_applicable: isGstApplicable,
   };
+
+  if (isGstApplicable) {
+    const gstPercentage = toOptionalNumber(formData.gst_percentage);
+    payload.gst_percentage = gstPercentage !== undefined ? Number(gstPercentage.toFixed(2)) : 18.00;
+  } else {
+    payload.gst_percentage = 0;
+  }
 
   const startDate = toIsoDateStart(formData.start_date);
   const endDate = toIsoDateStart(formData.end_date);
@@ -194,6 +208,7 @@ export default function Projects() {
   const [selectedBillingType, setSelectedBillingType] = useState(
     PROJECT_DEFAULT_VALUES.billing_type
   );
+  const [isGstApplicable, setIsGstApplicable] = useState(PROJECT_DEFAULT_VALUES.gst_applicable);
   const [isProjectCodeManuallyEdited, setIsProjectCodeManuallyEdited] = useState(false);
   const [projectCodeSuffix, setProjectCodeSuffix] = useState(() => createRandomCodeToken(4));
 
@@ -236,12 +251,14 @@ export default function Projects() {
     setSelectedProject(null);
     form.reset(PROJECT_DEFAULT_VALUES);
     setSelectedBillingType(PROJECT_DEFAULT_VALUES.billing_type);
+    setIsGstApplicable(PROJECT_DEFAULT_VALUES.gst_applicable);
     setIsProjectCodeManuallyEdited(false);
     setProjectCodeSuffix(createRandomCodeToken(4));
     setIsDialogOpen(true);
   };
 
   const handleEdit = (project) => {
+    const projectIsGstApplicable = Boolean(project.gst_applicable);
     setIsEditMode(true);
     setSelectedProject(project);
     form.reset({
@@ -250,6 +267,12 @@ export default function Projects() {
       customer_id: project.customer_id || '',
       billing_type: project.billing_type || 'fixed_price',
       status: normalizeProjectStatus(project),
+      credit_period_days: project.credit_period_days ?? 30,
+      gst_applicable: projectIsGstApplicable,
+      gst_percentage:
+        project.gst_percentage !== null && project.gst_percentage !== undefined
+          ? String(project.gst_percentage)
+          : '18.00',
       description: project.description || '',
       start_date: toInputDate(project.start_date),
       end_date: toInputDate(project.end_date),
@@ -262,6 +285,7 @@ export default function Projects() {
       notes: project.notes || '',
     });
     setSelectedBillingType(project.billing_type || 'fixed_price');
+    setIsGstApplicable(projectIsGstApplicable);
     setIsProjectCodeManuallyEdited(Boolean(project.project_code));
     setProjectCodeSuffix(createRandomCodeToken(4));
     setIsDialogOpen(true);
@@ -297,6 +321,7 @@ export default function Projects() {
       setIsDialogOpen(false);
       form.reset(PROJECT_DEFAULT_VALUES);
       setSelectedBillingType(PROJECT_DEFAULT_VALUES.billing_type);
+      setIsGstApplicable(PROJECT_DEFAULT_VALUES.gst_applicable);
       setIsProjectCodeManuallyEdited(false);
       setProjectCodeSuffix(createRandomCodeToken(4));
     } catch (err) {
@@ -336,9 +361,27 @@ export default function Projects() {
         </span>
       ),
     }),
-    columnHelper.accessor('currency', {
-      header: 'Currency',
-      cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
+    columnHelper.accessor('gst_applicable', {
+      header: 'GST',
+      cell: (info) => {
+        const isGstApplicable = info.getValue();
+        const gstPercentage = info.row.original.gst_percentage;
+        return (
+          <div className="flex items-center gap-1.5">
+            {isGstApplicable ? (
+              <>
+                <Check className="h-4 w-4 text-green-600" />
+                <span className="text-muted-foreground">{gstPercentage}%</span>
+              </>
+            ) : (
+              <>
+                <X className="h-4 w-4 text-gray-400" />
+                <span className="text-muted-foreground">-</span>
+              </>
+            )}
+          </div>
+        );
+      },
     }),
     columnHelper.accessor('status', {
       header: 'Status',
@@ -635,6 +678,97 @@ export default function Projects() {
                     </FormItem>
                   )}
                 />
+
+                <FormField
+                  control={form.control}
+                  name="credit_period_days"
+                  rules={{
+                    required: 'Credit period is required',
+                    min: { value: 1, message: 'Must be at least 1 day' },
+                  }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Credit Period (Days) *</FormLabel>
+                      <FormControl>
+                        <Input {...field} type="number" min="1" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="gst_applicable"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-row items-center justify-between rounded-md border px-3 py-2 col-span-2">
+                      <FormLabel>Apply GST</FormLabel>
+                      <FormControl>
+                        <Switch
+                          checked={isGstApplicable}
+                          onCheckedChange={(checked) => {
+                            const nextValue = Boolean(checked);
+                            setIsGstApplicable(nextValue);
+                            field.onChange(nextValue);
+                            if (nextValue) {
+                              const existingGstPercentage = toTrimmedString(
+                                form.getValues('gst_percentage')
+                              );
+                              if (!existingGstPercentage) {
+                                form.setValue('gst_percentage', '18.00');
+                              }
+                            }
+                          }}
+                        />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+
+                {isGstApplicable && (
+                  <FormField
+                    control={form.control}
+                    name="gst_percentage"
+                    rules={{
+                      required: 'GST percentage is required',
+                      validate: (value) => {
+                        const trimmedValue = toTrimmedString(value);
+                        if (!trimmedValue) return 'GST percentage is required';
+                        if (!/^\d{1,2}(\.\d{1,2})?$/.test(trimmedValue)) {
+                          return 'Enter up to 2 digits and 2 decimals (e.g. 18.00)';
+                        }
+                        const parsedValue = Number(trimmedValue);
+                        if (
+                          !Number.isFinite(parsedValue) ||
+                          parsedValue <= 0 ||
+                          parsedValue > 99.99
+                        ) {
+                          return 'GST percentage must be between 0.01 and 99.99';
+                        }
+                        return true;
+                      },
+                    }}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>GST Percentage *</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            inputMode="decimal"
+                            placeholder="18.00"
+                            onChange={(event) => {
+                              const nextValue = event.target.value;
+                              if (!nextValue || /^\d{0,2}(\.\d{0,2})?$/.test(nextValue)) {
+                                field.onChange(nextValue);
+                              }
+                            }}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
 
                 <FormField
                   control={form.control}
