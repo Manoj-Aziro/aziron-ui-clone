@@ -99,7 +99,8 @@ export function LoginForm({
         </div>
         <Button
           type="submit"
-          className="w-full bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
+          variant="primary"
+          className="w-full"
           disabled={!isValid || isSubmitting}
         >
           {isSubmitting ? 'Logging in…' : 'Login'}

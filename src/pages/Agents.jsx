@@ -136,7 +136,10 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
               <DropdownMenuItem
                 onClick={(e) => {
                   e.stopPropagation();
-                  navigate({ pathname: `/agents/${agentId}/edit`, search: `?back=${loc.pathname}`});
+                  navigate({
+                    pathname: `/agents/${agentId}/edit`,
+                    search: `?back=${loc.pathname}`,
+                  });
                 }}
                 className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
               >
@@ -304,11 +307,7 @@ function Agents() {
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
-                <Button
-                  type="button"
-                  className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
-                  onClick={openCreateAgentDialog}
-                >
+                <Button type="button" variant="primary" onClick={openCreateAgentDialog}>
                   Create Agent
                 </Button>
               </EmptyContent>

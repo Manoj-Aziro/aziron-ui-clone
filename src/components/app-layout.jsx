@@ -176,7 +176,8 @@ export function AppLayout({ children }) {
               </div>
               <div className="flex items-center gap-2">
                 <Button
-                  className="gap-2 bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
+                  variant="primary"
+                  className="gap-2"
                   onClick={openCreateAgentDialog}
                   size="sm"
                 >
