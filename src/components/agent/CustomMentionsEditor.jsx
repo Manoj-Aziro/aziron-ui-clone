@@ -30,6 +30,7 @@ import {
   KEY_ENTER_COMMAND,
   COMMAND_PRIORITY_HIGH,
   CLICK_COMMAND,
+  $isRangeSelection,
 } from 'lexical';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -37,6 +38,7 @@ import { cn } from '@/lib/utils';
 // Local imports
 import { CreateVaultDialog } from '@/components/vault/CreateVaultDialog';
 import { useVaultValue } from '@/hooks/use-vault-value';
+import { debounce } from './utils';
 
 /**
  * Custom Mention Component with hover tooltip showing vault value
@@ -112,84 +114,83 @@ CustomKeyboardPlugin.propTypes = {
   isMentionMenuOpen: PropTypes.object,
 };
 
-/**
- * Plugin to handle context menu for selected text
- */
-function ContextMenuPlugin({ onAddToVault }) {
+function SelectionActionPlugin({ onAddToVault }) {
   const [editor] = useLexicalComposerContext();
-  const [contextMenu, setContextMenu] = useState(null);
-  const selectionRef = useRef(null);
+  const [selectionState, setSelectionState] = useState(null);
+
+  // Debounced function to show the button
+  const showSelectionButton = useMemo(
+    () =>
+      debounce((selectedText, rect, selectionInfo) => {
+        setSelectionState({
+          text: selectedText,
+          x: rect.left + rect.width / 2,
+          y: rect.top,
+          selectionInfo,
+        });
+      }, 200),
+    []
+  );
 
   useEffect(() => {
-    const editorElement = editor.getRootElement();
-    if (!editorElement) return;
+    const removeListener = editor.registerUpdateListener(({ editorState }) => {
+      editorState.read(() => {
+        const selection = $getSelection();
 
-    const handleContextMenu = (event) => {
-      try {
-        editor.getEditorState().read(() => {
-          const selection = $getSelection();
-          if (selection && !selection.isCollapsed()) {
-            const selectedText = selection.getTextContent();
-            if (selectedText.trim()) {
-              event.preventDefault();
-              const isSingleTextNodeSelection =
-                selection.anchor.key === selection.focus.key &&
-                selection.anchor.type === 'text' &&
-                selection.focus.type === 'text';
+        if ($isRangeSelection(selection) && !selection.isCollapsed()) {
+          const selectedText = selection.getTextContent().trim();
+          if (!selectedText) return;
 
-              // Store selection info only for single-node ranges; multi-node selections
-              // can still create a vault key but won't be replaced inline.
-              selectionRef.current = isSingleTextNodeSelection
-                ? {
-                    nodeKey: selection.anchor.key,
-                    startOffset: Math.min(selection.anchor.offset, selection.focus.offset),
-                    endOffset: Math.max(selection.anchor.offset, selection.focus.offset),
-                  }
-                : null;
-              setContextMenu({
-                x: event.clientX,
-                y: event.clientY,
-                text: selectedText.trim(),
-                selectionInfo: selectionRef.current,
-              });
-            }
-          }
-        });
-      } catch (error) {
-        console.error('Error reading editor state in context menu handler:', error);
-        // Gracefully handle error - context menu simply won't appear
-      }
-    };
+          const domSelection = window.getSelection();
+          if (!domSelection || domSelection.rangeCount === 0) return;
 
-    const handleClick = () => {
-      setContextMenu(null);
-    };
+          const range = domSelection.getRangeAt(0);
 
-    editorElement.addEventListener('contextmenu', handleContextMenu);
-    document.addEventListener('click', handleClick);
+          // Only store selection info for single-text-node selections
+          const isSingleTextNodeSelection =
+            selection.anchor.key === selection.focus.key &&
+            selection.anchor.type === 'text' &&
+            selection.focus.type === 'text';
+
+          const selectionInfo = isSingleTextNodeSelection
+            ? {
+                nodeKey: selection.anchor.key,
+                startOffset: Math.min(selection.anchor.offset, selection.focus.offset),
+                endOffset: Math.max(selection.anchor.offset, selection.focus.offset),
+              }
+            : null;
+
+          showSelectionButton(selectedText, range.getBoundingClientRect(), selectionInfo);
+          return;
+        }
+
+        // Hide immediately if selection is collapsed or empty
+        showSelectionButton.cancel();
+        setSelectionState(null);
+      });
+    });
 
     return () => {
-      editorElement.removeEventListener('contextmenu', handleContextMenu);
-      document.removeEventListener('click', handleClick);
+      showSelectionButton.cancel();
+      removeListener();
     };
-  }, [editor]);
+  }, [editor, showSelectionButton]);
 
-  if (!contextMenu) return null;
+  if (!selectionState) return null;
 
   return createPortal(
     <div
-      className="fixed z-[10000] min-w-[200px] rounded-lg border border-border bg-popover shadow-lg"
+      className="fixed z-[10000] rounded-md border bg-popover shadow-md"
       style={{
-        left: `${contextMenu.x + 10}px`,
-        top: `${contextMenu.y - 60}px`,
+        left: selectionState.x,
+        top: selectionState.y - 40,
       }}
-      onClick={(e) => e.stopPropagation()}
     >
       <button
         className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
         onClick={() => {
-          onAddToVault(contextMenu.text, contextMenu.selectionInfo);
-          setContextMenu(null);
+          onAddToVault(selectionState.text, selectionState.selectionInfo);
+          setSelectionState(null);
         }}
       >
         <span className="font-mono text-base">{'{ }'}</span>
@@ -199,10 +200,6 @@ function ContextMenuPlugin({ onAddToVault }) {
     document.body
   );
 }
-
-ContextMenuPlugin.propTypes = {
-  onAddToVault: PropTypes.func.isRequired,
-};
 
 /**
  * Plugin to track mention trigger character and trigger dropdown on click
@@ -495,7 +492,6 @@ export const CustomMentionsEditor = forwardRef(
     const [selectedTextForVault, setSelectedTextForVault] = useState('');
     const [selectionInfo, setSelectionInfo] = useState(null);
 
-    console.log('mentionData', mentionData);
     // Handle adding selected text to vault
     const handleAddToVault = useCallback((text, selectionData) => {
       setSelectedTextForVault(text);
@@ -520,7 +516,6 @@ export const CustomMentionsEditor = forwardRef(
           editorInstanceRef.current.update(() => {
             const root = $getRoot();
             const nodes = root.getAllTextNodes();
-
             // Find the text node that contains the selection
             for (const node of nodes) {
               if (node.getKey() === selectionInfo.nodeKey) {
@@ -651,7 +646,6 @@ export const CustomMentionsEditor = forwardRef(
         itemValue,
         ...props
       }) => {
-        console.log('props', props);
         // Generate color based on first letter
         const firstLetter = item.data.display?.[0]?.toUpperCase();
         const charCode = firstLetter.charCodeAt(0);
@@ -744,7 +738,7 @@ export const CustomMentionsEditor = forwardRef(
             )}
             <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
             <CustomValueSyncPlugin value={value} />
-            <ContextMenuPlugin onAddToVault={handleAddToVault} />
+            <SelectionActionPlugin onAddToVault={handleAddToVault} />
 
             {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
             <BeautifulMentionsPlugin
@@ -762,7 +756,7 @@ export const CustomMentionsEditor = forwardRef(
             open={vaultDialogOpen}
             onOpenChange={setVaultDialogOpen}
             onVaultCreated={handleVaultCreated}
-            editVault={{ key: selectedTextForVault }}
+            editVault={{ value: selectedTextForVault }}
           />
         </LexicalComposer>
       </TooltipProvider>

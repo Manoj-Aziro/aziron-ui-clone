@@ -63,11 +63,11 @@ export function CreateVaultDialog({
         value: typeof editVault.value === 'string' ? editVault.value : '',
         category: editVault.category || 'workspace',
       });
-    } else if (open && !isEdit && editVault?.key) {
+    } else if (open && !isEdit && editVault?.value) {
       // Pre-populate key name when creating from selected text
       setForm({
         ...initialFormState,
-        keyName: editVault.key,
+        value: editVault.value,
       });
     } else if (open && !isEdit) {
       setForm(initialFormState);
