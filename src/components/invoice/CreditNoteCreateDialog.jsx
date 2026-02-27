@@ -1,0 +1,283 @@
+import { useEffect, useState } from 'react';
+import { useDispatch } from 'react-redux';
+import { useForm } from 'react-hook-form';
+import { FileMinus, Calendar, DollarSign, FileText, AlertCircle } from 'lucide-react';
+import { toast } from 'sonner';
+import { getErrorMessage } from '@/lib/getErrorMessage';
+
+import { createCreditNote, fetchCreditNotesByInvoice } from '@/redux/slices/creditNoteSlice';
+import { fetchInvoice } from '@/redux/slices/invoiceSlice';
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { CurrencyDisplay } from './CurrencyDisplay';
+
+const getTodayDate = () => new Date().toISOString().split('T')[0];
+
+export function CreditNoteCreateDialog({
+  invoice,
+  currentOutstanding = 0,
+  open,
+  onOpenChange,
+  onSuccess,
+}) {
+  const dispatch = useDispatch();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const parsedOutstanding = Number(currentOutstanding) || 0;
+
+  const form = useForm({
+    defaultValues: {
+      credit_note_number: '',
+      credit_date: getTodayDate(),
+      amount: '',
+      reason: '',
+    },
+  });
+
+  useEffect(() => {
+    if (!open) return;
+
+    form.reset({
+      credit_note_number: '',
+      credit_date: getTodayDate(),
+      amount: '',
+      reason: '',
+    });
+  }, [open, form]);
+
+  const watchedAmount = form.watch('amount');
+  const remainingOutstanding = parsedOutstanding - (parseFloat(watchedAmount) || 0);
+
+  const validateCreditDate = (value) => {
+    if (!invoice) return true;
+
+    const creditDate = new Date(value);
+    const invoiceDate = new Date(invoice.invoice_date);
+    const today = new Date();
+
+    creditDate.setHours(0, 0, 0, 0);
+    invoiceDate.setHours(0, 0, 0, 0);
+    today.setHours(0, 0, 0, 0);
+
+    if (creditDate < invoiceDate) {
+      return 'Credit date cannot be before invoice date';
+    }
+    if (creditDate > today) {
+      return 'Credit date cannot be in the future';
+    }
+
+    return true;
+  };
+
+  const validateAmount = (value) => {
+    const amount = parseFloat(value);
+
+    if (Number.isNaN(amount) || amount <= 0) {
+      return 'Amount must be greater than 0';
+    }
+    if (amount > parsedOutstanding) {
+      return `Amount cannot exceed outstanding balance (${parsedOutstanding.toFixed(2)})`;
+    }
+
+    return true;
+  };
+
+  const onSubmit = async (data) => {
+    setIsSubmitting(true);
+    try {
+      const payload = {
+        credit_note_number: data.credit_note_number.trim(),
+        credit_date: `${data.credit_date}T00:00:00Z`,
+        amount: parseFloat(data.amount),
+        reason: data.reason?.trim() || null,
+        credit_type: 'partial',
+      };
+
+      await dispatch(createCreditNote({ invoiceId: invoice.id, data: payload })).unwrap();
+      await dispatch(fetchInvoice(invoice.id));
+      await dispatch(fetchCreditNotesByInvoice(invoice.id));
+
+      toast.success('Credit note created successfully');
+      onOpenChange(false);
+
+      if (onSuccess) {
+        onSuccess();
+      }
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to create credit note'));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (!invoice) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[520px]">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FileMinus className="h-5 w-5" />
+            Create Credit Note
+          </DialogTitle>
+          <DialogDescription>
+            Invoice: <span className="font-medium">{invoice.invoice_number}</span>
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="rounded-lg border bg-muted/50 p-4">
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-muted-foreground">Current Outstanding:</span>
+            <span className="text-lg font-semibold">
+              <CurrencyDisplay amount={parsedOutstanding} currency={invoice.currency} />
+            </span>
+          </div>
+        </div>
+
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            <FormField
+              control={form.control}
+              name="credit_note_number"
+              rules={{
+                required: 'Credit note number is required',
+                validate: (value) => value.trim().length > 0 || 'Credit note number is required',
+              }}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="flex items-center gap-2">
+                    <FileText className="h-4 w-4" />
+                    Credit Note Number *
+                  </FormLabel>
+                  <FormControl>
+                    <Input {...field} placeholder="CN-US-2026-001" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="credit_date"
+              rules={{
+                required: 'Credit date is required',
+                validate: validateCreditDate,
+              }}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="flex items-center gap-2">
+                    <Calendar className="h-4 w-4" />
+                    Credit Date *
+                  </FormLabel>
+                  <FormControl>
+                    <Input {...field} type="date" max={getTodayDate()} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="amount"
+              rules={{
+                required: 'Credit amount is required',
+                validate: validateAmount,
+              }}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="flex items-center gap-2">
+                    <DollarSign className="h-4 w-4" />
+                    Credit Amount *
+                  </FormLabel>
+                  <FormControl>
+                    <Input {...field} type="number" step="0.01" min="0" placeholder="0.00" />
+                  </FormControl>
+                  <FormDescription>
+                    Maximum:{' '}
+                    <CurrencyDisplay amount={parsedOutstanding} currency={invoice.currency} />
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="reason"
+              rules={{
+                required: 'Reason is required',
+                validate: (value) => value.trim().length > 0 || 'Reason is required',
+              }}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="flex items-center gap-2">
+                    <FileText className="h-4 w-4" />
+                    Reason *
+                  </FormLabel>
+                  <FormControl>
+                    <Textarea
+                      {...field}
+                      rows={3}
+                      placeholder="Reason for creating this credit note..."
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {watchedAmount && parseFloat(watchedAmount) > 0 && (
+              <Alert>
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>
+                  Outstanding after credit note:{' '}
+                  <span className="font-semibold">
+                    <CurrencyDisplay
+                      amount={Math.max(0, remainingOutstanding)}
+                      currency={invoice.currency}
+                    />
+                  </span>
+                </AlertDescription>
+              </Alert>
+            )}
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+                disabled={isSubmitting}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSubmitting || parsedOutstanding <= 0}>
+                {isSubmitting ? 'Creating...' : 'Create Credit Note'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  );
+}
