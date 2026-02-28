@@ -1,11 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: ['class'],
-  content: [
-    './index.html',
-    './src/**/*.{js,jsx}',
-    './node_modules/streamdown/dist/*.js',
-  ],
+  content: ['./index.html', './src/**/*.{js,jsx}', './node_modules/streamdown/dist/*.js'],
   theme: {
     extend: {
       fontFamily: {
@@ -79,6 +75,8 @@ export default {
           border: 'hsl(var(--sidebar-border))',
           ring: 'hsl(var(--sidebar-ring))',
         },
+        'tooltip-secondary': '#D4D4D4',
+        'tooltip-foreground': '#0A0A0A',
         //semantic colors
         'az-accent': 'var(--az-accent, #0D1117)',
         //typography

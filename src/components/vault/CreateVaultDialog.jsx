@@ -157,52 +157,44 @@ export function CreateVaultDialog({
   }, [form, handleDialogOpenChange, onVaultCreated, validate, isEdit, editKey]);
 
   return (
-    <Dialog open={open} onOpenChange={handleDialogOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{isEdit ? 'Edit Secret' : 'Add Secret'}</DialogTitle>
-          <DialogDescription>
+    <Dialog open={open} onOpenChange={handleDialogOpenChange} className="px-0">
+      <DialogContent className="max-w-2xl p-0">
+        <DialogHeader className="border-b py-3">
+          <DialogTitle className="px-6">{isEdit ? 'Edit Secret' : 'Add Secret'}</DialogTitle>
+          <DialogDescription className="px-6">
             Securely store keys and secret values your AI agents and workflows can reference without
             exposing sensitive data.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <div className="space-y-4 px-6">
           {/* Key Name */}
           <div className="space-y-2">
             <Label htmlFor="vault-key-name">Key Name</Label>
+            <span className="ml-1 text-destructive">*</span>
             <Input
               id="vault-key-name"
-              placeholder="your_access_key_id"
+              placeholder="e.g., stripe_secret_key"
               value={form.keyName}
               onChange={(e) => handleFieldChange('keyName', e.target.value)}
               disabled={isEdit} // Do not allow editing key name
+              required
             />
             <p className="text-xs text-muted-foreground">
-              Used inside prompts like:{' '}
+              Choose a unique name. This will be used inside prompts like:{' '}
+              <code className="inline-block">{`{{${form.keyName?.trim() || 'your_access_key_id'}}}`}</code>
+            </p>
+            <p className="text-sm font-medium">Used as </p>
+            <p className="text-xs text-muted-foreground">
               <code>{`{{${form.keyName?.trim() || 'your_access_key_id'}}}`}</code>
             </p>
             {errors.keyName && <p className="text-sm text-destructive">{errors.keyName}</p>}
           </div>
 
-          {/* Value */}
-          <div className="space-y-2">
-            <Label htmlFor="vault-value">Value</Label>
-            <Textarea
-              id="vault-value"
-              placeholder={
-                isEdit ? 'Enter new value (leave blank to keep unchanged)' : 'Enter Vault value'
-              }
-              value={form.value}
-              onChange={(e) => handleFieldChange('value', e.target.value)}
-              rows={4}
-            />
-            {errors.value && <p className="text-sm text-destructive">{errors.value}</p>}
-          </div>
-
           {/* Category */}
           <div className="space-y-2">
-            <Label>Category</Label>
+            <Label>Secret Type</Label>
+            <span className="ml-1 text-destructive">*</span>
             <Select
               value={form.category}
               onValueChange={(value) => handleFieldChange('category', value)}
@@ -229,7 +221,25 @@ export function CreateVaultDialog({
           )}
         </div>
 
-        <DialogFooter>
+        {/* Value */}
+        <div className="space-y-2 px-6">
+          <Label htmlFor="vault-value">Value</Label>
+          <span className="ml-1 text-destructive">*</span>
+          <Textarea
+            id="vault-value"
+            placeholder={
+              isEdit ? 'Enter new value (leave blank to keep unchanged)' : 'Enter Vault value'
+            }
+            value={form.value}
+            onChange={(e) => handleFieldChange('value', e.target.value)}
+            rows={4}
+          />
+          <p className="text-xs text-muted-foreground">
+            This value will be encrypted immediately after saving.
+          </p>
+          {errors.value && <p className="text-sm text-destructive">{errors.value}</p>}
+        </div>
+        <DialogFooter className="border-t px-6 py-3">
           <Button
             variant="outline"
             onClick={() => handleDialogOpenChange(false)}

@@ -58,7 +58,10 @@ const CustomVaultMentionComponent = forwardRef(({ value, children, ...other }, r
           {children}
         </span>
       </TooltipTrigger>
-      <TooltipContent side="top" className="max-w-sm break-words">
+      <TooltipContent
+        side="top"
+        className="max-w-sm break-words bg-tooltip-secondary text-tooltip-foreground"
+      >
         {loading && (
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Loader2 className="h-3 w-3 animate-spin" />
@@ -423,17 +426,17 @@ function MentionsMenuComponent({ menuHeader, isMentionMenuOpenRef, loading, open
       className="absolute z-[9999] w-80 rounded-lg border border-border bg-popover shadow-lg overflow-hidden"
     >
       {/* Header */}
-      <div className="px-3 py-2 border-b border-border bg-muted/50">
+      {/* <div className="px-3 py-2 border-b border-border bg-muted/50">
         <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
           <span>{menuHeader}</span>
         </div>
-      </div>
+      </div> */}
 
       {/* Content will be rendered by the plugin */}
       <div className="overflow-y-auto max-h-[200px]">{props.children}</div>
 
       {/* Footer hint */}
-      <div className="px-3 py-1.5 border-t border-border bg-muted/30">
+      {/* <div className="px-3 py-1.5 border-t border-border bg-muted/30">
         <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
           <span className="flex items-center gap-1">
             <kbd className="px-1.5 py-0.5 rounded bg-background border border-border font-mono">
@@ -454,7 +457,7 @@ function MentionsMenuComponent({ menuHeader, isMentionMenuOpenRef, loading, open
             Close
           </span>
         </div>
-      </div>
+      </div> */}
     </div>
   );
 }
@@ -681,7 +684,7 @@ export const CustomMentionsEditor = forwardRef(
             )}
           >
             {/* Avatar with first letter - light background with dark text */}
-            <div
+            {/* <div
               className={cn(
                 'flex h-7 w-7 items-center justify-center rounded font-semibold text-xs flex-shrink-0',
                 colorPair.bg,
@@ -689,7 +692,7 @@ export const CustomMentionsEditor = forwardRef(
               )}
             >
               {firstLetter}
-            </div>
+            </div> */}
 
             {/* Content */}
             <div className="flex-1 min-w-0">
