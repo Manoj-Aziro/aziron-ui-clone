@@ -377,16 +377,23 @@ export default function CurrencyRates() {
               <FormField
                 control={form.control}
                 name="division"
-                rules={{
-                  required: 'Division is required',
-                  validate: (value) => (value?.trim() ? true : 'Division is required'),
-                }}
+                rules={{ required: 'Division is required' }}
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Division *</FormLabel>
-                    <FormControl>
-                      <Input {...field} placeholder="e.g., Aziro India" />
-                    </FormControl>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select division" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="Aziro India">Aziro India</SelectItem>
+                        <SelectItem value="Aziro India - Export">Aziro India - Export</SelectItem>
+                        <SelectItem value="Aziro US">Aziro US</SelectItem>
+                        <SelectItem value="Gophers India">Gophers India</SelectItem>
+                      </SelectContent>
+                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -395,16 +402,23 @@ export default function CurrencyRates() {
               <FormField
                 control={form.control}
                 name="billing_book"
-                rules={{
-                  required: 'Billing book is required',
-                  validate: (value) => (value?.trim() ? true : 'Billing book is required'),
-                }}
+                rules={{ required: 'Billing book is required' }}
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Billing Book *</FormLabel>
-                    <FormControl>
-                      <Input {...field} placeholder="e.g., India Billing" />
-                    </FormControl>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select billing book" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="Aziro India">Aziro India</SelectItem>
+                        <SelectItem value="Aziro India - Export">Aziro India - Export</SelectItem>
+                        <SelectItem value="India Billing">India Billing</SelectItem>
+                        <SelectItem value="US Billing">US Billing</SelectItem>
+                      </SelectContent>
+                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
