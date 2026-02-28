@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 
 export function LoadingScreen({ message = 'Loading...', className = '', ...props }) {
   const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === 'dark';
+  const isDark = resolvedTheme.includes('dark');
 
   return (
     <div

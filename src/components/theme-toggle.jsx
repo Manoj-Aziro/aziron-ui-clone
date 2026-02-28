@@ -11,6 +11,16 @@ import { Button } from '@/components/ui/button';
 export function ThemeToggle() {
   const { setTheme } = useTheme();
 
+  function handleThemeChange(theme) {
+    const html = document.querySelector('html');
+
+    if (html) {
+      html.className = '';
+    }
+
+    setTheme(theme);
+  }
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -20,16 +30,28 @@ export function ThemeToggle() {
           <span className="sr-only">Toggle theme</span>
         </Button>
       </DropdownMenuTrigger>
+
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => setTheme('light')}>
+        <DropdownMenuItem onClick={() => handleThemeChange('light')}>
           <Sun className="mr-2 h-4 w-4" />
           <span>Light</span>
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme('dark')}>
+        <DropdownMenuItem onClick={() => handleThemeChange('dark')}>
           <Moon className="mr-2 h-4 w-4" />
           <span>Dark</span>
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme('system')}>
+
+        <DropdownMenuItem onClick={() => handleThemeChange('graphite')}>
+          <Moon className="mr-2 h-4 w-4" />
+          <span>Graphite</span>
+        </DropdownMenuItem>
+
+        <DropdownMenuItem onClick={() => handleThemeChange('graphite-dark')}>
+          <Moon className="mr-2 h-4 w-4" />
+          <span>Graphite Dark</span>
+        </DropdownMenuItem>
+
+        <DropdownMenuItem onClick={() => handleThemeChange('system')}>
           <Laptop className="mr-2 h-4 w-4" />
           <span>System</span>
         </DropdownMenuItem>

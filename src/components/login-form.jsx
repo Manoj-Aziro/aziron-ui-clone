@@ -5,8 +5,8 @@ import { Input } from '@/components/ui/input';
 import { BsMicrosoft } from 'react-icons/bs';
 import { Eye, EyeOff } from 'lucide-react';
 
-import azironLogo from '@/assets/svg/azironLogo.svg';
-import azironName from '@/assets/svg/aziron.svg';
+import azironLogo from '@/assets/svg/aziron-logo-animated.svg';
+import azironName from '@/assets/svg/aziron-label.svg';
 
 export function LoginForm({
   className,
@@ -32,6 +32,7 @@ export function LoginForm({
       <div className="space-y-12">
         <div className="flex flex-col items-center gap-2 text-center">
           <img src={azironLogo} alt="Aziron symbol" className="h-[4rem] w-[4rem]" />
+
           <img src={azironName} alt="Aziron Name" className="h-[1.25rem] w-auto" />
         </div>
         <div>

@@ -32,6 +32,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
+import { AvatarImage } from './ui/avatar';
+
+import azironGroupedLogo from '@/assets/svg/aziron-logo-animated.svg';
+import azironLabel from '@/assets/svg/aziron-label.svg';
 
 const DEFAULT_DATA = {
   teams: [
@@ -202,14 +206,8 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
 
   return (
     <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar" {...props}>
-      <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton className="hover:bg-transparent data-[state=open]:bg-transparent h-auto py-2 cursor-default">
-              <TeamSwitcher />
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
+      <SidebarHeader className="px-0">
+        <TeamSwitcher />
       </SidebarHeader>
 
       <SidebarContent style={{ scrollbarGutter: 'stable' }}>
