@@ -46,16 +46,38 @@ export function BaseNode({ data, selected }) {
 
   // Special rendering for agent node
   const isAgent = data.nodeType === 'agent';
+  const renderTargetHandles = data.showTargetHandle;
+  const renderSourceHandles = data.showSourceHandle;
 
   return (
     <div className={cn('flow-node', selected && 'flow-node--selected')} data-status={data.status}>
-      {data.showTargetHandle ? (
-        <Handle
-          type="target"
-          id="target"
-          position={Position.Left}
-          className="flow-node__handle flow-node__handle--target"
-        />
+      {renderTargetHandles ? (
+        <>
+          <Handle
+            type="target"
+            id="target"
+            position={Position.Left}
+            className="flow-node__handle flow-node__handle--left"
+          />
+          <Handle
+            type="target"
+            id="target-right"
+            position={Position.Right}
+            className="flow-node__handle flow-node__handle--right"
+          />
+          <Handle
+            type="target"
+            id="target-top"
+            position={Position.Top}
+            className="flow-node__handle flow-node__handle--top"
+          />
+          <Handle
+            type="target"
+            id="target-bottom"
+            position={Position.Bottom}
+            className="flow-node__handle flow-node__handle--bottom"
+          />
+        </>
       ) : null}
       <div className="flow-node__body">
         <div className="flow-node__icon">
@@ -79,13 +101,33 @@ export function BaseNode({ data, selected }) {
           </span>
         </div>
       </div>
-      {data.showSourceHandle ? (
-        <Handle
-          type="source"
-          id="source"
-          position={Position.Right}
-          className="flow-node__handle flow-node__handle--source"
-        />
+      {renderSourceHandles ? (
+        <>
+          <Handle
+            type="source"
+            id="source"
+            position={Position.Right}
+            className="flow-node__handle flow-node__handle--right"
+          />
+          <Handle
+            type="source"
+            id="source-left"
+            position={Position.Left}
+            className="flow-node__handle flow-node__handle--left"
+          />
+          <Handle
+            type="source"
+            id="source-top"
+            position={Position.Top}
+            className="flow-node__handle flow-node__handle--top"
+          />
+          <Handle
+            type="source"
+            id="source-bottom"
+            position={Position.Bottom}
+            className="flow-node__handle flow-node__handle--bottom"
+          />
+        </>
       ) : null}
       {!data.isStarter && (
         <button
@@ -185,9 +227,9 @@ export function AddableEdge({
   const edgeStatus = data?.status || 'idle';
   let strokeColor = 'hsl(0, 0%, 50%)';
   if (edgeStatus === 'executing') {
-    strokeColor = 'hsl(0, 0%, 100%)';
+    strokeColor = '#2563EB';
   } else if (edgeStatus === 'completed') {
-    strokeColor = 'hsl(120, 70%, 50%)';
+    strokeColor = '#067647';
   } else if (edgeStatus === 'failed') {
     strokeColor = 'hsl(0, 75%, 58%)';
   }
@@ -199,13 +241,25 @@ export function AddableEdge({
     stroke: strokeColor,
     strokeWidth: strokeWidth,
   };
+  if (edgeStatus === 'executing') {
+    customStyle.strokeDasharray = '1 8';
+    customStyle.strokeLinecap = 'round';
+    customStyle.strokeDashoffset = 0;
+    customStyle.animation = 'edgeFlow 1.15s linear infinite';
+  }
 
   // Create a unique marker ID based on edge status
   const markerId = `arrow-${edgeStatus}-${id}`;
   const customMarkerEnd = `url(#${markerId})`;
 
   return (
-    <g data-status={edgeStatus}>
+    <g
+      data-status={edgeStatus}
+      className={cn(
+        'flow-builder__addable-edge',
+        edgeStatus === 'executing' && 'flow-builder__addable-edge--executing'
+      )}
+    >
       <defs>
         <marker
           id={markerId}

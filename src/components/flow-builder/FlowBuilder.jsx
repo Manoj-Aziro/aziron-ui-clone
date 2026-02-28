@@ -48,6 +48,13 @@ import './flow-builder.css';
 
 import { BugPlay } from 'lucide-react';
 
+const FLOW_MIN_ZOOM = 0.42;
+const FLOW_WRAP_COLUMNS = 6;
+const FLOW_WRAP_X_GAP = 420;
+const FLOW_WRAP_Y_GAP = 190;
+const FLOW_WRAP_START_X = 100;
+const FLOW_WRAP_START_Y = 90;
+
 const DEFAULT_FLOW = {
   nodes: [],
   edges: [],
@@ -108,6 +115,9 @@ function FlowBuilderCanvas({
   const lastCenteredNodeIdRef = useRef(null);
   const statusSyncTimeoutRef = useRef(null);
   const autoCenterTimeoutRef = useRef(null);
+  const hasAppliedInitialFitRef = useRef(false);
+  const hasAppliedWideFlowWrapRef = useRef(false);
+  const canvasViewportRef = useRef(null);
 
   // Use createDefaultFlow utility for initial nodes and edges
   const initialFlow = useMemo(() => {
@@ -150,6 +160,7 @@ function FlowBuilderCanvas({
 
       try {
         const convertedFlow = convertBackendFlowToReactFlow(flowData);
+        hasAppliedInitialFitRef.current = false;
         setNodes(Array.isArray(convertedFlow.nodes) ? convertedFlow.nodes : []);
         setEdges(Array.isArray(convertedFlow.edges) ? convertedFlow.edges : []);
         setFlowMetadata({
@@ -482,8 +493,60 @@ function FlowBuilderCanvas({
     return nodes.find((node) => node.id === runningNodeId)?.data?.label || runningNodeId;
   }, [nodes, recentFlowEvents, runningNodeId]);
 
+  const areAllNodesVisibleInCanvas = useCallback(() => {
+    if (!reactFlowInstance || !canvasViewportRef.current || nodes.length === 0) {
+      return false;
+    }
+
+    const viewport = reactFlowInstance.getViewport?.();
+    if (!viewport || !Number.isFinite(viewport.zoom) || viewport.zoom <= 0) {
+      return false;
+    }
+
+    const canvasWidth = canvasViewportRef.current.clientWidth;
+    const canvasHeight = canvasViewportRef.current.clientHeight;
+
+    if (!canvasWidth || !canvasHeight) {
+      return false;
+    }
+
+    const margin = 14;
+    let minScreenX = Number.POSITIVE_INFINITY;
+    let maxScreenX = Number.NEGATIVE_INFINITY;
+    let minScreenY = Number.POSITIVE_INFINITY;
+    let maxScreenY = Number.NEGATIVE_INFINITY;
+
+    nodes.forEach((node) => {
+      const x = Number(node.position?.x) || 0;
+      const y = Number(node.position?.y) || 0;
+      const width = node.measured?.width || node.width || 220;
+      const height = node.measured?.height || node.height || 72;
+
+      const left = x * viewport.zoom + viewport.x;
+      const top = y * viewport.zoom + viewport.y;
+      const right = (x + width) * viewport.zoom + viewport.x;
+      const bottom = (y + height) * viewport.zoom + viewport.y;
+
+      minScreenX = Math.min(minScreenX, left);
+      maxScreenX = Math.max(maxScreenX, right);
+      minScreenY = Math.min(minScreenY, top);
+      maxScreenY = Math.max(maxScreenY, bottom);
+    });
+
+    return (
+      minScreenX >= margin &&
+      minScreenY >= margin &&
+      maxScreenX <= canvasWidth - margin &&
+      maxScreenY <= canvasHeight - margin
+    );
+  }, [nodes, reactFlowInstance]);
+
   useEffect(() => {
     if (!reactFlowInstance || !runningNodeId) {
+      return;
+    }
+
+    if (areAllNodesVisibleInCanvas()) {
       return;
     }
 
@@ -536,13 +599,10 @@ function FlowBuilderCanvas({
         autoCenterTimeoutRef.current = null;
       }
     };
-  }, [nodes, reactFlowInstance, runningNodeId]);
+  }, [areAllNodesVisibleInCanvas, nodes, reactFlowInstance, runningNodeId]);
 
   const handleInit = useCallback((instance) => {
     setReactFlowInstance(instance);
-    window.requestAnimationFrame(() => {
-      instance.fitView({ padding: 0.2, includeHiddenNodes: true });
-    });
   }, []);
 
   const onConnect = useCallback(
@@ -1043,14 +1103,177 @@ function FlowBuilderCanvas({
     toast.success('Flow execution completed');
   }, [isExecuting, nodes, edges, onExecute, setNodes]);
 
+  const nodeLayoutSignature = useMemo(
+    () =>
+      nodes
+        .map((node) => `${node.id}:${Math.round(node.position.x)}:${Math.round(node.position.y)}`)
+        .sort()
+        .join('|'),
+    [nodes]
+  );
+
+  const fitAllNodesToViewport = useCallback(
+    (instance, duration = 360) => {
+      if (!instance || nodes.length === 0) {
+        return;
+      }
+
+      instance.fitView({
+        padding: 0.24,
+        includeHiddenNodes: true,
+        minZoom: FLOW_MIN_ZOOM,
+        maxZoom: 1,
+        duration,
+      });
+    },
+    [nodes.length]
+  );
+
   useEffect(() => {
-    if (!reactFlowInstance) {
+    hasAppliedInitialFitRef.current = false;
+    hasAppliedWideFlowWrapRef.current = false;
+  }, [flowId]);
+
+  useEffect(() => {
+    if (hasAppliedWideFlowWrapRef.current) {
       return;
     }
-    window.requestAnimationFrame(() =>
-      reactFlowInstance.fitView({ padding: 0.2, includeHiddenNodes: true })
+
+    if (runningNodeId || nodes.length < FLOW_WRAP_COLUMNS + 1) {
+      return;
+    }
+
+    const xPositions = nodes.map((node) => Number(node.position?.x) || 0);
+    const yPositions = nodes.map((node) => Number(node.position?.y) || 0);
+    const minX = Math.min(...xPositions);
+    const maxX = Math.max(...xPositions);
+    const minY = Math.min(...yPositions);
+    const maxY = Math.max(...yPositions);
+
+    const isSingleRow = maxY - minY <= 40;
+    const isTooWide = maxX - minX > FLOW_WRAP_COLUMNS * (FLOW_WRAP_X_GAP - 40);
+
+    if (!isSingleRow || !isTooWide) {
+      hasAppliedWideFlowWrapRef.current = true;
+      return;
+    }
+
+    const adjacency = new Map();
+    const inDegree = new Map();
+    const nodeById = new Map();
+
+    nodes.forEach((node) => {
+      adjacency.set(node.id, []);
+      inDegree.set(node.id, 0);
+      nodeById.set(node.id, node);
+    });
+
+    edges.forEach((edge) => {
+      if (!nodeById.has(edge.source) || !nodeById.has(edge.target)) {
+        return;
+      }
+      adjacency.get(edge.source).push(edge.target);
+      inDegree.set(edge.target, (inDegree.get(edge.target) || 0) + 1);
+    });
+
+    const sortByXThenId = (nodeA, nodeB) => {
+      const ax = Number(nodeA.position?.x) || 0;
+      const bx = Number(nodeB.position?.x) || 0;
+      if (ax === bx) {
+        return nodeA.id.localeCompare(nodeB.id);
+      }
+      return ax - bx;
+    };
+
+    const queue = [...nodes]
+      .filter((node) => (inDegree.get(node.id) || 0) === 0)
+      .sort(sortByXThenId)
+      .map((node) => node.id);
+
+    const orderedIds = [];
+    while (queue.length > 0) {
+      const currentId = queue.shift();
+      orderedIds.push(currentId);
+
+      const children = adjacency.get(currentId) || [];
+      children.forEach((childId) => {
+        const nextInDegree = (inDegree.get(childId) || 0) - 1;
+        inDegree.set(childId, nextInDegree);
+        if (nextInDegree === 0) {
+          queue.push(childId);
+        }
+      });
+    }
+
+    // Fallback for disconnected/cyclic leftovers.
+    if (orderedIds.length < nodes.length) {
+      const visited = new Set(orderedIds);
+      const leftovers = [...nodes]
+        .filter((node) => !visited.has(node.id))
+        .sort(sortByXThenId)
+        .map((node) => node.id);
+      orderedIds.push(...leftovers);
+    }
+
+    const orderedByFlow = orderedIds.map((id) => nodeById.get(id)).filter(Boolean);
+
+    if (orderedByFlow.length !== nodes.length) {
+      return;
+    }
+
+    const positionMap = new Map();
+    orderedByFlow.forEach((node, index) => {
+      const row = Math.floor(index / FLOW_WRAP_COLUMNS);
+      const col = index % FLOW_WRAP_COLUMNS;
+      const visualCol = row % 2 === 1 ? FLOW_WRAP_COLUMNS - 1 - col : col;
+      positionMap.set(node.id, {
+        x: FLOW_WRAP_START_X + visualCol * FLOW_WRAP_X_GAP,
+        y: FLOW_WRAP_START_Y + row * FLOW_WRAP_Y_GAP,
+      });
+    });
+
+    hasAppliedWideFlowWrapRef.current = true;
+    hasAppliedInitialFitRef.current = false;
+
+    setNodes((currentNodes) =>
+      currentNodes.map((node) => {
+        const nextPosition = positionMap.get(node.id);
+        if (!nextPosition) {
+          return node;
+        }
+        return {
+          ...node,
+          position: nextPosition,
+        };
+      })
     );
-  }, [reactFlowInstance]);
+  }, [edges, nodes, runningNodeId, setNodes]);
+
+  useEffect(() => {
+    if (!reactFlowInstance || nodes.length === 0 || runningNodeId) {
+      return;
+    }
+
+    if (hasAppliedInitialFitRef.current) {
+      return;
+    }
+
+    hasAppliedInitialFitRef.current = true;
+
+    const initialFitTimeout = window.setTimeout(() => {
+      fitAllNodesToViewport(reactFlowInstance, 420);
+    }, 80);
+
+    // second pass after layout settles (sidebars/panels) so all nodes are visible.
+    const settleFitTimeout = window.setTimeout(() => {
+      fitAllNodesToViewport(reactFlowInstance, 260);
+    }, 260);
+
+    return () => {
+      window.clearTimeout(initialFitTimeout);
+      window.clearTimeout(settleFitTimeout);
+    };
+  }, [fitAllNodesToViewport, nodeLayoutSignature, nodes.length, reactFlowInstance, runningNodeId]);
 
   const handleOpenAddNodeModal = useCallback((edgeMeta) => {
     if (!edgeMeta) {
@@ -1150,41 +1373,88 @@ function FlowBuilderCanvas({
     [addNodeEdge, closeAddNodeModal, nodes, reactFlowInstance, setEdges, setNodes]
   );
 
-  const decoratedEdges = useMemo(
-    () =>
-      edges.map((edge) => {
-        const targetNode = nodes.find((n) => n.id === edge.target);
+  const decoratedEdges = useMemo(() => {
+    const nodeById = new Map(nodes.map((node) => [node.id, node]));
+    const autoSourceHandles = new Set(['source', 'source-left', 'source-top', 'source-bottom']);
+    const autoTargetHandles = new Set(['target', 'target-right', 'target-top', 'target-bottom']);
+    const rowBreakThreshold = Math.max(72, Math.round(FLOW_WRAP_Y_GAP * 0.48));
 
-        // Determine edge status based on target node
-        let edgeStatus = 'idle';
+    const getNodeCenter = (node) => {
+      const width = node?.measured?.width || node?.width || 220;
+      const height = node?.measured?.height || node?.height || 72;
+      return {
+        x: (Number(node?.position?.x) || 0) + width / 2,
+        y: (Number(node?.position?.y) || 0) + height / 2,
+      };
+    };
 
-        // Edge turns white when target is executing
-        if (targetNode?.data?.status === 'Executing') {
-          edgeStatus = 'executing';
-        }
-        // Edge turns green when target is completed
-        else if (targetNode?.data?.status === 'Completed') {
-          edgeStatus = 'completed';
-        }
-        // Edge turns red when target fails
-        else if (targetNode?.data?.status === 'Failed') {
-          edgeStatus = 'failed';
-        }
+    return edges.map((edge) => {
+      const sourceNode = nodeById.get(edge.source);
+      const targetNode = nodes.find((n) => n.id === edge.target);
 
-        return {
-          ...edge,
-          'data-status': edgeStatus,
-          data: {
-            ...edge.data,
-            status: edgeStatus,
-            isExecuting: isExecuting,
-            onRequestInsert: () =>
-              handleOpenAddNodeModal({ id: edge.id, source: edge.source, target: edge.target }),
-          },
-        };
-      }),
-    [edges, nodes, isExecuting, handleOpenAddNodeModal]
-  );
+      // Determine edge status based on target node
+      let edgeStatus = 'idle';
+
+      // Edge turns white when target is executing
+      if (targetNode?.data?.status === 'Executing') {
+        edgeStatus = 'executing';
+      }
+      // Edge turns green when target is completed
+      else if (targetNode?.data?.status === 'Completed') {
+        edgeStatus = 'completed';
+      }
+      // Edge turns red when target fails
+      else if (targetNode?.data?.status === 'Failed') {
+        edgeStatus = 'failed';
+      }
+
+      let sourceHandle = edge.sourceHandle || 'source';
+      let targetHandle = edge.targetHandle || 'target';
+
+      const isSourceAutoHandle = autoSourceHandles.has(sourceHandle);
+      const isTargetAutoHandle = autoTargetHandles.has(targetHandle);
+
+      if (sourceNode && targetNode && isSourceAutoHandle && isTargetAutoHandle) {
+        const sourceCenter = getNodeCenter(sourceNode);
+        const targetCenter = getNodeCenter(targetNode);
+        const deltaX = targetCenter.x - sourceCenter.x;
+        const deltaY = targetCenter.y - sourceCenter.y;
+
+        // For wrapped rows, move between rows using bottom/top handles.
+        if (Math.abs(deltaY) >= rowBreakThreshold) {
+          if (deltaY >= 0) {
+            sourceHandle = 'source-bottom';
+            targetHandle = 'target-top';
+          } else {
+            sourceHandle = 'source-top';
+            targetHandle = 'target-bottom';
+          }
+        } else if (deltaX >= 0) {
+          // Left-to-right row.
+          sourceHandle = 'source';
+          targetHandle = 'target';
+        } else {
+          // Right-to-left row.
+          sourceHandle = 'source-left';
+          targetHandle = 'target-right';
+        }
+      }
+
+      return {
+        ...edge,
+        sourceHandle,
+        targetHandle,
+        'data-status': edgeStatus,
+        data: {
+          ...edge.data,
+          status: edgeStatus,
+          isExecuting: isExecuting,
+          onRequestInsert: () =>
+            handleOpenAddNodeModal({ id: edge.id, source: edge.source, target: edge.target }),
+        },
+      };
+    });
+  }, [edges, nodes, isExecuting, handleOpenAddNodeModal]);
 
   const decoratedNodes = useMemo(
     () =>
@@ -1717,7 +1987,12 @@ function FlowBuilderCanvas({
               <span className="flow-builder__execution-strip-node">{runningNodeName}</span>
             </div>
           )}
-          <div className="flow-builder__canvas" onDrop={handleDrop} onDragOver={handleDragOver}>
+          <div
+            ref={canvasViewportRef}
+            className="flow-builder__canvas"
+            onDrop={handleDrop}
+            onDragOver={handleDragOver}
+          >
             <ReactFlow
               nodes={decoratedNodes}
               edges={decoratedEdges}
@@ -1733,12 +2008,19 @@ function FlowBuilderCanvas({
               snapGrid={SNAP_GRID}
               connectionMode={ConnectionMode.Loose}
               fitView
+              fitViewOptions={{
+                padding: 0.24,
+                includeHiddenNodes: true,
+                minZoom: FLOW_MIN_ZOOM,
+                maxZoom: 1,
+              }}
               attributionPosition="bottom-right"
               proOptions={{ hideAttribution: true }}
               defaultEdgeOptions={defaultEdgeOptions}
               deleteKeyCode={['Backspace', 'Delete']}
               multiSelectionKeyCode="Shift"
               className="flow-builder__react-flow"
+              minZoom={FLOW_MIN_ZOOM}
             >
               <Background
                 id="flow-background"
@@ -1749,6 +2031,7 @@ function FlowBuilderCanvas({
               />
               <MiniMap
                 className="flow-builder__minimap"
+                style={{ width: 136, height: 96, borderRadius: 12, overflow: 'hidden' }}
                 nodeColor={() => 'var(--flow-minimap-node)'}
                 nodeStrokeWidth={1}
                 maskColor="hsl(var(--background) / 0.85)"

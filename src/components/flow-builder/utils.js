@@ -1,6 +1,10 @@
 import { NODE_LIBRARY_MAP, defaultEdgeOptions } from './constants';
 import { IconTool, IconLock, IconDatabase } from '@tabler/icons-react';
 
+const MIN_HORIZONTAL_NODE_GAP = 420;
+const WRAP_ROW_GAP = 190;
+const WRAP_AFTER_COLUMNS = 6;
+
 /**
  * Generate a unique ID with a prefix
  * @param {string} prefix - The prefix for the ID
@@ -214,11 +218,20 @@ export function convertBackendFlowToReactFlow(backendFlow) {
     preparedNodes.length > 2 &&
     uniqueXPositions.size === 1 &&
     Number.isFinite(preparedNodes[0]?.position?.x);
+  const minY = Math.min(...preparedNodes.map((node) => node.position.y));
+  const maxY = Math.max(...preparedNodes.map((node) => node.position.y));
+  const shouldAutoWrapSingleRow =
+    preparedNodes.length > WRAP_AFTER_COLUMNS &&
+    Number.isFinite(minY) &&
+    Number.isFinite(maxY) &&
+    maxY - minY <= 40;
 
   const normalizedPreparedNodes = preparedNodes.map((node) => ({
     ...node,
     needsAutoPosition:
-      shouldAutoLayoutSingleColumn || (node.position.x === 0 && node.position.y === 0),
+      shouldAutoWrapSingleRow ||
+      shouldAutoLayoutSingleColumn ||
+      (node.position.x === 0 && node.position.y === 0),
   }));
 
   const nodesWithoutAutoPosition = normalizedPreparedNodes.filter(
@@ -226,9 +239,11 @@ export function convertBackendFlowToReactFlow(backendFlow) {
   );
   const autoPositionStartX =
     nodesWithoutAutoPosition.length > 0
-      ? Math.max(...nodesWithoutAutoPosition.map((node) => node.position.x)) + 340
+      ? Math.max(...nodesWithoutAutoPosition.map((node) => node.position.x)) +
+        MIN_HORIZONTAL_NODE_GAP
       : 100;
-  const autoPositionStartY = nodesWithoutAutoPosition[0]?.position?.y ?? 120;
+  const autoPositionStartY =
+    nodesWithoutAutoPosition[0]?.position?.y ?? (shouldAutoWrapSingleRow ? 80 : 120);
 
   const autoPositions = getHorizontalAutoPositions({
     nodes: backendFlow.nodes,
@@ -239,6 +254,10 @@ export function convertBackendFlowToReactFlow(backendFlow) {
     startNodeId,
     startX: autoPositionStartX,
     y: autoPositionStartY,
+    columnGap: MIN_HORIZONTAL_NODE_GAP,
+    rowGap: WRAP_ROW_GAP,
+    wrapAfter: shouldAutoWrapSingleRow ? WRAP_AFTER_COLUMNS : Number.POSITIVE_INFINITY,
+    serpentineWrap: shouldAutoWrapSingleRow,
   });
 
   // Convert nodes
@@ -360,6 +379,10 @@ function getHorizontalAutoPositions({
   startNodeId,
   startX,
   y,
+  columnGap = MIN_HORIZONTAL_NODE_GAP,
+  rowGap = WRAP_ROW_GAP,
+  wrapAfter = Number.POSITIVE_INFINITY,
+  serpentineWrap = false,
 }) {
   const autoPositions = new Map();
 
@@ -414,9 +437,15 @@ function getHorizontalAutoPositions({
   });
 
   orderedFallbackNodes.forEach((nodeId, index) => {
+    const shouldWrap = Number.isFinite(wrapAfter) && wrapAfter > 0;
+    const row = shouldWrap ? Math.floor(index / wrapAfter) : 0;
+    const column = shouldWrap ? index % wrapAfter : index;
+    const visualColumn =
+      serpentineWrap && shouldWrap && row % 2 === 1 ? wrapAfter - 1 - column : column;
+
     autoPositions.set(nodeId, {
-      x: startX + index * 340,
-      y,
+      x: startX + visualColumn * columnGap,
+      y: y + row * rowGap,
     });
   });
 
