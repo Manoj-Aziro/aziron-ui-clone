@@ -1,5 +1,7 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { AgentChatSidebar } from '@/components/agent/AgentChatSidebar';
+import { useAgentSidebar } from '@/components/app-layout';
 import FlowBuilder from '@/components/flow-builder/FlowBuilder';
 import { Card, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -9,8 +11,9 @@ import { Plus } from 'lucide-react';
 import { IconDotsVertical } from '@tabler/icons-react';
 
 import { Button } from '@/components/ui/button';
-import { getFlows, createFlow } from '@/services/apiService';
+import { getFlows, createFlow, updateFlow } from '@/services/apiService';
 import { toast } from 'sonner';
+import { ResizableLayout } from '@/layouts/resize-layout';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -49,13 +52,38 @@ function Flows() {
   const navigate = useNavigate();
   const { flowId } = useParams();
   const location = useLocation();
+  const {
+    selectedAgent,
+    selectAgent,
+    clearAgentSelection,
+    isAgentSidebarOpen,
+    rightSidebarContainerRef,
+    setLeftSidebarOpen,
+  } = useAgentSidebar();
   const [flows, setFlows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const autoOpenedFlowChatRef = useRef(null);
 
   const isCreatePage = location.pathname === '/flows/create';
   const isEditPage = location.pathname.includes('/edit');
   const isBuilderView = isCreatePage || isEditPage;
+  const preloadedFlowData = isEditPage ? location.state?.flowData : null;
+  const flowChatAgent = useMemo(() => {
+    if (!flowId) {
+      return null;
+    }
+
+    return {
+      id: String(flowId),
+      name: preloadedFlowData?.name || 'Flow Executor',
+      description: preloadedFlowData?.description || 'Run and monitor this flow',
+      provider: 'flow',
+      model: 'flow-stream',
+      quick_prompts: [],
+      isFlow: true,
+    };
+  }, [flowId, preloadedFlowData?.name, preloadedFlowData?.description]);
 
   useEffect(() => {
     let isMounted = true;
@@ -94,42 +122,129 @@ function Flows() {
     };
   }, [isBuilderView]);
 
+  useEffect(() => {
+    if (!isBuilderView && selectedAgent?.isFlow) {
+      clearAgentSelection();
+    }
+  }, [clearAgentSelection, isBuilderView, selectedAgent]);
+
+  useEffect(() => {
+    if (!isBuilderView || !flowId || !selectedAgent?.isFlow) {
+      return;
+    }
+
+    if (String(selectedAgent.id) !== String(flowId)) {
+      clearAgentSelection();
+    }
+  }, [clearAgentSelection, flowId, isBuilderView, selectedAgent]);
+
+  useEffect(() => {
+    if (!isEditPage || !flowId || !flowChatAgent) {
+      return;
+    }
+
+    const flowKey = String(flowId);
+    if (autoOpenedFlowChatRef.current === flowKey) {
+      return;
+    }
+
+    selectAgent(flowChatAgent);
+    setLeftSidebarOpen(false);
+    autoOpenedFlowChatRef.current = flowKey;
+  }, [flowChatAgent, flowId, isEditPage, selectAgent, setLeftSidebarOpen]);
+
+  useEffect(() => {
+    if (!isEditPage) {
+      autoOpenedFlowChatRef.current = null;
+    }
+  }, [isEditPage]);
+
   const handleCreateFlow = useCallback(() => {
     navigate('/flows/create');
   }, [navigate]);
 
-  const handleSubmit = useCallback(async (flowPayload) => {
-    try {
-      await createFlow(flowPayload);
-      toast.success('Flow submitted successfully!');
+  const handleOpenFlow = useCallback(
+    (flow) => {
+      navigate(`/flows/${flow.id}/edit`, {
+        state: { flowData: flow },
+      });
+    },
+    [navigate]
+  );
 
-      // Refresh flows list
-      const flowsResponse = await getFlows();
-      setFlows(Array.isArray(flowsResponse?.data) ? flowsResponse.data : []);
-    } catch (error) {
-      console.error('Submit error:', error);
-      toast.error(error.response?.data?.message || error.message || 'Failed to submit flow');
+  const handleSubmit = useCallback(
+    async (flowPayload) => {
+      try {
+        if (isEditPage && flowId) {
+          await updateFlow(flowId, flowPayload);
+          toast.success('Flow updated successfully!');
+        } else {
+          await createFlow(flowPayload);
+          toast.success('Flow submitted successfully!');
+        }
+
+        // Refresh flows list
+        const flowsResponse = await getFlows();
+        setFlows(Array.isArray(flowsResponse?.data) ? flowsResponse.data : []);
+      } catch (error) {
+        console.error('Submit error:', error);
+        toast.error(error.response?.data?.message || error.message || 'Failed to submit flow');
+      }
+    },
+    [flowId, isEditPage]
+  );
+
+  const handleFlowExecute = useCallback(async () => {
+    if (!flowId || !flowChatAgent) {
+      toast.error('Please open a saved flow before executing.');
+      return;
     }
-  }, []);
+
+    selectAgent(flowChatAgent);
+    setLeftSidebarOpen(false);
+  }, [flowChatAgent, flowId, selectAgent, setLeftSidebarOpen]);
+
+  const isFlowSidebarOpen = Boolean(
+    isBuilderView &&
+    flowId &&
+    isAgentSidebarOpen &&
+    selectedAgent &&
+    selectedAgent.isFlow &&
+    String(selectedAgent.id) === String(flowId) &&
+    rightSidebarContainerRef?.current
+  );
 
   const hasFlows = flows.length > 0;
 
   // Show builder view for create or edit
   if (isBuilderView) {
     return (
-      <section className="space-y-6 px-4 py-6 lg:px-8">
-        <header className="space-y-2">
-          <h1 className="text-3xl font-semibold text-foreground">
-            {isEditPage ? 'Edit Flow' : 'Create New Flow'}
-          </h1>
-          <p className="text-muted-foreground">
-            Drag nodes, connect steps, and orchestrate automated workflows.
-          </p>
-        </header>
-        <Card className="overflow-hidden border border-border bg-card shadow-sm">
-          <FlowBuilder flowId={flowId} onSubmit={handleSubmit} />
-        </Card>
-      </section>
+      <ResizableLayout>
+        <ResizableLayout.LeftPanel>
+          <section className="space-y-6 px-4 py-6 lg:px-8">
+            <Card className="overflow-hidden border border-border bg-card shadow-sm">
+              <FlowBuilder
+                flowId={flowId}
+                initialFlowData={preloadedFlowData}
+                onSubmit={handleSubmit}
+                onExecute={handleFlowExecute}
+              />
+            </Card>
+          </section>
+        </ResizableLayout.LeftPanel>
+
+        {isFlowSidebarOpen && (
+          <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)} className="flex">
+            <AgentChatSidebar
+              key={selectedAgent.id}
+              agent={selectedAgent}
+              onClose={clearAgentSelection}
+              showExpandToggle={false}
+              className="flex"
+            />
+          </ResizableLayout.RightPanel>
+        )}
+      </ResizableLayout>
     );
   }
 
@@ -179,7 +294,20 @@ function Flows() {
           {flows.map((flow) => (
             <Card
               key={flow.id}
-              className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border"
+              className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border cursor-pointer transition-colors hover:bg-accent/20"
+              role="button"
+              tabIndex={0}
+              onClick={() => handleOpenFlow(flow)}
+              onKeyDown={(event) => {
+                if (event.currentTarget !== event.target) {
+                  return;
+                }
+
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  handleOpenFlow(flow);
+                }
+              }}
             >
               <CardHeader className="flex flex-col gap-3 p-2">
                 <div className="flex flex-row items-start justify-between gap-2">
@@ -202,6 +330,7 @@ function Flows() {
                           type="button"
                           aria-label="More options"
                           className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50"
+                          onClick={(event) => event.stopPropagation()}
                         >
                           <IconDotsVertical className="h-4 w-4" />
                         </button>
@@ -212,13 +341,17 @@ function Flows() {
                         className="rounded-md bg-neutral-900 border border-neutral-800 text-center"
                       >
                         <DropdownMenuItem
-                          onClick={() => navigate(`/flows/${flow.id}/edit`)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            handleOpenFlow(flow);
+                          }}
                           className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
                         >
-                          Edit
+                          Execute
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          onClick={() => {
+                          onClick={(event) => {
+                            event.stopPropagation();
                             // TODO: Add delete functionality
                           }}
                           className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"

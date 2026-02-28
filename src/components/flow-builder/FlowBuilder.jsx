@@ -55,7 +55,14 @@ const DEFAULT_FLOW = {
   version: '1.0.0',
 };
 
-function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, onSubmit }) {
+function FlowBuilderCanvas({
+  flowId,
+  initialNodes,
+  initialEdges,
+  initialFlowData,
+  onSubmit,
+  onExecute,
+}) {
   // Debug refs to avoid stale closure
   const debugNodesRef = useRef([]);
   const debugStepRef = useRef(0);
@@ -106,6 +113,61 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, onSubmit }) {
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialFlow.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialFlow.edges);
+  const hasPreloadedFlowData = useMemo(() => {
+    if (!flowId || !initialFlowData || !Array.isArray(initialFlowData.nodes)) {
+      return false;
+    }
+
+    if (initialFlowData.nodes.length === 0) {
+      return false;
+    }
+
+    if (!initialFlowData.id) {
+      return true;
+    }
+
+    return String(initialFlowData.id) === String(flowId);
+  }, [flowId, initialFlowData]);
+
+  const shouldUseLocalStorage = !flowId && !(initialNodes && initialNodes.length > 0);
+
+  const hydrateFlowData = useCallback(
+    (flowData, { showSuccessToast = false } = {}) => {
+      if (!flowData) {
+        return false;
+      }
+
+      try {
+        const convertedFlow = convertBackendFlowToReactFlow(flowData);
+        setNodes(Array.isArray(convertedFlow.nodes) ? convertedFlow.nodes : []);
+        setEdges(Array.isArray(convertedFlow.edges) ? convertedFlow.edges : []);
+        setFlowMetadata({
+          name: convertedFlow.name || flowData.name || 'Untitled Flow',
+          description: convertedFlow.description || flowData.description || '',
+          version: convertedFlow.version || flowData.version || '1.0.0',
+        });
+
+        if (showSuccessToast) {
+          toast.success('Flow loaded successfully');
+        }
+
+        return true;
+      } catch (conversionError) {
+        console.error('Flow conversion error:', conversionError);
+        toast.error('Failed to convert flow format');
+        return false;
+      }
+    },
+    [setEdges, setNodes]
+  );
+
+  useEffect(() => {
+    if (!hasPreloadedFlowData) {
+      return;
+    }
+
+    hydrateFlowData(initialFlowData);
+  }, [hasPreloadedFlowData, hydrateFlowData, initialFlowData]);
 
   // Step-by-step debug execution handler
   const handleDebugStep = useCallback(async () => {
@@ -154,7 +216,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, onSubmit }) {
 
   // Fetch flow data if flowId is provided (edit mode)
   useEffect(() => {
-    if (!flowId) return;
+    if (!flowId || hasPreloadedFlowData) return;
 
     const fetchFlowData = async () => {
       try {
@@ -162,32 +224,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, onSubmit }) {
 
         // Load flow data if available
         if (response?.data) {
-          const flowData = response.data;
-
-          // Convert backend flow format to React Flow format
-          try {
-            const convertedFlow = convertBackendFlowToReactFlow(flowData);
-
-            // Update nodes and edges
-            if (convertedFlow.nodes?.length) {
-              setNodes(convertedFlow.nodes);
-            }
-            if (convertedFlow.edges?.length) {
-              setEdges(convertedFlow.edges);
-            }
-
-            // Update flow metadata
-            setFlowMetadata({
-              name: convertedFlow.name || flowData.name || 'Untitled Flow',
-              description: convertedFlow.description || flowData.description || '',
-              version: convertedFlow.version || flowData.version || '1.0.0',
-            });
-
-            toast.success('Flow loaded successfully');
-          } catch (conversionError) {
-            console.error('Flow conversion error:', conversionError);
-            toast.error('Failed to convert flow format');
-          }
+          hydrateFlowData(response.data, { showSuccessToast: true });
         }
       } catch (error) {
         console.error('Failed to fetch flow:', error);
@@ -196,10 +233,15 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, onSubmit }) {
     };
 
     fetchFlowData();
-  }, [flowId, setNodes, setEdges]);
+  }, [flowId, hasPreloadedFlowData, hydrateFlowData]);
 
   useEffect(() => {
     if (typeof window === 'undefined') {
+      return;
+    }
+
+    if (!shouldUseLocalStorage) {
+      setHasHydrated(true);
       return;
     }
 
@@ -243,15 +285,15 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, onSubmit }) {
     } finally {
       setHasHydrated(true);
     }
-  }, [setEdges, setNodes]);
+  }, [setEdges, setNodes, shouldUseLocalStorage]);
 
   useEffect(() => {
-    if (!hasHydrated || typeof window === 'undefined') {
+    if (!shouldUseLocalStorage || !hasHydrated || typeof window === 'undefined') {
       return;
     }
 
     window.localStorage.setItem(LOCAL_STORAGE_KEY, serializeFlow(nodes, edges));
-  }, [nodes, edges, hasHydrated]);
+  }, [nodes, edges, hasHydrated, shouldUseLocalStorage]);
 
   // Run debug step when isDebugMode becomes true
   useEffect(() => {
@@ -493,6 +535,25 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, onSubmit }) {
     if (isExecuting) {
       return;
     }
+
+    if (onExecute) {
+      setIsExecuting(true);
+      setIsExecutingSidebarOpen(false);
+      setExecutedNodes([]);
+      setCurrentExecutingNode(null);
+
+      try {
+        await onExecute();
+      } catch (error) {
+        console.error('Flow execute error:', error);
+        toast.error(error?.message || 'Failed to execute flow');
+      } finally {
+        setIsExecuting(false);
+      }
+
+      return;
+    }
+
     setIsExecutingSidebarOpen(true);
 
     setIsExecuting(true);
@@ -752,7 +813,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, onSubmit }) {
     setIsExecuting(false);
     setCurrentExecutingNode(null);
     toast.success('Flow execution completed');
-  }, [isExecuting, nodes, edges, setNodes]);
+  }, [isExecuting, nodes, edges, onExecute, setNodes]);
 
   useEffect(() => {
     if (!reactFlowInstance) {
@@ -919,10 +980,6 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, onSubmit }) {
   const handleSubmit = useCallback(async () => {
     // Build dynamic payload from current canvas state
     try {
-      // Find starter node
-      const starterNode = nodes.find((n) => n.data.isStarter);
-      const startNodeId = starterNode?.id || (nodes.length > 0 ? nodes[0].id : null);
-
       // Build adjacency list for execution graph
       const adjacencyList = new Map();
       const inDegree = new Map();
@@ -1316,7 +1373,7 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, onSubmit }) {
                     <div className="mt-3 p-2 bg-secondary/50 rounded text-xs">
                       <p className="font-medium mb-1">Inputs:</p>
                       {Object.entries(node.data.inputs)
-                        .filter(([key, input]) => {
+                        .filter(([, input]) => {
                           // Show if: has value, is mapped from another node, or is required
                           return (
                             (input.value !== null &&
@@ -1510,14 +1567,23 @@ function FlowBuilderCanvas({ flowId, initialNodes, initialEdges, onSubmit }) {
   );
 }
 
-export default function FlowBuilder({ flowId, initialNodes, initialEdges, onSubmit }) {
+export default function FlowBuilder({
+  flowId,
+  initialNodes,
+  initialEdges,
+  initialFlowData,
+  onSubmit,
+  onExecute,
+}) {
   return (
     <ReactFlowProvider>
       <FlowBuilderCanvas
         flowId={flowId}
         initialNodes={initialNodes}
         initialEdges={initialEdges}
+        initialFlowData={initialFlowData}
         onSubmit={onSubmit}
+        onExecute={onExecute}
       />
     </ReactFlowProvider>
   );

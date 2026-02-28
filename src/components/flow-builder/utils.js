@@ -158,51 +158,136 @@ export function buildNode(type, position, overrides = {}) {
  * @returns {Object} Flow with nodes and edges for React Flow
  */
 export function convertBackendFlowToReactFlow(backendFlow) {
-  if (!backendFlow || !backendFlow.nodes) {
+  if (!backendFlow || !Array.isArray(backendFlow.nodes)) {
     throw new Error('Invalid backend flow: missing nodes array');
   }
 
-  // Convert nodes
-  const reactFlowNodes = backendFlow.nodes.map((backendNode) => {
-    const position = backendNode.position || { x: 0, y: 0 };
+  const normalizedConnections = getNormalizedBackendConnections(backendFlow);
+  const nodeIds = new Set(backendFlow.nodes.map((node) => node.id));
+
+  const incomingCount = new Map();
+  const outgoingCount = new Map();
+
+  backendFlow.nodes.forEach((node) => {
+    incomingCount.set(node.id, 0);
+    outgoingCount.set(node.id, 0);
+  });
+
+  normalizedConnections.forEach((connection) => {
+    if (!nodeIds.has(connection.source) || !nodeIds.has(connection.target)) {
+      return;
+    }
+
+    outgoingCount.set(connection.source, (outgoingCount.get(connection.source) || 0) + 1);
+    incomingCount.set(connection.target, (incomingCount.get(connection.target) || 0) + 1);
+  });
+
+  const startNodeId =
+    backendFlow.start_node ||
+    backendFlow.startNode ||
+    backendFlow.nodes.find((node) => (incomingCount.get(node.id) || 0) === 0)?.id ||
+    backendFlow.nodes[0]?.id;
+
+  const preparedNodes = backendFlow.nodes.map((backendNode) => {
+    const x =
+      typeof backendNode?.position?.x === 'number'
+        ? backendNode.position.x
+        : typeof backendNode?.x === 'number'
+          ? backendNode.x
+          : 0;
+    const y =
+      typeof backendNode?.position?.y === 'number'
+        ? backendNode.position.y
+        : typeof backendNode?.y === 'number'
+          ? backendNode.y
+          : 0;
 
     return {
-      id: backendNode.id,
-      type: 'base-node',
-      position,
-      data: {
-        label: backendNode.name || 'Untitled',
-        nodeType: backendNode.type,
-        description: backendNode.description || '',
-        icon: getIconForNodeType(backendNode.type),
-
-        // Input/Output configuration
-        inputs: backendNode.inputs || {},
-        outputs: backendNode.outputs || {},
-        config: backendNode.config || {},
-        dependencies: backendNode.dependencies || [],
-
-        // Execution state
-        status: backendNode.execution?.status === 'completed' ? 'Completed' : 'Idle',
-
-        // UI properties
-        isStarter: backendNode.ui?.isStarter || false,
-        isTerminal: backendNode.ui?.isTerminal || false,
-        showSourceHandle: backendNode.ui?.showSourceHandle ?? true,
-        showTargetHandle: backendNode.ui?.showTargetHandle ?? true,
-      },
-      dragHandle: '.flow-node__body',
+      backendNode,
+      position: { x, y },
+      needsAutoPosition: false,
     };
   });
 
+  const uniqueXPositions = new Set(preparedNodes.map((node) => Math.round(node.position.x)));
+  const shouldAutoLayoutSingleColumn =
+    preparedNodes.length > 2 &&
+    uniqueXPositions.size === 1 &&
+    Number.isFinite(preparedNodes[0]?.position?.x);
+
+  const normalizedPreparedNodes = preparedNodes.map((node) => ({
+    ...node,
+    needsAutoPosition:
+      shouldAutoLayoutSingleColumn || (node.position.x === 0 && node.position.y === 0),
+  }));
+
+  const nodesWithoutAutoPosition = normalizedPreparedNodes.filter(
+    (node) => !node.needsAutoPosition
+  );
+  const autoPositionStartX =
+    nodesWithoutAutoPosition.length > 0
+      ? Math.max(...nodesWithoutAutoPosition.map((node) => node.position.x)) + 340
+      : 100;
+  const autoPositionStartY = nodesWithoutAutoPosition[0]?.position?.y ?? 120;
+
+  const autoPositions = getHorizontalAutoPositions({
+    nodes: backendFlow.nodes,
+    connections: normalizedConnections,
+    fallbackNodeIds: normalizedPreparedNodes
+      .filter((node) => node.needsAutoPosition)
+      .map((node) => node.backendNode.id),
+    startNodeId,
+    startX: autoPositionStartX,
+    y: autoPositionStartY,
+  });
+
+  // Convert nodes
+  const reactFlowNodes = normalizedPreparedNodes.map(
+    ({ backendNode, position, needsAutoPosition }) => {
+      const fallbackPosition = autoPositions.get(backendNode.id);
+      const resolvedPosition = needsAutoPosition && fallbackPosition ? fallbackPosition : position;
+      const isStarter = backendNode.ui?.isStarter ?? backendNode.id === startNodeId;
+      const isTerminal =
+        backendNode.ui?.isTerminal ?? (outgoingCount.get(backendNode.id) || 0) === 0;
+
+      return {
+        id: backendNode.id,
+        type: 'base-node',
+        position: resolvedPosition,
+        data: {
+          label: backendNode.name || 'Untitled',
+          nodeType: backendNode.type,
+          description: backendNode.description || '',
+          icon: getIconForNodeType(backendNode.type),
+
+          // Input/Output configuration
+          inputs: backendNode.inputs || {},
+          outputs: backendNode.outputs || {},
+          config: backendNode.config || {},
+          dependencies: backendNode.dependencies || [],
+
+          // Execution state
+          status: backendNode.execution?.status === 'completed' ? 'Completed' : 'Idle',
+
+          // UI properties
+          isStarter,
+          isTerminal,
+          showSourceHandle: backendNode.ui?.showSourceHandle ?? !isTerminal,
+          showTargetHandle: backendNode.ui?.showTargetHandle ?? !isStarter,
+        },
+        dragHandle: '.flow-node__body',
+      };
+    }
+  );
+
   // Convert connections/edges
-  const reactFlowEdges = (backendFlow.connections || []).map((connection) => {
+  const reactFlowEdges = normalizedConnections.map((connection) => {
     const edge = {
       id: connection.id || generateId('edge'),
-      source: connection.source || connection.source_node,
-      target: connection.target || connection.target_node,
-      sourceHandle: connection.sourceHandle || connection.source_port || 'source',
-      targetHandle: connection.targetHandle || connection.target_port || 'target',
+      source: connection.source,
+      target: connection.target,
+      sourceHandle: connection.sourceHandle,
+      targetHandle: connection.targetHandle,
       type: 'addable-edge',
       animated: false,
       data: {
@@ -222,6 +307,120 @@ export function convertBackendFlowToReactFlow(backendFlow) {
     description: backendFlow.description || '',
     version: backendFlow.version || '1.0.0',
   };
+}
+
+function getNormalizedBackendConnections(backendFlow) {
+  const connectionsSource = backendFlow.connections || backendFlow.edges || [];
+
+  if (!Array.isArray(connectionsSource)) {
+    return [];
+  }
+
+  return connectionsSource
+    .map((connection) => ({
+      ...connection,
+      source: connection.source || connection.source_node,
+      target: connection.target || connection.target_node,
+      sourceHandle: normalizeHandlePort(
+        connection.sourceHandle || connection.source_port,
+        'source'
+      ),
+      targetHandle: normalizeHandlePort(
+        connection.targetHandle || connection.target_port,
+        'target'
+      ),
+    }))
+    .filter((connection) => connection.source && connection.target);
+}
+
+function normalizeHandlePort(port, direction) {
+  if (typeof port !== 'string' || !port.trim()) {
+    return direction;
+  }
+
+  const normalized = port.trim().toLowerCase();
+
+  if (direction === 'source') {
+    if (['source', 'output', 'out', 'right'].includes(normalized)) {
+      return 'source';
+    }
+    return normalized;
+  }
+
+  if (['target', 'input', 'in', 'left'].includes(normalized)) {
+    return 'target';
+  }
+  return normalized;
+}
+
+function getHorizontalAutoPositions({
+  nodes,
+  connections,
+  fallbackNodeIds,
+  startNodeId,
+  startX,
+  y,
+}) {
+  const autoPositions = new Map();
+
+  if (!fallbackNodeIds.length) {
+    return autoPositions;
+  }
+
+  const adjacencyList = new Map();
+  nodes.forEach((node) => {
+    adjacencyList.set(node.id, []);
+  });
+
+  connections.forEach((connection) => {
+    if (adjacencyList.has(connection.source)) {
+      adjacencyList.get(connection.source).push(connection.target);
+    }
+  });
+
+  const fallbackNodeSet = new Set(fallbackNodeIds);
+  const orderedFallbackNodes = [];
+  const orderedFallbackNodeSet = new Set();
+  const queue = [];
+  const visited = new Set();
+
+  if (startNodeId) {
+    queue.push(startNodeId);
+    visited.add(startNodeId);
+  }
+
+  while (queue.length > 0) {
+    const currentNodeId = queue.shift();
+
+    if (fallbackNodeSet.has(currentNodeId) && !orderedFallbackNodeSet.has(currentNodeId)) {
+      orderedFallbackNodes.push(currentNodeId);
+      orderedFallbackNodeSet.add(currentNodeId);
+    }
+
+    const children = adjacencyList.get(currentNodeId) || [];
+    children.forEach((childNodeId) => {
+      if (!visited.has(childNodeId)) {
+        visited.add(childNodeId);
+        queue.push(childNodeId);
+      }
+    });
+  }
+
+  nodes.forEach((node) => {
+    if (fallbackNodeSet.has(node.id) && !orderedFallbackNodeSet.has(node.id)) {
+      orderedFallbackNodes.push(node.id);
+      orderedFallbackNodeSet.add(node.id);
+    }
+  });
+
+  orderedFallbackNodes.forEach((nodeId, index) => {
+    autoPositions.set(nodeId, {
+      x: startX + index * 340,
+      y,
+    });
+  });
+
+  return autoPositions;
 }
 
 /**
