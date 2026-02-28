@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { BaseEdge, EdgeLabelRenderer, Handle, Position, getBezierPath } from '@xyflow/react';
+import { BaseEdge, Handle, Position, getBezierPath } from '@xyflow/react';
 import {
   IconBook2,
   IconPlus,
@@ -172,7 +172,7 @@ export function AddableEdge({
   style,
   data,
 }) {
-  const [edgePath, labelX, labelY] = getBezierPath({
+  const [edgePath] = getBezierPath({
     sourceX,
     sourceY,
     targetX,
@@ -181,19 +181,16 @@ export function AddableEdge({
     targetPosition,
   });
 
-  const handleClick = (event) => {
-    event.stopPropagation();
-    data?.onRequestInsert?.();
-  };
-
   // Apply status-based styling
   const edgeStatus = data?.status || 'idle';
-  const strokeColor =
-    edgeStatus === 'executing'
-      ? 'hsl(0, 0%, 100%)'
-      : edgeStatus === 'completed'
-        ? 'hsl(120, 70%, 50%)'
-        : 'hsl(0, 0%, 50%)';
+  let strokeColor = 'hsl(0, 0%, 50%)';
+  if (edgeStatus === 'executing') {
+    strokeColor = 'hsl(0, 0%, 100%)';
+  } else if (edgeStatus === 'completed') {
+    strokeColor = 'hsl(120, 70%, 50%)';
+  } else if (edgeStatus === 'failed') {
+    strokeColor = 'hsl(0, 75%, 58%)';
+  }
 
   const strokeWidth = edgeStatus === 'idle' ? 2 : 3;
 

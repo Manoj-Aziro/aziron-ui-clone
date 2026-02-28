@@ -724,9 +724,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
           <SidebarRight
             isExpanded={isExpanded}
             onClose={() => {
-              onClose();
-              onToggle();
+              setPreviewData(null);
               closePan();
+              onClose();
             }}
             onToggleExpand={() => {
               onToggle();

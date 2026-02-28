@@ -15,6 +15,17 @@ const initialState = {
   agentChats: {}, // { [agentId]: { messages: [], currentQuery: '', status: 'idle', error: null, conversationId: null } }
 };
 
+const createInitialFlowExecutionState = () => ({
+  executionId: null,
+  flowStatus: 'idle',
+  currentNode: '',
+  progress: null,
+  nodeStatuses: {},
+  events: [],
+  lastEventType: null,
+  updatedAt: null,
+});
+
 const ensureAgentState = (state, agentId) => {
   if (!state.agentChats[agentId]) {
     state.agentChats[agentId] = {
@@ -25,9 +36,27 @@ const ensureAgentState = (state, agentId) => {
       conversationId: null,
       currentUploadMessageId: null,
       activeRequestId: null, // Track active request to prevent stale responses
+      flowExecution: createInitialFlowExecutionState(),
     };
   }
+  if (!state.agentChats[agentId].flowExecution) {
+    state.agentChats[agentId].flowExecution = createInitialFlowExecutionState();
+  }
   return state.agentChats[agentId];
+};
+
+const mapFlowNodeStatusFromEventType = (eventType, existingStatus) => {
+  switch (eventType) {
+    case 'node_started':
+      return 'Executing';
+    case 'node_completed':
+      return 'Completed';
+    case 'node_failed':
+    case 'node_error':
+      return 'Failed';
+    default:
+      return existingStatus || 'Idle';
+  }
 };
 
 const tryParseJson = (value) => {
@@ -259,7 +288,6 @@ export const sendAgentMessage = createAsyncThunk(
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
-
     try {
       void fileAttachments;
       const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
@@ -354,6 +382,7 @@ export const sendAgentMessage = createAsyncThunk(
 
                 try {
                   const parsed = JSON.parse(data);
+                  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
 
                   // Handle resume_json_preview event specifically
                   if (parsed.event?.type === 'resume_json_preview') {
@@ -503,6 +532,7 @@ export const sendAgentMessage = createAsyncThunk(
                   try {
                     const parsed = JSON.parse(data);
                     hasReceivedData = true;
+                    dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
 
                     // Handle resume_json_preview event specifically
                     if (parsed.event?.type === 'resume_json_preview') {
@@ -978,6 +1008,66 @@ const chatSlice = createSlice({
         agentState.conversationId = nextConversationId;
       }
     },
+    recordFlowExecutionEvent(state, action) {
+      const { agentId, event } = action.payload ?? {};
+      if (!agentId || !event || typeof event !== 'object') {
+        return;
+      }
+
+      const agentState = ensureAgentState(state, agentId);
+      const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
+
+      const eventType = event?.event?.type || event?.type || '';
+      const executionId = event?.execution_id || null;
+      const timestamp = event?.timestamp || new Date().toISOString();
+      const status = event?.status || {};
+      const flowStatus = status?.flow_status || flowExecution.flowStatus || 'idle';
+      const nodeId = event?.event?.node_id || event?.node_id || '';
+      const nodeName = event?.event?.node_name || event?.node_name || '';
+      const nodeType = event?.event?.node_type || event?.node_type || '';
+      const priority = event?.event?.priority || event?.priority || 'low';
+
+      // New execution stream: reset node statuses and timeline
+      if (executionId && flowExecution.executionId && flowExecution.executionId !== executionId) {
+        flowExecution.nodeStatuses = {};
+        flowExecution.events = [];
+      }
+
+      flowExecution.executionId = executionId || flowExecution.executionId;
+      flowExecution.flowStatus = flowStatus;
+      flowExecution.currentNode =
+        status?.current_node || status?.currentNode || nodeId || flowExecution.currentNode || '';
+      flowExecution.progress = status?.progress || flowExecution.progress;
+      flowExecution.lastEventType = eventType;
+      flowExecution.updatedAt = timestamp;
+
+      if (nodeId) {
+        flowExecution.nodeStatuses[nodeId] = mapFlowNodeStatusFromEventType(
+          eventType,
+          flowExecution.nodeStatuses[nodeId]
+        );
+      }
+
+      const eventId =
+        event?.event_id || event?.id || `${timestamp}-${eventType}-${nodeId || 'flow'}`;
+      flowExecution.events.push({
+        id: eventId,
+        executionId: executionId || flowExecution.executionId || null,
+        eventType,
+        nodeId,
+        nodeName,
+        nodeType,
+        priority,
+        flowStatus,
+        timestamp,
+      });
+
+      if (flowExecution.events.length > 150) {
+        flowExecution.events = flowExecution.events.slice(-150);
+      }
+
+      agentState.flowExecution = flowExecution;
+    },
     addFlowNotification(state, action) {
       const { agentId, notification } = action.payload;
       const agentState = ensureAgentState(state, agentId);
@@ -1178,6 +1268,7 @@ const chatSlice = createSlice({
         conversationId: null,
         currentUploadMessageId: null,
         activeRequestId: null, // Clear active request to reject pending responses
+        flowExecution: createInitialFlowExecutionState(),
       };
     },
     stopMessage(state, action) {
@@ -1194,10 +1285,15 @@ const chatSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(sendAgentMessage.pending, (state, action) => {
-        const { agentId, message, fileAttachments } = action.meta.arg;
+        const { agentId, message, fileAttachments, agent } = action.meta.arg;
         const agentState = ensureAgentState(state, agentId);
+        const isFlowAgent = agent?.isFlow === true;
         // Set active request ID to track this specific request
         agentState.activeRequestId = action.meta.requestId;
+
+        if (isFlowAgent) {
+          agentState.flowExecution = createInitialFlowExecutionState();
+        }
 
         if (message?.trim() || fileAttachments) {
           const messageId = generateId();
@@ -1314,6 +1410,7 @@ const chatSlice = createSlice({
 export const {
   addUserMessage,
   addAgentMessage,
+  recordFlowExecutionEvent,
   addFlowNotification,
   addAgentStreamEvent,
   updateAgentStreamingMessage,

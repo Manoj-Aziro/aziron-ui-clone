@@ -25,6 +25,7 @@ import { toast } from 'sonner';
 import { getFlow, createFlow } from '@/services/apiService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 
 import { useAgents, useDiscoveryTools, useVaults, useKnowledgeHub } from './hooks';
@@ -97,6 +98,16 @@ function FlowBuilderCanvas({
     description: DEFAULT_FLOW.description || '',
     version: DEFAULT_FLOW.version || '1.0.0',
   });
+  const flowExecution = useAppSelector((state) => {
+    if (!flowId) {
+      return null;
+    }
+    return state.chat?.agentChats?.[String(flowId)]?.flowExecution || null;
+  });
+  const lastExecutionIdRef = useRef(null);
+  const lastCenteredNodeIdRef = useRef(null);
+  const statusSyncTimeoutRef = useRef(null);
+  const autoCenterTimeoutRef = useRef(null);
 
   // Use createDefaultFlow utility for initial nodes and edges
   const initialFlow = useMemo(() => {
@@ -302,6 +313,230 @@ function FlowBuilderCanvas({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDebugMode]);
+
+  // Keep node UI status in sync with live flow stream events.
+  useEffect(() => {
+    const executionId = flowExecution?.executionId || null;
+    if (!executionId) {
+      return;
+    }
+
+    if (lastExecutionIdRef.current === executionId) {
+      return;
+    }
+
+    lastExecutionIdRef.current = executionId;
+    lastCenteredNodeIdRef.current = null;
+
+    setNodes((nds) =>
+      nds.map((node) => ({
+        ...node,
+        data: {
+          ...node.data,
+          status: 'Idle',
+        },
+      }))
+    );
+
+    setSelectedNode((previous) => {
+      if (!previous) {
+        return previous;
+      }
+      return {
+        ...previous,
+        data: {
+          ...previous.data,
+          status: 'Idle',
+        },
+      };
+    });
+  }, [flowExecution?.executionId, setNodes]);
+
+  useEffect(() => {
+    const nodeStatuses = flowExecution?.nodeStatuses || {};
+    const flowStatus = flowExecution?.flowStatus || '';
+    const currentNodeId = flowExecution?.currentNode || '';
+
+    if (!Object.keys(nodeStatuses).length && !currentNodeId) {
+      return;
+    }
+
+    if (statusSyncTimeoutRef.current) {
+      window.clearTimeout(statusSyncTimeoutRef.current);
+    }
+
+    // Small buffer makes stream transitions feel fluid instead of jumpy.
+    statusSyncTimeoutRef.current = window.setTimeout(() => {
+      setNodes((nds) => {
+        let hasChanges = false;
+        const nextNodes = nds.map((node) => {
+          const streamStatus =
+            nodeStatuses[node.id] ||
+            (flowStatus === 'running' && currentNodeId === node.id ? 'Executing' : null);
+
+          if (!streamStatus || node.data?.status === streamStatus) {
+            return node;
+          }
+
+          hasChanges = true;
+          return {
+            ...node,
+            data: {
+              ...node.data,
+              status: streamStatus,
+            },
+          };
+        });
+
+        return hasChanges ? nextNodes : nds;
+      });
+
+      setSelectedNode((previous) => {
+        if (!previous) {
+          return previous;
+        }
+
+        const selectedStatus =
+          nodeStatuses[previous.id] ||
+          (flowStatus === 'running' && currentNodeId === previous.id ? 'Executing' : null);
+
+        if (!selectedStatus || previous.data?.status === selectedStatus) {
+          return previous;
+        }
+
+        return {
+          ...previous,
+          data: {
+            ...previous.data,
+            status: selectedStatus,
+          },
+        };
+      });
+    }, 140);
+
+    return () => {
+      if (statusSyncTimeoutRef.current) {
+        window.clearTimeout(statusSyncTimeoutRef.current);
+        statusSyncTimeoutRef.current = null;
+      }
+    };
+  }, [
+    flowExecution?.currentNode,
+    flowExecution?.flowStatus,
+    flowExecution?.nodeStatuses,
+    setNodes,
+  ]);
+
+  useEffect(() => {
+    const flowStatus = flowExecution?.flowStatus;
+    if (!flowExecution?.executionId || !flowStatus) {
+      return;
+    }
+
+    if (flowStatus === 'running') {
+      setIsExecuting(true);
+      return;
+    }
+
+    if (['completed', 'failed', 'error', 'cancelled'].includes(flowStatus)) {
+      setIsExecuting(false);
+      setCurrentExecutingNode(null);
+      lastCenteredNodeIdRef.current = null;
+    }
+  }, [flowExecution?.executionId, flowExecution?.flowStatus]);
+
+  const recentFlowEvents = useMemo(() => {
+    if (!Array.isArray(flowExecution?.events)) {
+      return [];
+    }
+    return flowExecution.events.slice(-8).reverse();
+  }, [flowExecution?.events]);
+
+  const runningNodeId = useMemo(() => {
+    if (flowExecution?.flowStatus !== 'running') {
+      return '';
+    }
+
+    if (flowExecution?.currentNode) {
+      return flowExecution.currentNode;
+    }
+
+    const latestStarted = [...recentFlowEvents].find(
+      (event) => event?.eventType === 'node_started'
+    );
+    return latestStarted?.nodeId || '';
+  }, [flowExecution?.currentNode, flowExecution?.flowStatus, recentFlowEvents]);
+
+  const runningNodeName = useMemo(() => {
+    if (!runningNodeId) {
+      return '';
+    }
+
+    const fromEvents = recentFlowEvents.find(
+      (event) => event?.nodeId === runningNodeId && event?.nodeName
+    )?.nodeName;
+    if (fromEvents) {
+      return fromEvents;
+    }
+
+    return nodes.find((node) => node.id === runningNodeId)?.data?.label || runningNodeId;
+  }, [nodes, recentFlowEvents, runningNodeId]);
+
+  useEffect(() => {
+    if (!reactFlowInstance || !runningNodeId) {
+      return;
+    }
+
+    if (lastCenteredNodeIdRef.current === runningNodeId) {
+      return;
+    }
+
+    lastCenteredNodeIdRef.current = runningNodeId;
+
+    const node =
+      reactFlowInstance.getNode?.(runningNodeId) || nodes.find((item) => item.id === runningNodeId);
+    if (!node?.position) {
+      return;
+    }
+
+    const width = node.measured?.width || node.width || 220;
+    const height = node.measured?.height || node.height || 72;
+    const centerX = node.position.x + width / 2;
+    const centerY = node.position.y + height / 2;
+    const currentZoom = reactFlowInstance.getViewport?.()?.zoom || 1;
+
+    if (autoCenterTimeoutRef.current) {
+      window.clearTimeout(autoCenterTimeoutRef.current);
+    }
+
+    autoCenterTimeoutRef.current = window.setTimeout(() => {
+      if (typeof reactFlowInstance.setCenter === 'function') {
+        reactFlowInstance.setCenter(centerX, centerY, {
+          duration: 520,
+          // Keep user's current zoom to avoid sudden zoom-in while following execution.
+          zoom: currentZoom,
+        });
+        return;
+      }
+
+      reactFlowInstance.fitView?.({
+        nodes: [node],
+        padding: 0.4,
+        duration: 520,
+        includeHiddenNodes: true,
+        // Lock fitView zoom to current level so only panning happens.
+        minZoom: currentZoom,
+        maxZoom: currentZoom,
+      });
+    }, 120);
+
+    return () => {
+      if (autoCenterTimeoutRef.current) {
+        window.clearTimeout(autoCenterTimeoutRef.current);
+        autoCenterTimeoutRef.current = null;
+      }
+    };
+  }, [nodes, reactFlowInstance, runningNodeId]);
 
   const handleInit = useCallback((instance) => {
     setReactFlowInstance(instance);
@@ -532,23 +767,16 @@ function FlowBuilderCanvas({
   );
 
   const handleExecuteFlow = useCallback(async () => {
-    if (isExecuting) {
+    if (isExecuting && !onExecute) {
       return;
     }
 
     if (onExecute) {
-      setIsExecuting(true);
-      setIsExecutingSidebarOpen(false);
-      setExecutedNodes([]);
-      setCurrentExecutingNode(null);
-
       try {
         await onExecute();
       } catch (error) {
         console.error('Flow execute error:', error);
         toast.error(error?.message || 'Failed to execute flow');
-      } finally {
-        setIsExecuting(false);
       }
 
       return;
@@ -938,6 +1166,10 @@ function FlowBuilderCanvas({
         else if (targetNode?.data?.status === 'Completed') {
           edgeStatus = 'completed';
         }
+        // Edge turns red when target fails
+        else if (targetNode?.data?.status === 'Failed') {
+          edgeStatus = 'failed';
+        }
 
         return {
           ...edge,
@@ -1325,7 +1557,7 @@ function FlowBuilderCanvas({
             type="button"
             size="sm"
             onClick={handleExecuteFlow}
-            disabled={isExecuting}
+            disabled={!onExecute && isExecuting}
           >
             {isExecuting ? (
               'Executing...'
@@ -1478,6 +1710,13 @@ function FlowBuilderCanvas({
         )}
 
         <section className="flow-builder__workspace">
+          {runningNodeId && (
+            <div className="flow-builder__execution-strip">
+              <span className="flow-builder__execution-strip-dot" />
+              <span className="flow-builder__execution-strip-label">Running:</span>
+              <span className="flow-builder__execution-strip-node">{runningNodeName}</span>
+            </div>
+          )}
           <div className="flow-builder__canvas" onDrop={handleDrop} onDragOver={handleDragOver}>
             <ReactFlow
               nodes={decoratedNodes}
