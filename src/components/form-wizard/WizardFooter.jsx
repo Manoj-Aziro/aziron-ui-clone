@@ -35,13 +35,7 @@ export function WizardFooter({
               </Button>
             )}
 
-            <Button
-              type="button"
-              onClick={onNext}
-              disabled={isNextDisabled}
-              variant="primary"
-              className="gap-2 disabled:opacity-60"
-            >
+            <Button type="button" onClick={onNext} disabled={isNextDisabled} className="gap-2">
               <span>{isFinalStep ? finalLabel : 'Next'}</span>
               <span>{!isFinalStep ? <ChevronRight className="h-4 w-4" /> : null}</span>
             </Button>

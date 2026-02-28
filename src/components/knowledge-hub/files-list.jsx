@@ -110,7 +110,7 @@ function FileListHeader() {
         )}
 
         {mode !== 'view' && (
-          <Button onClick={handleFileUpload} variant="az-secondary" size="sm">
+          <Button onClick={handleFileUpload} size="sm">
             <Upload />
 
             <span>Upload files</span>

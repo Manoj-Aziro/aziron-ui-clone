@@ -214,7 +214,7 @@ export default function FilesListTable() {
                 queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES], refetchType: 'all' });
               }}
             >
-              <Trash2 className="text-red-600" size={18} />
+              <Trash2 className="text-destructive" size={18} />
             </button>
           );
         },
