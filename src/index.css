@@ -357,6 +357,7 @@ body,
 
   .gradient-border-ring:has(:focus, :focus-visible, :focus-within)::before {
     animation-play-state: paused;
+    opacity: 0;
   }
 
   @keyframes rotateGradient {

@@ -38,7 +38,7 @@ function LandingView({
         </div>
 
         <form onSubmit={onSubmit} className="w-full max-w-2xl">
-          <div className="rounded-2xl gradient-border-ring p-4">
+          <div className="rounded-2xl gradient-border-ring p-4 focus-within:ring-2 focus-within:ring-ring">
             <Textarea
               value={inputValue}
               onChange={onInputChange}
