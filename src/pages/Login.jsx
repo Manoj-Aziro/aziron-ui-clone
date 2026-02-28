@@ -10,6 +10,10 @@ import { login, ssoLogin } from '@/redux/slices/authSlice';
 import { buildVscodeCallbackUrl, extractRedirectUriFromSearch } from '@/utils/oauth';
 
 const VS_CODE_REDIRECT_DELAY_MS = 800;
+const MS_OAUTH_STATE_STORAGE_KEY = 'ms_oauth_state';
+
+const createOAuthStateNonce = () =>
+  window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export default function Login() {
   const location = useLocation();
@@ -39,11 +43,20 @@ export default function Login() {
   const [vscodeDone, setVscodeDone] = useState(false);
 
   // -----------------------------
-  // Handle Google / VS Code OAuth callback
+  // Handle Microsoft / VS Code OAuth callback
   // -----------------------------
   useEffect(() => {
     if (!authCode || hasProcessedRef.current) return;
     hasProcessedRef.current = true;
+
+    const expectedState = window.sessionStorage.getItem(MS_OAUTH_STATE_STORAGE_KEY);
+    if (!stateParam || !expectedState || stateParam !== expectedState) {
+      toast.error('Authentication failed: Invalid OAuth state. Please try signing in again.');
+      window.sessionStorage.removeItem(MS_OAUTH_STATE_STORAGE_KEY);
+      navigate('/login', { replace: true });
+      return;
+    }
+    window.sessionStorage.removeItem(MS_OAUTH_STATE_STORAGE_KEY);
 
     dispatch(ssoLogin(authCode))
       .unwrap()
@@ -66,7 +79,7 @@ export default function Login() {
         );
         navigate('/login', { replace: true });
       });
-  }, [authCode, dispatch, isVscodeFlow, vscodeRedirectUri, navigate]);
+  }, [authCode, dispatch, isVscodeFlow, stateParam, vscodeRedirectUri, navigate]);
 
   // -----------------------------
   // Normal username/password form
@@ -122,7 +135,10 @@ export default function Login() {
     return out;
   };
 
-  const isValid = useMemo(() => Object.values(validateAll(values)).every((m) => !m), [values, validateAll]);
+  const isValid = useMemo(
+    () => Object.values(validateAll(values)).every((m) => !m),
+    [values, validateAll]
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -165,33 +181,38 @@ export default function Login() {
   };
 
   // -----------------------------
-  // Handle Google SSO login
+  // Handle Microsoft SSO login
   // -----------------------------
   const handleSSOLogin = () => {
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-    if (!clientId)
-      return toast.error('Google OAuth is not properly configured. Please contact support.');
+    const clientId = import.meta.env.VITE_MICROSOFT_CLIENT_ID;
+    const tenantId = import.meta.env.VITE_MICROSOFT_TENANT_ID || 'common';
+    const scope = import.meta.env.VITE_MICROSOFT_SCOPE || 'openid profile email offline_access';
+
+    if (!clientId) {
+      return toast.error('Microsoft OAuth is not properly configured. Please contact support.');
+    }
 
     const redirectUri = `${window.location.origin}/auth/callback`;
 
     const vscodeCandidate = extractRedirectUriFromSearch(location.search);
     const stateObj = vscodeCandidate
-      ? { vscode: true, redirectUri: vscodeCandidate }
-      : { vscode: false };
+      ? { nonce: createOAuthStateNonce(), vscode: true, redirectUri: vscodeCandidate }
+      : { nonce: createOAuthStateNonce(), vscode: false };
 
     const state = window.btoa(JSON.stringify(stateObj));
+    window.sessionStorage.setItem(MS_OAUTH_STATE_STORAGE_KEY, state);
 
     const params = new window.URLSearchParams({
       client_id: clientId,
       redirect_uri: redirectUri,
       response_type: 'code',
-      scope: 'email profile',
-      access_type: 'offline',
-      prompt: 'consent',
+      response_mode: 'query',
+      scope,
+      prompt: 'select_account',
       state,
     });
 
-    window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+    window.location.href = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/authorize?${params.toString()}`;
   };
 
   // -----------------------------

@@ -354,9 +354,9 @@ function ToolCategoryModalContent({
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         <div className="flex flex-col gap-6 lg:flex-row">
-          <div className="space-y-3 lg:w-5/12">
+          <div className="space-y-3 lg:w-5/12 lg:h-[72cqh]">
             <p className="text-sm font-semibold text-foreground">Selected tools</p>
-            <div className="rounded-xl border border-border/60 bg-muted/5 overflow-y-auto h-[72cqh]">
+            <div className="rounded-xl border border-border/60 bg-muted/5 overflow-y-auto h-[70cqh]">
               {activeTile.tools.map((tool, index) => {
                 const isChecked = selectedToolIds.includes(tool.id);
                 return (

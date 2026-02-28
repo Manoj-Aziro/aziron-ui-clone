@@ -31,6 +31,7 @@ import {
   COMMAND_PRIORITY_HIGH,
   CLICK_COMMAND,
   $isRangeSelection,
+  $createParagraphNode,
 } from 'lexical';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -366,26 +367,33 @@ CustomEditorRefPlugin.propTypes = {
 /**
  * Plugin to sync external value changes to the editor
  */
+
 function CustomValueSyncPlugin({ value }) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
-    // Use setTimeout to avoid flushSync issues
     setTimeout(() => {
       editor.update(() => {
         const root = $getRoot();
         const currentText = root.getTextContent();
 
-        // Handle empty value (clear the editor)
-        if (value === '' || value === null || value === undefined) {
+        if (!value) {
           if (currentText !== '') {
             root.clear();
           }
-        } else if (currentText !== value) {
-          // Only update if the value has changed
+          return;
+        }
+
+        if (currentText !== value) {
           root.clear();
+
+          const paragraph = $createParagraphNode();
           const textNode = $createTextNode(value);
-          root.append(textNode);
+
+          paragraph.append(textNode);
+          root.append(paragraph); // ✅ VALID
+
+          paragraph.selectEnd(); // optional: move cursor to end
         }
       });
     });

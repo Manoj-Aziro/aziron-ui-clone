@@ -259,6 +259,7 @@ export const sendAgentMessage = createAsyncThunk(
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
+
     try {
       void fileAttachments;
 

@@ -46,14 +46,15 @@ export const login = createAsyncThunk(
 export const ssoLogin = createAsyncThunk('auth/ssoLogin', async (code, { rejectWithValue }) => {
   try {
     const backendUrl = import.meta.env.VITE_BACKEND_BASE_URL;
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    const clientId = import.meta.env.VITE_MICROSOFT_CLIENT_ID;
+    const tenantId = import.meta.env.VITE_MICROSOFT_TENANT_ID || 'common';
 
     if (!backendUrl) {
       throw new Error('VITE_BACKEND_BASE_URL is not defined in environment variables');
     }
 
     if (!clientId) {
-      throw new Error('VITE_GOOGLE_CLIENT_ID is not defined in environment variables');
+      throw new Error('VITE_MICROSOFT_CLIENT_ID is not defined in environment variables');
     }
 
     const config = {
@@ -69,16 +70,17 @@ export const ssoLogin = createAsyncThunk('auth/ssoLogin', async (code, { rejectW
 
     const ssoPayload = {
       authType: 'sso',
-      provider: 'Google',
+      provider: 'azure',
       provider_info: {
-        code: code,
+        code,
         providerType: 'oauth',
-        provider: 'Google',
-        redirectUri: redirectUri,
-        clientId: clientId,
+        provider: 'azure',
+        redirectUri,
+        clientId,
+        tenantId,
         scope: searchParams.get('scope'),
-        authuser: searchParams.get('authuser'),
-        hd: searchParams.get('hd'),
+        state: searchParams.get('state'),
+        session_state: searchParams.get('session_state'),
         prompt: searchParams.get('prompt'),
       },
     };

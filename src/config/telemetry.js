@@ -22,25 +22,31 @@ import {
 // import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 // import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
 
+const getNormalizedUrl = (url) => String(url || '').trim().replace(/\/+$/, '');
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export const setupTelemetry = async () => {
-  const otelBaseUrl = (import.meta.env.VITE_OTEL_URL || '').trim();
+  const otelBaseUrl = getNormalizedUrl(import.meta.env.VITE_OTEL_URL);
+
   if (!otelBaseUrl) {
+    if (import.meta.env.DEV) {
+      console.info('[Aziron] telemetry disabled: VITE_OTEL_URL is not set');
+    }
     return;
   }
 
-  const traceExportUrl = new URL('/v1/traces', otelBaseUrl).toString();
-  const backendBaseUrl = (import.meta.env.VITE_BACKEND_BASE_URL || '').trim();
-  const propagateUrls = [];
+  const { ZoneContextManager } = await import('@opentelemetry/context-zone');
+  const backendBaseUrl = getNormalizedUrl(import.meta.env.VITE_BACKEND_BASE_URL);
+  const traceHeaderCorsUrls = [new RegExp(`^${escapeRegExp(otelBaseUrl)}`)];
+  const sameOrigin = typeof window !== 'undefined' ? window.location.origin : '';
 
-  if (backendBaseUrl) {
-    propagateUrls.push(new RegExp(`^${escapeRegExp(backendBaseUrl)}`));
+  if (sameOrigin) {
+    traceHeaderCorsUrls.push(new RegExp(`^${escapeRegExp(sameOrigin)}`));
   }
 
-  propagateUrls.push(new RegExp(`^${escapeRegExp(otelBaseUrl)}`));
-
-  const { ZoneContextManager } = await import('@opentelemetry/context-zone');
+  if (backendBaseUrl) {
+    traceHeaderCorsUrls.push(new RegExp(`^${escapeRegExp(backendBaseUrl)}`));
+  }
 
   let resource = resourceFromAttributes({
     [ATTR_SERVICE_NAME]: 'react-app',
@@ -55,7 +61,7 @@ export const setupTelemetry = async () => {
     spanProcessors: [
       new BatchSpanProcessor(
         new OTLPTraceExporter({
-          url: traceExportUrl,
+          url: `${otelBaseUrl}/v1/traces`,
         }),
         {
           scheduledDelayMillis: 500, // Adjust the delay as needed
@@ -79,9 +85,12 @@ export const setupTelemetry = async () => {
       new DocumentLoadInstrumentation(),
       new FetchInstrumentation({
         // Ignore certain URLs from being instrumented
-        ignoreUrls: [/localhost:8090\/sockjs-node/, new RegExp(`^${escapeRegExp(otelBaseUrl)}`)],
+        ignoreUrls: [
+          /localhost:8090\/sockjs-node/,
+          new RegExp(`^${escapeRegExp(otelBaseUrl)}/v1/traces`),
+        ],
         // Add custom headers to your outgoing requests
-        propagateTraceHeaderCorsUrls: propagateUrls,
+        propagateTraceHeaderCorsUrls: traceHeaderCorsUrls,
       }),
       //! Do not delete - this automatically instruments api/xmlhttprequest calls
       // new XMLHttpRequestInstrumentation({
