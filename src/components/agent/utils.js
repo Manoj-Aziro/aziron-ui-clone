@@ -434,3 +434,18 @@ export function getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn) {
     previewPanel: cn('flex flex-1 flex-col h-full bg-background'),
   };
 }
+
+export const debounce = (func, wait) => {
+  let timeout;
+
+  const debounced = (...args) => {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => func(...args), wait);
+  };
+
+  debounced.cancel = () => {
+    clearTimeout(timeout);
+  };
+
+  return debounced;
+};
