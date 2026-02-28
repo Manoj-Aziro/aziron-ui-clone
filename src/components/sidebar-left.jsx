@@ -1,4 +1,4 @@
-import { Command, LifeBuoy, Settings2, Sparkles, User2, ChevronUp } from 'lucide-react';
+import { ChevronUp, Command, LifeBuoy, Settings2, Sparkles, User2 } from 'lucide-react';
 
 import {
   ComputerIcon,
@@ -10,11 +10,14 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 
-import { APP_NAME } from '@/constants';
 import { NavMain } from '@/components/nav-main';
 import { TeamSwitcher } from '@/components/team-switcher';
-import { useAuthUser, useAuthActions, isAdminUser } from '@/hooks/use-auth';
-import { useNavigate } from 'react-router-dom';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Sidebar,
   SidebarContent,
@@ -25,17 +28,10 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from '@/components/ui/sidebar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { APP_NAME } from '@/constants';
 import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
-import { AvatarImage } from './ui/avatar';
-
-import azironGroupedLogo from '@/assets/svg/aziron-logo-animated.svg';
-import azironLabel from '@/assets/svg/aziron-label.svg';
+import { isAdminUser, useAuthActions, useAuthUser } from '@/hooks/use-auth';
+import { useNavigate } from 'react-router-dom';
 
 const DEFAULT_DATA = {
   teams: [
