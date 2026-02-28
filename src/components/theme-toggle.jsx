@@ -8,6 +8,34 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 
+const THEMES = [
+  {
+    name: 'light',
+    icon: Sun,
+    label: 'Light',
+  },
+  {
+    name: 'dark',
+    icon: Moon,
+    label: 'Dark',
+  },
+  {
+    name: 'graphite',
+    icon: Sun,
+    label: 'Graphite',
+  },
+  {
+    name: 'graphite-dark',
+    icon: Moon,
+    label: 'Graphite Dark',
+  },
+  {
+    name: 'system',
+    icon: Laptop,
+    label: 'System',
+  },
+];
+
 export function ThemeToggle() {
   const { setTheme } = useTheme();
 
@@ -32,29 +60,12 @@ export function ThemeToggle() {
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => handleThemeChange('light')}>
-          <Sun className="mr-2 h-4 w-4" />
-          <span>Light</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => handleThemeChange('dark')}>
-          <Moon className="mr-2 h-4 w-4" />
-          <span>Dark</span>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem onClick={() => handleThemeChange('graphite')}>
-          <Moon className="mr-2 h-4 w-4" />
-          <span>Graphite</span>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem onClick={() => handleThemeChange('graphite-dark')}>
-          <Moon className="mr-2 h-4 w-4" />
-          <span>Graphite Dark</span>
-        </DropdownMenuItem>
-
-        <DropdownMenuItem onClick={() => handleThemeChange('system')}>
-          <Laptop className="mr-2 h-4 w-4" />
-          <span>System</span>
-        </DropdownMenuItem>
+        {THEMES.map((theme) => (
+          <DropdownMenuItem key={theme.name} onClick={() => handleThemeChange(theme.name)}>
+            <theme.icon className="mr-2 h-4 w-4" />
+            <span>{theme.label}</span>
+          </DropdownMenuItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );
