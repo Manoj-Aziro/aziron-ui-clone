@@ -55,12 +55,20 @@ export async function executeSendAgentMessage(
       const xhrResponse = await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         let streamedData = '';
+        const abortUpload = () => {
+          xhr.abort();
+        };
+        const cleanupAbortListener = () => {
+          signal?.removeEventListener('abort', abortUpload);
+        };
 
         // Listen to abort signal from thunk
         if (signal) {
-          signal.addEventListener('abort', () => {
-            xhr.abort();
-          });
+          if (signal.aborted) {
+            reject(new Error('Upload aborted'));
+            return;
+          }
+          signal.addEventListener('abort', abortUpload, { once: true });
         }
 
         // Track upload progress for all files combined
@@ -82,6 +90,7 @@ export async function executeSendAgentMessage(
 
         // Handle completion - return the accumulated response
         xhr.addEventListener('load', () => {
+          cleanupAbortListener();
           if (xhr.status >= 200 && xhr.status < 300) {
             resolve({ body: streamedData || xhr.responseText, status: xhr.status });
           } else {
@@ -89,8 +98,14 @@ export async function executeSendAgentMessage(
           }
         });
 
-        xhr.addEventListener('error', () => reject(new Error('Network error during upload')));
-        xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
+        xhr.addEventListener('error', () => {
+          cleanupAbortListener();
+          reject(new Error('Network error during upload'));
+        });
+        xhr.addEventListener('abort', () => {
+          cleanupAbortListener();
+          reject(new Error('Upload aborted'));
+        });
 
         xhr.open('POST', `${baseUrl}/api/v1/flows/${agentId}/execute/stream`);
         xhr.setRequestHeader('Authorization', `Bearer ${token}`);
@@ -559,6 +574,20 @@ export async function executeSendAgentMessage(
   // File upload using XHR (to support progress tracking if callback provided)
   const { rawBody, status, statusText } = await new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    const abortUpload = () => {
+      xhr.abort();
+    };
+    const cleanupAbortListener = () => {
+      signal?.removeEventListener('abort', abortUpload);
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        reject(new Error('Upload aborted'));
+        return;
+      }
+      signal.addEventListener('abort', abortUpload, { once: true });
+    }
 
     // Track upload progress if callback is provided
     if (onUploadProgress) {
@@ -574,6 +603,7 @@ export async function executeSendAgentMessage(
 
     // Handle completion and return response with status
     xhr.addEventListener('load', () => {
+      cleanupAbortListener();
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve({
           rawBody: xhr.responseText,
@@ -585,8 +615,14 @@ export async function executeSendAgentMessage(
       }
     });
 
-    xhr.addEventListener('error', () => reject(new Error('Network error during upload')));
-    xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
+    xhr.addEventListener('error', () => {
+      cleanupAbortListener();
+      reject(new Error('Network error during upload'));
+    });
+    xhr.addEventListener('abort', () => {
+      cleanupAbortListener();
+      reject(new Error('Upload aborted'));
+    });
 
     xhr.open('POST', streamEndpoint);
     Object.entries(headers).forEach(([key, value]) => {

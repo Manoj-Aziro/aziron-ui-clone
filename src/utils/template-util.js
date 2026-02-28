@@ -20,7 +20,7 @@ const resolveModuleComponent = (moduleRecord) => {
  * Helper function to get template component
  * @param {string} type - Type of document (e.g., 'resume', 'invoice')
  * @param {string} template - Template identifier (e.g., 'professional', 'modern')
- * @param {string} variant - 'preview' or 'download'
+ * @param {string} variant - Preview variant key (defaults to 'preview')
  * @returns {Component|null} Template component or null if not found
  */
 export function getTemplateComponent(
@@ -29,13 +29,7 @@ export function getTemplateComponent(
   variant = 'preview',
   format = 'pdf'
 ) {
-  let component = null;
-
-  if (variant === 'download') {
-    component = TEMPLATE_REGISTRY[type]?.[template]?.download?.[format] || null;
-  } else {
-    component = TEMPLATE_REGISTRY[type]?.[template]?.[variant] || null;
-  }
+  const component = TEMPLATE_REGISTRY[type]?.[template]?.[variant] || null;
 
   if (component === null) {
     console.warn(

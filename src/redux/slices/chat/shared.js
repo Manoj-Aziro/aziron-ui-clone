@@ -4,10 +4,12 @@ export const DEFAULT_DOCUMENT_NAME = 'document.pdf';
 export const EMPTY_RESPONSE_FALLBACK =
   '⚠️ The agent did not return any content. Please try again or adjust your request.';
 
-export const createMessageId = () =>
-  typeof window.crypto !== 'undefined' && window.crypto.randomUUID
-    ? window.crypto.randomUUID()
+export const createMessageId = () => {
+  const cryptoInstance = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
+  return cryptoInstance?.randomUUID
+    ? cryptoInstance.randomUUID()
     : `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+};
 
 export const createInitialAgentChatState = () => ({
   messages: [],

@@ -2,6 +2,11 @@ import apiClient from '@/lib/apiClient';
 import { API_ENDPOINTS } from '@/constants';
 
 export const mockGetAgents = async () => {
+  if (!import.meta.env.DEV) {
+    console.warn('[mockGetAgents] Mock agents are only available in development builds.');
+    return { data: [] };
+  }
+
   const { MOCK_AGENTS } = await import('./mockAgents');
 
   return new Promise((resolve) => {
