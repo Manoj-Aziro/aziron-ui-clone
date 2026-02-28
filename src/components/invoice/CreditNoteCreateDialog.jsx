@@ -180,14 +180,14 @@ export function CreditNoteCreateDialog({
               control={form.control}
               name="credit_date"
               rules={{
-                required: 'Credit date is required',
+                required: 'Credit note date is required',
                 validate: validateCreditDate,
               }}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel className="flex items-center gap-2">
                     <Calendar className="h-4 w-4" />
-                    Credit Date *
+                    Credit Note Date *
                   </FormLabel>
                   <FormControl>
                     <Input {...field} type="date" max={getTodayDate()} />
@@ -201,14 +201,14 @@ export function CreditNoteCreateDialog({
               control={form.control}
               name="amount"
               rules={{
-                required: 'Credit amount is required',
+                required: 'Credit note amount is required',
                 validate: validateAmount,
               }}
               render={({ field }) => (
                 <FormItem>
                   <FormLabel className="flex items-center gap-2">
                     <DollarSign className="h-4 w-4" />
-                    Credit Amount *
+                    Credit Note Amount *
                   </FormLabel>
                   <FormControl>
                     <Input {...field} type="number" step="0.01" min="0" placeholder="0.00" />

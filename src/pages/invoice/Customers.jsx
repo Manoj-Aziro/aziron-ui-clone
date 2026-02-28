@@ -46,7 +46,6 @@ import {
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -82,11 +81,10 @@ const CUSTOMER_DEFAULT_VALUES = {
   billing_book: 'India Billing',
   division: 'Aziro India',
   currencies: [],
-  is_gst_applicable: false,
-  gst_percentage: '18.00',
-  credit_period_days: 30,
   team_category: 'Digital',
   status: 'active',
+  msa_start_date: '',
+  msa_end_date: '',
   primary_contact_name: '',
   primary_contact_email: '',
   primary_contact_phone: '',
@@ -102,10 +100,14 @@ const CUSTOMER_DEFAULT_VALUES = {
 
 const toTrimmedString = (value) => String(value ?? '').trim();
 
-const toOptionalNumber = (value) => {
-  if (value === '' || value === null || value === undefined) return undefined;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
+const toIsoDateStart = (value) => {
+  const date = toTrimmedString(value);
+  return date ? `${date}T00:00:00Z` : undefined;
+};
+
+const toInputDate = (value) => {
+  const normalized = toTrimmedString(value);
+  return normalized ? normalized.slice(0, 10) : '';
 };
 
 const normalizeCurrencyValues = (value) => {
@@ -145,13 +147,10 @@ const getCustomerCurrencies = (customer) =>
   );
 
 const buildCustomerPayload = (formData) => {
-  const isGstApplicable = Boolean(formData.is_gst_applicable);
   const payload = {
     name: toTrimmedString(formData.name),
     billing_book: formData.billing_book,
     division: formData.division,
-    is_gst_applicable: isGstApplicable,
-    credit_period_days: toOptionalNumber(formData.credit_period_days) ?? 30,
     team_category: formData.team_category,
     status: formData.status || 'active',
   };
@@ -159,12 +158,10 @@ const buildCustomerPayload = (formData) => {
   const selectedCurrencies = sanitizeCurrencies(formData.currencies);
   payload.supported_currencies = selectedCurrencies;
 
-  if (isGstApplicable) {
-    const gstPercentage = toOptionalNumber(formData.gst_percentage);
-    payload.gst_percentage = gstPercentage !== undefined ? Number(gstPercentage.toFixed(2)) : 0;
-  } else {
-    payload.gst_percentage = 0;
-  }
+  const msaStartDate = toIsoDateStart(formData.msa_start_date);
+  const msaEndDate = toIsoDateStart(formData.msa_end_date);
+  if (msaStartDate) payload.msa_start_date = msaStartDate;
+  if (msaEndDate) payload.msa_end_date = msaEndDate;
 
   [
     'primary_contact_name',
@@ -198,7 +195,6 @@ export default function Customers() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [customerToDelete, setCustomerToDelete] = useState(null);
   const [currencyPopoverOpen, setCurrencyPopoverOpen] = useState(false);
-  const [isGstApplicable, setIsGstApplicable] = useState(CUSTOMER_DEFAULT_VALUES.is_gst_applicable);
 
   const form = useForm({
     defaultValues: CUSTOMER_DEFAULT_VALUES,
@@ -217,13 +213,11 @@ export default function Customers() {
     setIsEditMode(false);
     setSelectedCustomer(null);
     form.reset(CUSTOMER_DEFAULT_VALUES);
-    setIsGstApplicable(CUSTOMER_DEFAULT_VALUES.is_gst_applicable);
     setCurrencyPopoverOpen(false);
     setIsDialogOpen(true);
   };
 
   const handleEdit = (customer) => {
-    const customerIsGstApplicable = Boolean(customer.is_gst_applicable);
     setIsEditMode(true);
     setSelectedCustomer(customer);
     form.reset({
@@ -231,14 +225,10 @@ export default function Customers() {
       billing_book: customer.billing_book || 'India Billing',
       division: customer.division || 'Aziro India',
       currencies: getCustomerCurrencies(customer),
-      is_gst_applicable: customerIsGstApplicable,
-      gst_percentage:
-        customer.gst_percentage !== null && customer.gst_percentage !== undefined
-          ? String(customer.gst_percentage)
-          : '',
-      credit_period_days: customer.credit_period_days ?? 30,
       team_category: customer.team_category || 'Digital',
       status: customer.status || 'active',
+      msa_start_date: toInputDate(customer.msa_start_date),
+      msa_end_date: toInputDate(customer.msa_end_date),
       primary_contact_name: customer.primary_contact_name || '',
       primary_contact_email: customer.primary_contact_email || '',
       primary_contact_phone: customer.primary_contact_phone || '',
@@ -251,7 +241,6 @@ export default function Customers() {
       website: customer.website || '',
       notes: customer.notes || '',
     });
-    setIsGstApplicable(customerIsGstApplicable);
     setCurrencyPopoverOpen(false);
     setIsDialogOpen(true);
   };
@@ -285,7 +274,6 @@ export default function Customers() {
       }
       setIsDialogOpen(false);
       form.reset(CUSTOMER_DEFAULT_VALUES);
-      setIsGstApplicable(CUSTOMER_DEFAULT_VALUES.is_gst_applicable);
       setCurrencyPopoverOpen(false);
     } catch (err) {
       toast.error(err?.message || 'Failed to save customer');
@@ -306,16 +294,23 @@ export default function Customers() {
       cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
     }),
     columnHelper.accessor('team_category', {
-      header: 'Team Category',
+      header: 'Line of Business',
       cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
+    }),
+    columnHelper.accessor('supported_currencies', {
+      header: 'Currencies',
+      cell: (info) => {
+        const currencies = getCustomerCurrencies(info.row.original);
+        return (
+          <span className="text-muted-foreground">
+            {currencies.length > 0 ? currencies.join(', ') : '-'}
+          </span>
+        );
+      },
     }),
     columnHelper.accessor('primary_contact_email', {
       header: 'Email',
       cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
-    }),
-    columnHelper.accessor('credit_period_days', {
-      header: 'Credit Period (Days)',
-      cell: (info) => <span className="text-center w-full block">{info.getValue() ?? '-'}</span>,
     }),
     columnHelper.accessor('status', {
       header: 'Status',
@@ -468,7 +463,10 @@ export default function Customers() {
       )}
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+        <DialogContent
+          className="max-h-[90vh] max-w-3xl overflow-y-auto"
+          onInteractOutside={(e) => e.preventDefault()}
+        >
           <DialogHeader>
             <DialogTitle>{isEditMode ? 'Edit Customer' : 'Create Customer'}</DialogTitle>
             <DialogDescription>
@@ -510,6 +508,8 @@ export default function Customers() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
+                          <SelectItem value="Aziro India">Aziro India</SelectItem>
+                          <SelectItem value="Aziro India - Export">Aziro India - Export</SelectItem>
                           <SelectItem value="India Billing">India Billing</SelectItem>
                           <SelectItem value="US Billing">US Billing</SelectItem>
                         </SelectContent>
@@ -534,7 +534,9 @@ export default function Customers() {
                         </FormControl>
                         <SelectContent>
                           <SelectItem value="Aziro India">Aziro India</SelectItem>
+                          <SelectItem value="Aziro India - Export">Aziro India - Export</SelectItem>
                           <SelectItem value="Aziro US">Aziro US</SelectItem>
+                          <SelectItem value="Gophers India">Gophers India</SelectItem>
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -606,113 +608,25 @@ export default function Customers() {
 
                 <FormField
                   control={form.control}
-                  name="is_gst_applicable"
-                  render={({ field }) => (
-                    <FormItem className="flex flex-row items-center justify-between rounded-md border px-3 py-2 md:col-span-2">
-                      <FormLabel>Apply GST</FormLabel>
-                      <FormControl>
-                        <Switch
-                          checked={isGstApplicable}
-                          onCheckedChange={(checked) => {
-                            const nextValue = Boolean(checked);
-                            setIsGstApplicable(nextValue);
-                            field.onChange(nextValue);
-                            if (nextValue) {
-                              const existingGstPercentage = toTrimmedString(
-                                form.getValues('gst_percentage')
-                              );
-                              if (!existingGstPercentage) {
-                                form.setValue('gst_percentage', '18.00');
-                              }
-                            }
-                          }}
-                        />
-                      </FormControl>
-                    </FormItem>
-                  )}
-                />
-
-                {isGstApplicable && (
-                  <FormField
-                    control={form.control}
-                    name="gst_percentage"
-                    rules={{
-                      required: 'GST percentage is required',
-                      validate: (value) => {
-                        const trimmedValue = toTrimmedString(value);
-                        if (!trimmedValue) return 'GST percentage is required';
-                        if (!/^\d{1,2}(\.\d{1,2})?$/.test(trimmedValue)) {
-                          return 'Enter up to 2 digits and 2 decimals (e.g. 18.00)';
-                        }
-                        const parsedValue = Number(trimmedValue);
-                        if (
-                          !Number.isFinite(parsedValue) ||
-                          parsedValue <= 0 ||
-                          parsedValue > 99.99
-                        ) {
-                          return 'GST percentage must be between 0.01 and 99.99';
-                        }
-                        return true;
-                      },
-                    }}
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>GST Percentage *</FormLabel>
-                        <FormControl>
-                          <Input
-                            {...field}
-                            inputMode="decimal"
-                            placeholder="18.00"
-                            onChange={(event) => {
-                              const nextValue = event.target.value;
-                              if (!nextValue || /^\d{0,2}(\.\d{0,2})?$/.test(nextValue)) {
-                                field.onChange(nextValue);
-                              }
-                            }}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                )}
-
-                <FormField
-                  control={form.control}
                   name="team_category"
-                  rules={{ required: 'Team category is required' }}
+                  rules={{ required: 'Line of Business is required' }}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Team Category *</FormLabel>
+                      <FormLabel>Line of Business *</FormLabel>
                       <Select onValueChange={field.onChange} value={field.value}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Select team category" />
+                            <SelectValue placeholder="Select line of business" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
                           <SelectItem value="Digital">Digital</SelectItem>
+                          <SelectItem value="GS Staffing">GS Staffing</SelectItem>
+                          <SelectItem value="India Flexi - GS">India Flexi - GS</SelectItem>
+                          <SelectItem value="Digital - GS">Digital - GS</SelectItem>
                           <SelectItem value="Enterprise">Enterprise</SelectItem>
                         </SelectContent>
                       </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="credit_period_days"
-                  rules={{
-                    required: 'Credit period is required',
-                    min: { value: 1, message: 'Must be at least 1 day' },
-                  }}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Credit Period (Days) *</FormLabel>
-                      <FormControl>
-                        <Input {...field} type="number" min="1" />
-                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -736,6 +650,36 @@ export default function Customers() {
                           <SelectItem value="inactive">Inactive</SelectItem>
                         </SelectContent>
                       </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="msa_start_date"
+                  rules={{ required: 'MSA start date is required' }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>MSA Start Date *</FormLabel>
+                      <FormControl>
+                        <Input {...field} type="date" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="msa_end_date"
+                  rules={{ required: 'MSA end date is required' }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>MSA End Date *</FormLabel>
+                      <FormControl>
+                        <Input {...field} type="date" />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
