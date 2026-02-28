@@ -205,7 +205,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
       <SidebarHeader>
         <TeamSwitcher />
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent style={{ scrollbarGutter: 'stable' }}>
         <NavMain items={filteredNavMain} />
       </SidebarContent>
       <SidebarFooter>

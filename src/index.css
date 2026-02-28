@@ -191,7 +191,7 @@ body,
     --custom-dark-input: oklch(1 0 89.8756 / 0.15000000596046448);
     --custom-border-subtle: oklch(1 0 89.8756 / 0.10000000149011612);
 
-    /*-------------ACCENTS----------------*/
+    /*-------------NOTIFICATIONS----------------*/
     --success: oklch(0.7227 0.192 149.5793);
     --success-foreground: oklch(0.2664 0.0628 152.9343);
     --success-ring: oklch(0.6271 0.1699 149.2138);
@@ -317,45 +317,60 @@ body,
 
 /* Pseudo-element ring so gradient shows ONLY on the border */
 @layer components {
+  @property --gradient-angle {
+    syntax: '<angle>';
+    inherits: false;
+    initial-value: 0deg;
+  }
+
   .gradient-border-ring {
     position: relative;
-    /* Customize the focused border color if needed */
+    border-radius: 1rem;
     --focus-border-color: #457be5;
-    /* indigo-500 */
   }
 
   .gradient-border-ring::before {
     content: '';
     position: absolute;
     inset: 0;
-    padding: 1px;
-    /* border width */
+    padding: 2px;
     border-radius: inherit;
+
+    /* Gradient angle is animated, not the element */
     background: conic-gradient(
-      from var(--border-angle),
-      var(--border) / 0.48 80%,
-      #6366f1 86%,
-      #a5b4fc 90%,
-      #6366f1 94%,
-      var(--border) / 0.48
+      from var(--gradient-angle),
+      transparent 0%,
+      transparent 70%,
+      #6366f1 85%,
+      #a5b4fc 92%,
+      #6366f1 97%,
+      transparent 100%
     );
-    /* Mask out the center so only the ring remains */
+
     -webkit-mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
     -webkit-mask-composite: xor;
     mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
     mask-composite: exclude;
+
     pointer-events: none;
-    animation: animated-border-rotate 4s linear infinite;
+    animation: rotateGradient 4s linear infinite;
   }
 
-  /* On focus, show a single solid color ring (no animation) */
   .gradient-border-ring:has(:focus, :focus-visible, :focus-within)::before {
-    animation: none;
-    background: linear-gradient(var(--focus-border-color), var(--focus-border-color));
+    animation-play-state: paused;
+  }
+
+  @keyframes rotateGradient {
+    0% {
+      --gradient-angle: 0deg;
+    }
+    100% {
+      --gradient-angle: 360deg;
+    }
   }
 }
 

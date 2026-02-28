@@ -92,8 +92,8 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
         // include a transparent border by default so hover/selected borders don't shift layout
         'min-w-[20rem] w-full flex h-full flex-col justify-between border border-border',
         onSelect &&
-          'cursor-pointer transition-shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-lg hover:border-primary/60 hover:ring-1 hover:ring-ring',
-        isSelected && 'border-primary/60 shadow-lg ring-1 ring-ring'
+          'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-lg hover:bg-sidebar hover:ring-ring',
+        isSelected && 'shadow-lg ring-1 ring-ring bg-sidebar'
       )}
     >
       <CardHeader className="flex flex-row items-start gap-3 p-2">
@@ -122,7 +122,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
               <button
                 type="button"
                 aria-label="More options"
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground hover:opacity-80"
                 onClick={(e) => e.stopPropagation()}
               >
                 <IconDotsVertical className="h-4 w-4" />
