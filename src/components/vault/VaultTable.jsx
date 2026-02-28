@@ -83,6 +83,7 @@ const ValueCell = memo(function ValueCell({ row }) {
         setFetchedValue(response?.data?.data?.value ?? '');
       } catch {
         toast.error('Failed to fetch value');
+        setFetchedValue('');
       } finally {
         setLoading(false);
       }
@@ -144,13 +145,7 @@ DateCell.propTypes = { getValue: PropTypes.func.isRequired };
 
 function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
   const [rowSelection, setRowSelection] = useState({});
-  const { visibleRowRef } = useContext(VisibilityContext);
   const tableContainerRef = useRef(null);
-
-  const handleDelete = (row) => {
-    // setDeleteTarget(row.original);
-    // setDialogOpen(true);
-  };
 
   const columns = useMemo(
     () => [
@@ -212,7 +207,9 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     onRowSelectionChange: setRowSelection,
-    getRowId: (row, index) => `${row.id}-${index}`,
+    getRowId: (row, index) => {
+      `${row.id}-${index}`;
+    },
     state: { rowSelection },
     defaultColumn: { minSize: 0, size: 0 },
   });
@@ -254,11 +251,11 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
                 boxShadow: '0 2px 4px 0 rgba(0,0,0,0.1)',
               }}
             >
-              {table.getHeaderGroups().map((headerGroup, index) => (
-                <tr key={index} style={{ display: 'flex', width: '100%' }}>
-                  {headerGroup.headers.map((header, index) => (
+              {table.getHeaderGroups().map((headerGroup) => (
+                <tr key={headerGroup.id} style={{ display: 'flex', width: '100%' }}>
+                  {headerGroup.headers.map((header) => (
                     <th
-                      key={index}
+                      key={header.id}
                       className="px-4 py-3 text-left text-sm font-medium whitespace-nowrap"
                       style={{
                         display: 'flex',
@@ -291,11 +288,10 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
             >
               {rowVirtualizer.getVirtualItems().map((virtualRow, index) => {
                 const row = rows[virtualRow.index];
-                // console.log('row.getVisibleCells()', row.getVisibleCells())
                 return (
                   <tr
                     key={row.id}
-                    data-index={index}
+                    data-index={virtualRow.index}
                     ref={(node) => rowVirtualizer.measureElement(node)}
                     style={{
                       display: 'flex',
