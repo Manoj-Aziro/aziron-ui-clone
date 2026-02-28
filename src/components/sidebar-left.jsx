@@ -201,20 +201,29 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
     .filter((section) => section.items.length > 0);
 
   return (
-    <Sidebar className="border-r-0 p-2 bg-sidebar" {...props}>
+    <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar" {...props}>
       <SidebarHeader>
-        <TeamSwitcher />
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton className="hover:bg-transparent data-[state=open]:bg-transparent h-auto py-2 cursor-default">
+              <TeamSwitcher />
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
       </SidebarHeader>
+
       <SidebarContent style={{ scrollbarGutter: 'stable' }}>
         <NavMain items={filteredNavMain} />
       </SidebarContent>
+
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton className="h-auto py-2">
-                  <User2 />
+                  <User2 className="-ml-2" />
+
                   <div className="grid flex-1 text-left leading-tight">
                     <span className="truncate text-sm font-medium">{userName}</span>
                     <span className="truncate text-xs text-sidebar-foreground/70">

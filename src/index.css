@@ -336,9 +336,9 @@ body,
       from var(--gradient-angle),
       transparent 0%,
       transparent 70%,
-      #6366f1 85%,
-      #a5b4fc 92%,
-      #6366f1 97%,
+      var(--primary) 85%,
+      var(--primary) 92%,
+      var(--primary) 97%,
       transparent 100%
     );
 

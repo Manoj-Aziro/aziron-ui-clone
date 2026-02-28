@@ -8,7 +8,7 @@ export function TeamSwitcher() {
   const logo = theme === 'dark' ? azironGroupedLogo : azironGroupedLogoDark;
 
   return (
-    <Avatar className="min-w-[80px] md:w-[102px] md:h-[23px] rounded-none">
+    <Avatar className="min-w-[80px] md:w-[102px] md:h-[23px] rounded-none -ml-2">
       <AvatarImage src={logo} alt="Aziron" className="h-full w-full" />
       <AvatarFallback>AZ</AvatarFallback>
     </Avatar>
