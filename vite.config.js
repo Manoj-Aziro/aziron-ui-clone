@@ -13,6 +13,47 @@ const buildNumber =
 const appVersion = process.env.VITE_APP_VERSION || packageJson.version;
 const appRelease = `v${appVersion}+${buildNumber}`;
 
+const includesAny = (id, patterns) => patterns.some((pattern) => id.includes(pattern));
+
+const getManualChunkName = (id) => {
+  if (!id.includes('node_modules')) {
+    return undefined;
+  }
+
+  if (
+    includesAny(id, [
+      '/@xyflow/',
+      '/dagre/',
+      '/cytoscape/',
+      '/cose-base/',
+      '/layout-base/',
+      '/cytoscape-cose-bilkent/',
+    ])
+  ) {
+    return 'flow-engine';
+  }
+
+  if (
+    includesAny(id, [
+      '/@react-pdf/',
+      '/pdfjs-dist/',
+      '/docx/',
+      '/docx-preview/',
+      '/jszip/',
+      '/fontkit/',
+      '/pdfkit/',
+    ])
+  ) {
+    return 'document-export';
+  }
+
+  if (includesAny(id, ['/@opentelemetry/'])) {
+    return 'telemetry';
+  }
+
+  return undefined;
+};
+
 export default defineConfig({
   plugins: [react()],
   define: {
@@ -27,6 +68,14 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+    },
+  },
+  build: {
+    target: 'es2020',
+    rollupOptions: {
+      output: {
+        manualChunks: getManualChunkName,
+      },
     },
   },
 });
