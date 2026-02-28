@@ -92,7 +92,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
         // include a transparent border by default so hover/selected borders don't shift layout
         'min-w-[20rem] w-full flex h-full flex-col justify-between border border-border',
         onSelect &&
-          'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-lg hover:bg-sidebar hover:ring-ring',
+          'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         isSelected && 'shadow-lg ring-1 ring-ring bg-sidebar'
       )}
     >
