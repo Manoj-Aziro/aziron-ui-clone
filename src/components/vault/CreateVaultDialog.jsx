@@ -167,7 +167,7 @@ export function CreateVaultDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 px-6">
+        <div className="space-y-3 px-6">
           {/* Key Name */}
           <div className="space-y-2">
             <Label htmlFor="vault-key-name">Key Name</Label>
@@ -211,7 +211,27 @@ export function CreateVaultDialog({
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-xs text-muted-foreground">Used to authenticate external services.</p>
             {errors.category && <p className="text-sm text-destructive">{errors.category}</p>}
+          </div>
+
+          {/* Value */}
+          <div className="space-y-2">
+            <Label htmlFor="vault-value">Value</Label>
+            <span className="ml-1 text-destructive">*</span>
+            <Textarea
+              id="vault-value"
+              placeholder={
+                isEdit ? 'Enter new value (leave blank to keep unchanged)' : 'Enter Vault value'
+              }
+              value={form.value}
+              onChange={(e) => handleFieldChange('value', e.target.value)}
+              rows={4}
+            />
+            <p className="text-xs text-muted-foreground">
+              This value will be encrypted immediately after saving.
+            </p>
+            {errors.value && <p className="text-sm text-destructive">{errors.value}</p>}
           </div>
 
           {errors.form && (
@@ -221,25 +241,7 @@ export function CreateVaultDialog({
           )}
         </div>
 
-        {/* Value */}
-        <div className="space-y-2 px-6">
-          <Label htmlFor="vault-value">Value</Label>
-          <span className="ml-1 text-destructive">*</span>
-          <Textarea
-            id="vault-value"
-            placeholder={
-              isEdit ? 'Enter new value (leave blank to keep unchanged)' : 'Enter Vault value'
-            }
-            value={form.value}
-            onChange={(e) => handleFieldChange('value', e.target.value)}
-            rows={4}
-          />
-          <p className="text-xs text-muted-foreground">
-            This value will be encrypted immediately after saving.
-          </p>
-          {errors.value && <p className="text-sm text-destructive">{errors.value}</p>}
-        </div>
-        <DialogFooter className="border-t px-6 py-3">
+        <DialogFooter className="border-t px-6 py-2">
           <Button
             variant="outline"
             onClick={() => handleDialogOpenChange(false)}
