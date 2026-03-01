@@ -1,12 +1,12 @@
-import { Moon, Sun, Laptop } from 'lucide-react';
-import { useTheme } from 'next-themes';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Button } from '@/components/ui/button';
+import { Moon, Sun } from 'lucide-react';
+import { useTheme } from 'next-themes';
 
 const THEMES = [
   {
@@ -29,11 +29,11 @@ const THEMES = [
     icon: Moon,
     label: 'Graphite Dark',
   },
-  {
-    name: 'system',
-    icon: Laptop,
-    label: 'System',
-  },
+  // {
+  //   name: 'system',
+  //   icon: Laptop,
+  //   label: 'System',
+  // },
 ];
 
 export function ThemeToggle() {
@@ -41,12 +41,13 @@ export function ThemeToggle() {
 
   function handleThemeChange(theme) {
     const html = document.querySelector('html');
-
-    if (html) {
-      html.className = '';
-    }
-
     setTheme(theme);
+
+    // setTheme not letting color-scheme update, hence setTimeout
+    setTimeout(() => {
+      html.style.removeProperty('color-scheme');
+      html.style.colorScheme = theme.includes('dark') ? 'dark' : 'light';
+    }, 0);
   }
 
   return (

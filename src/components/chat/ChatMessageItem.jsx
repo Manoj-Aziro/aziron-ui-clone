@@ -7,6 +7,8 @@ import { extractDocumentData } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
 import FileMessageBubble from './FileMessageBubble';
+import { code } from '@streamdown/code';
+import { useTheme } from 'next-themes';
 
 const resolveSender = (message) => {
   if (typeof message?.sender === 'string') {
@@ -43,6 +45,9 @@ export function ChatMessageItem({
   onDocumentPreview,
   onFileAttachmentClick,
 }) {
+  const { theme } = useTheme();
+
+  const shikiTheme = theme.includes('dark') ? ['dracula'] : ['github-light'];
   const sender = resolveSender(message);
   const content = resolveContent(message);
   const isAgentMessage = sender === 'agent';
@@ -121,6 +126,10 @@ export function ChatMessageItem({
                   className="prose prose-sm max-w-none dark:prose-invert"
                   animated
                   isAnimating={isStreaming}
+                  plugins={{
+                    code,
+                  }}
+                  shikiTheme={shikiTheme}
                 >
                   {content}
                 </Streamdown>
