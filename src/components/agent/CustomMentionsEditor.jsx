@@ -370,7 +370,7 @@ CustomEditorRefPlugin.propTypes = {
  * Plugin to sync external value changes to the editor
  */
 
-function CustomValueSyncPlugin({ value }) {
+function CustomValueSyncPlugin({ value, mentionData, mentionTrigger }) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
@@ -387,9 +387,53 @@ function CustomValueSyncPlugin({ value }) {
         root.clear();
 
         const paragraph = $createParagraphNode();
+
         if (normalizedValue.length > 0) {
-          paragraph.append($createTextNode(normalizedValue));
+          // Parse the text for mentions and create appropriate nodes
+          const mentionRegex = new RegExp(
+            `${mentionTrigger.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([A-Z0-9_]+)`,
+            'g'
+          );
+
+          // Create a map of valid mention keys for quick lookup
+          const validMentionKeys = new Set(mentionData?.map((item) => item.value) || []);
+
+          let lastIndex = 0;
+          let match;
+
+          while ((match = mentionRegex.exec(normalizedValue)) !== null) {
+            const mentionKey = match[1];
+            const fullMention = match[0]; // e.g., "/POSTGRESQL_PASS"
+            const matchStart = match.index;
+
+            // Add text before the mention
+            if (matchStart > lastIndex) {
+              const textBefore = normalizedValue.substring(lastIndex, matchStart);
+              paragraph.append($createTextNode(textBefore));
+            }
+
+            // Only create mention node if the key exists in mentionData
+            if (validMentionKeys.has(mentionKey)) {
+              const mentionNode = $createBeautifulMentionNode(mentionTrigger, mentionKey, {
+                id: mentionKey,
+                display: mentionKey,
+              });
+              paragraph.append(mentionNode);
+            } else {
+              // If not a valid mention, treat as plain text
+              paragraph.append($createTextNode(fullMention));
+            }
+
+            lastIndex = matchStart + fullMention.length;
+          }
+
+          // Add any remaining text after the last mention
+          if (lastIndex < normalizedValue.length) {
+            const textAfter = normalizedValue.substring(lastIndex);
+            paragraph.append($createTextNode(textAfter));
+          }
         }
+
         root.append(paragraph);
         paragraph.selectEnd();
       });
@@ -398,13 +442,15 @@ function CustomValueSyncPlugin({ value }) {
     return () => {
       clearTimeout(timeoutId);
     };
-  }, [editor, value]);
+  }, [editor, value, mentionData, mentionTrigger]);
 
   return null;
 }
 
 CustomValueSyncPlugin.propTypes = {
   value: PropTypes.string,
+  mentionData: PropTypes.array,
+  mentionTrigger: PropTypes.string,
 };
 
 /**
@@ -752,7 +798,11 @@ export const CustomMentionsEditor = forwardRef(
               />
             )}
             <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
-            <CustomValueSyncPlugin value={value} />
+            <CustomValueSyncPlugin
+              value={value}
+              mentionData={mentionData}
+              mentionTrigger={mentionTrigger}
+            />
             <SelectionActionPlugin onAddToVault={handleAddToVault} />
 
             {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
