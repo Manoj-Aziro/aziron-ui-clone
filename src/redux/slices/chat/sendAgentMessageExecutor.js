@@ -243,7 +243,7 @@ export async function executeSendAgentMessage(
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ variables: { user_prompt: message } }),
+      body: JSON.stringify({ variables: { user_prompt: apiMessage } }),
       signal, // Pass abort signal to fetch for proper cancellation
     });
 

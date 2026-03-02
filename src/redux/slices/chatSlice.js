@@ -2,6 +2,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { joinBackendUrl } from '@/lib/backendUrl';
 import { sanitizeFileName } from '@/utils';
+import { convertVaultMentions } from '@/utils/vault-mentions';
 
 const generateId = () =>
   typeof globalThis !== 'undefined' &&
@@ -296,11 +297,13 @@ export const sendAgentMessage = createAsyncThunk(
       files = null,
       fileAttachments = null,
       onUploadProgress = null,
+      vaultKeys = null,
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
     try {
       void fileAttachments;
+      const apiMessage = convertVaultMentions(message, vaultKeys);
       const state = getState();
       const token = state.auth.token;
       const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
@@ -320,7 +323,7 @@ export const sendAgentMessage = createAsyncThunk(
           const apiFormData = new FormData();
           apiFormData.append('embedding_provider', 'openai');
           apiFormData.append('embedding_model', 'text-embedding-3-large');
-          apiFormData.append('user_request', message || '');
+          apiFormData.append('user_request', apiMessage || '');
 
           // For inputs, append as Blob without filename
           const inputsBlob = new Blob(['{}'], { type: 'application/json' });
@@ -502,7 +505,7 @@ export const sendAgentMessage = createAsyncThunk(
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ variables: { user_prompt: message } }),
+          body: JSON.stringify({ variables: { user_prompt: apiMessage } }),
           signal, // Pass abort signal to fetch for proper cancellation
         });
 
@@ -619,8 +622,8 @@ export const sendAgentMessage = createAsyncThunk(
 
         if (hasFileUpload) {
           const formData = new FormData();
-          if (message) {
-            formData.append('message', message);
+          if (apiMessage) {
+            formData.append('message', apiMessage);
           }
           formData.append('orchestration_mode', orchestration_mode);
 
@@ -633,7 +636,7 @@ export const sendAgentMessage = createAsyncThunk(
         } else {
           headers['Content-Type'] = 'application/json';
           requestBody = JSON.stringify({
-            message,
+            message: apiMessage,
             orchestration_mode,
           });
         }
