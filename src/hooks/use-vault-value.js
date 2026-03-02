@@ -60,15 +60,20 @@ export function useVaultValue(key, enabled = false) {
   useEffect(() => {
     if (enabled && !hasAttemptedFetch.current && key) {
       hasAttemptedFetch.current = true;
+      let isActive = true;
 
       // Check cache first and validate TTL
       const cachedEntry = vaultValueCache.get(key);
       if (cachedEntry && isCacheValid(cachedEntry)) {
         // Schedule state update to avoid synchronous setState in effect
         Promise.resolve().then(() => {
-          setValue(cachedEntry.value);
+          if (isActive) {
+            setValue(cachedEntry.value);
+          }
         });
-        return;
+        return () => {
+          isActive = false;
+        };
       } else if (cachedEntry && !isCacheValid(cachedEntry)) {
         // Remove expired entry
         vaultValueCache.delete(key);
@@ -76,26 +81,37 @@ export function useVaultValue(key, enabled = false) {
 
       // Fetch from API - wrap in Promise to avoid synchronous setState
       Promise.resolve().then(() => {
+        if (!isActive) return;
         setLoading(true);
         getVaultValue(key)
           .then((response) => {
             const fetchedValue = response?.data?.data?.value ?? '';
-            setValue(fetchedValue);
-            // Cache the value with timestamp for TTL
-            vaultValueCache.set(key, {
-              value: fetchedValue,
-              timestamp: Date.now(),
-            });
-            setError(false);
+            if (isActive) {
+              setValue(fetchedValue);
+              // Cache the value with timestamp for TTL
+              vaultValueCache.set(key, {
+                value: fetchedValue,
+                timestamp: Date.now(),
+              });
+              setError(false);
+            }
           })
           .catch(() => {
-            setError(true);
-            setValue(null);
+            if (isActive) {
+              setError(true);
+              setValue(null);
+            }
           })
           .finally(() => {
-            setLoading(false);
+            if (isActive) {
+              setLoading(false);
+            }
           });
       });
+
+      return () => {
+        isActive = false;
+      };
     }
   }, [enabled, key]);
 

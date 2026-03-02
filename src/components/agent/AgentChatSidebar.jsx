@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
@@ -207,13 +207,52 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const loadingMessage = getLoadingMessage(userMessageCount);
   const { setLeftSidebarOpen } = useAgentSidebar();
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
+  const [optimisticVaults, setOptimisticVaults] = useState([]);
+
+  // Merge actual vaults with optimistic vaults (newly created but not yet fetched)
+  const allVaults = useMemo(() => {
+    const vaultMap = new Map();
+
+    // Add actual vaults first
+    vaultVariables.forEach((v) => vaultMap.set(v.key, v));
+
+    // Add optimistic vaults (will be replaced when refetch completes)
+    optimisticVaults.forEach((v) => vaultMap.set(v.key, v));
+
+    return Array.from(vaultMap.values());
+  }, [vaultVariables, optimisticVaults]);
 
   // Prepare mention data for lexical-beautiful-mentions
-  const mentionData = vaultVariables.map((vault) => ({
+  const mentionData = allVaults.map((vault) => ({
     id: vault.key,
     value: vault.key,
     display: vault.key,
   }));
+
+  // Clear optimistic vaults when actual vaults update (refetch completed)
+  useEffect(() => {
+    if (vaultVariables.length > 0 && optimisticVaults.length > 0) {
+      // Check if optimistic vaults are now in actual vaults
+      const actualKeys = new Set(vaultVariables.map((v) => v.key));
+      const remainingOptimistic = optimisticVaults.filter((v) => !actualKeys.has(v.key));
+      if (remainingOptimistic.length !== optimisticVaults.length) {
+        setOptimisticVaults(remainingOptimistic);
+      }
+    }
+  }, [vaultVariables, optimisticVaults]);
+
+  // Handle vault creation with optimistic update
+  const handleVaultCreated = useCallback(
+    async (vaultData) => {
+      // Add vault optimistically
+      setOptimisticVaults((prev) => [...prev, vaultData]);
+
+      // Trigger refetch in background
+      refetchVaults();
+    },
+    [refetchVaults]
+  );
+
   // Automatically collapse/expand left sidebar based on preview state
   useEffect(() => {
     if (previewData && isExpanded) {
@@ -542,7 +581,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             fileAttachments: fileAttachmentsWithData,
             conversationId,
             onUploadProgress,
-            vaultKeys: vaultVariables.map((v) => v.key),
+            vaultKeys: allVaults.map((v) => v.key),
           })
         );
         activeRequestRef.current = request;
@@ -800,7 +839,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   onDocumentDownload={handleDocumentDownload}
                                   onDocumentPreview={handleDocumentPreview}
                                   onFileAttachmentClick={handleFileAttachmentClick}
-                                  vaultKeys={vaultVariables.map((v) => v.key)}
+                                  vaultKeys={allVaults.map((v) => v.key)}
                                 />
                               );
                             })
@@ -982,7 +1021,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               menuHeader={'Vault Variables'}
                               mentionTrigger={'/'}
                               className={cn('border-0 focus-visible:ring-0')}
-                              onVaultCreated={refetchVaults}
+                              onVaultCreated={handleVaultCreated}
                             />
                           </div>
 
