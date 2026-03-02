@@ -542,6 +542,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             fileAttachments: fileAttachmentsWithData,
             conversationId,
             onUploadProgress,
+            vaultKeys: vaultVariables.map((v) => v.key),
           })
         );
         activeRequestRef.current = request;
@@ -799,6 +800,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   onDocumentDownload={handleDocumentDownload}
                                   onDocumentPreview={handleDocumentPreview}
                                   onFileAttachmentClick={handleFileAttachmentClick}
+                                  vaultKeys={vaultVariables.map((v) => v.key)}
                                 />
                               );
                             })

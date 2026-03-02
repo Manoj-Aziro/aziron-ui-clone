@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { sendMessage as sendSearchMessage } from '@/services/searchService';
+import { convertVaultMentions } from '@/utils/vault-mentions';
 
 export const DASHBOARD_CHAT_STORAGE_KEY = 'aziron:dashboard-chat';
 
@@ -310,6 +311,7 @@ export const sendDashboardMessage = createAsyncThunk(
       allowedTools = [],
       maxIterations,
       timeout,
+      vaultKeys = null,
     },
     thunkAPI
   ) => {
@@ -321,8 +323,9 @@ export const sendDashboardMessage = createAsyncThunk(
       return rejectWithValue({ conversationId: id, error: 'Message cannot be empty.' });
     }
 
-    // Convert display format (/variable) to API format ({{variable}})
-    const apiMessage = trimmed.replace(/\/([a-zA-Z0-9_-]+)/g, '{{$1}}');
+    // Convert display format (/VARIABLE) to API format ({{VARIABLE}})
+    // Only converts valid vault mentions, not URLs or file paths
+    const apiMessage = convertVaultMentions(trimmed, vaultKeys);
 
     dispatch(ensureConversationExists({ conversationId: id }));
     dispatch(

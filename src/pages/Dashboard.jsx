@@ -18,6 +18,7 @@ import {
   normalizeToolCategories,
 } from '@/utils/dashboard-data';
 import { useAuthUser } from '@/hooks/use-auth';
+import { useVaults } from '@/components/flow-builder/hooks';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 
@@ -26,6 +27,7 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const { conversationId: routeConversationId } = useParams();
   const authUser = useAuthUser();
+  const { vaults: vaultVariables } = useVaults();
 
   const [inputValue, setInputValue] = useState('');
   const [selectedModel, setSelectedModel] = useState('');
@@ -423,6 +425,7 @@ export default function Dashboard() {
             databaseId: selectedDatabase || '',
             toolCategories: resolvedToolCategories,
             allowedTools: resolvedAllowedTools,
+            vaultKeys: vaultVariables?.map((v) => v.key) || [],
           })
         );
       } finally {

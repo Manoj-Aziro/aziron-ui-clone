@@ -1,4 +1,5 @@
 import { sanitizeFileName } from '@/utils';
+import { convertVaultMentions } from '@/utils/vault-mentions';
 
 import {
   buildDocumentPreviewPayload,
@@ -17,14 +18,16 @@ export async function executeSendAgentMessage(
     files = null,
     fileAttachments = null,
     onUploadProgress = null,
+    vaultKeys = null,
   },
   { getState, signal },
   { notifyFlowNotification, notifyAgentStreamEvent } = {}
 ) {
   void fileAttachments;
 
-  // Convert display format (/variable) to API format ({{variable}})
-  const apiMessage = message ? message.replace(/\/([a-zA-Z0-9_-]+)/g, '{{$1}}') : message;
+  // Convert display format (/VARIABLE) to API format ({{VARIABLE}})
+  // Only converts valid vault mentions, not URLs or file paths
+  const apiMessage = convertVaultMentions(message, vaultKeys);
 
   const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
   const state = getState();

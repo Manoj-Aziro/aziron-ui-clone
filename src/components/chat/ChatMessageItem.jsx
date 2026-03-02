@@ -43,6 +43,7 @@ export function ChatMessageItem({
   onDocumentDownload,
   onDocumentPreview,
   onFileAttachmentClick,
+  vaultKeys = [],
 }) {
   const sender = resolveSender(message);
   const content = resolveContent(message);
@@ -140,10 +141,10 @@ export function ChatMessageItem({
                   }
                 />
               ))}
-              {content.trim() && <MentionText text={content} />}
+              {content.trim() && <MentionText text={content} vaultKeys={vaultKeys} />}
             </div>
           ) : (
-            <MentionText text={content} />
+            <MentionText text={content} vaultKeys={vaultKeys} />
           )}
         </div>
         {!isAgentMessage && message?.aborted && (
@@ -173,6 +174,7 @@ ChatMessageItem.propTypes = {
   onDocumentDownload: PropTypes.func,
   onDocumentPreview: PropTypes.func,
   onFileAttachmentClick: PropTypes.func,
+  vaultKeys: PropTypes.arrayOf(PropTypes.string),
 };
 
 export default ChatMessageItem;

@@ -391,7 +391,7 @@ function CustomValueSyncPlugin({ value, mentionData, mentionTrigger }) {
         if (normalizedValue.length > 0) {
           // Parse the text for mentions and create appropriate nodes
           const mentionRegex = new RegExp(
-            `${mentionTrigger.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([A-Z0-9_]+)`,
+            `${mentionTrigger.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([A-Z_][A-Z0-9_]{1,})`,
             'g'
           );
 
