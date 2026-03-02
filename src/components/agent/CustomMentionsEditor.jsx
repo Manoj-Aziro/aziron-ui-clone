@@ -95,7 +95,7 @@ function CustomKeyboardPlugin({ onKeyDown, isMentionMenuOpen }) {
     return editor.registerCommand(
       KEY_ENTER_COMMAND,
       (event) => {
-        // If mention menu is open, let the plugin handle Enter (return true to prevent default)
+        // If mention menu is open, let the plugin handle Enter (return false to allow beautiful-mentions)
         if (isMentionMenuOpen.current) {
           return false; // Let beautiful-mentions handle it
         }
@@ -103,6 +103,8 @@ function CustomKeyboardPlugin({ onKeyDown, isMentionMenuOpen }) {
         // Otherwise, handle the enter key for sending message
         if (onKeyDown) {
           onKeyDown(event);
+          // Return true to prevent Lexical's default behavior (inserting newline)
+          return true;
         }
         return false;
       },
