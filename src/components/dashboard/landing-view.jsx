@@ -1,17 +1,24 @@
 import { useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Loader2, Send } from 'lucide-react';
+import { BookOpen, Code2, ListChecks, Loader2, Search, Send, Sparkles } from 'lucide-react';
 
 import cityIllustration from '@/assets/svg/city.svg';
 import citySafariIllustration from '@/assets/svg/city-safari.svg';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
 
+const quickActions = [
+  { label: 'Code', icon: Code2 },
+  { label: 'Learn', icon: BookOpen },
+  { label: 'Prepare', icon: ListChecks },
+  { label: 'Research', icon: Search },
+  { label: 'Summarise', icon: Sparkles },
+];
 const SAFARI_UA_EXCLUSION_PATTERN = /(Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|SamsungBrowser)/i;
 
 const isSafariLikeBrowser = () => {
@@ -45,7 +52,14 @@ function LandingView({
   onSelectDatabase,
   databaseOptions,
   isDatabaseLoading,
+  vaultVariables,
+  onVaultCreated,
 }) {
+  const mentionData = (vaultVariables || []).map((vault) => ({
+    id: vault.key,
+    value: vault.key,
+    display: vault.key,
+  }));
   const useStaticBackground = useMemo(() => isSafariLikeBrowser(), []);
   const [backgroundImageSrc, setBackgroundImageSrc] = useState(
     useStaticBackground ? citySafariIllustration : cityIllustration
@@ -66,14 +80,19 @@ function LandingView({
 
         <form onSubmit={onSubmit} className="w-full max-w-2xl">
           <div className="relative rounded-2xl gradient-border-ring bg-background/50 p-4 backdrop-blur-sm">
-            <Textarea
-              value={inputValue}
-              onChange={onInputChange}
-              onKeyDown={onKeyDown}
-              placeholder="Hi there! I'm your internal AI assistant. How can I make your day easier?"
-              rows={3}
-              className="min-h-[3.5rem] max-h-32 overflow-y-auto resize-none border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
-            />
+            <div className="min-h-[3.5rem] max-h-32">
+              <CustomMentionsEditor
+                value={inputValue}
+                onChange={onInputChange}
+                onKeyDown={onKeyDown}
+                placeholder="Hi there! I'm your internal AI assistant. How can I make your day easier?"
+                className="border-0 bg-transparent text-base text-left placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
+                mentionData={mentionData}
+                mentionTrigger="/"
+                menuHeader="Vault Variables"
+                onVaultCreated={onVaultCreated}
+              />
+            </div>
 
             <div className="mt-4 flex items-center gap-3">
               <div className="flex flex-1 flex-nowrap items-center gap-3 overflow-x-auto">
@@ -113,6 +132,19 @@ function LandingView({
             </div>
           </div>
         </form>
+
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {quickActions.map((action) => (
+            <Button
+              key={action.label}
+              variant="outline"
+              className="flex items-center gap-2 rounded-full border-border bg-background/50 px-4 py-2 hover:bg-background/80"
+            >
+              <action.icon className="h-4 w-4" />
+              {action.label}
+            </Button>
+          ))}
+        </div>
       </div>
 
       <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-0 flex w-full justify-center overflow-hidden">
@@ -155,11 +187,19 @@ LandingView.propTypes = {
   databaseOptions: PropTypes.arrayOf(databaseOptionPropType).isRequired,
   isDatabaseLoading: PropTypes.bool.isRequired,
   fullName: PropTypes.string,
+  vaultVariables: PropTypes.arrayOf(
+    PropTypes.shape({
+      key: PropTypes.string.isRequired,
+    })
+  ),
+  onVaultCreated: PropTypes.func,
 };
 
 LandingView.defaultProps = {
   onKeyDown: undefined,
   fullName: '',
+  vaultVariables: [],
+  onVaultCreated: undefined,
 };
 
 export default LandingView;

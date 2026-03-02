@@ -1,4 +1,5 @@
 import { sanitizeFileName } from '@/utils';
+import { convertVaultMentions } from '@/utils/vault-mentions';
 
 import {
   buildDocumentPreviewPayload,
@@ -17,11 +18,17 @@ export async function executeSendAgentMessage(
     files = null,
     fileAttachments = null,
     onUploadProgress = null,
+    vaultKeys = null,
   },
   { getState, signal },
   { notifyFlowNotification, notifyAgentStreamEvent } = {}
 ) {
   void fileAttachments;
+
+  // Convert display format (/VARIABLE) to API format ({{VARIABLE}})
+  // Only converts valid vault mentions, not URLs or file paths
+  const apiMessage = convertVaultMentions(message, vaultKeys);
+
   const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
   const state = getState();
   const token = state.auth.token;
@@ -40,7 +47,7 @@ export async function executeSendAgentMessage(
       const apiFormData = new FormData();
       apiFormData.append('embedding_provider', 'openai');
       apiFormData.append('embedding_model', 'text-embedding-3-large');
-      apiFormData.append('user_request', message || '');
+      apiFormData.append('user_request', apiMessage || '');
 
       // For inputs, append as Blob without filename
       const inputsBlob = new Blob(['{}'], { type: 'application/json' });
@@ -353,8 +360,8 @@ export async function executeSendAgentMessage(
 
   if (hasFileUpload) {
     const formData = new FormData();
-    if (message) {
-      formData.append('message', message);
+    if (apiMessage) {
+      formData.append('message', apiMessage);
     }
     formData.append('orchestration_mode', orchestration_mode);
 
@@ -367,7 +374,7 @@ export async function executeSendAgentMessage(
   } else {
     headers['Content-Type'] = 'application/json';
     requestBody = JSON.stringify({
-      message,
+      message: apiMessage,
       orchestration_mode,
     });
   }

@@ -1,54 +1,54 @@
- import { useState, useEffect } from 'react';
- import { useDispatch, useSelector } from 'react-redux';
- import { Plus, Trash2, Edit, Check, X } from 'lucide-react';
- import { useForm } from 'react-hook-form';
- import {
-   createColumnHelper,
-   flexRender,
-   getCoreRowModel,
-   getSortedRowModel,
-   getPaginationRowModel,
-   useReactTable,
- } from '@tanstack/react-table';
- import { toast } from 'sonner';
- 
- import {
-   fetchProjects,
-   createProject,
-   updateProject,
-   deleteProject,
-   setPagination,
- } from '@/redux/slices/projectSlice';
- import { fetchCustomers } from '@/redux/slices/customerSlice';
- 
- import { Button } from '@/components/ui/button';
- import {
-   Dialog,
-   DialogContent,
-   DialogDescription,
-   DialogHeader,
-   DialogTitle,
-   DialogFooter,
- } from '@/components/ui/dialog';
- import {
-   Form,
-   FormControl,
-   FormField,
-   FormItem,
-   FormLabel,
-   FormMessage,
- } from '@/components/ui/form';
- import { Input } from '@/components/ui/input';
- import {
-   Select,
-   SelectContent,
-   SelectItem,
-   SelectTrigger,
-   SelectValue,
- } from '@/components/ui/select';
- import { Textarea } from '@/components/ui/textarea';
- import { Switch } from '@/components/ui/switch';
- import { Skeleton } from '@/components/ui/skeleton';
+import { useState, useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { Plus, Trash2, Edit, Check, X } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import {
+  createColumnHelper,
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  getPaginationRowModel,
+  useReactTable,
+} from '@tanstack/react-table';
+import { toast } from 'sonner';
+
+import {
+  fetchProjects,
+  createProject,
+  updateProject,
+  deleteProject,
+  setPagination,
+} from '@/redux/slices/projectSlice';
+import { fetchCustomers } from '@/redux/slices/customerSlice';
+
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
@@ -65,7 +65,7 @@ import {
   EmptyContent,
   EmptyMedia,
 } from '@/components/ui/empty';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
@@ -165,7 +165,7 @@ const buildProjectPayload = (formData) => {
 
   if (isGstApplicable) {
     const gstPercentage = toOptionalNumber(formData.gst_percentage);
-    payload.gst_percentage = gstPercentage !== undefined ? Number(gstPercentage.toFixed(2)) : 18.00;
+    payload.gst_percentage = gstPercentage !== undefined ? Number(gstPercentage.toFixed(2)) : 18.0;
   } else {
     payload.gst_percentage = 0;
   }
@@ -526,7 +526,7 @@ export default function Projects() {
       )}
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-4xl">
+        <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{isEditMode ? 'Edit Project' : 'Create Project'}</DialogTitle>
             <DialogDescription>
@@ -856,7 +856,7 @@ export default function Projects() {
 
       <ConfirmDialog
         open={deleteDialogOpen}
-        onOpenChange={setDeleteDialogOpen}
+        onClose={setDeleteDialogOpen}
         onConfirm={handleDeleteConfirm}
         title="Delete Project"
         description={`Are you sure you want to delete "${projectToDelete?.name}"? This action cannot be undone.`}

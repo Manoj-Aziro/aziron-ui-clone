@@ -4,9 +4,10 @@ import { EmptyState } from '@/components/EmptyState';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CreateVaultDialog } from '@/components/vault/CreateVaultDialog';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { VaultTable } from '@/components/vault';
 import { getVaults, deleteVault } from '@/services/apiService';
+import { invalidateVaultCache } from '@/hooks/use-vault-value';
 import { toast } from 'sonner';
 
 // Mock function to simulate API call
@@ -67,6 +68,8 @@ function Vaults() {
     setDeleteLoading(true);
     try {
       await deleteVault(deleteDialog.key);
+      // Invalidate cache for the deleted key
+      invalidateVaultCache(deleteDialog.key);
       setSecrets((prev) => prev.filter((v) => v.key !== deleteDialog.key));
       setDeleteDialog({ open: false, key: null });
     } catch {
@@ -159,16 +162,24 @@ function Vaults() {
 
       {loading && <VaultTable vaults={[]} loading={true} />}
 
-      {/* Custom Confirm Dialog for Delete */}
       <ConfirmDialog
         open={deleteDialog.open}
-        title="Delete"
-        description="Are you sure you want to delete this vault key? This action cannot be undone."
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
-        loading={deleteLoading}
+        onClose={(isOpen) => {
+          if (!isOpen) {
+            setDeleteDialog({ open: false, key: null });
+          }
+        }}
         onConfirm={handleConfirmDelete}
-        onCancel={() => setDeleteDialog({ open: false, key: null })}
+        title="Delete Secret"
+        description={
+          <div className="h-[120px] px-6 flex items-center justify-center">
+            You are about to permanently delete the secret: {deleteDialog.key}
+          </div>
+        }
+        confirmText="Delete"
+        cancelText="Cancel"
+        variant="destructive"
+        loading={deleteLoading}
       />
     </section>
   );

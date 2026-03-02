@@ -3,6 +3,7 @@ import axios from 'axios';
 import { jwtDecode } from 'jwt-decode';
 
 import { API_ENDPOINTS } from '@/constants';
+import { clearVaultCache } from '@/utils/vault-cache';
 
 export const initialAuthState = {
   isAuthenticated: false,
@@ -105,6 +106,9 @@ const authSlice = createSlice({
   initialState: initialAuthState,
   reducers: {
     logout: (state) => {
+      // Clear vault cache on logout for security
+      clearVaultCache();
+
       state.isAuthenticated = false;
       state.user = null;
       state.token = null;
@@ -115,6 +119,9 @@ const authSlice = createSlice({
       state.error = null;
     },
     resetAuth: (state) => {
+      // Clear vault cache on reset for security
+      clearVaultCache();
+
       state.isAuthenticated = false;
       state.user = null;
       state.token = null;
