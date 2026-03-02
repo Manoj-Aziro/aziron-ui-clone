@@ -418,6 +418,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         message: trimmed,
         agent,
         conversationId,
+        vaultKeys: allVaults.map((v) => v.key),
       })
     );
     activeRequestRef.current = request;
