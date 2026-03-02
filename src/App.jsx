@@ -24,6 +24,7 @@ const TemplatesPage = lazy(() => import('@/pages/Templates'));
 const UsagePage = lazy(() => import('@/pages/Usage'));
 const ResourcesPage = lazy(() => import('@/pages/Resources'));
 const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
+const WorkspacePage = lazy(() => import('@/pages/Workspace'));
 
 // Invoice Management Pages (Admin Only)
 const InvoiceDashboard = lazy(() => import('@/pages/invoice/Dashboard'));
@@ -179,6 +180,7 @@ function App() {
                 <Route path="usage" element={<UsagePage />} />
                 <Route path="resources" element={<ResourcesPage />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
+                <Route path="workspace" element={<WorkspacePage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Route>

@@ -37,8 +37,20 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
   const iframeUrl = token 
     ? `${pulseBaseUrl}/pulse/${pulseId}/?token=${encodeURIComponent(token)}`
     : `${pulseBaseUrl}/pulse/${pulseId}/`;
-  console.log('🔗 PulseIDE iframe URL:', iframeUrl);
-  console.log('🔑 JWT token present:', !!token);
+  const pulseOrigin = (() => {
+    try {
+      return new URL(pulseBaseUrl).origin;
+    } catch {
+      return pulseBaseUrl;
+    }
+  })();
+
+  if (import.meta.env.DEV) {
+    console.log('🔗 PulseIDE iframe URL:', iframeUrl);
+    console.log('🔑 JWT token present:', !!token);
+  }
+
+  const resolvedError = error || (!pulseId ? 'No pulse ID provided' : null);
 
   // Auto-dismiss password info after 10 seconds
   useEffect(() => {
@@ -52,7 +64,6 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
 
   useEffect(() => {
     if (!pulseId) {
-      setError('No pulse ID provided');
       return;
     }
 
@@ -67,8 +78,8 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
         const messenger = getPulseMessenger();
         messengerRef.current = messenger;
 
-        // Initialize with iframe reference
-        messenger.init(iframeRef.current, pulseBaseUrl);
+        // postMessage targetOrigin must be a normalized origin, not a full URL with path.
+        messenger.init(iframeRef.current, pulseOrigin);
 
         // Subscribe to VS Code events
         const unsubscribers = [];
@@ -135,7 +146,9 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
         setLoading(false);
         setError(null);
 
-        console.log('[PulseIDE] Messenger initialized successfully');
+        if (import.meta.env.DEV) {
+          console.log('[PulseIDE] Messenger initialized successfully');
+        }
       } catch (err) {
         console.error('[PulseIDE] Failed to initialize messenger:', err);
         setError(err.message);
@@ -170,7 +183,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
       // Note: We don't destroy the messenger singleton here
       // as it may be reused by other instances
     };
-  }, [pulseId, pulseBaseUrl, onFileOpened, onError]);
+  }, [pulseId, pulseOrigin, onFileOpened, onError]);
 
   // Retry loading
   const handleRetry = () => {
@@ -184,7 +197,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
   };
 
   // Error state
-  if (error) {
+  if (resolvedError) {
     return (
       <div className="flex items-center justify-center h-full p-8">
         <Alert variant="destructive" className="max-w-md">
@@ -193,7 +206,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
             <div className="flex flex-col gap-4">
               <div>
                 <p className="font-semibold">Failed to load workspace</p>
-                <p className="text-sm mt-1">{error}</p>
+                <p className="text-sm mt-1">{resolvedError}</p>
                 <p className="text-xs text-muted-foreground mt-2">Pulse ID: {pulseId}</p>
               </div>
               <Button onClick={handleRetry} variant="outline" size="sm">

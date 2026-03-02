@@ -2,11 +2,12 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { joinBackendUrl } from '@/lib/backendUrl';
 import { sanitizeFileName } from '@/utils';
-import { createMessageId } from './chat/shared';
 
 const generateId = () =>
-  typeof window.crypto !== 'undefined' && window.crypto.randomUUID
-    ? window.crypto.randomUUID()
+  typeof globalThis !== 'undefined' &&
+  globalThis.crypto &&
+  typeof globalThis.crypto.randomUUID === 'function'
+    ? globalThis.crypto.randomUUID()
     : `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
 const PREVIEW_VIEW_TYPE = 'preview';

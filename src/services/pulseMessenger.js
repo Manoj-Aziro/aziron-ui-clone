@@ -8,14 +8,59 @@
  * - Promise-based request-response pattern using unique requestIds
  */
 
-// Allowed origins for postMessage (whitelist)
-const ALLOWED_ORIGINS = [
+const DEFAULT_ALLOWED_ORIGINS = [
   'http://localhost:8080',      // Aziron Server (dev)
   'http://localhost:8081',      // Aziron Pulse (dev)
   'http://localhost:3000',      // Aziron UI (dev)
   'https://api.aziron.com',     // Production API
   'https://aziron.com',         // Production UI
 ];
+
+const normalizeOrigin = (value) => {
+  if (!value || typeof value !== 'string') {
+    return null;
+  }
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
+};
+
+const getAllowedOrigins = () => {
+  const originSet = new Set();
+
+  DEFAULT_ALLOWED_ORIGINS.forEach((origin) => {
+    const normalized = normalizeOrigin(origin);
+    if (normalized) {
+      originSet.add(normalized);
+    }
+  });
+
+  const envPulseOrigin = normalizeOrigin(import.meta.env?.VITE_PULSE_BASE_URL);
+  if (envPulseOrigin) {
+    originSet.add(envPulseOrigin);
+  }
+
+  const envBackendOrigin = normalizeOrigin(import.meta.env?.VITE_BACKEND_BASE_URL);
+  if (envBackendOrigin) {
+    originSet.add(envBackendOrigin);
+  }
+
+  const windowOrigin =
+    typeof window !== 'undefined' && window.location?.origin ? window.location.origin : null;
+  if (windowOrigin) {
+    originSet.add(windowOrigin);
+  }
+
+  return originSet;
+};
+
+const debugLog = (...args) => {
+  if (import.meta.env?.DEV) {
+    console.log(...args);
+  }
+};
 
 // Message types
 export const MESSAGE_TYPES = {
@@ -61,17 +106,26 @@ class PulseMessenger {
       throw new Error('Invalid iframe reference');
     }
 
-    if (!ALLOWED_ORIGINS.includes(targetOrigin)) {
-      throw new Error(`Origin not allowed: ${targetOrigin}`);
+    const normalizedTargetOrigin = normalizeOrigin(targetOrigin);
+    if (!normalizedTargetOrigin) {
+      throw new Error(`Invalid target origin: ${targetOrigin}`);
     }
 
+    const allowedOrigins = getAllowedOrigins();
+    if (!allowedOrigins.has(normalizedTargetOrigin)) {
+      throw new Error(`Origin not allowed: ${normalizedTargetOrigin}`);
+    }
+
+    // Idempotent init: prevent duplicated message listeners on re-init.
+    window.removeEventListener('message', this.messageHandler);
+
     this.iframeWindow = iframe.contentWindow;
-    this.targetOrigin = targetOrigin;
+    this.targetOrigin = normalizedTargetOrigin;
 
     // Add message listener
     window.addEventListener('message', this.messageHandler);
 
-    console.log('[PulseMessenger] Initialized with origin:', targetOrigin);
+    debugLog('[PulseMessenger] Initialized with origin:', this.targetOrigin);
   }
 
   /**
@@ -90,7 +144,7 @@ class PulseMessenger {
     this.listeners.clear();
     this.iframeWindow = null;
     
-    console.log('[PulseMessenger] Destroyed');
+    debugLog('[PulseMessenger] Destroyed');
   }
 
   /**
@@ -98,9 +152,18 @@ class PulseMessenger {
    * @param {MessageEvent} event
    */
   handleMessage(event) {
-    // Validate origin
-    if (!ALLOWED_ORIGINS.includes(event.origin)) {
-      console.warn('[PulseMessenger] Blocked message from untrusted origin:', event.origin);
+    // Ensure messenger is initialized before accepting messages.
+    if (!this.iframeWindow || !this.targetOrigin) {
+      return;
+    }
+
+    // Validate message source and origin strictly against configured iframe.
+    if (event.source !== this.iframeWindow) {
+      return;
+    }
+
+    if (event.origin !== this.targetOrigin) {
+      console.warn('[PulseMessenger] Blocked message from unexpected origin:', event.origin);
       return;
     }
 
@@ -111,7 +174,7 @@ class PulseMessenger {
       return;
     }
 
-    console.log('[PulseMessenger] Received message:', { type, payload, requestId });
+    debugLog('[PulseMessenger] Received message:', { type, payload, requestId });
 
     // Handle response messages (for pending requests)
     if (type === MESSAGE_TYPES.RESPONSE && requestId) {
@@ -170,7 +233,7 @@ class PulseMessenger {
       const message = { type, payload, requestId };
       this.iframeWindow.postMessage(message, this.targetOrigin);
 
-      console.log('[PulseMessenger] Sent command:', message);
+      debugLog('[PulseMessenger] Sent command:', message);
     });
   }
 
