@@ -27,6 +27,7 @@ const formatNodeValue = (value) =>
 export const FlowBuilderTopBar = memo(function FlowBuilderTopBar({
   flowName,
   flowVersionLabel,
+  isEditMode,
   isEditingFlowName,
   editingFlowName,
   onEditingFlowNameChange,
@@ -36,8 +37,8 @@ export const FlowBuilderTopBar = memo(function FlowBuilderTopBar({
   onFlowNameEdit,
   onExecuteFlow,
   onSubmit,
-  onSaveAsNewVersion,
-  isSaveAsNewVersionDisabled,
+  onSaveVersion,
+  isSaveVersionDisabled,
   versions,
   selectedVersion,
   onVersionChange,
@@ -141,18 +142,20 @@ export const FlowBuilderTopBar = memo(function FlowBuilderTopBar({
           className="h-8 px-2 text-xs"
           onClick={onSubmit}
         >
-          Submit
+          {isEditMode ? 'Update' : 'Save'}
         </Button>
-        <Button
-          variant="outline"
-          type="button"
-          size="sm"
-          className="h-8 px-2 text-xs"
-          onClick={onSaveAsNewVersion}
-          disabled={isSaveAsNewVersionDisabled}
-        >
-          Save as New Version
-        </Button>
+        {isEditMode && (
+          <Button
+            variant="outline"
+            type="button"
+            size="sm"
+            className="h-8 px-2 text-xs"
+            onClick={onSaveVersion}
+            disabled={isSaveVersionDisabled}
+          >
+            Save Version
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -161,6 +164,7 @@ export const FlowBuilderTopBar = memo(function FlowBuilderTopBar({
 FlowBuilderTopBar.propTypes = {
   flowName: PropTypes.string.isRequired,
   flowVersionLabel: PropTypes.string,
+  isEditMode: PropTypes.bool,
   isEditingFlowName: PropTypes.bool.isRequired,
   editingFlowName: PropTypes.string.isRequired,
   onEditingFlowNameChange: PropTypes.func.isRequired,
@@ -170,8 +174,8 @@ FlowBuilderTopBar.propTypes = {
   onFlowNameEdit: PropTypes.func.isRequired,
   onExecuteFlow: PropTypes.func.isRequired,
   onSubmit: PropTypes.func.isRequired,
-  onSaveAsNewVersion: PropTypes.func.isRequired,
-  isSaveAsNewVersionDisabled: PropTypes.bool,
+  onSaveVersion: PropTypes.func,
+  isSaveVersionDisabled: PropTypes.bool,
   versions: PropTypes.arrayOf(
     PropTypes.shape({
       value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
@@ -187,7 +191,9 @@ FlowBuilderTopBar.propTypes = {
 
 FlowBuilderTopBar.defaultProps = {
   flowVersionLabel: 'v1.0.0',
-  isSaveAsNewVersionDisabled: false,
+  isEditMode: false,
+  onSaveVersion: undefined,
+  isSaveVersionDisabled: false,
   versions: [],
   selectedVersion: null,
   onVersionChange: undefined,

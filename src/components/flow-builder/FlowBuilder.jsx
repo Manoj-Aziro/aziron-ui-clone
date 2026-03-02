@@ -43,6 +43,7 @@ import { nodeTypes, edgeTypes } from './FlowNodes';
 import './flow-builder.css';
 
 const FLOW_MIN_ZOOM = 0.42;
+const FLOW_INITIAL_FIT_MIN_ZOOM = 0.68;
 const FLOW_WRAP_COLUMNS = 6;
 const FLOW_WRAP_X_GAP = 420;
 const FLOW_WRAP_Y_GAP = 190;
@@ -483,21 +484,21 @@ function FlowBuilderCanvas({
       /*
       console.log('Loading mock flow data for testing...');
       const convertedFlow = convertBackendFlowToReactFlow(MOCK_FLOW_RESPONSE);
-      
+
       if (convertedFlow.nodes?.length) {
         setNodes(convertedFlow.nodes);
       }
       if (convertedFlow.edges?.length) {
         setEdges(convertedFlow.edges);
       }
-      
+
       // Update flow metadata
       setFlowMetadata({
         name: MOCK_FLOW_RESPONSE.name || 'Untitled Flow',
         description: MOCK_FLOW_RESPONSE.description || '',
         version: MOCK_FLOW_RESPONSE.version || '1.0.0',
       });
-      
+
       toast.success('Mock flow loaded for testing');
       */
 
@@ -1343,7 +1344,7 @@ function FlowBuilderCanvas({
       instance.fitView({
         padding: 0.24,
         includeHiddenNodes: true,
-        minZoom: FLOW_MIN_ZOOM,
+        minZoom: FLOW_INITIAL_FIT_MIN_ZOOM,
         maxZoom: 1,
         duration,
       });
@@ -1702,7 +1703,7 @@ function FlowBuilderCanvas({
   );
 
   const submitFlow = useCallback(
-    async ({ saveAsNewVersion = false } = {}) => {
+    async (saveAsNewVersion = false) => {
       try {
         const flowPayload = buildBackendFlowPayload({
           nodes,
@@ -1729,12 +1730,12 @@ function FlowBuilderCanvas({
     [edges, flowMetadata, nodes, onSubmit, selectedVersion]
   );
 
-  const handleSubmit = useCallback(() => {
-    submitFlow({ saveAsNewVersion: false });
+  const handleUpdate = useCallback(() => {
+    submitFlow(false);
   }, [submitFlow]);
 
-  const handleSaveAsNewVersion = useCallback(() => {
-    submitFlow({ saveAsNewVersion: true });
+  const handleSaveVersion = useCallback(() => {
+    submitFlow(true);
   }, [submitFlow]);
 
   // Add state for editing flow name
@@ -1798,9 +1799,10 @@ function FlowBuilderCanvas({
         onFlowNameCancel={handleFlowNameCancel}
         onFlowNameEdit={handleFlowNameEdit}
         onExecuteFlow={handleExecuteFlow}
-        onSubmit={handleSubmit}
-        onSaveAsNewVersion={handleSaveAsNewVersion}
-        isSaveAsNewVersionDisabled={!flowId}
+        isEditMode={Boolean(flowId)}
+        onSubmit={handleUpdate}
+        onSaveVersion={handleSaveVersion}
+        isSaveVersionDisabled={!flowId}
         versions={availableVersions}
         selectedVersion={selectedVersion}
         onVersionChange={handleVersionChange}
@@ -1858,7 +1860,7 @@ function FlowBuilderCanvas({
               fitViewOptions={{
                 padding: 0.24,
                 includeHiddenNodes: true,
-                minZoom: FLOW_MIN_ZOOM,
+                minZoom: FLOW_INITIAL_FIT_MIN_ZOOM,
                 maxZoom: 1,
               }}
               attributionPosition="bottom-right"
