@@ -12,14 +12,7 @@ import {
   useNodesState,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import {
-  IconListCheck,
-  IconListDetails,
-  IconPlayerPlay,
-  IconTool,
-  IconLock,
-  IconDatabase,
-} from '@tabler/icons-react';
+import { IconPlayerPlay, IconTool, IconLock, IconDatabase } from '@tabler/icons-react';
 import { toast } from 'sonner';
 
 import { getFlow, createFlow } from '@/services/apiService';
@@ -46,7 +39,7 @@ import { nodeTypes, edgeTypes } from './FlowNodes';
 
 import './flow-builder.css';
 
-import { BugPlay } from 'lucide-react';
+import { BugPlay, X } from 'lucide-react';
 
 const FLOW_MIN_ZOOM = 0.42;
 const FLOW_WRAP_COLUMNS = 6;
@@ -675,17 +668,6 @@ function FlowBuilderCanvas({
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
   }, []);
-
-  const handleExport = useCallback(async () => {
-    const payload = serializeFlow(nodes, edges);
-
-    try {
-      await navigator.clipboard.writeText(payload);
-      toast.success('Flow copied to clipboard.');
-    } catch {
-      toast.success('Flow ready to copy. Select and copy manually.');
-    }
-  }, [edges, nodes]);
 
   const handleDeleteNode = useCallback(
     (nodeId) => {
@@ -1715,7 +1697,7 @@ function FlowBuilderCanvas({
 
   return (
     <>
-      <div className="flex justify-between p-4 border-b border-border">
+      <div className="flex justify-between p-3 border-b border-border">
         <div className="flex items-center">
           {isEditingFlowName ? (
             <div className="flex items-center gap-2">
@@ -1724,7 +1706,7 @@ function FlowBuilderCanvas({
                 onChange={(e) => setEditingFlowName(e.target.value)}
                 onKeyDown={handleFlowNameKeyDown}
                 onBlur={handleFlowNameSave}
-                className="text-xl h-8 min-w-[200px]"
+                className="text-lg h-7 min-w-[180px]"
                 autoFocus
                 placeholder="Enter flow name"
               />
@@ -1747,7 +1729,7 @@ function FlowBuilderCanvas({
             </div>
           ) : (
             <h2
-              className="text-xl cursor-pointer hover:text-blue-600 transition-colors"
+              className="text-lg font-semibold cursor-pointer hover:text-blue-600 transition-colors"
               onClick={handleFlowNameEdit}
               title="Click to edit flow name"
             >
@@ -1755,19 +1737,12 @@ function FlowBuilderCanvas({
             </h2>
           )}
         </div>
-        <div className="flex flex-row gap-x-2">
-          <Button variant="outline" type="button" size="sm" onClick={handleExport}>
-            <IconListDetails stroke={2} />
-            Runs
-          </Button>
-          <Button variant="outline" type="button" size="sm" onClick={handleExport}>
-            <IconListCheck stroke={2} />
-            Versions
-          </Button>
+        <div className="flex flex-row gap-x-1.5">
           <Button
             variant="outline"
             type="button"
             size="sm"
+            className="h-8 px-2 text-xs gap-1 [&_svg]:size-3.5"
             onClick={async () => {
               // Always build the latest execution order from current nodes/edges
               const adjacencyList = new Map();
@@ -1826,6 +1801,7 @@ function FlowBuilderCanvas({
             variant="outline"
             type="button"
             size="sm"
+            className="h-8 px-2 text-xs gap-1 [&_svg]:size-3.5"
             onClick={handleExecuteFlow}
             disabled={!onExecute && isExecuting}
           >
@@ -1838,7 +1814,13 @@ function FlowBuilderCanvas({
               </>
             )}
           </Button>
-          <Button variant="outline" type="button" size="sm" onClick={handleSubmit}>
+          <Button
+            variant="outline"
+            type="button"
+            size="sm"
+            className="h-8 px-2 text-xs"
+            onClick={handleSubmit}
+          >
             Submit
           </Button>
         </div>
@@ -1962,12 +1944,26 @@ function FlowBuilderCanvas({
             style={{ right: 0, overflowY: 'auto', maxHeight: '100vh' }}
           >
             {selectedNode ? (
-              <NodeConfigPanel
-                node={selectedNode}
-                nodes={nodes}
-                edges={edges}
-                onUpdateNode={handleUpdateNode}
-              />
+              <>
+                <div className="sticky top-0 z-10 flex items-center justify-end border-b border-border bg-background/95 px-2 py-1.5 backdrop-blur">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    type="button"
+                    className="h-7 w-7"
+                    onClick={() => setSelectedNode(null)}
+                    aria-label="Close node details"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+                <NodeConfigPanel
+                  node={selectedNode}
+                  nodes={nodes}
+                  edges={edges}
+                  onUpdateNode={handleUpdateNode}
+                />
+              </>
             ) : (
               <>
                 <div className="p-4">

@@ -112,42 +112,33 @@ function ResizableLayout({ children, className, ...props }) {
   }, [clearAgentSelection]);
 
   const onToggle = useCallback(() => {
-    if (!isFullWidth) {
-      setIsFullWidth(true);
+    setIsFullWidth((previous) => !previous);
+  }, []);
 
-      scheduleResize(() => {
+  useEffect(() => {
+    scheduleResize(() => {
+      if (isFullWidth) {
         const url = new URL(window.location.href);
         url.searchParams.set(AGNT_CHAT_PAN_STAT, EXP);
         window.history.replaceState(null, '', url.toString());
 
         safeResizeWithRetry(rightPanelApiRef, EXP);
         safeResizeWithRetry(leftPanelApiRef, ZERO);
-      });
-    } else {
-      setIsFullWidth(false);
+        return;
+      }
 
-      scheduleResize(() => {
-        safeResizeWithRetry(rightPanelApiRef, DEF_RIGHT);
-        safeResizeWithRetry(leftPanelApiRef, DEF_LEFT);
-      });
-    }
+      safeResizeWithRetry(rightPanelApiRef, DEF_RIGHT);
+      safeResizeWithRetry(leftPanelApiRef, DEF_LEFT);
+    });
   }, [isFullWidth, safeResizeWithRetry, scheduleResize]);
 
   const closePan = useCallback(() => {
     setIsFullWidth(false);
-
-    safeResizeWithRetry(rightPanelApiRef, DEF_RIGHT);
-    safeResizeWithRetry(leftPanelApiRef, DEF_LEFT);
-  }, [safeResizeWithRetry]);
+  }, []);
 
   const setPreview = useCallback(() => {
     setIsFullWidth(true);
-
-    scheduleResize(() => {
-      safeResizeWithRetry(rightPanelApiRef, EXP);
-      safeResizeWithRetry(leftPanelApiRef, ZERO);
-    }, 1);
-  }, [safeResizeWithRetry, scheduleResize]);
+  }, []);
 
   return (
     <ResizableLayoutContext.Provider
