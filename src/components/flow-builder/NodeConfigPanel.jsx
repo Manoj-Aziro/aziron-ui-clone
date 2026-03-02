@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import PropTypes from 'prop-types';
 import { toast } from 'sonner';
+import { Streamdown } from 'streamdown';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -24,6 +25,7 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
   const [showOutputs, setShowOutputs] = useState(true);
   const [showDependencies, setShowDependencies] = useState(true);
   const [showConfig, setShowConfig] = useState(true);
+  const [showExecutionPayload, setShowExecutionPayload] = useState(true);
 
   if (!node) {
     return (
@@ -49,6 +51,57 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
   const nodeInputs = node.data?.inputs || {};
   const nodeOutputs = node.data?.outputs || {};
   const nodeConfig = node.data?.config || {};
+  const nodeExecutionDetails = node.data?.executionDetails || null;
+  const hasStreamInput = nodeExecutionDetails?.nodeInput !== undefined;
+  const hasStreamOutput = nodeExecutionDetails?.nodeOutput !== undefined;
+  const hasExecutionPayload = hasStreamInput || hasStreamOutput;
+  const nodeInputConfigCode =
+    nodeExecutionDetails?.nodeInput &&
+    typeof nodeExecutionDetails.nodeInput === 'object' &&
+    nodeExecutionDetails.nodeInput !== null
+      ? nodeExecutionDetails.nodeInput?.node_config?.code
+      : '';
+  const nodeInputCodeLanguage =
+    nodeExecutionDetails?.nodeInput &&
+    typeof nodeExecutionDetails.nodeInput === 'object' &&
+    nodeExecutionDetails.nodeInput !== null
+      ? nodeExecutionDetails.nodeInput?.node_config?.language
+      : '';
+  const hasNodeInputCode = typeof nodeInputConfigCode === 'string' && nodeInputConfigCode.trim();
+  const payloadStreamdownClass =
+    'prose prose-sm max-w-none dark:prose-invert flow-builder__payload-streamdown';
+  const payloadStreamdownControls = {
+    code: false,
+    table: false,
+    mermaid: false,
+  };
+
+  const formatExecutionPayload = (payload) => {
+    if (payload === undefined) {
+      return 'Not available';
+    }
+    if (payload === null) {
+      return 'null';
+    }
+    if (typeof payload === 'string') {
+      return payload;
+    }
+    try {
+      return JSON.stringify(payload, null, 2);
+    } catch {
+      return String(payload);
+    }
+  };
+
+  const toPayloadMarkdown = (payload) => {
+    const formatted = formatExecutionPayload(payload);
+    return `\`\`\`json\n${formatted}\n\`\`\``;
+  };
+
+  const toCodeMarkdown = (code, language) => {
+    const resolvedLanguage = typeof language === 'string' ? language.trim() : '';
+    return `\`\`\`${resolvedLanguage || 'javascript'}\n${code}\n\`\`\``;
+  };
 
   // Helper to auto-suggest mappings for unmapped inputs
   const suggestMappings = () => {
@@ -63,7 +116,7 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
         // Auto-assign first dependency
         const firstDep = dependencies[0];
         const outputKeys = Object.keys(firstDep.outputs);
-        
+
         updatedInputs[key] = {
           ...input,
           sourceNode: firstDep.id,
@@ -224,14 +277,14 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
   };
 
   return (
-    <div className="space-y-4 p-4">
+    <div className="space-y-3 p-3">
       {/* Node Info */}
       <div>
         <h3 className="text-lg font-semibold">{node.data?.label || 'Untitled Node'}</h3>
-        <p className="text-sm text-muted-foreground mt-1">
+        <p className="text-sm text-muted-foreground mt-0.5">
           {node.data?.description || 'No description'}
         </p>
-        <div className="flex gap-2 mt-2">
+        <div className="flex gap-2 mt-1.5">
           <span className="px-2 py-1 text-xs rounded border bg-background">
             {node.data?.nodeType || 'Unknown'}
           </span>
@@ -242,6 +295,83 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
       </div>
 
       <Separator />
+
+      {/* Latest Stream Execution Payload */}
+      {hasExecutionPayload && (
+        <>
+          <div>
+            <button
+              type="button"
+              className="flex items-center justify-between w-full text-sm font-medium"
+              onClick={() => setShowExecutionPayload(!showExecutionPayload)}
+            >
+              <span>Latest Stream Payload</span>
+              {showExecutionPayload ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
+            </button>
+            {showExecutionPayload && (
+              <div className="mt-1.5 space-y-1.5">
+                <div className="p-1.5 border rounded text-xs">
+                  <p className="text-muted-foreground">
+                    Event:{' '}
+                    <span className="font-medium text-foreground">
+                      {nodeExecutionDetails.eventType}
+                    </span>
+                  </p>
+                  <p className="text-muted-foreground">
+                    Updated:{' '}
+                    <span className="font-medium text-foreground">
+                      {nodeExecutionDetails.timestamp || 'N/A'}
+                    </span>
+                  </p>
+                </div>
+
+                {hasNodeInputCode && (
+                  <div>
+                    <Label className="text-xs">node_config.code</Label>
+                    <div className="mt-1 max-h-56 overflow-auto rounded border bg-muted/40 p-1.5">
+                      <Streamdown
+                        className={payloadStreamdownClass}
+                        controls={payloadStreamdownControls}
+                      >
+                        {toCodeMarkdown(nodeInputConfigCode, nodeInputCodeLanguage)}
+                      </Streamdown>
+                    </div>
+                  </div>
+                )}
+
+                {hasStreamInput && (
+                  <div>
+                    <Label className="text-xs">node_input</Label>
+                    <div className="mt-1 max-h-56 overflow-auto rounded border bg-muted/40 p-1.5 text-[11px] leading-relaxed">
+                      <Streamdown
+                        className={payloadStreamdownClass}
+                        controls={payloadStreamdownControls}
+                      >
+                        {toPayloadMarkdown(nodeExecutionDetails.nodeInput)}
+                      </Streamdown>
+                    </div>
+                  </div>
+                )}
+
+                {hasStreamOutput && (
+                  <div>
+                    <Label className="text-xs">node_output</Label>
+                    <div className="mt-1 max-h-56 overflow-auto rounded border bg-muted/40 p-1.5 text-[11px] leading-relaxed">
+                      <Streamdown
+                        className={payloadStreamdownClass}
+                        controls={payloadStreamdownControls}
+                      >
+                        {toPayloadMarkdown(nodeExecutionDetails.nodeOutput)}
+                      </Streamdown>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          <Separator />
+        </>
+      )}
 
       {/* Dependencies Section */}
       <div>
@@ -296,7 +426,7 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
                 const mappedInputs = Object.entries(nodeInputs).filter(
                   ([, input]) => input.source === 'node' && input.sourceNode === dep.id
                 );
-                
+
                 return (
                   <div key={dep.id} className="text-xs space-y-1">
                     <div className="font-medium text-muted-foreground">{dep.name}</div>
@@ -483,7 +613,9 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
                               key,
                               'value',
                               input.type === 'number'
-                                ? e.target.value === '' ? null : parseFloat(e.target.value)
+                                ? e.target.value === ''
+                                  ? null
+                                  : parseFloat(e.target.value)
                                 : e.target.value
                             )
                           }

@@ -71,6 +71,26 @@
   color: var(--flow-text);
 }
 
+.flow-builder__payload-streamdown [data-streamdown='code-block'] {
+  margin: 0;
+  border-radius: 0.5rem;
+}
+
+.flow-builder__payload-streamdown [data-streamdown='code-block-header'] {
+  padding: 0.25rem 0.5rem;
+}
+
+.flow-builder__payload-streamdown [data-streamdown='code-block-body'] {
+  padding: 0.35rem 0.5rem !important;
+}
+
+.flow-builder__payload-streamdown [data-streamdown='code-block-body'] code > span::before {
+  display: none !important;
+  width: 0 !important;
+  margin-right: 0 !important;
+  content: none !important;
+}
+
 .flow-builder__palette {
   display: flex;
   flex-direction: column;

@@ -1,5 +1,6 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
+import { joinBackendUrl } from '@/lib/backendUrl';
 import { sanitizeFileName } from '@/utils';
 
 const generateId = () =>
@@ -21,6 +22,7 @@ const createInitialFlowExecutionState = () => ({
   currentNode: '',
   progress: null,
   nodeStatuses: {},
+  nodeDetails: {},
   events: [],
   lastEventType: null,
   updatedAt: null,
@@ -290,7 +292,6 @@ export const sendAgentMessage = createAsyncThunk(
   ) => {
     try {
       void fileAttachments;
-      const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
       const state = getState();
       const token = state.auth.token;
       const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
@@ -360,7 +361,7 @@ export const sendAgentMessage = createAsyncThunk(
             xhr.addEventListener('error', () => reject(new Error('Network error during upload')));
             xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
 
-            xhr.open('POST', `${baseUrl}/api/v1/flows/${agentId}/execute/stream`);
+            xhr.open('POST', joinBackendUrl(`/api/v1/flows/${agentId}/execute/stream`));
             xhr.setRequestHeader('Authorization', `Bearer ${token}`);
             xhr.send(apiFormData);
           });
@@ -484,7 +485,7 @@ export const sendAgentMessage = createAsyncThunk(
       // Flow agent without file upload
       if (isFlowAgent) {
         // Execute flow with SSE streaming using fetch
-        const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
+        const response = await fetch(joinBackendUrl(`/api/v1/flows/${agentId}/execute/stream`), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -594,11 +595,10 @@ export const sendAgentMessage = createAsyncThunk(
       } else {
         // Regular agent message
 
-        const baseStreamUrl = `${baseUrl}/api/v1/agents/${agentId}/stream`;
-
+        const baseStreamPath = `/api/v1/agents/${agentId}/stream`;
         const streamEndpoint = existingConversationId
-          ? `${baseStreamUrl}/${existingConversationId}`
-          : baseStreamUrl;
+          ? joinBackendUrl(`${baseStreamPath}/${existingConversationId}`)
+          : joinBackendUrl(baseStreamPath);
 
         const hasFileUpload = Boolean(files && files.length > 0);
         let requestBody;
@@ -1026,10 +1026,24 @@ const chatSlice = createSlice({
       const nodeName = event?.event?.node_name || event?.node_name || '';
       const nodeType = event?.event?.node_type || event?.node_type || '';
       const priority = event?.event?.priority || event?.priority || 'low';
+      const streamEventPayload = event?.event && typeof event.event === 'object' ? event.event : {};
+      const hasNodeInput =
+        Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_input') ||
+        Object.prototype.hasOwnProperty.call(event, 'node_input');
+      const hasNodeOutput =
+        Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_output') ||
+        Object.prototype.hasOwnProperty.call(event, 'node_output');
+      const nodeInput = hasNodeInput
+        ? (streamEventPayload?.node_input ?? event?.node_input)
+        : undefined;
+      const nodeOutput = hasNodeOutput
+        ? (streamEventPayload?.node_output ?? event?.node_output)
+        : undefined;
 
       // New execution stream: reset node statuses and timeline
       if (executionId && flowExecution.executionId && flowExecution.executionId !== executionId) {
         flowExecution.nodeStatuses = {};
+        flowExecution.nodeDetails = {};
         flowExecution.events = [];
       }
 
@@ -1060,10 +1074,38 @@ const chatSlice = createSlice({
         priority,
         flowStatus,
         timestamp,
+        nodeInput,
+        nodeOutput,
       });
 
       if (flowExecution.events.length > 150) {
         flowExecution.events = flowExecution.events.slice(-150);
+      }
+
+      if (nodeId) {
+        const existingNodeDetails = flowExecution.nodeDetails?.[nodeId] || {};
+        const nextNodeDetails = {
+          ...existingNodeDetails,
+          eventId,
+          executionId: executionId || flowExecution.executionId || null,
+          eventType,
+          nodeId,
+          nodeName: nodeName || existingNodeDetails.nodeName || '',
+          nodeType: nodeType || existingNodeDetails.nodeType || '',
+          priority,
+          flowStatus,
+          timestamp,
+        };
+
+        if (hasNodeInput) {
+          nextNodeDetails.nodeInput = nodeInput;
+        }
+
+        if (hasNodeOutput) {
+          nextNodeDetails.nodeOutput = nodeOutput;
+        }
+
+        flowExecution.nodeDetails[nodeId] = nextNodeDetails;
       }
 
       agentState.flowExecution = flowExecution;

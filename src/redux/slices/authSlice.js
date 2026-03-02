@@ -3,6 +3,7 @@ import axios from 'axios';
 import { jwtDecode } from 'jwt-decode';
 
 import { API_ENDPOINTS } from '@/constants';
+import { joinBackendUrl } from '@/lib/backendUrl';
 
 export const initialAuthState = {
   isAuthenticated: false,
@@ -26,7 +27,7 @@ export const login = createAsyncThunk(
       };
 
       const response = await axios.post(
-        `${import.meta.env.VITE_BACKEND_BASE_URL}${API_ENDPOINTS.AUTH.LOGIN}`,
+        joinBackendUrl(API_ENDPOINTS.AUTH.LOGIN),
         { username, password },
         config
       );
@@ -44,13 +45,8 @@ export const login = createAsyncThunk(
 
 export const ssoLogin = createAsyncThunk('auth/ssoLogin', async (code, { rejectWithValue }) => {
   try {
-    const backendUrl = import.meta.env.VITE_BACKEND_BASE_URL;
     const clientId = import.meta.env.VITE_MICROSOFT_CLIENT_ID;
     const tenantId = import.meta.env.VITE_MICROSOFT_TENANT_ID || 'common';
-
-    if (!backendUrl) {
-      throw new Error('VITE_BACKEND_BASE_URL is not defined in environment variables');
-    }
 
     if (!clientId) {
       throw new Error('VITE_MICROSOFT_CLIENT_ID is not defined in environment variables');
@@ -84,11 +80,7 @@ export const ssoLogin = createAsyncThunk('auth/ssoLogin', async (code, { rejectW
       },
     };
 
-    const response = await axios.post(
-      `${backendUrl}${API_ENDPOINTS.AUTH.LOGIN}`,
-      ssoPayload,
-      config
-    );
+    const response = await axios.post(joinBackendUrl(API_ENDPOINTS.AUTH.LOGIN), ssoPayload, config);
 
     return response.data;
   } catch (error) {

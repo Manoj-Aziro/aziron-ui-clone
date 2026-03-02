@@ -338,6 +338,7 @@ function FlowBuilderCanvas({
         data: {
           ...node.data,
           status: 'Idle',
+          executionDetails: null,
         },
       }))
     );
@@ -351,17 +352,24 @@ function FlowBuilderCanvas({
         data: {
           ...previous.data,
           status: 'Idle',
+          executionDetails: null,
         },
       };
     });
   }, [flowExecution?.executionId, setNodes]);
 
+  const nodeExecutionDetailsMap = useMemo(
+    () => flowExecution?.nodeDetails || {},
+    [flowExecution?.nodeDetails]
+  );
+
   useEffect(() => {
     const nodeStatuses = flowExecution?.nodeStatuses || {};
     const flowStatus = flowExecution?.flowStatus || '';
     const currentNodeId = flowExecution?.currentNode || '';
+    const hasNodeExecutionDetails = Object.keys(nodeExecutionDetailsMap).length > 0;
 
-    if (!Object.keys(nodeStatuses).length && !currentNodeId) {
+    if (!Object.keys(nodeStatuses).length && !currentNodeId && !hasNodeExecutionDetails) {
       return;
     }
 
@@ -377,8 +385,13 @@ function FlowBuilderCanvas({
           const streamStatus =
             nodeStatuses[node.id] ||
             (flowStatus === 'running' && currentNodeId === node.id ? 'Executing' : null);
+          const streamExecutionDetails = nodeExecutionDetailsMap[node.id] || null;
+          const previousExecutionEventId = node.data?.executionDetails?.eventId || null;
+          const nextExecutionEventId = streamExecutionDetails?.eventId || null;
+          const hasExecutionDetailsChanged = previousExecutionEventId !== nextExecutionEventId;
 
-          if (!streamStatus || node.data?.status === streamStatus) {
+          const hasStatusChanged = Boolean(streamStatus) && node.data?.status !== streamStatus;
+          if (!hasStatusChanged && !hasExecutionDetailsChanged) {
             return node;
           }
 
@@ -387,7 +400,8 @@ function FlowBuilderCanvas({
             ...node,
             data: {
               ...node.data,
-              status: streamStatus,
+              status: streamStatus || node.data?.status || 'Idle',
+              executionDetails: streamExecutionDetails,
             },
           };
         });
@@ -403,8 +417,14 @@ function FlowBuilderCanvas({
         const selectedStatus =
           nodeStatuses[previous.id] ||
           (flowStatus === 'running' && currentNodeId === previous.id ? 'Executing' : null);
+        const selectedExecutionDetails = nodeExecutionDetailsMap[previous.id] || null;
+        const previousEventId = previous.data?.executionDetails?.eventId || null;
+        const nextEventId = selectedExecutionDetails?.eventId || null;
+        const hasExecutionDetailsChanged = previousEventId !== nextEventId;
+        const hasStatusChanged =
+          Boolean(selectedStatus) && previous.data?.status !== selectedStatus;
 
-        if (!selectedStatus || previous.data?.status === selectedStatus) {
+        if (!hasStatusChanged && !hasExecutionDetailsChanged) {
           return previous;
         }
 
@@ -412,7 +432,8 @@ function FlowBuilderCanvas({
           ...previous,
           data: {
             ...previous.data,
-            status: selectedStatus,
+            status: selectedStatus || previous.data?.status || 'Idle',
+            executionDetails: selectedExecutionDetails,
           },
         };
       });
@@ -428,6 +449,7 @@ function FlowBuilderCanvas({
     flowExecution?.currentNode,
     flowExecution?.flowStatus,
     flowExecution?.nodeStatuses,
+    nodeExecutionDetailsMap,
     setNodes,
   ]);
 
@@ -1938,25 +1960,23 @@ function FlowBuilderCanvas({
         {(selectedNode || currentExecutingNode) && (
           <aside
             className={cn(
-              'flow-builder__sidebar',
+              'flow-builder__sidebar relative',
               !selectedNode && 'flow-builder__sidebar--collapsed'
             )}
             style={{ right: 0, overflowY: 'auto', maxHeight: '100vh' }}
           >
             {selectedNode ? (
               <>
-                <div className="sticky top-0 z-10 flex items-center justify-end border-b border-border bg-background/95 px-2 py-1.5 backdrop-blur">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    type="button"
-                    className="h-7 w-7"
-                    onClick={() => setSelectedNode(null)}
-                    aria-label="Close node details"
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  type="button"
+                  className="absolute right-3 top-3 z-20 h-7 w-7 rounded-full bg-background/80 backdrop-blur"
+                  onClick={() => setSelectedNode(null)}
+                  aria-label="Close node details"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
                 <NodeConfigPanel
                   node={selectedNode}
                   nodes={nodes}
