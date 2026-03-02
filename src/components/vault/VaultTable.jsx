@@ -8,7 +8,7 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Eye, EyeOff, Copy, MoreHorizontal, ArrowDownUp, Info } from 'lucide-react';
+import { Eye, EyeOff, Copy, MoreHorizontal, ArrowDownUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -116,11 +116,7 @@ const ValueCell = memo(function ValueCell({ row }) {
               disabled={!isVisible}
               className="p-1 rounded hover:bg-muted transition-colors disabled:opacity-50 disabled:hover:bg-transparent flex-shrink-0"
             >
-              {row?.original?.type === 'prompt' ? (
-                <Info className="h-4 w-4" />
-              ) : (
-                <Copy className="h-4 w-4" />
-              )}
+              <Copy className="h-4 w-4" />
             </button>
           </TooltipTrigger>
           {!isVisible && (

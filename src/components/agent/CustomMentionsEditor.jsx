@@ -100,6 +100,11 @@ function CustomKeyboardPlugin({ onKeyDown, isMentionMenuOpen }) {
           return false; // Let beautiful-mentions handle it
         }
 
+        // Allow Shift+Enter for multiline input
+        if (event?.shiftKey) {
+          return false; // Let Lexical insert newline
+        }
+
         // Otherwise, handle the enter key for sending message
         if (onKeyDown) {
           onKeyDown(event);
@@ -778,12 +783,12 @@ export const CustomMentionsEditor = forwardRef(
                     className
                   )}
                   aria-placeholder={placeholder}
-                  placeholder={
-                    <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none text-sm">
-                      {placeholder}
-                    </div>
-                  }
                 />
+              }
+              placeholder={
+                <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none text-sm">
+                  {placeholder}
+                </div>
               }
               ErrorBoundary={LexicalErrorBoundary}
             />
