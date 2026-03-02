@@ -12,18 +12,19 @@ import {
   useNodesState,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { IconPlayerPlay, IconTool, IconLock, IconDatabase } from '@tabler/icons-react';
+import { IconTool, IconLock, IconDatabase } from '@tabler/icons-react';
 import { toast } from 'sonner';
 
 import { getFlow, createFlow } from '@/services/apiService';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { useAppSelector } from '@/hooks/useRedux';
-import { cn } from '@/lib/utils';
 
 import { useAgents, useDiscoveryTools, useVaults, useKnowledgeHub } from './hooks';
 import { AddNodeDialog } from './AddNodeDialog';
-import { NodeConfigPanel } from './NodeConfigPanel';
+import {
+  FlowBuilderTopBar,
+  FlowExecutionSidebar,
+  FlowNodeDetailsSidebar,
+} from './FlowBuilderPanels';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { LOCAL_STORAGE_KEY, SNAP_GRID, defaultEdgeOptions } from './constants';
 import {
@@ -38,8 +39,6 @@ import {
 import { nodeTypes, edgeTypes } from './FlowNodes';
 
 import './flow-builder.css';
-
-import { BugPlay, X } from 'lucide-react';
 
 const FLOW_MIN_ZOOM = 0.42;
 const FLOW_WRAP_COLUMNS = 6;
@@ -1719,281 +1718,37 @@ function FlowBuilderCanvas({
 
   return (
     <>
-      <div className="flex justify-between p-3 border-b border-border">
-        <div className="flex items-center">
-          {isEditingFlowName ? (
-            <div className="flex items-center gap-2">
-              <Input
-                value={editingFlowName}
-                onChange={(e) => setEditingFlowName(e.target.value)}
-                onKeyDown={handleFlowNameKeyDown}
-                onBlur={handleFlowNameSave}
-                className="text-lg h-7 min-w-[180px]"
-                autoFocus
-                placeholder="Enter flow name"
-              />
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleFlowNameSave}
-                className="h-8 px-2 text-green-600"
-              >
-                ✓
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleFlowNameCancel}
-                className="h-8 px-2 text-red-600"
-              >
-                ✕
-              </Button>
-            </div>
-          ) : (
-            <h2
-              className="text-lg font-semibold cursor-pointer hover:text-blue-600 transition-colors"
-              onClick={handleFlowNameEdit}
-              title="Click to edit flow name"
-            >
-              {flowMetadata.name}
-            </h2>
-          )}
-        </div>
-        <div className="flex flex-row gap-x-1.5">
-          <Button
-            variant="outline"
-            type="button"
-            size="sm"
-            className="h-8 px-2 text-xs gap-1 [&_svg]:size-3.5"
-            onClick={async () => {
-              // Always build the latest execution order from current nodes/edges
-              const adjacencyList = new Map();
-              const inDegree = new Map();
-              setIsExecutingSidebarOpen(true);
-              nodes.forEach((node) => {
-                adjacencyList.set(node.id, []);
-                inDegree.set(node.id, 0);
-              });
-              edges.forEach((edge) => {
-                adjacencyList.get(edge.source).push(edge.target);
-                inDegree.set(edge.target, inDegree.get(edge.target) + 1);
-              });
-              const starterNode =
-                nodes.find((n) => n.data.isStarter) || nodes.find((n) => inDegree.get(n.id) === 0);
-              let debugOrder = [];
-              if (starterNode) {
-                // Topological sort (BFS)
-                const queue = [starterNode.id];
-                const visited = new Set([starterNode.id]);
-                while (queue.length > 0) {
-                  const currentId = queue.shift();
-                  const currentNode = nodes.find((n) => n.id === currentId);
-                  if (currentNode && !currentNode.data.isTerminal) {
-                    debugOrder.push(currentNode);
-                  }
-                  const children = adjacencyList.get(currentId) || [];
-                  for (const childId of children) {
-                    if (!visited.has(childId)) {
-                      visited.add(childId);
-                      queue.push(childId);
-                    }
-                  }
-                }
-              } else {
-                debugOrder = nodes.filter((node) => !node.data.isTerminal);
-              }
-              // If not in debug mode, start debug from first node
-              if (!isDebugMode) {
-                setIsDebugMode(true);
-                debugNodesRef.current = debugOrder;
-                debugStepRef.current = 0;
-                // handleDebugStep will be triggered by useEffect below
-              } else {
-                // If already in debug mode, update debug order in case nodes/edges changed, then step
-                debugNodesRef.current = debugOrder;
-                setTimeout(() => handleDebugStep(), 0);
-              }
-            }}
-            disabled={isExecuting}
-          >
-            <BugPlay />
-            Debug
-          </Button>
-          <Button
-            variant="outline"
-            type="button"
-            size="sm"
-            className="h-8 px-2 text-xs gap-1 [&_svg]:size-3.5"
-            onClick={handleExecuteFlow}
-            disabled={!onExecute && isExecuting}
-          >
-            {isExecuting ? (
-              'Executing...'
-            ) : (
-              <>
-                <IconPlayerPlay stroke={2} />
-                Execute
-              </>
-            )}
-          </Button>
-          <Button
-            variant="outline"
-            type="button"
-            size="sm"
-            className="h-8 px-2 text-xs"
-            onClick={handleSubmit}
-          >
-            Submit
-          </Button>
-        </div>
-      </div>
+      <FlowBuilderTopBar
+        flowName={flowMetadata.name}
+        isEditingFlowName={isEditingFlowName}
+        editingFlowName={editingFlowName}
+        onEditingFlowNameChange={setEditingFlowName}
+        onFlowNameKeyDown={handleFlowNameKeyDown}
+        onFlowNameSave={handleFlowNameSave}
+        onFlowNameCancel={handleFlowNameCancel}
+        onFlowNameEdit={handleFlowNameEdit}
+        onExecuteFlow={handleExecuteFlow}
+        onSubmit={handleSubmit}
+        isExecuting={isExecuting}
+        isExecuteDisabled={!onExecute && isExecuting}
+      />
       <div className="flow-builder">
-        {isExecutingSidebarOpen && (
-          <aside
-            className="flow-builder__sidebar"
-            style={{
-              left: 0,
-              width: '280px',
-              borderRight: '1px solid var(--flow-border-color)',
-              overflowY: 'auto',
-              maxHeight: '100vh',
-            }}
-            ref={executedSidebarRef}
-          >
-            <div className="space-y-4">
-              {executedNodes.map((node, idx) => (
-                <div key={node.id} className="flow-builder__sidebar-response">
-                  <label className="text-sm font-medium text-white">
-                    {isDebugMode ? `Debugged Node ${idx + 1}` : `Executed Node ${idx + 1}`}
-                  </label>
-                  <p className="text-lg mt-2 font-semibold">{node.data?.label || 'Untitled'}</p>
-                  <p className="text-sm mt-1 text-muted-foreground">
-                    {node.data?.description || ''}
-                  </p>
-                  <p className="text-xs mt-1 text-muted-foreground">
-                    Status: {node.data?.status || 'Completed'}
-                  </p>
+        <FlowExecutionSidebar
+          isOpen={isExecutingSidebarOpen}
+          sidebarRef={executedSidebarRef}
+          executedNodes={executedNodes}
+          currentExecutingNode={currentExecutingNode}
+          isDebugMode={isDebugMode}
+        />
 
-                  {/* Show Inputs */}
-                  {node.data?.inputs && Object.keys(node.data.inputs).length > 0 && (
-                    <div className="mt-3 p-2 bg-secondary/50 rounded text-xs">
-                      <p className="font-medium mb-1">Inputs:</p>
-                      {Object.entries(node.data.inputs)
-                        .filter(([, input]) => {
-                          // Show if: has value, is mapped from another node, or is required
-                          return (
-                            (input.value !== null &&
-                              input.value !== undefined &&
-                              input.value !== '') ||
-                            input.source === 'node' ||
-                            input.required
-                          );
-                        })
-                        .map(([key, input]) => (
-                          <div key={key} className="ml-2 mb-1">
-                            <span className="text-muted-foreground">{key}:</span>{' '}
-                            <span className="font-mono">
-                              {input.value !== null && input.value !== undefined
-                                ? JSON.stringify(input.value)
-                                : 'null'}
-                            </span>
-                            {input.source === 'node' && input.sourceNode && (
-                              <span className="text-muted-foreground text-[10px] ml-1">
-                                (from {input.sourceNode})
-                              </span>
-                            )}
-                          </div>
-                        ))}
-                    </div>
-                  )}
-
-                  {/* Show Formula/Calculation */}
-                  {node.data?.config?.formula && (
-                    <div className="mt-2 p-2 bg-primary/10 rounded text-xs">
-                      <p className="font-medium mb-1">Formula:</p>
-                      <p className="font-mono text-[10px] break-all">{node.data.config.formula}</p>
-                    </div>
-                  )}
-
-                  {/* Show Outputs */}
-                  {node.data?.outputs && Object.keys(node.data.outputs).length > 0 && (
-                    <div className="mt-2 p-2 bg-green-500/10 rounded text-xs">
-                      <p className="font-medium mb-1">Outputs:</p>
-                      {Object.entries(node.data.outputs).map(([key, output]) => (
-                        <div key={key} className="ml-2 mb-1">
-                          <span className="text-muted-foreground">{key}:</span>{' '}
-                          <span className="font-mono font-semibold text-green-400">
-                            {output.value !== null && output.value !== undefined
-                              ? JSON.stringify(output.value)
-                              : 'null'}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-              {/* Show current executing node if not yet in executedNodes */}
-              {currentExecutingNode &&
-                (!executedNodes.length ||
-                  executedNodes[executedNodes.length - 1].id !== currentExecutingNode.id) && (
-                  <div className="flow-builder__sidebar-response">
-                    <label className="text-sm font-medium text-white">
-                      {isDebugMode ? 'Debugging Node' : 'Currently Executing'}
-                    </label>
-                    <p className="text-lg mt-2 font-semibold">
-                      {currentExecutingNode.data?.label || 'Untitled'}
-                    </p>
-                    <p className="text-sm mt-1 text-muted-foreground">
-                      {currentExecutingNode.data?.description || ''}
-                    </p>
-                    <p className="text-xs mt-1 text-muted-foreground">
-                      Status: {currentExecutingNode.data?.status || 'Executing'}
-                    </p>
-                  </div>
-                )}
-            </div>
-          </aside>
-        )}
-
-        {/* Node Details Sidebar: Open when a node is selected or execution is in progress */}
-        {(selectedNode || currentExecutingNode) && (
-          <aside
-            className={cn(
-              'flow-builder__sidebar relative',
-              !selectedNode && 'flow-builder__sidebar--collapsed'
-            )}
-            style={{ right: 0, overflowY: 'auto', maxHeight: '100vh' }}
-          >
-            {selectedNode ? (
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  type="button"
-                  className="absolute right-3 top-3 z-20 h-7 w-7 rounded-full bg-background/80 backdrop-blur"
-                  onClick={() => setSelectedNode(null)}
-                  aria-label="Close node details"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-                <NodeConfigPanel
-                  node={selectedNode}
-                  nodes={nodes}
-                  edges={edges}
-                  onUpdateNode={handleUpdateNode}
-                />
-              </>
-            ) : (
-              <>
-                <div className="p-4">
-                  <p className="flow-builder__sidebar-label">Execution in progress</p>
-                  <h2 className="flow-builder__sidebar-title">Node execution details</h2>
-                </div>
-              </>
-            )}
-          </aside>
-        )}
+        <FlowNodeDetailsSidebar
+          selectedNode={selectedNode}
+          currentExecutingNode={currentExecutingNode}
+          onClose={() => setSelectedNode(null)}
+          nodes={nodes}
+          edges={edges}
+          onUpdateNode={handleUpdateNode}
+        />
 
         <section className="flow-builder__workspace">
           {runningNodeId && (

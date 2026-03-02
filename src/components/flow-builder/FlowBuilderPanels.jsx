@@ -1,0 +1,299 @@
+import { memo } from 'react';
+import PropTypes from 'prop-types';
+import { IconPlayerPlay } from '@tabler/icons-react';
+import { X } from 'lucide-react';
+
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
+
+import { NodeConfigPanel } from './NodeConfigPanel';
+
+const shouldRenderInput = (input = {}) =>
+  (input.value !== null && input.value !== undefined && input.value !== '') ||
+  input.source === 'node' ||
+  input.required;
+
+const formatNodeValue = (value) =>
+  value !== null && value !== undefined ? JSON.stringify(value) : 'null';
+
+export const FlowBuilderTopBar = memo(function FlowBuilderTopBar({
+  flowName,
+  isEditingFlowName,
+  editingFlowName,
+  onEditingFlowNameChange,
+  onFlowNameKeyDown,
+  onFlowNameSave,
+  onFlowNameCancel,
+  onFlowNameEdit,
+  onExecuteFlow,
+  onSubmit,
+  isExecuting,
+  isExecuteDisabled,
+}) {
+  return (
+    <div className="flex justify-between p-3 border-b border-border">
+      <div className="flex items-center">
+        {isEditingFlowName ? (
+          <div className="flex items-center gap-2">
+            <Input
+              value={editingFlowName}
+              onChange={(e) => onEditingFlowNameChange(e.target.value)}
+              onKeyDown={onFlowNameKeyDown}
+              onBlur={onFlowNameSave}
+              className="text-lg h-7 min-w-[180px]"
+              autoFocus
+              placeholder="Enter flow name"
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onFlowNameSave}
+              className="h-8 px-2 text-green-600"
+            >
+              ✓
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onFlowNameCancel}
+              className="h-8 px-2 text-red-600"
+            >
+              ✕
+            </Button>
+          </div>
+        ) : (
+          <h2
+            className="text-lg font-semibold cursor-pointer hover:text-blue-600 transition-colors"
+            onClick={onFlowNameEdit}
+            title="Click to edit flow name"
+          >
+            {flowName}
+          </h2>
+        )}
+      </div>
+      <div className="flex flex-row gap-x-1.5">
+        <Button
+          variant="outline"
+          type="button"
+          size="sm"
+          className="h-8 px-2 text-xs gap-1 [&_svg]:size-3.5"
+          onClick={onExecuteFlow}
+          disabled={isExecuteDisabled}
+        >
+          {isExecuting ? (
+            'Executing...'
+          ) : (
+            <>
+              <IconPlayerPlay stroke={2} />
+              Execute
+            </>
+          )}
+        </Button>
+        <Button
+          variant="outline"
+          type="button"
+          size="sm"
+          className="h-8 px-2 text-xs"
+          onClick={onSubmit}
+        >
+          Submit
+        </Button>
+      </div>
+    </div>
+  );
+});
+
+FlowBuilderTopBar.propTypes = {
+  flowName: PropTypes.string.isRequired,
+  isEditingFlowName: PropTypes.bool.isRequired,
+  editingFlowName: PropTypes.string.isRequired,
+  onEditingFlowNameChange: PropTypes.func.isRequired,
+  onFlowNameKeyDown: PropTypes.func.isRequired,
+  onFlowNameSave: PropTypes.func.isRequired,
+  onFlowNameCancel: PropTypes.func.isRequired,
+  onFlowNameEdit: PropTypes.func.isRequired,
+  onExecuteFlow: PropTypes.func.isRequired,
+  onSubmit: PropTypes.func.isRequired,
+  isExecuting: PropTypes.bool.isRequired,
+  isExecuteDisabled: PropTypes.bool.isRequired,
+};
+
+export const FlowExecutionSidebar = memo(function FlowExecutionSidebar({
+  isOpen,
+  sidebarRef,
+  executedNodes,
+  currentExecutingNode,
+  isDebugMode,
+}) {
+  if (!isOpen) {
+    return null;
+  }
+
+  const showCurrentExecutingNode =
+    currentExecutingNode &&
+    (!executedNodes.length ||
+      executedNodes[executedNodes.length - 1].id !== currentExecutingNode.id);
+
+  return (
+    <aside
+      className="flow-builder__sidebar"
+      style={{
+        left: 0,
+        width: '280px',
+        borderRight: '1px solid var(--flow-border-color)',
+        overflowY: 'auto',
+        maxHeight: '100vh',
+      }}
+      ref={sidebarRef}
+    >
+      <div className="space-y-4">
+        {executedNodes.map((node, idx) => (
+          <div key={node.id} className="flow-builder__sidebar-response">
+            <label className="text-sm font-medium text-white">
+              {isDebugMode ? `Debugged Node ${idx + 1}` : `Executed Node ${idx + 1}`}
+            </label>
+            <p className="text-lg mt-2 font-semibold">{node.data?.label || 'Untitled'}</p>
+            <p className="text-sm mt-1 text-muted-foreground">{node.data?.description || ''}</p>
+            <p className="text-xs mt-1 text-muted-foreground">
+              Status: {node.data?.status || 'Completed'}
+            </p>
+
+            {node.data?.inputs && Object.keys(node.data.inputs).length > 0 && (
+              <div className="mt-3 p-2 bg-secondary/50 rounded text-xs">
+                <p className="font-medium mb-1">Inputs:</p>
+                {Object.entries(node.data.inputs)
+                  .filter(([, input]) => shouldRenderInput(input))
+                  .map(([key, input]) => (
+                    <div key={key} className="ml-2 mb-1">
+                      <span className="text-muted-foreground">{key}:</span>{' '}
+                      <span className="font-mono">{formatNodeValue(input.value)}</span>
+                      {input.source === 'node' && input.sourceNode && (
+                        <span className="text-muted-foreground text-[10px] ml-1">
+                          (from {input.sourceNode})
+                        </span>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            )}
+
+            {node.data?.config?.formula && (
+              <div className="mt-2 p-2 bg-primary/10 rounded text-xs">
+                <p className="font-medium mb-1">Formula:</p>
+                <p className="font-mono text-[10px] break-all">{node.data.config.formula}</p>
+              </div>
+            )}
+
+            {node.data?.outputs && Object.keys(node.data.outputs).length > 0 && (
+              <div className="mt-2 p-2 bg-green-500/10 rounded text-xs">
+                <p className="font-medium mb-1">Outputs:</p>
+                {Object.entries(node.data.outputs).map(([key, output]) => (
+                  <div key={key} className="ml-2 mb-1">
+                    <span className="text-muted-foreground">{key}:</span>{' '}
+                    <span className="font-mono font-semibold text-green-400">
+                      {formatNodeValue(output.value)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+
+        {showCurrentExecutingNode && (
+          <div className="flow-builder__sidebar-response">
+            <label className="text-sm font-medium text-white">
+              {isDebugMode ? 'Debugging Node' : 'Currently Executing'}
+            </label>
+            <p className="text-lg mt-2 font-semibold">
+              {currentExecutingNode.data?.label || 'Untitled'}
+            </p>
+            <p className="text-sm mt-1 text-muted-foreground">
+              {currentExecutingNode.data?.description || ''}
+            </p>
+            <p className="text-xs mt-1 text-muted-foreground">
+              Status: {currentExecutingNode.data?.status || 'Executing'}
+            </p>
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+});
+
+FlowExecutionSidebar.propTypes = {
+  isOpen: PropTypes.bool.isRequired,
+  sidebarRef: PropTypes.shape({ current: PropTypes.any }),
+  executedNodes: PropTypes.array.isRequired,
+  currentExecutingNode: PropTypes.object,
+  isDebugMode: PropTypes.bool.isRequired,
+};
+
+FlowExecutionSidebar.defaultProps = {
+  sidebarRef: undefined,
+  currentExecutingNode: null,
+};
+
+export const FlowNodeDetailsSidebar = memo(function FlowNodeDetailsSidebar({
+  selectedNode,
+  currentExecutingNode,
+  onClose,
+  nodes,
+  edges,
+  onUpdateNode,
+}) {
+  if (!selectedNode && !currentExecutingNode) {
+    return null;
+  }
+
+  return (
+    <aside
+      className={cn(
+        'flow-builder__sidebar relative',
+        !selectedNode && 'flow-builder__sidebar--collapsed'
+      )}
+      style={{ right: 0, overflowY: 'auto', maxHeight: '100vh' }}
+    >
+      {selectedNode ? (
+        <>
+          <Button
+            variant="ghost"
+            size="icon"
+            type="button"
+            className="absolute right-3 top-3 z-20 h-7 w-7 rounded-full bg-background/80 backdrop-blur"
+            onClick={onClose}
+            aria-label="Close node details"
+          >
+            <X className="h-4 w-4" />
+          </Button>
+          <NodeConfigPanel
+            node={selectedNode}
+            nodes={nodes}
+            edges={edges}
+            onUpdateNode={onUpdateNode}
+          />
+        </>
+      ) : (
+        <div className="p-4">
+          <p className="flow-builder__sidebar-label">Execution in progress</p>
+          <h2 className="flow-builder__sidebar-title">Node execution details</h2>
+        </div>
+      )}
+    </aside>
+  );
+});
+
+FlowNodeDetailsSidebar.propTypes = {
+  selectedNode: PropTypes.object,
+  currentExecutingNode: PropTypes.object,
+  onClose: PropTypes.func.isRequired,
+  nodes: PropTypes.array.isRequired,
+  edges: PropTypes.array.isRequired,
+  onUpdateNode: PropTypes.func.isRequired,
+};
+
+FlowNodeDetailsSidebar.defaultProps = {
+  selectedNode: null,
+  currentExecutingNode: null,
+};

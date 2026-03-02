@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import PropTypes from 'prop-types';
-import { toast } from 'sonner';
 import { Streamdown } from 'streamdown';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,7 +22,6 @@ import { IconPlus, IconTrash, IconChevronDown, IconChevronUp } from '@tabler/ico
 export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
   const [showInputs, setShowInputs] = useState(true);
   const [showOutputs, setShowOutputs] = useState(true);
-  const [showDependencies, setShowDependencies] = useState(true);
   const [showConfig, setShowConfig] = useState(true);
   const [showExecutionPayload, setShowExecutionPayload] = useState(true);
 
@@ -51,6 +49,9 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
   const nodeInputs = node.data?.inputs || {};
   const nodeOutputs = node.data?.outputs || {};
   const nodeConfig = node.data?.config || {};
+  const hasInputFields = Object.keys(nodeInputs).length > 0;
+  const hasOutputFields = Object.keys(nodeOutputs).length > 0;
+  const shouldShowConfigSection = hasInputFields || hasOutputFields;
   const nodeExecutionDetails = node.data?.executionDetails || null;
   const hasStreamInput = nodeExecutionDetails?.nodeInput !== undefined;
   const hasStreamOutput = nodeExecutionDetails?.nodeOutput !== undefined;
@@ -101,41 +102,6 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
   const toCodeMarkdown = (code, language) => {
     const resolvedLanguage = typeof language === 'string' ? language.trim() : '';
     return `\`\`\`${resolvedLanguage || 'javascript'}\n${code}\n\`\`\``;
-  };
-
-  // Helper to auto-suggest mappings for unmapped inputs
-  const suggestMappings = () => {
-    if (dependencies.length === 0) return;
-
-    const updatedInputs = { ...nodeInputs };
-    let hasChanges = false;
-
-    // For each input that is configured to come from a node but missing sourceNode
-    Object.entries(updatedInputs).forEach(([key, input]) => {
-      if (input.source === 'node' && !input.sourceNode && dependencies.length > 0) {
-        // Auto-assign first dependency
-        const firstDep = dependencies[0];
-        const outputKeys = Object.keys(firstDep.outputs);
-
-        updatedInputs[key] = {
-          ...input,
-          sourceNode: firstDep.id,
-          sourceOutput: outputKeys[0] || 'result',
-        };
-        hasChanges = true;
-      }
-    });
-
-    if (hasChanges) {
-      onUpdateNode({
-        ...node,
-        data: {
-          ...node.data,
-          inputs: updatedInputs,
-        },
-      });
-      toast.success('Auto-mapped inputs from dependencies');
-    }
   };
 
   const handleAddInput = () => {
@@ -310,21 +276,6 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
             </button>
             {showExecutionPayload && (
               <div className="mt-1.5 space-y-1.5">
-                <div className="p-1.5 border rounded text-xs">
-                  <p className="text-muted-foreground">
-                    Event:{' '}
-                    <span className="font-medium text-foreground">
-                      {nodeExecutionDetails.eventType}
-                    </span>
-                  </p>
-                  <p className="text-muted-foreground">
-                    Updated:{' '}
-                    <span className="font-medium text-foreground">
-                      {nodeExecutionDetails.timestamp || 'N/A'}
-                    </span>
-                  </p>
-                </div>
-
                 {hasNodeInputCode && (
                   <div>
                     <Label className="text-xs">node_config.code</Label>
@@ -368,89 +319,6 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
                 )}
               </div>
             )}
-          </div>
-          <Separator />
-        </>
-      )}
-
-      {/* Dependencies Section */}
-      <div>
-        <button
-          type="button"
-          className="flex items-center justify-between w-full text-sm font-medium"
-          onClick={() => setShowDependencies(!showDependencies)}
-        >
-          <span>Dependencies ({dependencies.length})</span>
-          {showDependencies ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
-        </button>
-        {showDependencies && (
-          <div className="mt-2 space-y-2">
-            {dependencies.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No dependencies - This node can run immediately
-              </p>
-            ) : (
-              <>
-                {dependencies.map((dep) => (
-                  <div key={dep.id} className="p-2 border rounded text-sm">
-                    <div className="font-medium">{dep.name}</div>
-                    <div className="text-muted-foreground text-xs">Type: {dep.type}</div>
-                    <div className="text-muted-foreground text-xs">
-                      Outputs: {Object.keys(dep.outputs).length}
-                    </div>
-                  </div>
-                ))}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={suggestMappings}
-                  className="w-full mt-2"
-                >
-                  Auto-Map Inputs
-                </Button>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-
-      <Separator />
-
-      {/* Input Mappings Visualization */}
-      {dependencies.length > 0 && (
-        <>
-          <div>
-            <h4 className="text-sm font-medium mb-2">Data Flow Mappings</h4>
-            <div className="space-y-2 p-3 bg-muted/50 rounded-lg">
-              {dependencies.map((dep) => {
-                const mappedInputs = Object.entries(nodeInputs).filter(
-                  ([, input]) => input.source === 'node' && input.sourceNode === dep.id
-                );
-
-                return (
-                  <div key={dep.id} className="text-xs space-y-1">
-                    <div className="font-medium text-muted-foreground">{dep.name}</div>
-                    {mappedInputs.length === 0 ? (
-                      <div className="text-muted-foreground italic pl-2">
-                        No mappings configured
-                      </div>
-                    ) : (
-                      mappedInputs.map(([inputKey, input]) => (
-                        <div key={inputKey} className="flex items-center gap-2 pl-2">
-                          <span className="px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded">
-                            {input.sourceOutput || 'result'}
-                          </span>
-                          <span>→</span>
-                          <span className="px-1.5 py-0.5 bg-green-500/20 text-green-400 rounded">
-                            {inputKey}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                );
-              })}
-            </div>
           </div>
           <Separator />
         </>
@@ -638,10 +506,12 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
               </div>
             ))}
 
-            <Button variant="outline" size="sm" onClick={handleAddInput} className="w-full">
-              <IconPlus size={14} className="mr-1" />
-              Add Input
-            </Button>
+            {hasInputFields && (
+              <Button variant="outline" size="sm" onClick={handleAddInput} className="w-full">
+                <IconPlus size={14} className="mr-1" />
+                Add Input
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -718,60 +588,68 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
               </div>
             ))}
 
-            <Button variant="outline" size="sm" onClick={handleAddOutput} className="w-full">
-              <IconPlus size={14} className="mr-1" />
-              Add Output
-            </Button>
+            {hasOutputFields && (
+              <Button variant="outline" size="sm" onClick={handleAddOutput} className="w-full">
+                <IconPlus size={14} className="mr-1" />
+                Add Output
+              </Button>
+            )}
           </div>
         )}
       </div>
 
-      <Separator />
+      {shouldShowConfigSection && (
+        <>
+          <Separator />
 
-      {/* Configuration Section */}
-      <div>
-        <button
-          type="button"
-          className="flex items-center justify-between w-full text-sm font-medium"
-          onClick={() => setShowConfig(!showConfig)}
-        >
-          <span>Configuration</span>
-          {showConfig ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
-        </button>
-        {showConfig && (
-          <div className="mt-2 space-y-2">
-            <div>
-              <Label className="text-xs">Operation</Label>
-              <Input
-                className="h-8 text-xs"
-                value={nodeConfig.operation || ''}
-                onChange={(e) => handleUpdateConfig('operation', e.target.value)}
-                placeholder="e.g., add, multiply, calculate"
-              />
-            </div>
+          {/* Configuration Section */}
+          <div>
+            <button
+              type="button"
+              className="flex items-center justify-between w-full text-sm font-medium"
+              onClick={() => setShowConfig(!showConfig)}
+            >
+              <span>Configuration</span>
+              {showConfig ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
+            </button>
+            {showConfig && (
+              <div className="mt-2 space-y-2">
+                <div>
+                  <Label className="text-xs">Operation</Label>
+                  <Input
+                    className="h-8 text-xs"
+                    value={nodeConfig.operation || ''}
+                    onChange={(e) => handleUpdateConfig('operation', e.target.value)}
+                    placeholder="e.g., add, multiply, calculate"
+                  />
+                </div>
 
-            <div>
-              <Label className="text-xs">Formula</Label>
-              <Textarea
-                className="h-20 text-xs font-mono"
-                value={nodeConfig.formula || ''}
-                onChange={(e) => handleUpdateConfig('formula', e.target.value)}
-                placeholder="e.g., {{ input.a }} + {{ input.b }}"
-              />
-            </div>
+                <div>
+                  <Label className="text-xs">Formula</Label>
+                  <Textarea
+                    className="h-20 text-xs font-mono"
+                    value={nodeConfig.formula || ''}
+                    onChange={(e) => handleUpdateConfig('formula', e.target.value)}
+                    placeholder="e.g., {{ input.a }} + {{ input.b }}"
+                  />
+                </div>
 
-            <div>
-              <Label className="text-xs">Timeout (ms)</Label>
-              <Input
-                className="h-8 text-xs"
-                type="number"
-                value={nodeConfig.timeout || 30000}
-                onChange={(e) => handleUpdateConfig('timeout', parseInt(e.target.value) || 30000)}
-              />
-            </div>
+                <div>
+                  <Label className="text-xs">Timeout (ms)</Label>
+                  <Input
+                    className="h-8 text-xs"
+                    type="number"
+                    value={nodeConfig.timeout || 30000}
+                    onChange={(e) =>
+                      handleUpdateConfig('timeout', parseInt(e.target.value) || 30000)
+                    }
+                  />
+                </div>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
     </div>
   );
 }
