@@ -5,7 +5,9 @@ import { Input } from '@/components/ui/input';
 import { Eye, EyeOff } from 'lucide-react';
 
 import azironLogo from '@/assets/svg/aziron-logo-animated.svg';
-import azironName from '@/assets/svg/aziron-label.svg';
+import azironLabelWhite from '@/assets/svg/aziron-label-white.svg';
+import azironLabelDark from '@/assets/svg/aziron-label-dark.svg';
+import { useTheme } from 'next-themes';
 
 function MicrosoftIcon({ className }) {
   return (
@@ -31,6 +33,8 @@ export function LoginForm({
   onSSOLogin,
   ...props
 }) {
+  const { resolvedTheme } = useTheme();
+  const azironName = resolvedTheme?.includes('dark') ? azironLabelWhite : azironLabelDark;
   const [showPassword, setShowPassword] = useState(false);
 
   return (

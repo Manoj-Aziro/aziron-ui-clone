@@ -919,7 +919,7 @@ function FlowBuilderCanvas({ flowId, onSubmit }) {
                 className="flow-builder__minimap"
                 nodeColor={() => 'var(--flow-minimap-node)'}
                 nodeStrokeWidth={1}
-                maskColor="hsl(var(--background) / 0.85)"
+                maskColor="var(--background) / 0.85"
               />
               <Controls className="flow-builder__controls" position="bottom-left" />
               {/* <Panel position="top-left" className="flow-builder__panel">

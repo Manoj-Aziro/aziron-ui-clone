@@ -109,7 +109,12 @@ export default function RevenueReport() {
 
   const columns = [
     columnHelper.accessor('group', {
-      header: filters.group_by === 'month' ? 'Month' : filters.group_by === 'division' ? 'Division' : 'Team',
+      header:
+        filters.group_by === 'month'
+          ? 'Month'
+          : filters.group_by === 'division'
+            ? 'Division'
+            : 'Team',
       cell: (info) => <span className="font-medium">{info.getValue()}</span>,
     }),
     columnHelper.accessor('revenue', {
@@ -118,20 +123,14 @@ export default function RevenueReport() {
     }),
     columnHelper.accessor('invoice_count', {
       header: '# of Invoices',
-      cell: (info) => (
-        <span className="text-center w-full block">{info.getValue()}</span>
-      ),
+      cell: (info) => <span className="text-center w-full block">{info.getValue()}</span>,
     }),
     columnHelper.display({
       id: 'percentage',
       header: '% of Total',
       cell: (props) => {
         const percentage = totalRevenue > 0 ? (props.row.original.revenue / totalRevenue) * 100 : 0;
-        return (
-          <span className="text-muted-foreground">
-            {percentage.toFixed(1)}%
-          </span>
-        );
+        return <span className="text-muted-foreground">{percentage.toFixed(1)}%</span>;
       },
     }),
   ];
@@ -159,11 +158,7 @@ export default function RevenueReport() {
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <header className="space-y-4">
         <div className="flex items-center gap-4">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => navigate('/invoice-reports')}
-          >
+          <Button variant="ghost" size="sm" onClick={() => navigate('/invoice-reports')}>
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back to Reports
           </Button>
@@ -234,23 +229,17 @@ export default function RevenueReport() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-lg border bg-card p-6">
           <p className="text-sm text-muted-foreground">Total Revenue</p>
-          <p className="text-3xl font-bold mt-2">
-            ₹{totalRevenue.toLocaleString()}
-          </p>
+          <p className="text-3xl font-bold mt-2">₹{totalRevenue.toLocaleString()}</p>
         </div>
 
         <div className="rounded-lg border bg-card p-6">
           <p className="text-sm text-muted-foreground">Average per {filters.group_by}</p>
-          <p className="text-3xl font-bold mt-2">
-            ₹{averageRevenue.toLocaleString()}
-          </p>
+          <p className="text-3xl font-bold mt-2">₹{averageRevenue.toLocaleString()}</p>
         </div>
 
         <div className="rounded-lg border bg-card p-6">
           <p className="text-sm text-muted-foreground">Data Points</p>
-          <p className="text-3xl font-bold mt-2">
-            {revenueData.length}
-          </p>
+          <p className="text-3xl font-bold mt-2">{revenueData.length}</p>
         </div>
       </div>
 
@@ -259,9 +248,7 @@ export default function RevenueReport() {
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
             <EmptyTitle>No revenue data</EmptyTitle>
-            <EmptyDescription>
-              No revenue data available for the selected period
-            </EmptyDescription>
+            <EmptyDescription>No revenue data available for the selected period</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -269,21 +256,15 @@ export default function RevenueReport() {
           <div className="rounded-lg border bg-card p-6 space-y-4">
             <div>
               <h2 className="text-lg font-semibold">Revenue Trend</h2>
-              <p className="text-sm text-muted-foreground">
-                Grouped by {filters.group_by}
-              </p>
+              <p className="text-sm text-muted-foreground">Grouped by {filters.group_by}</p>
             </div>
             <ResponsiveContainer width="100%" height={320}>
               {filters.group_by === 'month' ? (
                 <LineChart data={revenueData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis
-                    dataKey="group"
-                    stroke="hsl(var(--muted-foreground))"
-                    fontSize={12}
-                  />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="group" stroke="var(--muted-foreground)" fontSize={12} />
                   <YAxis
-                    stroke="hsl(var(--muted-foreground))"
+                    stroke="var(--muted-foreground)"
                     fontSize={12}
                     tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
                   />
@@ -293,21 +274,17 @@ export default function RevenueReport() {
                     type="monotone"
                     dataKey="revenue"
                     name="Revenue"
-                    stroke="hsl(var(--chart-1))"
+                    stroke="var(--chart-1)"
                     strokeWidth={2}
-                    dot={{ fill: 'hsl(var(--chart-1))' }}
+                    dot={{ fill: 'var(--chart-1)' }}
                   />
                 </LineChart>
               ) : (
                 <BarChart data={revenueData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis
-                    dataKey="group"
-                    stroke="hsl(var(--muted-foreground))"
-                    fontSize={12}
-                  />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="group" stroke="var(--muted-foreground)" fontSize={12} />
                   <YAxis
-                    stroke="hsl(var(--muted-foreground))"
+                    stroke="var(--muted-foreground)"
                     fontSize={12}
                     tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
                   />
@@ -316,7 +293,7 @@ export default function RevenueReport() {
                   <Bar
                     dataKey="revenue"
                     name="Revenue"
-                    fill="hsl(var(--chart-3))"
+                    fill="var(--chart-3)"
                     radius={[4, 4, 0, 0]}
                   />
                 </BarChart>

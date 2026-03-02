@@ -280,7 +280,7 @@ function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
                 position: 'sticky',
                 top: 0,
                 zIndex: 100,
-                backgroundColor: 'hsl(var(--background))',
+                backgroundColor: 'var(--background)',
                 boxShadow: '0 2px 4px 0 rgba(0, 0, 0, 0.1)',
               }}
             >
@@ -290,7 +290,7 @@ function VaultTableInner({ vaults = [], loading = false, onEdit, onDelete }) {
                   style={{
                     display: 'flex',
                     width: '100%',
-                    backgroundColor: 'hsl(var(--background))',
+                    backgroundColor: 'var(--background)',
                   }}
                 >
                   {headerGroup.headers.map((header) => {
