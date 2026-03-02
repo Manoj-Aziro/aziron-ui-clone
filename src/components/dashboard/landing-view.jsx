@@ -1,7 +1,9 @@
+import { useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
 import { BookOpen, Code2, ListChecks, Loader2, Search, Send, Sparkles } from 'lucide-react';
 
 import cityIllustration from '@/assets/svg/city.svg';
+import citySafariIllustration from '@/assets/svg/city-safari.svg';
 import { Button } from '@/components/ui/button';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { useVaults } from '@/components/flow-builder/hooks';
@@ -18,6 +20,19 @@ const quickActions = [
   { label: 'Research', icon: Search },
   { label: 'Summarise', icon: Sparkles },
 ];
+const SAFARI_UA_EXCLUSION_PATTERN = /(Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|SamsungBrowser)/i;
+
+const isSafariLikeBrowser = () => {
+  if (typeof navigator === 'undefined') {
+    return false;
+  }
+
+  const userAgent = navigator.userAgent || '';
+  const isIosWebkit = /iP(hone|ad|od)/i.test(userAgent) && /AppleWebKit/i.test(userAgent);
+  const hasSafariToken = /Safari/i.test(userAgent);
+
+  return isIosWebkit || (hasSafariToken && !SAFARI_UA_EXCLUSION_PATTERN.test(userAgent));
+};
 
 function LandingView({
   fullName,
@@ -46,10 +61,20 @@ function LandingView({
     value: vault.key,
     display: vault.key,
   }));
+  const useStaticBackground = useMemo(() => isSafariLikeBrowser(), []);
+  const [backgroundImageSrc, setBackgroundImageSrc] = useState(
+    useStaticBackground ? citySafariIllustration : cityIllustration
+  );
+
+  const handleBackgroundImageError = () => {
+    if (backgroundImageSrc !== cityIllustration) {
+      setBackgroundImageSrc(cityIllustration);
+    }
+  };
 
   return (
-    <div className="relative flex h-full w-full flex-col items-center justify-center px-4 lg:px-8 overflow-hidden">
-      <div className="flex w-full max-w-4xl flex-col items-center gap-4 text-center">
+    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-4 lg:px-8">
+      <div className="relative z-10 flex w-full max-w-4xl flex-col items-center gap-4 text-center">
         <div className="space-y-4">
           <h1 className="text-3xl text-foreground">{`Good Day, ${fullName || 'there'}`}</h1>
         </div>
@@ -123,9 +148,15 @@ function LandingView({
         </div>
       </div>
 
-      <div className="pointer-events-none absolute bottom-0 left-0 right-0 flex w-full justify-center overflow-hidden">
+      <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-0 flex w-full justify-center overflow-hidden">
         <div className="w-full translate-y-1/3">
-          <img src={cityIllustration} alt="City skyline" className="h-auto w-full opacity-70" />
+          <img
+            src={backgroundImageSrc}
+            alt="City skyline"
+            className="h-auto w-full opacity-70"
+            onError={handleBackgroundImageError}
+            decoding="async"
+          />
         </div>
       </div>
     </div>

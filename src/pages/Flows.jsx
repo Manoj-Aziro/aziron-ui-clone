@@ -1,6 +1,5 @@
-import { useState, useCallback, useEffect } from 'react';
+import { lazy, Suspense, useState, useCallback, useEffect } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
-import FlowBuilder from '@/components/flow-builder/FlowBuilder';
 import { Card, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
@@ -17,6 +16,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+
+const FlowBuilder = lazy(() => import('@/components/flow-builder/FlowBuilder'));
 
 function FlowsSkeleton() {
   return (
@@ -127,7 +128,9 @@ function Flows() {
           </p>
         </header>
         <Card className="overflow-hidden border border-border bg-card shadow-sm">
-          <FlowBuilder flowId={flowId} onSubmit={handleSubmit} />
+          <Suspense fallback={<FlowsSkeleton />}>
+            <FlowBuilder flowId={flowId} onSubmit={handleSubmit} />
+          </Suspense>
         </Card>
       </section>
     );

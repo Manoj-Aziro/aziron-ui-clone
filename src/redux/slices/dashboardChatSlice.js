@@ -468,7 +468,6 @@ export const sendDashboardMessage = createAsyncThunk(
             usage: resolvedUsage,
             backendMessageId: streamedBackendMessageId || response?.id || null,
             streaming: Boolean(response?.streaming || streamedContent),
-            rawResponse: response,
           },
         },
       };

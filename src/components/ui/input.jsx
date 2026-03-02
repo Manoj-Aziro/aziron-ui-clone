@@ -42,10 +42,25 @@ const Input = React.forwardRef(({ className, type, onClick, ...props }, ref) => 
   return (
     <div className="relative">
       {inputElement}
-      <Calendar
-        aria-hidden="true"
-        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground peer-disabled:opacity-50"
-      />
+      <div
+        className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer"
+        onClick={(e) => {
+          e.preventDefault();
+          const input = e.currentTarget.previousElementSibling;
+          if (input && typeof input.showPicker === 'function') {
+            try {
+              input.showPicker();
+            } catch {
+              // ignore picker errors for unsupported browsers/input states
+            }
+          }
+        }}
+      >
+        <Calendar
+          aria-hidden="true"
+          className="h-4 w-4 text-muted-foreground peer-disabled:opacity-50"
+        />
+      </div>
     </div>
   );
 });

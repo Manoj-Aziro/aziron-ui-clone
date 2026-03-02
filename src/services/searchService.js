@@ -78,7 +78,6 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
   let conversationId = null;
   let usage = null;
   let metadata = null;
-  let lastEvent = null;
 
   const processLine = (line) => {
     const trimmedLine = line.trim();
@@ -114,7 +113,6 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
       chunkPayload?.conversation_id || parsedEvent?.conversation_id || conversationId;
     usage = chunkPayload?.usage || parsedEvent?.usage || usage;
     metadata = chunkPayload?.metadata || parsedEvent?.metadata || metadata;
-    lastEvent = parsedEvent;
 
     if (typeof onChunk === 'function') {
       onChunk({
@@ -166,7 +164,6 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
     metadata,
     conversation_id: conversationId,
     streaming: true,
-    rawResponse: lastEvent,
   };
 };
 
