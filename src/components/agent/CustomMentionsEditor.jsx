@@ -372,31 +372,29 @@ function CustomValueSyncPlugin({ value }) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
-    setTimeout(() => {
+    // Use setTimeout to avoid flushSync issues
+    const timeoutId = setTimeout(() => {
       editor.update(() => {
         const root = $getRoot();
         const currentText = root.getTextContent();
 
-        if (!value) {
+        // Handle empty value (clear the editor)
+        if (value === '' || value === null || value === undefined) {
           if (currentText !== '') {
             root.clear();
           }
-          return;
-        }
-
-        if (currentText !== value) {
+        } else if (currentText !== value) {
+          // Only update if the value has changed
           root.clear();
-
-          const paragraph = $createParagraphNode();
           const textNode = $createTextNode(value);
-
-          paragraph.append(textNode);
-          root.append(paragraph); // ✅ VALID
-
-          paragraph.selectEnd(); // optional: move cursor to end
+          root.append(textNode);
         }
       });
     });
+
+    return () => {
+      clearTimeout(timeoutId);
+    };
   }, [editor, value]);
 
   return null;
