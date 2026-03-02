@@ -36,6 +36,7 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { MonthSelect } from '@/components/invoice/MonthSelect';
 import {
   Select,
   SelectContent,
@@ -52,7 +53,14 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMedia } from '@/components/ui/empty';
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+  EmptyContent,
+  EmptyMedia,
+} from '@/components/ui/empty';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
@@ -173,9 +181,7 @@ export default function CurrencyRates() {
       id: 'conversion_rate',
       header: 'Exchange Rate',
       cell: (info) => (
-        <span className="font-medium">
-          ₹{parseFloat(info.getValue()).toFixed(4)}
-        </span>
+        <span className="font-medium">₹{parseFloat(info.getValue()).toFixed(4)}</span>
       ),
     }),
     columnHelper.accessor('updated_by', {
@@ -186,11 +192,13 @@ export default function CurrencyRates() {
       header: 'Last Updated',
       cell: (info) => (
         <span className="text-muted-foreground">
-          {info.getValue() ? new Date(info.getValue()).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          }) : '-'}
+          {info.getValue()
+            ? new Date(info.getValue()).toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+              })
+            : '-'}
         </span>
       ),
     }),
@@ -198,11 +206,7 @@ export default function CurrencyRates() {
       id: 'actions',
       header: 'Actions',
       cell: (props) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => handleEdit(props.row.original)}
-        >
+        <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
           <Edit className="h-4 w-4" />
         </Button>
       ),
@@ -236,7 +240,9 @@ export default function CurrencyRates() {
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
           <p className="font-medium">Error loading currency rates</p>
-          <p className="text-sm text-destructive/80">{getErrorMessage(error, 'Failed to load currency rates')}</p>
+          <p className="text-sm text-destructive/80">
+            {getErrorMessage(error, 'Failed to load currency rates')}
+          </p>
         </div>
       )}
 
@@ -311,7 +317,7 @@ export default function CurrencyRates() {
                   <FormItem>
                     <FormLabel>Month *</FormLabel>
                     <FormControl>
-                      <Input {...field} type="month" />
+                      <MonthSelect value={field.value} onChange={field.onChange} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -355,7 +361,7 @@ export default function CurrencyRates() {
                       return 'Rate must be a positive number';
                     }
                     return true;
-                  }
+                  },
                 }}
                 render={({ field }) => (
                   <FormItem>
