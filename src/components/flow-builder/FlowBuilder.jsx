@@ -14,6 +14,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { IconTool, IconLock, IconDatabase } from '@tabler/icons-react';
 import { toast } from 'sonner';
+import { useTheme } from 'next-themes';
 
 import { getFlow, getFlowVersion, getFlowVersions, createFlow } from '@/services/apiService';
 import { useAppSelector } from '@/hooks/useRedux';
@@ -127,6 +128,11 @@ function FlowBuilderCanvas({
   const debugNodesRef = useRef([]);
   const debugStepRef = useRef(0);
   const [reactFlowInstance, setReactFlowInstance] = useState(null);
+  const { resolvedTheme, theme } = useTheme();
+  const isDarkFlowTheme = useMemo(
+    () => String(resolvedTheme || theme || '').includes('dark'),
+    [resolvedTheme, theme]
+  );
   // Debug mode state
   const [isDebugMode, setIsDebugMode] = useState(false);
   const [hasHydrated, setHasHydrated] = useState(false);
@@ -1870,20 +1876,21 @@ function FlowBuilderCanvas({
               multiSelectionKeyCode="Shift"
               className="flow-builder__react-flow"
               minZoom={FLOW_MIN_ZOOM}
+              colorMode={isDarkFlowTheme ? 'dark' : 'light'}
             >
               <Background
                 id="flow-background"
                 variant={BackgroundVariant.Dots}
                 gap={30}
                 size={2}
-                color="grey"
+                color={isDarkFlowTheme ? 'rgba(148, 163, 184, 0.34)' : 'rgba(100, 116, 139, 0.28)'}
               />
               <MiniMap
                 className="flow-builder__minimap"
                 style={{ width: 136, height: 96, borderRadius: 12, overflow: 'hidden' }}
                 nodeColor={() => 'var(--flow-minimap-node)'}
                 nodeStrokeWidth={1}
-                maskColor="var(--background) / 0.85"
+                maskColor={isDarkFlowTheme ? 'rgba(10, 14, 28, 0.74)' : 'rgba(255, 255, 255, 0.82)'}
               />
               <Controls className="flow-builder__controls" position="bottom-left" />
               {/* <Panel position="top-left" className="flow-builder__panel">
