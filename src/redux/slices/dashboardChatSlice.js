@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { sendMessage as sendSearchMessage } from '@/services/searchService';
+import { convertVaultMentions } from '@/utils/vault-mentions';
 
 export const DASHBOARD_CHAT_STORAGE_KEY = 'aziron:dashboard-chat';
 
@@ -310,6 +311,7 @@ export const sendDashboardMessage = createAsyncThunk(
       allowedTools = [],
       maxIterations,
       timeout,
+      vaultKeys = null,
     },
     thunkAPI
   ) => {
@@ -320,6 +322,10 @@ export const sendDashboardMessage = createAsyncThunk(
     if (!trimmed) {
       return rejectWithValue({ conversationId: id, error: 'Message cannot be empty.' });
     }
+
+    // Convert display format (/VARIABLE) to API format ({{VARIABLE}})
+    // Only converts valid vault mentions, not URLs or file paths
+    const apiMessage = convertVaultMentions(trimmed, vaultKeys);
 
     dispatch(ensureConversationExists({ conversationId: id }));
     dispatch(
@@ -372,7 +378,7 @@ export const sendDashboardMessage = createAsyncThunk(
       userId: userId || 'unknown-user',
       provider: providerValue,
       model,
-      message: trimmed,
+      message: apiMessage,
       config: {
         mcp_tools_enabled: toolsEnabled,
         tool_categories: normalizedToolCategories,
@@ -465,7 +471,6 @@ export const sendDashboardMessage = createAsyncThunk(
             usage: resolvedUsage,
             backendMessageId: streamedBackendMessageId || response?.id || null,
             streaming: Boolean(response?.streaming || streamedContent),
-            rawResponse: response,
           },
         },
       };

@@ -7,6 +7,7 @@ import { extractDocumentData } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
 import FileMessageBubble from './FileMessageBubble';
+import MentionText from './MentionText';
 
 const resolveSender = (message) => {
   if (typeof message?.sender === 'string') {
@@ -42,6 +43,7 @@ export function ChatMessageItem({
   onDocumentDownload,
   onDocumentPreview,
   onFileAttachmentClick,
+  vaultKeys = [],
 }) {
   const sender = resolveSender(message);
   const content = resolveContent(message);
@@ -139,10 +141,10 @@ export function ChatMessageItem({
                   }
                 />
               ))}
-              {content.trim() && <div className="whitespace-pre-wrap">{content}</div>}
+              {content.trim() && <MentionText text={content} vaultKeys={vaultKeys} />}
             </div>
           ) : (
-            <div className="whitespace-pre-wrap">{content}</div>
+            <MentionText text={content} vaultKeys={vaultKeys} />
           )}
         </div>
         {!isAgentMessage && message?.aborted && (
@@ -172,6 +174,7 @@ ChatMessageItem.propTypes = {
   onDocumentDownload: PropTypes.func,
   onDocumentPreview: PropTypes.func,
   onFileAttachmentClick: PropTypes.func,
+  vaultKeys: PropTypes.arrayOf(PropTypes.string),
 };
 
 export default ChatMessageItem;

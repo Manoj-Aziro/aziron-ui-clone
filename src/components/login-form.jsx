@@ -2,11 +2,21 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { BsMicrosoft } from 'react-icons/bs';
 import { Eye, EyeOff } from 'lucide-react';
 
 import azironLogo from '@/assets/svg/azironLogo.svg';
 import azironName from '@/assets/svg/aziron.svg';
+
+function MicrosoftIcon({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={className}>
+      <rect x="3" y="3" width="8" height="8" fill="#f25022" />
+      <rect x="13" y="3" width="8" height="8" fill="#7fba00" />
+      <rect x="3" y="13" width="8" height="8" fill="#00a4ef" />
+      <rect x="13" y="13" width="8" height="8" fill="#ffb900" />
+    </svg>
+  );
+}
 
 export function LoginForm({
   className,
@@ -110,7 +120,7 @@ export function LoginForm({
           </span>
         </div>
         <Button variant="outline" className="w-full" type="button" onClick={onSSOLogin}>
-          <BsMicrosoft className="mr-2 h-4 w-4" />
+          <MicrosoftIcon className="mr-2 h-4 w-4" />
           Sign in with Microsoft
         </Button>
       </div>

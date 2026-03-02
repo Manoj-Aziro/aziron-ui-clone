@@ -4,7 +4,7 @@ import { Loader2, Send } from 'lucide-react';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 
 import ChatMessage from './chat-message';
 import DatabaseSelector from './database-selector';
@@ -31,9 +31,18 @@ function ChatView({
   onSelectDatabase,
   databaseOptions,
   isDatabaseLoading,
+  vaultVariables,
+  onVaultCreated,
 }) {
   const endRef = useRef(null);
   const lastStreamingScrollAtRef = useRef(0);
+
+  const mentionData = (vaultVariables || []).map((vault) => ({
+    id: vault.key,
+    value: vault.key,
+    display: vault.key,
+  }));
+
   const lastMessage = conversation.messages[conversation.messages.length - 1];
   const lastMessageContentLength =
     typeof lastMessage?.content === 'string' ? lastMessage.content.length : 0;
@@ -74,7 +83,11 @@ function ChatView({
       <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
           {conversation.messages.map((message) => (
-            <ChatMessage key={message.id} message={message} />
+            <ChatMessage
+              key={message.id}
+              message={message}
+              vaultKeys={vaultVariables.map((v) => v.key)}
+            />
           ))}
           {conversation.status === 'loading' && (
             <div
@@ -97,14 +110,19 @@ function ChatView({
         <div className="mx-auto w-full max-w-5xl">
           <form onSubmit={onSubmit}>
             <div className="relative rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm">
-              <Textarea
-                value={inputValue}
-                onChange={onInputChange}
-                onKeyDown={handleKeyDown}
-                placeholder="Type your next message..."
-                rows={2}
-                className="min-h-[3.5rem] max-h-32 overflow-y-auto resize-none border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
-              />
+              <div className="min-h-[3.5rem] max-h-32">
+                <CustomMentionsEditor
+                  value={inputValue}
+                  onChange={onInputChange}
+                  onKeyDown={handleKeyDown}
+                  placeholder="Type your next message..."
+                  className="border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
+                  mentionData={mentionData}
+                  mentionTrigger="/"
+                  menuHeader="Vault Variables"
+                  onVaultCreated={onVaultCreated}
+                />
+              </div>
 
               <div className="mt-4 flex items-center gap-3">
                 <div className="flex flex-1 flex-nowrap items-center gap-3 overflow-x-auto">
@@ -174,6 +192,12 @@ ChatView.propTypes = {
   onSelectDatabase: PropTypes.func.isRequired,
   databaseOptions: PropTypes.arrayOf(databaseOptionPropType).isRequired,
   isDatabaseLoading: PropTypes.bool.isRequired,
+  vaultVariables: PropTypes.arrayOf(
+    PropTypes.shape({
+      key: PropTypes.string.isRequired,
+    })
+  ),
+  onVaultCreated: PropTypes.func,
 };
 
 export default ChatView;

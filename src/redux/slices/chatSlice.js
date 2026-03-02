@@ -2,6 +2,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { joinBackendUrl } from '@/lib/backendUrl';
 import { sanitizeFileName } from '@/utils';
+import { createMessageId } from './chat/shared';
 
 const generateId = () =>
   typeof window.crypto !== 'undefined' && window.crypto.randomUUID

@@ -13,12 +13,13 @@ import {
   X,
 } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
+import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
 import { useAgentSidebar } from '@/components/app-layout';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
@@ -27,10 +28,10 @@ import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
-import { Textarea } from '@/components/ui/textarea';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
+import { useVaults } from '@/components/flow-builder/hooks';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import {
@@ -206,6 +207,52 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const loadingMessage = getLoadingMessage(userMessageCount);
   const { setLeftSidebarOpen } = useAgentSidebar();
   const isFlowContext = agent?.isFlow === true;
+  const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
+  const [optimisticVaults, setOptimisticVaults] = useState([]);
+
+  // Merge actual vaults with optimistic vaults (newly created but not yet fetched)
+  const allVaults = useMemo(() => {
+    const vaultMap = new Map();
+
+    // Add actual vaults first
+    vaultVariables.forEach((v) => vaultMap.set(v.key, v));
+
+    // Add optimistic vaults (will be replaced when refetch completes)
+    optimisticVaults.forEach((v) => vaultMap.set(v.key, v));
+
+    return Array.from(vaultMap.values());
+  }, [vaultVariables, optimisticVaults]);
+
+  // Prepare mention data for lexical-beautiful-mentions
+  const mentionData = allVaults.map((vault) => ({
+    id: vault.key,
+    value: vault.key,
+    display: vault.key,
+  }));
+
+  // Clear optimistic vaults when actual vaults update (refetch completed)
+  useEffect(() => {
+    if (vaultVariables.length > 0 && optimisticVaults.length > 0) {
+      // Check if optimistic vaults are now in actual vaults
+      const actualKeys = new Set(vaultVariables.map((v) => v.key));
+      const remainingOptimistic = optimisticVaults.filter((v) => !actualKeys.has(v.key));
+      if (remainingOptimistic.length !== optimisticVaults.length) {
+        setOptimisticVaults(remainingOptimistic);
+      }
+    }
+  }, [vaultVariables, optimisticVaults]);
+
+  // Handle vault creation with optimistic update
+  const handleVaultCreated = useCallback(
+    async (vaultData) => {
+      // Add vault optimistically
+      setOptimisticVaults((prev) => [...prev, vaultData]);
+
+      // Trigger refetch in background
+      refetchVaults();
+    },
+    [refetchVaults]
+  );
 
   // Automatically collapse/expand left sidebar based on preview state
   useEffect(() => {
@@ -362,6 +409,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       return;
     }
 
+    // Keep display format for UI (Redux stores this)
+    // The backend conversion will happen in the API call
     dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
     const request = dispatch(
       sendAgentMessage({
@@ -472,11 +521,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const handleSendWithFile = async () => {
     if (selectedFiles.length > 0) {
       setIsUploading(true);
+
+      // Keep display format for UI (Redux stores this)
       const userMessage = message.trim();
+
       const filesForAbortRestore = [...selectedFiles]; // Store files for potential restore on abort
 
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
-
       const filesToSend = selectedFiles.map((fileObj) => fileObj.file);
       const fileAttachmentsInfo = selectedFiles.map(createFileAttachmentInfo);
 
@@ -531,6 +582,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             fileAttachments: fileAttachmentsWithData,
             conversationId,
             onUploadProgress,
+            vaultKeys: allVaults.map((v) => v.key),
           })
         );
         activeRequestRef.current = request;
@@ -789,6 +841,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   onDocumentDownload={handleDocumentDownload}
                                   onDocumentPreview={handleDocumentPreview}
                                   onFileAttachmentClick={handleFileAttachmentClick}
+                                  vaultKeys={allVaults.map((v) => v.key)}
                                 />
                               );
                             })
@@ -953,24 +1006,28 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         onDragOver={handleDragOver}
                         onDrop={handleDrop}
                       >
-                        <div className={cn(classes.footerInner, 'flex-col')}>
-                          <Textarea
-                            ref={textareaRef}
-                            value={message}
-                            onChange={(event) =>
-                              dispatch(
-                                setCurrentQuery({ agentId: agent.id, query: event.target.value })
-                              )
-                            }
-                            onKeyDown={handleKeyDown}
-                            placeholder={`Message ${agentName}...`}
-                            className={cn(
-                              'min-h-0 pl-3 pr-3 pb-12 border-0 overflow-auto resize-none  focus-visible:ring-0 h-full'
-                            )}
-                            rows={4}
-                          />
+                        <div className={cn(classes.footerInner, 'flex-col h-full')}>
+                          <div className="flex-1 overflow-hidden">
+                            <CustomMentionsEditor
+                              ref={textareaRef}
+                              value={message}
+                              onChange={(event) => {
+                                // Store display text (with /variable format) for UI consistency
+                                dispatch(
+                                  setCurrentQuery({ agentId: agent.id, query: event.target.value })
+                                );
+                              }}
+                              onKeyDown={handleKeyDown}
+                              placeholder={`Message ${agentName}...`}
+                              mentionData={mentionData}
+                              menuHeader={'Vault Variables'}
+                              mentionTrigger={'/'}
+                              className={cn('border-0 focus-visible:ring-0')}
+                              onVaultCreated={handleVaultCreated}
+                            />
+                          </div>
 
-                          <div className="flex flex-wrap items-center gap-1 pr-4 justify-between">
+                          <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 border-t border-border/40">
                             <div>
                               <Button
                                 size="icon"
