@@ -763,7 +763,6 @@ body,
   .gradient-border-ring {
     position: relative;
     border-radius: 1rem;
-    --focus-border-color: #457be5;
   }
 
   .gradient-border-ring::before {

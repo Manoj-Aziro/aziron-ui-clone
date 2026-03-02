@@ -39,6 +39,16 @@ const THEMES = [
     icon: Moon,
     label: 'Orange Dark',
   },
+  {
+    name: 'amethyst',
+    icon: Sun,
+    label: 'Amethyst',
+  },
+  {
+    name: 'amethyst-dark',
+    icon: Moon,
+    label: 'Amethyst Dark',
+  },
   // {
   //   name: 'system',
   //   icon: Laptop,

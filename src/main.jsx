@@ -37,7 +37,16 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <Provider store={store}>
         <ThemeProvider
           storageKey="aziron-ui-theme"
-          themes={['light', 'dark', 'graphite', 'graphite-dark']}
+          themes={[
+            'light',
+            'dark',
+            'graphite',
+            'graphite-dark',
+            'orange',
+            'orange-dark',
+            'amethyst',
+            'amethyst-dark',
+          ]}
           attribute="class"
           // attribute="data-theme"
         >
