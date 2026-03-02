@@ -99,7 +99,8 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
 
   const toCodeMarkdown = (code, language) => {
     const resolvedLanguage = typeof language === 'string' ? language.trim() : '';
-    return `\`\`\`${resolvedLanguage || 'javascript'}\n${code}\n\`\`\``;
+    const trimmedCode = typeof code === 'string' ? code.replace(/^\n+/, '').replace(/\n+$/, '') : code;
+    return `\`\`\`${resolvedLanguage || 'javascript'}\n${trimmedCode}\n\`\`\``;
   };
 
   const handleUpdateConfig = (field, value) => {
@@ -168,7 +169,7 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
                 {hasStreamInput && (
                   <div>
                     <Label className="text-xs">Node Input</Label>
-                    <div className="mt-1 max-h-56 overflow-auto rounded border bg-muted/40 p-1.5 text-[11px] leading-relaxed">
+                    <div className="mt-1 max-h-56 overflow-auto rounded bg-muted/40 p-1.5 text-[11px] leading-relaxed">
                       <Streamdown
                         className={payloadStreamdownClass}
                         controls={payloadStreamdownControls}
@@ -182,7 +183,7 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
                 {hasStreamOutput && (
                   <div>
                     <Label className="text-xs">Node Output</Label>
-                    <div className="mt-1 max-h-56 overflow-auto rounded border bg-muted/40 p-1.5 text-[11px] leading-relaxed">
+                    <div className="mt-1 max-h-56 overflow-auto rounded bg-muted/40 p-1.5 text-[11px] leading-relaxed">
                       <Streamdown
                         className={payloadStreamdownClass}
                         controls={payloadStreamdownControls}

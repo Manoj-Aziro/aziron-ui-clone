@@ -92,21 +92,31 @@
 
 .flow-builder__payload-wrap [data-streamdown='code-block-body'] pre,
 .flow-builder__payload-wrap [data-streamdown='code-block-body'] code {
-  white-space: pre-wrap;
-  word-break: break-word;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
   tab-size: 2;
+}
+
+.flow-builder__payload-wrap [data-streamdown='code-block'] {
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.flow-builder__payload-wrap [data-streamdown='code-block-body'] {
+  padding: 0.35rem 0.35rem !important;
 }
 
 .flow-builder__payload-wrap [data-streamdown='code-block-body'] code > span {
   position: relative;
   display: block;
-  padding-left: calc(3ch + 0.75rem);
+  padding-left: calc(2.8ch + 0.5rem);
 }
 
 .flow-builder__payload-wrap [data-streamdown='code-block-body'] code > span::before {
   position: absolute;
   left: 0;
-  width: 3ch;
+  width: 2.8ch;
   text-align: right;
   color: var(--flow-text-muted, #94a3b8);
 }
