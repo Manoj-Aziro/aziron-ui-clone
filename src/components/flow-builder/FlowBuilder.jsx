@@ -1796,9 +1796,9 @@ function FlowBuilderCanvas({
               <Background
                 id="flow-background"
                 variant={BackgroundVariant.Dots}
-                gap={24}
-                size={1}
-                color="var(--flow-grid-color)"
+                gap={30}
+                size={2}
+                color="grey"
               />
               <MiniMap
                 className="flow-builder__minimap"

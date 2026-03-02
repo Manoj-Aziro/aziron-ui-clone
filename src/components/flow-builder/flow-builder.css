@@ -26,7 +26,6 @@
   flex: 0 0 370px;
   background: var(--flow-surface-alt);
   border-left: 1px solid var(--flow-border-color);
-  padding: 1.5rem;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
@@ -89,6 +88,27 @@
   width: 0 !important;
   margin-right: 0 !important;
   content: none !important;
+}
+
+.flow-builder__payload-wrap [data-streamdown='code-block-body'] pre,
+.flow-builder__payload-wrap [data-streamdown='code-block-body'] code {
+  white-space: pre-wrap;
+  word-break: break-word;
+  tab-size: 2;
+}
+
+.flow-builder__payload-wrap [data-streamdown='code-block-body'] code > span {
+  position: relative;
+  display: block;
+  padding-left: calc(3ch + 0.75rem);
+}
+
+.flow-builder__payload-wrap [data-streamdown='code-block-body'] code > span::before {
+  position: absolute;
+  left: 0;
+  width: 3ch;
+  text-align: right;
+  color: var(--flow-text-muted, #94a3b8);
 }
 
 .flow-builder__palette {

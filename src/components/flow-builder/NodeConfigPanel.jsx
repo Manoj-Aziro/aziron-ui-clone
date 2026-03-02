@@ -1,27 +1,18 @@
 import { useState } from 'react';
 import PropTypes from 'prop-types';
 import { Streamdown } from 'streamdown';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+
 import { Separator } from '@/components/ui/separator';
-import { IconPlus, IconTrash, IconChevronDown, IconChevronUp } from '@tabler/icons-react';
+import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
 
 /**
  * Node Configuration Panel Component
  * Displays and edits node inputs, outputs, dependencies, and configuration
  */
 export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
-  const [showInputs, setShowInputs] = useState(true);
-  const [showOutputs, setShowOutputs] = useState(true);
   const [showConfig, setShowConfig] = useState(true);
   const [showExecutionPayload, setShowExecutionPayload] = useState(true);
 
@@ -32,18 +23,6 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
       </div>
     );
   }
-
-  // Get node dependencies from edges
-  const incomingEdges = edges.filter((edge) => edge.target === node.id);
-  const dependencies = incomingEdges.map((edge) => {
-    const sourceNode = nodes.find((n) => n.id === edge.source);
-    return {
-      id: edge.source,
-      name: sourceNode?.data?.label || 'Unknown',
-      type: sourceNode?.data?.nodeType || 'unknown',
-      outputs: sourceNode?.data?.outputs || {},
-    };
-  });
 
   // Initialize inputs if not present
   const nodeInputs = node.data?.inputs || {};
@@ -70,11 +49,27 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
       : '';
   const hasNodeInputCode = typeof nodeInputConfigCode === 'string' && nodeInputConfigCode.trim();
   const payloadStreamdownClass =
-    'prose prose-sm max-w-none dark:prose-invert flow-builder__payload-streamdown';
+    'prose prose-sm max-w-none dark:prose-invert flow-builder__payload-wrap';
   const payloadStreamdownControls = {
-    code: false,
+    code: true,
     table: false,
     mermaid: false,
+  };
+
+  const tryFormatJsonString = (value) => {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    if (!trimmed) return value;
+    const isJsonLike =
+      (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+      (trimmed.startsWith('[') && trimmed.endsWith(']'));
+    if (!isJsonLike) return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      return JSON.stringify(parsed, null, 2);
+    } catch {
+      return null;
+    }
   };
 
   const formatExecutionPayload = (payload) => {
@@ -84,9 +79,12 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
     if (payload === null) {
       return 'null';
     }
+
     if (typeof payload === 'string') {
-      return payload;
+      const formattedString = tryFormatJsonString(payload);
+      return formattedString ?? payload;
     }
+
     try {
       return JSON.stringify(payload, null, 2);
     } catch {
@@ -102,129 +100,6 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
   const toCodeMarkdown = (code, language) => {
     const resolvedLanguage = typeof language === 'string' ? language.trim() : '';
     return `\`\`\`${resolvedLanguage || 'javascript'}\n${code}\n\`\`\``;
-  };
-
-  const handleAddInput = () => {
-    const newInputKey = `input_${Object.keys(nodeInputs).length + 1}`;
-    const updatedInputs = {
-      ...nodeInputs,
-      [newInputKey]: {
-        type: 'string',
-        required: false,
-        default: '',
-        description: '',
-        source: 'user',
-        value: null,
-      },
-    };
-
-    onUpdateNode({
-      ...node,
-      data: {
-        ...node.data,
-        inputs: updatedInputs,
-      },
-    });
-  };
-
-  const handleUpdateInput = (key, field, value) => {
-    const currentInput = nodeInputs[key];
-    const updatedInput = {
-      ...currentInput,
-      [field]: value,
-    };
-
-    // If type is being changed, convert the value accordingly
-    if (field === 'type' && currentInput.value !== null && currentInput.value !== undefined) {
-      if (value === 'number') {
-        // Convert to number
-        const numValue = parseFloat(currentInput.value);
-        updatedInput.value = isNaN(numValue) ? null : numValue;
-      } else if (value === 'boolean') {
-        // Convert to boolean
-        updatedInput.value = currentInput.value === 'true' || currentInput.value === true;
-      } else if (value === 'string') {
-        // Convert to string
-        updatedInput.value = String(currentInput.value);
-      }
-    }
-
-    const updatedInputs = {
-      ...nodeInputs,
-      [key]: updatedInput,
-    };
-
-    onUpdateNode({
-      ...node,
-      data: {
-        ...node.data,
-        inputs: updatedInputs,
-      },
-    });
-  };
-
-  const handleDeleteInput = (key) => {
-    const updatedInputs = { ...nodeInputs };
-    delete updatedInputs[key];
-
-    onUpdateNode({
-      ...node,
-      data: {
-        ...node.data,
-        inputs: updatedInputs,
-      },
-    });
-  };
-
-  const handleAddOutput = () => {
-    const newOutputKey = `output_${Object.keys(nodeOutputs).length + 1}`;
-    const updatedOutputs = {
-      ...nodeOutputs,
-      [newOutputKey]: {
-        type: 'string',
-        description: '',
-        value: null,
-      },
-    };
-
-    onUpdateNode({
-      ...node,
-      data: {
-        ...node.data,
-        outputs: updatedOutputs,
-      },
-    });
-  };
-
-  const handleUpdateOutput = (key, field, value) => {
-    const updatedOutputs = {
-      ...nodeOutputs,
-      [key]: {
-        ...nodeOutputs[key],
-        [field]: value,
-      },
-    };
-
-    onUpdateNode({
-      ...node,
-      data: {
-        ...node.data,
-        outputs: updatedOutputs,
-      },
-    });
-  };
-
-  const handleDeleteOutput = (key) => {
-    const updatedOutputs = { ...nodeOutputs };
-    delete updatedOutputs[key];
-
-    onUpdateNode({
-      ...node,
-      data: {
-        ...node.data,
-        outputs: updatedOutputs,
-      },
-    });
   };
 
   const handleUpdateConfig = (field, value) => {
@@ -292,7 +167,7 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
 
                 {hasStreamInput && (
                   <div>
-                    <Label className="text-xs">node_input</Label>
+                    <Label className="text-xs">Node Input</Label>
                     <div className="mt-1 max-h-56 overflow-auto rounded border bg-muted/40 p-1.5 text-[11px] leading-relaxed">
                       <Streamdown
                         className={payloadStreamdownClass}
@@ -306,7 +181,7 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
 
                 {hasStreamOutput && (
                   <div>
-                    <Label className="text-xs">node_output</Label>
+                    <Label className="text-xs">Node Output</Label>
                     <div className="mt-1 max-h-56 overflow-auto rounded border bg-muted/40 p-1.5 text-[11px] leading-relaxed">
                       <Streamdown
                         className={payloadStreamdownClass}
@@ -320,283 +195,8 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
               </div>
             )}
           </div>
-          <Separator />
         </>
       )}
-
-      {/* Inputs Section */}
-      <div>
-        <button
-          type="button"
-          className="flex items-center justify-between w-full text-sm font-medium"
-          onClick={() => setShowInputs(!showInputs)}
-        >
-          <span>Inputs ({Object.keys(nodeInputs).length})</span>
-          {showInputs ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
-        </button>
-        {showInputs && (
-          <div className="mt-2 space-y-3">
-            {Object.entries(nodeInputs).map(([key, input]) => (
-              <div key={key} className="p-3 border rounded space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label className="text-sm font-medium">{key}</Label>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleDeleteInput(key)}
-                    className="h-6 w-6 p-0"
-                  >
-                    <IconTrash size={14} />
-                  </Button>
-                </div>
-
-                <div className="space-y-2">
-                  <div>
-                    <Label className="text-xs">Type</Label>
-                    <Select
-                      value={input.type || 'string'}
-                      onValueChange={(value) => handleUpdateInput(key, 'type', value)}
-                    >
-                      <SelectTrigger className="h-8 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="string">String</SelectItem>
-                        <SelectItem value="number">Number</SelectItem>
-                        <SelectItem value="boolean">Boolean</SelectItem>
-                        <SelectItem value="object">Object</SelectItem>
-                        <SelectItem value="array">Array</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div>
-                    <Label className="text-xs">Source</Label>
-                    <Select
-                      value={input.source || 'user'}
-                      onValueChange={(value) => handleUpdateInput(key, 'source', value)}
-                    >
-                      <SelectTrigger className="h-8 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="user">User Input</SelectItem>
-                        <SelectItem value="node">From Node</SelectItem>
-                        <SelectItem value="global">Global Variable</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  {input.source === 'node' && (
-                    <>
-                      <div>
-                        <Label className="text-xs">Source Node</Label>
-                        <Select
-                          value={input.sourceNode || ''}
-                          onValueChange={(value) => handleUpdateInput(key, 'sourceNode', value)}
-                        >
-                          <SelectTrigger className="h-8 text-xs">
-                            <SelectValue placeholder="Select node" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {dependencies.map((dep) => (
-                              <SelectItem key={dep.id} value={dep.id}>
-                                {dep.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div>
-                        <Label className="text-xs">Source Output Field</Label>
-                        {input.sourceNode &&
-                          (() => {
-                            const sourceNode = nodes.find((n) => n.id === input.sourceNode);
-                            const sourceOutputs = sourceNode?.data?.outputs || {};
-                            const outputKeys = Object.keys(sourceOutputs);
-
-                            return outputKeys.length > 0 ? (
-                              <Select
-                                value={input.sourceOutput || ''}
-                                onValueChange={(value) =>
-                                  handleUpdateInput(key, 'sourceOutput', value)
-                                }
-                              >
-                                <SelectTrigger className="h-8 text-xs">
-                                  <SelectValue placeholder="Select output field" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {outputKeys.map((outputKey) => (
-                                    <SelectItem key={outputKey} value={outputKey}>
-                                      {outputKey} ({sourceOutputs[outputKey].type})
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            ) : (
-                              <Input
-                                className="h-8 text-xs"
-                                value={input.sourceOutput || ''}
-                                onChange={(e) =>
-                                  handleUpdateInput(key, 'sourceOutput', e.target.value)
-                                }
-                                placeholder="output field name"
-                              />
-                            );
-                          })()}
-                      </div>
-                    </>
-                  )}
-
-                  {input.source === 'user' && (
-                    <div>
-                      <Label className="text-xs">Value</Label>
-                      {input.type === 'boolean' ? (
-                        <Select
-                          value={input.value === null ? 'null' : String(input.value)}
-                          onValueChange={(value) =>
-                            handleUpdateInput(
-                              key,
-                              'value',
-                              value === 'null' ? null : value === 'true'
-                            )
-                          }
-                        >
-                          <SelectTrigger className="h-8 text-xs">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="true">True</SelectItem>
-                            <SelectItem value="false">False</SelectItem>
-                            <SelectItem value="null">Not Set</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      ) : (
-                        <Input
-                          className="h-8 text-xs"
-                          type={input.type === 'number' ? 'number' : 'text'}
-                          value={input.value ?? ''}
-                          onChange={(e) =>
-                            handleUpdateInput(
-                              key,
-                              'value',
-                              input.type === 'number'
-                                ? e.target.value === ''
-                                  ? null
-                                  : parseFloat(e.target.value)
-                                : e.target.value
-                            )
-                          }
-                          placeholder={`Enter ${input.type} value`}
-                        />
-                      )}
-                    </div>
-                  )}
-
-                  <div>
-                    <Label className="text-xs">Description</Label>
-                    <Textarea
-                      className="h-16 text-xs"
-                      value={input.description || ''}
-                      onChange={(e) => handleUpdateInput(key, 'description', e.target.value)}
-                      placeholder="Input description"
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
-
-            {hasInputFields && (
-              <Button variant="outline" size="sm" onClick={handleAddInput} className="w-full">
-                <IconPlus size={14} className="mr-1" />
-                Add Input
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
-
-      <Separator />
-
-      {/* Outputs Section */}
-      <div>
-        <button
-          type="button"
-          className="flex items-center justify-between w-full text-sm font-medium"
-          onClick={() => setShowOutputs(!showOutputs)}
-        >
-          <span>Outputs ({Object.keys(nodeOutputs).length})</span>
-          {showOutputs ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
-        </button>
-        {showOutputs && (
-          <div className="mt-2 space-y-3">
-            {Object.entries(nodeOutputs).map(([key, output]) => (
-              <div key={key} className="p-3 border rounded space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label className="text-sm font-medium">{key}</Label>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => handleDeleteOutput(key)}
-                    className="h-6 w-6 p-0"
-                  >
-                    <IconTrash size={14} />
-                  </Button>
-                </div>
-
-                <div className="space-y-2">
-                  <div>
-                    <Label className="text-xs">Type</Label>
-                    <Select
-                      value={output.type || 'string'}
-                      onValueChange={(value) => handleUpdateOutput(key, 'type', value)}
-                    >
-                      <SelectTrigger className="h-8 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="string">String</SelectItem>
-                        <SelectItem value="number">Number</SelectItem>
-                        <SelectItem value="boolean">Boolean</SelectItem>
-                        <SelectItem value="object">Object</SelectItem>
-                        <SelectItem value="array">Array</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div>
-                    <Label className="text-xs">Description</Label>
-                    <Textarea
-                      className="h-16 text-xs"
-                      value={output.description || ''}
-                      onChange={(e) => handleUpdateOutput(key, 'description', e.target.value)}
-                      placeholder="Output description"
-                    />
-                  </div>
-
-                  {output.value !== null && output.value !== undefined && (
-                    <div>
-                      <Label className="text-xs">Current Value</Label>
-                      <div className="p-2 bg-muted rounded text-xs font-mono">
-                        {typeof output.value === 'object'
-                          ? JSON.stringify(output.value, null, 2)
-                          : String(output.value)}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-
-            {hasOutputFields && (
-              <Button variant="outline" size="sm" onClick={handleAddOutput} className="w-full">
-                <IconPlus size={14} className="mr-1" />
-                Add Output
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
 
       {shouldShowConfigSection && (
         <>
