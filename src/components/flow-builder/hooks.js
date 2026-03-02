@@ -115,22 +115,26 @@ export function useVaults() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const fetchVaults = useCallback(async () => {
+  const fetchVaults = useCallback(async (isMounted = { current: true }) => {
     setIsLoading(true);
     setError(null);
     try {
       const response = await getVaults();
       const data = response?.data?.data?.env_variables || [];
-      setVaults(Array.isArray(data) ? data : []);
+      if (isMounted.current) setVaults(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(err?.message || 'Unable to load vaults');
+      if (isMounted.current) setError(err?.message || 'Unable to load vaults');
     } finally {
-      setIsLoading(false);
+      if (isMounted.current) setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchVaults();
+    const isMounted = { current: true };
+    fetchVaults(isMounted);
+    return () => {
+      isMounted.current = false;
+    };
   }, [fetchVaults]);
 
   return { vaults, isLoading, error, refetch: fetchVaults };
