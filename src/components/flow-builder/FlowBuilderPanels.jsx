@@ -5,6 +5,13 @@ import { X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 
 import { NodeConfigPanel } from './NodeConfigPanel';
@@ -19,6 +26,7 @@ const formatNodeValue = (value) =>
 
 export const FlowBuilderTopBar = memo(function FlowBuilderTopBar({
   flowName,
+  flowVersionLabel,
   isEditingFlowName,
   editingFlowName,
   onEditingFlowNameChange,
@@ -28,9 +36,18 @@ export const FlowBuilderTopBar = memo(function FlowBuilderTopBar({
   onFlowNameEdit,
   onExecuteFlow,
   onSubmit,
+  onSaveAsNewVersion,
+  isSaveAsNewVersionDisabled,
+  versions,
+  selectedVersion,
+  onVersionChange,
+  isVersionLoading,
   isExecuting,
   isExecuteDisabled,
 }) {
+  const canSelectVersion =
+    Array.isArray(versions) && versions.length > 0 && typeof onVersionChange === 'function';
+
   return (
     <div className="flex justify-between p-3 border-b border-border">
       <div className="flex items-center">
@@ -72,7 +89,34 @@ export const FlowBuilderTopBar = memo(function FlowBuilderTopBar({
           </h2>
         )}
       </div>
-      <div className="flex flex-row gap-x-1.5">
+      <div className="flex flex-row items-center gap-x-1.5">
+        <div className="flex items-center gap-1.5">
+          <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Version
+          </span>
+          {canSelectVersion ? (
+            <Select
+              value={selectedVersion ? String(selectedVersion) : undefined}
+              onValueChange={onVersionChange}
+              disabled={isVersionLoading}
+            >
+              <SelectTrigger className="h-8 min-w-[110px] px-2 text-xs">
+                <SelectValue placeholder={isVersionLoading ? 'Loading...' : 'Select'} />
+              </SelectTrigger>
+              <SelectContent>
+                {versions.map((version) => (
+                  <SelectItem key={String(version.value)} value={String(version.value)}>
+                    {version.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <span className="rounded-md border border-border px-2 py-1 text-xs text-muted-foreground">
+              {flowVersionLabel}
+            </span>
+          )}
+        </div>
         <Button
           variant="outline"
           type="button"
@@ -99,6 +143,16 @@ export const FlowBuilderTopBar = memo(function FlowBuilderTopBar({
         >
           Submit
         </Button>
+        <Button
+          variant="outline"
+          type="button"
+          size="sm"
+          className="h-8 px-2 text-xs"
+          onClick={onSaveAsNewVersion}
+          disabled={isSaveAsNewVersionDisabled}
+        >
+          Save as New Version
+        </Button>
       </div>
     </div>
   );
@@ -106,6 +160,7 @@ export const FlowBuilderTopBar = memo(function FlowBuilderTopBar({
 
 FlowBuilderTopBar.propTypes = {
   flowName: PropTypes.string.isRequired,
+  flowVersionLabel: PropTypes.string,
   isEditingFlowName: PropTypes.bool.isRequired,
   editingFlowName: PropTypes.string.isRequired,
   onEditingFlowNameChange: PropTypes.func.isRequired,
@@ -115,8 +170,28 @@ FlowBuilderTopBar.propTypes = {
   onFlowNameEdit: PropTypes.func.isRequired,
   onExecuteFlow: PropTypes.func.isRequired,
   onSubmit: PropTypes.func.isRequired,
+  onSaveAsNewVersion: PropTypes.func.isRequired,
+  isSaveAsNewVersionDisabled: PropTypes.bool,
+  versions: PropTypes.arrayOf(
+    PropTypes.shape({
+      value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+      label: PropTypes.string.isRequired,
+    })
+  ),
+  selectedVersion: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  onVersionChange: PropTypes.func,
+  isVersionLoading: PropTypes.bool,
   isExecuting: PropTypes.bool.isRequired,
   isExecuteDisabled: PropTypes.bool.isRequired,
+};
+
+FlowBuilderTopBar.defaultProps = {
+  flowVersionLabel: 'v1.0.0',
+  isSaveAsNewVersionDisabled: false,
+  versions: [],
+  selectedVersion: null,
+  onVersionChange: undefined,
+  isVersionLoading: false,
 };
 
 export const FlowExecutionSidebar = memo(function FlowExecutionSidebar({

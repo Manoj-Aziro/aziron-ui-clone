@@ -30,6 +30,8 @@ export const API_ENDPOINTS = {
   FLOWS: {
     GET_ALL: '/api/v1/flows', // GET all flows
     GET_ONE: (flowId) => `/api/v1/flows/${flowId}`, // GET single flow
+    GET_VERSIONS: (flowId) => `/api/v1/flows/${flowId}/versions`, // GET flow versions list
+    GET_VERSION: (flowId, version) => `/api/v1/flows/${flowId}/versions/${version}`, // GET specific flow version
     CREATE: '/api/v1/flows', // POST create flow
     UPDATE: (flowId) => `/api/v1/flows/${flowId}`, // PUT/PATCH update flow
     DELETE: (flowId) => `/api/v1/flows/${flowId}`, // DELETE flow

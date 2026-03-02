@@ -15,7 +15,7 @@ import '@xyflow/react/dist/style.css';
 import { IconTool, IconLock, IconDatabase } from '@tabler/icons-react';
 import { toast } from 'sonner';
 
-import { getFlow, createFlow } from '@/services/apiService';
+import { getFlow, getFlowVersion, getFlowVersions, createFlow } from '@/services/apiService';
 import { useAppSelector } from '@/hooks/useRedux';
 
 import { useAgents, useDiscoveryTools, useVaults, useKnowledgeHub } from './hooks';
@@ -35,6 +35,8 @@ import {
   loadFlow,
   createDefaultFlow,
   convertBackendFlowToReactFlow,
+  unwrapFlowResponse,
+  buildBackendFlowPayload,
 } from './utils';
 import { nodeTypes, edgeTypes } from './FlowNodes';
 
@@ -55,6 +57,62 @@ const DEFAULT_FLOW = {
   version: '1.0.0',
 };
 
+const normalizeFlowVersionOptions = (payload) => {
+  const responsePayload = payload?.data ?? payload;
+  const rawVersions = Array.isArray(responsePayload)
+    ? responsePayload
+    : Array.isArray(responsePayload?.versions)
+      ? responsePayload.versions
+      : Array.isArray(responsePayload?.items)
+        ? responsePayload.items
+        : [];
+
+  const seen = new Set();
+  const normalized = rawVersions
+    .map((entry) => {
+      if (entry === null || entry === undefined) {
+        return null;
+      }
+
+      const rawValue =
+        typeof entry === 'object'
+          ? (entry.version ??
+            entry.version_number ??
+            entry.versionNumber ??
+            entry.id ??
+            entry.latest_version)
+          : entry;
+
+      if (rawValue === null || rawValue === undefined || rawValue === '') {
+        return null;
+      }
+
+      const value = String(rawValue);
+      if (seen.has(value)) {
+        return null;
+      }
+      seen.add(value);
+
+      const numericValue = Number(value);
+      const labelPrefix = Number.isFinite(numericValue) ? `v${numericValue}` : `v${value}`;
+
+      return {
+        value,
+        label: typeof entry === 'object' && entry.label ? entry.label : labelPrefix,
+      };
+    })
+    .filter(Boolean);
+
+  return normalized.sort((left, right) => {
+    const leftNumber = Number(left.value);
+    const rightNumber = Number(right.value);
+    if (Number.isFinite(leftNumber) && Number.isFinite(rightNumber)) {
+      return rightNumber - leftNumber;
+    }
+    return String(right.value).localeCompare(String(left.value));
+  });
+};
+
 function FlowBuilderCanvas({
   flowId,
   initialNodes,
@@ -62,6 +120,7 @@ function FlowBuilderCanvas({
   initialFlowData,
   onSubmit,
   onExecute,
+  onSelectedVersionChange,
 }) {
   // Debug refs to avoid stale closure
   const debugNodesRef = useRef([]);
@@ -97,6 +156,10 @@ function FlowBuilderCanvas({
     description: DEFAULT_FLOW.description || '',
     version: DEFAULT_FLOW.version || '1.0.0',
   });
+  const [availableVersions, setAvailableVersions] = useState([]);
+  const [selectedVersion, setSelectedVersion] = useState(null);
+  const [isVersionLoading, setIsVersionLoading] = useState(false);
+  const loadedFlowRawRef = useRef(null);
   const flowExecution = useAppSelector((state) => {
     if (!flowId) {
       return null;
@@ -126,32 +189,51 @@ function FlowBuilderCanvas({
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialFlow.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialFlow.edges);
+  const normalizedPreloadedFlowData = useMemo(
+    () => unwrapFlowResponse(initialFlowData),
+    [initialFlowData]
+  );
   const hasPreloadedFlowData = useMemo(() => {
-    if (!flowId || !initialFlowData || !Array.isArray(initialFlowData.nodes)) {
+    if (
+      !flowId ||
+      !normalizedPreloadedFlowData ||
+      !Array.isArray(normalizedPreloadedFlowData.nodes)
+    ) {
       return false;
     }
 
-    if (initialFlowData.nodes.length === 0) {
+    if (normalizedPreloadedFlowData.nodes.length === 0) {
       return false;
     }
 
-    if (!initialFlowData.id) {
+    if (!normalizedPreloadedFlowData.id) {
       return true;
     }
 
-    return String(initialFlowData.id) === String(flowId);
-  }, [flowId, initialFlowData]);
+    return String(normalizedPreloadedFlowData.id) === String(flowId);
+  }, [flowId, normalizedPreloadedFlowData]);
 
   const shouldUseLocalStorage = !flowId && !(initialNodes && initialNodes.length > 0);
 
   const hydrateFlowData = useCallback(
-    (flowData, { showSuccessToast = false } = {}) => {
-      if (!flowData) {
+    (
+      flowPayload,
+      {
+        showSuccessToast = false,
+        selectedVersionOverride = undefined,
+        updateRawSnapshot = true,
+      } = {}
+    ) => {
+      const flowData = unwrapFlowResponse(flowPayload);
+      if (!flowData || typeof flowData !== 'object') {
         return false;
       }
 
       try {
         const convertedFlow = convertBackendFlowToReactFlow(flowData);
+        if (updateRawSnapshot) {
+          loadedFlowRawRef.current = flowData;
+        }
         hasAppliedInitialFitRef.current = false;
         setNodes(Array.isArray(convertedFlow.nodes) ? convertedFlow.nodes : []);
         setEdges(Array.isArray(convertedFlow.edges) ? convertedFlow.edges : []);
@@ -160,6 +242,21 @@ function FlowBuilderCanvas({
           description: convertedFlow.description || flowData.description || '',
           version: convertedFlow.version || flowData.version || '1.0.0',
         });
+        const effectiveVersion =
+          selectedVersionOverride ??
+          flowData.latest_version ??
+          flowData.latestVersion ??
+          flowData.version_number ??
+          flowData.versionNumber ??
+          null;
+
+        if (
+          effectiveVersion !== null &&
+          effectiveVersion !== undefined &&
+          `${effectiveVersion}`.trim()
+        ) {
+          setSelectedVersion(String(effectiveVersion));
+        }
 
         if (showSuccessToast) {
           toast.success('Flow loaded successfully');
@@ -180,8 +277,13 @@ function FlowBuilderCanvas({
       return;
     }
 
-    hydrateFlowData(initialFlowData);
-  }, [hasPreloadedFlowData, hydrateFlowData, initialFlowData]);
+    const preloadVersion =
+      normalizedPreloadedFlowData?.latest_version ??
+      normalizedPreloadedFlowData?.latestVersion ??
+      null;
+
+    hydrateFlowData(normalizedPreloadedFlowData, { selectedVersionOverride: preloadVersion });
+  }, [hasPreloadedFlowData, hydrateFlowData, normalizedPreloadedFlowData]);
 
   // Step-by-step debug execution handler
   const handleDebugStep = useCallback(async () => {
@@ -230,15 +332,25 @@ function FlowBuilderCanvas({
 
   // Fetch flow data if flowId is provided (edit mode)
   useEffect(() => {
-    if (!flowId || hasPreloadedFlowData) return;
+    if (!flowId || hasPreloadedFlowData) {
+      return;
+    }
+
+    let isMounted = true;
 
     const fetchFlowData = async () => {
       try {
         const response = await getFlow(flowId);
-
-        // Load flow data if available
-        if (response?.data) {
-          hydrateFlowData(response.data, { showSuccessToast: true });
+        if (!isMounted) {
+          return;
+        }
+        const flowPayload = unwrapFlowResponse(response?.data ?? response);
+        if (flowPayload) {
+          const preloadVersion = flowPayload.latest_version ?? flowPayload.latestVersion ?? null;
+          hydrateFlowData(flowPayload, {
+            showSuccessToast: true,
+            selectedVersionOverride: preloadVersion,
+          });
         }
       } catch (error) {
         console.error('Failed to fetch flow:', error);
@@ -247,7 +359,114 @@ function FlowBuilderCanvas({
     };
 
     fetchFlowData();
+
+    return () => {
+      isMounted = false;
+    };
   }, [flowId, hasPreloadedFlowData, hydrateFlowData]);
+
+  useEffect(() => {
+    if (!flowId) {
+      setAvailableVersions([]);
+      setSelectedVersion(null);
+      loadedFlowRawRef.current = null;
+      return;
+    }
+
+    let isMounted = true;
+
+    const fetchVersions = async () => {
+      try {
+        const response = await getFlowVersions(flowId);
+        if (!isMounted) {
+          return;
+        }
+
+        const nextVersions = normalizeFlowVersionOptions(response?.data ?? response);
+        setAvailableVersions(nextVersions);
+
+        if (!nextVersions.length) {
+          return;
+        }
+
+        setSelectedVersion((previousVersion) => {
+          if (
+            previousVersion &&
+            nextVersions.some((versionOption) => versionOption.value === String(previousVersion))
+          ) {
+            return previousVersion;
+          }
+
+          const latestVersion =
+            loadedFlowRawRef.current?.latest_version ?? loadedFlowRawRef.current?.latestVersion;
+          if (latestVersion !== undefined && latestVersion !== null) {
+            const latestMatch = nextVersions.find(
+              (versionOption) => versionOption.value === String(latestVersion)
+            );
+            if (latestMatch) {
+              return latestMatch.value;
+            }
+          }
+
+          return nextVersions[0].value;
+        });
+      } catch (error) {
+        console.error('Failed to fetch flow versions:', error);
+        if (isMounted) {
+          setAvailableVersions([]);
+          toast.warning('Flow versions are unavailable right now. Using latest flow definition.');
+        }
+      }
+    };
+
+    fetchVersions();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [flowId]);
+
+  useEffect(() => {
+    if (typeof onSelectedVersionChange === 'function') {
+      onSelectedVersionChange(selectedVersion);
+    }
+  }, [onSelectedVersionChange, selectedVersion]);
+
+  const handleVersionChange = useCallback(
+    async (nextVersion) => {
+      if (!flowId || !nextVersion) {
+        return;
+      }
+
+      setIsVersionLoading(true);
+      try {
+        const response = await getFlowVersion(flowId, nextVersion);
+        const flowPayload = unwrapFlowResponse(response?.data ?? response);
+        if (!flowPayload || !Array.isArray(flowPayload.nodes)) {
+          console.error(
+            'Flow version payload is not a full flow definition:',
+            response?.data ?? response
+          );
+          toast.error('Selected version does not include a full flow definition.');
+          return;
+        }
+
+        const loaded = hydrateFlowData(flowPayload, {
+          showSuccessToast: true,
+          selectedVersionOverride: nextVersion,
+        });
+        if (loaded) {
+          setSelectedVersion(String(nextVersion));
+        }
+      } catch (error) {
+        console.error('Failed to load selected flow version:', error);
+        toast.error('Failed to load selected flow version');
+      } finally {
+        setIsVersionLoading(false);
+      }
+    },
+    [flowId, hydrateFlowData]
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -1482,197 +1701,41 @@ function FlowBuilderCanvas({
     ]
   );
 
-  const handleSubmit = useCallback(async () => {
-    // Build dynamic payload from current canvas state
-    try {
-      // Build adjacency list for execution graph
-      const adjacencyList = new Map();
-      const inDegree = new Map();
-
-      nodes.forEach((node) => {
-        adjacencyList.set(node.id, []);
-        inDegree.set(node.id, 0);
-      });
-
-      edges.forEach((edge) => {
-        adjacencyList.get(edge.source).push(edge.target);
-        inDegree.set(edge.target, inDegree.get(edge.target) + 1);
-      });
-
-      // Build execution order (topological sort)
-      const executionOrder = [];
-      const parallelGroups = [];
-      const queue = [];
-
-      nodes.forEach((node) => {
-        if (inDegree.get(node.id) === 0) {
-          queue.push({ id: node.id, level: 0 });
-        }
-      });
-
-      let currentLevel = 0;
-      const processedLevels = new Map();
-
-      while (queue.length > 0) {
-        const currentLevelNodes = queue.filter((item) => item.level === currentLevel);
-
-        if (currentLevelNodes.length === 0) {
-          currentLevel++;
-          continue;
-        }
-
-        const levelNodeIds = currentLevelNodes.map((item) => item.id);
-        parallelGroups.push({
-          level: currentLevel,
-          nodes: levelNodeIds,
-          canRunInParallel: levelNodeIds.length > 1,
+  const submitFlow = useCallback(
+    async ({ saveAsNewVersion = false } = {}) => {
+      try {
+        const flowPayload = buildBackendFlowPayload({
+          nodes,
+          edges,
+          flowMetadata,
+          sourceFlow: loadedFlowRawRef.current,
         });
 
-        currentLevelNodes.forEach((item) => {
-          executionOrder.push(item.id);
-          processedLevels.set(item.id, currentLevel);
-          const index = queue.indexOf(item);
-          queue.splice(index, 1);
-
-          const children = adjacencyList.get(item.id) || [];
-          children.forEach((childId) => {
-            const childInDegree = inDegree.get(childId) - 1;
-            inDegree.set(childId, childInDegree);
-
-            if (childInDegree === 0) {
-              queue.push({ id: childId, level: currentLevel + 1 });
-            }
+        if (onSubmit) {
+          await onSubmit(flowPayload, {
+            saveAsNewVersion,
+            selectedVersion,
           });
-        });
-      }
+          return;
+        }
 
-      // Build dynamic payload from canvas - using actual node data
-      const flowPayload = {
-        id: flowId || `flow-${Date.now()}`,
-        name: flowMetadata.name,
-        description: flowMetadata.description,
-        version: flowMetadata.version,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-
-        // Execution configuration
-        execution: {
-          mode: 'graph',
-          timeout: 300000,
-          retryPolicy: {
-            enabled: true,
-            maxRetries: 3,
-            backoff: 'exponential',
-          },
-        },
-
-        // Build variables from actual node inputs marked as global
-        variables: {},
-
-        nodes: nodes.map((node) => ({
-          id: node.id,
-          type: node.data.nodeType || node.type,
-          name: node.data.label,
-          description: node.data.description || '',
-          position: node.position,
-
-          // Use actual node config
-          config: node.data.config || {},
-
-          // Include inputs and outputs
-          inputs: node.data.inputs || {},
-          outputs: node.data.outputs || {},
-
-          // Include dependencies
-          dependencies: edges.filter((e) => e.target === node.id).map((e) => e.source),
-
-          // Execution metadata
-          execution: {
-            status: node.data.status === 'Completed' ? 'completed' : 'idle',
-            startTime: null,
-            endTime: null,
-            duration: null,
-            error: null,
-            retryCount: 0,
-          },
-
-          // UI properties
-          ui: {
-            isStarter: node.data.isStarter || false,
-            isTerminal: node.data.isTerminal || false,
-            showSourceHandle: node.data.showSourceHandle ?? true,
-            showTargetHandle: node.data.showTargetHandle ?? true,
-          },
-        })),
-
-        connections: edges.map((edge) => {
-          // Get source and target nodes
-          const targetNode = nodes.find((n) => n.id === edge.target);
-
-          // Build field-level mappings from target node inputs
-          const fieldMappings = [];
-          if (targetNode?.data?.inputs) {
-            Object.entries(targetNode.data.inputs).forEach(([inputKey, inputConfig]) => {
-              // If this input comes from the source node
-              if (inputConfig.source === 'node' && inputConfig.sourceNode === edge.source) {
-                fieldMappings.push({
-                  sourceOutput: inputConfig.sourceOutput || 'result',
-                  targetInput: inputKey,
-                });
-              }
-            });
-          }
-
-          return {
-            id: edge.id,
-            source: edge.source,
-            target: edge.target,
-            sourceHandle: edge.sourceHandle || 'source',
-            targetHandle: edge.targetHandle || 'target',
-            type: edge.type || 'default',
-            label: edge.label || '',
-            data: {
-              mappings: fieldMappings,
-              status: 'idle',
-            },
-          };
-        }),
-
-        // Execution graph
-        executionGraph: {
-          executionOrder,
-          parallelGroups,
-          criticalPath: executionOrder,
-          estimatedDuration: parallelGroups.length * 1000,
-        },
-      };
-
-      // Console log the payload for review with pretty formatting
-      console.log('='.repeat(80));
-      console.log('FLOW SUBMISSION PAYLOAD');
-      console.log('='.repeat(80));
-      console.log(JSON.stringify(flowPayload, null, 2));
-      console.log('='.repeat(80));
-      console.log('Summary:');
-      console.log(`- Total Nodes: ${flowPayload.nodes.length}`);
-      console.log(`- Total Connections: ${flowPayload.connections.length}`);
-      console.log(`- Execution Order: ${flowPayload.executionGraph.executionOrder.join(' → ')}`);
-      console.log(`- Parallel Groups: ${flowPayload.executionGraph.parallelGroups.length}`);
-      console.log('='.repeat(80));
-
-      // If parent provided onSubmit handler, call it with the payload
-      if (onSubmit) {
-        await onSubmit(flowPayload);
-      } else {
-        // Otherwise, submit directly
         await createFlow(flowPayload);
         toast.success('Flow submitted successfully!');
+      } catch (error) {
+        console.error('Submit error:', error);
+        toast.error(error.response?.data?.message || error.message || 'Failed to submit flow');
       }
-    } catch (error) {
-      console.error('Submit error:', error);
-      toast.error(error.response?.data?.message || error.message || 'Failed to submit flow');
-    }
-  }, [onSubmit, nodes, edges, flowId, flowMetadata]);
+    },
+    [edges, flowMetadata, nodes, onSubmit, selectedVersion]
+  );
+
+  const handleSubmit = useCallback(() => {
+    submitFlow({ saveAsNewVersion: false });
+  }, [submitFlow]);
+
+  const handleSaveAsNewVersion = useCallback(() => {
+    submitFlow({ saveAsNewVersion: true });
+  }, [submitFlow]);
 
   // Add state for editing flow name
   const [isEditingFlowName, setIsEditingFlowName] = useState(false);
@@ -1720,6 +1783,13 @@ function FlowBuilderCanvas({
     <>
       <FlowBuilderTopBar
         flowName={flowMetadata.name}
+        flowVersionLabel={
+          flowId
+            ? selectedVersion
+              ? `v${selectedVersion}`
+              : `v${flowMetadata.version || '1.0.0'}`
+            : 'Draft'
+        }
         isEditingFlowName={isEditingFlowName}
         editingFlowName={editingFlowName}
         onEditingFlowNameChange={setEditingFlowName}
@@ -1729,6 +1799,12 @@ function FlowBuilderCanvas({
         onFlowNameEdit={handleFlowNameEdit}
         onExecuteFlow={handleExecuteFlow}
         onSubmit={handleSubmit}
+        onSaveAsNewVersion={handleSaveAsNewVersion}
+        isSaveAsNewVersionDisabled={!flowId}
+        versions={availableVersions}
+        selectedVersion={selectedVersion}
+        onVersionChange={handleVersionChange}
+        isVersionLoading={isVersionLoading}
         isExecuting={isExecuting}
         isExecuteDisabled={!onExecute && isExecuting}
       />
@@ -1867,6 +1943,7 @@ export default function FlowBuilder({
   initialFlowData,
   onSubmit,
   onExecute,
+  onSelectedVersionChange,
 }) {
   return (
     <ReactFlowProvider>
@@ -1877,6 +1954,7 @@ export default function FlowBuilder({
         initialFlowData={initialFlowData}
         onSubmit={onSubmit}
         onExecute={onExecute}
+        onSelectedVersionChange={onSelectedVersionChange}
       />
     </ReactFlowProvider>
   );

@@ -202,6 +202,13 @@ const buildDocumentPreviewPayload = ({
   };
 };
 
+export const buildFlowExecuteStreamUrl = (flowId, flowVersion) => {
+  const versionValue =
+    flowVersion === null || flowVersion === undefined ? '' : String(flowVersion).trim();
+  const query = versionValue ? `?version=${encodeURIComponent(versionValue)}` : '';
+  return joinBackendUrl(`/api/v1/flows/${flowId}/execute/stream${query}`);
+};
+
 const parseSseLikeEvents = (rawBody) => {
   if (typeof rawBody !== 'string' || !rawBody.includes('data:')) return [];
   const events = [];
@@ -297,6 +304,8 @@ export const sendAgentMessage = createAsyncThunk(
       const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
       const activeRequestId = state.chat?.agentChats?.[agentId]?.activeRequestId ?? null;
       const isFlowAgent = agent?.isFlow === true;
+      const flowVersion = agent?.flowVersion ?? null;
+      const flowExecuteStreamUrl = buildFlowExecuteStreamUrl(agentId, flowVersion);
       const firstFile = files && files.length > 0 ? files[0] : null;
 
       // Handle file uploads through flow execution API
@@ -361,7 +370,7 @@ export const sendAgentMessage = createAsyncThunk(
             xhr.addEventListener('error', () => reject(new Error('Network error during upload')));
             xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
 
-            xhr.open('POST', joinBackendUrl(`/api/v1/flows/${agentId}/execute/stream`));
+            xhr.open('POST', flowExecuteStreamUrl);
             xhr.setRequestHeader('Authorization', `Bearer ${token}`);
             xhr.send(apiFormData);
           });
@@ -485,7 +494,7 @@ export const sendAgentMessage = createAsyncThunk(
       // Flow agent without file upload
       if (isFlowAgent) {
         // Execute flow with SSE streaming using fetch
-        const response = await fetch(joinBackendUrl(`/api/v1/flows/${agentId}/execute/stream`), {
+        const response = await fetch(flowExecuteStreamUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

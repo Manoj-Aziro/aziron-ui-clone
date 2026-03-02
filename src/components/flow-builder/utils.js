@@ -18,6 +18,391 @@ export function generateId(prefix) {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+const deepClone = (value) => {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  try {
+    return JSON.parse(JSON.stringify(value));
+  } catch {
+    return value;
+  }
+};
+
+const getNormalizedConnectionShape = (connection) => ({
+  id: connection?.id,
+  source: connection?.source || connection?.source_node || '',
+  target: connection?.target || connection?.target_node || '',
+});
+
+const getResolvedNodePosition = (node, sourceNode) => ({
+  x:
+    typeof node?.position?.x === 'number'
+      ? node.position.x
+      : typeof sourceNode?.position?.x === 'number'
+        ? sourceNode.position.x
+        : typeof sourceNode?.x === 'number'
+          ? sourceNode.x
+          : 0,
+  y:
+    typeof node?.position?.y === 'number'
+      ? node.position.y
+      : typeof sourceNode?.position?.y === 'number'
+        ? sourceNode.position.y
+        : typeof sourceNode?.y === 'number'
+          ? sourceNode.y
+          : 0,
+});
+
+const getNodeDependencies = (nodeId, edges) =>
+  edges
+    .filter((edge) => String(edge?.target) === String(nodeId))
+    .map((edge) => String(edge?.source))
+    .filter(Boolean);
+
+const getStartNodeId = (nodes, edges, sourceFlow) => {
+  if (!Array.isArray(nodes) || nodes.length === 0) {
+    return sourceFlow?.start_node || sourceFlow?.startNode || null;
+  }
+
+  const starterNode = nodes.find((node) => node?.data?.isStarter);
+  if (starterNode?.id) {
+    return String(starterNode.id);
+  }
+
+  const incomingCount = new Map(nodes.map((node) => [String(node.id), 0]));
+  edges.forEach((edge) => {
+    const targetId = String(edge?.target || '');
+    if (!targetId || !incomingCount.has(targetId)) {
+      return;
+    }
+    incomingCount.set(targetId, (incomingCount.get(targetId) || 0) + 1);
+  });
+
+  const noIncomingNode = nodes.find((node) => (incomingCount.get(String(node.id)) || 0) === 0);
+  if (noIncomingNode?.id) {
+    return String(noIncomingNode.id);
+  }
+
+  return String(nodes[0]?.id || sourceFlow?.start_node || sourceFlow?.startNode || '');
+};
+
+const normalizeVariableType = (value) => {
+  if (Array.isArray(value)) {
+    return 'array';
+  }
+  if (value === null) {
+    return 'string';
+  }
+  switch (typeof value) {
+    case 'number':
+      return 'number';
+    case 'boolean':
+      return 'boolean';
+    case 'object':
+      return 'object';
+    default:
+      return 'string';
+  }
+};
+
+const normalizeFlowVariables = (variables) => {
+  if (Array.isArray(variables)) {
+    return variables;
+  }
+
+  if (!variables || typeof variables !== 'object') {
+    return [];
+  }
+
+  return Object.entries(variables).map(([name, value]) => ({
+    name,
+    type: normalizeVariableType(value),
+    mutable: true,
+    description: '',
+    default_value: value,
+  }));
+};
+
+/**
+ * Accept both top-level flow payloads and wrapped `{ data: flow }` payloads.
+ * @param {Object} payload - Raw API response payload or flow object
+ * @returns {Object} Unwrapped flow object
+ */
+export function unwrapFlowResponse(payload) {
+  if (!payload || (typeof payload !== 'object' && typeof payload !== 'string')) {
+    return payload;
+  }
+
+  const isFlowShape = (value) =>
+    Boolean(
+      value &&
+      typeof value === 'object' &&
+      (Array.isArray(value.nodes) || Array.isArray(value.connections) || Array.isArray(value.edges))
+    );
+
+  const tryParseJsonObject = (value) => {
+    if (typeof value !== 'string') {
+      return null;
+    }
+    const trimmed = value.trim();
+    if (!trimmed || (!trimmed.startsWith('{') && !trimmed.startsWith('['))) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const rootParsedObject = tryParseJsonObject(payload);
+  const root = rootParsedObject || payload;
+
+  if (isFlowShape(root)) {
+    return root;
+  }
+
+  const preferredKeys = [
+    'data',
+    'flow',
+    'definition',
+    'flow_definition',
+    'flowDefinition',
+    'full_definition',
+    'fullDefinition',
+    'version_data',
+    'versionData',
+    'item',
+    'payload',
+  ];
+  const queue = [{ value: root, depth: 0 }];
+  const visited = new Set();
+
+  while (queue.length > 0) {
+    const { value, depth } = queue.shift();
+    if (!value || typeof value !== 'object') {
+      continue;
+    }
+
+    if (visited.has(value)) {
+      continue;
+    }
+    visited.add(value);
+
+    if (isFlowShape(value)) {
+      return value;
+    }
+
+    if (depth >= 5) {
+      continue;
+    }
+
+    if (Array.isArray(value)) {
+      value.forEach((item) => {
+        const parsed = tryParseJsonObject(item);
+        if (parsed) {
+          queue.push({ value: parsed, depth: depth + 1 });
+        } else if (item && typeof item === 'object') {
+          queue.push({ value: item, depth: depth + 1 });
+        }
+      });
+      continue;
+    }
+
+    preferredKeys.forEach((key) => {
+      const nextValue = value[key];
+      const parsed = tryParseJsonObject(nextValue);
+      if (parsed) {
+        queue.push({ value: parsed, depth: depth + 1 });
+      } else if (nextValue && typeof nextValue === 'object') {
+        queue.push({ value: nextValue, depth: depth + 1 });
+      }
+    });
+
+    Object.values(value).forEach((nextValue) => {
+      const parsed = tryParseJsonObject(nextValue);
+      if (parsed) {
+        queue.push({ value: parsed, depth: depth + 1 });
+      } else if (nextValue && typeof nextValue === 'object') {
+        queue.push({ value: nextValue, depth: depth + 1 });
+      }
+    });
+  }
+
+  return root;
+}
+
+/**
+ * Build a backend-compatible flow payload from React Flow state.
+ * @param {Object} params
+ * @param {Array} params.nodes
+ * @param {Array} params.edges
+ * @param {Object} params.flowMetadata
+ * @param {Object|null} params.sourceFlow - Original backend flow used for preserving unknown fields
+ * @returns {Object} Backend-ready flow payload
+ */
+export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourceFlow = null }) {
+  const safeNodes = Array.isArray(nodes) ? nodes : [];
+  const safeEdges = Array.isArray(edges) ? edges : [];
+  const source = unwrapFlowResponse(sourceFlow);
+  const sourceFlowClone = source && typeof source === 'object' ? deepClone(source) : null;
+  const sourceNodes = Array.isArray(sourceFlowClone?.nodes) ? sourceFlowClone.nodes : [];
+  const sourceConnections = Array.isArray(sourceFlowClone?.connections)
+    ? sourceFlowClone.connections
+    : Array.isArray(sourceFlowClone?.edges)
+      ? sourceFlowClone.edges
+      : [];
+  const sourceNodesById = new Map(sourceNodes.map((node) => [String(node.id), node]));
+  const sourceConnectionsById = new Map();
+  const sourceConnectionsByPair = new Map();
+
+  sourceConnections.forEach((connection) => {
+    const normalized = getNormalizedConnectionShape(connection);
+    if (normalized.id) {
+      sourceConnectionsById.set(String(normalized.id), connection);
+    }
+    const pairKey = `${normalized.source}::${normalized.target}`;
+    if (!sourceConnectionsByPair.has(pairKey)) {
+      sourceConnectionsByPair.set(pairKey, []);
+    }
+    sourceConnectionsByPair.get(pairKey).push(connection);
+  });
+
+  const startNodeId = getStartNodeId(safeNodes, safeEdges, sourceFlowClone);
+
+  const serializedNodes = safeNodes.map((node) => {
+    const nodeId = String(node.id);
+    const sourceNode = sourceNodesById.get(nodeId) || {};
+    const resolvedPosition = getResolvedNodePosition(node, sourceNode);
+    const isStarter =
+      typeof node?.data?.isStarter === 'boolean'
+        ? node.data.isStarter
+        : Boolean(sourceNode?.ui?.isStarter);
+    const isTerminal =
+      typeof node?.data?.isTerminal === 'boolean'
+        ? node.data.isTerminal
+        : Boolean(sourceNode?.ui?.isTerminal);
+    const showSourceHandle =
+      typeof node?.data?.showSourceHandle === 'boolean'
+        ? node.data.showSourceHandle
+        : sourceNode?.ui?.showSourceHandle !== false;
+    const showTargetHandle =
+      typeof node?.data?.showTargetHandle === 'boolean'
+        ? node.data.showTargetHandle
+        : sourceNode?.ui?.showTargetHandle !== false;
+
+    const payloadNode = {
+      ...sourceNode,
+      id: nodeId,
+      type: node?.data?.nodeType || sourceNode.type || node.type || 'unknown',
+      name:
+        (typeof node?.data?.label === 'string' && node.data.label.trim()) ||
+        sourceNode.name ||
+        'Untitled Node',
+      description:
+        typeof node?.data?.description === 'string'
+          ? node.data.description
+          : sourceNode.description || '',
+      position: resolvedPosition,
+      config: node?.data?.config ?? sourceNode.config ?? {},
+      inputs: node?.data?.inputs ?? sourceNode.inputs ?? {},
+      outputs: node?.data?.outputs ?? sourceNode.outputs ?? {},
+      dependencies: getNodeDependencies(nodeId, safeEdges),
+      ui: {
+        ...(sourceNode?.ui && typeof sourceNode.ui === 'object' ? sourceNode.ui : {}),
+        isStarter,
+        isTerminal,
+        showSourceHandle,
+        showTargetHandle,
+      },
+    };
+
+    if (typeof payloadNode.enabled !== 'boolean') {
+      payloadNode.enabled = true;
+    }
+
+    delete payloadNode.executionDetails;
+
+    return payloadNode;
+  });
+
+  const serializedConnections = safeEdges.map((edge, index) => {
+    const edgeId = String(edge?.id || `conn_${index + 1}`);
+    const sourceNodeId = String(edge?.source || '');
+    const targetNodeId = String(edge?.target || '');
+    const pairKey = `${sourceNodeId}::${targetNodeId}`;
+    const pairMatches = sourceConnectionsByPair.get(pairKey) || [];
+    const sourceConnection = sourceConnectionsById.get(edgeId) || pairMatches.shift() || {};
+    const sourceHandle = normalizeHandlePort(edge?.sourceHandle, 'source');
+    const targetHandle = normalizeHandlePort(edge?.targetHandle, 'target');
+    const edgeMappings = Array.isArray(edge?.data?.mappings) ? edge.data.mappings : undefined;
+    const nextData = {
+      ...(sourceConnection?.data && typeof sourceConnection.data === 'object'
+        ? sourceConnection.data
+        : {}),
+      ...(edgeMappings ? { mappings: edgeMappings } : {}),
+    };
+
+    if (edge?.data?.status) {
+      nextData.status = edge.data.status;
+    }
+
+    const payloadConnection = {
+      ...sourceConnection,
+      id: edgeId,
+      source: sourceNodeId,
+      target: targetNodeId,
+      source_node: sourceNodeId,
+      target_node: targetNodeId,
+      sourceHandle: sourceHandle || 'source',
+      targetHandle: targetHandle || 'target',
+      source_port: sourceHandle || 'source',
+      target_port: targetHandle || 'target',
+      data: nextData,
+    };
+
+    if (edgeMappings) {
+      payloadConnection.mappings = edgeMappings;
+    }
+
+    delete payloadConnection.type;
+    delete payloadConnection.animated;
+    delete payloadConnection.style;
+    delete payloadConnection.markerEnd;
+    delete payloadConnection.selected;
+
+    return payloadConnection;
+  });
+
+  const payload = {
+    ...(sourceFlowClone && typeof sourceFlowClone === 'object' ? sourceFlowClone : {}),
+    ...(flowMetadata?.id ? { id: flowMetadata.id } : {}),
+    name: flowMetadata?.name || sourceFlowClone?.name || 'Untitled Flow',
+    description:
+      typeof flowMetadata?.description === 'string'
+        ? flowMetadata.description
+        : sourceFlowClone?.description || '',
+    version: flowMetadata?.version || sourceFlowClone?.version || '1.0.0',
+    start_node: startNodeId || sourceFlowClone?.start_node || sourceFlowClone?.startNode || '',
+    nodes: serializedNodes,
+    connections: serializedConnections,
+  };
+
+  payload.variables = normalizeFlowVariables(payload.variables);
+
+  delete payload.startNode;
+  delete payload.edges;
+  delete payload.createdAt;
+  delete payload.updatedAt;
+  delete payload.executionGraph;
+  delete payload.executionResults;
+
+  return payload;
+}
+
 /**
  * Build a node object with the given type and position
  * @param {string} type - The node type

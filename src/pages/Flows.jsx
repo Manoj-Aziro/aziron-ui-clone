@@ -21,6 +21,18 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
+const unwrapFlowPayload = (payload) => {
+  if (!payload || typeof payload !== 'object') {
+    return payload;
+  }
+
+  if (payload.data && typeof payload.data === 'object') {
+    return payload.data;
+  }
+
+  return payload;
+};
+
 function FlowsSkeleton() {
   return (
     <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
@@ -63,6 +75,7 @@ function Flows() {
   const [flows, setFlows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [selectedFlowVersion, setSelectedFlowVersion] = useState(null);
   const autoOpenedFlowChatRef = useRef(null);
 
   const isCreatePage = location.pathname === '/flows/create';
@@ -82,8 +95,9 @@ function Flows() {
       model: 'flow-stream',
       quick_prompts: [],
       isFlow: true,
+      flowVersion: selectedFlowVersion,
     };
-  }, [flowId, preloadedFlowData?.name, preloadedFlowData?.description]);
+  }, [flowId, preloadedFlowData?.name, preloadedFlowData?.description, selectedFlowVersion]);
 
   useEffect(() => {
     let isMounted = true;
@@ -159,6 +173,22 @@ function Flows() {
     }
   }, [isEditPage]);
 
+  useEffect(() => {
+    if (!flowId) {
+      setSelectedFlowVersion(null);
+      return;
+    }
+
+    const preloadedVersion = preloadedFlowData?.latest_version ?? preloadedFlowData?.latestVersion;
+    if (
+      preloadedVersion !== undefined &&
+      preloadedVersion !== null &&
+      `${preloadedVersion}`.trim()
+    ) {
+      setSelectedFlowVersion(String(preloadedVersion));
+    }
+  }, [flowId, preloadedFlowData?.latest_version, preloadedFlowData?.latestVersion]);
+
   const handleCreateFlow = useCallback(() => {
     navigate('/flows/create');
   }, [navigate]);
@@ -173,26 +203,63 @@ function Flows() {
   );
 
   const handleSubmit = useCallback(
-    async (flowPayload) => {
+    async (flowPayload, options = {}) => {
+      const saveAsNewVersion = Boolean(options?.saveAsNewVersion);
+
       try {
         if (isEditPage && flowId) {
-          await updateFlow(flowId, flowPayload);
-          toast.success('Flow updated successfully!');
-        } else {
-          await createFlow(flowPayload);
-          toast.success('Flow submitted successfully!');
-        }
+          const updatePayload = {
+            ...flowPayload,
+            save_as_new_version: saveAsNewVersion,
+          };
+          const updateResponse = await updateFlow(flowId, updatePayload);
+          const updatedFlow = unwrapFlowPayload(updateResponse?.data ?? updateResponse);
+          const nextVersion = updatedFlow?.latest_version ?? updatedFlow?.latestVersion;
+          if (nextVersion !== undefined && nextVersion !== null) {
+            setSelectedFlowVersion(String(nextVersion));
+          }
+          toast.success(
+            saveAsNewVersion
+              ? 'Flow saved as a new version successfully!'
+              : 'Flow updated successfully!'
+          );
 
-        // Refresh flows list
-        const flowsResponse = await getFlows();
-        setFlows(Array.isArray(flowsResponse?.data) ? flowsResponse.data : []);
+          const flowsResponse = await getFlows();
+          setFlows(Array.isArray(flowsResponse?.data) ? flowsResponse.data : []);
+        } else {
+          const createResponse = await createFlow(flowPayload);
+          const createdFlow = unwrapFlowPayload(createResponse?.data ?? createResponse);
+          const createdFlowId = createdFlow?.id;
+          const createdVersion = createdFlow?.latest_version ?? createdFlow?.latestVersion;
+
+          toast.success('Flow submitted successfully!');
+
+          if (createdVersion !== undefined && createdVersion !== null) {
+            setSelectedFlowVersion(String(createdVersion));
+          }
+
+          if (createdFlowId) {
+            navigate(`/flows/${createdFlowId}/edit`, {
+              state: { flowData: createdFlow },
+            });
+            return;
+          }
+        }
       } catch (error) {
         console.error('Submit error:', error);
         toast.error(error.response?.data?.message || error.message || 'Failed to submit flow');
       }
     },
-    [flowId, isEditPage]
+    [flowId, isEditPage, navigate]
   );
+
+  const handleSelectedVersionChange = useCallback((nextVersion) => {
+    if (nextVersion === null || nextVersion === undefined || `${nextVersion}`.trim() === '') {
+      setSelectedFlowVersion(null);
+      return;
+    }
+    setSelectedFlowVersion(String(nextVersion));
+  }, []);
 
   const handleFlowExecute = useCallback(async () => {
     if (!flowId || !flowChatAgent) {
@@ -228,6 +295,7 @@ function Flows() {
                 initialFlowData={preloadedFlowData}
                 onSubmit={handleSubmit}
                 onExecute={handleFlowExecute}
+                onSelectedVersionChange={handleSelectedVersionChange}
               />
             </Card>
           </section>
