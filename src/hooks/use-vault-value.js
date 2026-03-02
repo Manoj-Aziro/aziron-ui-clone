@@ -1,39 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { getVaultValue } from '@/services/apiService';
+import { getCachedValue, setCachedValue, hasCachedValue } from '@/utils/vault-cache';
 
-// Cache configuration
-const CACHE_TTL = 5 * 60 * 1000; // 5 minutes in milliseconds
-
-// In-memory cache for vault values with TTL
-const vaultValueCache = new Map();
-
-/**
- * Clear the entire vault cache (e.g., on logout)
- */
-export function clearVaultCache() {
-  vaultValueCache.clear();
-}
-
-/**
- * Invalidate a specific vault key from cache
- * @param {string} key - The vault key to invalidate
- */
-export function invalidateVaultCache(key) {
-  if (key) {
-    vaultValueCache.delete(key);
-  }
-}
-
-/**
- * Check if a cached value is still valid (not expired)
- * @param {object} cacheEntry - The cache entry with timestamp
- * @returns {boolean} - True if valid, false if expired
- */
-function isCacheValid(cacheEntry) {
-  if (!cacheEntry || !cacheEntry.timestamp) return false;
-  const age = Date.now() - cacheEntry.timestamp;
-  return age < CACHE_TTL;
-}
+// Re-export cache utilities for backward compatibility
+export { clearVaultCache, invalidateVaultCache } from '@/utils/vault-cache';
 
 /**
  * Hook to fetch and cache vault values
@@ -62,21 +32,18 @@ export function useVaultValue(key, enabled = false) {
       hasAttemptedFetch.current = true;
       let isActive = true;
 
-      // Check cache first and validate TTL
-      const cachedEntry = vaultValueCache.get(key);
-      if (cachedEntry && isCacheValid(cachedEntry)) {
+      // Check cache first
+      if (hasCachedValue(key)) {
+        const cachedValue = getCachedValue(key);
         // Schedule state update to avoid synchronous setState in effect
         Promise.resolve().then(() => {
           if (isActive) {
-            setValue(cachedEntry.value);
+            setValue(cachedValue);
           }
         });
         return () => {
           isActive = false;
         };
-      } else if (cachedEntry && !isCacheValid(cachedEntry)) {
-        // Remove expired entry
-        vaultValueCache.delete(key);
       }
 
       // Fetch from API - wrap in Promise to avoid synchronous setState
@@ -88,11 +55,8 @@ export function useVaultValue(key, enabled = false) {
             const fetchedValue = response?.data?.data?.value ?? '';
             if (isActive) {
               setValue(fetchedValue);
-              // Cache the value with timestamp for TTL
-              vaultValueCache.set(key, {
-                value: fetchedValue,
-                timestamp: Date.now(),
-              });
+              // Cache the value
+              setCachedValue(key, fetchedValue);
               setError(false);
             }
           })

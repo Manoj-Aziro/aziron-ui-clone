@@ -3,7 +3,7 @@ import axios from 'axios';
 import { jwtDecode } from 'jwt-decode';
 
 import { API_ENDPOINTS } from '@/constants';
-import { clearVaultCache } from '@/hooks/use-vault-value';
+import { clearVaultCache } from '@/utils/vault-cache';
 
 export const initialAuthState = {
   isAuthenticated: false,
