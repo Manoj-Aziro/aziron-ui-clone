@@ -243,7 +243,7 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
                 position: 'sticky',
                 top: 0,
                 zIndex: 2,
-                backgroundColor: 'hsl(var(--background))',
+                backgroundColor: 'var(--background)',
                 boxShadow: '0 2px 4px 0 rgba(0,0,0,0.1)',
               }}
             >

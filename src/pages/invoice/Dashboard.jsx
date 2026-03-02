@@ -43,7 +43,8 @@ function DashboardTooltip({ active, payload, label, currencySymbol }) {
         <p className="font-medium mb-1">{label}</p>
         {payload.map((entry, index) => (
           <p key={index} className="text-sm" style={{ color: entry.color }}>
-            {entry.name}: {currencySymbol}{(entry.value || 0).toLocaleString()}
+            {entry.name}: {currencySymbol}
+            {(entry.value || 0).toLocaleString()}
           </p>
         ))}
       </div>
@@ -97,7 +98,7 @@ export default function Dashboard() {
   const statsSource = dashboardData?.stats ?? dashboardData;
   const reportCurrency = dashboardData?.currency || selectedCurrency;
   const currencySymbol = getCurrencySymbol(reportCurrency);
-  
+
   const stats = {
     total_invoices: toNumber(statsSource?.total_invoices),
     total_value: toNumber(statsSource?.total_value ?? statsSource?.total_invoice_value),
@@ -192,7 +193,10 @@ export default function Dashboard() {
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </div>
           <div className="space-y-1">
-            <p className="text-2xl lg:text-3xl font-bold break-words">{currencySymbol}{(stats.total_value || 0).toLocaleString()}</p>
+            <p className="text-2xl lg:text-3xl font-bold break-words">
+              {currencySymbol}
+              {(stats.total_value || 0).toLocaleString()}
+            </p>
             <p className="text-xs text-muted-foreground">All invoices ({reportCurrency})</p>
           </div>
         </div>
@@ -205,7 +209,8 @@ export default function Dashboard() {
           </div>
           <div className="space-y-1">
             <p className="text-2xl lg:text-3xl font-bold text-orange-500 break-words">
-              {currencySymbol}{(stats.total_outstanding || 0).toLocaleString()}
+              {currencySymbol}
+              {(stats.total_outstanding || 0).toLocaleString()}
             </p>
             <p className="text-xs text-muted-foreground">Pending collection ({reportCurrency})</p>
           </div>
@@ -219,7 +224,8 @@ export default function Dashboard() {
           </div>
           <div className="space-y-1">
             <p className="text-2xl lg:text-3xl font-bold text-blue-500 break-words">
-              {currencySymbol}{(stats.total_reimbursement || 0).toLocaleString()}
+              {currencySymbol}
+              {(stats.total_reimbursement || 0).toLocaleString()}
             </p>
             <p className="text-xs text-muted-foreground">
               {startDate || endDate ? 'Selected period' : 'All time'} ({reportCurrency})
@@ -260,10 +266,10 @@ export default function Dashboard() {
             <ResponsiveContainer width="100%" height={320}>
               {hasRevenueTrend ? (
                 <LineChart data={revenueData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="month" stroke="var(--muted-foreground)" fontSize={12} />
                   <YAxis
-                    stroke="hsl(var(--muted-foreground))"
+                    stroke="var(--muted-foreground)"
                     fontSize={12}
                     tickFormatter={(value) => `${currencySymbol}${(value / 1000).toFixed(0)}K`}
                   />
@@ -273,17 +279,17 @@ export default function Dashboard() {
                     type="monotone"
                     dataKey="revenue"
                     name="Revenue"
-                    stroke="hsl(var(--chart-1))"
+                    stroke="var(--chart-1)"
                     strokeWidth={2}
-                    dot={{ fill: 'hsl(var(--chart-1))' }}
+                    dot={{ fill: 'var(--chart-1)' }}
                   />
                 </LineChart>
               ) : (
                 <BarChart data={revenueData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                  <XAxis dataKey="division" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="division" stroke="var(--muted-foreground)" fontSize={12} />
                   <YAxis
-                    stroke="hsl(var(--muted-foreground))"
+                    stroke="var(--muted-foreground)"
                     fontSize={12}
                     tickFormatter={(value) => `${currencySymbol}${(value / 1000).toFixed(0)}K`}
                   />
@@ -292,7 +298,7 @@ export default function Dashboard() {
                   <Bar
                     dataKey="revenue"
                     name="Revenue"
-                    fill="hsl(var(--chart-1))"
+                    fill="var(--chart-1)"
                     radius={[4, 4, 0, 0]}
                   />
                 </BarChart>
@@ -314,10 +320,10 @@ export default function Dashboard() {
           ) : (
             <ResponsiveContainer width="100%" height={320}>
               <BarChart data={agingData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis dataKey="bucket" stroke="hsl(var(--muted-foreground))" fontSize={12} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                <XAxis dataKey="bucket" stroke="var(--muted-foreground)" fontSize={12} />
                 <YAxis
-                  stroke="hsl(var(--muted-foreground))"
+                  stroke="var(--muted-foreground)"
                   fontSize={12}
                   tickFormatter={(value) => `${currencySymbol}${(value / 1000).toFixed(0)}K`}
                 />
@@ -326,7 +332,7 @@ export default function Dashboard() {
                 <Bar
                   dataKey="amount"
                   name="Outstanding"
-                  fill="hsl(var(--chart-2))"
+                  fill="var(--chart-2)"
                   radius={[4, 4, 0, 0]}
                 />
               </BarChart>
@@ -381,25 +387,25 @@ export default function Dashboard() {
                       if (invoiceId) navigate(`/invoices/${invoiceId}`);
                     }}
                   >
-                  <TableCell className="font-medium">{invoice.invoice_number}</TableCell>
-                  <TableCell>
-                    <DateDisplay date={invoice.invoice_date} />
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {invoice.customer?.name || 'Unknown'}
-                  </TableCell>
-                  <TableCell>
-                    <CurrencyDisplay amount={invoice.total_amount} currency={invoice.currency} />
-                  </TableCell>
-                  <TableCell>
-                    <CurrencyDisplay
-                      amount={invoice.outstanding_amount}
-                      currency={invoice.currency}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <InvoiceStatusBadge status={invoice.status} />
-                  </TableCell>
+                    <TableCell className="font-medium">{invoice.invoice_number}</TableCell>
+                    <TableCell>
+                      <DateDisplay date={invoice.invoice_date} />
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {invoice.customer?.name || 'Unknown'}
+                    </TableCell>
+                    <TableCell>
+                      <CurrencyDisplay amount={invoice.total_amount} currency={invoice.currency} />
+                    </TableCell>
+                    <TableCell>
+                      <CurrencyDisplay
+                        amount={invoice.outstanding_amount}
+                        currency={invoice.currency}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <InvoiceStatusBadge status={invoice.status} />
+                    </TableCell>
                   </TableRow>
                 );
               })}

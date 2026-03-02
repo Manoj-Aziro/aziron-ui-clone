@@ -35,7 +35,21 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <Provider store={store}>
-        <ThemeProvider storageKey="aziron-ui-theme">
+        <ThemeProvider
+          storageKey="aziron-ui-theme"
+          themes={[
+            'light',
+            'dark',
+            'graphite',
+            'graphite-dark',
+            'orange',
+            'orange-dark',
+            'amethyst',
+            'amethyst-dark',
+          ]}
+          attribute="class"
+          // attribute="data-theme"
+        >
           <App />
         </ThemeProvider>
       </Provider>

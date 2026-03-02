@@ -17,7 +17,7 @@ const buttonVariants = cva(
         secondary: 'bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
-        primary: 'bg-az-primary text-tx-az-primary hover:bg-az-primary hover:opacity-85',
+        primary: 'bg-primary text-primary-foreground hover:bg-primary hover:opacity-85',
         'az-outline':
           'border border-br-az-primary rounded-lg py-2 px-4 shadow-[3px_0_0_rgba(0,0,0,0.1)]',
         'az-secondary':

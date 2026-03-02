@@ -10,11 +10,14 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 
-import { APP_NAME } from '@/constants';
 import { NavMain } from '@/components/nav-main';
 import { TeamSwitcher } from '@/components/team-switcher';
-import { useAuthUser, useAuthActions, isAdminUser } from '@/hooks/use-auth';
-import { useNavigate } from 'react-router-dom';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Sidebar,
   SidebarContent,
@@ -25,13 +28,10 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from '@/components/ui/sidebar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { APP_NAME } from '@/constants';
 import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
+import { isAdminUser, useAuthActions, useAuthUser } from '@/hooks/use-auth';
+import { useNavigate } from 'react-router-dom';
 
 const DEFAULT_DATA = {
   teams: [
@@ -207,20 +207,23 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
     .filter((section) => section.items.length > 0);
 
   return (
-    <Sidebar className="border-r-0 p-2 bg-sidebar" {...props}>
-      <SidebarHeader>
+    <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar" {...props}>
+      <SidebarHeader className="p-0">
         <TeamSwitcher />
       </SidebarHeader>
-      <SidebarContent>
+
+      <SidebarContent style={{ scrollbarGutter: 'stable' }}>
         <NavMain items={filteredNavMain} />
       </SidebarContent>
+
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton className="h-auto py-2">
-                  <User2 />
+                  <User2 className="-ml-2" />
+
                   <div className="grid flex-1 text-left leading-tight">
                     <span className="truncate text-sm font-medium">{userName}</span>
                     <span className="truncate text-xs text-sidebar-foreground/70">

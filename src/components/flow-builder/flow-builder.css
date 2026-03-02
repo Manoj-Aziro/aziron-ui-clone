@@ -1,18 +1,18 @@
 .flow-builder {
-  --flow-surface: hsl(var(--card));
-  --flow-surface-alt: hsl(var(--popover));
-  --flow-surface-muted: hsl(var(--muted));
-  --flow-text: hsl(var(--foreground));
-  --flow-text-muted: hsl(var(--muted-foreground));
-  --flow-border-color: hsl(var(--border));
-  --flow-accent: hsl(var(--ring));
-  --flow-grid-color: hsl(var(--border) / 0.5);
-  --flow-edge-color: hsl(var(--border) / 0.9);
-  --flow-node-icon-bg: hsl(var(--accent) / 0.2);
-  --flow-minimap-node: hsl(var(--muted));
-  --flow-handle-inner: hsl(var(--background));
-  --flow-chip-bg: hsl(var(--secondary));
-  --flow-chip-text: hsl(var(--secondary-foreground));
+  --flow-surface: var(--card);
+  --flow-surface-alt: var(--popover);
+  --flow-surface-muted: var(--muted);
+  --flow-text: var(--foreground);
+  --flow-text-muted: var(--muted-foreground);
+  --flow-border-color: var(--border);
+  --flow-accent: var(--ring);
+  --flow-grid-color: var(--border) / 0.5;
+  --flow-edge-color: var(--border) / 0.9;
+  --flow-node-icon-bg: var(--accent) / 0.2;
+  --flow-minimap-node: var(--muted);
+  --flow-handle-inner: var(--background);
+  --flow-chip-bg: var(--secondary);
+  --flow-chip-text: var(--secondary-foreground);
   display: flex;
   flex-direction: row-reverse;
   width: 100%;
@@ -206,7 +206,7 @@
 .flow-builder__react-flow {
   width: 100%;
   height: 100%;
-  background: hsl(var(--background));
+  background: var(--background);
 }
 
 .flow-node {

@@ -4,8 +4,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Eye, EyeOff } from 'lucide-react';
 
-import azironLogo from '@/assets/svg/azironLogo.svg';
-import azironName from '@/assets/svg/aziron.svg';
+import azironLogo from '@/assets/svg/aziron-logo-animated.svg';
+import azironLabelWhite from '@/assets/svg/aziron-label-white.svg';
+import azironLabelDark from '@/assets/svg/aziron-label-dark.svg';
+import { useTheme } from 'next-themes';
 
 function MicrosoftIcon({ className }) {
   return (
@@ -31,6 +33,8 @@ export function LoginForm({
   onSSOLogin,
   ...props
 }) {
+  const { resolvedTheme } = useTheme();
+  const azironName = resolvedTheme?.includes('dark') ? azironLabelWhite : azironLabelDark;
   const [showPassword, setShowPassword] = useState(false);
 
   return (
@@ -42,6 +46,7 @@ export function LoginForm({
       <div className="space-y-12">
         <div className="flex flex-col items-center gap-2 text-center">
           <img src={azironLogo} alt="Aziron symbol" className="h-[4rem] w-[4rem]" />
+
           <img src={azironName} alt="Aziron Name" className="h-[1.25rem] w-auto" />
         </div>
         <div>
@@ -109,7 +114,8 @@ export function LoginForm({
         </div>
         <Button
           type="submit"
-          className="w-full bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
+          variant="primary"
+          className="w-full"
           disabled={!isValid || isSubmitting}
         >
           {isSubmitting ? 'Logging in…' : 'Login'}

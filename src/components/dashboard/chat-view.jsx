@@ -150,7 +150,8 @@ function ChatView({
 
                 <Button
                   type="submit"
-                  className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-[#4468AE] p-0 text-background hover:bg-[#4468AE]/90 sm:h-10 sm:w-10"
+                  variant="primary"
+                  className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
                   disabled={isSubmitting || !inputValue.trim()}
                 >
                   {isSubmitting ? (

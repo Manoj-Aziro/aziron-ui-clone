@@ -180,14 +180,14 @@ function KHubFooter({ table }) {
 
       <Flex className="gap-2">
         <Button
-          variant="az-outline"
+          variant="outline"
           onClick={table.previousPage}
           disabled={!table.getCanPreviousPage()}
         >
           Previous
         </Button>
 
-        <Button variant="az-outline" onClick={table.nextPage} disabled={!table.getCanNextPage()}>
+        <Button variant="outline" onClick={table.nextPage} disabled={!table.getCanNextPage()}>
           Next
         </Button>
       </Flex>
@@ -210,12 +210,12 @@ function KHubActions({ info }) {
 
       <PopoverContent
         align="end"
-        className="flex flex-col dark:bg-[#161b22] rounded-md gap-2 dark:border dark:border-br-az-primary w-44"
+        className="flex flex-col dark:bg-background rounded-md gap-2 border border-border w-44"
       >
         <PopoverClose asChild>
           <button
             onClick={() => handleViewOrEdit(info, dispatch, 'view')}
-            className="w-full justify-start pb-2 text-start border-b dark:border-br-az-primary"
+            className="w-full justify-start pb-2 text-start border-b border-border"
           >
             View
           </button>
@@ -224,7 +224,7 @@ function KHubActions({ info }) {
         <PopoverClose asChild>
           <button
             onClick={() => handleViewOrEdit(info, dispatch, 'edit')}
-            className="w-full justify-start gap-0 pb-2 text-start border-b dark:border-br-az-primary"
+            className="w-full justify-start gap-0 pb-2 text-start border-b border-border"
           >
             Edit
           </button>
@@ -233,9 +233,9 @@ function KHubActions({ info }) {
         <PopoverClose asChild>
           <button
             onClick={async () => await handleDel(info.row.original.id)}
-            className="flex justify-between w-full "
+            className="flex justify-between w-full"
           >
-            <span className="text-red-600 ">Delete</span>
+            <span className="text-destructive ">Delete</span>
             <span className="flex gap-1">
               <Command size={16} className="mt-0.5" />
               <Delete size={16} className="mt-0.5" />

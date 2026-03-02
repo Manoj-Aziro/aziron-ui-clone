@@ -1883,7 +1883,7 @@ function FlowBuilderCanvas({
                 style={{ width: 136, height: 96, borderRadius: 12, overflow: 'hidden' }}
                 nodeColor={() => 'var(--flow-minimap-node)'}
                 nodeStrokeWidth={1}
-                maskColor="hsl(var(--background) / 0.85)"
+                maskColor="var(--background) / 0.85"
               />
               <Controls className="flow-builder__controls" position="bottom-left" />
               {/* <Panel position="top-left" className="flow-builder__panel">
