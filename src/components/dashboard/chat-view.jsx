@@ -5,7 +5,6 @@ import { Loader2, Send } from 'lucide-react';
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { Button } from '@/components/ui/button';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
-import { useVaults } from '@/components/flow-builder/hooks';
 
 import ChatMessage from './chat-message';
 import DatabaseSelector from './database-selector';
@@ -32,8 +31,9 @@ function ChatView({
   onSelectDatabase,
   databaseOptions,
   isDatabaseLoading,
+  vaultVariables,
+  onVaultCreated,
 }) {
-  const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const endRef = useRef(null);
   const lastStreamingScrollAtRef = useRef(0);
 
@@ -120,7 +120,7 @@ function ChatView({
                   mentionData={mentionData}
                   mentionTrigger="/"
                   menuHeader="Vault Variables"
-                  onVaultCreated={refetchVaults}
+                  onVaultCreated={onVaultCreated}
                 />
               </div>
 
@@ -192,6 +192,12 @@ ChatView.propTypes = {
   onSelectDatabase: PropTypes.func.isRequired,
   databaseOptions: PropTypes.arrayOf(databaseOptionPropType).isRequired,
   isDatabaseLoading: PropTypes.bool.isRequired,
+  vaultVariables: PropTypes.arrayOf(
+    PropTypes.shape({
+      key: PropTypes.string.isRequired,
+    })
+  ),
+  onVaultCreated: PropTypes.func,
 };
 
 export default ChatView;

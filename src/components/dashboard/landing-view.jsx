@@ -6,7 +6,6 @@ import cityIllustration from '@/assets/svg/city.svg';
 import citySafariIllustration from '@/assets/svg/city-safari.svg';
 import { Button } from '@/components/ui/button';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
-import { useVaults } from '@/components/flow-builder/hooks';
 
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
@@ -53,9 +52,9 @@ function LandingView({
   onSelectDatabase,
   databaseOptions,
   isDatabaseLoading,
+  vaultVariables,
+  onVaultCreated,
 }) {
-  const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
-
   const mentionData = (vaultVariables || []).map((vault) => ({
     id: vault.key,
     value: vault.key,
@@ -91,7 +90,7 @@ function LandingView({
                 mentionData={mentionData}
                 mentionTrigger="/"
                 menuHeader="Vault Variables"
-                onVaultCreated={refetchVaults}
+                onVaultCreated={onVaultCreated}
               />
             </div>
 
@@ -188,11 +187,19 @@ LandingView.propTypes = {
   databaseOptions: PropTypes.arrayOf(databaseOptionPropType).isRequired,
   isDatabaseLoading: PropTypes.bool.isRequired,
   fullName: PropTypes.string,
+  vaultVariables: PropTypes.arrayOf(
+    PropTypes.shape({
+      key: PropTypes.string.isRequired,
+    })
+  ),
+  onVaultCreated: PropTypes.func,
 };
 
 LandingView.defaultProps = {
   onKeyDown: undefined,
   fullName: '',
+  vaultVariables: [],
+  onVaultCreated: undefined,
 };
 
 export default LandingView;
