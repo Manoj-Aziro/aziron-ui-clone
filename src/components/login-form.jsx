@@ -11,11 +11,11 @@ import { useTheme } from 'next-themes';
 
 function MicrosoftIcon({ className }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={className}>
-      <rect x="3" y="3" width="8" height="8" fill="#f25022" />
-      <rect x="13" y="3" width="8" height="8" fill="#7fba00" />
-      <rect x="3" y="13" width="8" height="8" fill="#00a4ef" />
-      <rect x="13" y="13" width="8" height="8" fill="#ffb900" />
+    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className={className}>
+      <rect x="0" y="0" width="7" height="7" fill="#f25022" />
+      <rect x="9" y="0" width="7" height="7" fill="#7fba00" />
+      <rect x="0" y="9" width="7" height="7" fill="#00a4ef" />
+      <rect x="9" y="9" width="7" height="7" fill="#ffb900" />
     </svg>
   );
 }
@@ -126,13 +126,10 @@ export function LoginForm({
           </span>
         </div>
         <Button variant="outline" className="w-full" type="button" onClick={onSSOLogin}>
-          <MicrosoftIcon className="mr-2 h-4 w-4" />
+          <MicrosoftIcon className="h-4 w-4" />
           Sign in with Microsoft
         </Button>
       </div>
-      <a href="#" className="ml-auto text-sm underline-offset-4 hover:underline">
-        Forgot your password?
-      </a>
     </form>
   );
 }
