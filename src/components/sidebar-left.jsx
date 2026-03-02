@@ -1,4 +1,4 @@
-import { Command, LifeBuoy, Settings2, Sparkles, User2, ChevronUp } from 'lucide-react';
+import { Command, LifeBuoy, Settings2, Sparkles, User2, ChevronUp, Code2 } from 'lucide-react';
 
 import {
   ComputerIcon,
@@ -73,6 +73,12 @@ const DEFAULT_DATA = {
     {
       label: 'PLATFORM',
       items: [
+        {
+          title: 'Workspace',
+          url: '/workspace',
+          icon: Code2,
+          description: 'Launch your development environment with VS Code',
+        },
         {
           title: 'Knowledge Hub',
           url: '/knowledge-hub',

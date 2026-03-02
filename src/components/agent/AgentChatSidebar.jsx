@@ -206,6 +206,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
   const { setLeftSidebarOpen } = useAgentSidebar();
+  const isFlowContext = agent?.isFlow === true;
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const [optimisticVaults, setOptimisticVaults] = useState([]);
 
@@ -270,7 +271,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     let isMounted = true;
 
     const fetchHistory = async () => {
-      if (!agent?.id) {
+      if (!agent?.id || isFlowContext) {
         if (isMounted) {
           setConversationHistory({ items: [], isLoading: false, error: null });
         }
@@ -313,7 +314,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     return () => {
       isMounted = false;
     };
-  }, [agent?.id, authenticatedUserId]);
+  }, [agent?.id, authenticatedUserId, isFlowContext]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -775,9 +776,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
           <SidebarRight
             isExpanded={isExpanded}
             onClose={() => {
-              onClose();
-              onToggle();
+              setPreviewData(null);
               closePan();
+              onClose();
             }}
             onToggleExpand={() => {
               onToggle();
@@ -785,6 +786,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             }}
             headerContent={headerContent}
             headerActions={headerActions}
+            showHeader={!isFlowContext}
             {...props}
           >
             <div className="flex h-full [container-type:size] [container-style:height]">
@@ -1036,14 +1038,16 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 <Plus className="h-4 w-4" />
                               </Button>
 
-                              <HistoryPopover
-                                isHistoryOpen={isHistoryOpen}
-                                setIsHistoryOpen={setIsHistoryOpen}
-                                conversationHistory={conversationHistory}
-                                handleHistorySelect={handleHistorySelect}
-                                historyLoadingId={historyLoadingId}
-                                historyError={historyError}
-                              />
+                              {!isFlowContext ? (
+                                <HistoryPopover
+                                  isHistoryOpen={isHistoryOpen}
+                                  setIsHistoryOpen={setIsHistoryOpen}
+                                  conversationHistory={conversationHistory}
+                                  handleHistorySelect={handleHistorySelect}
+                                  historyLoadingId={historyLoadingId}
+                                  historyError={historyError}
+                                />
+                              ) : null}
                             </div>
 
                             <div className="flex gap-2">
