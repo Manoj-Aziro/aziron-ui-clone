@@ -45,9 +45,10 @@ export function ChatMessageItem({
   onDocumentPreview,
   onFileAttachmentClick,
 }) {
-  const { theme } = useTheme();
+  const { resolvedTheme } = useTheme();
 
-  const shikiTheme = theme.includes('dark') ? ['dracula'] : ['github-light'];
+  const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
+
   const sender = resolveSender(message);
   const content = resolveContent(message);
   const isAgentMessage = sender === 'agent';
