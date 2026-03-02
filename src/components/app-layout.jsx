@@ -23,6 +23,7 @@ const ROUTE_BREADCRUMBS = {
   '/dashboard': [{ title: 'Home', href: '/dashboard' }, { title: 'Dashboard' }],
   '/agents': [{ title: 'Home', href: '/agents' }, { title: 'Agents' }],
   '/flows': [{ title: 'Home', href: '/agents' }, { title: 'Flows' }],
+  '/workspace': [{ title: 'Platform', href: '/workspace' }, { title: 'Workspace' }],
   '/logs': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Logs' }],
   '/vaults': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Vaults' }],
   '/connectors': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Connectors' }],

@@ -18,6 +18,7 @@ import {
   normalizeToolCategories,
 } from '@/utils/dashboard-data';
 import { useAuthUser } from '@/hooks/use-auth';
+import { useVaults } from '@/components/flow-builder/hooks';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 
@@ -26,6 +27,7 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const { conversationId: routeConversationId } = useParams();
   const authUser = useAuthUser();
+  const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
 
   const [inputValue, setInputValue] = useState('');
   const [selectedModel, setSelectedModel] = useState('');
@@ -33,6 +35,7 @@ export default function Dashboard() {
   const [selectedDatabase, setSelectedDatabase] = useState('');
   const [hasHydrated, setHasHydrated] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [optimisticVaults, setOptimisticVaults] = useState([]);
   const [modelSections, setModelSections] = useState([]);
   const [isModelLoading, setIsModelLoading] = useState(true);
   const [toolCategories, setToolCategories] = useState([]);
@@ -81,6 +84,48 @@ export default function Dashboard() {
 
     return '';
   }, [authUser]);
+
+  // Merge actual vaults with optimistic vaults for immediate availability
+  const allVaults = useMemo(() => {
+    const actualVaults = vaultVariables || [];
+    if (!optimisticVaults.length) return actualVaults;
+
+    // Filter out optimistic vaults that now exist in actualVaults
+    const actualKeys = new Set(actualVaults.map((v) => v.key));
+    const uniqueOptimistic = optimisticVaults.filter((v) => !actualKeys.has(v.key));
+
+    return [...actualVaults, ...uniqueOptimistic];
+  }, [vaultVariables, optimisticVaults]);
+
+  // Clean up optimistic vaults after refetch completes
+  useEffect(() => {
+    if (optimisticVaults.length && vaultVariables) {
+      const actualKeys = new Set(vaultVariables.map((v) => v.key));
+      const stillOptimistic = optimisticVaults.filter((v) => !actualKeys.has(v.key));
+
+      if (stillOptimistic.length !== optimisticVaults.length) {
+        setOptimisticVaults(stillOptimistic);
+      }
+    }
+  }, [vaultVariables, optimisticVaults]);
+
+  // Handle vault creation with optimistic updates
+  const handleVaultCreated = useCallback(
+    (newVault) => {
+      // Add to optimistic list immediately
+      setOptimisticVaults((prev) => {
+        // Avoid duplicates
+        if (prev.some((v) => v.key === newVault.key)) {
+          return prev;
+        }
+        return [...prev, newVault];
+      });
+
+      // Trigger refetch in background
+      refetchVaults();
+    },
+    [refetchVaults]
+  );
 
   const isSubmitting = isSending || conversation?.status === 'loading';
   const hasConversation = Boolean(routeConversationId && conversation);
@@ -370,6 +415,7 @@ export default function Dashboard() {
   }, [routeConversationId, conversations, dispatch, navigate, hasHydrated]);
 
   const handleInputChange = useCallback((event) => {
+    // Store display format (with /variable) for UI consistency
     setInputValue(event.target.value);
   }, []);
 
@@ -422,6 +468,7 @@ export default function Dashboard() {
             databaseId: selectedDatabase || '',
             toolCategories: resolvedToolCategories,
             allowedTools: resolvedAllowedTools,
+            vaultKeys: allVaults?.map((v) => v.key) || [],
           })
         );
       } finally {
@@ -439,6 +486,7 @@ export default function Dashboard() {
       selectedDatabase,
       selectedTool,
       toolCategories,
+      allVaults,
     ]
   );
 
@@ -473,6 +521,8 @@ export default function Dashboard() {
         databaseOptions={databaseOptions}
         isDatabaseLoading={isDatabaseLoading}
         fullName={fullName}
+        vaultVariables={allVaults}
+        onVaultCreated={handleVaultCreated}
       />
     );
   }
@@ -496,6 +546,8 @@ export default function Dashboard() {
       onSelectDatabase={setSelectedDatabase}
       databaseOptions={databaseOptions}
       isDatabaseLoading={isDatabaseLoading}
+      vaultVariables={allVaults}
+      onVaultCreated={handleVaultCreated}
     />
   );
 }

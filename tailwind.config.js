@@ -75,6 +75,8 @@ export default {
           border: 'var(--sidebar-border)',
           ring: 'var(--sidebar-ring)',
         },
+        'tooltip-secondary': '#D4D4D4',
+        'tooltip-foreground': '#0A0A0A',
         //semantic colors
         'az-accent': 'var(--az-accent, #0D1117)',
         //typography

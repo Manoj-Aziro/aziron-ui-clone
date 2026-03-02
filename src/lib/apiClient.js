@@ -1,6 +1,7 @@
 import axios from 'axios';
 
 import { logout } from '@/redux/slices/authSlice';
+import { getBackendBaseUrl } from '@/lib/backendUrl';
 import { propagation, trace, context as otContext, SpanStatusCode } from '@opentelemetry/api';
 
 const LOGIN_PATH = '/login';
@@ -27,7 +28,7 @@ const redirectToLogin = () => {
 };
 
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080',
+  baseURL: getBackendBaseUrl(),
 });
 
 // Request interceptor for authentication

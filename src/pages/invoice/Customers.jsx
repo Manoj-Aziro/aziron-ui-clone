@@ -63,7 +63,7 @@ import {
   EmptyContent,
   EmptyMedia,
 } from '@/components/ui/empty';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
@@ -855,7 +855,7 @@ export default function Customers() {
 
       <ConfirmDialog
         open={deleteDialogOpen}
-        onOpenChange={setDeleteDialogOpen}
+        onClose={setDeleteDialogOpen}
         onConfirm={handleDeleteConfirm}
         title="Delete Customer"
         description={`Are you sure you want to delete "${customerToDelete?.name}"? This action cannot be undone.`}
