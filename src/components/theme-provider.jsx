@@ -7,7 +7,7 @@ export function ThemeProvider({ children, ...props }) {
 
     const theme = window.localStorage.getItem('aziron-ui-theme');
 
-    if (theme.includes('dark')) {
+    if (theme?.includes('dark')) {
       html.style.colorScheme = 'dark';
     }
   }, []);

@@ -80,9 +80,7 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
         </div>
 
         <div className="flex flex-col gap-3 md:hidden">
-          <p className="text-sm font-semibold text-[#4468AE] dark:text-[#E0E6FF]">
-            {currentStep.title}
-          </p>
+          <p className="text-sm font-semibold text-primary">{currentStep.title}</p>
           <div className="flex items-center justify-between gap-2">
             {stepStates.map(({ step, status, index }) => {
               // const circleStyle =
