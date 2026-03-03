@@ -51,8 +51,8 @@ function formatCreatedDate(value) {
 function AgentCard({ agent, isSelected = false, onSelect }) {
   const agentName = agent.name || 'Untitled agent';
   const agentDescription = agent.description || 'No description available for this agent yet.';
-  const providerLabel = agent.provider || 'unknown';
-  const modelLabel = agent.model || '—';
+  const providerLabel = agent.provider;
+  const modelLabel = agent.model;
   const agentId = agent.id;
 
   const avatar = getAgentAvatar(agent);
@@ -156,7 +156,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
           ) : null}
         </span>
         <span className="text-xs text-muted-foreground truncate">
-          <b>{providerLabel}</b> - {modelLabel}
+          <b>{providerLabel}</b> {providerLabel && modelLabel && <span>-</span>} {modelLabel}
         </span>
       </CardFooter>
     </Card>
