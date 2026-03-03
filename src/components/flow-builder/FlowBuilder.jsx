@@ -16,13 +16,21 @@ import { IconTool, IconLock, IconDatabase } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
 
-import { getFlow, getFlowVersion, getFlowVersions, createFlow } from '@/services/apiService';
+import {
+  getFlow,
+  getFlowExecutions,
+  getFlowVersion,
+  getFlowVersions,
+  createFlow,
+  getExecutionConversation,
+} from '@/services/apiService';
 import { useAppSelector } from '@/hooks/useRedux';
 
 import { useAgents, useDiscoveryTools, useVaults, useKnowledgeHub } from './hooks';
 import { AddNodeDialog } from './AddNodeDialog';
 import {
   FlowBuilderTopBar,
+  FlowExecutionHistoryBar,
   FlowExecutionSidebar,
   FlowNodeDetailsSidebar,
 } from './FlowBuilderPanels';
@@ -115,6 +123,73 @@ const normalizeFlowVersionOptions = (payload) => {
   });
 };
 
+const normalizeFlowExecutionHistory = (payload) => {
+  const responsePayload = payload?.data ?? payload;
+  const rawExecutions = Array.isArray(responsePayload)
+    ? responsePayload
+    : Array.isArray(responsePayload?.executions)
+      ? responsePayload.executions
+      : Array.isArray(responsePayload?.items)
+        ? responsePayload.items
+        : [];
+
+  return rawExecutions
+    .map((executionEntry, index) => {
+      if (executionEntry === null || executionEntry === undefined) {
+        return null;
+      }
+
+      if (typeof executionEntry !== 'object') {
+        const value = String(executionEntry);
+        return {
+          id: value,
+          label: `Execution ${index + 1}`,
+          status: '',
+          createdAt: null,
+        };
+      }
+
+      const rawId =
+        executionEntry.id ??
+        executionEntry.execution_id ??
+        executionEntry.executionId ??
+        executionEntry.run_id ??
+        executionEntry.runId;
+
+      if (!rawId) {
+        return null;
+      }
+
+      const status =
+        executionEntry.status ??
+        executionEntry.flow_status ??
+        executionEntry.flowStatus ??
+        executionEntry.state ??
+        '';
+      const createdAt =
+        executionEntry.created_at ??
+        executionEntry.createdAt ??
+        executionEntry.started_at ??
+        executionEntry.startedAt ??
+        executionEntry.timestamp ??
+        null;
+      const label =
+        executionEntry.title ??
+        executionEntry.name ??
+        executionEntry.label ??
+        executionEntry.description ??
+        '';
+
+      return {
+        id: String(rawId),
+        label: label ? String(label) : '',
+        status: status ? String(status) : '',
+        createdAt,
+      };
+    })
+    .filter(Boolean);
+};
+
 function FlowBuilderCanvas({
   flowId,
   initialNodes,
@@ -166,6 +241,11 @@ function FlowBuilderCanvas({
   const [availableVersions, setAvailableVersions] = useState([]);
   const [selectedVersion, setSelectedVersion] = useState(null);
   const [isVersionLoading, setIsVersionLoading] = useState(false);
+  const [executionHistory, setExecutionHistory] = useState([]);
+  const [isExecutionHistoryLoading, setIsExecutionHistoryLoading] = useState(false);
+  const [executionHistoryError, setExecutionHistoryError] = useState(null);
+  const [selectedExecutionId, setSelectedExecutionId] = useState(null);
+  const [isExecutionConversationLoading, setIsExecutionConversationLoading] = useState(false);
   const loadedFlowRawRef = useRef(null);
   const flowExecution = useAppSelector((state) => {
     if (!flowId) {
@@ -180,6 +260,8 @@ function FlowBuilderCanvas({
   const hasAppliedInitialFitRef = useRef(false);
   const hasAppliedWideFlowWrapRef = useRef(false);
   const canvasViewportRef = useRef(null);
+  const executionHistoryRequestIdRef = useRef(0);
+  const executionConversationRequestIdRef = useRef(0);
 
   // Use createDefaultFlow utility for initial nodes and edges
   const initialFlow = useMemo(() => {
@@ -473,6 +555,111 @@ function FlowBuilderCanvas({
       }
     },
     [flowId, hydrateFlowData]
+  );
+
+  const fetchExecutionHistory = useCallback(async () => {
+    if (!flowId) {
+      setExecutionHistory([]);
+      setExecutionHistoryError(null);
+      setSelectedExecutionId(null);
+      return;
+    }
+
+    setIsExecutionHistoryLoading(true);
+    setExecutionHistoryError(null);
+    const requestId = executionHistoryRequestIdRef.current + 1;
+    executionHistoryRequestIdRef.current = requestId;
+
+    try {
+      const response = await getFlowExecutions(flowId);
+      if (requestId !== executionHistoryRequestIdRef.current) {
+        return;
+      }
+      const responsePayload = response?.data ?? response;
+
+      console.info('[FlowBuilder] Flow executions API response', {
+        flowId,
+        payload: responsePayload,
+      });
+
+      const nextExecutionHistory = normalizeFlowExecutionHistory(responsePayload);
+      setExecutionHistory(nextExecutionHistory);
+
+      setSelectedExecutionId((previousExecutionId) => {
+        if (!previousExecutionId) {
+          return previousExecutionId;
+        }
+
+        return nextExecutionHistory.some((execution) => execution.id === previousExecutionId)
+          ? previousExecutionId
+          : null;
+      });
+    } catch (error) {
+      if (requestId !== executionHistoryRequestIdRef.current) {
+        return;
+      }
+      console.error('Failed to fetch flow executions:', error);
+      setExecutionHistory([]);
+      setExecutionHistoryError(error?.message || 'Unable to load execution history.');
+    } finally {
+      if (requestId === executionHistoryRequestIdRef.current) {
+        setIsExecutionHistoryLoading(false);
+      }
+    }
+  }, [flowId]);
+
+  useEffect(() => {
+    if (!flowId) {
+      executionHistoryRequestIdRef.current += 1;
+      executionConversationRequestIdRef.current += 1;
+      setExecutionHistory([]);
+      setExecutionHistoryError(null);
+      setSelectedExecutionId(null);
+      setIsExecutionHistoryLoading(false);
+      setIsExecutionConversationLoading(false);
+      return;
+    }
+
+    fetchExecutionHistory();
+  }, [fetchExecutionHistory, flowId]);
+
+  const handleExecutionSelect = useCallback(
+    async (execution) => {
+      const executionId = execution?.id ? String(execution.id) : '';
+      if (!executionId) {
+        return;
+      }
+
+      setSelectedExecutionId(executionId);
+      setIsExecutionConversationLoading(true);
+      const requestId = executionConversationRequestIdRef.current + 1;
+      executionConversationRequestIdRef.current = requestId;
+
+      try {
+        const response = await getExecutionConversation(executionId);
+        if (requestId !== executionConversationRequestIdRef.current) {
+          return;
+        }
+        const responsePayload = response?.data ?? response;
+
+        console.info('[FlowBuilder] Execution conversation API response', {
+          flowId,
+          executionId,
+          payload: responsePayload,
+        });
+      } catch (error) {
+        if (requestId !== executionConversationRequestIdRef.current) {
+          return;
+        }
+        console.error('Failed to fetch execution conversation:', error);
+        toast.error(error?.message || 'Unable to load execution conversation');
+      } finally {
+        if (requestId === executionConversationRequestIdRef.current) {
+          setIsExecutionConversationLoading(false);
+        }
+      }
+    },
+    [flowId]
   );
 
   useEffect(() => {
@@ -1787,7 +1974,7 @@ function FlowBuilderCanvas({
   }, [executedNodes, currentExecutingNode]);
 
   return (
-    <>
+    <div className="flow-builder-shell">
       <FlowBuilderTopBar
         flowName={flowMetadata.name}
         flowVersionLabel={
@@ -1918,6 +2105,17 @@ function FlowBuilderCanvas({
           </div>
         </section>
       </div>
+      {flowId ? (
+        <FlowExecutionHistoryBar
+          executions={executionHistory}
+          selectedExecutionId={selectedExecutionId}
+          isLoading={isExecutionHistoryLoading}
+          isConversationLoading={isExecutionConversationLoading}
+          error={executionHistoryError}
+          onRefresh={fetchExecutionHistory}
+          onSelectExecution={handleExecutionSelect}
+        />
+      ) : null}
 
       <AddNodeDialog
         isOpen={Boolean(addNodeEdge || addBranchMode)}
@@ -1941,7 +2139,7 @@ function FlowBuilderCanvas({
         onSearchChange={setAgentSearch}
         onNodeSelect={addBranchMode ? handleAddBranchSelection : handleAddNodeSelection}
       />
-    </>
+    </div>
   );
 }
 

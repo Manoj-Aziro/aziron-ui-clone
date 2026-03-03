@@ -1,8 +1,14 @@
 import { memo } from 'react';
 import PropTypes from 'prop-types';
 import { IconPlayerPlay } from '@tabler/icons-react';
-import { X } from 'lucide-react';
+import { Loader2, RefreshCcw, X } from 'lucide-react';
 
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -12,6 +18,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 
 import { NodeConfigPanel } from './NodeConfigPanel';
@@ -23,6 +37,49 @@ const shouldRenderInput = (input = {}) =>
 
 const formatNodeValue = (value) =>
   value !== null && value !== undefined ? JSON.stringify(value) : 'null';
+
+const formatExecutionTimestamp = (value) => {
+  if (!value) {
+    return 'Unknown time';
+  }
+
+  const parsedDate = new Date(value);
+  if (Number.isNaN(parsedDate.getTime())) {
+    return String(value);
+  }
+
+  return parsedDate.toLocaleString();
+};
+
+const formatExecutionStatus = (status) => {
+  if (!status) {
+    return 'Unknown';
+  }
+
+  return String(status)
+    .replace(/[_-]/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+};
+
+const getExecutionStatusClassName = (status) => {
+  const normalizedStatus = String(status || '')
+    .trim()
+    .toLowerCase();
+
+  if (['completed', 'success', 'succeeded'].includes(normalizedStatus)) {
+    return 'flow-builder__execution-status-chip--completed';
+  }
+
+  if (['failed', 'error', 'cancelled'].includes(normalizedStatus)) {
+    return 'flow-builder__execution-status-chip--failed';
+  }
+
+  if (['running', 'in progress', 'processing'].includes(normalizedStatus)) {
+    return 'flow-builder__execution-status-chip--running';
+  }
+
+  return 'flow-builder__execution-status-chip--idle';
+};
 
 export const FlowBuilderTopBar = memo(function FlowBuilderTopBar({
   flowName,
@@ -198,6 +255,146 @@ FlowBuilderTopBar.defaultProps = {
   selectedVersion: null,
   onVersionChange: undefined,
   isVersionLoading: false,
+};
+
+export const FlowExecutionHistoryBar = memo(function FlowExecutionHistoryBar({
+  executions,
+  selectedExecutionId,
+  isLoading,
+  isConversationLoading,
+  error,
+  onRefresh,
+  onSelectExecution,
+}) {
+  const hasExecutions = Array.isArray(executions) && executions.length > 0;
+
+  return (
+    <section className="flow-builder__execution-history-dock">
+      <Accordion type="single" collapsible className="flow-builder__execution-history-accordion">
+        <AccordionItem value="execution-history" className="flow-builder__execution-history-item">
+          <div className="flow-builder__execution-history-header">
+            <AccordionTrigger className="flow-builder__execution-history-trigger hover:no-underline">
+              <div className="flow-builder__execution-history-title-wrap">
+                <p className="flow-builder__execution-history-label">Execution history</p>
+                <p className="flow-builder__execution-history-title">
+                  {hasExecutions ? `${executions.length} run(s)` : 'No runs yet'}
+                </p>
+              </div>
+            </AccordionTrigger>
+
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              onClick={onRefresh}
+              disabled={isLoading}
+              className="h-7 px-2 text-[11px] gap-1"
+            >
+              <RefreshCcw className={isLoading ? 'h-3.5 w-3.5 animate-spin' : 'h-3.5 w-3.5'} />
+              {isLoading ? 'Refreshing' : 'Refresh'}
+            </Button>
+          </div>
+
+          <AccordionContent className="flow-builder__execution-history-content">
+            {error ? <p className="flow-builder__execution-history-error">{error}</p> : null}
+
+            {!hasExecutions && !isLoading && !error ? (
+              <p className="flow-builder__execution-history-empty">
+                No executions found for this flow.
+              </p>
+            ) : null}
+
+            {hasExecutions ? (
+              <div className="flow-builder__execution-history-table-wrap">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date & Time</TableHead>
+                      <TableHead>Execution ID</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {executions.map((execution, index) => {
+                      const isSelected = selectedExecutionId === execution.id;
+                      const fallbackExecutionId = `execution-${index + 1}`;
+                      const executionIdLabel = execution.id || fallbackExecutionId;
+                      const statusLabel = formatExecutionStatus(execution.status);
+                      const createdAtLabel = formatExecutionTimestamp(execution.createdAt);
+
+                      return (
+                        <TableRow
+                          key={execution.id || fallbackExecutionId}
+                          className={cn(
+                            'flow-builder__execution-history-row',
+                            isSelected && 'flow-builder__execution-history-row--active',
+                            isConversationLoading && 'flow-builder__execution-history-row--loading'
+                          )}
+                          onClick={() => {
+                            if (isConversationLoading) {
+                              return;
+                            }
+                            onSelectExecution(execution);
+                          }}
+                        >
+                          <TableCell>{createdAtLabel}</TableCell>
+                          <TableCell className="font-mono text-xs sm:text-sm">
+                            {executionIdLabel}
+                          </TableCell>
+                          <TableCell>
+                            <span
+                              className={cn(
+                                'flow-builder__execution-status-chip',
+                                getExecutionStatusClassName(execution.status)
+                              )}
+                            >
+                              {statusLabel}
+                            </span>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            ) : null}
+
+            {isConversationLoading ? (
+              <p className="flow-builder__execution-history-loading">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Loading execution conversation...
+              </p>
+            ) : null}
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
+    </section>
+  );
+});
+
+FlowExecutionHistoryBar.propTypes = {
+  executions: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.string,
+      label: PropTypes.string,
+      status: PropTypes.string,
+      createdAt: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+    })
+  ),
+  selectedExecutionId: PropTypes.string,
+  isLoading: PropTypes.bool,
+  isConversationLoading: PropTypes.bool,
+  error: PropTypes.string,
+  onRefresh: PropTypes.func.isRequired,
+  onSelectExecution: PropTypes.func.isRequired,
+};
+
+FlowExecutionHistoryBar.defaultProps = {
+  executions: [],
+  selectedExecutionId: null,
+  isLoading: false,
+  isConversationLoading: false,
+  error: null,
 };
 
 export const FlowExecutionSidebar = memo(function FlowExecutionSidebar({
