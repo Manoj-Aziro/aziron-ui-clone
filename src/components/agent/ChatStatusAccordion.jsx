@@ -4,6 +4,8 @@ import { ChevronDown } from 'lucide-react';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
 import { Streamdown } from 'streamdown';
 import { cn } from '@/lib/utils';
+import { code } from '@streamdown/code';
+import { useTheme } from 'next-themes';
 
 // Local imports
 import { EVENT_CONFIG, VITAL_EVENTS_GROUPS } from './constants';
@@ -14,6 +16,8 @@ export function ChatStatusAccordion({
   defaultOpen,
   isStreaming = false,
 }) {
+  const { resolvedTheme } = useTheme();
+  const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
   const config = EVENT_CONFIG[eventType] || EVENT_CONFIG.REASONING;
   const IconComponent = config.icon;
 
@@ -56,7 +60,13 @@ export function ChatStatusAccordion({
                     <div className="font-semibold text-foreground mb-2">{step.title}</div>
                   )}
                   <div className="text-foreground/70 dark:text-foreground/80 min-w-0 overflow-x-auto">
-                    <Streamdown className="prose prose-sm max-w-none dark:prose-invert">
+                    <Streamdown
+                      plugins={{
+                        code,
+                      }}
+                      shikiTheme={shikiTheme}
+                      className="prose prose-sm max-w-none dark:prose-invert"
+                    >
                       {step.content}
                     </Streamdown>
                   </div>

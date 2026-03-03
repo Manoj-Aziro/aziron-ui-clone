@@ -4,6 +4,8 @@ import { Streamdown } from 'streamdown';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useTheme } from 'next-themes';
+import { code } from '@streamdown/code';
 
 import { Separator } from '@/components/ui/separator';
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
@@ -13,6 +15,8 @@ import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
  * Displays and edits node inputs, outputs, dependencies, and configuration
  */
 export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
+  const { resolvedTheme } = useTheme();
+  const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
   const [showConfig, setShowConfig] = useState(true);
   const [showExecutionPayload, setShowExecutionPayload] = useState(true);
 
@@ -159,6 +163,10 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
                       <Streamdown
                         className={payloadStreamdownClass}
                         controls={payloadStreamdownControls}
+                        plugins={{
+                          code,
+                        }}
+                        shikiTheme={shikiTheme}
                       >
                         {toCodeMarkdown(nodeInputConfigCode, nodeInputCodeLanguage)}
                       </Streamdown>
@@ -173,6 +181,10 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
                       <Streamdown
                         className={payloadStreamdownClass}
                         controls={payloadStreamdownControls}
+                        plugins={{
+                          code,
+                        }}
+                        shikiTheme={shikiTheme}
                       >
                         {toPayloadMarkdown(nodeExecutionDetails.nodeInput)}
                       </Streamdown>
@@ -187,6 +199,10 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
                       <Streamdown
                         className={payloadStreamdownClass}
                         controls={payloadStreamdownControls}
+                        plugins={{
+                          code,
+                        }}
+                        shikiTheme={shikiTheme}
                       >
                         {toPayloadMarkdown(nodeExecutionDetails.nodeOutput)}
                       </Streamdown>
