@@ -103,7 +103,8 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
 
   const toCodeMarkdown = (code, language) => {
     const resolvedLanguage = typeof language === 'string' ? language.trim() : '';
-    const trimmedCode = typeof code === 'string' ? code.replace(/^\n+/, '').replace(/\n+$/, '') : code;
+    const trimmedCode =
+      typeof code === 'string' ? code.replace(/^\n+/, '').replace(/\n+$/, '') : code;
     return `\`\`\`${resolvedLanguage || 'javascript'}\n${trimmedCode}\n\`\`\``;
   };
 
@@ -155,7 +156,7 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
               {showExecutionPayload ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
             </button>
             {showExecutionPayload && (
-              <div className="mt-1.5 space-y-1.5">
+              <div className="mt-1.5">
                 {hasNodeInputCode && (
                   <div>
                     <Label className="text-xs">node_config.code</Label>
@@ -175,9 +176,9 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
                 )}
 
                 {hasStreamInput && (
-                  <div>
+                  <div className="mt-3">
                     <Label className="text-xs">Node Input</Label>
-                    <div className="mt-1 max-h-56 overflow-auto rounded bg-muted/40 p-1.5 text-[11px] leading-relaxed">
+                    <div className="mt-1 max-h-56 overflow-auto rounded border border-border bg-muted/40 p-1.5 text-[11px] leading-relaxed">
                       <Streamdown
                         className={payloadStreamdownClass}
                         controls={payloadStreamdownControls}
@@ -192,10 +193,16 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
                   </div>
                 )}
 
+                {hasStreamInput && hasStreamOutput && (
+                  <div className="py-5">
+                    <Separator />
+                  </div>
+                )}
+
                 {hasStreamOutput && (
                   <div>
                     <Label className="text-xs">Node Output</Label>
-                    <div className="mt-1 max-h-56 overflow-auto rounded bg-muted/40 p-1.5 text-[11px] leading-relaxed">
+                    <div className="mt-1 max-h-56 overflow-auto rounded border border-border bg-muted/40 p-1.5 text-[11px] leading-relaxed">
                       <Streamdown
                         className={payloadStreamdownClass}
                         controls={payloadStreamdownControls}
