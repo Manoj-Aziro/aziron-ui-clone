@@ -5,6 +5,37 @@ import { toast } from 'sonner';
 export const formatStatus = (status) => status.charAt(0).toUpperCase() + status.slice(1);
 
 /**
+ * Parse backend error response and format error message
+ * Extracts error details from JSON response with fallback hierarchy
+ *
+ * @param {string} responseText - Raw response text from backend
+ * @param {string} statusText - HTTP status text
+ * @param {string} prefix - Prefix for error message (default: "Upload failed")
+ * @returns {string} Formatted error message
+ */
+export const parseBackendError = (responseText, statusText = '', prefix = 'Upload failed') => {
+  let errorMessage = `${prefix}.`;
+
+  try {
+    const errorResponse = JSON.parse(responseText);
+    const errorDetail =
+      errorResponse?.details || errorResponse?.message || errorResponse?.error || null;
+
+    if (errorDetail && typeof errorDetail === 'string') {
+      const capitalizedDetail = errorDetail.charAt(0).toUpperCase() + errorDetail.slice(1);
+      errorMessage = `${prefix}. ${capitalizedDetail}`;
+    } else if (statusText) {
+      errorMessage = `${prefix}. ${statusText}`;
+    }
+  } catch {
+    // If response is not JSON, use statusText or default message
+    errorMessage = statusText ? `${prefix}. ${statusText}` : `${prefix}. Please try again.`;
+  }
+
+  return errorMessage;
+};
+
+/**
  * Check if an error is an abort error
  * Detects both standard AbortError and custom abort messages
  *
@@ -209,53 +240,3 @@ export function logIfNotProd(genericMsg, errMsg) {
 
   toast.error(msg);
 }
-
-/**
- * Email validation regex pattern (RFC 5322 simplified)
- * Matches standard email format: local@domain.tld
- */
-export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/**
- * Validate email format
- * @param {string} email - Email address to validate
- * @returns {boolean} True if email is valid, false otherwise
- */
-export const validateEmail = (email) => {
-  if (!email || typeof email !== 'string') return false;
-  return EMAIL_REGEX.test(email.trim());
-};
-
-/**
- * Validate required field (non-empty after trimming)
- * @param {string} value - Value to validate
- * @returns {boolean} True if value is non-empty, false otherwise
- */
-export const validateRequired = (value) => {
-  if (value === null || value === undefined) return false;
-  return typeof value === 'string' && value.trim().length > 0;
-};
-
-/**
- * Validate support form data
- * @param {Object} formData - Form data object
- * @param {string} formData.username - User's name
- * @param {string} formData.email - User's email
- * @param {string} formData.issueDescription - Issue description
- * @returns {Object} Validation result with isValid boolean and optional error message
- */
-export const validateSupportForm = (formData) => {
-  if (!validateRequired(formData?.username)) {
-    return { isValid: false, error: 'Please enter your name' };
-  }
-  if (!validateRequired(formData?.email)) {
-    return { isValid: false, error: 'Please enter your email' };
-  }
-  if (!validateEmail(formData.email)) {
-    return { isValid: false, error: 'Please enter a valid email address' };
-  }
-  if (!validateRequired(formData?.issueDescription)) {
-    return { isValid: false, error: 'Please describe the issue' };
-  }
-  return { isValid: true };
-};

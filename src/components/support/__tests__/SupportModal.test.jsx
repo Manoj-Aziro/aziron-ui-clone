@@ -529,4 +529,278 @@ describe('SupportModal', () => {
       expect(cancelButton).toBeDisabled();
     });
   });
+
+  describe('Ticket ID Display & Success Dialog', () => {
+    it('should display success dialog with ticket ID after successful submission', async () => {
+      const user = userEvent.setup();
+      const mockSubmitResponse = {
+        success: true,
+        ticketId: 'TICKET-abc123def456',
+        message: 'Support request submitted successfully',
+      };
+      vi.mocked(mockSupportService.submitSupportRequest).mockResolvedValue(mockSubmitResponse);
+
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      const emailInput = screen.getByPlaceholderText('your.email@example.com');
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+      await user.type(nameInput, 'John Doe');
+      await user.type(emailInput, 'john@example.com');
+      await user.type(descriptionInput, 'Test issue description');
+      await user.click(submitButton);
+
+      // Success dialog should appear
+      await waitFor(() => {
+        expect(screen.getByText('Support Request Submitted')).toBeInTheDocument();
+        expect(screen.getByText('TICKET-abc123def456')).toBeInTheDocument();
+      });
+
+      // Original form should be hidden
+      expect(screen.queryByText('Contact Support')).not.toBeInTheDocument();
+    });
+
+    it('should display user email in success dialog', async () => {
+      const user = userEvent.setup();
+      const mockSubmitResponse = {
+        success: true,
+        ticketId: 'TICKET-123',
+        message: 'Success',
+      };
+      vi.mocked(mockSupportService.submitSupportRequest).mockResolvedValue(mockSubmitResponse);
+
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      const emailInput = screen.getByPlaceholderText('your.email@example.com');
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+      await user.type(nameInput, 'Jane Smith');
+      await user.type(emailInput, 'jane@example.com');
+      await user.type(descriptionInput, 'My issue details');
+      await user.click(submitButton);
+
+      await waitFor(() => {
+        expect(screen.getByText(/jane@example.com/i)).toBeInTheDocument();
+      });
+    });
+
+    it('should copy ticket ID to clipboard when copy button is clicked', async () => {
+      const user = userEvent.setup();
+      const mockSubmitResponse = {
+        success: true,
+        ticketId: 'TICKET-xyz789',
+        message: 'Success',
+      };
+      vi.mocked(mockSupportService.submitSupportRequest).mockResolvedValue(mockSubmitResponse);
+
+      // Mock clipboard API
+      const mockWriteText = vi.fn();
+      Object.assign(navigator, {
+        clipboard: {
+          writeText: mockWriteText,
+        },
+      });
+
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      const emailInput = screen.getByPlaceholderText('your.email@example.com');
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+      await user.type(nameInput, 'John Doe');
+      await user.type(emailInput, 'john@example.com');
+      await user.type(descriptionInput, 'Test issue');
+      await user.click(submitButton);
+
+      await waitFor(() => {
+        expect(screen.getByText('TICKET-xyz789')).toBeInTheDocument();
+      });
+
+      // Click the copy button in the footer
+      const copyButton = screen.getByRole('button', { name: /copy ticket id/i });
+      await user.click(copyButton);
+
+      expect(mockWriteText).toHaveBeenCalledWith('TICKET-xyz789');
+      expect(toast.success).toHaveBeenCalledWith('Ticket ID copied to clipboard!');
+    });
+
+    it('should copy ticket ID when clicking inline copy icon', async () => {
+      const user = userEvent.setup();
+      const mockSubmitResponse = {
+        success: true,
+        ticketId: 'TICKET-inline123',
+        message: 'Success',
+      };
+      vi.mocked(mockSupportService.submitSupportRequest).mockResolvedValue(mockSubmitResponse);
+
+      const mockWriteText = vi.fn();
+      Object.assign(navigator, {
+        clipboard: {
+          writeText: mockWriteText,
+        },
+      });
+
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      const emailInput = screen.getByPlaceholderText('your.email@example.com');
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+      await user.type(nameInput, 'John Doe');
+      await user.type(emailInput, 'john@example.com');
+      await user.type(descriptionInput, 'Test issue');
+      await user.click(submitButton);
+
+      await waitFor(() => {
+        expect(screen.getByText('TICKET-inline123')).toBeInTheDocument();
+      });
+
+      // Click the inline copy icon button
+      const inlineCopyButton = screen.getByLabelText('Copy ticket ID');
+      await user.click(inlineCopyButton);
+
+      expect(mockWriteText).toHaveBeenCalledWith('TICKET-inline123');
+    });
+
+    it('should close success dialog and reset form when Close button is clicked', async () => {
+      const user = userEvent.setup();
+      const mockSubmitResponse = {
+        success: true,
+        ticketId: 'TICKET-close123',
+        message: 'Success',
+      };
+      vi.mocked(mockSupportService.submitSupportRequest).mockResolvedValue(mockSubmitResponse);
+
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      const emailInput = screen.getByPlaceholderText('your.email@example.com');
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+      await user.type(nameInput, 'John Doe');
+      await user.type(emailInput, 'john@example.com');
+      await user.type(descriptionInput, 'Test issue');
+      await user.click(submitButton);
+
+      await waitFor(() => {
+        expect(screen.getByText('Support Request Submitted')).toBeInTheDocument();
+      });
+
+      // Close the success dialog
+      const closeButton = screen.getByRole('button', { name: /^close$/i });
+      await user.click(closeButton);
+
+      await waitFor(() => {
+        expect(mockOnOpenChange).toHaveBeenCalledWith(false);
+      });
+    });
+
+    it('should display estimated response time in success dialog', async () => {
+      const user = userEvent.setup();
+      const mockSubmitResponse = {
+        success: true,
+        ticketId: 'TICKET-response123',
+        message: 'Success',
+      };
+      vi.mocked(mockSupportService.submitSupportRequest).mockResolvedValue(mockSubmitResponse);
+
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      const emailInput = screen.getByPlaceholderText('your.email@example.com');
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+      await user.type(nameInput, 'John Doe');
+      await user.type(emailInput, 'john@example.com');
+      await user.type(descriptionInput, 'Test issue');
+      await user.click(submitButton);
+
+      await waitFor(() => {
+        expect(screen.getByText(/24-48 hours/i)).toBeInTheDocument();
+      });
+    });
+
+    it('should have proper accessibility attributes in success dialog', async () => {
+      const user = userEvent.setup();
+      const mockSubmitResponse = {
+        success: true,
+        ticketId: 'TICKET-a11y123',
+        message: 'Success',
+      };
+      vi.mocked(mockSupportService.submitSupportRequest).mockResolvedValue(mockSubmitResponse);
+
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      const emailInput = screen.getByPlaceholderText('your.email@example.com');
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+      await user.type(nameInput, 'John Doe');
+      await user.type(emailInput, 'john@example.com');
+      await user.type(descriptionInput, 'Test issue');
+      await user.click(submitButton);
+
+      await waitFor(() => {
+        const copyButton = screen.getByLabelText('Copy ticket ID');
+        expect(copyButton).toBeInTheDocument();
+      });
+    });
+
+    it('should not show toast notification when using success dialog', async () => {
+      const user = userEvent.setup();
+      const mockSubmitResponse = {
+        success: true,
+        ticketId: 'TICKET-no-toast',
+        message: 'Success',
+      };
+      vi.mocked(mockSupportService.submitSupportRequest).mockResolvedValue(mockSubmitResponse);
+
+      render(<SupportModal {...defaultProps} />);
+
+      const nameInput = screen.getByPlaceholderText('Your name');
+      const emailInput = screen.getByPlaceholderText('your.email@example.com');
+      const descriptionInput = screen.getByPlaceholderText(
+        /Please describe the issue you're experiencing/i
+      );
+      const submitButton = screen.getByRole('button', { name: /submit request/i });
+
+      await user.type(nameInput, 'John Doe');
+      await user.type(emailInput, 'john@example.com');
+      await user.type(descriptionInput, 'Test issue');
+      await user.click(submitButton);
+
+      await waitFor(() => {
+        expect(screen.getByText('Support Request Submitted')).toBeInTheDocument();
+      });
+
+      // Should NOT show success toast (only error or copy toast)
+      expect(toast.success).not.toHaveBeenCalledWith(
+        'Support request submitted successfully!',
+        expect.any(Object)
+      );
+    });
+  });
 });

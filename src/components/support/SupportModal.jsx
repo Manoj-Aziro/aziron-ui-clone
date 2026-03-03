@@ -1,6 +1,17 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { Mail, User, AlertCircle, MessageSquare, Loader2 } from 'lucide-react';
+import {
+  Mail,
+  User,
+  AlertCircle,
+  MessageSquare,
+  Loader2,
+  CheckCircle2,
+  XCircle,
+  RefreshCw,
+  Copy,
+  X,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -32,7 +43,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { submitSupportRequest } from '@/services/mockSupportService';
-import { validateSupportForm } from '@/utils';
+import { useAuthUser } from '@/hooks/use-auth';
+import {
+  validateIssueDescription,
+  suggestSupportCategory,
+  captureErrorContext,
+  MAX_DESCRIPTION_LENGTH,
+  DESCRIPTION_WARNING_THRESHOLD,
+  AUTO_FOCUS_DELAY_MS,
+} from '@/utils/support-utils';
 
 const ISSUE_CATEGORIES = [
   { value: 'agent_error', label: 'Agent Error' },
@@ -43,8 +62,6 @@ const ISSUE_CATEGORIES = [
   { value: 'other', label: 'Other' },
 ];
 
-const MAX_DESCRIPTION_LENGTH = 1000;
-
 export default function SupportModal({
   open,
   onOpenChange,
@@ -52,13 +69,18 @@ export default function SupportModal({
   agentName = null,
   errorDetails = null,
   conversationId = null,
+  onTicketCreated = null,
 }) {
+  const authUser = useAuthUser();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [showCloseConfirmation, setShowCloseConfirmation] = useState(false);
+  const [submissionSuccess, setSubmissionSuccess] = useState(false);
+  const [submissionFailure, setSubmissionFailure] = useState(false);
+  const [failureError, setFailureError] = useState(null);
   const [formData, setFormData] = useState({
-    username: '',
-    email: '',
+    username: authUser?.name || authUser?.username || '',
+    email: authUser?.email || '',
     category: 'agent_error',
     issueDescription: '',
   });
@@ -72,10 +94,18 @@ export default function SupportModal({
     if (open) {
       const timer = setTimeout(() => {
         document.getElementById('username')?.focus();
-      }, 100);
+      }, AUTO_FOCUS_DELAY_MS);
       return () => clearTimeout(timer);
     }
   }, [open]);
+
+  // Auto-select category based on error details
+  useEffect(() => {
+    if (open && errorDetails?.message) {
+      const suggestedCategory = suggestSupportCategory(errorDetails.message);
+      setFormData((prev) => ({ ...prev, category: suggestedCategory }));
+    }
+  }, [open, errorDetails]);
 
   // Handle close attempt - show confirmation if form has data
   const handleCloseAttempt = useCallback(
@@ -109,6 +139,45 @@ export default function SupportModal({
     setShowCloseConfirmation(false);
   }, []);
 
+  // Close success dialog and reset form
+  const handleCloseSuccess = useCallback(() => {
+    setSubmissionSuccess(false);
+    setFormData({
+      username: '',
+      email: '',
+      category: 'agent_error',
+      issueDescription: '',
+    });
+    setFieldErrors({});
+    onOpenChange(false);
+  }, [onOpenChange]);
+
+  // Close failure dialog without resetting form (allow retry)
+  const handleCloseFailure = useCallback(() => {
+    setSubmissionFailure(false);
+    setFailureError(null);
+  }, []);
+
+  // Retry submission after failure
+  const handleRetrySubmission = useCallback(() => {
+    setSubmissionFailure(false);
+    setFailureError(null);
+    // Trigger form submission
+    const form = document.querySelector('form');
+    if (form) {
+      form.requestSubmit();
+    }
+  }, []);
+
+  // Copy error details to clipboard
+  const handleCopyError = useCallback(() => {
+    if (failureError) {
+      const errorText = `Error: ${failureError.message}\nTimestamp: ${failureError.timestamp}\nDetails: ${failureError.details || 'No additional details'}`;
+      navigator.clipboard.writeText(errorText);
+      toast.success('Error details copied to clipboard');
+    }
+  }, [failureError]);
+
   const handleInputChange = useCallback(
     (field, value) => {
       // Enforce character limit for description
@@ -130,22 +199,12 @@ export default function SupportModal({
     async (e) => {
       e.preventDefault();
 
-      // Validation with field-level error highlighting
-      const validation = validateSupportForm(formData);
+      // Validate issue description
+      const validation = validateIssueDescription(formData.issueDescription);
       if (!validation.isValid) {
         toast.error(validation.error);
-
-        // Highlight the problematic field
-        if (validation.error.includes('name')) {
-          setFieldErrors({ username: validation.error });
-          document.getElementById('username')?.focus();
-        } else if (validation.error.includes('email')) {
-          setFieldErrors({ email: validation.error });
-          document.getElementById('email')?.focus();
-        } else if (validation.error.includes('issue')) {
-          setFieldErrors({ issueDescription: validation.error });
-          document.getElementById('issueDescription')?.focus();
-        }
+        setFieldErrors({ issueDescription: validation.error });
+        document.getElementById('issueDescription')?.focus();
         return;
       }
 
@@ -154,49 +213,63 @@ export default function SupportModal({
       setIsSubmitting(true);
 
       try {
+        // Capture error context if available
+        const errorContext = errorDetails ? captureErrorContext(errorDetails) : null;
+
         const supportData = {
           ...formData,
           agentId,
           agentName,
           conversationId,
-          errorDetails: errorDetails
+          errorDetails: errorContext
             ? {
-                message: errorDetails.message || 'Unknown error',
-                timestamp: errorDetails.timestamp || new Date().toISOString(),
-                stack: errorDetails.stack || null,
+                message: errorContext.message,
+                stack: errorContext.stack,
+                name: errorContext.name,
               }
             : null,
           userAgent: navigator.userAgent,
           timestamp: new Date().toISOString(),
+          url: window?.location?.href || 'Unknown',
+          viewport: {
+            width: window?.innerWidth || 0,
+            height: window?.innerHeight || 0,
+          },
         };
 
         const response = await submitSupportRequest(supportData);
 
-        toast.success('Support request submitted successfully!', {
-          description: `Ticket ID: ${response.ticketId}. Our team will get back to you soon.`,
-          duration: 5000,
-        });
+        // Show success dialog
+        setSubmissionSuccess(true);
 
-        // Reset form and close modal
-        setFormData({
-          username: '',
-          email: '',
-          category: 'agent_error',
-          issueDescription: '',
-        });
-        setFieldErrors({});
-        onOpenChange(false);
+        // Notify parent component about ticket creation
+        if (onTicketCreated && errorDetails?.messageId) {
+          onTicketCreated(errorDetails.messageId);
+        }
       } catch (error) {
         console.error('Failed to submit support request:', error);
+
+        // Capture detailed error information
+        const errorDetails = {
+          message: error.message || 'Unknown error occurred',
+          timestamp: new Date().toISOString(),
+          details: error.response?.data?.message || error.toString(),
+          statusCode: error.response?.status,
+        };
+
+        setFailureError(errorDetails);
+        setSubmissionFailure(true);
+
+        // Also show toast for immediate feedback
         toast.error('Failed to submit support request', {
-          description: 'Please try again or contact us directly at support@aziron.com',
+          description: 'Please check the error details and try again',
         });
         // Don't reset form on error so user can retry
       } finally {
         setIsSubmitting(false);
       }
     },
-    [formData, agentId, agentName, conversationId, errorDetails, onOpenChange]
+    [formData, agentId, agentName, conversationId, errorDetails, onOpenChange, onTicketCreated]
   );
 
   // Memoize auto-populated info section to prevent unnecessary re-renders
@@ -227,7 +300,10 @@ export default function SupportModal({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={handleCloseAttempt}>
+      <Dialog
+        open={open && !submissionSuccess && !submissionFailure}
+        onOpenChange={handleCloseAttempt}
+      >
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -240,54 +316,45 @@ export default function SupportModal({
             </DialogDescription>
           </DialogHeader>
 
+          {/* Screen reader status announcements */}
+          <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+            {isSubmitting && 'Submitting support request, please wait...'}
+          </div>
+
           <form onSubmit={handleSubmit} className="space-y-4 mt-4">
             {/* Username Field */}
             <div className="space-y-2">
               <Label htmlFor="username" className="flex items-center gap-2">
                 <User className="h-4 w-4" />
-                Name *
+                Name
               </Label>
               <Input
                 id="username"
                 placeholder="Your name"
                 value={formData.username}
-                onChange={(e) => handleInputChange('username', e.target.value)}
-                disabled={isSubmitting}
-                required
-                className={fieldErrors.username ? 'border-destructive' : ''}
-                aria-invalid={!!fieldErrors.username}
-                aria-describedby={fieldErrors.username ? 'username-error' : undefined}
+                disabled={true}
+                readOnly
+                className="bg-muted cursor-not-allowed"
+                aria-label="Auto-populated name from your account"
               />
-              {fieldErrors.username && (
-                <p id="username-error" className="text-xs text-destructive mt-1">
-                  {fieldErrors.username}
-                </p>
-              )}
             </div>
 
             {/* Email Field */}
             <div className="space-y-2">
               <Label htmlFor="email" className="flex items-center gap-2">
                 <Mail className="h-4 w-4" />
-                Email *
+                Email
               </Label>
               <Input
                 id="email"
                 type="email"
                 placeholder="your.email@example.com"
                 value={formData.email}
-                onChange={(e) => handleInputChange('email', e.target.value)}
-                disabled={isSubmitting}
-                required
-                className={fieldErrors.email ? 'border-destructive' : ''}
-                aria-invalid={!!fieldErrors.email}
-                aria-describedby={fieldErrors.email ? 'email-error' : undefined}
+                disabled={true}
+                readOnly
+                className="bg-muted cursor-not-allowed"
+                aria-label="Auto-populated email from your account"
               />
-              {fieldErrors.email && (
-                <p id="email-error" className="text-xs text-destructive mt-1">
-                  {fieldErrors.email}
-                </p>
-              )}
             </div>
 
             {/* Category Field */}
@@ -330,7 +397,11 @@ export default function SupportModal({
                 required
                 className={`resize-none ${fieldErrors.issueDescription ? 'border-destructive' : ''}`}
                 aria-invalid={!!fieldErrors.issueDescription}
-                aria-describedby="description-help description-count"
+                aria-describedby={
+                  fieldErrors.issueDescription
+                    ? 'description-help description-count issueDescription-error'
+                    : 'description-help description-count'
+                }
                 maxLength={MAX_DESCRIPTION_LENGTH}
               />
               <div className="flex justify-between items-start gap-2">
@@ -340,7 +411,8 @@ export default function SupportModal({
                 <p
                   id="description-count"
                   className={`text-xs tabular-nums ${
-                    formData.issueDescription.length > MAX_DESCRIPTION_LENGTH * 0.9
+                    formData.issueDescription.length >
+                    MAX_DESCRIPTION_LENGTH * DESCRIPTION_WARNING_THRESHOLD
                       ? 'text-destructive font-medium'
                       : 'text-muted-foreground'
                   }`}
@@ -350,7 +422,9 @@ export default function SupportModal({
                 </p>
               </div>
               {fieldErrors.issueDescription && (
-                <p className="text-xs text-destructive mt-1">{fieldErrors.issueDescription}</p>
+                <p id="issueDescription-error" className="text-xs text-destructive mt-1">
+                  {fieldErrors.issueDescription}
+                </p>
               )}
             </div>
 
@@ -369,6 +443,7 @@ export default function SupportModal({
                 type="submit"
                 disabled={isSubmitting || formData.issueDescription.length === 0}
                 className="flex-1"
+                aria-label={isSubmitting ? 'Submitting support request' : 'Submit support request'}
               >
                 {isSubmitting ? (
                   <>
@@ -389,6 +464,120 @@ export default function SupportModal({
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Success Dialog */}
+      <AlertDialog open={submissionSuccess} onOpenChange={setSubmissionSuccess}>
+        <AlertDialogContent className="sm:max-w-[400px] p-0 gap-0">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+            onClick={handleCloseSuccess}
+          >
+            <X className="h-4 w-4" />
+            <span className="sr-only">Close</span>
+          </Button>
+          <div className="flex flex-col items-center justify-center py-12 px-6">
+            <CheckCircle2 className="h-16 w-16 text-green-600 mb-4" />
+            <h2 className="text-xl font-semibold text-center">
+              Support Request Submitted Successfully!
+            </h2>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Failure Dialog with Error Details */}
+      <AlertDialog open={submissionFailure} onOpenChange={setSubmissionFailure}>
+        <AlertDialogContent className="sm:max-w-[550px]">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-destructive">
+              <XCircle className="h-6 w-6" />
+              Support Request Failed
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-4 pt-4">
+                <div className="text-sm text-foreground">
+                  We encountered an error while submitting your support request. Your information
+                  has been preserved so you can try again.
+                </div>
+
+                {/* Error Details Section */}
+                {failureError && (
+                  <div className="space-y-2">
+                    <div className="text-sm font-medium text-foreground">Error Details:</div>
+                    <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg space-y-2">
+                      <div className="text-sm">
+                        <span className="font-medium text-foreground">Message:</span>
+                        <p className="text-muted-foreground mt-1">{failureError.message}</p>
+                      </div>
+                      {failureError.statusCode && (
+                        <div className="text-sm">
+                          <span className="font-medium text-foreground">Status Code:</span>
+                          <p className="text-muted-foreground mt-1">{failureError.statusCode}</p>
+                        </div>
+                      )}
+                      <div className="text-xs text-muted-foreground">
+                        <span className="font-medium">Time:</span>{' '}
+                        {new Date(failureError.timestamp).toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Alternative Contact Information */}
+                <div className="p-3 bg-muted rounded-lg border">
+                  <div className="text-sm font-medium text-foreground mb-2">
+                    Alternative Contact:
+                  </div>
+                  <div className="text-sm text-muted-foreground space-y-1">
+                    <div className="flex items-center gap-2">
+                      <Mail className="h-4 w-4" />
+                      <a href="mailto:support@aziron.com" className="text-primary hover:underline">
+                        support@aziron.com
+                      </a>
+                    </div>
+                    <div className="text-xs mt-2">
+                      You can email us directly if the issue persists. Please include the error
+                      details above in your email.
+                    </div>
+                  </div>
+                </div>
+
+                {/* Troubleshooting Tips */}
+                <div className="text-xs text-muted-foreground space-y-1">
+                  <div className="font-medium text-foreground">Troubleshooting tips:</div>
+                  <ul className="list-disc list-inside space-y-0.5 ml-2">
+                    <li>Check your internet connection</li>
+                    <li>Try again in a few moments</li>
+                    <li>Clear your browser cache and retry</li>
+                    <li>Use a different browser if the issue persists</li>
+                  </ul>
+                </div>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col sm:flex-row gap-2">
+            <Button
+              variant="outline"
+              onClick={handleCopyError}
+              className="w-full sm:w-auto"
+              disabled={!failureError}
+            >
+              <Copy className="h-4 w-4 mr-2" />
+              Copy Error Details
+            </Button>
+            <div className="flex gap-2 w-full sm:w-auto">
+              <AlertDialogCancel onClick={handleCloseFailure} className="flex-1 sm:flex-initial">
+                Close
+              </AlertDialogCancel>
+              <AlertDialogAction onClick={handleRetrySubmission} className="flex-1 sm:flex-initial">
+                <RefreshCw className="h-4 w-4 mr-2" />
+                Retry
+              </AlertDialogAction>
+            </div>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Confirmation Dialog for Closing */}
       <AlertDialog open={showCloseConfirmation} onOpenChange={setShowCloseConfirmation}>
@@ -419,6 +608,8 @@ SupportModal.propTypes = {
     message: PropTypes.string,
     timestamp: PropTypes.string,
     stack: PropTypes.string,
+    messageId: PropTypes.string,
   }),
   conversationId: PropTypes.string,
+  onTicketCreated: PropTypes.func,
 };

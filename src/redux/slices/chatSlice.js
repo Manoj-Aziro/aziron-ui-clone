@@ -1,6 +1,6 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
-import { sanitizeFileName } from '@/utils';
+import { sanitizeFileName, parseBackendError } from '@/utils';
 import { createDocumentPreviewAdaptiveCard } from '@/utils/document-preview';
 import {
   trackDocumentFormattingSuccess,
@@ -295,7 +295,8 @@ export const sendAgentMessage = createAsyncThunk(
               if (xhr.status >= 200 && xhr.status < 300) {
                 resolve({ body: streamedData || xhr.responseText, status: xhr.status });
               } else {
-                reject(new Error(`Upload failed with status ${xhr.status}`));
+                const errorMessage = parseBackendError(xhr.responseText, xhr.statusText);
+                reject(new Error(errorMessage));
               }
             });
 
@@ -941,7 +942,8 @@ export const sendAgentMessage = createAsyncThunk(
                 statusText: xhr.statusText,
               });
             } else {
-              reject(new Error(`Upload failed with status ${xhr.status}`));
+              const errorMessage = parseBackendError(xhr.responseText, xhr.statusText);
+              reject(new Error(errorMessage));
             }
           });
 
@@ -1274,6 +1276,23 @@ const chatSlice = createSlice({
       const agentState = ensureAgentState(state, agentId);
       agentState.conversationId = conversationId;
     },
+    markMessageSupportTicketCreated(state, action) {
+      const { agentId, messageId } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+      const message = agentState.messages.find((msg) => msg.id === messageId);
+      if (message) {
+        // TODO: When backend API is ready, this should be updated after successful API call
+        // The backend should return ticketId, ticketUrl, and other ticket metadata
+        // Example payload: { agentId, messageId, ticketId, ticketUrl, ticketStatus }
+        message.metadata = {
+          ...message.metadata,
+          supportTicketCreated: true,
+          supportTicketTimestamp: new Date().toISOString(),
+          // ticketId: action.payload.ticketId, // Add when backend returns this
+          // ticketUrl: action.payload.ticketUrl, // Add when backend returns this
+        };
+      }
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -1409,6 +1428,7 @@ export const {
   resetChat,
   stopMessage,
   setAgentConversationId,
+  markMessageSupportTicketCreated,
 } = chatSlice.actions;
 
 export default chatSlice.reducer;
