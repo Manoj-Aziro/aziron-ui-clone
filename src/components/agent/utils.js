@@ -74,7 +74,28 @@ export function normalizeConversationMessages(conversationData) {
         .filter(Boolean);
     });
 
-  return normalized;
+  // Remove consecutive duplicate user messages
+  const deduplicated = normalized.reduce((acc, current, index) => {
+    if (index === 0) {
+      acc.push(current);
+      return acc;
+    }
+
+    const previous = acc[acc.length - 1];
+
+    // Skip if current message is a duplicate of the previous one
+    // (both are user messages with the same content)
+    const isDuplicate =
+      current.sender === 'user' && previous.sender === 'user' && current.data === previous.data;
+
+    if (!isDuplicate) {
+      acc.push(current);
+    }
+
+    return acc;
+  }, []);
+
+  return deduplicated;
 }
 
 /**
