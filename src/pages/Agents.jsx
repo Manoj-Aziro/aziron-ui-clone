@@ -28,7 +28,7 @@ import { cn } from '@/lib/utils';
 import { getAgents } from '@/services/apiService';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import PropTypes from 'prop-types';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 function formatCreatedDate(value) {
   if (!value) {
@@ -60,6 +60,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
 
   const descriptionRef = useRef(null);
 
+  const loc = useLocation();
   const navigate = useNavigate();
 
   const handleSelect = () => {
@@ -91,8 +92,8 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
         // include a transparent border by default so hover/selected borders don't shift layout
         'min-w-[20rem] w-full flex h-full flex-col justify-between border border-border',
         onSelect &&
-          'cursor-pointer transition-shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:shadow-lg hover:border-primary/60 hover:ring-1 hover:ring-ring',
-        isSelected && 'border-primary/60 shadow-lg ring-1 ring-ring'
+          'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        isSelected && 'shadow-lg ring-1 ring-ring bg-sidebar'
       )}
     >
       <CardHeader className="flex flex-row items-start gap-3 p-2">
@@ -121,7 +122,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
               <button
                 type="button"
                 aria-label="More options"
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground hover:opacity-80"
                 onClick={(e) => e.stopPropagation()}
               >
                 <IconDotsVertical className="h-4 w-4" />
@@ -135,7 +136,10 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
               <DropdownMenuItem
                 onClick={(e) => {
                   e.stopPropagation();
-                  navigate(`/agents/${agentId}/edit`);
+                  navigate({
+                    pathname: `/agents/${agentId}/edit`,
+                    search: `?back=${loc.pathname}`,
+                  });
                 }}
                 className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
               >
@@ -196,7 +200,6 @@ function Agents() {
     clearAgentSelection,
     openCreateAgentDialog,
     isAgentSidebarOpen,
-    isAgentSidebarExpanded,
     rightSidebarContainerRef,
   } = useAgentSidebar();
 
@@ -304,11 +307,7 @@ function Agents() {
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
-                <Button
-                  type="button"
-                  className="bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
-                  onClick={openCreateAgentDialog}
-                >
+                <Button type="button" variant="primary" onClick={openCreateAgentDialog}>
                   Create Agent
                 </Button>
               </EmptyContent>
@@ -323,7 +322,6 @@ function Agents() {
             key={selectedAgent.id}
             agent={selectedAgent}
             onClose={clearAgentSelection}
-            isExpanded={isAgentSidebarExpanded}
             className="flex"
           />
         </ResizableLayout.RightPanel>

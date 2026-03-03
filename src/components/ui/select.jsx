@@ -27,7 +27,9 @@ export function Select({ value, defaultValue, onValueChange, children, disabled 
 
   return (
     <SelectContext.Provider value={context}>
-      <Popover open={open} onOpenChange={setOpen}>{children}</Popover>
+      <Popover open={open} onOpenChange={setOpen}>
+        {children}
+      </Popover>
     </SelectContext.Provider>
   );
 }
@@ -45,8 +47,9 @@ export const SelectTrigger = React.forwardRef(function SelectTrigger(
         disabled={ctx.disabled}
         className={cn(
           'flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           'data-[state=open]:ring-2',
+          'active:outline-none',
           className
         )}
         {...props}
@@ -59,9 +62,7 @@ export const SelectTrigger = React.forwardRef(function SelectTrigger(
 
 export function SelectValue({ placeholder }) {
   const ctx = React.useContext(SelectContext);
-  return (
-    <span className={cn('truncate text-left')}>{ctx.value || placeholder}</span>
-  );
+  return <span className={cn('truncate text-left')}>{ctx.value || placeholder}</span>;
 }
 
 export function SelectContent({ children }) {
@@ -77,11 +78,7 @@ export function SelectGroup({ children }) {
 }
 
 export function SelectLabel({ children }) {
-  return (
-    <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
-      {children}
-    </div>
-  );
+  return <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">{children}</div>;
 }
 
 export function SelectItem({ value, children, disabled }) {
@@ -102,6 +99,3 @@ export function SelectItem({ value, children, disabled }) {
     </button>
   );
 }
-
-
-

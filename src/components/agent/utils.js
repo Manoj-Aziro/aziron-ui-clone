@@ -54,6 +54,11 @@ export function normalizeConversationMessages(conversationData) {
             return null;
           }
 
+          // Convert API format {{variable}} to display format /variable for user messages
+          const displayText = !isAssistant
+            ? text.replace(/\{\{([a-zA-Z0-9_-]+)\}\}/g, '/$1')
+            : text;
+
           return {
             id:
               (contentPieces.length === 1
@@ -61,7 +66,7 @@ export function normalizeConversationMessages(conversationData) {
                 : `${messageItem.id || conversationData.id}-${index}`) ||
               `${conversationData.id}-${messageItem.sequence ?? messageItem.created_at ?? Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             sender: isAssistant ? 'agent' : 'user',
-            data: text,
+            data: displayText,
             model: messageItem.metadata?.model,
             error: false,
           };
@@ -274,7 +279,6 @@ export function processConversationHistory(conversations, agentId, userId = null
  */
 export async function lazyLoadFileData(fileRef, fileInfo = {}) {
   return new Promise((resolve, reject) => {
-    // eslint-disable-next-line no-undef
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
     reader.onerror = (event) => {
@@ -417,8 +421,7 @@ export function getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn) {
       shouldShowPreviewPanel ? 'lg:mx-0' : undefined
     ),
     footer: cn(
-      'border-t border-b border-l border-r border-border/60 rounded-lg lg:border-sidebar-border m-2',
-      isExpanded ? 'lg:px-8' : undefined
+      'border-t border-b border-l border-r border-border/60 rounded-lg lg:border-sidebar-border m-2'
     ),
     footerInner: cn(
       'relative flex items-stretch gap-2 mx-auto w-full max-w-5xl h-full',
@@ -431,3 +434,18 @@ export function getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn) {
     previewPanel: cn('flex flex-1 flex-col h-full bg-background'),
   };
 }
+
+export const debounce = (func, wait) => {
+  let timeout;
+
+  const debounced = (...args) => {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => func(...args), wait);
+  };
+
+  debounced.cancel = () => {
+    clearTimeout(timeout);
+  };
+
+  return debounced;
+};

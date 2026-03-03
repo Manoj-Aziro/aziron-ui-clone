@@ -1,23 +1,23 @@
-import { Command, LifeBuoy, Settings2, Sparkles, User2, ChevronUp } from 'lucide-react';
+import { Command, LifeBuoy, Settings2, Sparkles, User2, ChevronUp, Code2 } from 'lucide-react';
 
 import {
   ComputerIcon,
   ConnectorsIcon,
+  InvoiceIcon,
   KeyIcon,
-  ResourcesIcon,
   StorageIcon,
-  TemplatesIcon,
   TextFileIcon,
-  UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 
-import { APP_NAME } from '@/constants';
 import { NavMain } from '@/components/nav-main';
-import { NavSecondary } from '@/components/nav-secondary';
 import { TeamSwitcher } from '@/components/team-switcher';
-import { useAuthUser, useAuthActions } from '@/hooks/use-auth';
-import { useNavigate } from 'react-router-dom';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Sidebar,
   SidebarContent,
@@ -28,12 +28,10 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from '@/components/ui/sidebar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { APP_NAME } from '@/constants';
+import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
+import { isAdminUser, useAuthActions, useAuthUser } from '@/hooks/use-auth';
+import { useNavigate } from 'react-router-dom';
 
 const DEFAULT_DATA = {
   teams: [
@@ -60,7 +58,7 @@ const DEFAULT_DATA = {
         },
         {
           title: 'Agents',
-          url: '/agents',
+          url: `/agents?${AGNT_CHAT_PAN_STAT}=${encodeURIComponent(ZERO)}`,
           icon: ComputerIcon,
           description: 'Create and oversee your team of virtual professionals.',
         },
@@ -76,8 +74,14 @@ const DEFAULT_DATA = {
       label: 'PLATFORM',
       items: [
         {
-          title: 'Storage',
-          url: '/storage',
+          title: 'Workspace',
+          url: '/workspace',
+          icon: Code2,
+          description: 'Launch your development environment with VS Code',
+        },
+        {
+          title: 'Knowledge Hub',
+          url: '/knowledge-hub',
           icon: StorageIcon,
         },
         {
@@ -95,25 +99,48 @@ const DEFAULT_DATA = {
           url: '/connectors',
           icon: ConnectorsIcon,
         },
-        {
-          title: 'Templates',
-          url: '/templates',
-          icon: TemplatesIcon,
-        },
       ],
     },
     {
-      label: 'MANAGE',
+      label: 'FINANCE',
+      adminOnly: true,
       items: [
         {
-          title: 'Usage',
-          url: '/usage',
-          icon: UsageIcon,
-        },
-        {
-          title: 'Resources',
-          url: '/resources',
-          icon: ResourcesIcon,
+          title: 'Invoice Management',
+          url: '/invoices/dashboard',
+          icon: InvoiceIcon,
+          description: 'Manage invoices, payments, and financial reports',
+          adminOnly: true,
+          items: [
+            {
+              title: 'Dashboard',
+              url: '/invoices/dashboard',
+            },
+            {
+              title: 'Customers',
+              url: '/invoice-customers',
+            },
+            {
+              title: 'Projects',
+              url: '/invoice-projects',
+            },
+            {
+              title: 'Currency Rates',
+              url: '/currency-rates',
+            },
+            {
+              title: 'Invoices',
+              url: '/invoices/list',
+            },
+            {
+              title: 'Payments',
+              url: '/payments',
+            },
+            {
+              title: 'Reports',
+              url: '/invoice-reports',
+            },
+          ],
         },
       ],
     },
@@ -153,6 +180,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   const user = authUser ?? data.user ?? DEFAULT_DATA.user;
   const navigate = useNavigate();
   const { logout } = useAuthActions();
+  const isAdmin = isAdminUser(user);
 
   const getUserLogo = (user) => {
     const { first_name, last_name } = user || {};
@@ -169,21 +197,33 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
     navigate('/login', { replace: true });
   };
 
+  // Filter navigation items based on admin-only flag
+  const filteredNavMain = data.navMain
+    .filter((section) => !section.adminOnly || isAdmin)
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => !item.adminOnly || (item.adminOnly && isAdmin)),
+    }))
+    .filter((section) => section.items.length > 0);
+
   return (
-    <Sidebar className="border-r-0 p-2 bg-sidebar" {...props}>
-      <SidebarHeader>
+    <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar" {...props}>
+      <SidebarHeader className="px-0">
         <TeamSwitcher />
       </SidebarHeader>
-      <SidebarContent>
-        <NavMain items={data.navMain} />
+
+      <SidebarContent style={{ scrollbarGutter: 'stable' }}>
+        <NavMain items={filteredNavMain} />
       </SidebarContent>
+
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <SidebarMenuButton className="h-auto py-2">
+                <SidebarMenuButton className="h-auto py-2 -ml-2">
                   <User2 />
+
                   <div className="grid flex-1 text-left leading-tight">
                     <span className="truncate text-sm font-medium">{userName}</span>
                     <span className="truncate text-xs text-sidebar-foreground/70">

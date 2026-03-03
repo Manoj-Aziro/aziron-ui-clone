@@ -1,100 +1,173 @@
-import { useMemo, useState, memo, createContext, useContext, useRef } from 'react';
+import { useMemo, useState, memo, createContext, useContext, useRef, useEffect } from 'react';
+import PropTypes from 'prop-types';
+import { getVaultValue } from '@/services/apiService';
 import {
   flexRender,
   getCoreRowModel,
-  getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
-import {
-  Eye,
-  EyeOff,
-  Copy,
-  KeyRound,
-  MoreHorizontal,
-  ArrowDownUp,
-  ChevronLeft,
-  ChevronRight,
-} from 'lucide-react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { Eye, EyeOff, Copy, MoreHorizontal, ArrowDownUp } from 'lucide-react';
 import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { formatToDDMMYYYY } from '../knowledge-hub/utils';
 
-// Context for visibility state without causing parent re-renders
+// Column sizing
+const TOTAL_COLUMN_SIZE_UNITS = 12;
+const MIN_WIDTH_PER_UNIT = 80;
+
 const VisibilityContext = createContext(null);
 
-// Memoized value cell component to prevent re-renders
-const ValueCell = memo(function ValueCell({ row, getValue }) {
+function ActionMenu({ row, onEdit, onDelete }) {
+  const [open, setOpen] = useState(false);
+
+  const handleEdit = async () => {
+    setOpen(false);
+    let value = '';
+    try {
+      const key = row.original.key;
+      const response = await getVaultValue(key);
+      value = response?.data?.data?.value ?? '';
+    } catch {}
+    onEdit && onEdit({ key: row.original.key, value });
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="Actions">
+          <MoreHorizontal className="h-4 w-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-32 p-1">
+        <button
+          className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm"
+          onClick={handleEdit}
+        >
+          Edit
+        </button>
+        <div className="my-1 h-px bg-border" />
+        <button
+          className="w-full text-left px-3 py-2 hover:bg-destructive/10 text-destructive rounded text-sm"
+          onClick={onDelete}
+        >
+          Delete
+        </button>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+ActionMenu.propTypes = {
+  row: PropTypes.object.isRequired,
+  onEdit: PropTypes.func.isRequired,
+  onDelete: PropTypes.func.isRequired,
+};
+
+const ValueCell = memo(function ValueCell({ row }) {
   const { visibleRowRef, toggleVisibility } = useContext(VisibilityContext);
   const [, forceUpdate] = useState({});
-  const value = getValue();
+  const [fetchedValue, setFetchedValue] = useState(null);
+  const [loading, setLoading] = useState(false);
   const isVisible = visibleRowRef.current === row.id;
 
-  const handleToggle = () => {
+  const handleToggle = async () => {
+    if (!isVisible) {
+      setLoading(true);
+      try {
+        const key = row.original.key;
+        const response = await getVaultValue(key);
+        setFetchedValue(response?.data?.data?.value ?? '');
+      } catch {
+        toast.error('Failed to fetch value');
+        setFetchedValue('');
+      } finally {
+        setLoading(false);
+      }
+    }
     toggleVisibility(row.id, () => forceUpdate({}));
   };
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(value);
-    toast.success(`${row.original.keyName} Value copied`);
+    navigator.clipboard.writeText(isVisible ? (fetchedValue ?? '') : '');
+    toast.success(`${row.original.key} Value copied`);
   };
 
   return (
-    <div className="flex items-center gap-2">
-      <button onClick={handleToggle}>
+    <div className="flex items-center gap-2 w-full">
+      <button
+        onClick={handleToggle}
+        disabled={loading}
+        className="p-1 rounded hover:bg-muted transition-colors flex-shrink-0"
+      >
         {isVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
       </button>
-      <button onClick={handleCopy}>
-        <Copy className="h-4 w-4" />
-      </button>
-      <span className="font-mono">{isVisible ? value : '***********************'}</span>
+      <span className="font-mono flex-1 truncate">
+        {isVisible ? (loading ? 'Loading...' : (fetchedValue ?? '')) : '********************'}
+      </span>
+      <TooltipProvider delayDuration={300}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              onClick={handleCopy}
+              disabled={!isVisible}
+              className="p-1 rounded hover:bg-muted transition-colors disabled:opacity-50 disabled:hover:bg-transparent flex-shrink-0"
+            >
+              <Copy className="h-4 w-4" />
+            </button>
+          </TooltipTrigger>
+          {!isVisible && (
+            <TooltipContent side="top" className="text-xs">
+              Click the eye icon to reveal and copy
+            </TooltipContent>
+          )}
+        </Tooltip>
+      </TooltipProvider>
     </div>
   );
 });
 
-// Memoized date cell component
-const DateCell = memo(function DateCell({ getValue }) {
-  const date = new Date(getValue());
-  return date.toLocaleDateString('en-US');
-});
+ValueCell.propTypes = {
+  row: PropTypes.object.isRequired,
+};
 
-function VaultTableInner({ vaults = [], loading = false }) {
+const DateCell = memo(function DateCell({ getValue }) {
+  return formatToDDMMYYYY(getValue());
+});
+DateCell.propTypes = { getValue: PropTypes.func.isRequired };
+
+function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
   const [rowSelection, setRowSelection] = useState({});
-  const { visibleRowRef } = useContext(VisibilityContext);
+  const tableContainerRef = useRef(null);
 
   const columns = useMemo(
     () => [
       {
-        header: 'Category',
-        accessorKey: 'category',
-        cell: () => (
-          <div className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-muted-foreground" />
-            Key
-          </div>
-        ),
-        enableSorting: false,
-      },
-      {
         header: 'Key Name',
-        accessorKey: 'keyName',
-        enableSorting: false,
+        accessorKey: 'key',
+        cell: ({ getValue }) => <span className="w-full">{getValue()}</span>,
+        size: 2,
+      },
+      { header: 'Value', accessorKey: 'value', cell: (props) => <ValueCell {...props} />, size: 3 },
+      {
+        header: 'Reference Id',
+        id: 'referenceId',
+        accessorKey: 'key',
+        cell: ({ getValue }) => <span className="font-mono w-full">{`{{${getValue()}}}`}</span>,
+        size: 2.5,
       },
       {
-        header: () => (
-          <div className="flex items-center gap-1">
-            Value
-            <div className="flex flex-col">
-              <ArrowDownUp className="h-4 ml-2" />
-            </div>
+        header: 'Secret Type',
+        accessorKey: 'type',
+        cell: ({ getValue }) => (
+          <div className="flex items-center gap-2 w-full">
+            <span className="border border-border rounded-md px-3">{getValue() || 'API key'}</span>
           </div>
         ),
-        accessorKey: 'value',
-        enableSorting: true,
-        cell: (props) => <ValueCell {...props} />,
-      },
-      {
-        header: 'Reference Name',
-        accessorKey: 'referenceName',
-        enableSorting: false,
+        size: 1.5,
       },
       {
         header: () => (
@@ -105,16 +178,23 @@ function VaultTableInner({ vaults = [], loading = false }) {
             </div>
           </div>
         ),
-        accessorKey: 'createdOn',
-        enableSorting: true,
+        accessorKey: 'created_at',
         cell: (props) => <DateCell {...props} />,
+        size: 2,
       },
       {
         header: 'Action',
-        cell: () => <MoreHorizontal className="h-4 w-4 text-muted-foreground" />,
+        cell: ({ row }) => (
+          <ActionMenu
+            row={row}
+            onEdit={onEdit}
+            onDelete={() => onDelete({ key: row.original.key })}
+          />
+        ),
+        size: 1,
       },
     ],
-    []
+    [onEdit, onDelete]
   );
 
   const table = useReactTable({
@@ -122,173 +202,164 @@ function VaultTableInner({ vaults = [], loading = false }) {
     columns,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
     onRowSelectionChange: setRowSelection,
-    state: {
-      rowSelection,
+    getRowId: (row, index) => {
+      `${row.id}-${index}`;
     },
-    initialState: {
-      pagination: {
-        pageSize: 5,
-      },
-    },
+    state: { rowSelection },
+    defaultColumn: { minSize: 0, size: 0 },
   });
-  if (loading) {
+
+  const { rows } = table.getRowModel();
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => tableContainerRef.current,
+    estimateSize: () => 53,
+    overscan: 5,
+  });
+
+  if (loading)
     return (
-      <div className="flex items-center justify-center py-8">
-        <div className="text-muted-foreground">Loading vaults...</div>
+      <div className="flex items-center justify-center py-8 text-muted-foreground">
+        Loading vaults...
       </div>
     );
-  }
 
   return (
     <div className="space-y-4">
-      <div className="overflow-x-auto overflow-y-auto rounded-xl border border-border/50 bg-transparent">
-        <table className="w-full min-w-[640px]">
-          <thead className="border-b bg-muted/50">
-            {table.getHeaderGroups().map((headerGroup) => (
-              <tr key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <th
-                    key={header.id}
-                    className="px-4 py-3 text-left text-sm font-medium whitespace-nowrap"
-                    onClick={
-                      header.column.getCanSort()
-                        ? header.column.getToggleSortingHandler()
-                        : undefined
-                    }
-                  >
-                    <div
-                      className={`flex items-center gap-1 ${header.column.getCanSort() ? 'cursor-pointer' : ''}`}
+      <div
+        className="rounded-xl border border-border/50 bg-transparent"
+        style={{ maxHeight: 'calc(100vh - 220px)', position: 'relative', overflow: 'hidden' }}
+      >
+        <div
+          ref={tableContainerRef}
+          style={{ maxHeight: 'calc(100vh - 220px)', overflowY: 'auto', overflowX: 'auto' }}
+        >
+          <table className="w-full" style={{ display: 'grid', minWidth: '1000px' }}>
+            <thead
+              className="border-b"
+              style={{
+                display: 'grid',
+                position: 'sticky',
+                top: 0,
+                zIndex: 2,
+                backgroundColor: 'var(--background)',
+                boxShadow: '0 2px 4px 0 rgba(0,0,0,0.1)',
+              }}
+            >
+              {table.getHeaderGroups().map((headerGroup) => (
+                <tr key={headerGroup.id} style={{ display: 'flex', width: '100%' }}>
+                  {headerGroup.headers.map((header) => (
+                    <th
+                      key={header.id}
+                      className="px-4 py-3 text-left text-sm font-medium whitespace-nowrap"
+                      style={{
+                        display: 'flex',
+                        width: `${(header.getSize() / TOTAL_COLUMN_SIZE_UNITS) * 100}%`,
+                        minWidth: `${header.getSize() * MIN_WIDTH_PER_UNIT}px`,
+                        alignItems: 'center',
+                      }}
+                      onClick={
+                        header.column.getCanSort()
+                          ? header.column.getToggleSortingHandler()
+                          : undefined
+                      }
                     >
-                      {flexRender(header.column.columnDef.header, header.getContext())}
-                    </div>
-                  </th>
-                ))}
-              </tr>
-            ))}
-          </thead>
-          <tbody>
-            {table.getRowModel().rows.map((row) => {
-              return (
-                <tr key={row.id} className="border-b last:border-0">
-                  {row.getVisibleCells().map((cell) => {
-                    const cellProps = cell.column.columnDef.meta?.cellProps || {};
-                    return (
-                      <td key={cell.id} className="px-4 py-3 text-sm">
+                      <div
+                        className={`flex items-center gap-1 ${header.column.getCanSort() ? 'cursor-pointer' : ''}`}
+                      >
+                        {flexRender(header.column.columnDef.header, header.getContext())}
+                      </div>
+                    </th>
+                  ))}
+                </tr>
+              ))}
+            </thead>
+            <tbody
+              style={{
+                display: 'grid',
+                height: `${rowVirtualizer.getTotalSize()}px`,
+                position: 'relative',
+              }}
+            >
+              {rowVirtualizer.getVirtualItems().map((virtualRow, index) => {
+                const row = rows[virtualRow.index];
+                return (
+                  <tr
+                    key={row.id}
+                    data-index={virtualRow.index}
+                    ref={(node) => rowVirtualizer.measureElement(node)}
+                    style={{
+                      display: 'flex',
+                      position: 'absolute',
+                      transform: `translateY(${virtualRow.start}px)`,
+                      width: '100%',
+                    }}
+                  >
+                    {row.getVisibleCells().map((cell) => (
+                      <td
+                        key={cell.id}
+                        className="px-4 py-3 text-sm"
+                        style={{
+                          display: 'flex',
+                          width: `${(cell.column.getSize() / TOTAL_COLUMN_SIZE_UNITS) * 100}%`,
+                          minWidth: `${cell.column.getSize() * MIN_WIDTH_PER_UNIT}px`,
+                          alignItems: 'center',
+                        }}
+                      >
                         {typeof cell.column.columnDef.cell === 'function'
-                          ? cell.column.columnDef.cell({ ...cell.getContext(), ...cellProps })
+                          ? cell.column.columnDef.cell(cell.getContext())
                           : flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </td>
-                    );
-                  })}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Pagination */}
-      <div className="flex items-center justify-between">
-        {/* Left side - Selection count */}
-        <div className="text-sm text-muted-foreground">
-          {table.getFilteredSelectedRowModel().rows.length} of{' '}
-          {table.getFilteredRowModel().rows.length} row(s) selected.
-        </div>
-
-        {/* Right side - Pagination controls */}
-        <div className="flex items-center gap-2">
-          <button
-            className="flex items-center gap-1 px-3 py-1 text-sm rounded disabled:opacity-50 disabled:cursor-not-allowed hover:bg-muted"
-            onClick={() => table.previousPage()}
-            disabled={!table.getCanPreviousPage()}
-          >
-            <ChevronLeft className="h-4 w-4" />
-            Previous
-          </button>
-
-          {/* Page numbers */}
-          <div className="flex items-center gap-1">
-            {Array.from({ length: table.getPageCount() }, (_, i) => i).map((pageIndex) => {
-              const currentPage = table.getState().pagination.pageIndex;
-              const totalPages = table.getPageCount();
-
-              // Show first page, last page, current page and adjacent pages
-              if (
-                pageIndex === 0 ||
-                pageIndex === totalPages - 1 ||
-                (pageIndex >= currentPage - 1 && pageIndex <= currentPage + 1)
-              ) {
-                return (
-                  <button
-                    key={pageIndex}
-                    className={`px-3 py-1 text-sm border rounded ${
-                      currentPage === pageIndex
-                        ? 'bg-primary text-primary-foreground'
-                        : 'hover:bg-muted'
-                    }`}
-                    onClick={() => table.setPageIndex(pageIndex)}
-                  >
-                    {pageIndex + 1}
-                  </button>
+                    ))}
+                  </tr>
                 );
-              } else if (pageIndex === currentPage - 2 || pageIndex === currentPage + 2) {
-                return (
-                  <span key={pageIndex} className="px-1">
-                    ...
-                  </span>
-                );
-              }
-              return null;
-            })}
-          </div>
-
-          <button
-            className="flex items-center gap-1 px-3 py-1 text-sm rounded disabled:opacity-50 disabled:cursor-not-allowed hover:bg-muted"
-            onClick={() => table.nextPage()}
-            disabled={!table.getCanNextPage()}
-          >
-            Next
-            <ChevronRight className="h-4 w-4" />
-          </button>
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
   );
 }
 
-export default function VaultTable(props) {
+VaultTableInner.propTypes = {
+  vaults: PropTypes.array,
+  loading: PropTypes.bool,
+  onEdit: PropTypes.func.isRequired,
+  onDelete: PropTypes.func.isRequired,
+};
+
+export default function VaultTable({ onEdit, onDelete, vaults, loading, triggerReset }) {
   const visibleRowRef = useRef(null);
   const cellUpdatersRef = useRef(new Map());
 
+  useEffect(() => {
+    visibleRowRef.current = null;
+    cellUpdatersRef.current.forEach((set) => set.forEach((fn) => fn()));
+  }, [triggerReset]);
+
   const toggleVisibility = (rowId, forceUpdateFn) => {
-    // Store the force update function for this cell
-    if (!cellUpdatersRef.current.has(rowId)) {
-      cellUpdatersRef.current.set(rowId, new Set());
-    }
+    if (!cellUpdatersRef.current.has(rowId)) cellUpdatersRef.current.set(rowId, new Set());
     cellUpdatersRef.current.get(rowId).add(forceUpdateFn);
-
-    // Get the previously visible row
-    const prevVisibleRow = visibleRowRef.current;
-
-    // Toggle visibility
+    const prev = visibleRowRef.current;
     visibleRowRef.current = visibleRowRef.current === rowId ? null : rowId;
-
-    // Force update the clicked cell
-    if (cellUpdatersRef.current.has(rowId)) {
-      cellUpdatersRef.current.get(rowId).forEach((fn) => fn());
-    }
-
-    // Force update the previously visible cell if different
-    if (prevVisibleRow && prevVisibleRow !== rowId && cellUpdatersRef.current.has(prevVisibleRow)) {
-      cellUpdatersRef.current.get(prevVisibleRow).forEach((fn) => fn());
-    }
+    cellUpdatersRef.current.get(rowId).forEach((fn) => fn());
+    if (prev && prev !== rowId && cellUpdatersRef.current.has(prev))
+      cellUpdatersRef.current.get(prev).forEach((fn) => fn());
   };
 
   return (
     <VisibilityContext.Provider value={{ visibleRowRef, toggleVisibility }}>
-      <VaultTableInner {...props} />
+      <VaultTableInner vaults={vaults} loading={loading} onEdit={onEdit} onDelete={onDelete} />
     </VisibilityContext.Provider>
   );
 }
+
+VaultTable.propTypes = {
+  vaults: PropTypes.array,
+  loading: PropTypes.bool,
+  onEdit: PropTypes.func.isRequired,
+  onDelete: PropTypes.func.isRequired,
+  triggerReset: PropTypes.any,
+};

@@ -1,0 +1,235 @@
+import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import * as invoiceApi from '@/services/invoiceApiService';
+
+export const initialReportState = {
+  dashboard: null,
+  aging: null,
+  receivables: null,
+  revenue: null,
+  overdue: null,
+  paymentTrends: null,
+  loading: false,
+  error: null,
+  agingPagination: {
+    page: 1,
+    limit: 50,
+    total: 0,
+    totalPages: 0,
+  },
+  overduePagination: {
+    page: 1,
+    limit: 50,
+    total: 0,
+    totalPages: 0,
+  },
+};
+
+export const fetchDashboardReport = createAsyncThunk(
+  'report/fetchDashboard',
+  async (params = {}, { rejectWithValue }) => {
+    try {
+      // Support both old (currency string) and new (params object) formats
+      const currency = typeof params === 'string' ? params : params.currency || 'USD';
+      const queryParams = typeof params === 'string' ? { currency } : params;
+      const response = await invoiceApi.getDashboardReport(queryParams);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const fetchAgingReport = createAsyncThunk(
+  'report/fetchAging',
+  async (params, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.getAgingReport(params);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const fetchReceivablesReport = createAsyncThunk(
+  'report/fetchReceivables',
+  async (params, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.getReceivablesReport(params);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const fetchRevenueReport = createAsyncThunk(
+  'report/fetchRevenue',
+  async (params, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.getRevenueReport(params);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const fetchOverdueReport = createAsyncThunk(
+  'report/fetchOverdue',
+  async (params, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.getOverdueReport(params);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const fetchPaymentTrendsReport = createAsyncThunk(
+  'report/fetchPaymentTrends',
+  async (params, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.getPaymentTrendsReport(params);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+const reportSlice = createSlice({
+  name: 'report',
+  initialState: initialReportState,
+  reducers: {
+    clearReports: (state) => {
+      state.dashboard = null;
+      state.aging = null;
+      state.receivables = null;
+      state.revenue = null;
+      state.overdue = null;
+      state.paymentTrends = null;
+    },
+    setAgingPagination: (state, action) => {
+      state.agingPagination = { ...state.agingPagination, ...action.payload };
+    },
+    setAgingPage: (state, action) => {
+      state.agingPagination.page = action.payload;
+    },
+    setAgingPageSize: (state, action) => {
+      state.agingPagination.limit = action.payload;
+      state.agingPagination.page = 1;
+    },
+    setOverduePagination: (state, action) => {
+      state.overduePagination = { ...state.overduePagination, ...action.payload };
+    },
+    setOverduePage: (state, action) => {
+      state.overduePagination.page = action.payload;
+    },
+    setOverduePageSize: (state, action) => {
+      state.overduePagination.limit = action.payload;
+      state.overduePagination.page = 1;
+    },
+  },
+  extraReducers: (builder) => {
+    builder
+      .addCase(fetchDashboardReport.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchDashboardReport.fulfilled, (state, action) => {
+        state.loading = false;
+        state.dashboard = action.payload.data;
+      })
+      .addCase(fetchDashboardReport.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(fetchAgingReport.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchAgingReport.fulfilled, (state, action) => {
+        state.loading = false;
+        state.aging = action.payload.data;
+        // Update pagination if provided by backend
+        if (action.payload.pagination) {
+          state.agingPagination = {
+            ...state.agingPagination,
+            ...action.payload.pagination,
+          };
+        }
+      })
+      .addCase(fetchAgingReport.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(fetchReceivablesReport.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchReceivablesReport.fulfilled, (state, action) => {
+        state.loading = false;
+        state.receivables = action.payload.data;
+      })
+      .addCase(fetchReceivablesReport.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(fetchRevenueReport.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchRevenueReport.fulfilled, (state, action) => {
+        state.loading = false;
+        state.revenue = action.payload.data;
+      })
+      .addCase(fetchRevenueReport.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(fetchOverdueReport.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchOverdueReport.fulfilled, (state, action) => {
+        state.loading = false;
+        state.overdue = action.payload.data;
+        // Update pagination if provided by backend
+        if (action.payload.pagination) {
+          state.overduePagination = {
+            ...state.overduePagination,
+            ...action.payload.pagination,
+          };
+        }
+      })
+      .addCase(fetchOverdueReport.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(fetchPaymentTrendsReport.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchPaymentTrendsReport.fulfilled, (state, action) => {
+        state.loading = false;
+        state.paymentTrends = action.payload.data;
+      })
+      .addCase(fetchPaymentTrendsReport.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      });
+  },
+});
+
+export const {
+  clearReports,
+  setAgingPagination,
+  setAgingPage,
+  setAgingPageSize,
+  setOverduePagination,
+  setOverduePage,
+  setOverduePageSize,
+} = reportSlice.actions;
+export default reportSlice.reducer;

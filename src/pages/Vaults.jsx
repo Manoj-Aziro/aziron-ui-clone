@@ -3,48 +3,105 @@ import noDataFound from '@/assets/svg/noDataFound.svg';
 import { EmptyState } from '@/components/EmptyState';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { MOCK_VAULT_RESPONSE } from '@/data/vaultMock';
 import { CreateVaultDialog } from '@/components/vault/CreateVaultDialog';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { VaultTable } from '@/components/vault';
+import { getVaults, deleteVault } from '@/services/apiService';
+import { invalidateVaultCache } from '@/hooks/use-vault-value';
+import { toast } from 'sonner';
 
 // Mock function to simulate API call
-const fetchVaults = () => {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      // Mock data - empty array initially, you can add mock secrets here for testing
-      resolve(MOCK_VAULT_RESPONSE.data);
-    }, 500);
-  });
-};
 
 function Vaults() {
+  // Fetch vaults from API
+  const fetchVaults = async () => {
+    const response = await getVaults();
+    return response.data.data.env_variables;
+  };
+
   const [open, setOpen] = useState(false);
+  const [editKey, setEditKey] = useState(null);
+  const [editVault, setEditVault] = useState(null);
   const [secrets, setSecrets] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [deleteDialog, setDeleteDialog] = useState({ open: false, key: null });
+  const [deleteLoading, setDeleteLoading] = useState(false);
+
   useEffect(() => {
     // Fetch secrets on component mount
     const loadSecrets = async () => {
       setLoading(true);
       try {
         const data = await fetchVaults();
-        setSecrets(data);
+        setSecrets(Array.isArray(data) ? data : []);
       } catch (error) {
         console.error('Failed to fetch secrets:', error);
       } finally {
         setLoading(false);
       }
     };
-
     loadSecrets();
   }, []);
 
+  // Handlers for VaultTable actions
+  const handleEdit = useCallback(
+    ({ key, value }) => {
+      setEditKey(key);
+      // Try to find in local state first
+      const found = secrets.find((v) => v.key === key);
+      if (found) {
+        setEditVault({ ...found, value });
+      } else {
+        setEditVault({ key, value });
+      }
+      setOpen(true);
+    },
+    [secrets]
+  );
+
+  const handleDelete = useCallback(({ key }) => {
+    setDeleteDialog({ open: true, key });
+  }, []);
+
+  const handleConfirmDelete = useCallback(async () => {
+    if (!deleteDialog.key) return;
+    setDeleteLoading(true);
+    try {
+      await deleteVault(deleteDialog.key);
+      // Invalidate cache for the deleted key
+      invalidateVaultCache(deleteDialog.key);
+      setSecrets((prev) => prev.filter((v) => v.key !== deleteDialog.key));
+      setDeleteDialog({ open: false, key: null });
+    } catch {
+      toast.error('Failed to delete vault key.');
+    } finally {
+      setDeleteLoading(false);
+    }
+  }, [deleteDialog.key]);
+
   const openCreateVaultDialog = useCallback(() => {
+    setEditKey(null);
+    setEditVault(null);
     setOpen(true);
   }, []);
 
+  const [resetTrigger, setResetTrigger] = useState(0);
+
   const handleSecretCreated = useCallback((secret) => {
-    // Add the new secret to the list
-    setSecrets((prev) => [...prev, secret]);
+    setSecrets((prev) => {
+      // If editing, replace; else, add
+      const idx = prev.findIndex((v) => v.key === secret.key);
+      if (idx !== -1) {
+        const copy = [...prev];
+        copy[idx] = secret;
+        return copy;
+      }
+      return [...prev, secret];
+    });
+    setEditKey(null);
+    setEditVault(null);
+    // Trigger reset to close any open eye icons
+    setResetTrigger((prev) => prev + 1);
   }, []);
 
   const hasSecrets = secrets.length > 0;
@@ -59,11 +116,7 @@ function Vaults() {
           </p>
         </div>
         <div>
-          <Button
-            variant="outline"
-            onClick={() => openCreateVaultDialog()}
-            className="bg-[#222B36]"
-          >
+          <Button variant="outline" onClick={() => openCreateVaultDialog()}>
             <Plus className="h-4 w-4" />
             Add Secret
           </Button>
@@ -82,12 +135,52 @@ function Vaults() {
         />
       )}
 
-      {/* ✅ Dialog */}
-      <CreateVaultDialog open={open} onOpenChange={setOpen} onSecretCreated={handleSecretCreated} />
+      {/* ✅ Dialog (edit or add) */}
+      <CreateVaultDialog
+        open={open}
+        onOpenChange={(v) => {
+          setOpen(v);
+          if (!v) {
+            setEditKey(null);
+            setEditVault(null);
+          }
+        }}
+        onSecretCreated={handleSecretCreated}
+        editKey={editKey}
+        editVault={editVault}
+      />
 
-      {!loading && hasSecrets && <VaultTable vaults={secrets} loading={false} />}
+      {!loading && hasSecrets && (
+        <VaultTable
+          vaults={secrets}
+          loading={false}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          triggerReset={resetTrigger}
+        />
+      )}
 
       {loading && <VaultTable vaults={[]} loading={true} />}
+
+      <ConfirmDialog
+        open={deleteDialog.open}
+        onClose={(isOpen) => {
+          if (!isOpen) {
+            setDeleteDialog({ open: false, key: null });
+          }
+        }}
+        onConfirm={handleConfirmDelete}
+        title="Delete Secret"
+        description={
+          <div className="h-[120px] px-6 flex items-center justify-center">
+            You are about to permanently delete the secret: {deleteDialog.key}
+          </div>
+        }
+        confirmText="Delete"
+        cancelText="Cancel"
+        variant="destructive"
+        loading={deleteLoading}
+      />
     </section>
   );
 }

@@ -9,7 +9,7 @@ import ConvertedDocumentViewer from '../ConvertedDocumentViewer';
 // Mock PaginatedDocument
 
 vi.mock('../PaginatedDocument', () => ({
-  default: ({ children, documentData, pageHeight, pageWidth }) => (
+  default: ({ children, pageHeight, pageWidth }) => (
     <div data-testid="paginated-document" data-page-height={pageHeight} data-page-width={pageWidth}>
       <div data-page="1">{children}</div>
 
@@ -57,12 +57,14 @@ vi.mock('../DocumentControls', () => ({
 
 vi.mock('@/utils/template-util', () => ({
   getTemplateComponent: vi.fn((type, template) => {
-    return ({ documentData }) => (
+    const TemplateComponent = ({ documentData }) => (
       <div data-testid="template-component">
         Template: {type}-{template}
         <div>Name: {documentData?.personalInfo?.name}</div>
       </div>
     );
+    TemplateComponent.displayName = 'MockTemplateComponent';
+    return TemplateComponent;
   }),
 }));
 
@@ -96,7 +98,7 @@ vi.mock('@/hooks/usePanZoom', () => ({
           return [];
         },
 
-        querySelector: (selector) => {
+        querySelector: () => {
           return { getBoundingClientRect: () => ({ top: 100 }) };
         },
       },

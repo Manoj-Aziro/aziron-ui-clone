@@ -115,7 +115,7 @@ export const sanitizeHTML = (html, options = {}) => {
  */
 export const convertToBase64 = (file) => {
   return new Promise((resolve, reject) => {
-    const reader = new FileReader();
+    const reader = new window.FileReader();
     reader.readAsDataURL(file); // returns "data:application/pdf;base64,JVBERi0xLjc..."
     reader.onload = () => resolve(reader.result);
     reader.onerror = (error) => reject(error);

@@ -13,14 +13,15 @@ import {
   X,
 } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Streamdown } from 'streamdown';
 
+import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
+import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
+import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
 import { useAgentSidebar } from '@/components/app-layout';
-import DocumentPreview from '@/components/chat/DocumentPreview';
-import FileMessageBubble from '@/components/chat/FileMessageBubble';
+import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
 import SupportModal from '@/components/support/SupportModal';
@@ -28,10 +29,10 @@ import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
-import { Textarea } from '@/components/ui/textarea';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
+import { useVaults } from '@/components/flow-builder/hooks';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import {
@@ -46,14 +47,12 @@ import { getConversationDetail, getConversationHistory } from '@/services/apiSer
 import { isAbortError, validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { getLoadingMessage } from '@/utils/chat-loading';
-import { extractDocumentData } from '@/utils/document-data';
 import { downloadPdf } from '@/utils/download-util';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import {
   createFileAttachmentInfo,
   createFileObject,
   createProgressCallback,
-  getActiveConversationLabel,
   getChatSidebarClasses,
   handleFileDrop,
   handleFilePreview,
@@ -65,6 +64,7 @@ import {
   validateFileSize,
   lazyLoadFileData,
 } from './utils';
+import { VITAL_EVENTS_GROUPS } from './constants';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -78,17 +78,104 @@ function showLeftPanel(isRpan, isMob) {
   }
 }
 
-export function AgentChatSidebar({ agent, onClose, ...props }) {
-  const { onToggle, setPreview, closePan, rightRef } = useResizableLayout();
-  const isMob = useIsMobile(1024);
+// Group consecutive thinking events that appear before agent responses
+function groupImportantEvents(messages) {
+  const result = [];
+  let eventGroup = [];
+  let previousEvent = '';
+  let currentEvent = '';
 
-  let isExpanded;
-  try {
-    isExpanded = rightRef?.getSize?.().asPercentage === 100 || false;
-  } catch {
-    isExpanded = false;
+  for (let i = 0; i < messages.length; i++) {
+    const msg = messages[i];
+
+    const isThinkingEvent =
+      msg.sender === 'agent' &&
+      msg.model === 'stream-event' &&
+      (msg.metadata?.eventType === 'thinking' || msg.metadata?.eventType === 'agent_thinking');
+
+    const isToolExecutionEvent =
+      msg.sender === 'agent' &&
+      msg.model === 'stream-event' &&
+      (msg.metadata?.eventType === 'tool_execution_start' ||
+        msg.metadata?.eventType === 'tool_execution_complete');
+
+    if (isThinkingEvent) {
+      currentEvent = VITAL_EVENTS_GROUPS.REASONING;
+    } else if (isToolExecutionEvent) {
+      currentEvent = VITAL_EVENTS_GROUPS.TOOL_CALL;
+    } else {
+      currentEvent = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
+    }
+
+    if (!previousEvent) previousEvent = currentEvent;
+
+    if (currentEvent !== VITAL_EVENTS_GROUPS.AGENT_ANSWER) {
+      if (previousEvent === currentEvent) {
+        // Add to current event group
+        eventGroup.push(msg);
+      } else {
+        // Different event type - push previous group if exists, start new group
+        if (eventGroup.length > 0) {
+          result.push({
+            type: `${previousEvent}-group`,
+            eventType: previousEvent,
+            id: `${previousEvent}-group-${eventGroup[0].id}`,
+            eventGroupSteps: eventGroup.map((step) => ({
+              id: step.id,
+              content: step.data,
+              timestamp: step.metadata?.timestamp,
+            })),
+          });
+        }
+
+        eventGroup = [msg];
+        previousEvent = currentEvent;
+      }
+    } else {
+      // Current message is AGENT_ANSWER - push any pending event group first
+      if (eventGroup.length > 0) {
+        result.push({
+          type: `${previousEvent}-group`,
+          eventType: previousEvent,
+          id: `${previousEvent}-group-${eventGroup[0].id}`,
+          eventGroupSteps: eventGroup.map((step) => ({
+            id: step.id,
+            content: step.data,
+            timestamp: step.metadata?.timestamp,
+          })),
+        });
+        eventGroup = [];
+      }
+
+      // Add the current message
+      result.push(msg);
+      previousEvent = currentEvent;
+    }
   }
 
+  // If the last event of an agent reply is not actual message rather thinking/tool event(s), include that in the result array.
+  if (eventGroup.length > 0) {
+    result.push({
+      type: `${previousEvent}-group`,
+      eventType: previousEvent,
+      id: `${previousEvent}-group-${eventGroup[0].id}`,
+      eventGroupSteps: eventGroup.map((step) => ({
+        id: step.id,
+        content: step.data,
+        timestamp: step.metadata?.timestamp,
+      })),
+    });
+  }
+
+  return result;
+}
+
+export function AgentChatSidebar({ agent, onClose, ...props }) {
+  const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
+  const isMob = useIsMobile(1024);
+
+  // Use isFullWidth from useResizableLayout context as the source of truth for expansion state
+  const isExpanded = isFullWidth || false;
   const dispatch = useAppDispatch();
   const chatState = useAppSelector((state) =>
     agent ? state.chat.agentChats[agent.id] : undefined
@@ -122,12 +209,54 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const [supportErrorDetails, setSupportErrorDetails] = useState(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const loadingMessage = getLoadingMessage(userMessageCount);
-  const activeConversationLabel = useMemo(
-    () => getActiveConversationLabel(conversationId, conversationHistory.items),
-    [conversationId, conversationHistory.items]
-  );
-
   const { setLeftSidebarOpen } = useAgentSidebar();
+  const isFlowContext = agent?.isFlow === true;
+  const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
+  const [optimisticVaults, setOptimisticVaults] = useState([]);
+
+  // Merge actual vaults with optimistic vaults (newly created but not yet fetched)
+  const allVaults = useMemo(() => {
+    const vaultMap = new Map();
+
+    // Add actual vaults first
+    vaultVariables.forEach((v) => vaultMap.set(v.key, v));
+
+    // Add optimistic vaults (will be replaced when refetch completes)
+    optimisticVaults.forEach((v) => vaultMap.set(v.key, v));
+
+    return Array.from(vaultMap.values());
+  }, [vaultVariables, optimisticVaults]);
+
+  // Prepare mention data for lexical-beautiful-mentions
+  const mentionData = allVaults.map((vault) => ({
+    id: vault.key,
+    value: vault.key,
+    display: vault.key,
+  }));
+
+  // Clear optimistic vaults when actual vaults update (refetch completed)
+  useEffect(() => {
+    if (vaultVariables.length > 0 && optimisticVaults.length > 0) {
+      // Check if optimistic vaults are now in actual vaults
+      const actualKeys = new Set(vaultVariables.map((v) => v.key));
+      const remainingOptimistic = optimisticVaults.filter((v) => !actualKeys.has(v.key));
+      if (remainingOptimistic.length !== optimisticVaults.length) {
+        setOptimisticVaults(remainingOptimistic);
+      }
+    }
+  }, [vaultVariables, optimisticVaults]);
+
+  // Handle vault creation with optimistic update
+  const handleVaultCreated = useCallback(
+    async (vaultData) => {
+      // Add vault optimistically
+      setOptimisticVaults((prev) => [...prev, vaultData]);
+
+      // Trigger refetch in background
+      refetchVaults();
+    },
+    [refetchVaults]
+  );
 
   // Automatically collapse/expand left sidebar based on preview state
   useEffect(() => {
@@ -146,7 +275,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     let isMounted = true;
 
     const fetchHistory = async () => {
-      if (!agent?.id) {
+      if (!agent?.id || isFlowContext) {
         if (isMounted) {
           setConversationHistory({ items: [], isLoading: false, error: null });
         }
@@ -189,7 +318,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     return () => {
       isMounted = false;
     };
-  }, [agent?.id, authenticatedUserId]);
+  }, [agent?.id, authenticatedUserId, isFlowContext]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -284,6 +413,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       return;
     }
 
+    // Keep display format for UI (Redux stores this)
+    // The backend conversion will happen in the API call
     dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
     const request = dispatch(
       sendAgentMessage({
@@ -291,6 +422,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         message: trimmed,
         agent,
         conversationId,
+        vaultKeys: allVaults.map((v) => v.key),
       })
     );
     activeRequestRef.current = request;
@@ -306,7 +438,10 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const handleKeyDown = (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      handleSend();
+      // Prevent sending if a request is already in progress
+      if (!isSending) {
+        handleSend();
+      }
     }
   };
 
@@ -391,11 +526,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const handleSendWithFile = async () => {
     if (selectedFiles.length > 0) {
       setIsUploading(true);
+
+      // Keep display format for UI (Redux stores this)
       const userMessage = message.trim();
+
       const filesForAbortRestore = [...selectedFiles]; // Store files for potential restore on abort
 
       dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
-
       const filesToSend = selectedFiles.map((fileObj) => fileObj.file);
       const fileAttachmentsInfo = selectedFiles.map(createFileAttachmentInfo);
 
@@ -411,6 +548,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
               type: attachment.type,
             });
             const { fileRef, ...attachmentWithoutFileRef } = attachment;
+            void fileRef;
             return {
               ...attachmentWithoutFileRef,
               data: base64Data, // Add base64 data for immediate preview
@@ -419,6 +557,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             console.error('Failed to convert file to base64:', error);
             // Fallback: return without data (preview will fail but upload continues)
             const { fileRef, ...attachmentWithoutFileRef } = attachment;
+            void fileRef;
             return attachmentWithoutFileRef;
           }
         })
@@ -448,6 +587,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             fileAttachments: fileAttachmentsWithData,
             conversationId,
             onUploadProgress,
+            vaultKeys: allVaults.map((v) => v.key),
           })
         );
         activeRequestRef.current = request;
@@ -505,6 +645,53 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     }
   };
 
+  const handleDocumentDownload = async (documentData) => {
+    try {
+      const documentType = documentData.metadata?.type || 'resume';
+      const documentTemplate = documentData.metadata?.template || 'professional';
+
+      await downloadPdf(
+        documentData.data || documentData,
+        documentType,
+        documentTemplate,
+        documentData.name
+      );
+    } catch (error) {
+      console.error('Failed to download document:', error);
+    }
+  };
+
+  const handleDocumentPreview = (documentData) => {
+    setPreview();
+    setPreviewData({
+      originalFile: {
+        name: documentData.name || 'document.pdf',
+        type: documentData.type || 'application/pdf',
+        data: documentData.data,
+        size: documentData.size,
+      },
+      convertedData: documentData.data,
+      showOriginal: false,
+      documentType: documentData.metadata?.type || 'resume',
+      documentTemplate: documentData.metadata?.template || 'professional',
+    });
+  };
+
+  const handleFileAttachmentClick = async (fileAttachment) => {
+    const result = await handleFilePreview(fileAttachment, import.meta.env.DEV);
+
+    if (!result.success) {
+      toast.error(result.error.title, {
+        description: result.error.description,
+      });
+      return;
+    }
+
+    setPreviewData(result.data);
+    setPreview();
+    setLeftSidebarOpen(false);
+  };
+
   const isPreviewEnabled = Boolean(agent?.isPreview ?? agent?.is_preview);
 
   const headerContent = (
@@ -534,6 +721,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     ) : null;
 
   const classes = getChatSidebarClasses(isExpanded, previewData, cn);
+  const groupedMessages = groupImportantEvents(messages);
 
   return (
     <>
@@ -627,188 +815,62 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 </p>
                               </div>
                             ) : (
-                              messages.map((msg) => {
-                                const isAgentMessage = msg.sender === 'agent';
-                                const isError = isAgentMessage && msg.error;
-
-                                let documentData =
-                                  isAgentMessage && !isError ? extractDocumentData(msg.data) : null;
-
-                                // Merge message metadata into documentData if available
-                                if (documentData && msg.metadata) {
-                                  documentData = {
-                                    ...documentData,
-                                    metadata: {
-                                      ...documentData.metadata,
-                                      ...msg.metadata,
-                                    },
-                                  };
+                              groupedMessages.map((item, index) => {
+                                // Handle event groups (thinking or tool execution)
+                                if (item.type && item.type.endsWith('-group')) {
+                                  return (
+                                    <div
+                                      key={item.id}
+                                      className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out"
+                                    >
+                                      <div className="w-full max-w-full">
+                                        <ChatStatusAccordion
+                                          steps={item.eventGroupSteps}
+                                          eventType={item.eventType}
+                                          isStreaming={
+                                            (status === 'loading' || status === 'streaming') &&
+                                            index >= groupedMessages.length - 2
+                                          }
+                                        />
+                                      </div>
+                                    </div>
+                                  );
                                 }
 
-                                const messageAlignment = isAgentMessage
-                                  ? 'justify-start'
-                                  : 'justify-end';
-                                const hasFileAttachments =
-                                  !isAgentMessage &&
-                                  msg.fileAttachments &&
-                                  msg.fileAttachments.length > 0;
-                                const wrapperClass = cn(
-                                  'max-w-[85%] text-sm',
-                                  isAgentMessage
-                                    ? 'text-foreground'
-                                    : hasFileAttachments
-                                      ? 'rounded-lg bg-muted p-3 text-foreground'
-                                      : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
-                                );
-
+                                const msg = item;
                                 return (
-                                  <div key={msg.id} className={cn('flex w-full', messageAlignment)}>
-                                    <div className={wrapperClass}>
-                                      {isAgentMessage ? (
-                                        isError ? (
-                                          <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 max-w-full">
-                                            <div className="flex items-start gap-3">
-                                              <div
-                                                className="text-2xl flex-shrink-0"
-                                                role="img"
-                                                aria-label="Error icon"
-                                              >
-                                                ⚠️
-                                              </div>
-                                              <div className="flex-1 min-w-0">
-                                                <p className="font-semibold text-sm text-destructive mb-1">
-                                                  Error
-                                                </p>
-                                                <div className="text-sm text-destructive break-words">
-                                                  <Streamdown className="prose prose-sm max-w-none dark:prose-invert [&>p]:text-destructive [&>*]:text-destructive">
-                                                    {msg.data}
-                                                  </Streamdown>
-                                                  <div className="mt-2">
-                                                    {msg.metadata?.supportTicketCreated ? (
-                                                      <span className="text-muted-foreground text-sm italic">
-                                                        Support ticket created
-                                                      </span>
-                                                    ) : (
-                                                      <button
-                                                        onClick={() => {
-                                                          setSupportErrorDetails({
-                                                            message: msg.data,
-                                                            timestamp:
-                                                              msg.timestamp ||
-                                                              new Date().toISOString(),
-                                                            messageId: msg.id,
-                                                          });
-                                                          setSupportModalOpen(true);
-                                                        }}
-                                                        className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 underline underline-offset-2 transition-colors cursor-pointer"
-                                                      >
-                                                        Contact Support
-                                                      </button>
-                                                    )}
-                                                  </div>
-                                                </div>
-                                              </div>
-                                            </div>
-                                          </div>
-                                        ) : documentData ? (
-                                          <DocumentPreview
-                                            documentData={documentData}
-                                            onDownload={async () => {
-                                              try {
-                                                const documentType =
-                                                  documentData.metadata?.type || 'resume';
-                                                const documentTemplate =
-                                                  documentData.metadata?.template || 'professional';
-
-                                                await downloadPdf(
-                                                  documentData.data || documentData,
-                                                  documentType,
-                                                  documentTemplate,
-                                                  documentData.name
-                                                );
-                                              } catch (error) {
-                                                console.error(
-                                                  'Failed to download document:',
-                                                  error
-                                                );
-                                              }
-                                            }}
-                                            onPreview={() => {
-                                              setPreview();
-
-                                              setPreviewData({
-                                                originalFile: {
-                                                  name: documentData.name || 'document.pdf',
-                                                  type: documentData.type || 'application/pdf',
-                                                  data: documentData.data,
-                                                  size: documentData.size,
-                                                },
-                                                convertedData: documentData.data,
-                                                showOriginal: false,
-                                                documentType:
-                                                  documentData.metadata?.type || 'resume',
-                                                documentTemplate:
-                                                  documentData.metadata?.template || 'professional',
-                                              });
-                                            }}
-                                          />
-                                        ) : (
-                                          <div className="rounded-2xl border border-border/60 bg-card p-4 dark:border-zinc-800 break-words">
-                                            <Streamdown className="prose max-w-none text-sm dark:prose-invert">
-                                              {msg.data}
-                                            </Streamdown>
-                                          </div>
-                                        )
-                                      ) : msg.fileAttachments && msg.fileAttachments.length > 0 ? (
-                                        <div className="flex flex-col gap-2">
-                                          {msg.fileAttachments.map((fileAttachment, index) => (
-                                            <FileMessageBubble
-                                              key={`${msg.id}-file-${index}`}
-                                              fileAttachment={fileAttachment}
-                                              onClick={async () => {
-                                                const result = await handleFilePreview(
-                                                  fileAttachment,
-                                                  import.meta.env.DEV
-                                                );
-
-                                                if (!result.success) {
-                                                  toast.error(result.error.title, {
-                                                    description: result.error.description,
-                                                  });
-                                                  return;
-                                                }
-
-                                                setPreviewData(result.data);
-                                                setPreview();
-                                                setLeftSidebarOpen(false);
-                                              }}
-                                            />
-                                          ))}
-                                          {typeof msg.data === 'string' && msg.data.trim() && (
-                                            <div className="break-anywhere whitespace-pre-line">
-                                              {msg.data}
-                                            </div>
-                                          )}
-                                        </div>
-                                      ) : (
-                                        <div className="break-anywhere whitespace-pre-line">
-                                          {msg.data}
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
+                                  <ChatMessageItem
+                                    key={msg.id}
+                                    message={msg}
+                                    isStreaming={status === 'streaming'}
+                                    onDocumentDownload={handleDocumentDownload}
+                                    onDocumentPreview={handleDocumentPreview}
+                                    onFileAttachmentClick={handleFileAttachmentClick}
+                                    vaultKeys={allVaults.map((v) => v.key)}
+                                    onContactSupport={(errorDetails) => {
+                                      setSupportErrorDetails(errorDetails);
+                                      setSupportModalOpen(true);
+                                    }}
+                                  />
                                 );
                               })
                             )}
 
                             {status === 'loading' && (
-                              <div className="flex w-full justify-start">
-                                <div className="max-w-[85%]">
-                                  <div className="rounded-2xl border border-border/60 bg-card px-4 py-3 text-sm text-muted-foreground dark:border-zinc-800">
-                                    <span className="shimmer-text font-medium">
-                                      {loadingMessage}
-                                    </span>
-                                  </div>
+                              <div
+                                className="flex w-full justify-start"
+                                role="status"
+                                aria-live="polite"
+                                aria-label={loadingMessage}
+                              >
+                                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                  <img
+                                    src={AgentLoadingSvg}
+                                    alt="Loading"
+                                    className="h-6 w-6"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="font-medium">{loadingMessage}</span>
                                 </div>
                               </div>
                             )}
@@ -949,43 +1011,47 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         )}
                       </Panel>
                       <Panel minSize="25%" maxSize="50%" defaultSize="25%" className="pb-4">
-                        {/* Upload error message */}
-
-                        <SidebarFooter
-                          className={cn(classes.footer, 'h-full relative')}
-                          onDragEnter={handleDragEnter}
-                          onDragLeave={handleDragLeave}
-                          onDragOver={handleDragOver}
-                          onDrop={handleDrop}
-                        >
-                          <div className={cn(classes.footerInner, 'flex-col')}>
-                            <Textarea
+                      {/* Upload error message */}
+                      <SidebarFooter
+                        className={cn(classes.footer, 'h-full relative')}
+                        onDragEnter={handleDragEnter}
+                        onDragLeave={handleDragLeave}
+                        onDragOver={handleDragOver}
+                        onDrop={handleDrop}
+                      >
+                        <div className={cn(classes.footerInner, 'flex-col h-full')}>
+                          <div className="flex-1 overflow-hidden">
+                            <CustomMentionsEditor
                               ref={textareaRef}
                               value={message}
-                              onChange={(event) =>
+                              onChange={(event) => {
+                                // Store display text (with /variable format) for UI consistency
                                 dispatch(
                                   setCurrentQuery({ agentId: agent.id, query: event.target.value })
-                                )
-                              }
+                                );
+                              }}
                               onKeyDown={handleKeyDown}
                               placeholder={`Message ${agentName}...`}
-                              className={cn(
-                                'min-h-0 pl-3 pr-3 pb-12 border-0 overflow-auto resize-none  focus-visible:ring-0 h-full'
-                              )}
-                              rows={4}
+                              mentionData={mentionData}
+                              menuHeader={'Vault Variables'}
+                              mentionTrigger={'/'}
+                              className={cn('border-0 focus-visible:ring-0')}
+                              onVaultCreated={handleVaultCreated}
                             />
+                          </div>
 
-                            <div className="flex flex-wrap items-center gap-1 pr-4 justify-between">
-                              <div>
-                                <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  onClick={handleNewConversation}
-                                  aria-label="Start new conversation"
-                                >
-                                  <Plus className="h-4 w-4" />
-                                </Button>
+                          <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 border-t border-border/40">
+                            <div>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                onClick={handleNewConversation}
+                                aria-label="Start new conversation"
+                              >
+                                <Plus className="h-4 w-4" />
+                              </Button>
 
+                              {!isFlowContext ? (
                                 <HistoryPopover
                                   isHistoryOpen={isHistoryOpen}
                                   setIsHistoryOpen={setIsHistoryOpen}
@@ -994,76 +1060,66 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   historyLoadingId={historyLoadingId}
                                   historyError={historyError}
                                 />
+                              ) : null}
+                            </div>
 
-                                {conversationId && (
-                                  <span
-                                    className="mt-1 inline-flex max-w-[12rem] items-center truncate rounded-full border border-border bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground"
-                                    title={activeConversationLabel || conversationId}
+                            <div className="flex gap-2">
+                              <FileUploadPreview
+                                onFileSelect={handleFileSelect}
+                                onFileRemove={handleFileRemove}
+                                onValidationError={handleValidationError}
+                                disabled={isSending}
+                                hidePreview={true}
+                              >
+                                {({ onClick, disabled }) => (
+                                  <Button
+                                    onClick={onClick}
+                                    disabled={disabled || isSending}
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-8 w-8"
+                                    aria-label="Attach file"
                                   >
-                                    Continuing: {activeConversationLabel}
-                                  </span>
+                                    <Paperclip className="h-4 w-4" />
+                                  </Button>
                                 )}
-                              </div>
+                              </FileUploadPreview>
 
-                              <div className="flex gap-2">
-                                <FileUploadPreview
-                                  onFileSelect={handleFileSelect}
-                                  onFileRemove={handleFileRemove}
-                                  onValidationError={handleValidationError}
-                                  disabled={isSending}
-                                  hidePreview={true}
-                                >
-                                  {({ onClick, disabled }) => (
-                                    <Button
-                                      onClick={onClick}
-                                      disabled={disabled || isSending}
-                                      size="icon"
-                                      variant="ghost"
-                                      className="h-8 w-8"
-                                      aria-label="Attach file"
-                                    >
-                                      <Paperclip className="h-4 w-4" />
-                                    </Button>
-                                  )}
-                                </FileUploadPreview>
-
-                                <Button
-                                  onClick={
-                                    isSending || isUploading ? handleStopMessage : handleSend
-                                  }
-                                  disabled={
-                                    !isSending &&
-                                    !isUploading &&
-                                    !message.trim() &&
-                                    selectedFiles.length === 0
-                                  }
-                                  size="icon"
-                                  className="h-8 w-8"
-                                  aria-label={
-                                    isSending || isUploading ? 'Stop message' : 'Send message'
-                                  }
-                                >
-                                  {isSending || isUploading ? (
-                                    <Square className="h-4 w-4" fill="currentColor" />
-                                  ) : (
-                                    <Send className="h-4 w-4" />
-                                  )}
-                                </Button>
-                              </div>
+                              <Button
+                                onClick={isSending || isUploading ? handleStopMessage : handleSend}
+                                disabled={
+                                  !isSending &&
+                                  !isUploading &&
+                                  !message.trim() &&
+                                  selectedFiles.length === 0
+                                }
+                                size="icon"
+                                className="h-8 w-8"
+                                aria-label={
+                                  isSending || isUploading ? 'Stop message' : 'Send message'
+                                }
+                              >
+                                {isSending || isUploading ? (
+                                  <Square className="h-4 w-4" fill="currentColor" />
+                                ) : (
+                                  <Send className="h-4 w-4" />
+                                )}
+                              </Button>
                             </div>
                           </div>
+                        </div>
 
-                          {/* Drag and drop overlay */}
-                          {isDragging && (
-                            <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5 backdrop-blur-sm">
-                              <div className="flex flex-col items-center gap-2 text-primary">
-                                <Paperclip className="h-8 w-8" />
-                                <p className="text-sm font-medium">Drop files here</p>
-                              </div>
+                        {/* Drag and drop overlay */}
+                        {isDragging && (
+                          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5 backdrop-blur-sm">
+                            <div className="flex flex-col items-center gap-2 text-primary">
+                              <Paperclip className="h-8 w-8" />
+                              <p className="text-sm font-medium">Drop files here</p>
                             </div>
-                          )}
-                        </SidebarFooter>
-                      </Panel>
+                          </div>
+                        )}
+                      </SidebarFooter>
+                    </Panel>
                     </Group>
                   </div>
                 </div>
@@ -1105,8 +1161,6 @@ AgentChatSidebar.propTypes = {
     is_preview: PropTypes.bool,
   }).isRequired,
   onClose: PropTypes.func.isRequired,
-  isExpanded: PropTypes.bool,
-  onToggleExpand: PropTypes.func,
 };
 
 export default AgentChatSidebar;

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 
 import '@testing-library/jest-dom';
 
@@ -48,7 +48,7 @@ vi.mock('@/templates/resume/styles-config/document-style', () => ({
 
 // Mock Template Component
 
-const MockTemplate = ({ documentData, styleConfig }) => (
+const MockTemplate = ({ documentData }) => (
   <div data-testid="mock-template">
     <section>
       <h1>{documentData.header?.name}</h1>

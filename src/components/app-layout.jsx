@@ -1,13 +1,4 @@
-import {
-  Fragment,
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { Fragment, createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
@@ -24,7 +15,6 @@ import { Plus } from 'lucide-react';
 
 import { SidebarLeft } from '@/components/sidebar-left';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { APP_NAME } from '@/constants';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 
@@ -32,11 +22,11 @@ const ROUTE_BREADCRUMBS = {
   '/dashboard': [{ title: 'Home', href: '/dashboard' }, { title: 'Dashboard' }],
   '/agents': [{ title: 'Home', href: '/agents' }, { title: 'Agents' }],
   '/flows': [{ title: 'Home', href: '/agents' }, { title: 'Flows' }],
-  '/storage': [{ title: 'Platform', href: '/storage' }, { title: 'Storage' }],
-  '/logs': [{ title: 'Platform', href: '/storage' }, { title: 'Logs' }],
-  '/vaults': [{ title: 'Platform', href: '/storage' }, { title: 'Vaults' }],
-  '/connectors': [{ title: 'Platform', href: '/storage' }, { title: 'Connectors' }],
-  '/templates': [{ title: 'Platform', href: '/storage' }, { title: 'Templates' }],
+  '/workspace': [{ title: 'Platform', href: '/workspace' }, { title: 'Workspace' }],
+  '/logs': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Logs' }],
+  '/vaults': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Vaults' }],
+  '/connectors': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Connectors' }],
+  '/templates': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Templates' }],
   '/usage': [{ title: 'Manage', href: '/usage' }, { title: 'Usage' }],
   '/resources': [{ title: 'Manage', href: '/usage' }, { title: 'Resources' }],
   '/create-agent': [{ title: 'Agents', href: '/agents' }, { title: 'Create Agent' }],
@@ -56,10 +46,8 @@ export function useAgentSidebar() {
     return {
       selectedAgent: null,
       isAgentSidebarOpen: false,
-      isAgentSidebarExpanded: false,
       selectAgent: () => {},
       clearAgentSelection: () => {},
-      toggleAgentSidebarExpand: () => {},
       openCreateAgentDialog: () => {},
       rightSidebarContainerRef: { current: null },
       leftSidebarOpen: true,
@@ -87,18 +75,16 @@ export function AppLayout({ children }) {
   const navigate = useNavigate();
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [isAgentSidebarOpen, setIsAgentSidebarOpen] = useState(false);
-  const [isAgentSidebarExpanded, setIsAgentSidebarExpanded] = useState(false);
   const rightSidebarContainerRef = useRef(null);
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(false);
 
   const openCreateAgentDialog = useCallback(() => {
-    navigate('/create-agent');
-  }, [navigate]);
+    navigate({ pathname: '/create-agent', search: `?back=${location.pathname}` });
+  }, [location.pathname, navigate]);
 
   const handleAgentSidebarClose = useCallback(() => {
     setIsAgentSidebarOpen(false);
     setSelectedAgent(null);
-    setIsAgentSidebarExpanded(false);
   }, []);
 
   const handleAgentSelect = useCallback(
@@ -110,29 +96,18 @@ export function AppLayout({ children }) {
 
       setSelectedAgent(agent);
       setIsAgentSidebarOpen(true);
-      setIsAgentSidebarExpanded(false);
     },
     [handleAgentSidebarClose]
   );
 
-  const handleAgentSidebarExpandToggle = useCallback(() => {
-    setIsAgentSidebarExpanded((previous) => !previous);
-  }, []);
-
-  useEffect(() => {
-    const canKeepSidebarOpen = pathname.startsWith('/agents') || pathname.startsWith('/flows');
-
-    if (!canKeepSidebarOpen) {
-      handleAgentSidebarClose();
-    }
-  }, [pathname, handleAgentSidebarClose]);
+  const canKeepSidebarOpen = pathname.startsWith('/agents') || pathname.startsWith('/flows');
+  const effectiveSelectedAgent = canKeepSidebarOpen ? selectedAgent : null;
+  const effectiveIsAgentSidebarOpen = canKeepSidebarOpen ? isAgentSidebarOpen : false;
 
   const agentSidebarContextValue = useMemo(
     () => ({
-      selectedAgent,
-      isAgentSidebarOpen,
-      isAgentSidebarExpanded,
-      toggleAgentSidebarExpand: handleAgentSidebarExpandToggle,
+      selectedAgent: effectiveSelectedAgent,
+      isAgentSidebarOpen: effectiveIsAgentSidebarOpen,
       selectAgent: handleAgentSelect,
       clearAgentSelection: handleAgentSidebarClose,
       openCreateAgentDialog,
@@ -141,12 +116,10 @@ export function AppLayout({ children }) {
       setLeftSidebarOpen,
     }),
     [
-      selectedAgent,
-      isAgentSidebarOpen,
-      isAgentSidebarExpanded,
+      effectiveSelectedAgent,
+      effectiveIsAgentSidebarOpen,
       handleAgentSelect,
       handleAgentSidebarClose,
-      handleAgentSidebarExpandToggle,
       openCreateAgentDialog,
       rightSidebarContainerRef,
       leftSidebarOpen,
@@ -154,12 +127,11 @@ export function AppLayout({ children }) {
     ]
   );
 
-  const isRightSidebarVisible = isAgentSidebarOpen && Boolean(selectedAgent);
-  const isRightSidebarExpanded = isAgentSidebarExpanded;
+  const isRightSidebarVisible = effectiveIsAgentSidebarOpen && Boolean(effectiveSelectedAgent);
 
   const content = children ?? <Outlet />;
   const rightSidebarContainerClassName = isRightSidebarVisible
-    ? cn('flex h-full min-h-0 flex-shrink-0', isRightSidebarExpanded ? 'flex-1' : undefined)
+    ? 'flex h-full min-h-0 flex-shrink-0'
     : 'hidden';
 
   return (
@@ -172,13 +144,10 @@ export function AppLayout({ children }) {
         <SidebarLeft />
         <SidebarInset className={cn('min-h-0 overflow-hidden')}>
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-            <header className="flex h-16 items-center gap-2 border-b px-4">
+            <header className="flex items-center gap-2 border-b px-4 py-2">
               <div className="flex flex-1 items-center gap-3">
                 <SidebarCollapseToggle />
                 <div className="flex flex-1 flex-col gap-1">
-                  <span className="text-xs font-medium uppercase text-muted-foreground">
-                    {APP_NAME}
-                  </span>
                   <Breadcrumb>
                     <BreadcrumbList>
                       {breadcrumbItems.map((item, index) => {
@@ -204,7 +173,8 @@ export function AppLayout({ children }) {
               </div>
               <div className="flex items-center gap-2">
                 <Button
-                  className="gap-2 bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
+                  variant="primary"
+                  className="gap-2"
                   onClick={openCreateAgentDialog}
                   size="sm"
                 >

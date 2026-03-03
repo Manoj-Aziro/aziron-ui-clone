@@ -1,12 +1,17 @@
-'use client';
 import { Link, useLocation } from 'react-router-dom';
+import { ChevronRight } from 'lucide-react';
 import {
   SidebarGroup,
   SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  useSidebar,
 } from '@/components/ui/sidebar';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
 
 export function NavMain({ items }) {
@@ -15,6 +20,7 @@ export function NavMain({ items }) {
     ? items
     : [{ items: Array.isArray(items) ? items : [] }];
   const location = useLocation();
+  const sidebar = useSidebar();
 
   const isPathActive = (item) => {
     if (typeof item.isActive === 'boolean') {
@@ -47,11 +53,75 @@ export function NavMain({ items }) {
             {(group.items ?? []).map((item) => {
               const isExternal = Boolean(item.external);
               const isActive = !isExternal && isPathActive(item);
-              const icon = item.icon
-                ? typeof item.icon === 'string'
-                  ? <img src={item.icon} alt="" className="h-4 w-4" />
-                  : <item.icon />
-                : null;
+              const hasSubItems = item.items && item.items.length > 0;
+              const icon = item.icon ? (
+                typeof item.icon === 'string' ? (
+                  <img src={item.icon} alt="" className="h-4 w-4" />
+                ) : (
+                  <item.icon />
+                )
+              ) : null;
+
+              if (hasSubItems) {
+                // click handler: when collapsed (icon-only) open the sidebar instead of toggling the collapsible
+                const handleCollapsedClick = (e) => {
+                  // Only intercept on desktop collapsed state
+                  if (sidebar?.state === 'collapsed' && !sidebar?.isMobile) {
+                    e.preventDefault();
+                    // Prevent the Radix Collapsible handler (attached to same element) from running
+                    if (
+                      e.nativeEvent &&
+                      typeof e.nativeEvent.stopImmediatePropagation === 'function'
+                    ) {
+                      e.nativeEvent.stopImmediatePropagation();
+                    }
+                    // Open the sidebar (expand)
+                    sidebar.setOpen(true);
+                    // Do not toggle the submenu yet; user can click again to expand submenu
+                  }
+                };
+
+                return (
+                  <Collapsible
+                    key={item.title}
+                    asChild
+                    defaultOpen={isActive}
+                    className="group/collapsible"
+                  >
+                    <SidebarMenuItem>
+                      <CollapsibleTrigger asChild>
+                        <SidebarMenuButton
+                          tooltip={item.title}
+                          isActive={isActive}
+                          onClick={handleCollapsedClick}
+                        >
+                          {icon}
+                          <span>{item.title}</span>
+                          <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+                        </SidebarMenuButton>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <SidebarMenuSub>
+                          {item.items.map((subItem) => {
+                            const subIsActive = isPathActive(subItem);
+
+                            return (
+                              <SidebarMenuSubItem key={subItem.title}>
+                                <SidebarMenuSubButton asChild isActive={subIsActive}>
+                                  <Link to={subItem.url}>
+                                    <span>{subItem.title}</span>
+                                  </Link>
+                                </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                            );
+                          })}
+                        </SidebarMenuSub>
+                      </CollapsibleContent>
+                    </SidebarMenuItem>
+                  </Collapsible>
+                );
+              }
+
               const content = isExternal ? (
                 <a href={item.url} target="_blank" rel="noopener noreferrer">
                   {icon}

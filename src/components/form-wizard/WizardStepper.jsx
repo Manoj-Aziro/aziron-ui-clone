@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { cn } from '@/lib/utils';
 
-const ACTIVE_COLOR = '#4468AE';
+// const ACTIVE_COLOR = '#4468AE';
 
 export function WizardStepper({ steps, currentStepIndex, title }) {
   const stepCount = steps.length;
@@ -27,12 +27,12 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
 
         <div className="hidden md:flex md:items-center md:justify-between">
           {stepStates.map(({ step, status, index }) => {
-            const circleStyle =
-              status === 'complete'
-                ? { borderColor: ACTIVE_COLOR, backgroundColor: ACTIVE_COLOR }
-                : status === 'current'
-                  ? { borderColor: ACTIVE_COLOR }
-                  : undefined;
+            // const circleStyle =
+            //   status === 'complete'
+            //     ? { borderColor: ACTIVE_COLOR, backgroundColor: ACTIVE_COLOR }
+            //     : status === 'current'
+            //       ? { borderColor: ACTIVE_COLOR }
+            //       : undefined;
             return (
               <Fragment key={step.id}>
                 <div className="flex flex-1 flex-col items-center text-center">
@@ -40,7 +40,7 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
                     className={cn(
                       'text-sm font-medium mb-2',
                       status === 'complete' || status === 'current'
-                        ? 'text-[#4468AE] dark:text-[#E0E6FF]'
+                        ? 'text-primary dark:text-primary'
                         : 'text-muted-foreground'
                     )}
                   >
@@ -51,9 +51,12 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
                       circleClassName,
                       status === 'upcoming'
                         ? 'border-border/70 bg-background dark:bg-muted/40'
-                        : ''
+                        : '',
+                      status === 'complete'
+                        ? 'border-primary bg-primary'
+                        : status === 'current' && 'border-primary'
                     )}
-                    style={circleStyle}
+                    // style={circleStyle}
                   />
                 </div>
                 {/* Connector line between steps */}
@@ -62,11 +65,12 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
                     <div
                       className={cn(
                         'h-[2px] w-full rounded-full transition-colors duration-300',
-                        index < currentStepIndex ? '' : 'bg-border/70'
+                        index < currentStepIndex ? '' : 'bg-border/70',
+                        index < currentStepIndex && 'bg-primary'
                       )}
-                      style={
-                        index < currentStepIndex ? { backgroundColor: ACTIVE_COLOR } : undefined
-                      }
+                      // style={
+                      //   index < currentStepIndex ? { backgroundColor: ACTIVE_COLOR } : undefined
+                      // }
                     />
                   </div>
                 )}
@@ -76,36 +80,40 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
         </div>
 
         <div className="flex flex-col gap-3 md:hidden">
-          <p className="text-sm font-semibold text-[#4468AE] dark:text-[#E0E6FF]">
-            {currentStep.title}
-          </p>
+          <p className="text-sm font-semibold text-primary">{currentStep.title}</p>
           <div className="flex items-center justify-between gap-2">
             {stepStates.map(({ step, status, index }) => {
-              const circleStyle =
-                status === 'complete'
-                  ? { borderColor: ACTIVE_COLOR, backgroundColor: ACTIVE_COLOR }
-                  : status === 'current'
-                    ? { borderColor: ACTIVE_COLOR }
-                    : undefined;
+              // const circleStyle =
+              //   status === 'complete'
+              //     ? { borderColor: ACTIVE_COLOR, backgroundColor: ACTIVE_COLOR }
+              //     : status === 'current'
+              //       ? { borderColor: ACTIVE_COLOR }
+              //       : undefined;
               return (
                 <Fragment key={step.id}>
                   <span
                     className={cn(
                       circleClassName,
                       'h-3 w-3 md:h-[18px] md:w-[18px]',
-                      status === 'upcoming' ? 'border-border/70 bg-background dark:bg-muted/40' : ''
+                      status === 'upcoming'
+                        ? 'border-border/70 bg-background dark:bg-muted/40'
+                        : '',
+                      status === 'complete'
+                        ? 'border-primary bg-primary'
+                        : status === 'current' && 'border-primary'
                     )}
-                    style={circleStyle}
+                    // style={circleStyle}
                   />
                   {index < steps.length - 1 ? (
                     <div
                       className={cn(
                         'flex-1 h-[2px] rounded-full transition-colors duration-300',
-                        index < currentStepIndex ? '' : 'bg-border/60'
+                        index < currentStepIndex ? '' : 'bg-border/60',
+                        index < currentStepIndex && 'bg-primary'
                       )}
-                      style={
-                        index < currentStepIndex ? { backgroundColor: ACTIVE_COLOR } : undefined
-                      }
+                      // style={
+                      //   index < currentStepIndex ? { backgroundColor: ACTIVE_COLOR } : undefined
+                      // }
                     />
                   ) : null}
                 </Fragment>

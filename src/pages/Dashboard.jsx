@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -18,12 +18,16 @@ import {
   normalizeToolCategories,
 } from '@/utils/dashboard-data';
 import { useAuthUser } from '@/hooks/use-auth';
+import { useVaults } from '@/components/flow-builder/hooks';
+
+const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 
 export default function Dashboard() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { conversationId: routeConversationId } = useParams();
   const authUser = useAuthUser();
+  const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
 
   const [inputValue, setInputValue] = useState('');
   const [selectedModel, setSelectedModel] = useState('');
@@ -31,12 +35,21 @@ export default function Dashboard() {
   const [selectedDatabase, setSelectedDatabase] = useState('');
   const [hasHydrated, setHasHydrated] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [optimisticVaults, setOptimisticVaults] = useState([]);
   const [modelSections, setModelSections] = useState([]);
   const [isModelLoading, setIsModelLoading] = useState(true);
   const [toolCategories, setToolCategories] = useState([]);
   const [isToolLoading, setIsToolLoading] = useState(true);
   const [databaseOptions, setDatabaseOptions] = useState([]);
   const [isDatabaseLoading, setIsDatabaseLoading] = useState(true);
+  const latestPersistStateRef = useRef({
+    conversations: {},
+    conversationOrder: [],
+    activeConversationId: null,
+  });
+  const lastPersistedPayloadRef = useRef('');
+  const persistTimeoutRef = useRef(null);
+  const persistIdleCallbackRef = useRef(null);
 
   const { conversations, conversationOrder, activeConversationId } = useSelector(
     (state) => state.dashboardChat
@@ -72,8 +85,114 @@ export default function Dashboard() {
     return '';
   }, [authUser]);
 
+  // Merge actual vaults with optimistic vaults for immediate availability
+  const allVaults = useMemo(() => {
+    const actualVaults = vaultVariables || [];
+    if (!optimisticVaults.length) return actualVaults;
+
+    // Filter out optimistic vaults that now exist in actualVaults
+    const actualKeys = new Set(actualVaults.map((v) => v.key));
+    const uniqueOptimistic = optimisticVaults.filter((v) => !actualKeys.has(v.key));
+
+    return [...actualVaults, ...uniqueOptimistic];
+  }, [vaultVariables, optimisticVaults]);
+
+  // Clean up optimistic vaults after refetch completes
+  useEffect(() => {
+    if (optimisticVaults.length && vaultVariables) {
+      const actualKeys = new Set(vaultVariables.map((v) => v.key));
+      const stillOptimistic = optimisticVaults.filter((v) => !actualKeys.has(v.key));
+
+      if (stillOptimistic.length !== optimisticVaults.length) {
+        setOptimisticVaults(stillOptimistic);
+      }
+    }
+  }, [vaultVariables, optimisticVaults]);
+
+  // Handle vault creation with optimistic updates
+  const handleVaultCreated = useCallback(
+    (newVault) => {
+      // Add to optimistic list immediately
+      setOptimisticVaults((prev) => {
+        // Avoid duplicates
+        if (prev.some((v) => v.key === newVault.key)) {
+          return prev;
+        }
+        return [...prev, newVault];
+      });
+
+      // Trigger refetch in background
+      refetchVaults();
+    },
+    [refetchVaults]
+  );
+
   const isSubmitting = isSending || conversation?.status === 'loading';
   const hasConversation = Boolean(routeConversationId && conversation);
+
+  const clearPendingPersist = useCallback(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    if (persistTimeoutRef.current !== null) {
+      window.clearTimeout(persistTimeoutRef.current);
+      persistTimeoutRef.current = null;
+    }
+
+    if (
+      persistIdleCallbackRef.current !== null &&
+      typeof window.cancelIdleCallback === 'function'
+    ) {
+      window.cancelIdleCallback(persistIdleCallbackRef.current);
+    }
+    persistIdleCallbackRef.current = null;
+  }, []);
+
+  const persistDashboardStateNow = useCallback(() => {
+    if (typeof window === 'undefined' || !hasHydrated) {
+      return;
+    }
+
+    try {
+      const payload = JSON.stringify(latestPersistStateRef.current);
+      if (payload === lastPersistedPayloadRef.current) {
+        return;
+      }
+
+      window.localStorage.setItem(DASHBOARD_CHAT_STORAGE_KEY, payload);
+      lastPersistedPayloadRef.current = payload;
+    } catch (error) {
+      if (typeof globalThis !== 'undefined' && globalThis.console?.error) {
+        globalThis.console.error('Failed to persist dashboard chat state:', error);
+      }
+    }
+  }, [hasHydrated]);
+
+  const scheduleDashboardPersist = useCallback(() => {
+    if (typeof window === 'undefined' || !hasHydrated) {
+      return;
+    }
+
+    clearPendingPersist();
+
+    persistTimeoutRef.current = window.setTimeout(() => {
+      persistTimeoutRef.current = null;
+
+      const runPersist = () => {
+        persistIdleCallbackRef.current = null;
+        persistDashboardStateNow();
+      };
+
+      if (typeof window.requestIdleCallback === 'function') {
+        persistIdleCallbackRef.current = window.requestIdleCallback(runPersist, {
+          timeout: 1000,
+        });
+      } else {
+        runPersist();
+      }
+    }, DASHBOARD_PERSIST_DEBOUNCE_MS);
+  }, [clearPendingPersist, hasHydrated, persistDashboardStateNow]);
 
   useEffect(() => {
     let isMounted = true;
@@ -221,15 +340,18 @@ export default function Dashboard() {
     try {
       const stored = window.localStorage.getItem(DASHBOARD_CHAT_STORAGE_KEY);
       if (stored) {
+        lastPersistedPayloadRef.current = stored;
         const parsed = JSON.parse(stored);
         dispatch(hydrateFromStorage(parsed));
       } else {
+        lastPersistedPayloadRef.current = '';
         dispatch(hydrateFromStorage(undefined));
       }
     } catch (error) {
       if (typeof globalThis !== 'undefined' && globalThis.console?.error) {
         globalThis.console.error('Failed to restore dashboard chat state:', error);
       }
+      lastPersistedPayloadRef.current = '';
       dispatch(hydrateFromStorage(undefined));
     } finally {
       setHasHydrated(true);
@@ -237,18 +359,44 @@ export default function Dashboard() {
   }, [dispatch, hasHydrated]);
 
   useEffect(() => {
-    if (!hasHydrated || typeof window === 'undefined') {
+    if (typeof window === 'undefined' || !hasHydrated) {
       return;
     }
 
-    const payload = JSON.stringify({
+    latestPersistStateRef.current = {
       conversations,
       conversationOrder,
       activeConversationId,
-    });
+    };
 
-    window.localStorage.setItem(DASHBOARD_CHAT_STORAGE_KEY, payload);
-  }, [conversations, conversationOrder, activeConversationId, hasHydrated]);
+    scheduleDashboardPersist();
+  }, [
+    conversations,
+    conversationOrder,
+    activeConversationId,
+    hasHydrated,
+    scheduleDashboardPersist,
+  ]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !hasHydrated) {
+      return;
+    }
+
+    const flushPersist = () => {
+      clearPendingPersist();
+      persistDashboardStateNow();
+    };
+
+    window.addEventListener('pagehide', flushPersist);
+    window.addEventListener('beforeunload', flushPersist);
+
+    return () => {
+      window.removeEventListener('pagehide', flushPersist);
+      window.removeEventListener('beforeunload', flushPersist);
+      flushPersist();
+    };
+  }, [clearPendingPersist, hasHydrated, persistDashboardStateNow]);
 
   useEffect(() => {
     if (!hasHydrated) {
@@ -267,6 +415,7 @@ export default function Dashboard() {
   }, [routeConversationId, conversations, dispatch, navigate, hasHydrated]);
 
   const handleInputChange = useCallback((event) => {
+    // Store display format (with /variable) for UI consistency
     setInputValue(event.target.value);
   }, []);
 
@@ -319,6 +468,7 @@ export default function Dashboard() {
             databaseId: selectedDatabase || '',
             toolCategories: resolvedToolCategories,
             allowedTools: resolvedAllowedTools,
+            vaultKeys: allVaults?.map((v) => v.key) || [],
           })
         );
       } finally {
@@ -336,6 +486,7 @@ export default function Dashboard() {
       selectedDatabase,
       selectedTool,
       toolCategories,
+      allVaults,
     ]
   );
 
@@ -370,6 +521,8 @@ export default function Dashboard() {
         databaseOptions={databaseOptions}
         isDatabaseLoading={isDatabaseLoading}
         fullName={fullName}
+        vaultVariables={allVaults}
+        onVaultCreated={handleVaultCreated}
       />
     );
   }
@@ -393,6 +546,8 @@ export default function Dashboard() {
       onSelectDatabase={setSelectedDatabase}
       databaseOptions={databaseOptions}
       isDatabaseLoading={isDatabaseLoading}
+      vaultVariables={allVaults}
+      onVaultCreated={handleVaultCreated}
     />
   );
 }

@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 
 // Constants
 const BYTES_PER_KB = 1024;
-const MIN_FILE_SIZE_KB = 1;
 const DEFAULT_FILE_NAME = 'Document';
 const DOCUMENT_ICON = '📄';
 
@@ -43,7 +42,7 @@ const extractFileMetadata = (documentData) => {
 
 /**
  * DocumentPreview component displays document information with action buttons.
- * Replaces AdaptiveCard rendering with a custom React component.
+ * Renders preview payloads with native React UI.
  *
  * @component
  * @param {Object} props

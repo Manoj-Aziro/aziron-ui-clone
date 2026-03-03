@@ -10,8 +10,6 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
-import professionalDlTemplate from './templates/resume/download/pdf/professionalDlTemplate';
-import professionalDlDocxTemplate from './templates/resume/download/docx/professionalDlTemplate';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -28,7 +26,17 @@ export const API_ENDPOINTS = {
     UPDATE: (agentId) => `/api/v1/agents/${agentId}`, // PUT/PATCH update agent
   },
   FLOWS: {
-    GET: '/api/v1/flows',
+    GET_ALL: '/api/v1/flows', // GET all flows
+    GET_ONE: (flowId) => `/api/v1/flows/${flowId}`, // GET single flow
+    GET_EXECUTIONS: (flowId) => `/api/v1/flows/${flowId}/executions`, // GET flow executions
+    GET_VERSIONS: (flowId) => `/api/v1/flows/${flowId}/versions`, // GET flow versions list
+    GET_VERSION: (flowId, version) => `/api/v1/flows/${flowId}/versions/${version}`, // GET specific flow version
+    CREATE: '/api/v1/flows', // POST create flow
+    UPDATE: (flowId) => `/api/v1/flows/${flowId}`, // PUT/PATCH update flow
+    DELETE: (flowId) => `/api/v1/flows/${flowId}`, // DELETE flow
+  },
+  EXECUTIONS: {
+    GET_CONVERSATION: (executionId) => `/api/v1/executions/${executionId}/conversation`,
   },
   CHAT: {
     POST_MESSAGE: (agentId) => `/api/v1/agents/${agentId}/message`,
@@ -47,7 +55,88 @@ export const API_ENDPOINTS = {
     LIST: '/api/v1/conversations',
     GET_ONE: (conversationId) => `/api/v1/conversations/${conversationId}`,
   },
+  VAULTS: {
+    GET_ALL: '/api/v1/env-variables',
+    GET_ONE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
+    GET_VALUE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}/value`,
+    CREATE: '/api/v1/env-variables',
+    UPDATE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
+    DELETE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
+  },
+  INVOICE: {
+    // Customers
+    CUSTOMERS: '/api/v1/ar/customers',
+    CUSTOMER: (id) => `/api/v1/ar/customers/${id}`,
+    // Projects
+    PROJECTS: '/api/v1/ar/projects',
+    PROJECT: (id) => `/api/v1/ar/projects/${id}`,
+    // Currency Rates
+    CURRENCIES: '/api/v1/ar/currencies',
+    CURRENCY: (id) => `/api/v1/ar/currencies/${id}`,
+    CURRENCY_RATE: '/api/v1/ar/currencies/rate',
+    // Invoices
+    INVOICES: '/api/v1/ar/invoices',
+    INVOICE: (id) => `/api/v1/ar/invoices/${id}`,
+    INVOICE_NEXT_NUMBER: '/api/v1/ar/invoices/next-number',
+    INVOICE_SUBMIT: (id) => `/api/v1/ar/invoices/${id}/submit`,
+    INVOICE_APPROVE: (id) => `/api/v1/ar/invoices/${id}/approve`,
+    INVOICE_FINALIZE: (id) => `/api/v1/ar/invoices/${id}/finalize`,
+    INVOICE_VOID: (id) => `/api/v1/ar/invoices/${id}/void`,
+    INVOICE_MARK_PAID: (id) => `/api/v1/ar/invoices/${id}/mark-paid`,
+    // Payments
+    PAYMENTS: '/api/v1/ar/payments',
+    PAYMENT: (id) => `/api/v1/ar/payments/${id}`,
+    PAYMENT_ALLOCATE: (id) => `/api/v1/ar/payments/${id}/allocate`,
+    PAYMENT_DEALLOCATE: (id) => `/api/v1/ar/payments/${id}/deallocate`,
+    PAYMENT_REVERSE: (id) => `/api/v1/ar/payments/${id}/reverse`,
+    PAYMENT_ADVANCE: '/api/v1/ar/payments/advance',
+    PAYMENT_BY_INVOICE: (id) => `/api/v1/ar/payments/invoice/${id}`,
+    PAYMENT_BY_CUSTOMER: (id) => `/api/v1/ar/payments/customer/${id}`,
+    PAYMENT_SUMMARY: (id) => `/api/v1/ar/payments/summary/${id}`,
+    PAYMENT_ALLOCATIONS: (id) => `/api/v1/ar/payments/${id}/allocations`,
+    INVOICE_ALLOCATIONS: (id) => `/api/v1/ar/invoices/${id}/allocations`,
+    // Credit Notes
+    CREDIT_NOTES: '/api/v1/ar/credit-notes',
+    CREDIT_NOTE: (id) => `/api/v1/ar/credit-notes/${id}`,
+    INVOICE_CREDIT_NOTES: (id) => `/api/v1/ar/invoices/${id}/credit-notes`,
+    CREDIT_NOTE_APPROVE: (id) => `/api/v1/ar/credit-notes/${id}/approve`,
+    CREDIT_NOTE_REJECT: (id) => `/api/v1/ar/credit-notes/${id}/reject`,
+    // Reports
+    REPORTS_DASHBOARD: '/api/v1/ar/reports/dashboard',
+    REPORTS_AGING: '/api/v1/ar/reports/aging',
+    REPORTS_RECEIVABLES: '/api/v1/ar/reports/receivables',
+    REPORTS_REVENUE: '/api/v1/ar/reports/revenue',
+    REPORTS_OVERDUE: '/api/v1/ar/reports/overdue',
+    REPORTS_PAYMENT_TRENDS: '/api/v1/ar/reports/payment-trends',
+  },
 };
+
+const CURRENCY_METADATA = {
+  INR: { symbol: '₹', name: 'Indian Rupee', locale: 'en-IN' },
+  USD: { symbol: '$', name: 'US Dollar', locale: 'en-US' },
+  AUD: { symbol: 'A$', name: 'Australian Dollar', locale: 'en-AU' },
+  EURO: { symbol: '€', name: 'Euro', locale: 'en-GB' },
+  GBP: { symbol: '£', name: 'British Pound', locale: 'en-GB' },
+};
+
+export const CURRENCY_CONFIG = {
+  USD: { locale: 'en-US', currency: 'USD', symbol: '$' },
+  INR: { locale: 'en-IN', currency: 'INR', symbol: '₹' },
+  AUD: { locale: 'en-AU', currency: 'AUD', symbol: 'A$' },
+  EURO: { locale: 'en-GB', currency: 'EUR', symbol: '€' },
+  EUR: { locale: 'en-GB', currency: 'EUR', symbol: '€' },
+  GBP: { locale: 'en-GB', currency: 'GBP', symbol: '£' },
+};
+
+const buildCurrencyOption = (code) => ({
+  value: code,
+  shortLabel: `${code} (${CURRENCY_METADATA[code].symbol})`,
+  longLabel: `${code} (${CURRENCY_METADATA[code].name})`,
+});
+
+export const INVOICE_CURRENCY_OPTIONS = ['INR', 'USD', 'AUD'].map(buildCurrencyOption);
+
+export const CURRENCY_RATE_OPTIONS = ['INR', 'USD', 'AUD', 'EURO', 'GBP'].map(buildCurrencyOption);
 
 export const SIDEBAR_ITEMS = {
   BUILD: {
@@ -177,8 +266,6 @@ export const PAGE_PADDING = 160; // header + footer space
  *   [type]: {
  *     [template]: {
  *       preview: Component,     // HTML-based component for in-app preview (React component)
- *       download: Component,    // PDF-optimized component for downloads (@react-pdf/renderer component)
- *       docx: AsyncFunction,    // DOCX generator function for downloads (docx library)
  *       metadata: {
  *         name: string,
  *         description: string,
@@ -192,17 +279,12 @@ export const PAGE_PADDING = 160; // header + footer space
  * Usage:
  * - Backend sends: { type: 'resume', template: 'professional' }
  * - Preview: TEMPLATE_REGISTRY['resume']['professional'].preview
- * - PDF Download: TEMPLATE_REGISTRY['resume']['professional'].download
- * - DOCX Download: TEMPLATE_REGISTRY['resume']['professional'].docx
+ * - Download templates are lazy-loaded via template-util download loader map
  */
 export const TEMPLATE_REGISTRY = {
   resume: {
     professional: {
       preview: professionalTemplate,
-      download: {
-        pdf: professionalDlTemplate, // PDF download
-        docx: professionalDlDocxTemplate, // DOCX download
-      },
       metadata: {
         name: 'Professional Resume',
         description: 'Professional Resume template with clean layout',

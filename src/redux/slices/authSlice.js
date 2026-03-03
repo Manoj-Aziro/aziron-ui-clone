@@ -3,6 +3,8 @@ import axios from 'axios';
 import { jwtDecode } from 'jwt-decode';
 
 import { API_ENDPOINTS } from '@/constants';
+import { joinBackendUrl } from '@/lib/backendUrl';
+import { clearVaultCache } from '@/utils/vault-cache';
 
 export const initialAuthState = {
   isAuthenticated: false,
@@ -26,7 +28,7 @@ export const login = createAsyncThunk(
       };
 
       const response = await axios.post(
-        `${import.meta.env.VITE_BACKEND_BASE_URL}${API_ENDPOINTS.AUTH.LOGIN}`,
+        joinBackendUrl(API_ENDPOINTS.AUTH.LOGIN),
         { username, password },
         config
       );
@@ -42,70 +44,63 @@ export const login = createAsyncThunk(
   }
 );
 
-export const ssoLogin = createAsyncThunk(
-  'auth/ssoLogin',
-  async (code, { rejectWithValue }) => {
-    try {
-      const backendUrl = import.meta.env.VITE_BACKEND_BASE_URL;
-      const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+export const ssoLogin = createAsyncThunk('auth/ssoLogin', async (code, { rejectWithValue }) => {
+  try {
+    const clientId = import.meta.env.VITE_MICROSOFT_CLIENT_ID;
+    const tenantId = import.meta.env.VITE_MICROSOFT_TENANT_ID || 'common';
 
-      if (!backendUrl) {
-        throw new Error('VITE_BACKEND_BASE_URL is not defined in environment variables');
-      }
+    if (!clientId) {
+      throw new Error('VITE_MICROSOFT_CLIENT_ID is not defined in environment variables');
+    }
 
-      if (!clientId) {
-        throw new Error('VITE_GOOGLE_CLIENT_ID is not defined in environment variables');
-      }
+    const config = {
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+    };
 
-      const config = {
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-      };
+    const searchParams = new window.URLSearchParams(window.location.search);
+    const redirectUri = `${window.location.origin}/auth/callback`;
 
-      const searchParams = new URLSearchParams(window.location.search);
-      const redirectUri = `${window.location.origin}/auth/callback`;
+    const ssoPayload = {
+      authType: 'sso',
+      provider: 'azure',
+      provider_info: {
+        code,
+        providerType: 'oauth',
+        provider: 'azure',
+        redirectUri,
+        clientId,
+        tenantId,
+        scope: searchParams.get('scope'),
+        state: searchParams.get('state'),
+        session_state: searchParams.get('session_state'),
+        prompt: searchParams.get('prompt'),
+      },
+    };
 
-      const ssoPayload = {
-        authType: 'sso',
-        provider: 'Google',
-        provider_info: {
-          code: code,
-          providerType: 'oauth',
-        provider: 'Google',
-          redirectUri: redirectUri,
-          clientId: clientId,
-          scope: searchParams.get('scope'),
-          authuser: searchParams.get('authuser'),
-          hd: searchParams.get('hd'),
-          prompt: searchParams.get('prompt'),
-        },
-      };
+    const response = await axios.post(joinBackendUrl(API_ENDPOINTS.AUTH.LOGIN), ssoPayload, config);
 
-      const response = await axios.post(
-        `${backendUrl}${API_ENDPOINTS.AUTH.LOGIN}`,
-        ssoPayload,
-        config
-      );
-
-      return response.data;
-    } catch (error) {
-      if (error.response && error.response.data) {
-        return rejectWithValue(error.response.data);
-      } else {
-        return rejectWithValue(error.message);
-      }
+    return response.data;
+  } catch (error) {
+    if (error.response && error.response.data) {
+      return rejectWithValue(error.response.data);
+    } else {
+      return rejectWithValue(error.message);
     }
   }
-);
+});
 
 const authSlice = createSlice({
   name: 'auth',
   initialState: initialAuthState,
   reducers: {
     logout: (state) => {
+      // Clear vault cache on logout for security
+      clearVaultCache();
+
       state.isAuthenticated = false;
       state.user = null;
       state.token = null;
@@ -116,6 +111,9 @@ const authSlice = createSlice({
       state.error = null;
     },
     resetAuth: (state) => {
+      // Clear vault cache on reset for security
+      clearVaultCache();
+
       state.isAuthenticated = false;
       state.user = null;
       state.token = null;
