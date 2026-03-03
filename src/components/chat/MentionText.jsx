@@ -18,7 +18,7 @@ export function MentionText({ text, trigger = '/', className, vaultKeys = [] }) 
   const validKeys = new Set(vaultKeys);
 
   return (
-    <span className={cn('whitespace-pre-wrap', className)}>
+    <span className={cn('whitespace-pre-wrap break-words overflow-wrap-anywhere', className)}>
       {parts.map((part, index) => {
         // Check if this part is a mention
         if (part.startsWith(trigger) && part.length > 1) {
@@ -37,7 +37,11 @@ export function MentionText({ text, trigger = '/', className, vaultKeys = [] }) 
             );
           }
         }
-        return <span key={index}>{part}</span>;
+        return (
+          <span key={index} className="break-all">
+            {part}
+          </span>
+        );
       })}
     </span>
   );
