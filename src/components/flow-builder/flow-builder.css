@@ -96,6 +96,7 @@
   word-break: normal;
   overflow-wrap: normal;
   tab-size: 2;
+  line-height: 1.6;
 }
 
 .flow-builder__payload-wrap [data-streamdown='code-block'] {
@@ -110,15 +111,20 @@
 .flow-builder__payload-wrap [data-streamdown='code-block-body'] code > span {
   position: relative;
   display: block;
-  padding-left: calc(2.8ch + 0.5rem);
+  padding-left: calc(2.8ch + 0.75rem);
+  line-height: 1.6;
+  min-height: 1.6em;
 }
 
 .flow-builder__payload-wrap [data-streamdown='code-block-body'] code > span::before {
   position: absolute;
   left: 0;
+  top: 0;
   width: 2.8ch;
   text-align: right;
   color: var(--flow-text-muted, #94a3b8);
+  line-height: inherit;
+  padding-right: 0.5rem;
 }
 
 .flow-builder__palette {
