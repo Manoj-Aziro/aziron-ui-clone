@@ -273,12 +273,12 @@ function Flows() {
 
   const isFlowSidebarOpen = Boolean(
     isBuilderView &&
-    flowId &&
-    isAgentSidebarOpen &&
-    selectedAgent &&
-    selectedAgent.isFlow &&
-    String(selectedAgent.id) === String(flowId) &&
-    rightSidebarContainerRef?.current
+      flowId &&
+      isAgentSidebarOpen &&
+      selectedAgent &&
+      selectedAgent.isFlow &&
+      String(selectedAgent.id) === String(flowId) &&
+      rightSidebarContainerRef?.current
   );
 
   const hasFlows = flows.length > 0;
@@ -439,7 +439,7 @@ function Flows() {
               <CardFooter className="flex items-center justify-between border-t border-border p-2 min-w-0">
                 <span className="text-xs text-muted-foreground truncate">
                   Start node:{' '}
-                  <span className="text-white">
+                  <span className="text-foreground font-medium">
                     {flow.start_node || flow.startNode || 'Not set'}
                   </span>
                 </span>
