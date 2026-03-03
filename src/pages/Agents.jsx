@@ -156,7 +156,13 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
           ) : null}
         </span>
         <span className="text-xs text-muted-foreground truncate">
-          <b>{providerLabel}</b> {providerLabel && modelLabel && <span>-</span>} {modelLabel}
+          {providerLabel || modelLabel ? (
+            <>
+              {providerLabel && <b>{providerLabel}</b>}
+              {providerLabel && modelLabel && <span className="mx-1">-</span>}
+              {modelLabel}
+            </>
+          ) : null}
         </span>
       </CardFooter>
     </Card>
