@@ -95,8 +95,6 @@ export default function CurrencyRates() {
       month: '',
       currency_code: 'INR',
       conversion_rate: '',
-      division: 'Aziro India',
-      billing_book: 'India Billing',
     },
   });
 
@@ -111,8 +109,6 @@ export default function CurrencyRates() {
       month: '',
       currency_code: 'INR',
       conversion_rate: '',
-      division: 'Aziro India',
-      billing_book: 'India Billing',
     });
     setIsDialogOpen(true);
   };
@@ -124,8 +120,6 @@ export default function CurrencyRates() {
       month: toMonthInputValue(rate.month),
       currency_code: rate.currency_code || rate.currency || 'INR',
       conversion_rate: String(rate.conversion_rate ?? rate.rate ?? ''),
-      division: rate.division || 'Aziro India',
-      billing_book: rate.billing_book || 'India Billing',
     });
     setIsDialogOpen(true);
   };
@@ -136,8 +130,6 @@ export default function CurrencyRates() {
         month: toMonthPayloadValue(data.month),
         currency_code: data.currency_code,
         conversion_rate: parseFloat(data.conversion_rate),
-        division: data.division.trim(),
-        billing_book: data.billing_book.trim(),
       };
 
       if (isEditMode) {
@@ -375,56 +367,6 @@ export default function CurrencyRates() {
                         placeholder="e.g., 83.5000"
                       />
                     </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="division"
-                rules={{ required: 'Division is required' }}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Division *</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select division" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="Aziro India">Aziro India</SelectItem>
-                        <SelectItem value="Aziro India - Export">Aziro India - Export</SelectItem>
-                        <SelectItem value="Aziro US">Aziro US</SelectItem>
-                        <SelectItem value="Gophers India">Gophers India</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="billing_book"
-                rules={{ required: 'Billing book is required' }}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Billing Book *</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select billing book" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="Aziro India">Aziro India</SelectItem>
-                        <SelectItem value="Aziro India - Export">Aziro India - Export</SelectItem>
-                        <SelectItem value="India Billing">India Billing</SelectItem>
-                        <SelectItem value="US Billing">US Billing</SelectItem>
-                      </SelectContent>
-                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
