@@ -577,11 +577,6 @@ function FlowBuilderCanvas({
       }
       const responsePayload = response?.data ?? response;
 
-      console.info('[FlowBuilder] Flow executions API response', {
-        flowId,
-        payload: responsePayload,
-      });
-
       const nextExecutionHistory = normalizeFlowExecutionHistory(responsePayload);
       setExecutionHistory(nextExecutionHistory);
 
@@ -623,44 +618,34 @@ function FlowBuilderCanvas({
     fetchExecutionHistory();
   }, [fetchExecutionHistory, flowId]);
 
-  const handleExecutionSelect = useCallback(
-    async (execution) => {
-      const executionId = execution?.id ? String(execution.id) : '';
-      if (!executionId) {
+  const handleExecutionSelect = useCallback(async (execution) => {
+    const executionId = execution?.id ? String(execution.id) : '';
+    if (!executionId) {
+      return;
+    }
+
+    setSelectedExecutionId(executionId);
+    setIsExecutionConversationLoading(true);
+    const requestId = executionConversationRequestIdRef.current + 1;
+    executionConversationRequestIdRef.current = requestId;
+
+    try {
+      await getExecutionConversation(executionId);
+      if (requestId !== executionConversationRequestIdRef.current) {
         return;
       }
-
-      setSelectedExecutionId(executionId);
-      setIsExecutionConversationLoading(true);
-      const requestId = executionConversationRequestIdRef.current + 1;
-      executionConversationRequestIdRef.current = requestId;
-
-      try {
-        const response = await getExecutionConversation(executionId);
-        if (requestId !== executionConversationRequestIdRef.current) {
-          return;
-        }
-        const responsePayload = response?.data ?? response;
-
-        console.info('[FlowBuilder] Execution conversation API response', {
-          flowId,
-          executionId,
-          payload: responsePayload,
-        });
-      } catch (error) {
-        if (requestId !== executionConversationRequestIdRef.current) {
-          return;
-        }
-        console.error('Failed to fetch execution conversation:', error);
-        toast.error(error?.message || 'Unable to load execution conversation');
-      } finally {
-        if (requestId === executionConversationRequestIdRef.current) {
-          setIsExecutionConversationLoading(false);
-        }
+    } catch (error) {
+      if (requestId !== executionConversationRequestIdRef.current) {
+        return;
       }
-    },
-    [flowId]
-  );
+      console.error('Failed to fetch execution conversation:', error);
+      toast.error(error?.message || 'Unable to load execution conversation');
+    } finally {
+      if (requestId === executionConversationRequestIdRef.current) {
+        setIsExecutionConversationLoading(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') {
