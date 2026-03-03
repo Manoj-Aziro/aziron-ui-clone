@@ -176,7 +176,7 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
                 )}
 
                 {hasStreamInput && (
-                  <div className="mt-3">
+                  <div className={hasNodeInputCode ? 'mt-3' : ''}>
                     <Label className="text-xs">Node Input</Label>
                     <div className="mt-1 max-h-56 overflow-auto rounded border border-border bg-muted/40 p-1.5 text-[11px] leading-relaxed">
                       <Streamdown
