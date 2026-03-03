@@ -169,7 +169,6 @@ const buildCustomerPayload = (formData) => {
     'primary_contact_phone',
     'email',
     'country',
-    'address',
     'city',
     'state',
     'postal_code',
@@ -181,6 +180,12 @@ const buildCustomerPayload = (formData) => {
       payload[field] = value;
     }
   });
+
+  // 'address' in the form maps to 'billing_address' in the API
+  const addressValue = toTrimmedString(formData.address);
+  if (addressValue) {
+    payload.billing_address = addressValue;
+  }
 
   return payload;
 };
