@@ -20,6 +20,7 @@
   --flow-handle-inner: var(--background);
   --flow-chip-bg: var(--secondary);
   --flow-chip-text: var(--secondary-foreground);
+  --flow-code-line-height: 1.6;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -104,6 +105,7 @@
   word-break: normal;
   overflow-wrap: normal;
   tab-size: 2;
+  line-height: var(--flow-code-line-height);
 }
 
 .flow-builder__payload-wrap [data-streamdown='code-block'] {
@@ -118,15 +120,20 @@
 .flow-builder__payload-wrap [data-streamdown='code-block-body'] code > span {
   position: relative;
   display: block;
-  padding-left: calc(2.8ch + 0.5rem);
+  padding-left: calc(2.8ch + 0.75rem);
+  line-height: var(--flow-code-line-height);
+  min-height: calc(var(--flow-code-line-height) * 1em);
 }
 
 .flow-builder__payload-wrap [data-streamdown='code-block-body'] code > span::before {
   position: absolute;
   left: 0;
+  top: 0;
   width: 2.8ch;
   text-align: right;
   color: var(--flow-text-muted, #94a3b8);
+  line-height: inherit;
+  padding-right: 0.5rem;
 }
 
 .flow-builder__palette {
