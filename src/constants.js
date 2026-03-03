@@ -28,11 +28,15 @@ export const API_ENDPOINTS = {
   FLOWS: {
     GET_ALL: '/api/v1/flows', // GET all flows
     GET_ONE: (flowId) => `/api/v1/flows/${flowId}`, // GET single flow
+    GET_EXECUTIONS: (flowId) => `/api/v1/flows/${flowId}/executions`, // GET flow executions
     GET_VERSIONS: (flowId) => `/api/v1/flows/${flowId}/versions`, // GET flow versions list
     GET_VERSION: (flowId, version) => `/api/v1/flows/${flowId}/versions/${version}`, // GET specific flow version
     CREATE: '/api/v1/flows', // POST create flow
     UPDATE: (flowId) => `/api/v1/flows/${flowId}`, // PUT/PATCH update flow
     DELETE: (flowId) => `/api/v1/flows/${flowId}`, // DELETE flow
+  },
+  EXECUTIONS: {
+    GET_CONVERSATION: (executionId) => `/api/v1/executions/${executionId}/conversation`,
   },
   CHAT: {
     POST_MESSAGE: (agentId) => `/api/v1/agents/${agentId}/message`,
