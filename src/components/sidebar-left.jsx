@@ -1,4 +1,4 @@
-import { Command, LifeBuoy, Settings2, Sparkles, User2, ChevronUp } from 'lucide-react';
+import { Command, LifeBuoy, Settings2, Sparkles, User2, ChevronUp, Code2 } from 'lucide-react';
 
 import {
   ComputerIcon,
@@ -10,11 +10,15 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 
-import { APP_NAME } from '@/constants';
 import { NavMain } from '@/components/nav-main';
 import { TeamSwitcher } from '@/components/team-switcher';
-import { useAuthUser, useAuthActions, isAdminUser } from '@/hooks/use-auth';
-import { useNavigate } from 'react-router-dom';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu';
 import {
   Sidebar,
   SidebarContent,
@@ -25,14 +29,11 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from '@/components/ui/sidebar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+
+import { APP_NAME } from '@/constants';
 import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
+import { isAdminUser, useAuthActions, useAuthUser } from '@/hooks/use-auth';
+import { useNavigate } from 'react-router-dom';
 
 const DEFAULT_DATA = {
   teams: [
@@ -74,6 +75,12 @@ const DEFAULT_DATA = {
     {
       label: 'PLATFORM',
       items: [
+        {
+          title: 'Workspace',
+          url: '/workspace',
+          icon: Code2,
+          description: 'Launch your development environment with VS Code',
+        },
         {
           title: 'Knowledge Hub',
           url: '/knowledge-hub',
@@ -205,20 +212,23 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
     .filter((section) => section.items.length > 0);
 
   return (
-    <Sidebar className="border-r-0 p-2 bg-sidebar" {...props}>
-      <SidebarHeader>
+    <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar" {...props}>
+      <SidebarHeader className="px-0">
         <TeamSwitcher />
       </SidebarHeader>
-      <SidebarContent>
+
+      <SidebarContent style={{ scrollbarGutter: 'stable' }}>
         <NavMain items={filteredNavMain} />
       </SidebarContent>
+
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <SidebarMenuButton className="h-auto py-2">
+                <SidebarMenuButton className="h-auto py-2 -ml-2">
                   <User2 />
+
                   <div className="grid flex-1 text-left leading-tight">
                     <span className="truncate text-sm font-medium">{userName}</span>
                     <span className="truncate text-xs text-sidebar-foreground/70">

@@ -1,6 +1,24 @@
 import apiClient from '@/lib/apiClient';
 import { API_ENDPOINTS } from '@/constants';
 
+<<<<<<< HEAD
+=======
+export const mockGetAgents = async () => {
+  if (!import.meta.env.DEV) {
+    console.warn('[mockGetAgents] Mock agents are only available in development builds.');
+    return { data: [] };
+  }
+
+  const { MOCK_AGENTS } = await import('./mockAgents');
+
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      resolve({ data: MOCK_AGENTS });
+    }, 600);
+  });
+};
+
+>>>>>>> d028e683c4b0d4b81aef89873932cc81be20070d
 export const login = (data) => {
   return apiClient.post(API_ENDPOINTS.AUTH.LOGIN, data, { skipAuth: true });
 };
@@ -37,6 +55,24 @@ export const getFlows = () => {
 
 export const getFlow = (flowId) => {
   return apiClient.get(API_ENDPOINTS.FLOWS.GET_ONE(flowId));
+};
+
+export const getFlowExecutions = (flowId) => {
+  return apiClient.get(API_ENDPOINTS.FLOWS.GET_EXECUTIONS(flowId), {
+    params: { debug: false },
+  });
+};
+
+export const getFlowVersions = (flowId) => {
+  return apiClient.get(API_ENDPOINTS.FLOWS.GET_VERSIONS(flowId));
+};
+
+export const getFlowVersion = (flowId, version) => {
+  return apiClient.get(API_ENDPOINTS.FLOWS.GET_VERSION(flowId, version));
+};
+
+export const getExecutionConversation = (executionId) => {
+  return apiClient.get(API_ENDPOINTS.EXECUTIONS.GET_CONVERSATION(executionId));
 };
 
 export const createFlow = (data) => {

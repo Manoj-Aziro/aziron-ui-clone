@@ -36,6 +36,7 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { MonthSelect } from '@/components/invoice/MonthSelect';
 import {
   Select,
   SelectContent,
@@ -52,7 +53,14 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMedia } from '@/components/ui/empty';
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+  EmptyContent,
+  EmptyMedia,
+} from '@/components/ui/empty';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
@@ -87,8 +95,6 @@ export default function CurrencyRates() {
       month: '',
       currency_code: 'INR',
       conversion_rate: '',
-      division: 'Aziro India',
-      billing_book: 'India Billing',
     },
   });
 
@@ -103,8 +109,6 @@ export default function CurrencyRates() {
       month: '',
       currency_code: 'INR',
       conversion_rate: '',
-      division: 'Aziro India',
-      billing_book: 'India Billing',
     });
     setIsDialogOpen(true);
   };
@@ -116,8 +120,6 @@ export default function CurrencyRates() {
       month: toMonthInputValue(rate.month),
       currency_code: rate.currency_code || rate.currency || 'INR',
       conversion_rate: String(rate.conversion_rate ?? rate.rate ?? ''),
-      division: rate.division || 'Aziro India',
-      billing_book: rate.billing_book || 'India Billing',
     });
     setIsDialogOpen(true);
   };
@@ -128,8 +130,6 @@ export default function CurrencyRates() {
         month: toMonthPayloadValue(data.month),
         currency_code: data.currency_code,
         conversion_rate: parseFloat(data.conversion_rate),
-        division: data.division.trim(),
-        billing_book: data.billing_book.trim(),
       };
 
       if (isEditMode) {
@@ -173,9 +173,7 @@ export default function CurrencyRates() {
       id: 'conversion_rate',
       header: 'Exchange Rate',
       cell: (info) => (
-        <span className="font-medium">
-          ₹{parseFloat(info.getValue()).toFixed(4)}
-        </span>
+        <span className="font-medium">₹{parseFloat(info.getValue()).toFixed(4)}</span>
       ),
     }),
     columnHelper.accessor('updated_by', {
@@ -186,11 +184,13 @@ export default function CurrencyRates() {
       header: 'Last Updated',
       cell: (info) => (
         <span className="text-muted-foreground">
-          {info.getValue() ? new Date(info.getValue()).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          }) : '-'}
+          {info.getValue()
+            ? new Date(info.getValue()).toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+              })
+            : '-'}
         </span>
       ),
     }),
@@ -198,11 +198,7 @@ export default function CurrencyRates() {
       id: 'actions',
       header: 'Actions',
       cell: (props) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => handleEdit(props.row.original)}
-        >
+        <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
           <Edit className="h-4 w-4" />
         </Button>
       ),
@@ -236,7 +232,9 @@ export default function CurrencyRates() {
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
           <p className="font-medium">Error loading currency rates</p>
-          <p className="text-sm text-destructive/80">{getErrorMessage(error, 'Failed to load currency rates')}</p>
+          <p className="text-sm text-destructive/80">
+            {getErrorMessage(error, 'Failed to load currency rates')}
+          </p>
         </div>
       )}
 
@@ -311,7 +309,7 @@ export default function CurrencyRates() {
                   <FormItem>
                     <FormLabel>Month *</FormLabel>
                     <FormControl>
-                      <Input {...field} type="month" />
+                      <MonthSelect value={field.value} onChange={field.onChange} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -355,7 +353,7 @@ export default function CurrencyRates() {
                       return 'Rate must be a positive number';
                     }
                     return true;
-                  }
+                  },
                 }}
                 render={({ field }) => (
                   <FormItem>
@@ -368,42 +366,6 @@ export default function CurrencyRates() {
                         min="0"
                         placeholder="e.g., 83.5000"
                       />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="division"
-                rules={{
-                  required: 'Division is required',
-                  validate: (value) => (value?.trim() ? true : 'Division is required'),
-                }}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Division *</FormLabel>
-                    <FormControl>
-                      <Input {...field} placeholder="e.g., Aziro India" />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="billing_book"
-                rules={{
-                  required: 'Billing book is required',
-                  validate: (value) => (value?.trim() ? true : 'Billing book is required'),
-                }}
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Billing Book *</FormLabel>
-                    <FormControl>
-                      <Input {...field} placeholder="e.g., India Billing" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

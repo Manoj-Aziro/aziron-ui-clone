@@ -1,69 +1,84 @@
+import PropTypes from 'prop-types';
+import { AlertTriangle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogFooter,
-  DialogTitle,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
 
-export function ConfirmDialog({
+export default function ConfirmDialog({
   open,
-  title,
-  description,
+  onClose,
   onConfirm,
-  onCancel,
-  onOpenChange,
-  confirmText,
-  confirmLabel = 'Delete',
-  cancelLabel = 'Cancel',
+  title = 'Are you sure?',
+  description,
+  confirmText = 'Confirm',
+  cancelText = 'Cancel',
   loading = false,
-  disabled = false,
-  variant = 'destructive',
+  variant = 'destructive', // destructive | default
+  icon: Icon = AlertTriangle,
+  size = 'sm', // sm | md | lg
+  children,
 }) {
-  const resolvedConfirmLabel = confirmText || confirmLabel;
-
-  const handleOpenChange = (nextOpen) => {
-    if (onOpenChange) {
-      onOpenChange(nextOpen);
-      return;
-    }
-
-    if (!nextOpen) {
-      onCancel?.();
-    }
-  };
-
-  const handleCancel = () => {
-    if (onCancel) {
-      onCancel();
-      return;
-    }
-    onOpenChange?.(false);
+  const maxWidthMap = {
+    sm: 'max-w-sm',
+    md: 'max-w-md',
+    lg: 'max-w-lg',
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className={`${maxWidthMap[size]} p-0`}>
+        <DialogHeader className="border-b py-3">
+          <DialogTitle>
+            <div className="flex items-center gap-4 px-6">
+              {Icon && (
+                <span className="bg-destructive/20 p-2 rounded-md">
+                  <Icon className="h-5 w-5 text-destructive" />
+                </span>
+              )}
+              {title}
+            </div>
+          </DialogTitle>
         </DialogHeader>
-        <DialogFooter>
-          <Button variant="outline" onClick={handleCancel} disabled={loading || disabled}>
-            {cancelLabel}
-          </Button>
+        <DialogDescription asChild>
+          <div className="px-6 py-8 text-sm text-muted-foreground text-center">
+            {children || description}
+          </div>
+        </DialogDescription>
+        <DialogFooter className="border-t px-6 py-3 flex gap-3">
           <Button
-            variant={variant}
-            onClick={onConfirm}
-            disabled={loading || disabled}
-            aria-busy={loading}
+            variant="outline"
+            onClick={() => onClose(false)}
+            disabled={loading}
+            className="flex-1"
           >
-            {resolvedConfirmLabel}
+            {cancelText}
+          </Button>
+          <Button variant={variant} onClick={onConfirm} disabled={loading} className="flex-1">
+            {loading ? 'Processing...' : confirmText}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
+
+ConfirmDialog.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+  onConfirm: PropTypes.func.isRequired,
+  title: PropTypes.string,
+  description: PropTypes.node,
+  confirmText: PropTypes.string,
+  cancelText: PropTypes.string,
+  loading: PropTypes.bool,
+  variant: PropTypes.string,
+  icon: PropTypes.elementType,
+  size: PropTypes.oneOf(['sm', 'md', 'lg']),
+  children: PropTypes.node,
+};

@@ -109,6 +109,19 @@ export default function InvoiceCreate() {
     }
   }, [watchedValues.customer_id, watchedValues.project_id, projects, form]);
 
+  // Auto-select currency when customer changes
+  useEffect(() => {
+    if (selectedCustomer?.supported_currencies?.length > 0) {
+      // Auto-select first supported currency if current currency is not supported
+      const currentCurrency = watchedValues.currency;
+      const isCurrencySupported = selectedCustomer.supported_currencies.includes(currentCurrency);
+      
+      if (!isCurrencySupported) {
+        form.setValue('currency', selectedCustomer.supported_currencies[0]);
+      }
+    }
+  }, [selectedCustomer, watchedValues.currency, form]);
+
   // Currency conversion effect
   useEffect(() => {
     const fetchConversion = async () => {
@@ -512,20 +525,38 @@ export default function InvoiceCreate() {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Currency *</FormLabel>
-                        <Select onValueChange={field.onChange} value={field.value}>
+                        <Select
+                          onValueChange={field.onChange}
+                          value={field.value}
+                          disabled={!selectedCustomer}
+                        >
                           <FormControl>
                             <SelectTrigger>
-                              <SelectValue placeholder="Select currency" />
+                              <SelectValue placeholder={selectedCustomer ? "Select currency" : "Select customer first"} />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
-                            {INVOICE_CURRENCY_OPTIONS.map((currency) => (
-                              <SelectItem key={currency.value} value={currency.value}>
-                                {currency.shortLabel}
+                            {selectedCustomer?.supported_currencies?.length > 0 ? (
+                              selectedCustomer.supported_currencies.map((currencyCode) => {
+                                const currencyOption = INVOICE_CURRENCY_OPTIONS.find(
+                                  (opt) => opt.value === currencyCode
+                                );
+                                return currencyOption ? (
+                                  <SelectItem key={currencyOption.value} value={currencyOption.value}>
+                                    {currencyOption.shortLabel}
+                                  </SelectItem>
+                                ) : null;
+                              })
+                            ) : (
+                              <SelectItem value="" disabled>
+                                No currencies configured for this customer
                               </SelectItem>
-                            ))}
+                            )}
                           </SelectContent>
                         </Select>
+                        <FormDescription>
+                          Only currencies supported by the selected customer are shown
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}

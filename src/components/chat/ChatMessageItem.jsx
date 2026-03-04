@@ -7,6 +7,9 @@ import { extractDocumentData } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
 import FileMessageBubble from './FileMessageBubble';
+import { code } from '@streamdown/code';
+import { useTheme } from 'next-themes';
+import MentionText from './MentionText';
 
 const resolveSender = (message) => {
   if (typeof message?.sender === 'string') {
@@ -42,7 +45,12 @@ export function ChatMessageItem({
   onDocumentDownload,
   onDocumentPreview,
   onFileAttachmentClick,
+  vaultKeys = [],
 }) {
+  const { resolvedTheme } = useTheme();
+
+  const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
+
   const sender = resolveSender(message);
   const content = resolveContent(message);
   const isAgentMessage = sender === 'agent';
@@ -121,6 +129,10 @@ export function ChatMessageItem({
                   className="prose prose-sm max-w-none dark:prose-invert"
                   animated
                   isAnimating={isStreaming}
+                  plugins={{
+                    code,
+                  }}
+                  shikiTheme={shikiTheme}
                 >
                   {content}
                 </Streamdown>
@@ -139,10 +151,10 @@ export function ChatMessageItem({
                   }
                 />
               ))}
-              {content.trim() && <div className="whitespace-pre-wrap">{content}</div>}
+              {content.trim() && <MentionText text={content} vaultKeys={vaultKeys} />}
             </div>
           ) : (
-            <div className="whitespace-pre-wrap">{content}</div>
+            <MentionText text={content} vaultKeys={vaultKeys} />
           )}
         </div>
         {!isAgentMessage && message?.aborted && (
@@ -172,6 +184,7 @@ ChatMessageItem.propTypes = {
   onDocumentDownload: PropTypes.func,
   onDocumentPreview: PropTypes.func,
   onFileAttachmentClick: PropTypes.func,
+  vaultKeys: PropTypes.arrayOf(PropTypes.string),
 };
 
 export default ChatMessageItem;

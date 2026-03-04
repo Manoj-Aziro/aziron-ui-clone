@@ -24,7 +24,6 @@ import { Plus } from 'lucide-react';
 
 import { SidebarLeft } from '@/components/sidebar-left';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { APP_NAME } from '@/constants';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 
@@ -32,6 +31,7 @@ const ROUTE_BREADCRUMBS = {
   '/dashboard': [{ title: 'Home', href: '/dashboard' }, { title: 'Dashboard' }],
   '/agents': [{ title: 'Home', href: '/agents' }, { title: 'Agents' }],
   '/flows': [{ title: 'Home', href: '/agents' }, { title: 'Flows' }],
+  '/workspace': [{ title: 'Platform', href: '/workspace' }, { title: 'Workspace' }],
   '/logs': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Logs' }],
   '/vaults': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Vaults' }],
   '/connectors': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Connectors' }],
@@ -160,13 +160,10 @@ export function AppLayout({ children }) {
         <SidebarLeft />
         <SidebarInset className={cn('min-h-0 overflow-hidden')}>
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-            <header className="flex h-16 items-center gap-2 border-b px-4">
+            <header className="flex items-center gap-2 border-b px-4 py-2">
               <div className="flex flex-1 items-center gap-3">
                 <SidebarCollapseToggle />
                 <div className="flex flex-1 flex-col gap-1">
-                  <span className="text-xs font-medium uppercase text-muted-foreground">
-                    {APP_NAME}
-                  </span>
                   <Breadcrumb>
                     <BreadcrumbList>
                       {breadcrumbItems.map((item, index) => {
@@ -192,7 +189,8 @@ export function AppLayout({ children }) {
               </div>
               <div className="flex items-center gap-2">
                 <Button
-                  className="gap-2 bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
+                  variant="primary"
+                  className="gap-2"
                   onClick={openCreateAgentDialog}
                   size="sm"
                 >

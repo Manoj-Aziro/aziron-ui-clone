@@ -34,10 +34,16 @@ const store = configureStore({
 });
 
 if (typeof window !== 'undefined') {
-  let lastPersistedAuth = JSON.stringify(selectPersistableAuth(store.getState().auth));
+  let lastAuthState = store.getState().auth;
+  let lastPersistedAuth = JSON.stringify(selectPersistableAuth(lastAuthState));
 
   store.subscribe(() => {
     const { auth } = store.getState();
+    if (auth === lastAuthState) {
+      return;
+    }
+
+    lastAuthState = auth;
     const hasToken = Boolean(auth?.token);
 
     if (!hasToken) {

@@ -23,8 +23,13 @@ const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
 const TemplatesPage = lazy(() => import('@/pages/Templates'));
 const UsagePage = lazy(() => import('@/pages/Usage'));
 const ResourcesPage = lazy(() => import('@/pages/Resources'));
+<<<<<<< HEAD
 const SettingsPage = lazy(() => import('@/pages/Settings'));
 const KnowledgeHub = lazy(() => import('./pages/KnowledgeHub'));
+=======
+const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
+const WorkspacePage = lazy(() => import('@/pages/Workspace'));
+>>>>>>> d028e683c4b0d4b81aef89873932cc81be20070d
 
 // Invoice Management Pages (Admin Only)
 const InvoiceDashboard = lazy(() => import('@/pages/invoice/Dashboard'));
@@ -43,6 +48,32 @@ const ReceivablesReportPage = lazy(() => import('@/pages/invoice/reports/Receiva
 const RevenueReportPage = lazy(() => import('@/pages/invoice/reports/RevenueReport'));
 const PaymentTrendsPage = lazy(() => import('@/pages/invoice/reports/PaymentTrends'));
 const OverdueReportPage = lazy(() => import('@/pages/invoice/reports/OverdueInvoices'));
+
+const CHUNK_RELOAD_GUARD_KEY_PREFIX = 'aziron:chunk-reload-once';
+
+const isDynamicImportChunkError = (error) => {
+  const message = String(error?.message || '').toLowerCase();
+  return (
+    message.includes('failed to fetch dynamically imported module') ||
+    message.includes('chunkloaderror') ||
+    message.includes('loading chunk')
+  );
+};
+
+const handleGlobalAppError = (error) => {
+  if (typeof window === 'undefined' || !isDynamicImportChunkError(error)) {
+    return;
+  }
+
+  const release = window.__AZIRON_RELEASE__?.release || 'unknown-release';
+  const guardKey = `${CHUNK_RELOAD_GUARD_KEY_PREFIX}:${release}`;
+  const hasReloaded = window.sessionStorage.getItem(guardKey) === '1';
+
+  if (!hasReloaded) {
+    window.sessionStorage.setItem(guardKey, '1');
+    window.location.reload();
+  }
+};
 
 function RequireAuth() {
   const { isAuthenticated } = useAuth();
@@ -115,6 +146,7 @@ function AuthCallbackRedirect() {
 function App() {
   return (
     <ErrorBoundary
+      onError={handleGlobalAppError}
       fallback={<LoadingScreen message="Something went wrong. Please refresh the page." />}
     >
       <BrowserRouter
@@ -153,7 +185,11 @@ function App() {
                 <Route path="usage" element={<UsagePage />} />
                 <Route path="resources" element={<ResourcesPage />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
+<<<<<<< HEAD
                 <Route path="settings" element={<SettingsPage />} />
+=======
+                <Route path="workspace" element={<WorkspacePage />} />
+>>>>>>> d028e683c4b0d4b81aef89873932cc81be20070d
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Route>

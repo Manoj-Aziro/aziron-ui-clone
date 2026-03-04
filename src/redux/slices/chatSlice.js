@@ -1,10 +1,14 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
+import { joinBackendUrl } from '@/lib/backendUrl';
 import { sanitizeFileName } from '@/utils';
+import { convertVaultMentions } from '@/utils/vault-mentions';
 
 const generateId = () =>
-  typeof window.crypto !== 'undefined' && window.crypto.randomUUID
-    ? window.crypto.randomUUID()
+  typeof globalThis !== 'undefined' &&
+  globalThis.crypto &&
+  typeof globalThis.crypto.randomUUID === 'function'
+    ? globalThis.crypto.randomUUID()
     : `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
 const PREVIEW_VIEW_TYPE = 'preview';
@@ -14,6 +18,18 @@ const DEFAULT_DOCUMENT_NAME = 'document.pdf';
 const initialState = {
   agentChats: {}, // { [agentId]: { messages: [], currentQuery: '', status: 'idle', error: null, conversationId: null } }
 };
+
+const createInitialFlowExecutionState = () => ({
+  executionId: null,
+  flowStatus: 'idle',
+  currentNode: '',
+  progress: null,
+  nodeStatuses: {},
+  nodeDetails: {},
+  events: [],
+  lastEventType: null,
+  updatedAt: null,
+});
 
 const ensureAgentState = (state, agentId) => {
   if (!state.agentChats[agentId]) {
@@ -25,9 +41,27 @@ const ensureAgentState = (state, agentId) => {
       conversationId: null,
       currentUploadMessageId: null,
       activeRequestId: null, // Track active request to prevent stale responses
+      flowExecution: createInitialFlowExecutionState(),
     };
   }
+  if (!state.agentChats[agentId].flowExecution) {
+    state.agentChats[agentId].flowExecution = createInitialFlowExecutionState();
+  }
   return state.agentChats[agentId];
+};
+
+const mapFlowNodeStatusFromEventType = (eventType, existingStatus) => {
+  switch (eventType) {
+    case 'node_started':
+      return 'Executing';
+    case 'node_completed':
+      return 'Completed';
+    case 'node_failed':
+    case 'node_error':
+      return 'Failed';
+    default:
+      return existingStatus || 'Idle';
+  }
 };
 
 const tryParseJson = (value) => {
@@ -171,6 +205,13 @@ const buildDocumentPreviewPayload = ({
   };
 };
 
+export const buildFlowExecuteStreamUrl = (flowId, flowVersion) => {
+  const versionValue =
+    flowVersion === null || flowVersion === undefined ? '' : String(flowVersion).trim();
+  const query = versionValue ? `?version=${encodeURIComponent(versionValue)}` : '';
+  return joinBackendUrl(`/api/v1/flows/${flowId}/execute/stream${query}`);
+};
+
 const parseSseLikeEvents = (rawBody) => {
   if (typeof rawBody !== 'string' || !rawBody.includes('data:')) return [];
   const events = [];
@@ -256,18 +297,20 @@ export const sendAgentMessage = createAsyncThunk(
       files = null,
       fileAttachments = null,
       onUploadProgress = null,
+      vaultKeys = null,
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
-
     try {
       void fileAttachments;
-      const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
+      const apiMessage = convertVaultMentions(message, vaultKeys);
       const state = getState();
       const token = state.auth.token;
       const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
       const activeRequestId = state.chat?.agentChats?.[agentId]?.activeRequestId ?? null;
       const isFlowAgent = agent?.isFlow === true;
+      const flowVersion = agent?.flowVersion ?? null;
+      const flowExecuteStreamUrl = buildFlowExecuteStreamUrl(agentId, flowVersion);
       const firstFile = files && files.length > 0 ? files[0] : null;
 
       // Handle file uploads through flow execution API
@@ -280,7 +323,7 @@ export const sendAgentMessage = createAsyncThunk(
           const apiFormData = new FormData();
           apiFormData.append('embedding_provider', 'openai');
           apiFormData.append('embedding_model', 'text-embedding-3-large');
-          apiFormData.append('user_request', message || '');
+          apiFormData.append('user_request', apiMessage || '');
 
           // For inputs, append as Blob without filename
           const inputsBlob = new Blob(['{}'], { type: 'application/json' });
@@ -332,7 +375,7 @@ export const sendAgentMessage = createAsyncThunk(
             xhr.addEventListener('error', () => reject(new Error('Network error during upload')));
             xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
 
-            xhr.open('POST', `${baseUrl}/api/v1/flows/${agentId}/execute/stream`);
+            xhr.open('POST', flowExecuteStreamUrl);
             xhr.setRequestHeader('Authorization', `Bearer ${token}`);
             xhr.send(apiFormData);
           });
@@ -354,6 +397,7 @@ export const sendAgentMessage = createAsyncThunk(
 
                 try {
                   const parsed = JSON.parse(data);
+                  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
 
                   // Handle resume_json_preview event specifically
                   if (parsed.event?.type === 'resume_json_preview') {
@@ -455,13 +499,13 @@ export const sendAgentMessage = createAsyncThunk(
       // Flow agent without file upload
       if (isFlowAgent) {
         // Execute flow with SSE streaming using fetch
-        const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
+        const response = await fetch(flowExecuteStreamUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ variables: { user_prompt: message } }),
+          body: JSON.stringify({ variables: { user_prompt: apiMessage } }),
           signal, // Pass abort signal to fetch for proper cancellation
         });
 
@@ -503,6 +547,7 @@ export const sendAgentMessage = createAsyncThunk(
                   try {
                     const parsed = JSON.parse(data);
                     hasReceivedData = true;
+                    dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
 
                     // Handle resume_json_preview event specifically
                     if (parsed.event?.type === 'resume_json_preview') {
@@ -564,11 +609,10 @@ export const sendAgentMessage = createAsyncThunk(
       } else {
         // Regular agent message
 
-        const baseStreamUrl = `${baseUrl}/api/v1/agents/${agentId}/stream`;
-
+        const baseStreamPath = `/api/v1/agents/${agentId}/stream`;
         const streamEndpoint = existingConversationId
-          ? `${baseStreamUrl}/${existingConversationId}`
-          : baseStreamUrl;
+          ? joinBackendUrl(`${baseStreamPath}/${existingConversationId}`)
+          : joinBackendUrl(baseStreamPath);
 
         const hasFileUpload = Boolean(files && files.length > 0);
         let requestBody;
@@ -578,8 +622,8 @@ export const sendAgentMessage = createAsyncThunk(
 
         if (hasFileUpload) {
           const formData = new FormData();
-          if (message) {
-            formData.append('message', message);
+          if (apiMessage) {
+            formData.append('message', apiMessage);
           }
           formData.append('orchestration_mode', orchestration_mode);
 
@@ -592,7 +636,7 @@ export const sendAgentMessage = createAsyncThunk(
         } else {
           headers['Content-Type'] = 'application/json';
           requestBody = JSON.stringify({
-            message,
+            message: apiMessage,
             orchestration_mode,
           });
         }
@@ -978,6 +1022,108 @@ const chatSlice = createSlice({
         agentState.conversationId = nextConversationId;
       }
     },
+    recordFlowExecutionEvent(state, action) {
+      const { agentId, event } = action.payload ?? {};
+      if (!agentId || !event || typeof event !== 'object') {
+        return;
+      }
+
+      const agentState = ensureAgentState(state, agentId);
+      const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
+
+      const eventType = event?.event?.type || event?.type || '';
+      const executionId = event?.execution_id || null;
+      const timestamp = event?.timestamp || new Date().toISOString();
+      const status = event?.status || {};
+      const flowStatus = status?.flow_status || flowExecution.flowStatus || 'idle';
+      const nodeId = event?.event?.node_id || event?.node_id || '';
+      const nodeName = event?.event?.node_name || event?.node_name || '';
+      const nodeType = event?.event?.node_type || event?.node_type || '';
+      const priority = event?.event?.priority || event?.priority || 'low';
+      const streamEventPayload = event?.event && typeof event.event === 'object' ? event.event : {};
+      const hasNodeInput =
+        Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_input') ||
+        Object.prototype.hasOwnProperty.call(event, 'node_input');
+      const hasNodeOutput =
+        Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_output') ||
+        Object.prototype.hasOwnProperty.call(event, 'node_output');
+      const nodeInput = hasNodeInput
+        ? (streamEventPayload?.node_input ?? event?.node_input)
+        : undefined;
+      const nodeOutput = hasNodeOutput
+        ? (streamEventPayload?.node_output ?? event?.node_output)
+        : undefined;
+
+      // New execution stream: reset node statuses and timeline
+      if (executionId && flowExecution.executionId && flowExecution.executionId !== executionId) {
+        flowExecution.nodeStatuses = {};
+        flowExecution.nodeDetails = {};
+        flowExecution.events = [];
+      }
+
+      flowExecution.executionId = executionId || flowExecution.executionId;
+      flowExecution.flowStatus = flowStatus;
+      flowExecution.currentNode =
+        status?.current_node || status?.currentNode || nodeId || flowExecution.currentNode || '';
+      flowExecution.progress = status?.progress || flowExecution.progress;
+      flowExecution.lastEventType = eventType;
+      flowExecution.updatedAt = timestamp;
+
+      if (nodeId) {
+        flowExecution.nodeStatuses[nodeId] = mapFlowNodeStatusFromEventType(
+          eventType,
+          flowExecution.nodeStatuses[nodeId]
+        );
+      }
+
+      const eventId =
+        event?.event_id || event?.id || `${timestamp}-${eventType}-${nodeId || 'flow'}`;
+      flowExecution.events.push({
+        id: eventId,
+        executionId: executionId || flowExecution.executionId || null,
+        eventType,
+        nodeId,
+        nodeName,
+        nodeType,
+        priority,
+        flowStatus,
+        timestamp,
+        nodeInput,
+        nodeOutput,
+      });
+
+      if (flowExecution.events.length > 150) {
+        flowExecution.events = flowExecution.events.slice(-150);
+      }
+
+      if (nodeId) {
+        const existingNodeDetails = flowExecution.nodeDetails?.[nodeId] || {};
+        const nextNodeDetails = {
+          ...existingNodeDetails,
+          eventId,
+          executionId: executionId || flowExecution.executionId || null,
+          eventType,
+          nodeId,
+          nodeName: nodeName || existingNodeDetails.nodeName || '',
+          nodeType: nodeType || existingNodeDetails.nodeType || '',
+          priority,
+          flowStatus,
+          timestamp,
+        };
+
+        if (hasNodeInput) {
+          nextNodeDetails.nodeInput = nodeInput;
+        }
+
+        if (hasNodeOutput) {
+          nextNodeDetails.nodeOutput = nodeOutput;
+        }
+
+        flowExecution.nodeDetails[nodeId] = nextNodeDetails;
+      }
+
+      agentState.flowExecution = flowExecution;
+    },
     addFlowNotification(state, action) {
       const { agentId, notification } = action.payload;
       const agentState = ensureAgentState(state, agentId);
@@ -1164,9 +1310,89 @@ const chatSlice = createSlice({
       agentState.currentQuery = '';
       agentState.status = 'idle';
       agentState.error = null;
-      if (conversationId) {
-        agentState.conversationId = conversationId;
+      agentState.conversationId = conversationId;
+    },
+    setFlowExecutionSnapshot(state, action) {
+      const {
+        agentId,
+        executionId = null,
+        flowStatus = 'idle',
+        events = [],
+      } = action.payload ?? {};
+      if (!agentId) {
+        return;
       }
+
+      const agentState = ensureAgentState(state, agentId);
+      const nowIso = new Date().toISOString();
+      const safeEvents = Array.isArray(events) ? events : [];
+      const nodeStatuses = {};
+      const nodeDetails = {};
+      let currentNode = '';
+      let lastEventType = null;
+      let updatedAt = nowIso;
+
+      const normalizedEvents = safeEvents.map((event, index) => {
+        const eventType = event?.eventType || event?.event_type || '';
+        const nodeId = event?.nodeId || event?.node_id || '';
+        const nodeName = event?.nodeName || event?.node_name || '';
+        const nodeType = event?.nodeType || event?.node_type || '';
+        const priority = event?.priority || 'low';
+        const timestamp = event?.timestamp || nowIso;
+        const eventId = event?.id || `${timestamp}-${eventType || 'event'}-${nodeId || index}`;
+        const nodeInput = event?.nodeInput;
+        const nodeOutput = event?.nodeOutput;
+        const nodeStatus =
+          event?.nodeStatus || mapFlowNodeStatusFromEventType(eventType, nodeStatuses[nodeId]);
+
+        if (nodeId && nodeStatus) {
+          nodeStatuses[nodeId] = nodeStatus;
+          nodeDetails[nodeId] = {
+            ...nodeDetails[nodeId],
+            eventId,
+            executionId: executionId || null,
+            eventType,
+            nodeId,
+            nodeName,
+            nodeType,
+            priority,
+            flowStatus,
+            timestamp,
+            ...(nodeInput !== undefined ? { nodeInput } : {}),
+            ...(nodeOutput !== undefined ? { nodeOutput } : {}),
+          };
+          currentNode = nodeId;
+        }
+
+        lastEventType = eventType || lastEventType;
+        updatedAt = timestamp || updatedAt;
+
+        return {
+          id: eventId,
+          executionId: executionId || null,
+          eventType,
+          nodeId,
+          nodeName,
+          nodeType,
+          priority,
+          flowStatus,
+          timestamp,
+          ...(nodeInput !== undefined ? { nodeInput } : {}),
+          ...(nodeOutput !== undefined ? { nodeOutput } : {}),
+        };
+      });
+
+      agentState.flowExecution = {
+        executionId,
+        flowStatus,
+        currentNode,
+        progress: null,
+        nodeStatuses,
+        nodeDetails,
+        events: normalizedEvents.slice(-150),
+        lastEventType,
+        updatedAt,
+      };
     },
     resetChat(state, action) {
       const { agentId } = action.payload;
@@ -1178,6 +1404,7 @@ const chatSlice = createSlice({
         conversationId: null,
         currentUploadMessageId: null,
         activeRequestId: null, // Clear active request to reject pending responses
+        flowExecution: createInitialFlowExecutionState(),
       };
     },
     stopMessage(state, action) {
@@ -1194,10 +1421,15 @@ const chatSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(sendAgentMessage.pending, (state, action) => {
-        const { agentId, message, fileAttachments } = action.meta.arg;
+        const { agentId, message, fileAttachments, agent } = action.meta.arg;
         const agentState = ensureAgentState(state, agentId);
+        const isFlowAgent = agent?.isFlow === true;
         // Set active request ID to track this specific request
         agentState.activeRequestId = action.meta.requestId;
+
+        if (isFlowAgent) {
+          agentState.flowExecution = createInitialFlowExecutionState();
+        }
 
         if (message?.trim() || fileAttachments) {
           const messageId = generateId();
@@ -1314,6 +1546,7 @@ const chatSlice = createSlice({
 export const {
   addUserMessage,
   addAgentMessage,
+  recordFlowExecutionEvent,
   addFlowNotification,
   addAgentStreamEvent,
   updateAgentStreamingMessage,
@@ -1321,6 +1554,7 @@ export const {
   addErrorMessage,
   setCurrentQuery,
   setAgentConversationHistory,
+  setFlowExecutionSnapshot,
   resetChat,
   stopMessage,
   setAgentConversationId,

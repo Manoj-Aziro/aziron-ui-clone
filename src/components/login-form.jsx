@@ -2,11 +2,23 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { BsMicrosoft } from 'react-icons/bs';
 import { Eye, EyeOff } from 'lucide-react';
 
-import azironLogo from '@/assets/svg/azironLogo.svg';
-import azironName from '@/assets/svg/aziron.svg';
+import azironLogo from '@/assets/svg/aziron-logo-animated.svg';
+import azironLabelWhite from '@/assets/svg/aziron-label-white.svg';
+import azironLabelDark from '@/assets/svg/aziron-label-dark.svg';
+import { useTheme } from 'next-themes';
+
+function MicrosoftIcon({ className }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className={className}>
+      <rect x="0" y="0" width="7" height="7" fill="#f25022" />
+      <rect x="9" y="0" width="7" height="7" fill="#7fba00" />
+      <rect x="0" y="9" width="7" height="7" fill="#00a4ef" />
+      <rect x="9" y="9" width="7" height="7" fill="#ffb900" />
+    </svg>
+  );
+}
 
 export function LoginForm({
   className,
@@ -21,6 +33,8 @@ export function LoginForm({
   onSSOLogin,
   ...props
 }) {
+  const { resolvedTheme } = useTheme();
+  const azironName = resolvedTheme?.includes('dark') ? azironLabelWhite : azironLabelDark;
   const [showPassword, setShowPassword] = useState(false);
 
   return (
@@ -32,6 +46,7 @@ export function LoginForm({
       <div className="space-y-12">
         <div className="flex flex-col items-center gap-2 text-center">
           <img src={azironLogo} alt="Aziron symbol" className="h-[4rem] w-[4rem]" />
+
           <img src={azironName} alt="Aziron Name" className="h-[1.25rem] w-auto" />
         </div>
         <div>
@@ -99,7 +114,8 @@ export function LoginForm({
         </div>
         <Button
           type="submit"
-          className="w-full bg-[#4468AE] dark:text-[#E0E6FF] hover:bg-[#4468AE]/85"
+          variant="primary"
+          className="w-full"
           disabled={!isValid || isSubmitting}
         >
           {isSubmitting ? 'Logging in…' : 'Login'}
@@ -110,13 +126,10 @@ export function LoginForm({
           </span>
         </div>
         <Button variant="outline" className="w-full" type="button" onClick={onSSOLogin}>
-          <BsMicrosoft className="mr-2 h-4 w-4" />
+          <MicrosoftIcon className="h-4 w-4" />
           Sign in with Microsoft
         </Button>
       </div>
-      <a href="#" className="ml-auto text-sm underline-offset-4 hover:underline">
-        Forgot your password?
-      </a>
     </form>
   );
 }

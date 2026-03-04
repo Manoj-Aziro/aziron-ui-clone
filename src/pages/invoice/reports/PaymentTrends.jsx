@@ -90,9 +90,7 @@ export default function PaymentTrends() {
             <span className="text-muted-foreground">Amount: </span>
             <span className="font-medium">₹{data.total_amount.toLocaleString()}</span>
           </p>
-          <p className="text-sm text-muted-foreground">
-            {data.total_payments} payment(s)
-          </p>
+          <p className="text-sm text-muted-foreground">{data.total_payments} payment(s)</p>
         </div>
       );
     }
@@ -106,9 +104,7 @@ export default function PaymentTrends() {
     }),
     columnHelper.accessor('total_payments', {
       header: '# of Payments',
-      cell: (info) => (
-        <span className="text-center w-full block">{info.getValue()}</span>
-      ),
+      cell: (info) => <span className="text-center w-full block">{info.getValue()}</span>,
     }),
     columnHelper.accessor('total_amount', {
       header: 'Total Amount',
@@ -118,9 +114,10 @@ export default function PaymentTrends() {
       id: 'average',
       header: 'Average Payment',
       cell: (props) => {
-        const avg = props.row.original.total_payments > 0
-          ? props.row.original.total_amount / props.row.original.total_payments
-          : 0;
+        const avg =
+          props.row.original.total_payments > 0
+            ? props.row.original.total_amount / props.row.original.total_payments
+            : 0;
         return <CurrencyDisplay amount={avg} currency="INR" />;
       },
     }),
@@ -149,11 +146,7 @@ export default function PaymentTrends() {
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <header className="space-y-4">
         <div className="flex items-center gap-4">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => navigate('/invoice-reports')}
-          >
+          <Button variant="ghost" size="sm" onClick={() => navigate('/invoice-reports')}>
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back to Reports
           </Button>
@@ -207,23 +200,17 @@ export default function PaymentTrends() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-lg border bg-card p-6">
           <p className="text-sm text-muted-foreground">Total Payments</p>
-          <p className="text-3xl font-bold mt-2">
-            {totalPayments}
-          </p>
+          <p className="text-3xl font-bold mt-2">{totalPayments}</p>
         </div>
 
         <div className="rounded-lg border bg-card p-6">
           <p className="text-sm text-muted-foreground">Total Amount</p>
-          <p className="text-3xl font-bold mt-2">
-            ₹{totalAmount.toLocaleString()}
-          </p>
+          <p className="text-3xl font-bold mt-2">₹{totalAmount.toLocaleString()}</p>
         </div>
 
         <div className="rounded-lg border bg-card p-6">
           <p className="text-sm text-muted-foreground">Average Payment</p>
-          <p className="text-3xl font-bold mt-2">
-            ₹{averagePayment.toLocaleString()}
-          </p>
+          <p className="text-3xl font-bold mt-2">₹{averagePayment.toLocaleString()}</p>
         </div>
       </div>
 
@@ -232,9 +219,7 @@ export default function PaymentTrends() {
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
             <EmptyTitle>No payment data</EmptyTitle>
-            <EmptyDescription>
-              No payment data available for the selected period
-            </EmptyDescription>
+            <EmptyDescription>No payment data available for the selected period</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -242,20 +227,14 @@ export default function PaymentTrends() {
           <div className="rounded-lg border bg-card p-6 space-y-4">
             <div>
               <h2 className="text-lg font-semibold">Payment Trend</h2>
-              <p className="text-sm text-muted-foreground">
-                Payments received over time
-              </p>
+              <p className="text-sm text-muted-foreground">Payments received over time</p>
             </div>
             <ResponsiveContainer width="100%" height={320}>
               <LineChart data={trendsData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                <XAxis
-                  dataKey="period"
-                  stroke="hsl(var(--muted-foreground))"
-                  fontSize={12}
-                />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                <XAxis dataKey="period" stroke="var(--muted-foreground)" fontSize={12} />
                 <YAxis
-                  stroke="hsl(var(--muted-foreground))"
+                  stroke="var(--muted-foreground)"
                   fontSize={12}
                   tickFormatter={(value) => `₹${(value / 1000).toFixed(0)}K`}
                 />
@@ -265,9 +244,9 @@ export default function PaymentTrends() {
                   type="monotone"
                   dataKey="total_amount"
                   name="Payment Amount"
-                  stroke="hsl(var(--chart-4))"
+                  stroke="var(--chart-4)"
                   strokeWidth={2}
-                  dot={{ fill: 'hsl(var(--chart-4))' }}
+                  dot={{ fill: 'var(--chart-4)' }}
                 />
               </LineChart>
             </ResponsiveContainer>
@@ -277,9 +256,7 @@ export default function PaymentTrends() {
           <div className="rounded-lg border bg-card p-6 space-y-4">
             <div>
               <h2 className="text-lg font-semibold">Monthly Breakdown</h2>
-              <p className="text-sm text-muted-foreground">
-                Detailed payment information by month
-              </p>
+              <p className="text-sm text-muted-foreground">Detailed payment information by month</p>
             </div>
 
             <Table>
