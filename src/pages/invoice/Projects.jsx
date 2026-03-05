@@ -538,6 +538,34 @@ export default function Projects() {
               <div className="grid grid-cols-2 gap-4">
                 <FormField
                   control={form.control}
+                  name="customer_id"
+                  rules={{ required: 'Customer is required' }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Customer *</FormLabel>
+                      <FormControl>
+                        <EntitySearchSelect
+                          value={field.value}
+                          onValueChange={(value) => {
+                            field.onChange(value);
+                            updateAutoProjectCode(form.getValues('name'), value);
+                          }}
+                          placeholder="Select customer"
+                          searchPlaceholder="Search customer..."
+                          emptyText="No customers found"
+                          options={customers.map((customer) => ({
+                            value: customer.id,
+                            label: customer.name,
+                          }))}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
                   name="name"
                   rules={{
                     required: 'Project name is required',
@@ -590,34 +618,6 @@ export default function Projects() {
                             });
                             field.onChange(regeneratedCode);
                           }}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="customer_id"
-                  rules={{ required: 'Customer is required' }}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Customer *</FormLabel>
-                      <FormControl>
-                        <EntitySearchSelect
-                          value={field.value}
-                          onValueChange={(value) => {
-                            field.onChange(value);
-                            updateAutoProjectCode(form.getValues('name'), value);
-                          }}
-                          placeholder="Select customer"
-                          searchPlaceholder="Search customer..."
-                          emptyText="No customers found"
-                          options={customers.map((customer) => ({
-                            value: customer.id,
-                            label: customer.name,
-                          }))}
                         />
                       </FormControl>
                       <FormMessage />
