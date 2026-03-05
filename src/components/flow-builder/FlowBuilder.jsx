@@ -39,6 +39,7 @@ import {
   unwrapFlowResponse,
   buildBackendFlowPayload,
   analyzeDependencies,
+  evaluateFormulaExpression,
   buildNodeDataFromSelection,
   MIN_HORIZONTAL_NODE_GAP,
   WRAP_ROW_GAP,
@@ -55,6 +56,7 @@ const FLOW_MIN_ZOOM = 0.42;
 const FLOW_INITIAL_FIT_MIN_ZOOM = 0.68;
 const FLOW_WRAP_START_X = 100;
 const FLOW_WRAP_START_Y = 90;
+const FORMULA_FALLBACK_VALUE = 0;
 
 const DEFAULT_FLOW = {
   nodes: [],
@@ -62,6 +64,23 @@ const DEFAULT_FLOW = {
   name: 'Untitled Flow',
   description: '',
   version: '1.0.0',
+};
+
+const toFormulaNumber = (value) => {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (typeof value === 'boolean') {
+    return value ? 1 : 0;
+  }
+
+  if (typeof value === 'string') {
+    const parsed = Number(value.trim());
+    return Number.isFinite(parsed) ? parsed : FORMULA_FALLBACK_VALUE;
+  }
+
+  return FORMULA_FALLBACK_VALUE;
 };
 
 function FlowBuilderCanvas({
@@ -300,12 +319,8 @@ function FlowBuilderCanvas({
   } = useFlowExecutionHistory({ flowId, nodes, edges });
 
   // Node status sync hook
-  const {
-    isExecuting,
-    setIsExecuting,
-    currentExecutingNode,
-    setCurrentExecutingNode,
-  } = useFlowNodeSync({ flowExecution, setNodes, setSelectedNode });
+  const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
+    useFlowNodeSync({ flowExecution, setNodes, setSelectedNode });
 
   // Step-by-step debug execution handler
   const handleDebugStep = useCallback(async () => {
@@ -745,8 +760,23 @@ function FlowBuilderCanvas({
     // Reset all nodes to Idle before starting execution
     setNodes((nds) => nds.map((n) => ({ ...n, data: { ...n.data, status: 'Idle' } })));
 
-    // Derive execution order from graph (replaces inline Kahn's algorithm)
-    const { executionOrder: orderedIds } = analyzeDependencies(nodes, edges);
+    // Derive execution order from graph
+    const {
+      executionOrder: orderedIds,
+      hasCycle,
+      unresolvedNodeIds = [],
+    } = analyzeDependencies(nodes, edges);
+    if (hasCycle || orderedIds.length !== nodes.length) {
+      setIsExecuting(false);
+      setCurrentExecutingNode(null);
+      setIsExecutingSidebarOpen(false);
+      const cycleNodes = unresolvedNodeIds.length
+        ? ` Nodes involved: ${unresolvedNodeIds.join(', ')}.`
+        : '';
+      toast.error(`Cannot execute flow with cyclic dependencies.${cycleNodes}`);
+      return;
+    }
+
     const nodeById = new Map(nodes.map((n) => [n.id, n]));
     const nodesToExecute = orderedIds
       .map((id) => nodeById.get(id))
@@ -812,26 +842,18 @@ function FlowBuilderCanvas({
             }
           });
 
-          // Replace template variables in formula
+          // Replace template variables with numeric literals for constrained evaluation.
           let evaluableFormula = formula;
-          evaluableFormula = evaluableFormula.replace(
-            /\{\{\s*input\.(\w+)\s*\}\}/g,
-            (_, key) => (context.input[key] !== undefined ? context.input[key] : 'null')
+          evaluableFormula = evaluableFormula.replace(/\{\{\s*input\.(\w+)\s*\}\}/g, (_, key) =>
+            String(toFormulaNumber(context.input[key]))
           );
           evaluableFormula = evaluableFormula.replace(
             /\{\{\s*nodes\.([^.]+)\.outputs\.(\w+)\s*\}\}/g,
             (_, nodeId, outputKey) =>
-              context.nodes[nodeId]?.outputs?.[outputKey] !== undefined
-                ? context.nodes[nodeId].outputs[outputKey]
-                : 'null'
+              String(toFormulaNumber(context.nodes[nodeId]?.outputs?.[outputKey]))
           );
 
-          // Safe eval: scope is limited to `input` and `nodes` context only
-          // eslint-disable-next-line no-new-func
-          const result = new Function('input', 'nodes', `return (${evaluableFormula})`)(
-            context.input,
-            context.nodes
-          );
+          const result = evaluateFormulaExpression(evaluableFormula);
 
           const firstOutputKey = Object.keys(calculatedOutputs)[0];
           if (firstOutputKey) {
@@ -849,20 +871,44 @@ function FlowBuilderCanvas({
       setNodes((nds) =>
         nds.map((n) =>
           n.id === currentNode.id
-            ? { ...n, data: { ...n.data, status: 'Completed', outputs: calculatedOutputs, inputs: resolvedInputs } }
+            ? {
+                ...n,
+                data: {
+                  ...n.data,
+                  status: 'Completed',
+                  outputs: calculatedOutputs,
+                  inputs: resolvedInputs,
+                },
+              }
             : n
         )
       );
 
       currentNodes = currentNodes.map((n) =>
         n.id === currentNode.id
-          ? { ...n, data: { ...n.data, status: 'Completed', outputs: calculatedOutputs, inputs: resolvedInputs } }
+          ? {
+              ...n,
+              data: {
+                ...n.data,
+                status: 'Completed',
+                outputs: calculatedOutputs,
+                inputs: resolvedInputs,
+              },
+            }
           : n
       );
 
       setSelectedNode((prev) => {
         if (prev?.id === currentNode.id) {
-          return { ...prev, data: { ...prev.data, status: 'Completed', outputs: calculatedOutputs, inputs: resolvedInputs } };
+          return {
+            ...prev,
+            data: {
+              ...prev.data,
+              status: 'Completed',
+              outputs: calculatedOutputs,
+              inputs: resolvedInputs,
+            },
+          };
         }
         return prev;
       });
@@ -871,7 +917,12 @@ function FlowBuilderCanvas({
         ...prev,
         {
           ...currentNode,
-          data: { ...currentNode.data, status: 'Completed', outputs: calculatedOutputs, inputs: resolvedInputs },
+          data: {
+            ...currentNode.data,
+            status: 'Completed',
+            outputs: calculatedOutputs,
+            inputs: resolvedInputs,
+          },
         },
       ]);
     }
@@ -947,11 +998,13 @@ function FlowBuilderCanvas({
     // Fallback: any nodes not in the execution order (disconnected/cyclic)
     const orderedByFlow = [
       ...orderedIds.map((id) => nodeById.get(id)).filter(Boolean),
-      ...nodes.filter((node) => !nodePositionByOrder.has(node.id)).sort((a, b) => {
-        const ax = Number(a.position?.x) || 0;
-        const bx = Number(b.position?.x) || 0;
-        return ax !== bx ? ax - bx : a.id.localeCompare(b.id);
-      }),
+      ...nodes
+        .filter((node) => !nodePositionByOrder.has(node.id))
+        .sort((a, b) => {
+          const ax = Number(a.position?.x) || 0;
+          const bx = Number(b.position?.x) || 0;
+          return ax !== bx ? ax - bx : a.id.localeCompare(b.id);
+        }),
     ];
 
     if (orderedByFlow.length !== nodes.length) {

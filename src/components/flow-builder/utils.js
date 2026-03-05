@@ -1104,6 +1104,10 @@ export function analyzeDependencies(nodes, edges) {
 
   // Build graph
   edges.forEach((edge) => {
+    if (!adjacencyList.has(edge.source) || !inDegree.has(edge.target)) {
+      return;
+    }
+
     adjacencyList.get(edge.source).push(edge.target);
     inDegree.set(edge.target, inDegree.get(edge.target) + 1);
     dependencies.get(edge.target).push(edge.source);
@@ -1169,6 +1173,9 @@ export function analyzeDependencies(nodes, edges) {
 
   // Find critical path (longest path through the graph)
   const criticalPath = findCriticalPath(nodes, edges, levels);
+  const unresolvedNodeIds = nodes
+    .map((node) => node.id)
+    .filter((nodeId) => !executionOrder.includes(nodeId));
 
   return {
     executionOrder,
@@ -1177,7 +1184,133 @@ export function analyzeDependencies(nodes, edges) {
     dependencies: Object.fromEntries(dependencies),
     levels: Object.fromEntries(levels),
     maxLevel,
+    hasCycle: unresolvedNodeIds.length > 0,
+    unresolvedNodeIds,
   };
+}
+
+const ARITHMETIC_TOKEN_PATTERN = /\s*(\*\*|[()+\-*/%]|\d*\.?\d+(?:[eE][+-]?\d+)?)\s*/y;
+
+const tokenizeArithmeticExpression = (expression) => {
+  const tokens = [];
+  ARITHMETIC_TOKEN_PATTERN.lastIndex = 0;
+
+  while (ARITHMETIC_TOKEN_PATTERN.lastIndex < expression.length) {
+    const match = ARITHMETIC_TOKEN_PATTERN.exec(expression);
+    if (!match) {
+      const invalidToken = expression
+        .slice(ARITHMETIC_TOKEN_PATTERN.lastIndex)
+        .trim()
+        .split(/\s+/)[0];
+      throw new Error(`Unsupported token "${invalidToken}"`);
+    }
+    tokens.push(match[1]);
+  }
+
+  return tokens;
+};
+
+/**
+ * Evaluate a math-only expression without executing arbitrary JavaScript.
+ * Supported operators: +, -, *, /, %, ** and parentheses.
+ *
+ * @param {string} expression - Arithmetic expression to evaluate
+ * @returns {number} Evaluated numeric result
+ */
+export function evaluateFormulaExpression(expression) {
+  const normalized = String(expression ?? '').trim();
+  if (!normalized) {
+    throw new Error('Formula is empty');
+  }
+
+  const tokens = tokenizeArithmeticExpression(normalized);
+  let cursor = 0;
+
+  const peek = () => tokens[cursor];
+  const consume = () => tokens[cursor++];
+
+  const parseExpression = () => {
+    let value = parseTerm();
+
+    while (peek() === '+' || peek() === '-') {
+      const operator = consume();
+      const nextValue = parseTerm();
+      value = operator === '+' ? value + nextValue : value - nextValue;
+    }
+
+    return value;
+  };
+
+  const parseTerm = () => {
+    let value = parsePower();
+
+    while (peek() === '*' || peek() === '/' || peek() === '%') {
+      const operator = consume();
+      const nextValue = parsePower();
+
+      if (operator === '*') value *= nextValue;
+      if (operator === '/') value /= nextValue;
+      if (operator === '%') value %= nextValue;
+    }
+
+    return value;
+  };
+
+  const parsePower = () => {
+    const value = parseUnary();
+    if (peek() === '**') {
+      consume();
+      const exponent = parsePower();
+      return value ** exponent;
+    }
+    return value;
+  };
+
+  const parseUnary = () => {
+    if (peek() === '+' || peek() === '-') {
+      const operator = consume();
+      const nextValue = parseUnary();
+      return operator === '-' ? -nextValue : nextValue;
+    }
+
+    return parsePrimary();
+  };
+
+  const parsePrimary = () => {
+    const token = peek();
+
+    if (token === '(') {
+      consume();
+      const value = parseExpression();
+      if (peek() !== ')') {
+        throw new Error('Unbalanced parentheses');
+      }
+      consume();
+      return value;
+    }
+
+    if (!token) {
+      throw new Error('Unexpected end of formula');
+    }
+
+    const parsedNumber = Number(token);
+    if (!Number.isFinite(parsedNumber)) {
+      throw new Error(`Invalid numeric token "${token}"`);
+    }
+
+    consume();
+    return parsedNumber;
+  };
+
+  const result = parseExpression();
+  if (cursor < tokens.length) {
+    throw new Error(`Unexpected token "${tokens[cursor]}"`);
+  }
+  if (!Number.isFinite(result)) {
+    throw new Error('Formula result is not a finite number');
+  }
+
+  return result;
 }
 
 /**

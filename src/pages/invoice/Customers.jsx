@@ -75,11 +75,11 @@ const CUSTOMER_CURRENCY_OPTIONS = INVOICE_CURRENCY_OPTIONS.map((currency) => ({
   value: currency.value,
   label: currency.shortLabel,
 }));
+const CUSTOMER_DEFAULT_DIVISION = 'Aziro India';
 
 const CUSTOMER_DEFAULT_VALUES = {
   name: '',
   billing_book: 'India Billing',
-  division: 'Aziro India',
   currencies: [],
   team_category: 'Digital',
   status: 'active',
@@ -146,11 +146,11 @@ const getCustomerCurrencies = (customer) =>
     customer?.supported_currencies ?? customer?.currencies ?? customer?.currency ?? ''
   );
 
-const buildCustomerPayload = (formData) => {
+const buildCustomerPayload = (formData, { division } = {}) => {
   const payload = {
     name: toTrimmedString(formData.name),
     billing_book: formData.billing_book,
-    division: formData.division,
+    division: toTrimmedString(division) || CUSTOMER_DEFAULT_DIVISION,
     team_category: formData.team_category,
     status: formData.status || 'active',
   };
@@ -228,7 +228,6 @@ export default function Customers() {
     form.reset({
       name: customer.name || '',
       billing_book: customer.billing_book || 'India Billing',
-      division: customer.division || 'Aziro India',
       currencies: getCustomerCurrencies(customer),
       team_category: customer.team_category || 'Digital',
       status: customer.status || 'active',
@@ -268,7 +267,9 @@ export default function Customers() {
 
   const onSubmit = async (data) => {
     try {
-      const payload = buildCustomerPayload(data);
+      const payload = buildCustomerPayload(data, {
+        division: isEditMode ? selectedCustomer?.division : CUSTOMER_DEFAULT_DIVISION,
+      });
 
       if (isEditMode) {
         await dispatch(updateCustomer({ id: selectedCustomer.id, data: payload })).unwrap();
