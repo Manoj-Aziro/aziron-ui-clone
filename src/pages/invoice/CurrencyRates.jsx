@@ -10,7 +10,7 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import { toast } from 'sonner';
-import { CURRENCY_RATE_OPTIONS } from '@/constants';
+import { CURRENCY_RATE_OPTIONS, CURRENCY_CONFIG } from '@/constants';
 
 import {
   fetchCurrencyRates,
@@ -171,10 +171,17 @@ export default function CurrencyRates() {
     }),
     columnHelper.accessor((row) => row.conversion_rate ?? row.rate ?? 0, {
       id: 'conversion_rate',
-      header: 'Exchange Rate',
-      cell: (info) => (
-        <span className="font-medium">₹{parseFloat(info.getValue()).toFixed(4)}</span>
-      ),
+      header: 'Exchange Rate (per 1 USD)',
+      cell: (info) => {
+        const currency = info.row.original.currency_code || info.row.original.currency || '';
+        const symbol = CURRENCY_CONFIG[currency]?.symbol || currency;
+        const rate = parseFloat(info.getValue()).toFixed(2);
+        return (
+          <span className="font-medium">
+            {symbol} {rate}
+          </span>
+        );
+      },
     }),
     columnHelper.accessor('updated_by', {
       header: 'Updated By',
@@ -297,6 +304,8 @@ export default function CurrencyRates() {
             <DialogTitle>{isEditMode ? 'Edit Currency Rate' : 'Add Currency Rate'}</DialogTitle>
             <DialogDescription>
               Configure the monthly conversion rate used for invoice calculations.
+              All rates represent how many units of the selected currency equal{' '}
+              <span className="font-medium text-foreground">1 USD</span>.
             </DialogDescription>
           </DialogHeader>
           <Form {...form}>
@@ -337,6 +346,14 @@ export default function CurrencyRates() {
                         ))}
                       </SelectContent>
                     </Select>
+                    {field.value && (
+                      <p className="text-sm text-muted-foreground">
+                        Conversion direction:{' '}
+                        <span className="font-medium text-foreground">
+                          1 USD = {form.watch('conversion_rate') || '...'} {field.value}
+                        </span>
+                      </p>
+                    )}
                     <FormMessage />
                   </FormItem>
                 )}

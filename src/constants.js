@@ -126,6 +126,7 @@ export const CURRENCY_CONFIG = {
   EURO: { locale: 'en-GB', currency: 'EUR', symbol: '€' },
   EUR: { locale: 'en-GB', currency: 'EUR', symbol: '€' },
   GBP: { locale: 'en-GB', currency: 'GBP', symbol: '£' },
+  JPY: { locale: 'ja-JP', currency: 'JPY', symbol: '¥' },
 };
 
 const buildCurrencyOption = (code) => ({
@@ -136,7 +137,7 @@ const buildCurrencyOption = (code) => ({
 
 export const INVOICE_CURRENCY_OPTIONS = ['INR', 'USD', 'AUD'].map(buildCurrencyOption);
 
-export const CURRENCY_RATE_OPTIONS = ['INR', 'USD', 'AUD', 'EURO', 'GBP'].map(buildCurrencyOption);
+export const CURRENCY_RATE_OPTIONS = ['INR', 'AUD', 'EURO', 'GBP'].map(buildCurrencyOption);
 
 export const SIDEBAR_ITEMS = {
   BUILD: {

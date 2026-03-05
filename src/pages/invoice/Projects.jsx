@@ -717,6 +717,9 @@ export default function Projects() {
                               if (!existingGstPercentage) {
                                 form.setValue('gst_percentage', '18.00');
                               }
+                            } else {
+                              form.unregister('gst_percentage');
+                              form.clearErrors('gst_percentage');
                             }
                           }}
                         />

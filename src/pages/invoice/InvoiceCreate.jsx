@@ -185,13 +185,21 @@ export default function InvoiceCreate() {
     // Sale Value = Gross Revenue + Reimbursement
     const saleValue = grossRevenue + reimbursement;
 
-    // Total Invoice Value = ROUND(Sale Value, 2)
-    const totalAmount = Math.round(saleValue * 100) / 100;
+    // GST
+    const applyGst = selectedProject?.gst_applicable ?? false;
+    const gstPercentage = parseFloat(selectedProject?.gst_percentage) || 0;
+    const gstAmount = applyGst ? Math.round(saleValue * (gstPercentage / 100) * 100) / 100 : 0;
+
+    // Total Invoice Value = ROUND(Sale Value + GST, 2)
+    const totalAmount = Math.round((saleValue + gstAmount) * 100) / 100;
 
     return {
       grossRevenue,
       reimbursement,
       saleValue,
+      applyGst,
+      gstPercentage,
+      gstAmount,
       totalAmount,
       usdRevenue,
     };
@@ -271,6 +279,7 @@ export default function InvoiceCreate() {
         currency: data.currency,
         gross_revenue: parseFloat(data.gross_revenue),
         reimbursement_amount: parseFloat(data.reimbursement || 0),
+        gst_amount: totals.gstAmount,
         remarks: data.notes || null,
       };
 
@@ -538,6 +547,26 @@ export default function InvoiceCreate() {
                 <div className="space-y-4">
                   <h2 className="text-xl font-semibold">Financial Details</h2>
 
+                  {/* GST info derived from selected project */}
+                  {selectedProject && (
+                    <div
+                      className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-sm ${
+                        selectedProject.gst_applicable
+                          ? 'border-green-200 bg-green-50 text-green-800'
+                          : 'border-muted bg-muted/30 text-muted-foreground'
+                      }`}
+                    >
+                      <span className="font-medium">
+                        {selectedProject.gst_applicable
+                          ? `GST Applied — ${selectedProject.gst_percentage ?? 0}% on sale value`
+                          : 'No GST on this project'}
+                      </span>
+                      <span className="ml-auto text-xs opacity-70">
+                        project: {selectedProject.name}
+                      </span>
+                    </div>
+                  )}
+
                   <FormField
                     control={form.control}
                     name="currency"
@@ -671,8 +700,17 @@ export default function InvoiceCreate() {
                           currency={watchedValues.currency}
                         />
                       </div>
+                      {totals.applyGst && (
+                        <div className="flex justify-between text-sm font-medium text-green-700 bg-green-50 rounded px-2 py-1">
+                          <span>GST ({totals.gstPercentage}%):</span>
+                          <CurrencyDisplay
+                            amount={totals.gstAmount}
+                            currency={watchedValues.currency}
+                          />
+                        </div>
+                      )}
                       <div className="flex justify-between pt-2 border-t font-medium text-base">
-                        <span>Total Invoice Value:</span>
+                        <span>Total Invoice Value{totals.applyGst ? ' (incl. GST)' : ''}:</span>
                         <CurrencyDisplay
                           amount={totals.totalAmount}
                           currency={watchedValues.currency}
@@ -863,7 +901,12 @@ export default function InvoiceCreate() {
                 </Button>
 
                 {currentStep < STEPS.length ? (
-                  <Button type="button" onClick={handleNext}>
+                  <Button
+                    type="button"
+                    onClick={handleNext}
+                    disabled={currentStep === 2 && !!conversionRateError}
+                    title={currentStep === 2 && conversionRateError ? conversionRateError : undefined}
+                  >
                     {currentStep === STEPS.length - 1 ? 'Proceed to Final Confirmation' : 'Next'}
                     <ArrowRight className="h-4 w-4 ml-2" />
                   </Button>
