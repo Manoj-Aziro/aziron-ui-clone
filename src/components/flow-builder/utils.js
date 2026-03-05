@@ -1,9 +1,9 @@
 import { NODE_LIBRARY_MAP, defaultEdgeOptions } from './constants';
 import { IconTool, IconLock, IconDatabase } from '@tabler/icons-react';
 
-const MIN_HORIZONTAL_NODE_GAP = 420;
-const WRAP_ROW_GAP = 190;
-const WRAP_AFTER_COLUMNS = 6;
+export const MIN_HORIZONTAL_NODE_GAP = 420;
+export const WRAP_ROW_GAP = 190;
+export const WRAP_AFTER_COLUMNS = 6;
 
 /**
  * Generate a unique ID with a prefix
@@ -1470,4 +1470,62 @@ export function loadFlow(payload) {
     console.error('Failed to load flow:', error);
     throw new Error('Invalid flow JSON.');
   }
+}
+
+/**
+ * Derives nodeType and nodeData for a new node based on the palette selection.
+ * Shared between handleAddNodeSelection and handleAddBranchSelection.
+ *
+ * @param {string} type     - Selection type: 'agent' | 'tool' | 'vault' | 'knowledgeHub' | custom
+ * @param {object|null} itemData - Palette item metadata
+ * @returns {{ nodeType: string, nodeData: object }}
+ */
+export function buildNodeDataFromSelection(type, itemData = null) {
+  if (type === 'agent' && itemData) {
+    return {
+      nodeType: 'agent',
+      nodeData: {
+        agentId: itemData.id,
+        agentName: itemData.name,
+        agentAvatar: itemData.agentAvatar,
+      },
+    };
+  }
+
+  if (type === 'tool' && itemData) {
+    return {
+      nodeType: `tool_${itemData.value}`,
+      nodeData: {
+        toolName: itemData.value,
+        toolLabel: itemData.label,
+        toolDescription: itemData.description,
+        icon: IconTool,
+      },
+    };
+  }
+
+  if (type === 'vault' && itemData) {
+    return {
+      nodeType: `vault_${itemData.key}`,
+      nodeData: {
+        vaultKey: itemData.key,
+        vaultDescription: itemData.description,
+        icon: IconLock,
+      },
+    };
+  }
+
+  if (type === 'knowledgeHub' && itemData) {
+    return {
+      nodeType: `knowledgeHub_${itemData.id}`,
+      nodeData: {
+        knowledgeHubId: itemData.id,
+        knowledgeHubName: itemData.name,
+        knowledgeHubDescription: itemData.description,
+        icon: IconDatabase,
+      },
+    };
+  }
+
+  return { nodeType: type, nodeData: {} };
 }
