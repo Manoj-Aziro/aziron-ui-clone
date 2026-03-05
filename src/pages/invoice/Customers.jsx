@@ -526,31 +526,6 @@ export default function Customers() {
 
                 <FormField
                   control={form.control}
-                  name="division"
-                  rules={{ required: 'Division is required' }}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Division *</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select division" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="Aziro India">Aziro India</SelectItem>
-                          <SelectItem value="Aziro India - Export">Aziro India - Export</SelectItem>
-                          <SelectItem value="Aziro US">Aziro US</SelectItem>
-                          <SelectItem value="Gophers India">Gophers India</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
                   name="currencies"
                   render={({ field }) => {
                     const selectedCurrencies = sanitizeCurrencies(field.value);
