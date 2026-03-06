@@ -40,6 +40,11 @@ import {
   setAgentConversationHistory,
   setCurrentQuery,
   updateFileUploadProgress,
+  setEditingMessage,
+  cancelEditMessage,
+  editUserMessage,
+  deleteMessagesAfter,
+  retryAgentMessage,
 } from '@/redux/slices/chatSlice';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { isAbortError, validateFile } from '@/utils';
@@ -185,6 +190,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
   const conversationId = chatState?.conversationId ?? null;
+  const editingMessageId = chatState?.editingMessageId ?? null;
   const endRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const textareaRef = useRef(null);
@@ -389,6 +395,96 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       setSelectedFiles((prev) => [...prev, ...result.validFiles]);
     }
   };
+
+  // Message action handlers - must be defined before early return
+  const handleEditMessage = useCallback(
+    (message) => {
+      if (!agent?.id || !message?.id) return;
+
+      // Set the message as being edited
+      dispatch(setEditingMessage({ agentId: agent.id, messageId: message.id }));
+    },
+    [agent?.id, dispatch]
+  );
+
+  const handleSaveEdit = useCallback(
+    (message, newContent) => {
+      if (!agent?.id || !message?.id) return;
+
+      // Save the edited message
+      dispatch(editUserMessage({ agentId: agent.id, messageId: message.id, newContent }));
+      toast.success('Message updated');
+    },
+    [agent?.id, dispatch]
+  );
+
+  const handleCancelEdit = useCallback(() => {
+    if (!agent?.id) return;
+
+    // Cancel editing
+    dispatch(cancelEditMessage({ agentId: agent.id }));
+  }, [agent?.id, dispatch]);
+
+  const handleResendMessage = useCallback(
+    async (message, newContent) => {
+      if (!agent?.id || !message?.id) return;
+
+      // Update the message content
+      dispatch(editUserMessage({ agentId: agent.id, messageId: message.id, newContent }));
+
+      // Delete all messages after this one
+      dispatch(deleteMessagesAfter({ agentId: agent.id, messageId: message.id }));
+
+      // Resend the edited message without adding a new user message
+      const request = dispatch(
+        sendAgentMessage({
+          agentId: agent.id,
+          message: newContent,
+          agent,
+          conversationId,
+          vaultKeys: allVaults.map((v) => v.key),
+          skipAddingUserMessage: true,
+        })
+      );
+      activeRequestRef.current = request;
+    },
+    [agent, dispatch, allVaults, conversationId]
+  );
+
+  const handleRetryMessage = useCallback(
+    (message) => {
+      if (!agent?.id || !message?.id) return;
+
+      // Find the user message before this agent message
+      const messageIndex = messages.findIndex((m) => m.id === message.id);
+      if (messageIndex > 0) {
+        const previousMessage = messages[messageIndex - 1];
+        if (previousMessage.sender === 'user') {
+          const content = previousMessage.data || previousMessage.content || '';
+
+          // Mark the agent message as retrying
+          dispatch(retryAgentMessage({ agentId: agent.id, messageId: message.id }));
+
+          // Resend the previous user message
+          dispatch(
+            sendAgentMessage({
+              agentId: agent.id,
+              message: content,
+              agent,
+              vaultKeys: allVaults?.map((v) => v.key) || [],
+            })
+          );
+
+          toast.info('Retrying message...');
+        }
+      }
+    },
+    [agent, messages, dispatch, allVaults]
+  );
+
+  const handleShareMessage = useCallback(() => {
+    toast.success('Share functionality coming soon!');
+  }, []);
 
   if (!agent) {
     return null;
@@ -843,6 +939,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   onDocumentPreview={handleDocumentPreview}
                                   onFileAttachmentClick={handleFileAttachmentClick}
                                   vaultKeys={allVaults.map((v) => v.key)}
+                                  onEdit={handleEditMessage}
+                                  onRetry={handleRetryMessage}
+                                  onShare={handleShareMessage}
+                                  isEditing={editingMessageId === msg.id}
+                                  onSave={handleSaveEdit}
+                                  onCancelEdit={handleCancelEdit}
+                                  onResend={handleResendMessage}
                                 />
                               );
                             })

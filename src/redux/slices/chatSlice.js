@@ -42,6 +42,7 @@ const ensureAgentState = (state, agentId) => {
       currentUploadMessageId: null,
       activeRequestId: null, // Track active request to prevent stale responses
       flowExecution: createInitialFlowExecutionState(),
+      editingMessageId: null,
     };
   }
   if (!state.agentChats[agentId].flowExecution) {
@@ -1417,11 +1418,56 @@ const chatSlice = createSlice({
       const agentState = ensureAgentState(state, agentId);
       agentState.conversationId = conversationId;
     },
+    setEditingMessage(state, action) {
+      const { agentId, messageId } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+      agentState.editingMessageId = messageId;
+    },
+    cancelEditMessage(state, action) {
+      const { agentId } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+      agentState.editingMessageId = null;
+    },
+    editUserMessage(state, action) {
+      const { agentId, messageId, newContent } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+      const messageIndex = agentState.messages.findIndex((msg) => msg.id === messageId);
+
+      if (messageIndex !== -1 && agentState.messages[messageIndex].sender === 'user') {
+        agentState.messages[messageIndex].data = newContent;
+        agentState.messages[messageIndex].edited = true;
+        agentState.messages[messageIndex].editedAt = new Date().toISOString();
+        agentState.editingMessageId = null;
+      }
+    },
+    deleteMessage(state, action) {
+      const { agentId, messageId } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+      agentState.messages = agentState.messages.filter((msg) => msg.id !== messageId);
+    },
+    deleteMessagesAfter(state, action) {
+      const { agentId, messageId } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+      const messageIndex = agentState.messages.findIndex((msg) => msg.id === messageId);
+      if (messageIndex !== -1) {
+        agentState.messages = agentState.messages.slice(0, messageIndex + 1);
+      }
+    },
+    retryAgentMessage(state, action) {
+      const { agentId, messageId } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+      const messageIndex = agentState.messages.findIndex((msg) => msg.id === messageId);
+
+      if (messageIndex !== -1 && agentState.messages[messageIndex].sender === 'agent') {
+        agentState.messages[messageIndex].retrying = true;
+        agentState.status = 'loading';
+      }
+    },
   },
   extraReducers: (builder) => {
     builder
       .addCase(sendAgentMessage.pending, (state, action) => {
-        const { agentId, message, fileAttachments, agent } = action.meta.arg;
+        const { agentId, message, fileAttachments, agent, skipAddingUserMessage } = action.meta.arg;
         const agentState = ensureAgentState(state, agentId);
         const isFlowAgent = agent?.isFlow === true;
         // Set active request ID to track this specific request
@@ -1431,7 +1477,8 @@ const chatSlice = createSlice({
           agentState.flowExecution = createInitialFlowExecutionState();
         }
 
-        if (message?.trim() || fileAttachments) {
+        // Only add a new user message if not skipping (e.g., when resending edited message)
+        if (!skipAddingUserMessage && (message?.trim() || fileAttachments)) {
           const messageId = generateId();
           agentState.messages.push({
             id: messageId,
@@ -1558,6 +1605,12 @@ export const {
   resetChat,
   stopMessage,
   setAgentConversationId,
+  setEditingMessage,
+  cancelEditMessage,
+  editUserMessage,
+  deleteMessage,
+  deleteMessagesAfter,
+  retryAgentMessage,
 } = chatSlice.actions;
 
 export default chatSlice.reducer;

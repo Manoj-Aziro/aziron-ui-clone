@@ -33,6 +33,13 @@ function ChatView({
   isDatabaseLoading,
   vaultVariables,
   onVaultCreated,
+  onEditMessage,
+  onRetryMessage,
+  onShareMessage,
+  editingMessageId,
+  onSaveEdit,
+  onCancelEdit,
+  onResendMessage,
 }) {
   const endRef = useRef(null);
   const lastStreamingScrollAtRef = useRef(0);
@@ -87,6 +94,13 @@ function ChatView({
               key={message.id}
               message={message}
               vaultKeys={vaultVariables.map((v) => v.key)}
+              onEdit={onEditMessage}
+              onRetry={onRetryMessage}
+              onShare={onShareMessage}
+              isEditing={editingMessageId === message.id}
+              onSave={onSaveEdit}
+              onCancelEdit={onCancelEdit}
+              onResend={onResendMessage}
             />
           ))}
           {conversation.status === 'loading' && (
@@ -199,6 +213,13 @@ ChatView.propTypes = {
     })
   ),
   onVaultCreated: PropTypes.func,
+  onEditMessage: PropTypes.func,
+  onRetryMessage: PropTypes.func,
+  onShareMessage: PropTypes.func,
+  editingMessageId: PropTypes.string,
+  onSaveEdit: PropTypes.func,
+  onCancelEdit: PropTypes.func,
+  onResendMessage: PropTypes.func,
 };
 
 export default ChatView;

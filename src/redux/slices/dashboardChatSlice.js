@@ -211,6 +211,36 @@ const dashboardChatSlice = createSlice({
         state.activeConversationId = state.conversationOrder[0] ?? null;
       }
     },
+    setEditingMessage(state, action) {
+      const { conversationId, messageId } = action.payload;
+      const conversation = getConversation(state, conversationId);
+      conversation.editingMessageId = messageId;
+    },
+    cancelEditMessage(state, action) {
+      const { conversationId } = action.payload;
+      const conversation = getConversation(state, conversationId);
+      conversation.editingMessageId = null;
+    },
+    editUserMessage(state, action) {
+      const { conversationId, messageId, newContent } = action.payload;
+      const conversation = getConversation(state, conversationId);
+      const messageIndex = conversation.messages.findIndex((msg) => msg.id === messageId);
+
+      if (messageIndex !== -1 && conversation.messages[messageIndex].role === 'user') {
+        conversation.messages[messageIndex].content = newContent;
+        conversation.messages[messageIndex].edited = true;
+        conversation.messages[messageIndex].editedAt = new Date().toISOString();
+        conversation.editingMessageId = null;
+      }
+    },
+    deleteMessagesAfter(state, action) {
+      const { conversationId, messageId } = action.payload;
+      const conversation = getConversation(state, conversationId);
+      const messageIndex = conversation.messages.findIndex((msg) => msg.id === messageId);
+      if (messageIndex !== -1) {
+        conversation.messages = conversation.messages.slice(0, messageIndex + 1);
+      }
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -287,16 +317,6 @@ const dashboardChatSlice = createSlice({
       });
   },
 });
-
-export const {
-  hydrateFromStorage,
-  ensureConversationExists,
-  addMessage,
-  upsertStreamingAssistantMessage,
-  setConversationStatus,
-  setActiveConversation,
-  clearConversation,
-} = dashboardChatSlice.actions;
 
 export const sendDashboardMessage = createAsyncThunk(
   'dashboardChat/sendMessage',
@@ -489,5 +509,19 @@ export const sendDashboardMessage = createAsyncThunk(
     }
   }
 );
+
+export const {
+  hydrateFromStorage,
+  ensureConversationExists,
+  addMessage,
+  upsertStreamingAssistantMessage,
+  setConversationStatus,
+  setActiveConversation,
+  clearConversation,
+  setEditingMessage,
+  cancelEditMessage,
+  editUserMessage,
+  deleteMessagesAfter,
+} = dashboardChatSlice.actions;
 
 export default dashboardChatSlice.reducer;

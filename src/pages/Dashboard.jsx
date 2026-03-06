@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
+import { toast } from 'sonner';
 
 import ChatView from '@/components/dashboard/chat-view';
 import LandingView from '@/components/dashboard/landing-view';
@@ -9,6 +10,10 @@ import {
   hydrateFromStorage,
   sendDashboardMessage,
   setActiveConversation,
+  setEditingMessage,
+  cancelEditMessage,
+  editUserMessage,
+  deleteMessagesAfter,
 } from '@/redux/slices/dashboardChatSlice';
 import { getDiscoveryModels, getDiscoveryTools, getVectorDatabases } from '@/services/apiService';
 import {
@@ -59,6 +64,8 @@ export default function Dashboard() {
     () => (routeConversationId ? conversations[routeConversationId] : null),
     [conversations, routeConversationId]
   );
+
+  const editingMessageId = conversation?.editingMessageId ?? null;
 
   const fullName = useMemo(() => {
     if (!authUser) {
@@ -420,12 +427,19 @@ export default function Dashboard() {
   }, []);
 
   const handleSend = useCallback(
-    async (event) => {
-      if (event) {
-        event.preventDefault();
+    async (eventOrMessage) => {
+      // Handle both event objects and direct message strings
+      let messageToSend = inputValue;
+
+      if (typeof eventOrMessage === 'string') {
+        // Called with a message string directly (e.g., from resend)
+        messageToSend = eventOrMessage;
+      } else if (eventOrMessage?.preventDefault) {
+        // Called with an event object
+        eventOrMessage.preventDefault();
       }
 
-      const trimmed = inputValue.trim();
+      const trimmed = messageToSend.trim();
       if (!trimmed || isSending) {
         return;
       }
@@ -500,6 +514,76 @@ export default function Dashboard() {
     [handleSend]
   );
 
+  // Message action handlers for Dashboard chat
+  const handleEditMessage = useCallback(
+    (message) => {
+      if (!routeConversationId || !message?.id) return;
+
+      // Set the message as being edited
+      dispatch(setEditingMessage({ conversationId: routeConversationId, messageId: message.id }));
+    },
+    [routeConversationId, dispatch]
+  );
+
+  const handleSaveEdit = useCallback(
+    (message, newContent) => {
+      if (!routeConversationId || !message?.id) return;
+
+      // Save the edited message
+      dispatch(
+        editUserMessage({ conversationId: routeConversationId, messageId: message.id, newContent })
+      );
+      toast.success('Message updated');
+    },
+    [routeConversationId, dispatch]
+  );
+
+  const handleCancelEdit = useCallback(() => {
+    if (!routeConversationId) return;
+
+    // Cancel editing
+    dispatch(cancelEditMessage({ conversationId: routeConversationId }));
+  }, [routeConversationId, dispatch]);
+
+  const handleResendMessage = useCallback(
+    async (message, newContent) => {
+      if (!routeConversationId || !message?.id) return;
+
+      // Update the message content
+      dispatch(
+        editUserMessage({ conversationId: routeConversationId, messageId: message.id, newContent })
+      );
+
+      // Delete all messages after this one
+      dispatch(deleteMessagesAfter({ conversationId: routeConversationId, messageId: message.id }));
+
+      // Resend the edited message
+      handleSend(newContent);
+    },
+    [routeConversationId, dispatch, handleSend]
+  );
+
+  const handleRetryMessage = useCallback(
+    (message) => {
+      if (!conversation) return;
+
+      const messageIndex = conversation.messages.findIndex((m) => m.id === message.id);
+      if (messageIndex > 0) {
+        const previousMessage = conversation.messages[messageIndex - 1];
+        if (previousMessage.role === 'user') {
+          const content = previousMessage.content || previousMessage.data || '';
+          setInputValue(content);
+          toast.info('Retrying previous message');
+        }
+      }
+    },
+    [conversation]
+  );
+
+  const handleShareMessage = useCallback(() => {
+    toast.success('Share functionality coming soon!');
+  }, []);
+
   if (!hasConversation) {
     return (
       <LandingView
@@ -548,6 +632,13 @@ export default function Dashboard() {
       isDatabaseLoading={isDatabaseLoading}
       vaultVariables={allVaults}
       onVaultCreated={handleVaultCreated}
+      onEditMessage={handleEditMessage}
+      onRetryMessage={handleRetryMessage}
+      onShareMessage={handleShareMessage}
+      editingMessageId={editingMessageId}
+      onSaveEdit={handleSaveEdit}
+      onCancelEdit={handleCancelEdit}
+      onResendMessage={handleResendMessage}
     />
   );
 }
