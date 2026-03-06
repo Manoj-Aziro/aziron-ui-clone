@@ -82,17 +82,11 @@ export function ChatMessageItem({
         ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
         : 'text-foreground'
       : hasFileAttachments
-        ? 'rounded-lg bg-primary p-3 text-primary-foreground max-w-[90%]'
+        ? 'rounded-lg bg-primary p-3 text-primary-foreground max-w-full'
         : 'rounded-lg bg-primary px-3 py-2 text-primary-foreground'
   );
 
-  const containerMaxWidth = isAgentMessage
-    ? documentData
-      ? 'max-w-md'
-      : 'w-full'
-    : hasFileAttachments
-      ? 'max-w-[95%] min-w-[280px]'
-      : 'max-w-[80%]';
+  const containerMaxWidth = isAgentMessage ? (documentData ? 'max-w-md' : 'w-full') : 'max-w-[80%]';
 
   return (
     <div

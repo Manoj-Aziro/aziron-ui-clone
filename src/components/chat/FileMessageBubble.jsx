@@ -73,8 +73,7 @@ export function FileMessageBubble({ fileAttachment, className, onClick }) {
   return (
     <div
       className={cn(
-        'flex items-center gap-3 rounded-xl border border-border/40 bg-background/95 backdrop-blur-sm p-2 shadow-md transition-all duration-200 hover:shadow-lg hover:border-border/60 hover:bg-background',
-        'dark:bg-card/80 dark:border-border/30 dark:hover:bg-card bg-muted',
+        'flex items-center gap-3 rounded-xl border border-border/40 bg-muted backdrop-blur-sm p-2 shadow-md transition-all duration-200 hover:shadow-lg hover:border-border/60 hover:bg-muted hover:brightness-110',
         isClickable && 'cursor-pointer hover:scale-[1.02] active:scale-[0.98]',
         className
       )}
