@@ -1,5 +1,4 @@
-import { Link, useLocation } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -11,8 +10,9 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from '@/components/ui/sidebar';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
+import { ChevronRight } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
 
 export function NavMain({ items }) {
   const hasGroupedStructure = Array.isArray(items) && Array.isArray(items[0]?.items);
@@ -49,6 +49,7 @@ export function NavMain({ items }) {
           className={cn('p-0', group.label === 'PLATFORM' ? 'mt-6' : index > 0 ? 'mt-4' : null)}
         >
           {group.label ? <SidebarGroupLabel>{group.label}</SidebarGroupLabel> : null}
+
           <SidebarMenu>
             {(group.items ?? []).map((item) => {
               const isExternal = Boolean(item.external);

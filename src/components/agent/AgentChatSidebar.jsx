@@ -24,6 +24,7 @@ import { useAgentSidebar } from '@/components/app-layout';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
+import { useVaults } from '@/components/flow-builder/hooks';
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -31,7 +32,6 @@ import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
-import { useVaults } from '@/components/flow-builder/hooks';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import {
@@ -47,6 +47,7 @@ import { getAgentAvatar } from '@/utils/agent-assets';
 import { getLoadingMessage } from '@/utils/chat-loading';
 import { downloadPdf } from '@/utils/download-util';
 import { Group, Panel, Separator } from 'react-resizable-panels';
+import { VITAL_EVENTS_GROUPS } from './constants';
 import {
   createFileAttachmentInfo,
   createFileObject,
@@ -54,15 +55,14 @@ import {
   getChatSidebarClasses,
   handleFileDrop,
   handleFilePreview,
+  lazyLoadFileData,
   MAX_FILE_SIZE_MB,
   normalizeConversationMessages,
   processConversationHistory,
   revokeBlobUrls,
   revokeMessageBlobUrls,
   validateFileSize,
-  lazyLoadFileData,
 } from './utils';
-import { VITAL_EVENTS_GROUPS } from './constants';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {

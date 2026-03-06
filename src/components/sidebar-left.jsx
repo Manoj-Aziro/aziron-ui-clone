@@ -1,4 +1,13 @@
-import { Command, LifeBuoy, Settings2, Sparkles, User2, ChevronUp, Code2 } from 'lucide-react';
+import {
+  Command,
+  LifeBuoy,
+  Settings2,
+  Sparkles,
+  User2,
+  ChevronUp,
+  Code2,
+  History,
+} from 'lucide-react';
 
 import {
   ComputerIcon,
@@ -32,6 +41,7 @@ import { APP_NAME } from '@/constants';
 import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
 import { isAdminUser, useAuthActions, useAuthUser } from '@/hooks/use-auth';
 import { useNavigate } from 'react-router-dom';
+import ConvHistory from './conv-history';
 
 const DEFAULT_DATA = {
   teams: [
@@ -214,6 +224,8 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
 
       <SidebarContent style={{ scrollbarGutter: 'stable' }}>
         <NavMain items={filteredNavMain} />
+
+        <ConvHistory />
       </SidebarContent>
 
       <SidebarFooter>
@@ -233,6 +245,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                   <ChevronUp className="ml-auto" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
+
               <DropdownMenuContent side="top" className="w-[--radix-popper-anchor-width]">
                 <DropdownMenuItem onSelect={handleLogout}>
                   <span>Log out</span>
