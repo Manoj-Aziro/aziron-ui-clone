@@ -379,8 +379,8 @@ export const MB = 1 * 1024 * 1024;
 export const DEFAULT_VECTOR_DB_PROVIDER = 'qdrant';
 export const DEFAULT_EMBEDDING_PROVIDER = 'openai';
 export const DEFAULT_EMBEDDING_MODEL = 'text-embedding-3-small';
-export const DEFAULT_CHUNK_SIZE = 1000;
-export const DEFAULT_CHUNK_OVERLAP = 200;
+export const DEFAULT_CHUNK_SIZE = 10_000;
+export const DEFAULT_CHUNK_OVERLAP = 1_000;
 export const COLLECTION_SUFFIX_MIN = 1000000000;
 export const COLLECTION_SUFFIX_RANGE = 9000000000;
 

@@ -9,16 +9,24 @@ import {
   DEFAULT_VECTOR_DB_PROVIDER,
   K_HUB_ACTIONS_FILES,
   KHUB_RESOURCES,
+  MAX_FILE_SIZE_MB,
   STORE_NAME,
 } from '@/constants';
 import apiClient from '@/lib/apiClient';
 import { queryClient } from '@/main';
-import { setIsLoading, toggleModal } from '@/redux/slices/kHubSlice';
+import {
+  addFilesFromFolders,
+  setFileValidationError,
+  setIsLoading,
+  setTabValue,
+  toggleModal,
+} from '@/redux/slices/kHubSlice';
 import { logIfNotProd } from '@/utils';
 import DOMPurify from 'dompurify';
 import { toast } from 'sonner';
 import { maxLength, minLength, object, parse, pipe, string } from 'valibot';
-import { initDB } from './index';
+import { checkFileExtensionsAndSize, initDB, storeFile } from './index';
+import { tabsList } from '../comp/tabs-list';
 
 export async function uploadFiles(formData, dbId) {
   await apiClient.post(`/api/v1/vectordb/${dbId}/upload/multiple`, formData, {
@@ -159,5 +167,45 @@ export async function delCollnsNdInvalQry(resourceId, collectionIds) {
   } catch (error) {
     logIfNotProd('Error deleting collections:', error);
     throw error;
+  }
+}
+
+export async function handleInput(e, tableData, dispatch) {
+  dispatch(setFileValidationError(null));
+  try {
+    const files = e?.target?.files || e;
+
+    if (!files || files.length < 1) return;
+
+    checkFileExtensionsAndSize(files, MAX_FILE_SIZE_MB);
+
+    for (const file of files) {
+      if (tableData.some((obj) => obj.name === file.name)) {
+        throw new Error(`File with same name already exists: ${file.name}`);
+      }
+    }
+
+    const enrichedFiles = [];
+
+    const db = await initDB(DB_NAME);
+
+    for (const filesArr of Array.from(files).entries()) {
+      const file = filesArr[1];
+      const id = await storeFile(db, file);
+
+      enrichedFiles.push({
+        id: id,
+        name: file.name,
+        size: file.size,
+        date: file.lastModified,
+        // date: new Date(file.lastModified).toLocaleDateString(),
+        isChecked: false,
+      });
+    }
+
+    dispatch(addFilesFromFolders(enrichedFiles));
+    dispatch(setTabValue(tabsList[1].val));
+  } catch (err) {
+    dispatch(setFileValidationError(err.message));
   }
 }

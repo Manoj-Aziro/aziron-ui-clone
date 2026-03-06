@@ -8,12 +8,13 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Button } from '../ui/button';
 import Flex from '../ui/flex';
 import Text from '../ui/text';
-import { tabsList } from './comp/const';
+import { tabsList } from './comp/tabs-list';
 import FilesListTable from './files-list-table';
 import KhFooter from './kh-footer';
 import { convertBytesToMB, handleFileUpload, initDB } from './utils';
 import { getMode } from './utils/edit-modal';
-import { delCollnsNdInvalQry } from './utils/form-utils';
+import { delCollnsNdInvalQry, handleInput } from './utils/form-utils';
+import DropZone from '../drop-zone';
 
 export default function FilesList() {
   const dispatch = useDispatch();
@@ -102,7 +103,7 @@ function FileListHeader() {
                 queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES], refetchType: 'all' });
               }
             }}
-            variant="az-secondary"
+            variant="outline"
             size="sm"
           >
             <span>Delete Selected</span>
@@ -110,11 +111,17 @@ function FileListHeader() {
         )}
 
         {mode !== 'view' && (
-          <Button onClick={handleFileUpload} size="sm">
-            <Upload />
+          <DropZone
+            onDrop={(e) => {
+              handleInput(e, tableData, dispatch);
+            }}
+          >
+            <Button variant="primary" onClick={handleFileUpload} size="sm">
+              <Upload />
 
-            <span>Upload files</span>
-          </Button>
+              <span>Upload files</span>
+            </Button>
+          </DropZone>
         )}
       </Flex>
     </Flex>
