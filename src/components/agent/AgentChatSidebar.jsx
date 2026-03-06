@@ -462,24 +462,27 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         if (previousMessage.sender === 'user') {
           const content = previousMessage.data || previousMessage.content || '';
 
-          // Mark the agent message as retrying
-          dispatch(retryAgentMessage({ agentId: agent.id, messageId: message.id }));
+          // Delete all messages after the user message (including the failed agent response)
+          dispatch(deleteMessagesAfter({ agentId: agent.id, messageId: previousMessage.id }));
 
-          // Resend the previous user message
-          dispatch(
+          // Resend the previous user message without adding a new user message
+          const request = dispatch(
             sendAgentMessage({
               agentId: agent.id,
               message: content,
               agent,
+              conversationId,
               vaultKeys: allVaults?.map((v) => v.key) || [],
+              skipAddingUserMessage: true,
             })
           );
+          activeRequestRef.current = request;
 
           toast.info('Retrying message...');
         }
       }
     },
-    [agent, messages, dispatch, allVaults]
+    [agent, messages, dispatch, allVaults, conversationId]
   );
 
   const handleShareMessage = useCallback(() => {

@@ -565,19 +565,29 @@ export default function Dashboard() {
 
   const handleRetryMessage = useCallback(
     (message) => {
-      if (!conversation) return;
+      if (!conversation || !routeConversationId) return;
 
       const messageIndex = conversation.messages.findIndex((m) => m.id === message.id);
       if (messageIndex > 0) {
         const previousMessage = conversation.messages[messageIndex - 1];
         if (previousMessage.role === 'user') {
           const content = previousMessage.content || previousMessage.data || '';
-          setInputValue(content);
-          toast.info('Retrying previous message');
+
+          // Delete all messages after the user message (including the failed agent response)
+          dispatch(
+            deleteMessagesAfter({
+              conversationId: routeConversationId,
+              messageId: previousMessage.id,
+            })
+          );
+
+          // Resend the previous user message
+          handleSend(content);
+          toast.info('Retrying message...');
         }
       }
     },
-    [conversation]
+    [conversation, routeConversationId, dispatch, handleSend]
   );
 
   const handleShareMessage = useCallback(() => {
