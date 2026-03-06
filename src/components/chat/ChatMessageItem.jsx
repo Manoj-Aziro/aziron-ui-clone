@@ -82,8 +82,8 @@ export function ChatMessageItem({
         ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
         : 'text-foreground'
       : hasFileAttachments
-        ? 'rounded-lg bg-muted p-3 text-foreground'
-        : 'rounded-lg bg-primary px-4 py-2 text-primary-foreground'
+        ? 'rounded-lg bg-primary p-3 text-primary-foreground max-w-[90%]'
+        : 'rounded-lg bg-primary px-3 py-2 text-primary-foreground'
   );
 
   const containerMaxWidth = isAgentMessage

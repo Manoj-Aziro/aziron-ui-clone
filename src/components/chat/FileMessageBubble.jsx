@@ -74,7 +74,7 @@ export function FileMessageBubble({ fileAttachment, className, onClick }) {
     <div
       className={cn(
         'flex items-center gap-3 rounded-xl border border-border/40 bg-background/95 backdrop-blur-sm p-2 shadow-md transition-all duration-200 hover:shadow-lg hover:border-border/60 hover:bg-background',
-        'dark:bg-card/80 dark:border-border/30 dark:hover:bg-card',
+        'dark:bg-card/80 dark:border-border/30 dark:hover:bg-card bg-muted',
         isClickable && 'cursor-pointer hover:scale-[1.02] active:scale-[0.98]',
         className
       )}
@@ -113,7 +113,7 @@ export function FileMessageBubble({ fileAttachment, className, onClick }) {
           {isCompleted && <Check className="h-3.5 w-3.5 text-green-500 flex-shrink-0" />}
         </div>
         <div className="flex items-center text-xs text-muted-foreground/80 mt-0.5 font-medium min-w-0">
-          <span className="flex-shrink-0">{formatFileSize(size)}</span>
+          <span className="flex-shrink-0 text-foreground">{formatFileSize(size)}</span>
           {isUploading && uploadProgress !== undefined && (
             <>
               <span className="mx-1.5 flex-shrink-0">•</span>
@@ -122,9 +122,9 @@ export function FileMessageBubble({ fileAttachment, className, onClick }) {
           )}
           {fileType && !isUploading && (
             <>
-              <span className="mx-1.5 flex-shrink-0">•</span>
+              <span className="mx-1.5 flex-shrink-0 text-foreground">•</span>
               <span
-                className="uppercase tracking-wide flex-shrink-0"
+                className="uppercase tracking-wide flex-shrink-0 text-foreground"
                 title={`File type: ${type || 'Unknown'}`}
               >
                 {fileType}
