@@ -5,6 +5,7 @@ import { setResource, setTabValue } from '@/redux/slices/kHubSlice';
 import { logIfNotProd } from '@/utils';
 import { ArrowDown, ArrowUp, Command, Delete } from 'lucide-react';
 import { toast } from 'sonner';
+import { tabsList } from './tabs-list';
 
 export const sortObj = {
   asc: <ArrowDown className="h-4" />,
