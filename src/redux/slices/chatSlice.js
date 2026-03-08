@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { joinBackendUrl } from '@/lib/backendUrl';
 import { sanitizeFileName } from '@/utils';
 import { convertVaultMentions } from '@/utils/vault-mentions';
+import { queryClient } from '@/main';
 
 const generateId = () =>
   typeof globalThis !== 'undefined' &&
@@ -1298,6 +1299,11 @@ const chatSlice = createSlice({
     setCurrentQuery(state, action) {
       const { agentId, query } = action.payload;
       const agentState = ensureAgentState(state, agentId);
+      // console.log(JSON.stringify(state), 'agggggg');
+      if (agentState.messages.length === 3) {
+        queryClient.invalidateQueries(['conv-history', agentId]);
+      }
+
       agentState.currentQuery = query;
     },
     setAgentConversationHistory(state, action) {

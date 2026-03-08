@@ -1,24 +1,23 @@
+import { useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
+import { setAgentConversationHistory } from '@/redux/slices/chatSlice';
+import { getConversationDetail, getConversationHistory } from '@/services/apiService';
+import { useQuery } from '@tanstack/react-query';
+import { useDispatch } from 'react-redux';
+import { normalizeConversationMessages, processConversationHistory } from './agent/utils';
+import { useAgentSidebar } from './app-layout';
+import StateRenderer from './state-renderer';
+import { Button } from './ui/button';
 import {
   SidebarGroup,
   SidebarGroupLabel,
   SidebarMenu,
-  SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   useSidebar,
 } from './ui/sidebar';
-import { useQuery } from '@tanstack/react-query';
-import { getConversationDetail, getConversationHistory } from '@/services/apiService';
-import { useAgentSidebar } from './app-layout';
-import { normalizeConversationMessages, processConversationHistory } from './agent/utils';
-import { useAppSelector } from '@/hooks/useRedux';
-import StateRenderer from './state-renderer';
-import { Button } from './ui/button';
-import { useDispatch } from 'react-redux';
-import { setAgentConversationHistory } from '@/redux/slices/chatSlice';
 
 async function handleHistorySelect(historyItem, dispatch, selectedAgent, authenticatedUserId) {
   if (!historyItem?.id) {
@@ -49,6 +48,24 @@ async function handleHistorySelect(historyItem, dispatch, selectedAgent, authent
   }
 }
 
+async function getAndProcessConvHistory(selectedAgent, authenticatedUserId) {
+  const response = await getConversationHistory();
+  const payload = response?.data ?? response;
+  const conversationsData = Array.isArray(payload?.conversations)
+    ? payload.conversations
+    : Array.isArray(payload)
+      ? payload
+      : [];
+
+  const sorted = processConversationHistory(
+    conversationsData,
+    selectedAgent.id,
+    authenticatedUserId
+  );
+
+  return sorted;
+}
+
 export default function ConvHistory() {
   const { selectedAgent } = useAgentSidebar();
   const { state } = useSidebar();
@@ -65,24 +82,7 @@ export default function ConvHistory() {
     isError,
   } = useQuery({
     queryKey: ['conv-history', selectedAgent?.id],
-    queryFn: async () => {
-      const response = await getConversationHistory();
-      const payload = response?.data ?? response;
-      const conversationsData = Array.isArray(payload?.conversations)
-        ? payload.conversations
-        : Array.isArray(payload)
-          ? payload
-          : [];
-
-      const sorted = processConversationHistory(
-        conversationsData,
-        selectedAgent.id,
-        authenticatedUserId,
-        3
-      );
-
-      return sorted;
-    },
+    queryFn: async () => await getAndProcessConvHistory(selectedAgent, authenticatedUserId),
     enabled: !!selectedAgent,
   });
 
