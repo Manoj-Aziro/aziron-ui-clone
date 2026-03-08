@@ -13,6 +13,7 @@ body,
 
 * {
   scrollbar-width: thin;
+  scrollbar-color: var(--muted) var(--secondary);
   /* font-family: 'Inter', sans-serif; */
   font-family: var(--font-sans);
 }
@@ -849,8 +850,8 @@ body,
     background: linear-gradient(
       45deg,
       transparent 20%,
-      color-mix(in oklab, var(--primary) 20%, transparent) 40%,
-      color-mix(in oklab, var(--primary) 50%, transparent) 60%,
+      color-mix(in oklab, var(--secondary) 20%, transparent) 40%,
+      color-mix(in oklab, var(--secondary) 50%, transparent) 60%,
       transparent 80%
     );
     /* lighten or darken highlight to taste and theme */

@@ -1,13 +1,4 @@
-import {
-  Command,
-  LifeBuoy,
-  Settings2,
-  Sparkles,
-  User2,
-  ChevronUp,
-  Code2,
-  History,
-} from 'lucide-react';
+import { ChevronUp, Code2, Command, LifeBuoy, Settings2, Sparkles, User2 } from 'lucide-react';
 
 import {
   ComputerIcon,

@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 import { setAgentConversationHistory } from '@/redux/slices/chatSlice';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { useQuery } from '@tanstack/react-query';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { normalizeConversationMessages, processConversationHistory } from './agent/utils';
 import { useAgentSidebar } from './app-layout';
 import StateRenderer from './state-renderer';
@@ -67,14 +67,15 @@ async function getAndProcessConvHistory(selectedAgent, authenticatedUserId) {
 }
 
 export default function ConvHistory() {
-  const { selectedAgent } = useAgentSidebar();
-  const { state } = useSidebar();
-
+  const dispatch = useDispatch();
   const authenticatedUserId = useAppSelector(
     (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
   );
+  const { agentChats } = useSelector((state) => state.chat);
 
-  const dispatch = useDispatch();
+  const { selectedAgent } = useAgentSidebar();
+
+  const { state } = useSidebar();
 
   const {
     data: agntHist,
@@ -93,27 +94,33 @@ export default function ConvHistory() {
   if (!selectedAgent) return null;
 
   return (
-    <SidebarGroup className={cn('p-0 max-h-44')}>
-      <SidebarGroupLabel>Recent</SidebarGroupLabel>
+    <SidebarGroup className={cn('p-0')}>
+      <SidebarGroupLabel>RECENT</SidebarGroupLabel>
 
       {!isRecent && <div className="text-xs text-muted-foreground">No recent conversations</div>}
 
       {isRecent && (
         <StateRenderer isLoading={isFetching} error={isError}>
-          <SidebarMenu>
+          <SidebarMenu className="max-h-48 overflow-y-auto">
             <SidebarMenuItem>
               <SidebarMenuSub>
                 {agntHist?.map((hist) => (
                   <SidebarMenuSubItem key={hist.id}>
-                    <SidebarMenuSubButton asChild className="justify-start bg-transparent text-xs">
+                    <SidebarMenuSubButton
+                      asChild
+                      className={cn(
+                        'justify-start bg-transparent',
+                        agentChats?.[selectedAgent.id]?.conversationId === hist.id && 'bg-primary'
+                      )}
+                    >
                       <Button
                         variant="outline"
-                        className="text-xs truncate w-full text-left border-none"
+                        className="w-full text-left border-none"
                         onClick={() =>
                           handleHistorySelect(hist, dispatch, selectedAgent, authenticatedUserId)
                         }
                       >
-                        {hist.text}
+                        <span className="truncate text-sm">{hist.text}</span>{' '}
                       </Button>
                     </SidebarMenuSubButton>
                   </SidebarMenuSubItem>

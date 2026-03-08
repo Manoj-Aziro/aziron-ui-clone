@@ -1299,7 +1299,6 @@ const chatSlice = createSlice({
     setCurrentQuery(state, action) {
       const { agentId, query } = action.payload;
       const agentState = ensureAgentState(state, agentId);
-      // console.log(JSON.stringify(state), 'agggggg');
       if (agentState.messages.length === 3) {
         queryClient.invalidateQueries(['conv-history', agentId]);
       }
