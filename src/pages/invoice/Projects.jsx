@@ -805,6 +805,16 @@ export default function Projects() {
                   <FormField
                     control={form.control}
                     name="hourly_rate"
+                    rules={{
+                      validate: (value) => {
+                        if (!value) return true;
+                        const num = parseFloat(value);
+                        if (isNaN(num) || num <= 0) {
+                          return 'Hourly rate must be a positive number';
+                        }
+                        return true;
+                      },
+                    }}
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Hourly Rate</FormLabel>
