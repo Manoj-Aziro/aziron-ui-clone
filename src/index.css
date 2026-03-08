@@ -686,7 +686,7 @@ body,
 }
 
 @layer utilities {
-  /*.shimmer-text {
+  .shimmer-text {
     display: inline-block;
     background-image: linear-gradient(
       90deg,
@@ -700,7 +700,7 @@ body,
     -webkit-background-clip: text;
     background-clip: text;
     animation: shimmer 1.6s ease-in-out infinite;
-  }*/
+  }
 
   .line-clamp-3 {
     display: -webkit-box;
@@ -826,6 +826,42 @@ body,
     }
     100% {
       --gradient-angle: 360deg;
+    }
+  }
+
+  /* skeleton background shimmer for blocks */
+  .shimmer-bg {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--muted); /* fallback base color for skeleton */
+  }
+
+  .shimmer-bg:hover {
+    background-color: transparent; /* optional hover effect */
+  }
+
+  /* moving highlight */
+  .shimmer-bg::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      45deg,
+      transparent 20%,
+      color-mix(in oklab, var(--primary) 20%, transparent) 40%,
+      color-mix(in oklab, var(--primary) 50%, transparent) 60%,
+      transparent 80%
+    );
+    /* lighten or darken highlight to taste and theme */
+    animation: shimmer-slide 3.5s linear infinite;
+    pointer-events: none;
+  }
+
+  /* animation for the pseudo-element */
+  @keyframes shimmer-slide {
+    100% {
+      transform: translateX(100%);
     }
   }
 }

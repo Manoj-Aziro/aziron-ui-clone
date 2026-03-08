@@ -27,9 +27,11 @@ console.info(
 if (typeof window !== 'undefined') {
   window.__AZIRON_RELEASE__ = releaseInfo;
 }
-setupTelemetry().catch((error) => {
-  console.error('Error setting up telemetry:', error);
-});
+if (import.meta.env.VITE_ENV.includes('prod')) {
+  setupTelemetry().catch((error) => {
+    console.error('Error setting up telemetry:', error);
+  });
+}
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
