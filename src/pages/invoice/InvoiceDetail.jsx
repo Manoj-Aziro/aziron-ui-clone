@@ -137,9 +137,7 @@ export default function InvoiceDetail() {
   const hasCreditNotes = totalCreditedAmount > 0;
   const effectiveGrossRevenue = Math.max(originalGrossRevenue - totalCreditedAmount, 0);
   const effectiveSaleValue = effectiveGrossRevenue + reimbursementAmount;
-  const effectiveGst = originalGst > 0
-    ? Math.round(gstRate * effectiveSaleValue * 100) / 100
-    : 0;
+  const effectiveGst = originalGst > 0 ? Math.round(gstRate * effectiveSaleValue * 100) / 100 : 0;
   const effectiveTotal = Math.round((effectiveSaleValue + effectiveGst) * 100) / 100;
 
   // Payments
@@ -381,7 +379,10 @@ export default function InvoiceDetail() {
                     <CurrencyDisplay amount={effectiveGrossRevenue} currency={invoice.currency} />
                     {hasCreditNotes && (
                       <span className="text-xs text-muted-foreground line-through">
-                        <CurrencyDisplay amount={originalGrossRevenue} currency={invoice.currency} />
+                        <CurrencyDisplay
+                          amount={originalGrossRevenue}
+                          currency={invoice.currency}
+                        />
                       </span>
                     )}
                   </span>
@@ -390,7 +391,9 @@ export default function InvoiceDetail() {
                 {hasCreditNotes && (
                   <div className="flex justify-between text-amber-700">
                     <span>Credit Notes Applied</span>
-                    <span>−<CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} /></span>
+                    <span>
+                      −<CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} />
+                    </span>
                   </div>
                 )}
 
@@ -404,7 +407,9 @@ export default function InvoiceDetail() {
                     <span className="text-muted-foreground flex items-center gap-1">
                       GST ({gstPct}%)
                       {hasCreditNotes && (
-                        <span className="text-xs text-amber-600 font-medium">(on {invoice.currency} {effectiveSaleValue.toFixed(2)})</span>
+                        <span className="text-xs text-amber-600 font-medium">
+                          (on {invoice.currency} {effectiveSaleValue.toFixed(2)})
+                        </span>
                       )}
                     </span>
                     <span className="flex flex-col items-end gap-0.5">
@@ -443,7 +448,9 @@ export default function InvoiceDetail() {
                 {hasCreditNotes && (
                   <div className="flex justify-between text-amber-700">
                     <span>Total Credited</span>
-                    <span>−<CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} /></span>
+                    <span>
+                      −<CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} />
+                    </span>
                   </div>
                 )}
                 {hasCreditNotes && (
@@ -510,7 +517,7 @@ export default function InvoiceDetail() {
             <div className="rounded-lg border bg-card">
               <div className="p-4 border-b flex items-center justify-between">
                 <h3 className="text-lg font-semibold">Payment History</h3>
-                {canCreateCreditNote && (
+                {canCreateCreditNote && userIsArAdmin && (
                   <Button
                     size="sm"
                     onClick={() => setPaymentDialogOpen(true)}
@@ -525,7 +532,7 @@ export default function InvoiceDetail() {
               {invoicePayments.length === 0 ? (
                 <div className="p-12 text-center">
                   <p className="text-muted-foreground mb-4">No payments recorded yet</p>
-                  {canCreateCreditNote && (
+                  {canCreateCreditNote && userIsArAdmin && (
                     <Button variant="outline" onClick={() => setPaymentDialogOpen(true)}>
                       <DollarSign className="h-4 w-4 mr-2" />
                       Record First Payment
@@ -630,7 +637,7 @@ export default function InvoiceDetail() {
             <div className="rounded-lg border bg-card">
               <div className="p-4 border-b flex items-center justify-between">
                 <h3 className="text-lg font-semibold">Credit Notes</h3>
-                {canCreateCreditNote && (
+                {canCreateCreditNote && userIsArAdmin && (
                   <Button size="sm" variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
                     <FileMinus className="h-4 w-4 mr-2" />
                     Create Credit Note
@@ -645,7 +652,7 @@ export default function InvoiceDetail() {
               ) : invoiceCreditNotes.length === 0 ? (
                 <div className="p-12 text-center">
                   <p className="text-muted-foreground mb-4">No credit notes created yet</p>
-                  {canCreateCreditNote && (
+                  {canCreateCreditNote && userIsArAdmin && (
                     <Button variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
                       <FileMinus className="h-4 w-4 mr-2" />
                       Create First Credit Note
