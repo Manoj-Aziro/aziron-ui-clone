@@ -249,7 +249,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
                       }`}
                     >
                       <CurrencyDisplay
-                        amount={Math.max(0, remainingOutstanding)}
+                        amount={remainingOutstanding}
                         currency={invoice.currency}
                       />
                     </span>
