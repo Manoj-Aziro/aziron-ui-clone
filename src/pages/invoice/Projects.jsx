@@ -809,7 +809,7 @@ export default function Projects() {
                       <FormItem>
                         <FormLabel>Hourly Rate</FormLabel>
                         <FormControl>
-                          <Input {...field} type="number" min="0" step="0.01" placeholder="85.00" />
+                          <Input {...field} type="text" inputMode="decimal" placeholder="85.00" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>

@@ -38,6 +38,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const form = useForm({
+    mode: 'onChange',
     defaultValues: {
       payment_date: new Date().toISOString().split('T')[0],
       payment_amount: '',
@@ -181,7 +182,12 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
                     Amount *
                   </FormLabel>
                   <FormControl>
-                    <Input {...field} type="number" step="0.01" min="0" placeholder="0.00" />
+                    <Input
+                      {...field}
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="0.00"
+                    />
                   </FormControl>
                   <FormDescription>
                     Maximum:{' '}
@@ -216,13 +222,31 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
 
             {/* Remaining Outstanding Preview */}
             {watchedAmount && parseFloat(watchedAmount) > 0 && (
-              <Alert className={remainingOutstanding === 0 ? 'border-green-500 bg-green-50' : ''}>
-                <AlertCircle className="h-4 w-4" />
+              <Alert
+                className={
+                  remainingOutstanding < 0
+                    ? 'border-destructive bg-destructive/10'
+                    : remainingOutstanding === 0
+                      ? 'border-green-500 bg-green-50'
+                      : ''
+                }
+              >
+                <AlertCircle
+                  className={`h-4 w-4 ${
+                    remainingOutstanding < 0 ? 'text-destructive' : ''
+                  }`}
+                />
                 <AlertDescription>
                   <div className="flex items-center justify-between">
                     <span>Remaining Outstanding:</span>
                     <span
-                      className={`font-semibold ${remainingOutstanding === 0 ? 'text-green-600' : ''}`}
+                      className={`font-semibold ${
+                        remainingOutstanding < 0
+                          ? 'text-destructive'
+                          : remainingOutstanding === 0
+                            ? 'text-green-600'
+                            : ''
+                      }`}
                     >
                       <CurrencyDisplay
                         amount={Math.max(0, remainingOutstanding)}
@@ -230,6 +254,11 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
                       />
                     </span>
                   </div>
+                  {remainingOutstanding < 0 && (
+                    <p className="mt-1 text-xs text-destructive">
+                      Amount exceeds the outstanding balance
+                    </p>
+                  )}
                   {remainingOutstanding === 0 && (
                     <p className="mt-1 text-xs text-green-600">
                       This payment will fully settle the invoice

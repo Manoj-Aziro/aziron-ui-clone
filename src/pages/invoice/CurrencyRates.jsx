@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Plus, Edit } from 'lucide-react';
+import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -85,6 +86,8 @@ const toMonthPayloadValue = (monthValue) => {
 export default function CurrencyRates() {
   const dispatch = useDispatch();
   const { rates, loading, error } = useSelector((state) => state.currency);
+  const authUser = useAuthUser();
+  const userIsArAdmin = isArAdmin(authUser);
   const [sorting, setSorting] = useState([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
@@ -204,11 +207,12 @@ export default function CurrencyRates() {
     columnHelper.display({
       id: 'actions',
       header: 'Actions',
-      cell: (props) => (
-        <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
-          <Edit className="h-4 w-4" />
-        </Button>
-      ),
+      cell: (props) =>
+        userIsArAdmin ? (
+          <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
+            <Edit className="h-4 w-4" />
+          </Button>
+        ) : null,
     }),
   ];
 
@@ -230,10 +234,12 @@ export default function CurrencyRates() {
             Manage monthly currency exchange rates for accurate invoice conversions
           </p>
         </div>
-        <Button variant="outline" onClick={handleCreate}>
-          <Plus className="h-4 w-4 mr-2" />
-          Add Rate
-        </Button>
+        {userIsArAdmin && (
+          <Button variant="outline" onClick={handleCreate}>
+            <Plus className="h-4 w-4 mr-2" />
+            Add Rate
+          </Button>
+        )}
       </header>
 
       {error && (
@@ -378,9 +384,8 @@ export default function CurrencyRates() {
                     <FormControl>
                       <Input
                         {...field}
-                        type="number"
-                        step="0.0001"
-                        min="0"
+                        type="text"
+                        inputMode="decimal"
                         placeholder="e.g., 83.5000"
                       />
                     </FormControl>

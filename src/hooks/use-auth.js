@@ -18,6 +18,14 @@ export function isAdminUser(user) {
   return normalizedRole === 'admin' || user?.super_user === true;
 }
 
+export function isArAdmin(user) {
+  const normalizedRole = String(user?.role || '')
+    .trim()
+    .toLowerCase();
+
+  return normalizedRole === 'ar_admin' || isAdminUser(user);
+}
+
 export function useAuth() {
   return useAppSelector(selectAuth);
 }

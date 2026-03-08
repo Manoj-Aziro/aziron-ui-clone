@@ -483,9 +483,8 @@ export default function AdvancePayments() {
                         <FormControl>
                           <Input
                             {...field}
-                            type="number"
-                            step="0.01"
-                            min="0"
+                            type="text"
+                            inputMode="decimal"
                             placeholder="0.00"
                           />
                         </FormControl>

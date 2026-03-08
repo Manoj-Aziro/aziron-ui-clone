@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Edit, DollarSign, FileMinus } from 'lucide-react';
 
+import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
 import { fetchInvoice } from '@/redux/slices/invoiceSlice';
 import { fetchPayments } from '@/redux/slices/paymentSlice';
 import { fetchCreditNotesByInvoice } from '@/redux/slices/creditNoteSlice';
@@ -49,6 +50,8 @@ export default function InvoiceDetail() {
   const id = isValidInvoiceId(routeInvoiceId) ? String(routeInvoiceId).trim() : null;
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const authUser = useAuthUser();
+  const userIsArAdmin = isArAdmin(authUser);
   const { currentInvoice: invoice } = useSelector((state) => state.invoice);
   const { payments } = useSelector((state) => state.payment);
   const { creditNotes, loading: creditNotesLoading } = useSelector((state) => state.creditNote);
@@ -219,9 +222,9 @@ export default function InvoiceDetail() {
           </div>
         </div>
 
-        {/* Action Buttons */}
+        {/* Action Buttons — visible to AR Admin only */}
         <div className="flex flex-wrap gap-2">
-          {canCreateCreditNote && (
+          {canCreateCreditNote && userIsArAdmin && (
             <Button variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
               <FileMinus className="h-4 w-4 mr-2" />
               Create Credit Note
@@ -229,7 +232,7 @@ export default function InvoiceDetail() {
           )}
 
           {/* Record Payment Button - Show if invoice has outstanding balance */}
-          {canCreateCreditNote && (
+          {canCreateCreditNote && userIsArAdmin && (
             <Button
               onClick={() => setPaymentDialogOpen(true)}
               className="bg-green-600 hover:bg-green-700"

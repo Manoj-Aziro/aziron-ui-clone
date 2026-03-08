@@ -635,7 +635,7 @@ export default function InvoiceCreate() {
                       <FormItem>
                         <FormLabel>Gross Revenue *</FormLabel>
                         <FormControl>
-                          <Input {...field} type="number" step="0.01" min="0" placeholder="0.00" />
+                          <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -659,7 +659,7 @@ export default function InvoiceCreate() {
                       <FormItem>
                         <FormLabel>Reimbursement (Optional)</FormLabel>
                         <FormControl>
-                          <Input {...field} type="number" step="0.01" min="0" placeholder="0.00" />
+                          <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
                         </FormControl>
                         <FormDescription>Additional reimbursable expenses</FormDescription>
                         <FormMessage />
