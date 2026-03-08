@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { useForm } from 'react-hook-form';
-import { FileMinus, Calendar, DollarSign, FileText, AlertCircle } from 'lucide-react';
+import { FileMinus, Calendar, FileText, AlertCircle } from 'lucide-react';
+import { CURRENCY_CONFIG } from '@/constants';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
@@ -207,7 +208,9 @@ export function CreditNoteCreateDialog({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel className="flex items-center gap-2">
-                    <DollarSign className="h-4 w-4" />
+                    <span className="text-sm font-semibold">
+                      {CURRENCY_CONFIG[invoice?.currency]?.symbol || '$'}
+                    </span>
                     Credit Note Amount *
                   </FormLabel>
                   <FormControl>

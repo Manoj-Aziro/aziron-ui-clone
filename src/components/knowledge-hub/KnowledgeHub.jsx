@@ -11,14 +11,14 @@ import {
 import Text from '@/components/ui/text';
 
 import { Tabs } from '@/components/ui/tabs';
-import { addFilesFromFolders, setFileValidationError, toggleModal } from '@/redux/slices/kHubSlice';
+import { toggleModal } from '@/redux/slices/kHubSlice';
 import { TabsContent } from '@radix-ui/react-tabs';
 import { useDispatch, useSelector } from 'react-redux';
 
-import { checkFileExtensionsAndSize, initDB, storeFile } from '@/components/knowledge-hub/utils';
-import { DB_NAME, K_H_UPLOAD, MAX_FILE_SIZE_MB, MB, VIEW_KHUB } from '@/constants';
+import { K_H_UPLOAD, MAX_FILE_SIZE_MB, MB, VIEW_KHUB } from '@/constants';
 import PropTypes from 'prop-types';
-import { tabsList } from './comp/const';
+import { tabsList } from './comp/tabs-list';
+import { handleInput } from './utils/form-utils';
 
 export default function KnowledgeHubInitial({ isTitleBtn = true }) {
   const dispatch = useDispatch();
@@ -34,13 +34,7 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
 
       <Dialog open={isModalOpen} onOpenChange={(open) => dispatch(toggleModal(open))}>
         <DialogTrigger asChild>
-          <Button
-            data-obj=""
-            data-edit="add"
-            type="button"
-            id={VIEW_KHUB}
-            variant={isTitleBtn ? 'default' : 'primary'}
-          >
+          <Button data-obj="" data-edit="add" type="button" id={VIEW_KHUB} variant="primary">
             <span>+</span>
 
             {!isTitleBtn && <span>Add Knowledge Hub</span>}
@@ -66,7 +60,7 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
               key={Math.random()}
               id={K_H_UPLOAD}
               type="file"
-              accept=".csv,.txt,.pdf,.docx"
+              accept=".csv,.txt,.pdf,.docx,.xlsx"
               multiple
               size={MAX_FILE_SIZE_MB * MB}
               onChange={(e) => handleInput(e, tableData, dispatch)}
@@ -76,7 +70,11 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
 
           <Tabs activationMode="manual" value={tabValue}>
             {tabsList.map((tab) => (
-              <TabsContent key={tab.val} value={tab.val}>
+              <TabsContent
+                className="focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                key={tab.val}
+                value={tab.val}
+              >
                 {tab.comp}
               </TabsContent>
             ))}
@@ -90,42 +88,3 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
 KnowledgeHubInitial.propTypes = {
   isTitleBtn: PropTypes.bool,
 };
-
-async function handleInput(e, tableData, dispatch) {
-  dispatch(setFileValidationError(null));
-  try {
-    const files = e.target.files;
-
-    if (!files || files.length < 1) return;
-
-    checkFileExtensionsAndSize(files, MAX_FILE_SIZE_MB);
-
-    for (const file of files) {
-      if (tableData.some((obj) => obj.name === file.name)) {
-        throw new Error(`File with same name already exists: ${file.name}`);
-      }
-    }
-
-    const enrichedFiles = [];
-
-    const db = await initDB(DB_NAME);
-
-    for (const filesArr of Array.from(files).entries()) {
-      const file = filesArr[1];
-      const id = await storeFile(db, file);
-
-      enrichedFiles.push({
-        id: id,
-        name: file.name,
-        size: file.size,
-        date: file.lastModified,
-        // date: new Date(file.lastModified).toLocaleDateString(),
-        isChecked: false,
-      });
-    }
-
-    dispatch(addFilesFromFolders(enrichedFiles));
-  } catch (err) {
-    dispatch(setFileValidationError(err.message));
-  }
-}

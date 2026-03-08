@@ -36,7 +36,7 @@ function KhubHeader() {
           Knowledge Hub
         </Title>
 
-        <Text className="mt-1 text-foreground opacity-70">
+        <Text className="mt-1 text-foreground opacity-75">
           Centralized oversight of all Knowledge Hubs in your workspace.
         </Text>
       </Flex>
