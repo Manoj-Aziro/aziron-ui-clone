@@ -510,7 +510,7 @@ export default function InvoiceDetail() {
             <div className="rounded-lg border bg-card">
               <div className="p-4 border-b flex items-center justify-between">
                 <h3 className="text-lg font-semibold">Payment History</h3>
-                {canCreateCreditNote && (
+                {canCreateCreditNote && userIsArAdmin && (
                   <Button
                     size="sm"
                     onClick={() => setPaymentDialogOpen(true)}
@@ -525,7 +525,7 @@ export default function InvoiceDetail() {
               {invoicePayments.length === 0 ? (
                 <div className="p-12 text-center">
                   <p className="text-muted-foreground mb-4">No payments recorded yet</p>
-                  {canCreateCreditNote && (
+                  {canCreateCreditNote && userIsArAdmin && (
                     <Button variant="outline" onClick={() => setPaymentDialogOpen(true)}>
                       <DollarSign className="h-4 w-4 mr-2" />
                       Record First Payment
@@ -630,7 +630,7 @@ export default function InvoiceDetail() {
             <div className="rounded-lg border bg-card">
               <div className="p-4 border-b flex items-center justify-between">
                 <h3 className="text-lg font-semibold">Credit Notes</h3>
-                {canCreateCreditNote && (
+                {canCreateCreditNote && userIsArAdmin && (
                   <Button size="sm" variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
                     <FileMinus className="h-4 w-4 mr-2" />
                     Create Credit Note
@@ -645,7 +645,7 @@ export default function InvoiceDetail() {
               ) : invoiceCreditNotes.length === 0 ? (
                 <div className="p-12 text-center">
                   <p className="text-muted-foreground mb-4">No credit notes created yet</p>
-                  {canCreateCreditNote && (
+                  {canCreateCreditNote && userIsArAdmin && (
                     <Button variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
                       <FileMinus className="h-4 w-4 mr-2" />
                       Create First Credit Note
