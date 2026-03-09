@@ -129,4 +129,6 @@ export function ToolCategoryModalContent({ activeTile, onCancel, onFieldChange, 
 ToolCategoryModalContent.propTypes = {
   activeTile: PropTypes.object.isRequired,
   onCancel: PropTypes.func.isRequired,
+  onFieldChange: PropTypes.func.isRequired,
+  onClose: PropTypes.func.isRequired,
 };

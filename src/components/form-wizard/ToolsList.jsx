@@ -2,6 +2,7 @@ import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import { Checkbox } from '../ui/checkbox';
 import { Label } from '../ui/label';
 import { Separator } from '../ui/separator';
+import PropTypes from 'prop-types';
 
 export function ToolsList({ activeTile, handleActiveFormSchema, removeActiveFormSchema }) {
   return (
@@ -42,3 +43,24 @@ export function ToolsList({ activeTile, handleActiveFormSchema, removeActiveForm
     </div>
   );
 }
+
+ToolsList.defaultProps = {
+  activeTile: {
+    tools: [],
+  },
+};
+
+ToolsList.propTypes = {
+  activeTile: PropTypes.shape({
+    tools: PropTypes.arrayOf(
+      PropTypes.shape({
+        id: PropTypes.string.isRequired,
+        name: PropTypes.string.isRequired,
+        description: PropTypes.string,
+        defaultValue: PropTypes.bool,
+      })
+    ),
+  }),
+  handleActiveFormSchema: PropTypes.func.isRequired,
+  removeActiveFormSchema: PropTypes.func.isRequired,
+};

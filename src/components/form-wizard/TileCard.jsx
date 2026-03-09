@@ -84,10 +84,22 @@ export function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration
 }
 
 TileCard.propTypes = {
-  tile: PropTypes.object.isRequired,
-  isSelected: PropTypes.bool.isRequired,
+  tile: PropTypes.shape({
+    type: PropTypes.string,
+    category_name: PropTypes.string.isRequired,
+    display_name: PropTypes.string,
+    item_count: PropTypes.number,
+    icon_base64: PropTypes.string,
+    tools: PropTypes.array,
+  }).isRequired,
+  isSelected: PropTypes.bool,
   onOpenDialog: PropTypes.func.isRequired,
-  onDeleteConfiguration: PropTypes.func.isRequired,
+  onDeleteConfiguration: PropTypes.func,
+};
+
+TileCard.defaultProps = {
+  isSelected: false,
+  onDeleteConfiguration: undefined,
 };
 
 function renderCategoryIcon(category) {

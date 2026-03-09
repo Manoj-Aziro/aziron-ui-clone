@@ -103,7 +103,13 @@ function SwitchComp({ enumArr: _enumArr, formState, defaultValue: _dv, ...props 
   return (
     <>
       <label className="relative inline-flex items-center cursor-pointer">
-        <input className="sr-only peer" {...props} />
+        <input
+          aria-label="toggle"
+          aria-invalid={!!formState?.errors?.[props.name]}
+          aria-describedby={formState?.errors?.[props.name] ? `${props.name}-error` : undefined}
+          className="sr-only peer"
+          {...props}
+        />
 
         {/* Track */}
         <div className="w-11 h-6 rounded-full peer-checked:bg-primary bg-input  border-transparent transition-colors disabled:cursor-not-allowed disabled:opacity-50"></div>

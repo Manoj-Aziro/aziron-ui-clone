@@ -62,9 +62,6 @@ export function ToolConfigurationStep({ onFieldChange }) {
             Connect integrations that your agent can rely on for actions.
           </p>
         </div>
-        {/* <div className="text-sm text-muted-foreground">
-          {selectedCount} {selectedCount === 1 ? 'category selected' : 'categories selected'}
-        </div>*/}
       </div>
 
       {isLoading ? (
@@ -79,12 +76,14 @@ export function ToolConfigurationStep({ onFieldChange }) {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {Object.entries(tiles)?.map(([key, valArr]) => {
-            const tile = {};
-            tile.type = 'tool_category';
-            tile.category_name = key;
-            tile.display_name = formatLabel(key);
-            tile.item_count = valArr.length;
-            tile.icon_base64 = undefined;
+            const tile = {
+              type: 'tool_category',
+              category_name: key,
+              display_name: formatLabel(key),
+              item_count: valArr.length,
+              icon_base64: undefined,
+            };
+
             const tools = valArr.map((e) => ({
               ...e,
               id: e.name,
