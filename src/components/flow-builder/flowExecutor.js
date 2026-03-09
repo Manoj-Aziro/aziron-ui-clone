@@ -16,6 +16,14 @@ import { analyzeDependencies } from './utils';
 export async function executeFlow(nodes, edges, executeNode, onProgress) {
   // Analyze dependencies
   const analysis = analyzeDependencies(nodes, edges);
+  if (analysis.hasCycle) {
+    const cycleNodes = Array.isArray(analysis.unresolvedNodeIds)
+      ? analysis.unresolvedNodeIds.join(', ')
+      : '';
+    throw new Error(
+      `Flow contains cyclic dependencies and cannot execute.${cycleNodes ? ` Nodes involved: ${cycleNodes}.` : ''}`
+    );
+  }
 
   // Track execution status
   const results = new Map();

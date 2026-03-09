@@ -6,10 +6,9 @@ import { Button } from '../ui/button';
 import { DialogClose, DialogFooter } from '../ui/dialog';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
-import { TabsList, TabsTrigger } from '../ui/tabs';
 import Text from '../ui/text';
 import { Textarea } from '../ui/textarea';
-import { tabsList } from './comp/const';
+import { tabsList } from './comp/tabs-list';
 import { handleSubmit } from './utils/form-utils';
 
 export default function KhubForm() {
@@ -39,34 +38,35 @@ export default function KhubForm() {
           defaultValue={resource?.name || ''}
         />
 
-        {formErrors.nameErr && <Text className="text-red-600">{formErrors.nameErr}</Text>}
+        {formErrors.nameErr && <Text className="text-destructive">{formErrors.nameErr}</Text>}
 
         <Textarea
           name="k-h-description"
-          className="w-full px-3 py-2 h-52 dark:border dark:border-br-az-primary rounded-md focus:outline-none"
+          className="w-full px-3 py-2 h-52 border border-border rounded-md focus:outline-none"
           defaultValue={resource?.description || ''}
         ></Textarea>
 
-        {formErrors.descErr && <Text className="text-red-600">{formErrors.descErr}</Text>}
+        {formErrors.descErr && <Text className="text-destructive">{formErrors.descErr}</Text>}
 
         <DialogFooter className="flex flex-col md:flex-row justify-end">
           <DialogClose asChild>
-            <Button variant="az-secondary">Cancel</Button>
+            <Button type="button" variant="outline">
+              Cancel
+            </Button>
           </DialogClose>
 
-          <TabsList className="bg-az-secondary dark:text-tx-az-primary">
-            <TabsTrigger
-              value="files-list"
-              className="flex items-center justify-center gap-1"
-              onClick={() => {
-                dispatch(setTabValue(tabsList[1].val));
-              }}
-            >
-              <ArrowLeft size={16} strokeWidth={3} className="mt-0.5" />
+          <Button
+            variant="outline"
+            type="button"
+            className="flex items-center justify-center gap-1"
+            onClick={() => {
+              dispatch(setTabValue(tabsList[1].val));
+            }}
+          >
+            <ArrowLeft size={16} strokeWidth={3} className="mt-0.5" />
 
-              <span>Back</span>
-            </TabsTrigger>
-          </TabsList>
+            <span>Back</span>
+          </Button>
 
           <Button disabled={isLoading} type="submit" variant="primary">
             {isLoading ? (

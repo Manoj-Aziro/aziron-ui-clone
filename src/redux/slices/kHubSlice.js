@@ -1,4 +1,4 @@
-import { tabsList } from '@/components/knowledge-hub/comp/const';
+import { tabsList } from '@/components/knowledge-hub/comp/tabs-list';
 import { removeDb } from '@/components/knowledge-hub/utils';
 import { DB_NAME } from '@/constants';
 import { createSlice } from '@reduxjs/toolkit';

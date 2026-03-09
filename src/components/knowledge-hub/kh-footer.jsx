@@ -15,13 +15,13 @@ export default function KhFooter({
     <div className="w-full">
       <DialogFooter className="flex flex-col md:flex-row justify-end">
         <DialogClose asChild>
-          <Button variant="az-secondary">Cancel</Button>
+          <Button variant="outline">Cancel</Button>
         </DialogClose>
 
         {!isNextBtnHidden && (
           <TabsList
             className={cn(
-              'bg-az-primary hover:bg-az-primary text-tx-az-primary',
+              'bg-primary text-primary-foreground border-none rounded-md',
               disabledNext && 'opacity-50 cursor-not-allowed',
               !disabledNext && 'hover:opacity-85 cursor-pointer'
             )}

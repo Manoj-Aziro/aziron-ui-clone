@@ -32,11 +32,11 @@ function KhubHeader() {
   return (
     <header className="mb-6 mt-4 px-4 flex justify-between items-center sm:px-6 lg:px-8">
       <Flex className="flex-col">
-        <Title className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">
+        <Title className="text-2xl font-semibold tracking-tight text-foreground">
           Knowledge Hub
         </Title>
 
-        <Text className="mt-1 text-gray-600 dark:text-gray-400">
+        <Text className="mt-1 text-foreground opacity-75">
           Centralized oversight of all Knowledge Hubs in your workspace.
         </Text>
       </Flex>

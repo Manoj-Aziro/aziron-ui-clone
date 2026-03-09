@@ -3,10 +3,9 @@ import boxIcon from '@/assets/svg/box-icon.svg';
 import dropboxIcon from '@/assets/svg/dropbox-icon.svg';
 import gDriveIcon from '@/assets/svg/google-drive-icon.svg';
 import oneDriveIcon from '@/assets/svg/onedrive-icon.svg';
-import { deleteDB, openDB } from 'idb';
-import { K_H_UPLOAD, STORE_NAME } from '@/constants';
-import { MB } from '@/constants';
+import { K_H_UPLOAD, MB, STORE_NAME } from '@/constants';
 import { logIfNotProd } from '@/utils';
+import { deleteDB, openDB } from 'idb';
 
 /**
  * Programmatically open the hidden file input used by the KnowledgeHub page.
@@ -80,8 +79,8 @@ export async function removeDb(dbName) {
   await deleteDB(dbName);
 }
 
-export function checkFileExtensionsAndSize(tableData, MAX_TOTAL_SIZE) {
-  const allowedExtensions = ['csv', 'pdf', 'txt', 'docx'];
+export function checkFileExtensionsAndSize(tableData, maxSizeMB) {
+  const allowedExtensions = ['csv', 'pdf', 'txt', 'docx', 'xlsx'];
 
   let fileSize = 0;
 
@@ -94,8 +93,8 @@ export function checkFileExtensionsAndSize(tableData, MAX_TOTAL_SIZE) {
 
     fileSize += file.size ?? 0;
 
-    if (fileSize > MAX_TOTAL_SIZE * MB) {
-      throw new Error(`Total file size must not exceed ${MAX_TOTAL_SIZE} MB.`);
+    if (file.size > maxSizeMB * MB) {
+      throw new Error(`File size must not exceed ${maxSizeMB} MB.`);
     }
   }
   return fileSize;
