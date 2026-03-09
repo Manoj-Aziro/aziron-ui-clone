@@ -133,7 +133,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
               </button>
             </PopoverTrigger>
 
-            <PopoverContent align="end" className="w-40 p-1" style={{ zIndex: 200 }}>
+            <PopoverContent align="end" className="w-36 p-1" style={{ zIndex: 200 }}>
               <button
                 className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
                 onClick={(e) => {
