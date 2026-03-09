@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { useForm } from 'react-hook-form';
 import { DollarSign, Calendar, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
-import { recordPayment } from '@/redux/slices/paymentSlice';
+import { recordPayment, updatePayment } from '@/redux/slices/paymentSlice';
 import { fetchInvoice } from '@/redux/slices/invoiceSlice';
 
 import {
@@ -25,6 +25,13 @@ import {
   FormMessage,
   FormDescription,
 } from '@/components/ui/form';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -32,23 +39,55 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { CurrencyDisplay } from './CurrencyDisplay';
 
 const DEFAULT_PAYMENT_METHOD = 'Wire Transfer';
+const PAYMENT_METHODS = ['Wire Transfer', 'Check', 'ACH', 'Credit Card', 'Cash'];
 
-export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) {
+export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess, initialPayment = null }) {
   const dispatch = useDispatch();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isEditMode = !!initialPayment;
 
   const form = useForm({
     mode: 'onChange',
     defaultValues: {
       payment_date: new Date().toISOString().split('T')[0],
       payment_amount: '',
+      payment_method: DEFAULT_PAYMENT_METHOD,
+      reference_number: '',
       notes: '',
     },
   });
 
+  // Populate form from initialPayment in edit mode
+  useEffect(() => {
+    if (open && isEditMode && initialPayment) {
+      form.reset({
+        payment_date: initialPayment.payment_date
+          ? initialPayment.payment_date.split('T')[0]
+          : new Date().toISOString().split('T')[0],
+        payment_amount: String(initialPayment.payment_amount ?? ''),
+        payment_method: initialPayment.payment_method || DEFAULT_PAYMENT_METHOD,
+        reference_number: initialPayment.reference_number || '',
+        notes: initialPayment.remarks || '',
+      });
+    } else if (open && !isEditMode) {
+      form.reset({
+        payment_date: new Date().toISOString().split('T')[0],
+        payment_amount: '',
+        payment_method: DEFAULT_PAYMENT_METHOD,
+        reference_number: '',
+        notes: '',
+      });
+    }
+  }, [open, initialPayment]);
+
+  // In edit mode, outstanding includes the original payment amount (since we're replacing it)
+  const effectiveOutstanding = isEditMode
+    ? (invoice?.outstanding_amount || 0) + (initialPayment?.payment_amount || 0)
+    : invoice?.outstanding_amount || 0;
+
   const watchedAmount = form.watch('payment_amount');
   const remainingOutstanding =
-    (invoice?.outstanding_amount || 0) - (parseFloat(watchedAmount) || 0);
+    effectiveOutstanding - (parseFloat(watchedAmount) || 0);
 
   // Validation: Payment date cannot be before invoice date
   const validatePaymentDate = (value) => {
@@ -80,8 +119,8 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
     if (isNaN(amount) || amount <= 0) {
       return 'Amount must be greater than 0';
     }
-    if (amount > invoice.outstanding_amount) {
-      return `Amount cannot exceed outstanding balance (${invoice.outstanding_amount.toFixed(2)})`;
+    if (amount > effectiveOutstanding) {
+      return `Amount cannot exceed available balance (${effectiveOutstanding.toFixed(2)})`;
     }
     return true;
   };
@@ -89,22 +128,33 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
   const onSubmit = async (data) => {
     setIsSubmitting(true);
     try {
-      const payload = {
-        invoice_id: invoice.id,
-        customer_id: invoice.customer_id,
-        payment_date: data.payment_date,
-        payment_amount: parseFloat(data.payment_amount),
-        payment_method: DEFAULT_PAYMENT_METHOD,
-        remarks: data.notes || null,
-      };
-
-      await dispatch(recordPayment(payload)).unwrap();
-      toast.success('Payment recorded successfully');
+      if (isEditMode) {
+        const payload = {
+          payment_date: data.payment_date,
+          payment_amount: parseFloat(data.payment_amount),
+          payment_method: data.payment_method,
+          reference_number: data.reference_number || '',
+          remarks: data.notes || '',
+        };
+        await dispatch(updatePayment({ id: initialPayment.id, data: payload })).unwrap();
+        toast.success('Payment updated successfully');
+      } else {
+        const payload = {
+          invoice_id: invoice.id,
+          customer_id: invoice.customer_id,
+          payment_date: data.payment_date,
+          payment_amount: parseFloat(data.payment_amount),
+          payment_method: data.payment_method,
+          reference_number: data.reference_number || null,
+          remarks: data.notes || null,
+        };
+        await dispatch(recordPayment(payload)).unwrap();
+        toast.success('Payment recorded successfully');
+      }
 
       // Refresh invoice data
       await dispatch(fetchInvoice(invoice.id));
 
-      // Reset form and close dialog
       form.reset();
       onOpenChange(false);
 
@@ -112,7 +162,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
         onSuccess();
       }
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to record payment'));
+      toast.error(getErrorMessage(err, isEditMode ? 'Failed to update payment' : 'Failed to record payment'));
     } finally {
       setIsSubmitting(false);
     }
@@ -126,7 +176,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <DollarSign className="h-5 w-5" />
-            Record Payment
+            {isEditMode ? 'Edit Payment' : 'Record Payment'}
           </DialogTitle>
           <DialogDescription>
             Invoice: <span className="font-medium">{invoice.invoice_number}</span>
@@ -136,9 +186,11 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
         {/* Outstanding Balance Info */}
         <div className="rounded-lg border bg-muted/50 p-4">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Current Outstanding:</span>
+            <span className="text-sm text-muted-foreground">
+              {isEditMode ? 'Available Balance:' : 'Current Outstanding:'}
+            </span>
             <span className="text-lg font-semibold">
-              <CurrencyDisplay amount={invoice.outstanding_amount} currency={invoice.currency} />
+              <CurrencyDisplay amount={effectiveOutstanding} currency={invoice.currency} />
             </span>
           </div>
         </div>
@@ -196,6 +248,48 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
                       currency={invoice.currency}
                     />
                   </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {/* Payment Method */}
+            <FormField
+              control={form.control}
+              name="payment_method"
+              rules={{ required: 'Payment method is required' }}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Payment Method *</FormLabel>
+                  <Select onValueChange={field.onChange} value={field.value}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select payment method" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {PAYMENT_METHODS.map((method) => (
+                        <SelectItem key={method} value={method}>
+                          {method}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            {/* Reference Number */}
+            <FormField
+              control={form.control}
+              name="reference_number"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Reference Number</FormLabel>
+                  <FormControl>
+                    <Input {...field} placeholder="e.g. TXN-12345" />
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
@@ -278,7 +372,13 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess }) 
                 Cancel
               </Button>
               <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? 'Recording...' : 'Record Payment'}
+                {isSubmitting
+                  ? isEditMode
+                    ? 'Saving...'
+                    : 'Recording...'
+                  : isEditMode
+                    ? 'Save Changes'
+                    : 'Record Payment'}
               </Button>
             </DialogFooter>
           </form>

@@ -1,16 +1,17 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Edit, DollarSign, FileMinus } from 'lucide-react';
+import { ArrowLeft, Edit, DollarSign, FileMinus, Pencil, Trash2 } from 'lucide-react';
 
 import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
 import { fetchInvoice } from '@/redux/slices/invoiceSlice';
-import { fetchPayments } from '@/redux/slices/paymentSlice';
-import { fetchCreditNotesByInvoice } from '@/redux/slices/creditNoteSlice';
+import { fetchPayments, deletePayment } from '@/redux/slices/paymentSlice';
+import { fetchCreditNotesByInvoice, deleteCreditNote } from '@/redux/slices/creditNoteSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
 import { PaymentRecordDialog } from '@/components/invoice/PaymentRecordDialog';
 import { CreditNoteCreateDialog } from '@/components/invoice/CreditNoteCreateDialog';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -61,6 +62,12 @@ export default function InvoiceDetail() {
   const [activeTab, setActiveTab] = useState('overview');
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [creditNoteDialogOpen, setCreditNoteDialogOpen] = useState(false);
+  const [editingPayment, setEditingPayment] = useState(null);
+  const [editingCreditNote, setEditingCreditNote] = useState(null);
+  const [deletingPayment, setDeletingPayment] = useState(null);
+  const [deletingCreditNote, setDeletingCreditNote] = useState(null);
+  const [deletePaymentLoading, setDeletePaymentLoading] = useState(false);
+  const [deleteCreditNoteLoading, setDeleteCreditNoteLoading] = useState(false);
 
   useEffect(() => {
     if (!id) {
@@ -127,10 +134,10 @@ export default function InvoiceDetail() {
   const gstRate = originalSaleValue > 0 && originalGst > 0 ? originalGst / originalSaleValue : 0;
   const gstPct = Math.round(gstRate * 100);
 
-  // Credit notes total (exclude rejected)
+  // Credit notes total (exclude cancelled)
   const totalCreditedAmount = invoiceCreditNotes.reduce((sum, note) => {
     const status = String(note.status || '').toLowerCase();
-    return status === 'rejected' ? sum : sum + toNumber(note.amount);
+    return status === 'cancelled' ? sum : sum + toNumber(note.amount);
   }, 0);
 
   // Credit notes reduce Gross Revenue; GST is recalculated on the effective sale value
@@ -155,13 +162,41 @@ export default function InvoiceDetail() {
   const isVoided = normalizedInvoiceStatus === 'void' || normalizedInvoiceStatus === 'voided';
   const canCreateCreditNote = outstandingAmount > 0 && !isVoided;
 
+  const handleDeletePayment = async () => {
+    if (!deletingPayment) return;
+    setDeletePaymentLoading(true);
+    try {
+      await dispatch(deletePayment(deletingPayment.id)).unwrap();
+      setDeletingPayment(null);
+      dispatch(fetchInvoice(id));
+    } catch {
+      // error is already in Redux state
+    } finally {
+      setDeletePaymentLoading(false);
+    }
+  };
+
+  const handleDeleteCreditNote = async () => {
+    if (!deletingCreditNote) return;
+    setDeleteCreditNoteLoading(true);
+    try {
+      await dispatch(deleteCreditNote(deletingCreditNote.id)).unwrap();
+      setDeletingCreditNote(null);
+      dispatch(fetchInvoice(id));
+    } catch {
+      // error is already in Redux state
+    } finally {
+      setDeleteCreditNoteLoading(false);
+    }
+  };
+
   const getCreditNoteStatusClass = (status) => {
     const normalizedStatus = String(status || '').toLowerCase();
 
     switch (normalizedStatus) {
       case 'approved':
         return 'bg-green-100 text-green-800';
-      case 'rejected':
+      case 'cancelled':
         return 'bg-red-100 text-red-800';
       case 'draft':
         return 'bg-yellow-100 text-yellow-800';
@@ -245,8 +280,12 @@ export default function InvoiceDetail() {
       {/* Payment Recording Dialog */}
       <PaymentRecordDialog
         invoice={invoice}
-        open={paymentDialogOpen}
-        onOpenChange={setPaymentDialogOpen}
+        open={paymentDialogOpen || !!editingPayment}
+        onOpenChange={(v) => {
+          setPaymentDialogOpen(v);
+          if (!v) setEditingPayment(null);
+        }}
+        initialPayment={editingPayment}
         onSuccess={() => {
           dispatch(fetchInvoice(id));
           dispatch(fetchPayments({ invoice_id: id }));
@@ -256,8 +295,34 @@ export default function InvoiceDetail() {
       <CreditNoteCreateDialog
         invoice={invoice}
         currentOutstanding={outstandingAmount}
-        open={creditNoteDialogOpen}
-        onOpenChange={setCreditNoteDialogOpen}
+        open={creditNoteDialogOpen || !!editingCreditNote}
+        onOpenChange={(v) => {
+          setCreditNoteDialogOpen(v);
+          if (!v) setEditingCreditNote(null);
+        }}
+        initialCreditNote={editingCreditNote}
+      />
+
+      {/* Delete Payment Confirmation */}
+      <ConfirmDialog
+        open={!!deletingPayment}
+        onClose={() => setDeletingPayment(null)}
+        onConfirm={handleDeletePayment}
+        title="Delete Payment"
+        description={`Are you sure you want to permanently delete this payment of ${deletingPayment?.payment_amount ?? ''}? This action cannot be undone.`}
+        confirmText="Delete"
+        loading={deletePaymentLoading}
+      />
+
+      {/* Cancel Credit Note Confirmation */}
+      <ConfirmDialog
+        open={!!deletingCreditNote}
+        onClose={() => setDeletingCreditNote(null)}
+        onConfirm={handleDeleteCreditNote}
+        title="Cancel Credit Note"
+        description={`Are you sure you want to cancel credit note ${deletingCreditNote?.credit_note_number ?? ''}? It will be marked as cancelled and excluded from outstanding calculations.`}
+        confirmText="Cancel Note"
+        loading={deleteCreditNoteLoading}
       />
 
       {/* Tabs */}
@@ -550,6 +615,7 @@ export default function InvoiceDetail() {
                       <TableHead>Recorded By</TableHead>
                       <TableHead>Notes</TableHead>
                       <TableHead>Status</TableHead>
+                      {userIsArAdmin && <TableHead />}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -589,6 +655,32 @@ export default function InvoiceDetail() {
                             {payment.is_reversal ? 'Reversed' : 'Received'}
                           </span>
                         </TableCell>
+                        {userIsArAdmin && (
+                          <TableCell>
+                            {!payment.is_reversal && (
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7"
+                                  onClick={() => setEditingPayment(payment)}
+                                  title="Edit payment"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7 text-destructive hover:text-destructive"
+                                  onClick={() => setDeletingPayment(payment)}
+                                  title="Delete payment"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            )}
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>
@@ -669,6 +761,7 @@ export default function InvoiceDetail() {
                       <TableHead>Type</TableHead>
                       <TableHead>Reason</TableHead>
                       <TableHead>Status</TableHead>
+                      {userIsArAdmin && <TableHead />}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -698,6 +791,34 @@ export default function InvoiceDetail() {
                             {creditNote.status || 'draft'}
                           </span>
                         </TableCell>
+                        {userIsArAdmin && (
+                          <TableCell>
+                            <div className="flex items-center gap-1">
+                              {creditNote.status !== 'cancelled' && (
+                                <>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7"
+                                    onClick={() => setEditingCreditNote(creditNote)}
+                                    title="Edit credit note"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7 text-destructive hover:text-destructive"
+                                    onClick={() => setDeletingCreditNote(creditNote)}
+                                    title="Cancel credit note"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>

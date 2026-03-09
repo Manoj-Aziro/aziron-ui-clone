@@ -6,7 +6,7 @@ import { CURRENCY_CONFIG } from '@/constants';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
-import { createCreditNote, fetchCreditNotesByInvoice } from '@/redux/slices/creditNoteSlice';
+import { createCreditNote, updateCreditNote, fetchCreditNotesByInvoice } from '@/redux/slices/creditNoteSlice';
 import { fetchInvoice } from '@/redux/slices/invoiceSlice';
 
 import {
@@ -40,10 +40,16 @@ export function CreditNoteCreateDialog({
   open,
   onOpenChange,
   onSuccess,
+  initialCreditNote = null,
 }) {
   const dispatch = useDispatch();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isEditMode = !!initialCreditNote;
   const parsedOutstanding = Number(currentOutstanding) || 0;
+  // In edit mode, available = current outstanding + original credit note amount (since we're replacing it)
+  const effectiveOutstanding = isEditMode
+    ? parsedOutstanding + (Number(initialCreditNote?.amount) || 0)
+    : parsedOutstanding;
 
   const form = useForm({
     mode: 'onChange',
@@ -58,16 +64,27 @@ export function CreditNoteCreateDialog({
   useEffect(() => {
     if (!open) return;
 
-    form.reset({
-      credit_note_number: '',
-      credit_date: getTodayDate(),
-      amount: '',
-      reason: '',
-    });
-  }, [open, form]);
+    if (isEditMode && initialCreditNote) {
+      form.reset({
+        credit_note_number: initialCreditNote.credit_note_number || '',
+        credit_date: initialCreditNote.credit_date
+          ? initialCreditNote.credit_date.split('T')[0]
+          : getTodayDate(),
+        amount: String(initialCreditNote.amount ?? ''),
+        reason: initialCreditNote.reason || '',
+      });
+    } else {
+      form.reset({
+        credit_note_number: '',
+        credit_date: getTodayDate(),
+        amount: '',
+        reason: '',
+      });
+    }
+  }, [open, initialCreditNote]);
 
   const watchedAmount = form.watch('amount');
-  const remainingOutstanding = parsedOutstanding - (parseFloat(watchedAmount) || 0);
+  const remainingOutstanding = effectiveOutstanding - (parseFloat(watchedAmount) || 0);
 
   const validateCreditDate = (value) => {
     if (!invoice) return true;
@@ -96,8 +113,8 @@ export function CreditNoteCreateDialog({
     if (Number.isNaN(amount) || amount <= 0) {
       return 'Amount must be greater than 0';
     }
-    if (amount > parsedOutstanding) {
-      return `Amount cannot exceed outstanding balance (${parsedOutstanding.toFixed(2)})`;
+    if (amount > effectiveOutstanding) {
+      return `Amount cannot exceed available balance (${effectiveOutstanding.toFixed(2)})`;
     }
 
     return true;
@@ -106,26 +123,39 @@ export function CreditNoteCreateDialog({
   const onSubmit = async (data) => {
     setIsSubmitting(true);
     try {
-      const payload = {
-        credit_note_number: data.credit_note_number.trim(),
-        credit_date: `${data.credit_date}T00:00:00Z`,
-        amount: parseFloat(data.amount),
-        reason: data.reason?.trim() || null,
-        credit_type: 'partial',
-      };
+      if (isEditMode) {
+        const payload = {
+          credit_note_number: data.credit_note_number.trim(),
+          credit_date: data.credit_date,
+          amount: parseFloat(data.amount),
+          reason: data.reason?.trim() || '',
+          credit_type: initialCreditNote.credit_type || 'partial',
+        };
+        await dispatch(updateCreditNote({ id: initialCreditNote.id, data: payload })).unwrap();
+        await dispatch(fetchInvoice(invoice.id));
+        await dispatch(fetchCreditNotesByInvoice(invoice.id));
+        toast.success('Credit note updated successfully');
+      } else {
+        const payload = {
+          credit_note_number: data.credit_note_number.trim(),
+          credit_date: `${data.credit_date}T00:00:00Z`,
+          amount: parseFloat(data.amount),
+          reason: data.reason?.trim() || null,
+          credit_type: 'partial',
+        };
+        await dispatch(createCreditNote({ invoiceId: invoice.id, data: payload })).unwrap();
+        await dispatch(fetchInvoice(invoice.id));
+        await dispatch(fetchCreditNotesByInvoice(invoice.id));
+        toast.success('Credit note created successfully');
+      }
 
-      await dispatch(createCreditNote({ invoiceId: invoice.id, data: payload })).unwrap();
-      await dispatch(fetchInvoice(invoice.id));
-      await dispatch(fetchCreditNotesByInvoice(invoice.id));
-
-      toast.success('Credit note created successfully');
       onOpenChange(false);
 
       if (onSuccess) {
         onSuccess();
       }
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to create credit note'));
+      toast.error(getErrorMessage(err, isEditMode ? 'Failed to update credit note' : 'Failed to create credit note'));
     } finally {
       setIsSubmitting(false);
     }
@@ -139,7 +169,7 @@ export function CreditNoteCreateDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileMinus className="h-5 w-5" />
-            Create Credit Note
+            {isEditMode ? 'Edit Credit Note' : 'Create Credit Note'}
           </DialogTitle>
           <DialogDescription>
             Invoice: <span className="font-medium">{invoice.invoice_number}</span>
@@ -148,9 +178,11 @@ export function CreditNoteCreateDialog({
 
         <div className="rounded-lg border bg-muted/50 p-4">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Current Outstanding:</span>
+            <span className="text-sm text-muted-foreground">
+              {isEditMode ? 'Available Balance:' : 'Current Outstanding:'}
+            </span>
             <span className="text-lg font-semibold">
-              <CurrencyDisplay amount={parsedOutstanding} currency={invoice.currency} />
+              <CurrencyDisplay amount={effectiveOutstanding} currency={invoice.currency} />
             </span>
           </div>
         </div>
@@ -312,8 +344,14 @@ export function CreditNoteCreateDialog({
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={isSubmitting || parsedOutstanding <= 0}>
-                {isSubmitting ? 'Creating...' : 'Create Credit Note'}
+              <Button type="submit" disabled={isSubmitting || (!isEditMode && effectiveOutstanding <= 0)}>
+                {isSubmitting
+                  ? isEditMode
+                    ? 'Saving...'
+                    : 'Creating...'
+                  : isEditMode
+                    ? 'Save Changes'
+                    : 'Create Credit Note'}
               </Button>
             </DialogFooter>
           </form>
