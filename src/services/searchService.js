@@ -1,11 +1,10 @@
 import apiClient from '@/lib/apiClient';
+import { joinBackendUrl } from '@/lib/backendUrl';
 import { API_ENDPOINTS } from '@/constants';
 
 const DEFAULT_SEARCH_PAYLOAD = {
   stream_direct_response: true,
 };
-
-const BASE_URL = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
 
 const parseJsonSafe = (value) => {
   if (typeof value !== 'string') {
@@ -18,7 +17,7 @@ const parseJsonSafe = (value) => {
   }
 };
 
-const createSearchUrl = () => new URL(API_ENDPOINTS.SEARCH.MESSAGE, BASE_URL).toString();
+const createSearchUrl = () => joinBackendUrl(API_ENDPOINTS.SEARCH.MESSAGE);
 
 const resolveChunkPayload = (event) =>
   event?.chunk && typeof event.chunk === 'object' ? event.chunk : event;
@@ -78,7 +77,6 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
   let conversationId = null;
   let usage = null;
   let metadata = null;
-  let lastEvent = null;
 
   const processLine = (line) => {
     const trimmedLine = line.trim();
@@ -114,7 +112,6 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
       chunkPayload?.conversation_id || parsedEvent?.conversation_id || conversationId;
     usage = chunkPayload?.usage || parsedEvent?.usage || usage;
     metadata = chunkPayload?.metadata || parsedEvent?.metadata || metadata;
-    lastEvent = parsedEvent;
 
     if (typeof onChunk === 'function') {
       onChunk({
@@ -166,7 +163,6 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
     metadata,
     conversation_id: conversationId,
     streaming: true,
-    rawResponse: lastEvent,
   };
 };
 

@@ -1,15 +1,19 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Edit, DollarSign, FileMinus } from 'lucide-react';
+import { ArrowLeft, Edit, DollarSign, FileMinus, Pencil, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 
+import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
+import { getErrorMessage } from '@/lib/getErrorMessage';
 import { fetchInvoice } from '@/redux/slices/invoiceSlice';
-import { fetchPayments } from '@/redux/slices/paymentSlice';
-import { fetchCreditNotesByInvoice } from '@/redux/slices/creditNoteSlice';
+import { fetchPayments, deletePayment } from '@/redux/slices/paymentSlice';
+import { fetchCreditNotesByInvoice, deleteCreditNote } from '@/redux/slices/creditNoteSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
 import { PaymentRecordDialog } from '@/components/invoice/PaymentRecordDialog';
 import { CreditNoteCreateDialog } from '@/components/invoice/CreditNoteCreateDialog';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -49,6 +53,8 @@ export default function InvoiceDetail() {
   const id = isValidInvoiceId(routeInvoiceId) ? String(routeInvoiceId).trim() : null;
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const authUser = useAuthUser();
+  const userIsArAdmin = isArAdmin(authUser);
   const { currentInvoice: invoice } = useSelector((state) => state.invoice);
   const { payments } = useSelector((state) => state.payment);
   const { creditNotes, loading: creditNotesLoading } = useSelector((state) => state.creditNote);
@@ -58,6 +64,12 @@ export default function InvoiceDetail() {
   const [activeTab, setActiveTab] = useState('overview');
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [creditNoteDialogOpen, setCreditNoteDialogOpen] = useState(false);
+  const [editingPayment, setEditingPayment] = useState(null);
+  const [editingCreditNote, setEditingCreditNote] = useState(null);
+  const [deletingPayment, setDeletingPayment] = useState(null);
+  const [deletingCreditNote, setDeletingCreditNote] = useState(null);
+  const [deletePaymentLoading, setDeletePaymentLoading] = useState(false);
+  const [deleteCreditNoteLoading, setDeleteCreditNoteLoading] = useState(false);
 
   useEffect(() => {
     if (!id) {
@@ -114,41 +126,71 @@ export default function InvoiceDetail() {
     return Number.isFinite(parsed) ? parsed : 0;
   };
 
+  // Original invoice values
   const totalInvoiceAmount = toNumber(invoice?.total_amount ?? invoice?.total_invoice_value);
-  const rawOutstandingAmount = Number(invoice?.outstanding_amount);
-  const hasApiOutstandingAmount = Number.isFinite(rawOutstandingAmount);
-  const apiOutstandingAmount = hasApiOutstandingAmount ? rawOutstandingAmount : 0;
+  const originalGrossRevenue = toNumber(invoice?.gross_revenue);
+  const reimbursementAmount = toNumber(invoice?.reimbursement ?? invoice?.reimbursement_amount);
+  const originalGst = toNumber(invoice?.gst_amount);
+  const originalSaleValue = originalGrossRevenue + reimbursementAmount;
+  // Derive GST rate from stored amounts (e.g. 0.18)
+  const gstRate = originalSaleValue > 0 && originalGst > 0 ? originalGst / originalSaleValue : 0;
+  const gstPct = Math.round(gstRate * 100);
+
+  // Credit notes total (exclude cancelled)
   const totalCreditedAmount = invoiceCreditNotes.reduce((sum, note) => {
     const status = String(note.status || '').toLowerCase();
-    const amount = toNumber(note.amount);
-
-    if (status === 'rejected') {
-      return sum;
-    }
-    return sum + amount;
+    return status === 'cancelled' ? sum : sum + toNumber(note.amount);
   }, 0);
+
+  // Credit notes reduce Gross Revenue; GST is recalculated on the effective sale value
+  const hasCreditNotes = totalCreditedAmount > 0;
+  const effectiveGrossRevenue = Math.max(originalGrossRevenue - totalCreditedAmount, 0);
+  const effectiveSaleValue = effectiveGrossRevenue + reimbursementAmount;
+  const effectiveGst = originalGst > 0 ? Math.round(gstRate * effectiveSaleValue * 100) / 100 : 0;
+  const effectiveTotal = Math.round((effectiveSaleValue + effectiveGst) * 100) / 100;
+
+  // Payments
   const totalReceivedFromPayments = invoicePayments.reduce((sum, payment) => {
     const amount = toNumber(payment.payment_amount ?? payment.amount);
     return payment.is_reversal ? sum - amount : sum + amount;
   }, 0);
-  const totalReceived =
-    invoicePayments.length > 0
-      ? Math.max(totalReceivedFromPayments, 0)
-      : hasApiOutstandingAmount
-        ? Math.max(totalInvoiceAmount - apiOutstandingAmount - totalCreditedAmount, 0)
-        : 0;
-  const outstandingFromTransactions = Math.max(
-    totalInvoiceAmount - totalReceived - totalCreditedAmount,
-    0
-  );
-  const outstandingAmount = hasApiOutstandingAmount
-    ? Math.max(apiOutstandingAmount, 0)
-    : outstandingFromTransactions;
+  const totalReceived = invoicePayments.length > 0 ? Math.max(totalReceivedFromPayments, 0) : 0;
+
+  // Outstanding = effectiveTotal - paid, cannot go below zero
+  const outstandingAmount = Math.max(effectiveTotal - totalReceived, 0);
 
   const canEdit = invoice?.status === 'draft';
   const normalizedInvoiceStatus = String(invoice?.status || '').toLowerCase();
   const isVoided = normalizedInvoiceStatus === 'void' || normalizedInvoiceStatus === 'voided';
   const canCreateCreditNote = outstandingAmount > 0 && !isVoided;
+
+  const handleDeletePayment = async () => {
+    if (!deletingPayment) return;
+    setDeletePaymentLoading(true);
+    try {
+      await dispatch(deletePayment(deletingPayment.id)).unwrap();
+      setDeletingPayment(null);
+      dispatch(fetchInvoice(id));
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to delete payment'));
+    } finally {
+      setDeletePaymentLoading(false);
+    }
+  };
+
+  const handleDeleteCreditNote = async () => {
+    if (!deletingCreditNote) return;
+    setDeleteCreditNoteLoading(true);
+    try {
+      await dispatch(deleteCreditNote(deletingCreditNote.id)).unwrap();
+      setDeletingCreditNote(null);
+      dispatch(fetchInvoice(id));
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to cancel credit note'));
+    } finally {
+      setDeleteCreditNoteLoading(false);
+    }
+  };
 
   const getCreditNoteStatusClass = (status) => {
     const normalizedStatus = String(status || '').toLowerCase();
@@ -156,7 +198,7 @@ export default function InvoiceDetail() {
     switch (normalizedStatus) {
       case 'approved':
         return 'bg-green-100 text-green-800';
-      case 'rejected':
+      case 'cancelled':
         return 'bg-red-100 text-red-800';
       case 'draft':
         return 'bg-yellow-100 text-yellow-800';
@@ -215,9 +257,9 @@ export default function InvoiceDetail() {
           </div>
         </div>
 
-        {/* Action Buttons */}
+        {/* Action Buttons — visible to AR Admin only */}
         <div className="flex flex-wrap gap-2">
-          {canCreateCreditNote && (
+          {canCreateCreditNote && userIsArAdmin && (
             <Button variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
               <FileMinus className="h-4 w-4 mr-2" />
               Create Credit Note
@@ -225,7 +267,7 @@ export default function InvoiceDetail() {
           )}
 
           {/* Record Payment Button - Show if invoice has outstanding balance */}
-          {canCreateCreditNote && (
+          {canCreateCreditNote && userIsArAdmin && (
             <Button
               onClick={() => setPaymentDialogOpen(true)}
               className="bg-green-600 hover:bg-green-700"
@@ -240,8 +282,12 @@ export default function InvoiceDetail() {
       {/* Payment Recording Dialog */}
       <PaymentRecordDialog
         invoice={invoice}
-        open={paymentDialogOpen}
-        onOpenChange={setPaymentDialogOpen}
+        open={paymentDialogOpen || !!editingPayment}
+        onOpenChange={(v) => {
+          setPaymentDialogOpen(v);
+          if (!v) setEditingPayment(null);
+        }}
+        initialPayment={editingPayment}
         onSuccess={() => {
           dispatch(fetchInvoice(id));
           dispatch(fetchPayments({ invoice_id: id }));
@@ -251,8 +297,34 @@ export default function InvoiceDetail() {
       <CreditNoteCreateDialog
         invoice={invoice}
         currentOutstanding={outstandingAmount}
-        open={creditNoteDialogOpen}
-        onOpenChange={setCreditNoteDialogOpen}
+        open={creditNoteDialogOpen || !!editingCreditNote}
+        onOpenChange={(v) => {
+          setCreditNoteDialogOpen(v);
+          if (!v) setEditingCreditNote(null);
+        }}
+        initialCreditNote={editingCreditNote}
+      />
+
+      {/* Delete Payment Confirmation */}
+      <ConfirmDialog
+        open={!!deletingPayment}
+        onClose={() => setDeletingPayment(null)}
+        onConfirm={handleDeletePayment}
+        title="Delete Payment"
+        description={`Are you sure you want to permanently delete this payment of ${deletingPayment?.payment_amount ?? ''}? This action cannot be undone.`}
+        confirmText="Delete"
+        loading={deletePaymentLoading}
+      />
+
+      {/* Cancel Credit Note Confirmation */}
+      <ConfirmDialog
+        open={!!deletingCreditNote}
+        onClose={() => setDeletingCreditNote(null)}
+        onConfirm={handleDeleteCreditNote}
+        title="Cancel Credit Note"
+        description={`Are you sure you want to cancel credit note ${deletingCreditNote?.credit_note_number ?? ''}? It will be marked as cancelled and excluded from outstanding calculations.`}
+        confirmText="Cancel Note"
+        loading={deleteCreditNoteLoading}
       />
 
       {/* Tabs */}
@@ -366,26 +438,68 @@ export default function InvoiceDetail() {
                   <span className="text-muted-foreground">Currency</span>
                   <span className="font-medium">{invoice.currency}</span>
                 </div>
+
+                {/* Gross Revenue — show effective with original struck-through when credits apply */}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Gross Revenue</span>
-                  <CurrencyDisplay amount={invoice.gross_revenue} currency={invoice.currency} />
+                  <span className="flex flex-col items-end gap-0.5">
+                    <CurrencyDisplay amount={effectiveGrossRevenue} currency={invoice.currency} />
+                    {hasCreditNotes && (
+                      <span className="text-xs text-muted-foreground line-through">
+                        <CurrencyDisplay
+                          amount={originalGrossRevenue}
+                          currency={invoice.currency}
+                        />
+                      </span>
+                    )}
+                  </span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Reimbursement</span>
-                  <CurrencyDisplay
-                    amount={invoice.reimbursement ?? invoice.reimbursement_amount}
-                    currency={invoice.currency}
-                  />
-                </div>
-                {invoice.gst_amount > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">GST (18%)</span>
-                    <CurrencyDisplay amount={invoice.gst_amount} currency={invoice.currency} />
+
+                {hasCreditNotes && (
+                  <div className="flex justify-between text-amber-700">
+                    <span>Credit Notes Applied</span>
+                    <span>
+                      −<CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} />
+                    </span>
                   </div>
                 )}
-                <div className="flex justify-between pt-3 border-t font-medium">
-                  <span>Total Amount</span>
-                  <CurrencyDisplay amount={invoice.total_amount} currency={invoice.currency} />
+
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Reimbursement</span>
+                  <CurrencyDisplay amount={reimbursementAmount} currency={invoice.currency} />
+                </div>
+
+                {originalGst > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground flex items-center gap-1">
+                      GST ({gstPct}%)
+                      {hasCreditNotes && (
+                        <span className="text-xs text-amber-600 font-medium">
+                          (on {invoice.currency} {effectiveSaleValue.toFixed(2)})
+                        </span>
+                      )}
+                    </span>
+                    <span className="flex flex-col items-end gap-0.5">
+                      <CurrencyDisplay amount={effectiveGst} currency={invoice.currency} />
+                      {hasCreditNotes && (
+                        <span className="text-xs text-muted-foreground line-through">
+                          <CurrencyDisplay amount={originalGst} currency={invoice.currency} />
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex justify-between pt-3 border-t font-semibold">
+                  <span>{hasCreditNotes ? 'Effective Total' : 'Total Amount'}</span>
+                  <span className="flex flex-col items-end gap-0.5">
+                    <CurrencyDisplay amount={effectiveTotal} currency={invoice.currency} />
+                    {hasCreditNotes && (
+                      <span className="text-xs text-muted-foreground font-normal line-through">
+                        <CurrencyDisplay amount={totalInvoiceAmount} currency={invoice.currency} />
+                      </span>
+                    )}
+                  </span>
                 </div>
               </div>
             </div>
@@ -395,16 +509,26 @@ export default function InvoiceDetail() {
               <h2 className="text-lg font-semibold">Payment Status</h2>
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Total Amount</span>
+                  <span className="text-muted-foreground">Invoice Amount</span>
                   <CurrencyDisplay amount={totalInvoiceAmount} currency={invoice.currency} />
                 </div>
+                {hasCreditNotes && (
+                  <div className="flex justify-between text-amber-700">
+                    <span>Total Credited</span>
+                    <span>
+                      −<CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} />
+                    </span>
+                  </div>
+                )}
+                {hasCreditNotes && (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>Effective Total (incl. revised GST)</span>
+                    <CurrencyDisplay amount={effectiveTotal} currency={invoice.currency} />
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Amount Paid</span>
                   <CurrencyDisplay amount={totalReceived} currency={invoice.currency} />
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Credit Notes Applied</span>
-                  <CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} />
                 </div>
                 <div className="flex justify-between pt-3 border-t font-medium text-base">
                   <span>Outstanding</span>
@@ -460,7 +584,7 @@ export default function InvoiceDetail() {
             <div className="rounded-lg border bg-card">
               <div className="p-4 border-b flex items-center justify-between">
                 <h3 className="text-lg font-semibold">Payment History</h3>
-                {canCreateCreditNote && (
+                {canCreateCreditNote && userIsArAdmin && (
                   <Button
                     size="sm"
                     onClick={() => setPaymentDialogOpen(true)}
@@ -475,7 +599,7 @@ export default function InvoiceDetail() {
               {invoicePayments.length === 0 ? (
                 <div className="p-12 text-center">
                   <p className="text-muted-foreground mb-4">No payments recorded yet</p>
-                  {canCreateCreditNote && (
+                  {canCreateCreditNote && userIsArAdmin && (
                     <Button variant="outline" onClick={() => setPaymentDialogOpen(true)}>
                       <DollarSign className="h-4 w-4 mr-2" />
                       Record First Payment
@@ -493,6 +617,7 @@ export default function InvoiceDetail() {
                       <TableHead>Recorded By</TableHead>
                       <TableHead>Notes</TableHead>
                       <TableHead>Status</TableHead>
+                      {userIsArAdmin && <TableHead />}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -532,6 +657,32 @@ export default function InvoiceDetail() {
                             {payment.is_reversal ? 'Reversed' : 'Received'}
                           </span>
                         </TableCell>
+                        {userIsArAdmin && (
+                          <TableCell>
+                            {!payment.is_reversal && (
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7"
+                                  onClick={() => setEditingPayment(payment)}
+                                  title="Edit payment"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7 text-destructive hover:text-destructive"
+                                  onClick={() => setDeletingPayment(payment)}
+                                  title="Delete payment"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            )}
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>
@@ -546,7 +697,7 @@ export default function InvoiceDetail() {
           <div className="space-y-4">
             <div className="rounded-lg border bg-card p-6">
               <h3 className="text-lg font-semibold mb-4">Credit Note Summary</h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div>
                   <span className="text-sm text-muted-foreground">Invoice Amount</span>
                   <p className="text-2xl font-semibold mt-1">
@@ -557,6 +708,15 @@ export default function InvoiceDetail() {
                   <span className="text-sm text-muted-foreground">Total Credited</span>
                   <p className="text-2xl font-semibold text-blue-600 mt-1">
                     <CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} />
+                  </p>
+                </div>
+                <div>
+                  <span className="text-sm text-muted-foreground">Effective Total</span>
+                  <p className="text-sm text-muted-foreground mt-0.5">
+                    (incl. revised {gstPct > 0 ? `GST ${gstPct}%` : 'taxes'})
+                  </p>
+                  <p className="text-2xl font-semibold mt-1">
+                    <CurrencyDisplay amount={effectiveTotal} currency={invoice.currency} />
                   </p>
                 </div>
                 <div>
@@ -571,7 +731,7 @@ export default function InvoiceDetail() {
             <div className="rounded-lg border bg-card">
               <div className="p-4 border-b flex items-center justify-between">
                 <h3 className="text-lg font-semibold">Credit Notes</h3>
-                {canCreateCreditNote && (
+                {canCreateCreditNote && userIsArAdmin && (
                   <Button size="sm" variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
                     <FileMinus className="h-4 w-4 mr-2" />
                     Create Credit Note
@@ -586,7 +746,7 @@ export default function InvoiceDetail() {
               ) : invoiceCreditNotes.length === 0 ? (
                 <div className="p-12 text-center">
                   <p className="text-muted-foreground mb-4">No credit notes created yet</p>
-                  {canCreateCreditNote && (
+                  {canCreateCreditNote && userIsArAdmin && (
                     <Button variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
                       <FileMinus className="h-4 w-4 mr-2" />
                       Create First Credit Note
@@ -603,6 +763,7 @@ export default function InvoiceDetail() {
                       <TableHead>Type</TableHead>
                       <TableHead>Reason</TableHead>
                       <TableHead>Status</TableHead>
+                      {userIsArAdmin && <TableHead />}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -632,6 +793,34 @@ export default function InvoiceDetail() {
                             {creditNote.status || 'draft'}
                           </span>
                         </TableCell>
+                        {userIsArAdmin && (
+                          <TableCell>
+                            <div className="flex items-center gap-1">
+                              {creditNote.status !== 'cancelled' && (
+                                <>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7"
+                                    onClick={() => setEditingCreditNote(creditNote)}
+                                    title="Edit credit note"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7 text-destructive hover:text-destructive"
+                                    onClick={() => setDeletingCreditNote(creditNote)}
+                                    title="Cancel credit note"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          </TableCell>
+                        )}
                       </TableRow>
                     ))}
                   </TableBody>

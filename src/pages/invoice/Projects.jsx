@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Plus, Trash2, Edit } from 'lucide-react';
+import { Plus, Trash2, Edit, Check, X } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -47,6 +47,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -64,12 +65,14 @@ import {
   EmptyContent,
   EmptyMedia,
 } from '@/components/ui/empty';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { DataTablePagination } from '@/components/ui/pagination';
+import { parseDecimalInput } from '@/lib/decimalInput';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
+const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 const PROJECT_DEFAULT_VALUES = {
   name: '',
@@ -77,6 +80,9 @@ const PROJECT_DEFAULT_VALUES = {
   customer_id: '',
   billing_type: 'fixed_price',
   status: 'active',
+  credit_period_days: 30,
+  gst_applicable: true,
+  gst_percentage: '18.00',
   description: '',
   start_date: '',
   end_date: '',
@@ -129,6 +135,12 @@ const toOptionalNumber = (value) => {
   return Number.isFinite(parsed) ? parsed : undefined;
 };
 
+const toOptionalDecimal = (value, options = MONEY_INPUT_OPTIONS) => {
+  if (value === '' || value === null || value === undefined) return undefined;
+  const parsed = parseDecimalInput(value, options);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
 const toIsoDateStart = (value) => {
   const date = toTrimmedString(value);
   return date ? `${date}T00:00:00Z` : undefined;
@@ -148,13 +160,23 @@ const normalizeProjectStatus = (project) => {
 };
 
 const buildProjectPayload = (formData) => {
+  const isGstApplicable = Boolean(formData.gst_applicable);
   const payload = {
     name: toTrimmedString(formData.name),
     project_code: normalizeProjectCode(formData.project_code),
     customer_id: formData.customer_id,
     billing_type: formData.billing_type,
     status: formData.status,
+    credit_period_days: toOptionalNumber(formData.credit_period_days) ?? 30,
+    gst_applicable: isGstApplicable,
   };
+
+  if (isGstApplicable) {
+    const gstPercentage = toOptionalDecimal(formData.gst_percentage);
+    payload.gst_percentage = gstPercentage !== undefined ? Number(gstPercentage.toFixed(2)) : 18.0;
+  } else {
+    payload.gst_percentage = 0;
+  }
 
   const startDate = toIsoDateStart(formData.start_date);
   const endDate = toIsoDateStart(formData.end_date);
@@ -162,8 +184,8 @@ const buildProjectPayload = (formData) => {
   if (endDate) payload.end_date = endDate;
 
   const estimatedHours = toOptionalNumber(formData.estimated_hours);
-  const hourlyRate = toOptionalNumber(formData.hourly_rate);
-  const fixedPrice = toOptionalNumber(formData.fixed_price);
+  const hourlyRate = toOptionalDecimal(formData.hourly_rate);
+  const fixedPrice = toOptionalDecimal(formData.fixed_price);
   const teamSize = toOptionalNumber(formData.team_size);
 
   if (estimatedHours !== undefined) payload.estimated_hours = estimatedHours;
@@ -194,6 +216,7 @@ export default function Projects() {
   const [selectedBillingType, setSelectedBillingType] = useState(
     PROJECT_DEFAULT_VALUES.billing_type
   );
+  const [isGstApplicable, setIsGstApplicable] = useState(PROJECT_DEFAULT_VALUES.gst_applicable);
   const [isProjectCodeManuallyEdited, setIsProjectCodeManuallyEdited] = useState(false);
   const [projectCodeSuffix, setProjectCodeSuffix] = useState(() => createRandomCodeToken(4));
 
@@ -236,12 +259,14 @@ export default function Projects() {
     setSelectedProject(null);
     form.reset(PROJECT_DEFAULT_VALUES);
     setSelectedBillingType(PROJECT_DEFAULT_VALUES.billing_type);
+    setIsGstApplicable(PROJECT_DEFAULT_VALUES.gst_applicable);
     setIsProjectCodeManuallyEdited(false);
     setProjectCodeSuffix(createRandomCodeToken(4));
     setIsDialogOpen(true);
   };
 
   const handleEdit = (project) => {
+    const projectIsGstApplicable = Boolean(project.gst_applicable);
     setIsEditMode(true);
     setSelectedProject(project);
     form.reset({
@@ -250,6 +275,12 @@ export default function Projects() {
       customer_id: project.customer_id || '',
       billing_type: project.billing_type || 'fixed_price',
       status: normalizeProjectStatus(project),
+      credit_period_days: project.credit_period_days ?? 30,
+      gst_applicable: projectIsGstApplicable,
+      gst_percentage:
+        project.gst_percentage !== null && project.gst_percentage !== undefined
+          ? String(project.gst_percentage)
+          : '18.00',
       description: project.description || '',
       start_date: toInputDate(project.start_date),
       end_date: toInputDate(project.end_date),
@@ -262,6 +293,7 @@ export default function Projects() {
       notes: project.notes || '',
     });
     setSelectedBillingType(project.billing_type || 'fixed_price');
+    setIsGstApplicable(projectIsGstApplicable);
     setIsProjectCodeManuallyEdited(Boolean(project.project_code));
     setProjectCodeSuffix(createRandomCodeToken(4));
     setIsDialogOpen(true);
@@ -297,6 +329,7 @@ export default function Projects() {
       setIsDialogOpen(false);
       form.reset(PROJECT_DEFAULT_VALUES);
       setSelectedBillingType(PROJECT_DEFAULT_VALUES.billing_type);
+      setIsGstApplicable(PROJECT_DEFAULT_VALUES.gst_applicable);
       setIsProjectCodeManuallyEdited(false);
       setProjectCodeSuffix(createRandomCodeToken(4));
     } catch (err) {
@@ -336,9 +369,27 @@ export default function Projects() {
         </span>
       ),
     }),
-    columnHelper.accessor('currency', {
-      header: 'Currency',
-      cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
+    columnHelper.accessor('gst_applicable', {
+      header: 'GST',
+      cell: (info) => {
+        const isGstApplicable = info.getValue();
+        const gstPercentage = info.row.original.gst_percentage;
+        return (
+          <div className="flex items-center gap-1.5">
+            {isGstApplicable ? (
+              <>
+                <Check className="h-4 w-4 text-green-600" />
+                <span className="text-muted-foreground">{gstPercentage}%</span>
+              </>
+            ) : (
+              <>
+                <X className="h-4 w-4 text-gray-400" />
+                <span className="text-muted-foreground">-</span>
+              </>
+            )}
+          </div>
+        );
+      },
     }),
     columnHelper.accessor('status', {
       header: 'Status',
@@ -483,7 +534,7 @@ export default function Projects() {
       )}
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-4xl">
+        <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{isEditMode ? 'Edit Project' : 'Create Project'}</DialogTitle>
             <DialogDescription>
@@ -493,6 +544,34 @@ export default function Projects() {
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="customer_id"
+                  rules={{ required: 'Customer is required' }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Customer *</FormLabel>
+                      <FormControl>
+                        <EntitySearchSelect
+                          value={field.value}
+                          onValueChange={(value) => {
+                            field.onChange(value);
+                            updateAutoProjectCode(form.getValues('name'), value);
+                          }}
+                          placeholder="Select customer"
+                          searchPlaceholder="Search customer..."
+                          emptyText="No customers found"
+                          options={customers.map((customer) => ({
+                            value: customer.id,
+                            label: customer.name,
+                          }))}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
                 <FormField
                   control={form.control}
                   name="name"
@@ -556,34 +635,6 @@ export default function Projects() {
 
                 <FormField
                   control={form.control}
-                  name="customer_id"
-                  rules={{ required: 'Customer is required' }}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Customer *</FormLabel>
-                      <FormControl>
-                        <EntitySearchSelect
-                          value={field.value}
-                          onValueChange={(value) => {
-                            field.onChange(value);
-                            updateAutoProjectCode(form.getValues('name'), value);
-                          }}
-                          placeholder="Select customer"
-                          searchPlaceholder="Search customer..."
-                          emptyText="No customers found"
-                          options={customers.map((customer) => ({
-                            value: customer.id,
-                            label: customer.name,
-                          }))}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
                   name="billing_type"
                   rules={{ required: 'Billing type is required' }}
                   render={({ field }) => (
@@ -638,6 +689,100 @@ export default function Projects() {
 
                 <FormField
                   control={form.control}
+                  name="credit_period_days"
+                  rules={{
+                    required: 'Credit period is required',
+                    min: { value: 1, message: 'Must be at least 1 day' },
+                  }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Credit Period (Days) *</FormLabel>
+                      <FormControl>
+                        <Input {...field} type="number" min="1" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="gst_applicable"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-row items-center justify-between rounded-md border px-3 py-2 col-span-2">
+                      <FormLabel>Apply GST</FormLabel>
+                      <FormControl>
+                        <Switch
+                          checked={isGstApplicable}
+                          onCheckedChange={(checked) => {
+                            const nextValue = Boolean(checked);
+                            setIsGstApplicable(nextValue);
+                            field.onChange(nextValue);
+                            if (nextValue) {
+                              const existingGstPercentage = toTrimmedString(
+                                form.getValues('gst_percentage')
+                              );
+                              if (!existingGstPercentage) {
+                                form.setValue('gst_percentage', '18.00');
+                              }
+                            } else {
+                              form.unregister('gst_percentage');
+                              form.clearErrors('gst_percentage');
+                            }
+                          }}
+                        />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+
+                {isGstApplicable && (
+                  <FormField
+                    control={form.control}
+                    name="gst_percentage"
+                    rules={{
+                      required: 'GST percentage is required',
+                      validate: (value) => {
+                        const trimmedValue = toTrimmedString(value);
+                        if (!trimmedValue) return 'GST percentage is required';
+                        if (!/^\d{1,2}([.,]\d{1,2})?$/.test(trimmedValue)) {
+                          return 'Enter up to 2 digits and 2 decimals (e.g. 18.00)';
+                        }
+                        const parsedValue = parseDecimalInput(trimmedValue, MONEY_INPUT_OPTIONS);
+                        if (
+                          !Number.isFinite(parsedValue) ||
+                          parsedValue <= 0 ||
+                          parsedValue > 99.99
+                        ) {
+                          return 'GST percentage must be between 0.01 and 99.99';
+                        }
+                        return true;
+                      },
+                    }}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>GST Percentage *</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            inputMode="decimal"
+                            placeholder="18.00"
+                            onChange={(event) => {
+                              const nextValue = event.target.value;
+                              if (!nextValue || /^\d{0,2}([.,]\d{0,2})?$/.test(nextValue)) {
+                                field.onChange(nextValue);
+                              }
+                            }}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+
+                <FormField
+                  control={form.control}
                   name="start_date"
                   render={({ field }) => (
                     <FormItem>
@@ -668,11 +813,21 @@ export default function Projects() {
                   <FormField
                     control={form.control}
                     name="hourly_rate"
+                    rules={{
+                      validate: (value) => {
+                        if (!value) return true;
+                        const num = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
+                        if (Number.isNaN(num) || num <= 0) {
+                          return 'Hourly rate must be a positive number';
+                        }
+                        return true;
+                      },
+                    }}
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Hourly Rate</FormLabel>
                         <FormControl>
-                          <Input {...field} type="number" min="0" step="0.01" placeholder="85.00" />
+                          <Input {...field} type="text" inputMode="decimal" placeholder="85.00" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -722,7 +877,7 @@ export default function Projects() {
 
       <ConfirmDialog
         open={deleteDialogOpen}
-        onOpenChange={setDeleteDialogOpen}
+        onClose={setDeleteDialogOpen}
         onConfirm={handleDeleteConfirm}
         title="Delete Project"
         description={`Are you sure you want to delete "${projectToDelete?.name}"? This action cannot be undone.`}

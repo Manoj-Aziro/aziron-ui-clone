@@ -27,11 +27,25 @@ const getNormalizedUrl = (url) =>
     .trim()
     .replace(/\/+$/, '');
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const getTraceExportUrl = (otelUrl) => {
+  const normalizedUrl = getNormalizedUrl(otelUrl);
+  if (!normalizedUrl) {
+    return '';
+  }
+
+  // Accept both base collector URL and full traces endpoint URL.
+  if (/\/v1\/traces$/i.test(normalizedUrl)) {
+    return normalizedUrl;
+  }
+
+  return `${normalizedUrl}/v1/traces`;
+};
 
 export const setupTelemetry = async () => {
   const otelBaseUrl = getNormalizedUrl(import.meta.env.VITE_OTEL_URL);
+  const traceExportUrl = getTraceExportUrl(otelBaseUrl);
 
-  if (!otelBaseUrl) {
+  if (!traceExportUrl) {
     if (import.meta.env.DEV) {
       console.info('[Aziron] telemetry disabled: VITE_OTEL_URL is not set');
     }
@@ -64,7 +78,7 @@ export const setupTelemetry = async () => {
     spanProcessors: [
       new BatchSpanProcessor(
         new OTLPTraceExporter({
-          url: `${otelBaseUrl}/v1/traces`,
+          url: traceExportUrl,
         }),
         {
           scheduledDelayMillis: 500, // Adjust the delay as needed
@@ -88,10 +102,7 @@ export const setupTelemetry = async () => {
       new DocumentLoadInstrumentation(),
       new FetchInstrumentation({
         // Ignore certain URLs from being instrumented
-        ignoreUrls: [
-          /localhost:8090\/sockjs-node/,
-          new RegExp(`^${escapeRegExp(otelBaseUrl)}/v1/traces`),
-        ],
+        ignoreUrls: [/localhost:8090\/sockjs-node/, new RegExp(`^${escapeRegExp(traceExportUrl)}`)],
         // Add custom headers to your outgoing requests
         propagateTraceHeaderCorsUrls: traceHeaderCorsUrls,
       }),

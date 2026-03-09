@@ -14,6 +14,7 @@ export function SidebarRight({
   headerActions,
   children,
   className,
+  showHeader = true,
   showExpandToggle = true,
   showCloseButton = true,
   expandAriaLabel = 'Expand panel',
@@ -32,41 +33,73 @@ export function SidebarRight({
       )}
       {...props}
     >
-      <SidebarHeader className="h-16 border-b border-border/60 px-4 lg:border-sidebar-border">
-        <div className="flex h-full items-center justify-between">
-          <div className="flex items-center gap-3">{headerContent}</div>
+      {showHeader && (
+        <SidebarHeader className="h-16 border-b border-border/60 px-4 lg:border-sidebar-border">
+          <div className="flex h-full items-center justify-between">
+            <div className="flex items-center gap-3">{headerContent}</div>
 
-          <div className="flex items-center gap-2">
-            {headerActions}
+            <div className="flex items-center gap-2">
+              {headerActions}
 
-            {showExpandToggle && typeof onToggleExpand === 'function' && (
-              <Button
-                variant="outline"
-                size="icon"
-                type="button"
-                onClick={onToggleExpand}
-                aria-label={toggleLabel}
-                className="h-8 w-8 hidden lg:inline-flex"
-              >
-                <ToggleIcon className="h-4 w-4" />
-              </Button>
-            )}
+              {showExpandToggle && typeof onToggleExpand === 'function' && (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  type="button"
+                  onClick={onToggleExpand}
+                  aria-label={toggleLabel}
+                  className="h-8 w-8 hidden lg:inline-flex"
+                >
+                  <ToggleIcon className="h-4 w-4" />
+                </Button>
+              )}
 
-            {showCloseButton && typeof onClose === 'function' && (
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                onClick={onClose}
-                aria-label="Close panel"
-                className="gap-2"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            )}
+              {showCloseButton && typeof onClose === 'function' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close panel"
+                  className="gap-2"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
           </div>
+        </SidebarHeader>
+      )}
+
+      {!showHeader && (
+        <div className="flex h-11 items-center justify-end gap-2 border-b border-border/60 px-3 lg:border-sidebar-border">
+          {showExpandToggle && typeof onToggleExpand === 'function' && (
+            <Button
+              variant="outline"
+              size="icon"
+              type="button"
+              onClick={onToggleExpand}
+              aria-label={toggleLabel}
+              className="hidden h-8 w-8 lg:inline-flex"
+            >
+              <ToggleIcon className="h-4 w-4" />
+            </Button>
+          )}
+
+          {showCloseButton && typeof onClose === 'function' && (
+            <Button
+              variant="outline"
+              size="icon"
+              type="button"
+              onClick={onClose}
+              aria-label="Close panel"
+              className="h-8 w-8"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          )}
         </div>
-      </SidebarHeader>
+      )}
 
       {children}
     </Sidebar>
@@ -85,6 +118,7 @@ SidebarRight.propTypes = {
   className: PropTypes.string,
   showExpandToggle: PropTypes.bool,
   showCloseButton: PropTypes.bool,
+  showHeader: PropTypes.bool,
   expandAriaLabel: PropTypes.string,
   collapseAriaLabel: PropTypes.string,
 };

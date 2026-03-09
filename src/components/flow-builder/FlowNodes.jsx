@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { BaseEdge, EdgeLabelRenderer, Handle, Position, getBezierPath } from '@xyflow/react';
+import { BaseEdge, Handle, Position, getBezierPath } from '@xyflow/react';
 import {
   IconBook2,
   IconPlus,
@@ -34,18 +34,50 @@ export function BaseNode({ data, selected }) {
     data?.onPlay?.();
   };
 
+  const handleAddLeft = (e) => {
+    e.stopPropagation();
+    data?.onAddBranchLeft?.();
+  };
+
+  const handleAddRight = (e) => {
+    e.stopPropagation();
+    data?.onAddBranchRight?.();
+  };
+
   // Special rendering for agent node
   const isAgent = data.nodeType === 'agent';
+  const renderTargetHandles = data.showTargetHandle;
+  const renderSourceHandles = data.showSourceHandle;
 
   return (
     <div className={cn('flow-node', selected && 'flow-node--selected')} data-status={data.status}>
-      {data.showTargetHandle ? (
-        <Handle
-          type="target"
-          id="target"
-          position={Position.Left}
-          className="flow-node__handle flow-node__handle--target"
-        />
+      {renderTargetHandles ? (
+        <>
+          <Handle
+            type="target"
+            id="target"
+            position={Position.Left}
+            className="flow-node__handle flow-node__handle--left"
+          />
+          <Handle
+            type="target"
+            id="target-right"
+            position={Position.Right}
+            className="flow-node__handle flow-node__handle--right"
+          />
+          <Handle
+            type="target"
+            id="target-top"
+            position={Position.Top}
+            className="flow-node__handle flow-node__handle--top"
+          />
+          <Handle
+            type="target"
+            id="target-bottom"
+            position={Position.Bottom}
+            className="flow-node__handle flow-node__handle--bottom"
+          />
+        </>
       ) : null}
       <div className="flow-node__body">
         <div className="flow-node__icon">
@@ -69,14 +101,54 @@ export function BaseNode({ data, selected }) {
           </span>
         </div>
       </div>
-      {data.showSourceHandle ? (
-        <Handle
-          type="source"
-          id="source"
-          position={Position.Right}
-          className="flow-node__handle flow-node__handle--source"
-        />
+      {renderSourceHandles ? (
+        <>
+          <Handle
+            type="source"
+            id="source"
+            position={Position.Right}
+            className="flow-node__handle flow-node__handle--right"
+          />
+          <Handle
+            type="source"
+            id="source-left"
+            position={Position.Left}
+            className="flow-node__handle flow-node__handle--left"
+          />
+          <Handle
+            type="source"
+            id="source-top"
+            position={Position.Top}
+            className="flow-node__handle flow-node__handle--top"
+          />
+          <Handle
+            type="source"
+            id="source-bottom"
+            position={Position.Bottom}
+            className="flow-node__handle flow-node__handle--bottom"
+          />
+        </>
       ) : null}
+      {!data.isStarter && (
+        <button
+          type="button"
+          className="flow-node__add-branch-btn flow-node__add-branch-btn--left"
+          onClick={handleAddLeft}
+          title="Add branch from left"
+        >
+          <IconPlus size={14} stroke={2} />
+        </button>
+      )}
+      {!data.isTerminal && (
+        <button
+          type="button"
+          className="flow-node__add-branch-btn flow-node__add-branch-btn--right"
+          onClick={handleAddRight}
+          title="Add branch to right"
+        >
+          <IconPlus size={14} stroke={2} />
+        </button>
+      )}
       {selected && (
         <div className="flow-node__actions">
           <button
@@ -120,6 +192,10 @@ BaseNode.propTypes = {
     onDelete: PropTypes.func,
     onCopy: PropTypes.func,
     onPlay: PropTypes.func,
+    onAddBranchLeft: PropTypes.func,
+    onAddBranchRight: PropTypes.func,
+    isStarter: PropTypes.bool,
+    isTerminal: PropTypes.bool,
   }).isRequired,
   selected: PropTypes.bool,
 };
@@ -138,7 +214,7 @@ export function AddableEdge({
   style,
   data,
 }) {
-  const [edgePath, labelX, labelY] = getBezierPath({
+  const [edgePath] = getBezierPath({
     sourceX,
     sourceY,
     targetX,
@@ -147,19 +223,16 @@ export function AddableEdge({
     targetPosition,
   });
 
-  const handleClick = (event) => {
-    event.stopPropagation();
-    data?.onRequestInsert?.();
-  };
-
   // Apply status-based styling
   const edgeStatus = data?.status || 'idle';
-  const strokeColor =
-    edgeStatus === 'executing'
-      ? 'hsl(0, 0%, 100%)'
-      : edgeStatus === 'completed'
-        ? 'hsl(120, 70%, 50%)'
-        : 'hsl(0, 0%, 50%)';
+  let strokeColor = 'hsl(0, 0%, 50%)';
+  if (edgeStatus === 'executing') {
+    strokeColor = '#2563EB';
+  } else if (edgeStatus === 'completed') {
+    strokeColor = '#067647';
+  } else if (edgeStatus === 'failed') {
+    strokeColor = 'hsl(0, 75%, 58%)';
+  }
 
   const strokeWidth = edgeStatus === 'idle' ? 2 : 3;
 
@@ -168,13 +241,25 @@ export function AddableEdge({
     stroke: strokeColor,
     strokeWidth: strokeWidth,
   };
+  if (edgeStatus === 'executing') {
+    customStyle.strokeDasharray = '1 8';
+    customStyle.strokeLinecap = 'round';
+    customStyle.strokeDashoffset = 0;
+    customStyle.animation = 'edgeFlow 1.15s linear infinite';
+  }
 
   // Create a unique marker ID based on edge status
   const markerId = `arrow-${edgeStatus}-${id}`;
   const customMarkerEnd = `url(#${markerId})`;
 
   return (
-    <g data-status={edgeStatus}>
+    <g
+      data-status={edgeStatus}
+      className={cn(
+        'flow-builder__addable-edge',
+        edgeStatus === 'executing' && 'flow-builder__addable-edge--executing'
+      )}
+    >
       <defs>
         <marker
           id={markerId}
@@ -189,20 +274,6 @@ export function AddableEdge({
         </marker>
       </defs>
       <BaseEdge id={id} path={edgePath} markerEnd={customMarkerEnd} style={customStyle} />
-      {!data?.isExecuting && (
-        <EdgeLabelRenderer>
-          <button
-            type="button"
-            className="flow-builder__add-node-button"
-            style={{
-              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-            }}
-            onClick={handleClick}
-          >
-            <IconPlus size={14} />
-          </button>
-        </EdgeLabelRenderer>
-      )}
     </g>
   );
 }

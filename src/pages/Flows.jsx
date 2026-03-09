@@ -1,5 +1,7 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { AgentChatSidebar } from '@/components/agent/AgentChatSidebar';
+import { useAgentSidebar } from '@/components/app-layout';
 import FlowBuilder from '@/components/flow-builder/FlowBuilder';
 import { Card, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -9,14 +11,27 @@ import { Plus } from 'lucide-react';
 import { IconDotsVertical } from '@tabler/icons-react';
 
 import { Button } from '@/components/ui/button';
-import { getFlows, createFlow } from '@/services/apiService';
+import { getFlows, createFlow, updateFlow } from '@/services/apiService';
 import { toast } from 'sonner';
+import { ResizableLayout } from '@/layouts/resize-layout';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+
+const unwrapFlowPayload = (payload) => {
+  if (!payload || typeof payload !== 'object') {
+    return payload;
+  }
+
+  if (payload.data && typeof payload.data === 'object') {
+    return payload.data;
+  }
+
+  return payload;
+};
 
 function FlowsSkeleton() {
   return (
@@ -49,13 +64,40 @@ function Flows() {
   const navigate = useNavigate();
   const { flowId } = useParams();
   const location = useLocation();
+  const {
+    selectedAgent,
+    selectAgent,
+    clearAgentSelection,
+    isAgentSidebarOpen,
+    rightSidebarContainerRef,
+    setLeftSidebarOpen,
+  } = useAgentSidebar();
   const [flows, setFlows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [selectedFlowVersion, setSelectedFlowVersion] = useState(null);
+  const autoOpenedFlowChatRef = useRef(null);
 
   const isCreatePage = location.pathname === '/flows/create';
   const isEditPage = location.pathname.includes('/edit');
   const isBuilderView = isCreatePage || isEditPage;
+  const preloadedFlowData = isEditPage ? location.state?.flowData : null;
+  const flowChatAgent = useMemo(() => {
+    if (!flowId) {
+      return null;
+    }
+
+    return {
+      id: String(flowId),
+      name: preloadedFlowData?.name || 'Flow Executor',
+      description: preloadedFlowData?.description || 'Run and monitor this flow',
+      provider: 'flow',
+      model: 'flow-stream',
+      quick_prompts: [],
+      isFlow: true,
+      flowVersion: selectedFlowVersion,
+    };
+  }, [flowId, preloadedFlowData?.name, preloadedFlowData?.description, selectedFlowVersion]);
 
   useEffect(() => {
     let isMounted = true;
@@ -94,42 +136,183 @@ function Flows() {
     };
   }, [isBuilderView]);
 
+  useEffect(() => {
+    if (!isBuilderView && selectedAgent?.isFlow) {
+      clearAgentSelection();
+    }
+  }, [clearAgentSelection, isBuilderView, selectedAgent]);
+
+  useEffect(() => {
+    if (!isBuilderView || !flowId || !selectedAgent?.isFlow) {
+      return;
+    }
+
+    if (String(selectedAgent.id) !== String(flowId)) {
+      clearAgentSelection();
+    }
+  }, [clearAgentSelection, flowId, isBuilderView, selectedAgent]);
+
+  useEffect(() => {
+    if (!isEditPage || !flowId || !flowChatAgent) {
+      return;
+    }
+
+    const flowKey = String(flowId);
+    if (autoOpenedFlowChatRef.current === flowKey) {
+      return;
+    }
+
+    selectAgent(flowChatAgent);
+    setLeftSidebarOpen(false);
+    autoOpenedFlowChatRef.current = flowKey;
+  }, [flowChatAgent, flowId, isEditPage, selectAgent, setLeftSidebarOpen]);
+
+  useEffect(() => {
+    if (!isEditPage) {
+      autoOpenedFlowChatRef.current = null;
+    }
+  }, [isEditPage]);
+
+  useEffect(() => {
+    if (!flowId) {
+      setSelectedFlowVersion(null);
+      return;
+    }
+
+    const preloadedVersion = preloadedFlowData?.latest_version ?? preloadedFlowData?.latestVersion;
+    if (
+      preloadedVersion !== undefined &&
+      preloadedVersion !== null &&
+      `${preloadedVersion}`.trim()
+    ) {
+      setSelectedFlowVersion(String(preloadedVersion));
+    }
+  }, [flowId, preloadedFlowData?.latest_version, preloadedFlowData?.latestVersion]);
+
   const handleCreateFlow = useCallback(() => {
     navigate('/flows/create');
   }, [navigate]);
 
-  const handleSubmit = useCallback(async (flowPayload) => {
-    try {
-      await createFlow(flowPayload);
-      toast.success('Flow submitted successfully!');
+  const handleOpenFlow = useCallback(
+    (flow) => {
+      navigate(`/flows/${flow.id}/edit`, {
+        state: { flowData: flow },
+      });
+    },
+    [navigate]
+  );
 
-      // Refresh flows list
-      const flowsResponse = await getFlows();
-      setFlows(Array.isArray(flowsResponse?.data) ? flowsResponse.data : []);
-    } catch (error) {
-      console.error('Submit error:', error);
-      toast.error(error.response?.data?.message || error.message || 'Failed to submit flow');
+  const handleSubmit = useCallback(
+    async (flowPayload, options = {}) => {
+      const saveAsNewVersion = Boolean(options?.saveAsNewVersion);
+
+      try {
+        if (isEditPage && flowId) {
+          const updatePayload = {
+            ...flowPayload,
+            save_as_new_version: saveAsNewVersion,
+          };
+          const updateResponse = await updateFlow(flowId, updatePayload);
+          const updatedFlow = unwrapFlowPayload(updateResponse?.data ?? updateResponse);
+          const nextVersion = updatedFlow?.latest_version ?? updatedFlow?.latestVersion;
+          if (nextVersion !== undefined && nextVersion !== null) {
+            setSelectedFlowVersion(String(nextVersion));
+          }
+          toast.success(
+            saveAsNewVersion
+              ? 'Flow saved as a new version successfully!'
+              : 'Flow updated successfully!'
+          );
+
+          const flowsResponse = await getFlows();
+          setFlows(Array.isArray(flowsResponse?.data) ? flowsResponse.data : []);
+        } else {
+          const createResponse = await createFlow(flowPayload);
+          const createdFlow = unwrapFlowPayload(createResponse?.data ?? createResponse);
+          const createdFlowId = createdFlow?.id;
+          const createdVersion = createdFlow?.latest_version ?? createdFlow?.latestVersion;
+
+          toast.success('Flow submitted successfully!');
+
+          if (createdVersion !== undefined && createdVersion !== null) {
+            setSelectedFlowVersion(String(createdVersion));
+          }
+
+          if (createdFlowId) {
+            navigate(`/flows/${createdFlowId}/edit`, {
+              state: { flowData: createdFlow },
+            });
+            return;
+          }
+        }
+      } catch (error) {
+        console.error('Submit error:', error);
+        toast.error(error.response?.data?.message || error.message || 'Failed to submit flow');
+      }
+    },
+    [flowId, isEditPage, navigate]
+  );
+
+  const handleSelectedVersionChange = useCallback((nextVersion) => {
+    if (nextVersion === null || nextVersion === undefined || `${nextVersion}`.trim() === '') {
+      setSelectedFlowVersion(null);
+      return;
     }
+    setSelectedFlowVersion(String(nextVersion));
   }, []);
+
+  const handleFlowExecute = useCallback(async () => {
+    if (!flowId || !flowChatAgent) {
+      toast.error('Please open a saved flow before executing.');
+      return;
+    }
+
+    selectAgent(flowChatAgent);
+    setLeftSidebarOpen(false);
+  }, [flowChatAgent, flowId, selectAgent, setLeftSidebarOpen]);
+
+  const isFlowSidebarOpen = Boolean(
+    isBuilderView &&
+      flowId &&
+      isAgentSidebarOpen &&
+      selectedAgent &&
+      selectedAgent.isFlow &&
+      String(selectedAgent.id) === String(flowId) &&
+      rightSidebarContainerRef?.current
+  );
 
   const hasFlows = flows.length > 0;
 
   // Show builder view for create or edit
   if (isBuilderView) {
     return (
-      <section className="space-y-6 px-4 py-6 lg:px-8">
-        <header className="space-y-2">
-          <h1 className="text-3xl font-semibold text-foreground">
-            {isEditPage ? 'Edit Flow' : 'Create New Flow'}
-          </h1>
-          <p className="text-muted-foreground">
-            Drag nodes, connect steps, and orchestrate automated workflows.
-          </p>
-        </header>
-        <Card className="overflow-hidden border border-border bg-card shadow-sm">
-          <FlowBuilder flowId={flowId} onSubmit={handleSubmit} />
-        </Card>
-      </section>
+      <ResizableLayout>
+        <ResizableLayout.LeftPanel>
+          <section className="h-full px-2 py-2 lg:px-3">
+            <Card className="h-full overflow-hidden border border-border bg-card shadow-sm">
+              <FlowBuilder
+                flowId={flowId}
+                initialFlowData={preloadedFlowData}
+                onSubmit={handleSubmit}
+                onExecute={handleFlowExecute}
+                onSelectedVersionChange={handleSelectedVersionChange}
+              />
+            </Card>
+          </section>
+        </ResizableLayout.LeftPanel>
+
+        {isFlowSidebarOpen && (
+          <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)} className="flex">
+            <AgentChatSidebar
+              key={selectedAgent.id}
+              agent={selectedAgent}
+              onClose={clearAgentSelection}
+              showExpandToggle={false}
+              className="flex"
+            />
+          </ResizableLayout.RightPanel>
+        )}
+      </ResizableLayout>
     );
   }
 
@@ -179,7 +362,20 @@ function Flows() {
           {flows.map((flow) => (
             <Card
               key={flow.id}
-              className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border"
+              className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border cursor-pointer transition-colors hover:bg-accent/20"
+              role="button"
+              tabIndex={0}
+              onClick={() => handleOpenFlow(flow)}
+              onKeyDown={(event) => {
+                if (event.currentTarget !== event.target) {
+                  return;
+                }
+
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  handleOpenFlow(flow);
+                }
+              }}
             >
               <CardHeader className="flex flex-col gap-3 p-2">
                 <div className="flex flex-row items-start justify-between gap-2">
@@ -202,6 +398,7 @@ function Flows() {
                           type="button"
                           aria-label="More options"
                           className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50"
+                          onClick={(event) => event.stopPropagation()}
                         >
                           <IconDotsVertical className="h-4 w-4" />
                         </button>
@@ -212,13 +409,17 @@ function Flows() {
                         className="rounded-md bg-neutral-900 border border-neutral-800 text-center"
                       >
                         <DropdownMenuItem
-                          onClick={() => navigate(`/flows/${flow.id}/edit`)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            handleOpenFlow(flow);
+                          }}
                           className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
                         >
-                          Edit
+                          Execute
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          onClick={() => {
+                          onClick={(event) => {
+                            event.stopPropagation();
                             // TODO: Add delete functionality
                           }}
                           className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
@@ -238,7 +439,7 @@ function Flows() {
               <CardFooter className="flex items-center justify-between border-t border-border p-2 min-w-0">
                 <span className="text-xs text-muted-foreground truncate">
                   Start node:{' '}
-                  <span className="text-white">
+                  <span className="text-foreground font-medium">
                     {flow.start_node || flow.startNode || 'Not set'}
                   </span>
                 </span>

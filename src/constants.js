@@ -10,8 +10,6 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
-import professionalDlTemplate from './templates/resume/download/pdf/professionalDlTemplate';
-import professionalDlDocxTemplate from './templates/resume/download/docx/professionalDlTemplate';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
@@ -30,9 +28,15 @@ export const API_ENDPOINTS = {
   FLOWS: {
     GET_ALL: '/api/v1/flows', // GET all flows
     GET_ONE: (flowId) => `/api/v1/flows/${flowId}`, // GET single flow
+    GET_EXECUTIONS: (flowId) => `/api/v1/flows/${flowId}/executions`, // GET flow executions
+    GET_VERSIONS: (flowId) => `/api/v1/flows/${flowId}/versions`, // GET flow versions list
+    GET_VERSION: (flowId, version) => `/api/v1/flows/${flowId}/versions/${version}`, // GET specific flow version
     CREATE: '/api/v1/flows', // POST create flow
     UPDATE: (flowId) => `/api/v1/flows/${flowId}`, // PUT/PATCH update flow
     DELETE: (flowId) => `/api/v1/flows/${flowId}`, // DELETE flow
+  },
+  EXECUTIONS: {
+    GET_CONVERSATION: (executionId) => `/api/v1/executions/${executionId}/conversation`,
   },
   CHAT: {
     POST_MESSAGE: (agentId) => `/api/v1/agents/${agentId}/message`,
@@ -122,6 +126,7 @@ export const CURRENCY_CONFIG = {
   EURO: { locale: 'en-GB', currency: 'EUR', symbol: '€' },
   EUR: { locale: 'en-GB', currency: 'EUR', symbol: '€' },
   GBP: { locale: 'en-GB', currency: 'GBP', symbol: '£' },
+  JPY: { locale: 'ja-JP', currency: 'JPY', symbol: '¥' },
 };
 
 const buildCurrencyOption = (code) => ({
@@ -132,7 +137,7 @@ const buildCurrencyOption = (code) => ({
 
 export const INVOICE_CURRENCY_OPTIONS = ['INR', 'USD', 'AUD'].map(buildCurrencyOption);
 
-export const CURRENCY_RATE_OPTIONS = ['INR', 'USD', 'AUD', 'EURO', 'GBP'].map(buildCurrencyOption);
+export const CURRENCY_RATE_OPTIONS = ['INR', 'AUD', 'EURO', 'GBP'].map(buildCurrencyOption);
 
 export const SIDEBAR_ITEMS = {
   BUILD: {
@@ -262,8 +267,6 @@ export const PAGE_PADDING = 160; // header + footer space
  *   [type]: {
  *     [template]: {
  *       preview: Component,     // HTML-based component for in-app preview (React component)
- *       download: Component,    // PDF-optimized component for downloads (@react-pdf/renderer component)
- *       docx: AsyncFunction,    // DOCX generator function for downloads (docx library)
  *       metadata: {
  *         name: string,
  *         description: string,
@@ -277,17 +280,12 @@ export const PAGE_PADDING = 160; // header + footer space
  * Usage:
  * - Backend sends: { type: 'resume', template: 'professional' }
  * - Preview: TEMPLATE_REGISTRY['resume']['professional'].preview
- * - PDF Download: TEMPLATE_REGISTRY['resume']['professional'].download
- * - DOCX Download: TEMPLATE_REGISTRY['resume']['professional'].docx
+ * - Download templates are lazy-loaded via template-util download loader map
  */
 export const TEMPLATE_REGISTRY = {
   resume: {
     professional: {
       preview: professionalTemplate,
-      download: {
-        pdf: professionalDlTemplate, // PDF download
-        docx: professionalDlDocxTemplate, // DOCX download
-      },
       metadata: {
         name: 'Professional Resume',
         description: 'Professional Resume template with clean layout',
@@ -381,8 +379,8 @@ export const MB = 1 * 1024 * 1024;
 export const DEFAULT_VECTOR_DB_PROVIDER = 'qdrant';
 export const DEFAULT_EMBEDDING_PROVIDER = 'openai';
 export const DEFAULT_EMBEDDING_MODEL = 'text-embedding-3-small';
-export const DEFAULT_CHUNK_SIZE = 1000;
-export const DEFAULT_CHUNK_OVERLAP = 200;
+export const DEFAULT_CHUNK_SIZE = 10_000;
+export const DEFAULT_CHUNK_OVERLAP = 1_000;
 export const COLLECTION_SUFFIX_MIN = 1000000000;
 export const COLLECTION_SUFFIX_RANGE = 9000000000;
 

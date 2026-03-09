@@ -6,7 +6,7 @@ import loginRight from '@/assets/svg/login-right.svg';
 
 export default function LoginLayout() {
   return (
-    <div className="relative flex min-h-screen flex-col justify-between overflow-hidden bg-white text-foreground transition-colors dark:bg-black lg:flex-row">
+    <div className="relative flex min-h-screen flex-col justify-between overflow-hidden text-foreground transition-colors bg-background lg:flex-row">
       {/* Top-left SVG - login-left.svg */}
       <div className="pointer-events-none absolute -left-24 -top-20 hidden select-none lg:block">
         <img
@@ -52,7 +52,7 @@ export default function LoginLayout() {
       <main className="z-20 flex w-full flex-col justify-center px-4 py-16 sm:px-8 lg:w-1/2 lg:px-12">
         <div className="w-full space-y-8 relative pb-10 flex flex-col items-center justify-center">
           {/* Background overlay to ensure form content is clearly separated from SVG background */}
-          <div className="absolute inset-0 bg-white/95 dark:bg-black/95 rounded-lg -z-10 w-full"></div>
+          <div className="absolute inset-0 bg-background rounded-lg -z-10 w-full"></div>
           <div className="relative z-10 w-full max-w-lg">
             <Outlet />
           </div>

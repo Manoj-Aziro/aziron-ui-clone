@@ -13,10 +13,7 @@ import {
 } from '@tanstack/react-table';
 import { toast } from 'sonner';
 
-import {
-  fetchAdvancePayments,
-  allocatePayment,
-} from '@/redux/slices/paymentSlice';
+import { fetchAdvancePayments, allocatePayment } from '@/redux/slices/paymentSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchInvoices } from '@/redux/slices/invoiceSlice';
 
@@ -54,15 +51,24 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent, EmptyMedia } from '@/components/ui/empty';
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+  EmptyContent,
+  EmptyMedia,
+} from '@/components/ui/empty';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { PaymentMethodBadge } from '@/components/invoice/PaymentMethodBadge';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { DataTablePagination } from '@/components/ui/pagination';
+import { parseDecimalInput } from '@/lib/decimalInput';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
+const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 export default function AdvancePayments() {
   const dispatch = useDispatch();
@@ -107,9 +113,9 @@ export default function AdvancePayments() {
 
   const handleAddAllocation = () => {
     const invoiceId = form.getValues('invoice_id');
-    const amount = parseFloat(form.getValues('amount'));
+    const amount = parseDecimalInput(form.getValues('amount'), MONEY_INPUT_OPTIONS);
 
-    if (!invoiceId || !amount || amount <= 0) {
+    if (!invoiceId || Number.isNaN(amount) || amount <= 0) {
       toast.error('Please select an invoice and enter a valid amount');
       return;
     }
@@ -134,7 +140,8 @@ export default function AdvancePayments() {
 
     // Check if total allocation exceeds available
     const totalAllocated = allocations.reduce((sum, a) => sum + a.amount, 0);
-    const availableAmount = selectedPayment.payment_amount - (selectedPayment.allocated_amount || 0);
+    const availableAmount =
+      selectedPayment.payment_amount - (selectedPayment.allocated_amount || 0);
 
     if (totalAllocated + amount > availableAmount) {
       toast.error('Total allocation exceeds available advance payment amount');
@@ -199,8 +206,7 @@ export default function AdvancePayments() {
   // Filter out already allocated invoices
   const availableInvoices = invoices.filter(
     (invoice) =>
-      invoice.outstanding_amount > 0 &&
-      !allocations.find((a) => a.invoice_id === invoice.id)
+      invoice.outstanding_amount > 0 && !allocations.find((a) => a.invoice_id === invoice.id)
   );
 
   const columns = [
@@ -210,9 +216,7 @@ export default function AdvancePayments() {
     }),
     columnHelper.accessor('reference_number', {
       header: 'Reference #',
-      cell: (info) => (
-        <span className="font-medium">{info.getValue() || '-'}</span>
-      ),
+      cell: (info) => <span className="font-medium">{info.getValue() || '-'}</span>,
     }),
     columnHelper.accessor('payment_method', {
       header: 'Method',
@@ -221,19 +225,13 @@ export default function AdvancePayments() {
     columnHelper.accessor('payment_amount', {
       header: 'Total Amount',
       cell: (info) => (
-        <CurrencyDisplay
-          amount={info.getValue()}
-          currency={info.row.original.currency}
-        />
+        <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
       ),
     }),
     columnHelper.accessor('allocated_amount', {
       header: 'Allocated',
       cell: (info) => (
-        <CurrencyDisplay
-          amount={info.getValue() || 0}
-          currency={info.row.original.currency}
-        />
+        <CurrencyDisplay amount={info.getValue() || 0} currency={info.row.original.currency} />
       ),
     }),
     columnHelper.display({
@@ -243,12 +241,7 @@ export default function AdvancePayments() {
         const total = props.row.original.payment_amount;
         const allocated = props.row.original.allocated_amount || 0;
         const available = total - allocated;
-        return (
-          <CurrencyDisplay
-            amount={available}
-            currency={props.row.original.currency}
-          />
-        );
+        return <CurrencyDisplay amount={available} currency={props.row.original.currency} />;
       },
     }),
     columnHelper.display({
@@ -298,9 +291,7 @@ export default function AdvancePayments() {
       <header className="space-y-2 flex justify-between items-start">
         <div>
           <h1 className="text-3xl font-semibold text-foreground">Advance Payments</h1>
-          <p className="text-muted-foreground">
-            Allocate advance payments to outstanding invoices
-          </p>
+          <p className="text-muted-foreground">Allocate advance payments to outstanding invoices</p>
         </div>
       </header>
 
@@ -339,7 +330,9 @@ export default function AdvancePayments() {
           {error && (
             <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
               <p className="font-medium">Error loading advance payments</p>
-              <p className="text-sm text-destructive/80">{getErrorMessage(error, 'Failed to load advance payments')}</p>
+              <p className="text-sm text-destructive/80">
+                {getErrorMessage(error, 'Failed to load advance payments')}
+              </p>
             </div>
           )}
 
@@ -361,9 +354,7 @@ export default function AdvancePayments() {
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
-                <Button onClick={() => navigate('/payments')}>
-                  Record Payment
-                </Button>
+                <Button onClick={() => navigate('/payments')}>Record Payment</Button>
               </EmptyContent>
             </Empty>
           ) : (
@@ -435,10 +426,7 @@ export default function AdvancePayments() {
               </div>
               <div className="flex justify-between text-sm font-medium pt-2 border-t">
                 <span>Available to Allocate:</span>
-                <CurrencyDisplay
-                  amount={remainingAvailable}
-                  currency={selectedPayment?.currency}
-                />
+                <CurrencyDisplay amount={remainingAvailable} currency={selectedPayment?.currency} />
               </div>
             </div>
 
@@ -481,13 +469,7 @@ export default function AdvancePayments() {
                       <FormItem>
                         <FormLabel>Amount</FormLabel>
                         <FormControl>
-                          <Input
-                            {...field}
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            placeholder="0.00"
-                          />
+                          <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -518,9 +500,7 @@ export default function AdvancePayments() {
                     <TableBody>
                       {allocations.map((allocation) => (
                         <TableRow key={allocation.invoice_id}>
-                          <TableCell className="font-medium">
-                            {allocation.invoice_number}
-                          </TableCell>
+                          <TableCell className="font-medium">{allocation.invoice_number}</TableCell>
                           <TableCell>
                             <CurrencyDisplay
                               amount={allocation.outstanding}
@@ -564,17 +544,10 @@ export default function AdvancePayments() {
           </div>
 
           <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setIsDialogOpen(false)}
-            >
+            <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
               Cancel
             </Button>
-            <Button
-              onClick={onSubmit}
-              disabled={isSubmitting || allocations.length === 0}
-            >
+            <Button onClick={onSubmit} disabled={isSubmitting || allocations.length === 0}>
               {isSubmitting ? 'Allocating...' : `Allocate to ${allocations.length} Invoice(s)`}
             </Button>
           </DialogFooter>

@@ -142,7 +142,7 @@ export default function FilesListTable() {
       }),
       columnHelper.accessor('name', {
         cell: (info) => (
-          <div className="text-start flex gap-2">
+          <div className="text-start flex gap-2 truncate">
             <span>
               <img
                 className="inline min-w-[18px] min-h-[18px]"
@@ -153,7 +153,7 @@ export default function FilesListTable() {
               />
             </span>
 
-            <Text>{info.getValue()}</Text>
+            <Text className="truncate">{info.getValue()}</Text>
           </div>
         ),
         header: () => <Text>File Name</Text>,
@@ -214,7 +214,7 @@ export default function FilesListTable() {
                 queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES], refetchType: 'all' });
               }}
             >
-              <Trash2 className="text-red-600" size={18} />
+              <Trash2 className="text-destructive" size={18} />
             </button>
           );
         },
@@ -244,14 +244,17 @@ export default function FilesListTable() {
   return (
     <div className="[container-type:size] [container-name:filelist] h-[25rem]" key={Math.random()}>
       <div className="p-2 mb-2 max-w-full max-h-[20rem] md:max-h-[25rem] overflow-auto h-[100cqh] w-[100cqw]">
-        <table className="w-full text-center border border-gray-700 overflow-auto">
-          <thead className="border sticky -top-1 border-gray-700 text-center z-20 bg-black">
+        <table className="w-full text-center border border-border overflow-auto">
+          <thead className="border sticky -top-1 border-border text-center z-20 bg-background">
             {table.getHeaderGroups().map((headerGroup) => (
               <tr key={headerGroup.id}>
                 {headerGroup.headers.map((header, idx) => {
                   return (
                     <th
-                      className={cn('truncate', idx === 1 && 'max-w-[100px]')}
+                      className={cn(
+                        'truncate bg-clip-padding bg-background',
+                        idx === 1 && 'max-w-20'
+                      )}
                       key={header.id}
                       colSpan={header.colSpan}
                     >
@@ -292,11 +295,12 @@ export default function FilesListTable() {
               </tr>
             ))}
           </thead>
+
           <tbody className="p-2">
             {table.getRowModel().rows.map((row) => (
-              <tr key={row.id} className="border border-gray-700 p-4">
+              <tr key={row.id} className="border border-border p-4">
                 {row.getVisibleCells().map((cell) => (
-                  <td className={cn('p-2')} key={cell.id}>
+                  <td className={cn('p-2 max-w-32 truncate')} title={cell.getValue()} key={cell.id}>
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </td>
                 ))}
@@ -307,7 +311,7 @@ export default function FilesListTable() {
         <div className="h-4" />
       </div>
       {fileValidationError && (
-        <Text className="text-red-600 md:text-xs mt-2">{fileValidationError}</Text>
+        <Text className="text-destructive md:text-xs mt-2">{fileValidationError}</Text>
       )}
     </div>
   );

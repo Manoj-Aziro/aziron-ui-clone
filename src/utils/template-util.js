@@ -1,10 +1,26 @@
 import { TEMPLATE_REGISTRY } from '@/constants';
 
+const DOWNLOAD_TEMPLATE_LOADERS = {
+  resume: {
+    professional: {
+      pdf: () => import('@/templates/resume/download/pdf/professionalDlTemplate'),
+      docx: () => import('@/templates/resume/download/docx/professionalDlTemplate'),
+    },
+  },
+};
+
+const resolveModuleComponent = (moduleRecord) => {
+  if (typeof moduleRecord?.default === 'function') {
+    return moduleRecord.default;
+  }
+  return null;
+};
+
 /**
  * Helper function to get template component
  * @param {string} type - Type of document (e.g., 'resume', 'invoice')
  * @param {string} template - Template identifier (e.g., 'professional', 'modern')
- * @param {string} variant - 'preview' or 'download'
+ * @param {string} variant - Preview variant key (defaults to 'preview')
  * @returns {Component|null} Template component or null if not found
  */
 export function getTemplateComponent(
@@ -13,13 +29,7 @@ export function getTemplateComponent(
   variant = 'preview',
   format = 'pdf'
 ) {
-  let component = null;
-
-  if (variant === 'download') {
-    component = TEMPLATE_REGISTRY[type]?.[template]?.download?.[format] || null;
-  } else {
-    component = TEMPLATE_REGISTRY[type]?.[template]?.[variant] || null;
-  }
+  const component = TEMPLATE_REGISTRY[type]?.[template]?.[variant] || null;
 
   if (component === null) {
     console.warn(
@@ -27,6 +37,47 @@ export function getTemplateComponent(
     );
   }
   return component;
+}
+
+/**
+ * Lazily load download templates so heavy PDF/DOCX libraries stay out of the initial bundle.
+ * @param {string} type - Type of document (e.g., 'resume')
+ * @param {string} template - Template identifier (e.g., 'professional')
+ * @param {string} format - Download format ('pdf' | 'docx')
+ * @returns {Promise<Function|null>} Template factory/component
+ */
+export async function getDownloadTemplateComponent(
+  type,
+  template = 'professional',
+  format = 'pdf'
+) {
+  const loader = DOWNLOAD_TEMPLATE_LOADERS[type]?.[template]?.[format];
+
+  if (typeof loader !== 'function') {
+    console.warn(
+      `[getDownloadTemplateComponent] Template loader not found: type="${type}", template="${template}", format="${format}"`
+    );
+    return null;
+  }
+
+  try {
+    const moduleRecord = await loader();
+    const component = resolveModuleComponent(moduleRecord);
+
+    if (!component) {
+      console.warn(
+        `[getDownloadTemplateComponent] Invalid module export for: type="${type}", template="${template}", format="${format}"`
+      );
+    }
+
+    return component;
+  } catch (error) {
+    console.error(
+      `[getDownloadTemplateComponent] Failed to load template: type="${type}", template="${template}", format="${format}"`,
+      error
+    );
+    return null;
+  }
 }
 
 /**
