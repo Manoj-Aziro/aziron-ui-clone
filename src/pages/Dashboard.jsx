@@ -18,7 +18,7 @@ import {
   normalizeToolCategories,
 } from '@/utils/dashboard-data';
 import { useAuthUser } from '@/hooks/use-auth';
-import { useVaults } from '@/components/flow-builder/hooks';
+import { useVaults } from '@/hooks/useVaults';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 

@@ -212,41 +212,6 @@ export const SIDEBAR_ITEMS = {
   },
 };
 
-export const FLOWS_DATA = [
-  {
-    id: 1,
-    title: 'Intelligent Log Analysis & Incident Response',
-    description:
-      'AI-powered log analysis with automated incident response — detect, prioritize, and resolve issues faster.',
-    date: 'Aug 12, 2025',
-    icons: ['settings', 'play', 'logs'],
-  },
-  {
-    id: 2,
-    title: 'Enterprise Search & Knowledge Base',
-    description:
-      'Unified AI-powered search and knowledge base — instantly find answers, documents, and insights across your enterprise.',
-    date: 'Aug 12, 2025',
-    icons: ['settings', 'play', 'logs'],
-  },
-  {
-    id: 3,
-    title: 'Ceph Infrastructure Automation Flow',
-    description:
-      'Chef automates infrastructure management by defining configurations as code, ensuring consistency, scalability, and faster deployments.',
-    date: 'Aug 12, 2025',
-    icons: ['settings', 'play', 'logs'],
-  },
-  {
-    id: 4,
-    title: 'Chef & Kubernetes infrastructure deployment',
-    description:
-      'Chef automates infrastructure provisioning and configuration, while Kubernetes orchestrates and scales containerized applications across clusters.',
-    date: 'Aug 12, 2025',
-    icons: ['settings', 'play', 'logs'],
-  },
-];
-
 export const PAGE_HEIGHT = 842; // px for reduced A4 display (~75% of full size)
 export const PAGE_WIDTH = 595; // px for reduced A4 display (~75% of full size)
 
