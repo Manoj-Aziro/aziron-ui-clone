@@ -322,10 +322,7 @@ export function CreditNoteCreateDialog({
                             : ''
                       }`}
                     >
-                      <CurrencyDisplay
-                        amount={Math.max(0, remainingOutstanding)}
-                        currency={invoice.currency}
-                      />
+                      <CurrencyDisplay amount={remainingOutstanding} currency={invoice.currency} />
                     </span>
                   </div>
                   {remainingOutstanding < 0 && (

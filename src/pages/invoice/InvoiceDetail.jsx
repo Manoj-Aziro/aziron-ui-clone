@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Edit, DollarSign, FileMinus, Pencil, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
+import { getErrorMessage } from '@/lib/getErrorMessage';
 import { fetchInvoice } from '@/redux/slices/invoiceSlice';
 import { fetchPayments, deletePayment } from '@/redux/slices/paymentSlice';
 import { fetchCreditNotesByInvoice, deleteCreditNote } from '@/redux/slices/creditNoteSlice';
@@ -169,8 +171,8 @@ export default function InvoiceDetail() {
       await dispatch(deletePayment(deletingPayment.id)).unwrap();
       setDeletingPayment(null);
       dispatch(fetchInvoice(id));
-    } catch {
-      // error is already in Redux state
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to delete payment'));
     } finally {
       setDeletePaymentLoading(false);
     }
@@ -183,8 +185,8 @@ export default function InvoiceDetail() {
       await dispatch(deleteCreditNote(deletingCreditNote.id)).unwrap();
       setDeletingCreditNote(null);
       dispatch(fetchInvoice(id));
-    } catch {
-      // error is already in Redux state
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to cancel credit note'));
     } finally {
       setDeleteCreditNoteLoading(false);
     }
