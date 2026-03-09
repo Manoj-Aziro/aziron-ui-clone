@@ -79,7 +79,7 @@ export default function ConvHistory() {
 
   const {
     data: agntHist,
-    isFetching,
+    isLoading,
     isError,
   } = useQuery({
     queryKey: ['conv-history', selectedAgent?.id],
@@ -87,7 +87,7 @@ export default function ConvHistory() {
     enabled: !!selectedAgent,
   });
 
-  const isRecent = isFetching ? true : agntHist?.length > 0;
+  const isRecent = isLoading ? true : agntHist?.length > 0;
 
   if (state === 'collapsed') return null;
 
@@ -100,7 +100,7 @@ export default function ConvHistory() {
       {!isRecent && <div className="text-xs text-muted-foreground">No recent conversations</div>}
 
       {isRecent && (
-        <StateRenderer isLoading={isFetching} error={isError}>
+        <StateRenderer isLoading={isLoading} error={isError}>
           <SidebarMenu className="max-h-48 overflow-y-auto">
             <SidebarMenuItem>
               <SidebarMenuSub>
