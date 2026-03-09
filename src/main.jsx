@@ -1,22 +1,15 @@
+import { ThemeProvider } from '@/components/theme-provider';
+import { setApiClientStore } from '@/lib/apiClient';
+import { getAppReleaseInfo } from '@/utils/appVersion';
+import { QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { Provider } from 'react-redux';
 import App from './App';
-import store from './redux/store';
-import { ThemeProvider } from '@/components/theme-provider';
-import './index.css';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { getAppReleaseInfo } from '@/utils/appVersion';
 import { setupTelemetry } from './config/telemetry';
-import { setApiClientStore } from '@/lib/apiClient';
-
-export const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,
-    },
-  },
-});
+import './index.css';
+import store from './redux/store';
+import { queryClient } from './lib/queryUtils';
 
 setApiClientStore(store);
 
@@ -27,7 +20,7 @@ console.info(
 if (typeof window !== 'undefined') {
   window.__AZIRON_RELEASE__ = releaseInfo;
 }
-if (import.meta.env.VITE_ENV.includes('prod')) {
+if (import.meta.env?.VITE_ENV?.includes('prod')) {
   setupTelemetry().catch((error) => {
     console.error('Error setting up telemetry:', error);
   });

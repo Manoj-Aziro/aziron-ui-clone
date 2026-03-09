@@ -212,17 +212,16 @@ function AgentsGrid() {
     queryFn: async ({ signal }) => {
       const { data } = await getAgents(signal);
 
-      return data;
+      return Array.isArray(data) ? data : [];
     },
     staleTime: 10 * 60 * 1000, // 10 minutes
-    retry: false,
   });
 
   return (
     <>
       {!!agents.length && (
         <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
-          {agents.map((agent) => (
+          {agents?.map((agent) => (
             <AgentCard
               key={agent.id}
               agent={agent}

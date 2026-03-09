@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
-import { AgentChatSidebar } from '@/components/agent/AgentChatSidebar';
+import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
 import { useAgentSidebar } from '@/components/app-layout';
 import FlowBuilder from '@/components/flow-builder/FlowBuilder';
 import { Card, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';

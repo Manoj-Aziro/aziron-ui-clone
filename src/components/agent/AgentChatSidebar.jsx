@@ -57,6 +57,8 @@ import {
   revokeMessageBlobUrls,
   validateFileSize,
 } from './utils';
+import { queryClient } from '@/lib/queryUtils';
+import { useEffectEvent } from 'react';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -244,8 +246,16 @@ export default function AgentChatSidebar({ agent, onClose, ...props }) {
     }
   }, [previewData, isExpanded, setLeftSidebarOpen]);
 
+  const invalidateQuery = useEffectEvent((msgLength) => {
+    if (msgLength === 3) {
+      queryClient.invalidateQueries(['conv-history', agent?.id]);
+    }
+  });
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+
+    invalidateQuery(messages.length);
   }, [messages.length]);
 
   // Cleanup preview URLs when component unmounts

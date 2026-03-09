@@ -80,7 +80,7 @@ export default function ConvHistory() {
   const {
     data: agntHist,
     isLoading,
-    isError,
+    error,
   } = useQuery({
     queryKey: ['conv-history', selectedAgent?.id],
     queryFn: async () => await getAndProcessConvHistory(selectedAgent, authenticatedUserId),
@@ -100,7 +100,7 @@ export default function ConvHistory() {
       {!isRecent && <div className="text-xs text-muted-foreground">No recent conversations</div>}
 
       {isRecent && (
-        <StateRenderer isLoading={isLoading} error={isError}>
+        <StateRenderer isLoading={isLoading} error={error}>
           <SidebarMenu className="max-h-48 overflow-y-auto">
             <SidebarMenuItem>
               <SidebarMenuSub>

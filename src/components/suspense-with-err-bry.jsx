@@ -20,6 +20,7 @@ export default function SuspenseWithErrBry(props) {
 SuspenseWithErrBry.propTypes = {
   children: PropTypes.node.isRequired,
   fallback: PropTypes.node,
+  errorFallback: PropTypes.func,
 };
 
 function defaultErrorFallBack() {

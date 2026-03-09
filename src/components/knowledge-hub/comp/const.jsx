@@ -1,11 +1,11 @@
 import { DATA_EDIT, KHUB_RESOURCES, VIEW_KHUB } from '@/constants';
 import apiClient from '@/lib/apiClient';
-import { queryClient } from '@/main';
 import { setResource, setTabValue } from '@/redux/slices/kHubSlice';
 import { logIfNotProd } from '@/utils';
 import { ArrowDown, ArrowUp, Command, Delete } from 'lucide-react';
 import { toast } from 'sonner';
 import { tabsList } from './tabs-list';
+import { queryClient } from '@/lib/queryUtils';
 
 export const sortObj = {
   asc: <ArrowDown className="h-4" />,
