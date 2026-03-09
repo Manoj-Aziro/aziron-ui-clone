@@ -26,6 +26,12 @@ export function isArAdmin(user) {
   return normalizedRole === 'ar_admin' || isAdminUser(user);
 }
 
+export function isFinanceUser(user) {
+  if (isAdminUser(user)) return true;
+  const groups = Array.isArray(user?.groups) ? user.groups : [];
+  return groups.some((g) => g === 'ar_admin' || g === 'ar_user');
+}
+
 export function useAuth() {
   return useAppSelector(selectAuth);
 }
