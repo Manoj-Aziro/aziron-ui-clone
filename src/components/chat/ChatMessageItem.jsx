@@ -52,6 +52,7 @@ export function ChatMessageItem({
   onShare,
   showActions = true,
   onResend,
+  allMessages = [],
 }) {
   const { resolvedTheme } = useTheme();
 
@@ -63,6 +64,11 @@ export function ChatMessageItem({
   const isError = isAgentMessage && Boolean(message?.error);
   const fileAttachments = Array.isArray(message?.fileAttachments) ? message.fileAttachments : [];
   const hasFileAttachments = !isAgentMessage && fileAttachments.length > 0;
+
+  // For flow agents: only show actions on the final completion message (model: 'flow'),
+  // not on intermediate notification messages (model: 'flow-notification')
+  const isFlowNotification = message?.model === 'flow-notification';
+  const shouldShowActions = showActions && !isFlowNotification;
 
   if (isError && typeof content !== 'string') {
     return null;
@@ -159,7 +165,7 @@ export function ChatMessageItem({
         </div>
 
         {/* Message Action Bar - Below message */}
-        {showActions && (isAgentMessage || !isStreaming) && (
+        {shouldShowActions && (isAgentMessage || !isStreaming) && (
           <MessageActionBar
             message={message}
             isAgentMessage={isAgentMessage}
@@ -167,6 +173,7 @@ export function ChatMessageItem({
             onRetry={onRetry}
             onShare={onShare}
             className="mt-1"
+            allMessages={allMessages}
           />
         )}
 
@@ -194,15 +201,14 @@ ChatMessageItem.propTypes = {
     fileAttachments: PropTypes.array,
   }).isRequired,
   isStreaming: PropTypes.bool,
-  onDocumentDownload: PropTypes.func,
-  onDocumentPreview: PropTypes.func,
-  onFileAttachmentClick: PropTypes.func,
+  eAttachmentClick: PropTypes.func,
   vaultKeys: PropTypes.arrayOf(PropTypes.string),
   onEdit: PropTypes.func,
   onRetry: PropTypes.func,
   onShare: PropTypes.func,
   showActions: PropTypes.bool,
   onResend: PropTypes.func,
+  allMessages: PropTypes.array,
 };
 
 export default ChatMessageItem;

@@ -11,11 +11,66 @@ import { cn } from '@/lib/utils';
  * User messages: Edit, Copy
  * Agent messages: Copy, Retry, Share
  */
-export function MessageActionBar({ message, isAgentMessage, onEdit, onRetry, onShare, className }) {
+export function MessageActionBar({
+  message,
+  isAgentMessage,
+  onEdit,
+  onRetry,
+  onShare,
+  className,
+  allMessages = [],
+}) {
   const { copyToClipboard, isCopied } = useClipboard();
 
   // Extract message content
   const getMessageContent = () => {
+    // For flow messages (model: 'flow' or 'flow-notification'), collect all related messages
+    const isFlowMessage = message?.model === 'flow' || message?.model === 'flow-notification';
+
+    if (isFlowMessage && allMessages.length > 0) {
+      // Find the current message index
+      const currentIndex = allMessages.findIndex((msg) => msg.id === message.id);
+
+      if (currentIndex !== -1) {
+        // Look backwards to find the previous user message
+        let startIndex = currentIndex;
+        for (let i = currentIndex - 1; i >= 0; i--) {
+          if (allMessages[i]?.sender === 'user') {
+            startIndex = i + 1; // Start from the message after the user message
+            break;
+          }
+        }
+
+        // Collect all agent messages from startIndex to currentIndex (or until next user message)
+        const flowMessages = [];
+        for (let i = startIndex; i <= currentIndex; i++) {
+          const msg = allMessages[i];
+          if (
+            msg?.sender === 'agent' &&
+            (msg?.model === 'flow-notification' || msg?.model === 'flow')
+          ) {
+            flowMessages.push(msg);
+          } else if (msg?.sender === 'user') {
+            // Stop if we hit another user message
+            break;
+          }
+        }
+
+        if (flowMessages.length > 0) {
+          // Concatenate all flow notification messages
+          return flowMessages
+            .map((msg) => {
+              if (typeof msg?.data === 'string') return msg.data;
+              if (typeof msg?.content === 'string') return msg.content;
+              return '';
+            })
+            .filter((content) => content.trim())
+            .join('\n\n');
+        }
+      }
+    }
+
+    // Default: return single message content
     if (typeof message?.data === 'string') {
       return message.data;
     }
@@ -175,12 +230,15 @@ MessageActionBar.propTypes = {
     data: PropTypes.string,
     content: PropTypes.string,
     error: PropTypes.bool,
+    model: PropTypes.string,
+    metadata: PropTypes.object,
   }).isRequired,
   isAgentMessage: PropTypes.bool.isRequired,
   onEdit: PropTypes.func,
   onRetry: PropTypes.func,
   onShare: PropTypes.func,
   className: PropTypes.string,
+  allMessages: PropTypes.array,
 };
 
 export default MessageActionBar;

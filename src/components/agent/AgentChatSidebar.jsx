@@ -399,7 +399,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   // Message action handlers - must be defined before early return
   const handleEditMessage = useCallback(
     (message) => {
-      console.log('Edit clicked:', message);
       if (!agent?.id || !message?.id) {
         console.log('Missing agent.id or message.id');
         return;
@@ -407,7 +406,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
       // Get the message content
       const content = message.data || message.content || '';
-      console.log('Setting content:', content);
 
       // Paste the content into the input as a new message
       dispatch(setCurrentQuery({ agentId: agent.id, query: content }));
@@ -943,6 +941,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   onRetry={handleRetryMessage}
                                   onShare={handleShareMessage}
                                   onResend={handleResendMessage}
+                                  allMessages={messages}
                                 />
                               );
                             })
