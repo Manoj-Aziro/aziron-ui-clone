@@ -204,16 +204,19 @@ export default function CurrencyRates() {
         </span>
       ),
     }),
-    columnHelper.display({
-      id: 'actions',
-      header: 'Actions',
-      cell: (props) =>
-        userIsArAdmin ? (
-          <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
-            <Edit className="h-4 w-4" />
-          </Button>
-        ) : null,
-    }),
+    ...(userIsArAdmin
+      ? [
+          columnHelper.display({
+            id: 'actions',
+            header: 'Actions',
+            cell: (props) => (
+              <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
+                <Edit className="h-4 w-4" />
+              </Button>
+            ),
+          }),
+        ]
+      : []),
   ];
 
   const table = useReactTable({
