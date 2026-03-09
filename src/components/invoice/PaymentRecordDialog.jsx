@@ -3,6 +3,7 @@ import { useDispatch } from 'react-redux';
 import { useForm } from 'react-hook-form';
 import { DollarSign, Calendar, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { parseDecimalInput } from '@/lib/decimalInput';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
 import { recordPayment, updatePayment } from '@/redux/slices/paymentSlice';
@@ -40,21 +41,35 @@ import { CurrencyDisplay } from './CurrencyDisplay';
 
 const DEFAULT_PAYMENT_METHOD = 'Wire Transfer';
 const PAYMENT_METHODS = ['Wire Transfer', 'Check', 'ACH', 'Credit Card', 'Cash'];
+const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
-export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess, initialPayment = null }) {
+const getDefaultPaymentFormValues = () => ({
+  payment_date: new Date().toISOString().split('T')[0],
+  payment_amount: '',
+  payment_method: DEFAULT_PAYMENT_METHOD,
+  reference_number: '',
+  notes: '',
+});
+
+export function PaymentRecordDialog({
+  invoice,
+  open,
+  onOpenChange,
+  onSuccess,
+  initialPayment = null,
+}) {
   const dispatch = useDispatch();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isEditMode = !!initialPayment;
+  const balanceLabel = isEditMode ? 'Available Balance:' : 'Current Outstanding:';
+  const remainingLabel = isEditMode ? 'Remaining Available Balance:' : 'Remaining Outstanding:';
+  const settledMessage = isEditMode
+    ? 'This update will fully use the available balance'
+    : 'This payment will fully settle the invoice';
 
   const form = useForm({
     mode: 'onChange',
-    defaultValues: {
-      payment_date: new Date().toISOString().split('T')[0],
-      payment_amount: '',
-      payment_method: DEFAULT_PAYMENT_METHOD,
-      reference_number: '',
-      notes: '',
-    },
+    defaultValues: getDefaultPaymentFormValues(),
   });
 
   // Populate form from initialPayment in edit mode
@@ -70,15 +85,9 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess, in
         notes: initialPayment.remarks || '',
       });
     } else if (open && !isEditMode) {
-      form.reset({
-        payment_date: new Date().toISOString().split('T')[0],
-        payment_amount: '',
-        payment_method: DEFAULT_PAYMENT_METHOD,
-        reference_number: '',
-        notes: '',
-      });
+      form.reset(getDefaultPaymentFormValues());
     }
-  }, [open, initialPayment]);
+  }, [form, initialPayment, isEditMode, open]);
 
   // In edit mode, outstanding includes the original payment amount (since we're replacing it)
   const effectiveOutstanding = isEditMode
@@ -86,8 +95,9 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess, in
     : invoice?.outstanding_amount || 0;
 
   const watchedAmount = form.watch('payment_amount');
-  const remainingOutstanding =
-    effectiveOutstanding - (parseFloat(watchedAmount) || 0);
+  const parsedAmount = parseDecimalInput(watchedAmount, MONEY_INPUT_OPTIONS);
+  const hasAmountPreview = Number.isFinite(parsedAmount) && parsedAmount > 0;
+  const remainingOutstanding = effectiveOutstanding - (hasAmountPreview ? parsedAmount : 0);
 
   // Validation: Payment date cannot be before invoice date
   const validatePaymentDate = (value) => {
@@ -115,8 +125,8 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess, in
   const validateAmount = (value) => {
     if (!invoice) return true;
 
-    const amount = parseFloat(value);
-    if (isNaN(amount) || amount <= 0) {
+    const amount = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
+    if (Number.isNaN(amount) || amount <= 0) {
       return 'Amount must be greater than 0';
     }
     if (amount > effectiveOutstanding) {
@@ -131,7 +141,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess, in
       if (isEditMode) {
         const payload = {
           payment_date: data.payment_date,
-          payment_amount: parseFloat(data.payment_amount),
+          payment_amount: parseDecimalInput(data.payment_amount, MONEY_INPUT_OPTIONS),
           payment_method: data.payment_method,
           reference_number: data.reference_number || '',
           remarks: data.notes || '',
@@ -143,7 +153,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess, in
           invoice_id: invoice.id,
           customer_id: invoice.customer_id,
           payment_date: data.payment_date,
-          payment_amount: parseFloat(data.payment_amount),
+          payment_amount: parseDecimalInput(data.payment_amount, MONEY_INPUT_OPTIONS),
           payment_method: data.payment_method,
           reference_number: data.reference_number || null,
           remarks: data.notes || null,
@@ -155,14 +165,16 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess, in
       // Refresh invoice data
       await dispatch(fetchInvoice(invoice.id));
 
-      form.reset();
+      form.reset(getDefaultPaymentFormValues());
       onOpenChange(false);
 
       if (onSuccess) {
         onSuccess();
       }
     } catch (err) {
-      toast.error(getErrorMessage(err, isEditMode ? 'Failed to update payment' : 'Failed to record payment'));
+      toast.error(
+        getErrorMessage(err, isEditMode ? 'Failed to update payment' : 'Failed to record payment')
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -186,9 +198,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess, in
         {/* Outstanding Balance Info */}
         <div className="rounded-lg border bg-muted/50 p-4">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">
-              {isEditMode ? 'Available Balance:' : 'Current Outstanding:'}
-            </span>
+            <span className="text-sm text-muted-foreground">{balanceLabel}</span>
             <span className="text-lg font-semibold">
               <CurrencyDisplay amount={effectiveOutstanding} currency={invoice.currency} />
             </span>
@@ -234,19 +244,11 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess, in
                     Amount *
                   </FormLabel>
                   <FormControl>
-                    <Input
-                      {...field}
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="0.00"
-                    />
+                    <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
                   </FormControl>
                   <FormDescription>
                     Maximum:{' '}
-                    <CurrencyDisplay
-                      amount={invoice.outstanding_amount}
-                      currency={invoice.currency}
-                    />
+                    <CurrencyDisplay amount={effectiveOutstanding} currency={invoice.currency} />
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -315,7 +317,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess, in
             />
 
             {/* Remaining Outstanding Preview */}
-            {watchedAmount && parseFloat(watchedAmount) > 0 && (
+            {hasAmountPreview && (
               <Alert
                 className={
                   remainingOutstanding < 0
@@ -326,13 +328,11 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess, in
                 }
               >
                 <AlertCircle
-                  className={`h-4 w-4 ${
-                    remainingOutstanding < 0 ? 'text-destructive' : ''
-                  }`}
+                  className={`h-4 w-4 ${remainingOutstanding < 0 ? 'text-destructive' : ''}`}
                 />
                 <AlertDescription>
                   <div className="flex items-center justify-between">
-                    <span>Remaining Outstanding:</span>
+                    <span>{remainingLabel}</span>
                     <span
                       className={`font-semibold ${
                         remainingOutstanding < 0
@@ -342,10 +342,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess, in
                             : ''
                       }`}
                     >
-                      <CurrencyDisplay
-                        amount={remainingOutstanding}
-                        currency={invoice.currency}
-                      />
+                      <CurrencyDisplay amount={remainingOutstanding} currency={invoice.currency} />
                     </span>
                   </div>
                   {remainingOutstanding < 0 && (
@@ -354,9 +351,7 @@ export function PaymentRecordDialog({ invoice, open, onOpenChange, onSuccess, in
                     </p>
                   )}
                   {remainingOutstanding === 0 && (
-                    <p className="mt-1 text-xs text-green-600">
-                      This payment will fully settle the invoice
-                    </p>
+                    <p className="mt-1 text-xs text-green-600">{settledMessage}</p>
                   )}
                 </AlertDescription>
               </Alert>

@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { ArrowLeft, ArrowRight, Check, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
+import { parseDecimalInput, parseDecimalInputOrZero } from '@/lib/decimalInput';
 import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
@@ -43,6 +44,7 @@ const STEPS = [
   { number: 3, title: 'Review Details', description: 'Validate entered invoice data' },
   { number: 4, title: 'Final Confirmation', description: 'Confirm and create invoice' },
 ];
+const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 const resolveInvoiceId = (payload) => {
   const invoice = payload?.data ?? payload ?? {};
@@ -130,7 +132,10 @@ export default function InvoiceCreate() {
         if (watchedValues.currency === 'USD') {
           setConversionRate(1);
           setConversionRateError('');
-          const grossRevenue = parseFloat(watchedValues.gross_revenue) || 0;
+          const grossRevenue = parseDecimalInputOrZero(
+            watchedValues.gross_revenue,
+            MONEY_INPUT_OPTIONS
+          );
           setUsdRevenue(grossRevenue);
           return;
         }
@@ -148,7 +153,10 @@ export default function InvoiceCreate() {
             setConversionRate(result.data.conversion_rate);
 
             // Calculate USD revenue
-            const grossRevenue = parseFloat(watchedValues.gross_revenue) || 0;
+            const grossRevenue = parseDecimalInputOrZero(
+              watchedValues.gross_revenue,
+              MONEY_INPUT_OPTIONS
+            );
             if (grossRevenue > 0) {
               const usd = grossRevenue / result.data.conversion_rate;
               setUsdRevenue(usd);
@@ -179,15 +187,18 @@ export default function InvoiceCreate() {
 
   // Calculate totals
   const calculateTotals = () => {
-    const grossRevenue = parseFloat(watchedValues.gross_revenue) || 0;
-    const reimbursement = parseFloat(watchedValues.reimbursement) || 0;
+    const grossRevenue = parseDecimalInputOrZero(watchedValues.gross_revenue, MONEY_INPUT_OPTIONS);
+    const reimbursement = parseDecimalInputOrZero(watchedValues.reimbursement, MONEY_INPUT_OPTIONS);
 
     // Sale Value = Gross Revenue + Reimbursement
     const saleValue = grossRevenue + reimbursement;
 
     // GST
     const applyGst = selectedProject?.gst_applicable ?? false;
-    const gstPercentage = parseFloat(selectedProject?.gst_percentage) || 0;
+    const gstPercentage = parseDecimalInputOrZero(
+      selectedProject?.gst_percentage,
+      MONEY_INPUT_OPTIONS
+    );
     const gstAmount = applyGst ? Math.round(saleValue * (gstPercentage / 100) * 100) / 100 : 0;
 
     // Total Invoice Value = ROUND(Sale Value + GST, 2)
@@ -277,8 +288,8 @@ export default function InvoiceCreate() {
         po_number: data.po_number || null,
         num_resources: data.num_resources ? parseInt(data.num_resources, 10) : null,
         currency: data.currency,
-        gross_revenue: parseFloat(data.gross_revenue),
-        reimbursement_amount: parseFloat(data.reimbursement || 0),
+        gross_revenue: parseDecimalInput(data.gross_revenue, MONEY_INPUT_OPTIONS),
+        reimbursement_amount: parseDecimalInputOrZero(data.reimbursement, MONEY_INPUT_OPTIONS),
         gst_amount: totals.gstAmount,
         remarks: data.notes || null,
       };
@@ -624,8 +635,8 @@ export default function InvoiceCreate() {
                     rules={{
                       required: 'Gross revenue is required',
                       validate: (value) => {
-                        const num = parseFloat(value);
-                        if (isNaN(num) || num <= 0) {
+                        const num = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
+                        if (Number.isNaN(num) || num <= 0) {
                           return 'Gross revenue must be a positive number';
                         }
                         return true;
@@ -648,8 +659,8 @@ export default function InvoiceCreate() {
                     rules={{
                       validate: (value) => {
                         if (!value) return true;
-                        const num = parseFloat(value);
-                        if (isNaN(num) || num < 0) {
+                        const num = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
+                        if (Number.isNaN(num) || num < 0) {
                           return 'Reimbursement must be a positive number or zero';
                         }
                         return true;
@@ -905,7 +916,9 @@ export default function InvoiceCreate() {
                     type="button"
                     onClick={handleNext}
                     disabled={currentStep === 2 && !!conversionRateError}
-                    title={currentStep === 2 && conversionRateError ? conversionRateError : undefined}
+                    title={
+                      currentStep === 2 && conversionRateError ? conversionRateError : undefined
+                    }
                   >
                     {currentStep === STEPS.length - 1 ? 'Proceed to Final Confirmation' : 'Next'}
                     <ArrowRight className="h-4 w-4 ml-2" />

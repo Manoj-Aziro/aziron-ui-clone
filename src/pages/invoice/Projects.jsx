@@ -68,9 +68,11 @@ import {
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { DataTablePagination } from '@/components/ui/pagination';
+import { parseDecimalInput } from '@/lib/decimalInput';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
+const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 const PROJECT_DEFAULT_VALUES = {
   name: '',
@@ -133,6 +135,12 @@ const toOptionalNumber = (value) => {
   return Number.isFinite(parsed) ? parsed : undefined;
 };
 
+const toOptionalDecimal = (value, options = MONEY_INPUT_OPTIONS) => {
+  if (value === '' || value === null || value === undefined) return undefined;
+  const parsed = parseDecimalInput(value, options);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
 const toIsoDateStart = (value) => {
   const date = toTrimmedString(value);
   return date ? `${date}T00:00:00Z` : undefined;
@@ -164,7 +172,7 @@ const buildProjectPayload = (formData) => {
   };
 
   if (isGstApplicable) {
-    const gstPercentage = toOptionalNumber(formData.gst_percentage);
+    const gstPercentage = toOptionalDecimal(formData.gst_percentage);
     payload.gst_percentage = gstPercentage !== undefined ? Number(gstPercentage.toFixed(2)) : 18.0;
   } else {
     payload.gst_percentage = 0;
@@ -176,8 +184,8 @@ const buildProjectPayload = (formData) => {
   if (endDate) payload.end_date = endDate;
 
   const estimatedHours = toOptionalNumber(formData.estimated_hours);
-  const hourlyRate = toOptionalNumber(formData.hourly_rate);
-  const fixedPrice = toOptionalNumber(formData.fixed_price);
+  const hourlyRate = toOptionalDecimal(formData.hourly_rate);
+  const fixedPrice = toOptionalDecimal(formData.fixed_price);
   const teamSize = toOptionalNumber(formData.team_size);
 
   if (estimatedHours !== undefined) payload.estimated_hours = estimatedHours;
@@ -737,10 +745,10 @@ export default function Projects() {
                       validate: (value) => {
                         const trimmedValue = toTrimmedString(value);
                         if (!trimmedValue) return 'GST percentage is required';
-                        if (!/^\d{1,2}(\.\d{1,2})?$/.test(trimmedValue)) {
+                        if (!/^\d{1,2}([.,]\d{1,2})?$/.test(trimmedValue)) {
                           return 'Enter up to 2 digits and 2 decimals (e.g. 18.00)';
                         }
-                        const parsedValue = Number(trimmedValue);
+                        const parsedValue = parseDecimalInput(trimmedValue, MONEY_INPUT_OPTIONS);
                         if (
                           !Number.isFinite(parsedValue) ||
                           parsedValue <= 0 ||
@@ -761,7 +769,7 @@ export default function Projects() {
                             placeholder="18.00"
                             onChange={(event) => {
                               const nextValue = event.target.value;
-                              if (!nextValue || /^\d{0,2}(\.\d{0,2})?$/.test(nextValue)) {
+                              if (!nextValue || /^\d{0,2}([.,]\d{0,2})?$/.test(nextValue)) {
                                 field.onChange(nextValue);
                               }
                             }}
@@ -808,8 +816,8 @@ export default function Projects() {
                     rules={{
                       validate: (value) => {
                         if (!value) return true;
-                        const num = parseFloat(value);
-                        if (isNaN(num) || num <= 0) {
+                        const num = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
+                        if (Number.isNaN(num) || num <= 0) {
                           return 'Hourly rate must be a positive number';
                         }
                         return true;
