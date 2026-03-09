@@ -399,31 +399,32 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   // Message action handlers - must be defined before early return
   const handleEditMessage = useCallback(
     (message) => {
-      if (!agent?.id || !message?.id) return;
+      console.log('Edit clicked:', message);
+      if (!agent?.id || !message?.id) {
+        console.log('Missing agent.id or message.id');
+        return;
+      }
 
-      // Set the message as being edited
-      dispatch(setEditingMessage({ agentId: agent.id, messageId: message.id }));
+      // Get the message content
+      const content = message.data || message.content || '';
+      console.log('Setting content:', content);
+
+      // Paste the content into the input as a new message
+      dispatch(setCurrentQuery({ agentId: agent.id, query: content }));
+
+      // Focus the editor after a short delay to ensure the content is set
+      setTimeout(() => {
+        if (textareaRef.current?.focus) {
+          textareaRef.current.focus();
+        }
+      }, 50);
     },
-    [agent?.id, dispatch]
+    [agent?.id, dispatch, textareaRef]
   );
 
-  const handleSaveEdit = useCallback(
-    (message, newContent) => {
-      if (!agent?.id || !message?.id) return;
+  // Note: handleSaveEdit removed - edit now pastes to input instead of inline editing
 
-      // Save the edited message
-      dispatch(editUserMessage({ agentId: agent.id, messageId: message.id, newContent }));
-      toast.success('Message updated');
-    },
-    [agent?.id, dispatch]
-  );
-
-  const handleCancelEdit = useCallback(() => {
-    if (!agent?.id) return;
-
-    // Cancel editing
-    dispatch(cancelEditMessage({ agentId: agent.id }));
-  }, [agent?.id, dispatch]);
+  // Note: handleCancelEdit removed - edit now pastes to input instead of inline editing
 
   const handleResendMessage = useCallback(
     async (message, newContent) => {
@@ -462,10 +463,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         if (previousMessage.sender === 'user') {
           const content = previousMessage.data || previousMessage.content || '';
 
-          // Delete all messages after the user message (including the failed agent response)
-          dispatch(deleteMessagesAfter({ agentId: agent.id, messageId: previousMessage.id }));
-
-          // Resend the previous user message without adding a new user message
+          // Send the previous user message as a new message (don't delete anything)
           const request = dispatch(
             sendAgentMessage({
               agentId: agent.id,
@@ -473,7 +471,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
               agent,
               conversationId,
               vaultKeys: allVaults?.map((v) => v.key) || [],
-              skipAddingUserMessage: true,
             })
           );
           activeRequestRef.current = request;
@@ -945,9 +942,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   onEdit={handleEditMessage}
                                   onRetry={handleRetryMessage}
                                   onShare={handleShareMessage}
-                                  isEditing={editingMessageId === msg.id}
-                                  onSave={handleSaveEdit}
-                                  onCancelEdit={handleCancelEdit}
                                   onResend={handleResendMessage}
                                 />
                               );

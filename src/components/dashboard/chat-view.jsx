@@ -36,9 +36,6 @@ function ChatView({
   onEditMessage,
   onRetryMessage,
   onShareMessage,
-  editingMessageId,
-  onSaveEdit,
-  onCancelEdit,
   onResendMessage,
 }) {
   const endRef = useRef(null);
@@ -97,9 +94,6 @@ function ChatView({
               onEdit={onEditMessage}
               onRetry={onRetryMessage}
               onShare={onShareMessage}
-              isEditing={editingMessageId === message.id}
-              onSave={onSaveEdit}
-              onCancelEdit={onCancelEdit}
               onResend={onResendMessage}
             />
           ))}
@@ -216,9 +210,6 @@ ChatView.propTypes = {
   onEditMessage: PropTypes.func,
   onRetryMessage: PropTypes.func,
   onShareMessage: PropTypes.func,
-  editingMessageId: PropTypes.string,
-  onSaveEdit: PropTypes.func,
-  onCancelEdit: PropTypes.func,
   onResendMessage: PropTypes.func,
 };
 

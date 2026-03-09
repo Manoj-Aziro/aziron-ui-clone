@@ -515,35 +515,19 @@ export default function Dashboard() {
   );
 
   // Message action handlers for Dashboard chat
-  const handleEditMessage = useCallback(
-    (message) => {
-      if (!routeConversationId || !message?.id) return;
+  const handleEditMessage = useCallback((message) => {
+    if (!message?.id) return;
 
-      // Set the message as being edited
-      dispatch(setEditingMessage({ conversationId: routeConversationId, messageId: message.id }));
-    },
-    [routeConversationId, dispatch]
-  );
+    // Get the message content
+    const content = message.content || message.data || '';
 
-  const handleSaveEdit = useCallback(
-    (message, newContent) => {
-      if (!routeConversationId || !message?.id) return;
+    // Paste the content into the input as a new message
+    setInputValue(content);
+  }, []);
 
-      // Save the edited message
-      dispatch(
-        editUserMessage({ conversationId: routeConversationId, messageId: message.id, newContent })
-      );
-      toast.success('Message updated');
-    },
-    [routeConversationId, dispatch]
-  );
+  // Note: handleSaveEdit removed - edit now pastes to input instead of inline editing
 
-  const handleCancelEdit = useCallback(() => {
-    if (!routeConversationId) return;
-
-    // Cancel editing
-    dispatch(cancelEditMessage({ conversationId: routeConversationId }));
-  }, [routeConversationId, dispatch]);
+  // Note: handleCancelEdit removed - edit now pastes to input instead of inline editing
 
   const handleResendMessage = useCallback(
     async (message, newContent) => {
@@ -573,21 +557,13 @@ export default function Dashboard() {
         if (previousMessage.role === 'user') {
           const content = previousMessage.content || previousMessage.data || '';
 
-          // Delete all messages after the user message (including the failed agent response)
-          dispatch(
-            deleteMessagesAfter({
-              conversationId: routeConversationId,
-              messageId: previousMessage.id,
-            })
-          );
-
-          // Resend the previous user message
+          // Send the previous user message as a new message (don't delete anything)
           handleSend(content);
           toast.info('Retrying message...');
         }
       }
     },
-    [conversation, routeConversationId, dispatch, handleSend]
+    [conversation, routeConversationId, handleSend]
   );
 
   const handleShareMessage = useCallback(() => {
@@ -645,9 +621,6 @@ export default function Dashboard() {
       onEditMessage={handleEditMessage}
       onRetryMessage={handleRetryMessage}
       onShareMessage={handleShareMessage}
-      editingMessageId={editingMessageId}
-      onSaveEdit={handleSaveEdit}
-      onCancelEdit={handleCancelEdit}
       onResendMessage={handleResendMessage}
     />
   );
