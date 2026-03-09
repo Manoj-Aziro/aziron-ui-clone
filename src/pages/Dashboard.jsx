@@ -10,8 +10,6 @@ import {
   hydrateFromStorage,
   sendDashboardMessage,
   setActiveConversation,
-  setEditingMessage,
-  cancelEditMessage,
   editUserMessage,
   deleteMessagesAfter,
 } from '@/redux/slices/dashboardChatSlice';
@@ -64,8 +62,6 @@ export default function Dashboard() {
     () => (routeConversationId ? conversations[routeConversationId] : null),
     [conversations, routeConversationId]
   );
-
-  const editingMessageId = conversation?.editingMessageId ?? null;
 
   const fullName = useMemo(() => {
     if (!authUser) {
@@ -420,6 +416,11 @@ export default function Dashboard() {
       dispatch(setActiveConversation(null));
     }
   }, [routeConversationId, conversations, dispatch, navigate, hasHydrated]);
+
+  // Clear input value when navigating between conversations or back to landing
+  useEffect(() => {
+    setInputValue('');
+  }, [routeConversationId]);
 
   const handleInputChange = useCallback((event) => {
     // Store display format (with /variable) for UI consistency
