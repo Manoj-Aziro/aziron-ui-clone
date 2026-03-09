@@ -194,6 +194,16 @@ export const recordPayment = async (data) => {
   return response.data;
 };
 
+export const updatePayment = async (id, data) => {
+  const response = await apiClient.put(API_ENDPOINTS.INVOICE.PAYMENT(id), data);
+  return response.data;
+};
+
+export const deletePayment = async (id) => {
+  const response = await apiClient.delete(API_ENDPOINTS.INVOICE.PAYMENT(id));
+  return response.data;
+};
+
 export const allocatePayment = async (id, allocations) => {
   const response = await apiClient.post(API_ENDPOINTS.INVOICE.PAYMENT_ALLOCATE(id), {
     allocations,
@@ -254,6 +264,16 @@ export const createCreditNote = async (invoiceId, data) => {
     API_ENDPOINTS.INVOICE.INVOICE_CREDIT_NOTES(ensureValidId(invoiceId, 'invoice id')),
     data
   );
+  return response.data;
+};
+
+export const updateCreditNote = async (id, data) => {
+  const response = await apiClient.put(API_ENDPOINTS.INVOICE.CREDIT_NOTE(id), data);
+  return response.data;
+};
+
+export const deleteCreditNote = async (id) => {
+  const response = await apiClient.delete(API_ENDPOINTS.INVOICE.CREDIT_NOTE(id));
   return response.data;
 };
 
