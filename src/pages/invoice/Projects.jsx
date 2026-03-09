@@ -333,7 +333,9 @@ export default function Projects() {
       setIsProjectCodeManuallyEdited(false);
       setProjectCodeSuffix(createRandomCodeToken(4));
     } catch (err) {
-      toast.error(err?.message || 'Failed to save project');
+      // err may be a plain string, an Error object, or an API response object {error, restricted_fields}
+      const apiMsg = err?.error || err?.message || (typeof err === 'string' ? err : null);
+      toast.error(apiMsg || 'Failed to save project');
     }
   };
 

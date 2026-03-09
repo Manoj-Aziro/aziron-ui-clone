@@ -30,7 +30,7 @@ import {
 } from '@/components/ui/sidebar';
 import { APP_NAME } from '@/constants';
 import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
-import { isAdminUser, useAuthActions, useAuthUser } from '@/hooks/use-auth';
+import { isAdminUser, isFinanceUser, useAuthActions, useAuthUser } from '@/hooks/use-auth';
 import { useNavigate } from 'react-router-dom';
 
 const DEFAULT_DATA = {
@@ -103,14 +103,14 @@ const DEFAULT_DATA = {
     },
     {
       label: 'FINANCE',
-      adminOnly: true,
+      financeOnly: true,
       items: [
         {
           title: 'Invoice Management',
           url: '/invoices/dashboard',
           icon: InvoiceIcon,
           description: 'Manage invoices, payments, and financial reports',
-          adminOnly: true,
+          financeOnly: true,
           items: [
             {
               title: 'Dashboard',
@@ -181,6 +181,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   const navigate = useNavigate();
   const { logout } = useAuthActions();
   const isAdmin = isAdminUser(user);
+  const isFinance = isFinanceUser(user);
 
   const getUserLogo = (user) => {
     const { first_name, last_name } = user || {};
@@ -197,12 +198,20 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
     navigate('/login', { replace: true });
   };
 
-  // Filter navigation items based on admin-only flag
+  // Filter navigation items based on admin-only / finance-only flags
   const filteredNavMain = data.navMain
-    .filter((section) => !section.adminOnly || isAdmin)
+    .filter((section) => {
+      if (section.adminOnly) return isAdmin;
+      if (section.financeOnly) return isFinance;
+      return true;
+    })
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => !item.adminOnly || (item.adminOnly && isAdmin)),
+      items: section.items.filter((item) => {
+        if (item.adminOnly) return isAdmin;
+        if (item.financeOnly) return isFinance;
+        return true;
+      }),
     }))
     .filter((section) => section.items.length > 0);
 
