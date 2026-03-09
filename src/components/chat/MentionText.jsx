@@ -38,7 +38,7 @@ export function MentionText({ text, trigger = '/', className, vaultKeys = [] }) 
           }
         }
         return (
-          <span key={index} className="break-all">
+          <span key={index} className="break-words">
             {part}
           </span>
         );
