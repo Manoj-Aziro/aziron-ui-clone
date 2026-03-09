@@ -457,9 +457,17 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       // Find the user message before this agent message
       const messageIndex = messages.findIndex((m) => m.id === message.id);
       if (messageIndex > 0) {
-        const previousMessage = messages[messageIndex - 1];
-        if (previousMessage.sender === 'user') {
-          const content = previousMessage.data || previousMessage.content || '';
+        // Look backwards to find the user message (skip all agent messages)
+        let userMessage = null;
+        for (let i = messageIndex - 1; i >= 0; i--) {
+          if (messages[i].sender === 'user') {
+            userMessage = messages[i];
+            break;
+          }
+        }
+
+        if (userMessage) {
+          const content = userMessage.data || userMessage.content || '';
 
           // Send the previous user message as a new message (don't delete anything)
           const request = dispatch(
