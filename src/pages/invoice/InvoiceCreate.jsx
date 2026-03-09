@@ -13,6 +13,7 @@ import { createInvoice } from '@/redux/slices/invoiceSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
 import { fetchCurrencyRates, fetchCurrencyRate } from '@/redux/slices/currencySlice';
+import { getProjects } from '@/services/invoiceApiService';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -70,6 +71,8 @@ export default function InvoiceCreate() {
   const [conversionRate, setConversionRate] = useState(null);
   const [conversionRateError, setConversionRateError] = useState('');
   const [usdRevenue, setUsdRevenue] = useState(0);
+  const [customerProjects, setCustomerProjects] = useState([]);
+  const [customerProjectsLoading, setCustomerProjectsLoading] = useState(false);
 
   const form = useForm({
     defaultValues: {
@@ -89,7 +92,8 @@ export default function InvoiceCreate() {
   });
 
   const watchedValues = form.watch();
-  const selectedProject = projects.find((p) => p.id === watchedValues.project_id);
+  const selectedProject = customerProjects.find((p) => p.id === watchedValues.project_id)
+    ?? projects.find((p) => p.id === watchedValues.project_id);
   const selectedCustomer = customers.find((c) => c.id === watchedValues.customer_id);
 
   useEffect(() => {
@@ -97,6 +101,27 @@ export default function InvoiceCreate() {
     dispatch(fetchProjects());
     dispatch(fetchCurrencyRates());
   }, [dispatch]);
+
+  // When customer changes, fetch ALL projects for that customer directly (bypasses pagination).
+  useEffect(() => {
+    if (!watchedValues.customer_id) {
+      setCustomerProjects([]);
+      return;
+    }
+    let cancelled = false;
+    setCustomerProjectsLoading(true);
+    getProjects({ customer_id: watchedValues.customer_id, limit: 1000, page: 1 })
+      .then((res) => {
+        if (!cancelled) setCustomerProjects(res?.data ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setCustomerProjects([]);
+      })
+      .finally(() => {
+        if (!cancelled) setCustomerProjectsLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [watchedValues.customer_id]);
 
   // Warm the invoice detail chunk to avoid a full-screen Suspense flash after create.
   useEffect(() => {
@@ -106,11 +131,11 @@ export default function InvoiceCreate() {
   // Keep project selection valid when customer changes.
   useEffect(() => {
     if (!watchedValues.project_id) return;
-    const currentProject = projects.find((project) => project.id === watchedValues.project_id);
+    const currentProject = customerProjects.find((project) => project.id === watchedValues.project_id);
     if (!currentProject || currentProject.customer_id !== watchedValues.customer_id) {
       form.setValue('project_id', '');
     }
-  }, [watchedValues.customer_id, watchedValues.project_id, projects, form]);
+  }, [watchedValues.customer_id, watchedValues.project_id, customerProjects, form]);
 
   // Auto-select currency when customer changes
   useEffect(() => {
@@ -428,18 +453,14 @@ export default function InvoiceCreate() {
                           <EntitySearchSelect
                             value={field.value}
                             onValueChange={field.onChange}
-                            disabled={!watchedValues.customer_id}
-                            placeholder="Select project"
+                            disabled={!watchedValues.customer_id || customerProjectsLoading}
+                            placeholder={customerProjectsLoading ? 'Loading projects...' : 'Select project'}
                             searchPlaceholder="Search project..."
                             emptyText="No projects found"
-                            options={projects
-                              .filter(
-                                (project) => project.customer_id === watchedValues.customer_id
-                              )
-                              .map((project) => ({
-                                value: project.id,
-                                label: project.name,
-                              }))}
+                            options={customerProjects.map((project) => ({
+                              value: project.id,
+                              label: project.name,
+                            }))}
                           />
                         </FormControl>
                         <FormDescription>Projects filtered by selected customer</FormDescription>
