@@ -1,19 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  User,
-  Palette,
-  Bell,
-  Shield,
-  Lock,
-  CreditCard,
-  Key,
-  Grid3x3,
-  HelpCircle,
-} from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
 
-import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import AccountSection from '@/components/setting/AccountSection';
@@ -22,19 +9,7 @@ import SettingsTabList from '@/components/setting/SettingsTabList';
 import KeySection from '@/components/setting/api-key/KeySection';
 import { useAuthUser } from '@/hooks/use-auth';
 import { fetchUserProfile } from '@/services/userService';
-import { getInitials } from '@/utils/profile';
-
-const PROFILE_TABS = [
-  { value: 'account', label: 'Account', icon: User },
-  { value: 'appearance', label: 'Appearance', icon: Palette },
-  { value: 'notification', label: 'Notification', icon: Bell },
-  { value: 'security', label: 'Security', icon: Shield },
-  { value: 'data-privacy', label: 'Data & Privacy', icon: Lock },
-  { value: 'billing', label: 'Billing & Usage', icon: CreditCard },
-  { value: 'api-keys', label: 'API Keys', icon: Key },
-  { value: 'integration', label: 'Integration', icon: Grid3x3 },
-  { value: 'support', label: 'Support', icon: HelpCircle },
-];
+import { PROFILE_TABS } from '@/constants';
 
 const getUserId = (user) =>
   user?.id ?? user?.user_id ?? user?.userId ?? user?.uuid ?? user?.userID ?? '';
@@ -44,19 +19,13 @@ export default function Settings() {
   const authUser = useAuthUser();
   const userId = useMemo(() => getUserId(authUser), [authUser]);
   const [profile, setProfile] = useState(null);
-  const [status, setStatus] = useState('idle');
-  const [error, setError] = useState(null);
 
   useEffect(() => {
     if (!userId) {
-      setStatus('error');
-      setError('Missing user id');
       return;
     }
 
     let isActive = true;
-    setStatus('loading');
-    setError(null);
 
     fetchUserProfile(userId)
       .then((data) => {
@@ -64,14 +33,11 @@ export default function Settings() {
           return;
         }
         setProfile(data);
-        setStatus('success');
       })
       .catch((fetchError) => {
         if (!isActive) {
           return;
         }
-        setStatus('error');
-        setError(fetchError?.message ?? 'Unable to load profile');
       });
 
     return () => {
@@ -80,20 +46,31 @@ export default function Settings() {
   }, [userId]);
 
   const displayUser = profile ?? authUser ?? {};
-  const [searchParams, setSearchParams] = useSearchParams();
-  const initialTab = searchParams.get('tab') || 'account';
-  const [activeTab, setActiveTab] = useState(initialTab);
+  const location = useLocation();
 
+  // Parse pathname: /settings, /settings/account, /settings/api-keys, /settings/api-keys/create, etc.
+  const pathParts = location.pathname.split('/').filter(Boolean);
+  const currentTab = pathParts[1] || 'account'; // default to 'account'
+  const routeAction = pathParts[2] || null; // e.g., 'create' or keyName
+
+  const [activeTab, setActiveTab] = useState(currentTab);
+
+  const handleTabChange = (newTab) => {
+    setActiveTab(newTab);
+    navigate(`/settings/${newTab}`, { replace: true });
+  };
+
+  // Redirect /settings to /settings/account
   useEffect(() => {
-    // keep the URL in sync with current tab (replace history to avoid stacking)
-    setSearchParams({ tab: activeTab }, { replace: true });
-  }, [activeTab, setSearchParams]);
+    if (location.pathname === '/settings') {
+      navigate('/settings/account', { replace: true });
+    }
+  }, [location.pathname, navigate]);
 
   return (
     <div className="flex flex-col gap-4 p-4 w-full items-center overflow-x-hidden">
       <div className="w-full space-y-4">
-
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="flex gap-6">
+        <Tabs value={activeTab} onValueChange={handleTabChange} className="flex gap-6">
           <SettingsTabList tabs={PROFILE_TABS} />
 
           <div className="flex-1 overflow-x-auto">
@@ -106,14 +83,14 @@ export default function Settings() {
             </TabsContent>
 
             <TabsContent value="api-keys" className="mt-0">
-              <KeySection />
+              <KeySection routeAction={routeAction} routeKeyName={routeAction} />
             </TabsContent>
 
             {PROFILE_TABS.filter(
               (tab) => !['account', 'appearance', 'api-keys'].includes(tab.value)
             ).map((tab) => (
               <TabsContent key={tab.value} value={tab.value} className="mt-0">
-                <Card className="border-border/60 bg-card/80">
+                <Card className="border-border/60 bg-card hover:bg-card">
                   <CardContent className="py-12 text-center text-sm text-muted-foreground">
                     {tab.label} details will appear here.
                   </CardContent>

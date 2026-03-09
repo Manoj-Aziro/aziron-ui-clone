@@ -43,16 +43,14 @@ export function LoginForm({
       noValidate
       {...props}
     >
-      <div className="space-y-12">
+      <div className="space-y-2">
         <div className="flex flex-col items-center gap-2 text-center">
-          <img src={azironLogo} alt="Aziron symbol" className="h-[4rem] w-[4rem]" />
-
-          <img src={azironName} alt="Aziron Name" className="h-[1.25rem] w-auto" />
+          <img src={azironLogo} alt="Aziron symbol" className="h-[5rem] w-[5rem]" />
         </div>
-        <div>
-          <h1 className="text-2xl font-bold">Welcome back</h1>
+        <div className="text-center flex flex-col gap-2">
+          <h1 className="text-2xl font-bold text-secondary">Login to your account</h1>
           <p className="text-balance text-sm text-muted-foreground">
-            Sign in to your existing account
+            Enter your email below to login to your account
           </p>
         </div>
       </div>
@@ -63,54 +61,65 @@ export function LoginForm({
       ) : null}
 
       <div className="grid gap-6">
-        <div className="grid gap-2">
-          <Input
-            id="username"
-            name="username"
-            value={values.username}
-            onChange={onChange}
-            onBlur={onBlur}
-            autoComplete="username"
-            placeholder="Enter your username"
-            aria-invalid={Boolean(touched.username && errors.username)}
-            aria-describedby="username-error"
-          />
-          {touched.username && errors.username ? (
-            <p id="username-error" className="text-sm text-destructive">
-              {errors.username}
-            </p>
-          ) : null}
-        </div>
-        <div className="grid gap-2">
-          <div className="flex items-center"></div>
-          <div className="relative">
+        <div className="grid">
+          <div className="grid gap-2">
+            <label htmlFor="username" className="text-secondary text-sm">
+              Email
+            </label>
             <Input
-              id="password"
-              name="password"
-              type={showPassword ? 'text' : 'password'}
-              value={values.password}
+              id="username"
+              name="username"
+              value={values.username}
               onChange={onChange}
               onBlur={onBlur}
-              autoComplete="current-password"
-              placeholder="••••••"
-              aria-invalid={Boolean(touched.password && errors.password)}
-              aria-describedby="password-error"
-              className="pr-10"
+              autoComplete="username"
+              placeholder="Enter your username"
+              aria-invalid={Boolean(touched.username && errors.username)}
+              aria-describedby="username-error"
+              className="border-muted-foreground text-secondary"
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-            >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
+            {touched.username && errors.username ? (
+              <p id="username-error" className="text-xs text-destructive h-3">
+                {errors.username}
+              </p>
+            ) : (
+              <p className="h-3"></p>
+            )}
           </div>
-          {touched.password && errors.password ? (
-            <p id="password-error" className="text-sm text-destructive">
-              {errors.password}
-            </p>
-          ) : null}
+          <div className="grid gap-2">
+            <div className="flex items-center"></div>
+            <label htmlFor="password" className="text-secondary text-sm">
+              Password
+            </label>
+            <div className="relative">
+              <Input
+                id="password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                value={values.password}
+                onChange={onChange}
+                onBlur={onBlur}
+                autoComplete="current-password"
+                placeholder="••••••"
+                aria-invalid={Boolean(touched.password && errors.password)}
+                aria-describedby="password-error"
+                className="pr-10 border-muted-foreground text-secondary"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-secondary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+            {touched.password && errors.password ? (
+              <p id="password-error" className="text-sm text-destructive">
+                {errors.password}
+              </p>
+            ) : null}
+          </div>
         </div>
         <Button
           type="submit"
@@ -120,8 +129,8 @@ export function LoginForm({
         >
           {isSubmitting ? 'Logging in…' : 'Login'}
         </Button>
-        <div className="relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t after:border-border">
-          <span className="relative z-10 bg-background px-2 text-muted-foreground">
+        <div className="relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t after:border-muted-foreground">
+          <span className="relative z-10 px-2 text-muted-foreground bg-[white]">
             Or continue with
           </span>
         </div>

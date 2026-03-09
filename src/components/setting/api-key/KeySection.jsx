@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Search, Plus } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -10,7 +11,7 @@ import { ApiKeySuccessDialog } from './ApiKeySuccessDialog';
 import { toast } from 'sonner';
 import { createProviderKey, getProviderKeys, updateProviderKey } from '@/services/apiService';
 
-function KeySection() {
+function KeySection({ routeAction = null }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [showCreateCard, setShowCreateCard] = useState(false);
@@ -47,9 +48,34 @@ function KeySection() {
     fetchApiKeys();
   }, [createdApiKey]);
 
+  // React to route-driven actions (create/view) when page is loaded via route
+  useEffect(() => {
+    if (routeAction === 'create') {
+      resetCreateForm();
+      setEditingKey(null);
+      setShowCreateCard(true);
+      return;
+    }
+
+    // if routeAction is present and not 'create', treat it as a key identifier to view
+    if (routeAction && routeAction !== 'create' && apiKeys.length > 0) {
+      const decoded = decodeURIComponent(routeAction);
+      const found = apiKeys.find(
+        (k) => k.key_name === decoded || String(k.id) === decoded || k.name === decoded
+      );
+      if (found) {
+        setSelectedApiKey(found);
+        setViewMode('view');
+      }
+    }
+  }, [routeAction, apiKeys]);
+
+  const navigate = useNavigate();
+
   const handleCreateKey = () => {
     resetCreateForm();
     setEditingKey(null);
+    navigate('/settings/api-keys/create', { replace: true });
     setShowCreateCard(true);
   };
 
@@ -68,6 +94,7 @@ function KeySection() {
 
   const handleCreateCancel = () => {
     resetCreateForm();
+    navigate('/settings/api-keys', { replace: true });
     setShowCreateCard(false);
     setEditingKey(null);
   };
@@ -178,11 +205,14 @@ function KeySection() {
   };
 
   const handleView = (apiKey) => {
+    const keyId = encodeURIComponent(apiKey.key_name || apiKey.id || apiKey.name || '');
+    navigate(`/settings/api-keys/${keyId}`, { replace: true });
     setSelectedApiKey(apiKey);
     setViewMode('view');
   };
 
   const handleBackToTable = () => {
+    navigate('/settings/api-keys', { replace: true });
     setViewMode('table');
     setSelectedApiKey(null);
   };
@@ -252,7 +282,7 @@ function KeySection() {
       ) : viewMode === 'view' && selectedApiKey ? (
         <ViewApiKeyCard apiKey={selectedApiKey} onBack={handleBackToTable} />
       ) : (
-        <Card className="w-full border-border/60 bg-card/90 dark:bg-az-dialog">
+        <Card className="w-full border-border/60 bg-card hover:bg-card">
           <CardHeader className="pb-4">
             <CardTitle className="text-lg font-medium">API Keys</CardTitle>
             <CardDescription className="text-sm text-muted-foreground">
@@ -262,10 +292,10 @@ function KeySection() {
           <CardContent className="space-y-4 pt-0">
             <div className="flex items-center gap-3 justify-between">
               <div className="flex items-center gap-3 flex-wrap">
-                <div className="relative w-[200px]">
+                <div className="relative w-[300px]">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
-                    placeholder="Search API"
+                    placeholder="Search API Key"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="pl-9"

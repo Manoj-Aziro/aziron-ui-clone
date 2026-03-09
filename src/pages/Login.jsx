@@ -8,9 +8,8 @@ import { LoginForm } from '@/components/login-form';
 import { useAuth } from '@/hooks/use-auth';
 import { login, ssoLogin } from '@/redux/slices/authSlice';
 import { buildVscodeCallbackUrl, extractRedirectUriFromSearch } from '@/utils/oauth';
-
-const VS_CODE_REDIRECT_DELAY_MS = 800;
-const MS_OAUTH_STATE_STORAGE_KEY = 'ms_oauth_state';
+import azironGroupedLogo from '@/assets/svg/aziron-logo-animated.svg';
+import { MS_OAUTH_STATE_STORAGE_KEY, VS_CODE_REDIRECT_DELAY_MS } from '@/constants';
 
 const createOAuthStateNonce = () =>
   window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -226,7 +225,7 @@ export default function Login() {
   if (authCode || vscodeDone) {
     return (
       <div className="h-full p-2">
-        <div className="h-full flex items-center justify-center gap-2 border-[1px] rounded-sm p-4">
+        <div className="h-full flex items-center justify-center gap-2 rounded-sm p-4">
           {isVscodeFlow ? (
             vscodeDone ? (
               <div className="flex flex-col items-center gap-4 text-white">
@@ -252,8 +251,25 @@ export default function Login() {
             )
           ) : (
             <>
-              <Spinner className="text-white" variant="circle" />
-              <p className="text-center text-white">Authenticating...</p>
+              {/* <Spinner className="text-white" variant="circle" size={100}  /> */}
+              <div className="flex flex-col gap-4 items-center">
+                {/* Spinner wrapper */}
+                <div className="relative h-24 w-24 flex items-center justify-center">
+                  {/* Rotating gradient ring */}
+                  <div className="absolute inset-1 rounded-full bg-[conic-gradient(#2563EB,#D9D9D900,#2563EB)] animate-spin" />
+
+                  {/* Inner circle */}
+                  <div className="relative flex items-center justify-center h-20 w-20 rounded-full bg-background">
+                    <img src={azironGroupedLogo} alt="Aziron logo" className="h-12 w-12" />
+                  </div>
+                </div>
+
+                <p className="text-center text-foreground mt-4">Authentication in Progress</p>
+
+                <p className="text-center text-muted-foreground">
+                  Please wait while we verify your account…
+                </p>
+              </div>
             </>
           )}
         </div>

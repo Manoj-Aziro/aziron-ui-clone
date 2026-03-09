@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { ActivityLogsTab } from './ActivityLogsTab';
 import { UsersGroupsTab } from './UsersGroupsTab';
 
@@ -205,16 +205,11 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
   // Using provided `apiKey` prop (from the table) instead of fetching remotely.
 
   return (
-    <Card className="w-full mx-auto border-border/60 bg-card/90 dark:bg-az-dialog p-2 flex flex-col">
+    <Card className="w-full mx-auto border-border/60 bg-card hover:bg-card p-2 flex flex-col">
       <CardHeader className="pb-4">
         <div className="flex items-center gap-2 mb-2">
           {onBack && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onBack}
-              className="h-8 pr-2 pl-0 hover:text-foreground"
-            >
+            <Button variant="ghost" size="sm" onClick={onBack} className="h-8">
               <ArrowLeft size={24} />
               Back to API Keys
             </Button>
@@ -229,13 +224,13 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
         {/* Status and Info Row */}
       </CardHeader>
       <div className="" />
-      <CardContent className="flex-1 flex flex-col min-h-0">
+      <CardContent className="flex-1 flex flex-col max-h-[calc(100vh-42vh)] overflow-y-auto">
         <Tabs
           value={activeTab}
           onValueChange={setActiveTab}
-          className="w-full flex flex-col overflow-hidden flex-1"
+          className="w-full flex flex-col flex-1"
         >
-          <TabsList className="w-fit bg-az-table-header border-b border-border rounded-md h-auto p-1">
+          {/* <TabsList className="w-fit bg-az-table-header border-b border-border rounded-md h-auto p-1">
             <TabsTrigger
               value="overview"
               className="hover:text-accent-foreground data-[state=active]:rounded-sm data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:outline data-[state=active]:outline-white"
@@ -254,10 +249,10 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
             >
               Activity Logs
             </TabsTrigger>
-          </TabsList>
+          </TabsList> */}
 
           {/* Overview Tab */}
-          <TabsContent value="overview" className="mt-6 flex-1">
+          <TabsContent value="overview" className="flex-1">
             <div className="flex flex-col gap-4">
               {/* Key Identity Section */}
               <section>

@@ -265,7 +265,7 @@ export function CreateApiKeyCard({
   };
 
   return (
-    <Card className="w-full border-border/60 bg-card/90 dark:bg-az-dialog">
+    <Card className="w-full border-border/60 bg-card hover:bg-card">
       <form onSubmit={handleSubmit} className="flex flex-col h-full">
         <CardHeader className="pb-4">
           <CardTitle className="text-lg font-semibold">
@@ -276,7 +276,7 @@ export function CreateApiKeyCard({
           </CardDescription>
         </CardHeader>
 
-        <CardContent className="flex-1 space-y-6 pt-0">
+        <CardContent className="flex-1 space-y-6 pt-0 max-h-[calc(100vh-42vh)] overflow-y-auto">
           <div className="space-y-2  max-w-xs">
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="api-key-name" className="text-sm font-medium text-foreground">
@@ -291,7 +291,6 @@ export function CreateApiKeyCard({
                 if (nameError) setNameError('');
               }}
               placeholder="e.g. OpenAI Production"
-              className="dark:bg-az-accent"
               // required removed, handled by React validation
             />
             {nameError && <p className="text-xs text-destructive mt-1">{nameError}</p>}
@@ -310,7 +309,7 @@ export function CreateApiKeyCard({
               onChange={(e) => handleFieldChange('description', e.target.value)}
               placeholder="Used by backend service for production AI calls."
               rows={5}
-              className="resize-none dark:bg-az-accent"
+              className="resize-none"
             />
           </div>
 
@@ -325,7 +324,7 @@ export function CreateApiKeyCard({
                 if (providerError) setProviderError('');
               }}
             >
-              <SelectTrigger id="ai-provider" className="w-full dark:bg-az-accent" showChevron>
+              <SelectTrigger id="ai-provider" className="w-full" showChevron>
                 <div className="flex w-full items-center gap-2 text-sm">
                   {!provider && (
                     <span className="inline-flex h-5 w-5 items-center justify-center overflow-hidden rounded-full bg-muted">
@@ -382,7 +381,7 @@ export function CreateApiKeyCard({
                     onPaste={handlePasteApiKey}
                     // validation triggered only on paste
                     placeholder="Paste secret key"
-                    className="dark:bg-az-accent font-mono tracking-tight pr-16"
+                    className="font-mono tracking-tight pr-16"
                     // required removed, handled by React validation
                   />
                   <div className="absolute inset-y-0 right-3 flex items-center gap-2">
@@ -541,13 +540,7 @@ export function CreateApiKeyCard({
         </CardContent>
 
         <CardFooter className="flex items-center justify-end gap-2 pt-4 border-t border-border mx-4">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            disabled={isSubmitting}
-            className="dark:bg-az-accent"
-          >
+          <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
             <X className="mr-2 h-4 w-4" />
             Cancel
           </Button>

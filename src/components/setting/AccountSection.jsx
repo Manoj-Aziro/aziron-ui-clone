@@ -71,9 +71,11 @@ export default function AccountSection({ user }) {
     <>
       <div className="flex flex-col">
         <h1 className="text-md font-semibold text-foreground">Account</h1>
-        <p className="text-muted-foreground mt-2 text-sm">Manage your account setting and preferences</p>
+        <p className="text-muted-foreground mt-2 text-sm">
+          Manage your account setting and preferences
+        </p>
       </div>
-      <Card className="border-border/60 bg-card/80 mt-6">
+      <Card className="border-border/60 bg-card hover:bg-card mt-4 max-h-[calc(100vh-25vh)] overflow-y-auto">
         <CardHeader className="py-5">
           <CardTitle className="text-md">Profile Information</CardTitle>
           <CardDescription className="mt-0">
@@ -177,7 +179,7 @@ export default function AccountSection({ user }) {
             <CardHeader className="px-0 py-2">
               <CardTitle className="text-xl">Account Details</CardTitle>
             </CardHeader>
-            <Card className="border-border/60 bg-background py-6 px-0">
+            <Card className="border-border/60 bg-card hover:bg-card py-6 px-0">
               <CardContent>
                 <dl className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1">

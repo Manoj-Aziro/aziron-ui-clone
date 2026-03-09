@@ -48,22 +48,15 @@ export const SelectTrigger = React.forwardRef(function SelectTrigger(
         disabled={ctx.disabled}
         className={cn(
           'flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm',
-<<<<<<< HEAD
-          'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-          'data-[state=open]:ring-1 data-[state=open]:ring-ring',
-=======
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           'data-[state=open]:ring-2',
           'active:outline-none',
->>>>>>> d028e683c4b0d4b81aef89873932cc81be20070d
           className
         )}
         {...props}
       >
         {children}
-        {showChevron && (
-          <ChevronDown className="h-4 w-4 opacity-50" />
-        )}
+        {showChevron && <ChevronDown className="h-4 w-4 opacity-50" />}
       </button>
     </PopoverTrigger>
   );
@@ -85,15 +78,17 @@ export function SelectContent({ children, sideOffset = 4, ...props }) {
   };
 
   return (
-    <PopoverContent 
-      className="w-[var(--trigger-width,16rem)] p-0" 
-      align="start" 
+    <PopoverContent
+      className="w-[var(--trigger-width,16rem)] p-0"
+      align="start"
       sideOffset={sideOffset}
       style={{ zIndex: 400 }}
       onWheel={handleWheel}
       {...props}
     >
-      <div ref={scrollRef} className="max-h-64 overflow-y-auto py-1">{children}</div>
+      <div ref={scrollRef} className="max-h-64 overflow-y-auto py-1">
+        {children}
+      </div>
     </PopoverContent>
   );
 }

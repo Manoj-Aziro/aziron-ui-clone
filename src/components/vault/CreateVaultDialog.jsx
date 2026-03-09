@@ -157,7 +157,7 @@ export function CreateVaultDialog({
   }, [form, handleDialogOpenChange, onVaultCreated, validate, isEdit, editKey]);
 
   return (
-    <Dialog open={open} onOpenChange={handleDialogOpenChange} className="px-0">
+    <Dialog open={open} onOpenChange={handleDialogOpenChange} bodyClassName="p-0">
       <DialogContent className="max-w-2xl p-0">
         <DialogHeader className="border-b py-3">
           <DialogTitle className="px-6">{isEdit ? 'Edit Secret' : 'Add Secret'}</DialogTitle>
@@ -167,7 +167,7 @@ export function CreateVaultDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3 px-6">
+        <div className="px-6 py-4 overflow-y-auto max-h-[65vh]">
           {/* Key Name */}
           <div className="space-y-2">
             <Label htmlFor="vault-key-name">Key Name</Label>
@@ -184,11 +184,11 @@ export function CreateVaultDialog({
               Choose a unique name. This will be used inside prompts like:{' '}
               <code className="inline-block">{`{{${form.keyName?.trim() || 'your_access_key_id'}}}`}</code>
             </p>
+            {errors.keyName && <p className="text-sm text-destructive">{errors.keyName}</p>}
             <p className="text-sm font-medium">Used as </p>
             <p className="text-xs text-muted-foreground">
               <code>{`{{${form.keyName?.trim() || 'your_access_key_id'}}}`}</code>
             </p>
-            {errors.keyName && <p className="text-sm text-destructive">{errors.keyName}</p>}
           </div>
 
           {/* Category */}
@@ -241,7 +241,7 @@ export function CreateVaultDialog({
           )}
         </div>
 
-        <DialogFooter className="border-t px-6 py-2">
+        <DialogFooter className="border-t px-6 py-3">
           <Button
             variant="outline"
             onClick={() => handleDialogOpenChange(false)}

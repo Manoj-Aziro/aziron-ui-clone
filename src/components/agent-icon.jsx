@@ -4,7 +4,7 @@ import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 
 export const AgentIcon = ({ avatar }) => {
   return (
-    <Avatar className="h-10 w-10 rounded-lg border-none">
+    <Avatar className="h-10 w-10 rounded-lg border p-1">
       {avatar.type === 'icon' && avatar.icon ? (
         <AvatarImage src={avatar.icon} alt={avatar.alt} className="h-full w-full" />
       ) : (

@@ -78,7 +78,7 @@ function Flows() {
   const [selectedFlowVersion, setSelectedFlowVersion] = useState(null);
   const autoOpenedFlowChatRef = useRef(null);
 
-  const isCreatePage = location.pathname === '/flows/create';
+  const isCreatePage = location.pathname === '/create-flow';
   const isEditPage = location.pathname.includes('/edit');
   const isBuilderView = isCreatePage || isEditPage;
   const preloadedFlowData = isEditPage ? location.state?.flowData : null;
@@ -190,7 +190,7 @@ function Flows() {
   }, [flowId, preloadedFlowData?.latest_version, preloadedFlowData?.latestVersion]);
 
   const handleCreateFlow = useCallback(() => {
-    navigate('/flows/create');
+    navigate('/create-flow');
   }, [navigate]);
 
   const handleOpenFlow = useCallback(
@@ -273,12 +273,12 @@ function Flows() {
 
   const isFlowSidebarOpen = Boolean(
     isBuilderView &&
-      flowId &&
-      isAgentSidebarOpen &&
-      selectedAgent &&
-      selectedAgent.isFlow &&
-      String(selectedAgent.id) === String(flowId) &&
-      rightSidebarContainerRef?.current
+    flowId &&
+    isAgentSidebarOpen &&
+    selectedAgent &&
+    selectedAgent.isFlow &&
+    String(selectedAgent.id) === String(flowId) &&
+    rightSidebarContainerRef?.current
   );
 
   const hasFlows = flows.length > 0;

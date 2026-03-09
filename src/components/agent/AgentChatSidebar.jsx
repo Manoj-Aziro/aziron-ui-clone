@@ -1170,7 +1170,7 @@ function HistoryPopover({
                   disabled={historyLoadingId === historyItem.id}
                   className="flex w-full items-center justify-between rounded-md border border-transparent p-2 text-left text-sm transition hover:border-border hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <span className="line-clamp-2">{historyItem.text}</span>
+                  <span className="line-clamp-1">{historyItem.text}</span>
                   {historyLoadingId === historyItem.id && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
                   )}

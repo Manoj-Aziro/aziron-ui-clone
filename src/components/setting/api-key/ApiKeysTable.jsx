@@ -151,7 +151,46 @@ function ApiKeysTable({
   const [rowSelection, setRowSelection] = useState({});
   const tableContainerRef = useRef(null);
 
-  const tableData = apiKeys;
+  // Local dummy data used for development/testing when no `apiKeys` are provided.
+  const dummyData = useMemo(() => {
+    const now = new Date();
+    return [
+      {
+        id: 'local-1',
+        key_name: 'Default key',
+        masked_api_key: 'sk-••••••••••••1',
+        provider: 'openai',
+        created_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 30).toISOString(),
+        updated_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 1).toISOString(),
+      },
+      {
+        id: 'local-2',
+        key_name: 'Integration key',
+        masked_api_key: 'sk-••••••••••••2',
+        provider: 'anthropic',
+        created_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 60).toISOString(),
+        updated_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 10).toISOString(),
+      },
+      {
+        id: 'local-3',
+        key_name: 'Staging key',
+        masked_api_key: 'sk-••••••••••••3',
+        provider: 'openai',
+        created_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 7).toISOString(),
+        updated_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 2).toISOString(),
+      },
+      {
+        id: 'local-4',
+        key_name: 'Legacy key',
+        masked_api_key: 'sk-••••••••••••4',
+        provider: 'custom',
+        created_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 365).toISOString(),
+        updated_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 200).toISOString(),
+      },
+    ];
+  }, []);
+
+  const tableData = apiKeys && apiKeys.length > 0 ? apiKeys : dummyData;
 
   const columns = useMemo(
     () => [
@@ -299,7 +338,7 @@ function ApiKeysTable({
         ref={tableContainerRef}
         className="rounded-xl border border-border bg-transparent"
         style={{
-          minHeight: 'calc(100vh - 280px)',
+          minHeight: 'calc(100vh - 260px)',
           position: 'relative',
           overflowY: 'auto',
           overflowX: 'auto',

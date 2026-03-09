@@ -10,10 +10,27 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
+import {
+  User,
+  Palette,
+  Bell,
+  Shield,
+  Lock,
+  CreditCard,
+  Key,
+  Grid3x3,
+  HelpCircle,
+} from 'lucide-react';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
-  'Automate complex tasks by connecting agents, APIs, and services in one place. Build powerful workflows with drag-and-drop simplicity and AI-driven intelligence.';
+  'Design, deploy, and scale AI agents and workflows with enterprise-grade automation infrastructure.';
+export const APP_TITLE = 'Build Intelligent Automation';
+export const APP_FEATURES = [
+  'Connect AI agents and APIs',
+  'Build intelligent workflows',
+  'Build intelligent workflows',
+];
 
 export const API_ENDPOINTS = {
   AUTH: {
@@ -408,3 +425,18 @@ export const ADD_COLLECTIONS = 'add-collections';
 export const K_H_UPLOAD = 'k-h-upload';
 
 export const K_H_ERR = 'k-h-err';
+
+export const PROFILE_TABS = [
+  { value: 'account', label: 'Account', icon: User },
+  { value: 'appearance', label: 'Appearance', icon: Palette },
+  { value: 'notification', label: 'Notification', icon: Bell },
+  // { value: 'security', label: 'Security', icon: Shield },
+  // { value: 'data-privacy', label: 'Data & Privacy', icon: Lock },
+  // { value: 'billing', label: 'Billing & Usage', icon: CreditCard },
+  { value: 'api-keys', label: 'API Keys', icon: Key },
+  { value: 'integration', label: 'Integration', icon: Grid3x3 },
+  { value: 'support', label: 'Support', icon: HelpCircle },
+];
+
+export const VS_CODE_REDIRECT_DELAY_MS = 800;
+export const MS_OAUTH_STATE_STORAGE_KEY = 'ms_oauth_state';

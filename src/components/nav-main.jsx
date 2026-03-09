@@ -31,14 +31,15 @@ export function NavMain({ items }) {
       return false;
     }
 
-    const normalizedUrl = item.url.replace(/\/$/, '');
-    const pathname = location.pathname.replace(/\/$/, '');
+    // Extract pathname from URL (strip query params and trailing slashes)
+    const itemPath = item.url.split('?')[0].replace(/\/$/, '');
+    const currentPath = location.pathname.replace(/\/$/, '');
 
-    if (!normalizedUrl) {
+    if (!itemPath) {
       return false;
     }
 
-    return pathname === normalizedUrl || pathname.startsWith(`${normalizedUrl}/`);
+    return currentPath === itemPath || currentPath.startsWith(`${itemPath}/`);
   };
 
   return (
@@ -63,24 +64,6 @@ export function NavMain({ items }) {
               ) : null;
 
               if (hasSubItems) {
-                // click handler: when collapsed (icon-only) open the sidebar instead of toggling the collapsible
-                const handleCollapsedClick = (e) => {
-                  // Only intercept on desktop collapsed state
-                  if (sidebar?.state === 'collapsed' && !sidebar?.isMobile) {
-                    e.preventDefault();
-                    // Prevent the Radix Collapsible handler (attached to same element) from running
-                    if (
-                      e.nativeEvent &&
-                      typeof e.nativeEvent.stopImmediatePropagation === 'function'
-                    ) {
-                      e.nativeEvent.stopImmediatePropagation();
-                    }
-                    // Open the sidebar (expand)
-                    sidebar.setOpen(true);
-                    // Do not toggle the submenu yet; user can click again to expand submenu
-                  }
-                };
-
                 return (
                   <Collapsible
                     key={item.title}
@@ -90,14 +73,12 @@ export function NavMain({ items }) {
                   >
                     <SidebarMenuItem>
                       <CollapsibleTrigger asChild>
-                        <SidebarMenuButton
-                          tooltip={item.title}
-                          isActive={isActive}
-                          onClick={handleCollapsedClick}
-                        >
-                          {icon}
-                          <span>{item.title}</span>
-                          <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+                        <SidebarMenuButton tooltip={item.title} isActive={isActive} asChild>
+                          <Link to={item.url}>
+                            {icon}
+                            <span>{item.title}</span>
+                            <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+                          </Link>
                         </SidebarMenuButton>
                       </CollapsibleTrigger>
                       <CollapsibleContent>

@@ -24,7 +24,7 @@ export default function SettingsTabList({ tabs }) {
           <TabsTrigger
             key={tab.value}
             value={tab.value}
-            className="w-full justify-start gap-3 rounded-md px-4 py-3 text-sm font-normal hover:bg-tab-hover hover:text-accent-foreground data-[state=active]:bg-tab-hover data-[state=active]:text-foreground data-[state=active]:font-medium transition-colors"
+            className="w-full justify-start gap-3 rounded-md px-4 py-3 text-sm font-normal text:bg-primary hover:bg-secondary hover:text-foreground data-[state=active]:bg-secondary data-[state=active]:font-medium transition-colors"
           >
             <Icon className="h-4 w-4" />
             {tab.label}

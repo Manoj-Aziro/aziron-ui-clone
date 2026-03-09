@@ -7,67 +7,14 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
-
-const THEMES = [
-  {
-    name: 'light',
-    icon: Sun,
-    label: 'Light',
-  },
-  {
-    name: 'dark',
-    icon: Moon,
-    label: 'Dark',
-  },
-  {
-    name: 'graphite',
-    icon: Sun,
-    label: 'Graphite',
-  },
-  {
-    name: 'graphite-dark',
-    icon: Moon,
-    label: 'Graphite Dark',
-  },
-  {
-    name: 'orange',
-    icon: Sun,
-    label: 'Orange',
-  },
-  {
-    name: 'orange-dark',
-    icon: Moon,
-    label: 'Orange Dark',
-  },
-  {
-    name: 'amethyst',
-    icon: Sun,
-    label: 'Amethyst',
-  },
-  {
-    name: 'amethyst-dark',
-    icon: Moon,
-    label: 'Amethyst Dark',
-  },
-  // {
-  //   name: 'system',
-  //   icon: Laptop,
-  //   label: 'System',
-  // },
-];
+import { THEME_VARIANTS } from '@/constants/theme-options';
+import { applyThemePreference } from '@/lib/theme';
 
 export function ThemeToggle() {
   const { setTheme } = useTheme();
 
   function handleThemeChange(theme) {
-    const html = document.querySelector('html');
-    setTheme(theme);
-
-    // setTheme not letting color-scheme update, hence setTimeout
-    setTimeout(() => {
-      html.style.removeProperty('color-scheme');
-      html.style.colorScheme = theme.includes('dark') ? 'dark' : 'light';
-    }, 0);
+    applyThemePreference(theme, setTheme);
   }
 
   return (
@@ -81,10 +28,10 @@ export function ThemeToggle() {
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end">
-        {THEMES.map((theme) => (
-          <DropdownMenuItem key={theme.name} onClick={() => handleThemeChange(theme.name)}>
-            <theme.icon className="mr-2 h-4 w-4" />
-            <span>{theme.label}</span>
+        {THEME_VARIANTS.map((variant) => (
+          <DropdownMenuItem key={variant.theme} onClick={() => handleThemeChange(variant.theme)}>
+            <variant.icon className="mr-2 h-4 w-4" />
+            <span>{variant.label}</span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

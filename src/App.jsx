@@ -23,13 +23,9 @@ const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
 const TemplatesPage = lazy(() => import('@/pages/Templates'));
 const UsagePage = lazy(() => import('@/pages/Usage'));
 const ResourcesPage = lazy(() => import('@/pages/Resources'));
-<<<<<<< HEAD
 const SettingsPage = lazy(() => import('@/pages/Settings'));
-const KnowledgeHub = lazy(() => import('./pages/KnowledgeHub'));
-=======
 const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
->>>>>>> d028e683c4b0d4b81aef89873932cc81be20070d
 
 // Invoice Management Pages (Admin Only)
 const InvoiceDashboard = lazy(() => import('@/pages/invoice/Dashboard'));
@@ -176,7 +172,7 @@ function App() {
                 <Route path="create-agent" element={<CreateAgentPage />} />
                 <Route path="agents/:agentId/edit" element={<EditAgentPage />} />
                 <Route path="flows" element={<FlowsPage />} />
-                <Route path="flows/create" element={<FlowsPage />} />
+                <Route path="create-flow" element={<FlowsPage />} />
                 <Route path="flows/:flowId/edit" element={<FlowsPage />} />
                 <Route path="logs" element={<LogsPage />} />
                 <Route path="vaults" element={<VaultsPage />} />
@@ -185,11 +181,8 @@ function App() {
                 <Route path="usage" element={<UsagePage />} />
                 <Route path="resources" element={<ResourcesPage />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
-<<<<<<< HEAD
-                <Route path="settings" element={<SettingsPage />} />
-=======
+                <Route path="settings/*" element={<SettingsPage />} />
                 <Route path="workspace" element={<WorkspacePage />} />
->>>>>>> d028e683c4b0d4b81aef89873932cc81be20070d
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Route>

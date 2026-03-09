@@ -68,7 +68,11 @@ export function UserProfileDialog({ open, onOpenChange }) {
   const firstName = displayUser?.first_name ?? displayUser?.firstName ?? '';
   const lastName = displayUser?.last_name ?? displayUser?.lastName ?? '';
   const username =
-    displayUser?.username ?? displayUser?.user_name ?? displayUser?.name ?? displayUser?.userName ?? '';
+    displayUser?.username ??
+    displayUser?.user_name ??
+    displayUser?.name ??
+    displayUser?.userName ??
+    '';
   const email = displayUser?.email ?? '';
   const role = displayUser?.role ?? displayUser?.user_role ?? '';
   const fullName = [firstName, lastName].filter(Boolean).join(' ') || username || 'User';
@@ -167,7 +171,7 @@ export function UserProfileDialog({ open, onOpenChange }) {
 
             {PROFILE_TABS.filter((tab) => tab.value !== 'overview').map((tab) => (
               <TabsContent key={tab.value} value={tab.value} className="mt-6">
-                <Card className="border-dashed border-border/60 bg-card/60">
+                <Card className="border-dashed border-border/60 bg-card hover:bg-card">
                   <CardContent className="py-10 text-center text-sm text-muted-foreground">
                     {tab.label} details will appear here.
                   </CardContent>

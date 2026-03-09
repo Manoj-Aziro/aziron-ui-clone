@@ -1,149 +1,232 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-
-// Theme mode options
-const THEME_MODES = [
-  {
-    id: 'light',
-    name: 'Light',
-    cssClass: 'bg-white text-gray-900',
-  },
-  {
-    id: 'dark',
-    name: 'Dark',
-    cssClass: 'bg-gray-900 text-gray-100',
-  },
-  {
-    id: 'system',
-    name: 'System',
-    cssClass: 'bg-gradient-to-br from-white via-gray-100 to-gray-900 text-gray-700',
-  },
-];
+import {
+  DEFAULT_COLOR_ID,
+  DEFAULT_MODE_ID,
+  THEME_COLOR_MAP,
+  THEME_COLORS,
+  THEME_MODES,
+  getThemeForSelection,
+} from '@/constants/theme-options';
+import { applyThemePreference } from '@/lib/theme';
+import { cn } from '@/lib/utils';
 
 export default function AppearanceSection() {
+  // Helper to get correct border color for selected mode
+  const getSelectedBorder = () => {
+    if (selectedMode === 'system') {
+      if (systemTheme === 'dark') return 'white';
+      return 'black';
+    }
+    if (selectedMode === 'dark') return 'white';
+    return 'black';
+  };
+
+  const getSelectedText = () => {
+    if (selectedMode === 'system') {
+      if (systemTheme === 'dark') return 'black';
+      return 'white';
+    }
+    if (selectedMode === 'dark') return 'black';
+    return 'white';
+  };
+
   const { theme, setTheme, systemTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
+  const [selectedColor, setSelectedColor] = useState(DEFAULT_COLOR_ID);
+  const [selectedMode, setSelectedMode] = useState(DEFAULT_MODE_ID);
+  console.log(getSelectedText());
 
-  // Prevent hydration mismatch
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  const syncThemeSelection = useCallback((activeTheme) => {
+    if (activeTheme === 'system') {
+      setSelectedColor(DEFAULT_COLOR_ID);
+      setSelectedMode('system');
+      return;
+    }
+
+    const [colorId, colorOption] = Object.entries(THEME_COLOR_MAP).find(([, option]) =>
+      Object.values(option.modes).includes(activeTheme)
+    ) ?? [DEFAULT_COLOR_ID, THEME_COLOR_MAP[DEFAULT_COLOR_ID]];
+
+    const [modeId] = Object.entries(colorOption.modes).find(
+      ([, value]) => value === activeTheme
+    ) ?? [activeTheme === 'dark' ? 'dark' : DEFAULT_MODE_ID];
+
+    setSelectedColor(colorId);
+    setSelectedMode(modeId);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) {
+      return;
+    }
+
+    syncThemeSelection(theme ?? getThemeForSelection(DEFAULT_COLOR_ID, DEFAULT_MODE_ID));
+  }, [mounted, syncThemeSelection, systemTheme, theme]);
+
+  const updateTheme = useCallback(
+    (colorId, modeId) => {
+      if (modeId === 'system') {
+        setTheme('system');
+
+        if (typeof document !== 'undefined') {
+          const html = document.documentElement;
+          const resolvedScheme = systemTheme === 'dark' ? 'dark' : 'light';
+
+          setTimeout(() => {
+            html.style.removeProperty('color-scheme');
+            html.style.colorScheme = resolvedScheme;
+          }, 0);
+        }
+
+        return;
+      }
+
+      const nextTheme = getThemeForSelection(colorId, modeId);
+
+      if (nextTheme) {
+        applyThemePreference(nextTheme, setTheme);
+      }
+    },
+    [setTheme, systemTheme]
+  );
+
+  const handleColorSelect = (colorId) => {
+    if (colorId === selectedColor) {
+      return;
+    }
+
+    setSelectedColor(colorId);
+    updateTheme(colorId, selectedMode);
+  };
+
+  const handleModeSelect = (modeId) => {
+    if (modeId === selectedMode) {
+      return;
+    }
+
+    setSelectedMode(modeId);
+    updateTheme(selectedColor, modeId);
+  };
 
   if (!mounted) {
     return null;
   }
 
-  const handleThemeChange = (themeId) => {
-    setTheme(themeId);
-  };
-
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-md font-semibold tracking-tight">Appearance</h1>
-        <p className="text-muted-foreground mt-2 text-sm">
-          Manage your appearance settings and preferences.
-        </p>
-      </div>
-
-      <Card className="border-border/60 bg-card/80">
-        <CardHeader className="pb-6">
+      <Card className="border-border/60 bg-card hover:bg-card min-h-[calc(100vh-14vh)] overflow-y-auto">
+        <CardHeader className="pb-2">
           <div className="flex items-center gap-3">
-            <div>
-              <CardTitle className="text-lg">Theme Preferences</CardTitle>
-            </div>
+            <CardTitle className="text-lg">Appearance</CardTitle>
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-6">
-          <div>
-            <CardDescription className="text-md">
-              Customize how the application looks on your device
+        <CardContent className="space-y-8">
+          <div className="space-y-4">
+            <CardDescription className="text-md text-secondary-foreground">
+              Manage your appearance settings and preferences.
             </CardDescription>
-            <h3 className="text-sm font-medium mt-2 mb-4">Theme mode</h3>
+            <div>
+              <h3 className="text-base font-semibold">Theme Color</h3>
+            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {THEME_MODES.map((themeOption) => {
-                const isSelected = theme === themeOption.id;
+            <div className="flex flex-wrap gap-4">
+              {THEME_COLORS.map((color) => {
+                const isSelected = color.id === selectedColor;
 
                 return (
-                  <div
-                    key={themeOption.id}
-                    className="relative cursor-pointer"
-                    onClick={() => handleThemeChange(themeOption.id)}
+                  <button
+                    key={color.id}
+                    type="button"
+                    className={cn(
+                      'flex w-7 flex-col items-center gap-2 text-center',
+                      isSelected ? 'text-primary' : 'text-muted-foreground'
+                    )}
+                    onClick={() => handleColorSelect(color.id)}
                   >
-                    {/* Theme Preview */}
-                    <div
-                      className={`
-                      relative w-full h-32 rounded-md mb-3 overflow-hidden border-2 transition-all duration-200 hover:shadow-md
-                      ${
+                    <span
+                      className={cn(
+                        'relative inline-flex h-9 w-9 items-center justify-center rounded-full border-2 transition-shadow',
                         isSelected
-                          ? 'border-blue-500 shadow-md ring-blue-500'
-                          : 'border-border hover:border-border/80'
-                      }
-                    `}
+                          ? `border-${getSelectedBorder()} shadow shadow-primary/30`
+                          : 'border-transparent'
+                      )}
                     >
-                      {/* Theme mockup interface */}
-                      <div
-                        className={`
-                        w-full h-full flex flex-col items-left justify-center space-y-2 px-2
-                        ${
-                          themeOption.id === 'light'
-                            ? 'bg-white'
-                            : themeOption.id === 'dark'
-                              ? 'bg-gray-900'
-                              : 'bg-gradient-to-br from-white to-gray-900'
-                        }
-                      `}
-                      >
-                        <div
-                          className={`
-                          h-2 w-full rounded-sm
-                          ${
-                            themeOption.id === 'light'
-                              ? 'bg-gray-300'
-                              : themeOption.id === 'dark'
-                                ? 'bg-gray-600'
-                                : 'bg-gray-400'
-                          }
-                        `}
-                        />
-                        <div
-                          className={`
-                          h-2 w-4/5 rounded-sm
-                          ${
-                            themeOption.id === 'light'
-                              ? 'bg-gray-300'
-                              : themeOption.id === 'dark'
-                                ? 'bg-gray-600'
-                                : 'bg-gray-400'
-                          }
-                        `}
-                        />
-                      </div>
-
-                      {/* Selection indicator */}
+                      <span
+                        className="h-7 w-7 rounded-full"
+                        style={{ backgroundColor: color.swatch }}
+                      />
                       {isSelected && (
-                        <div className="absolute top-2 right-2">
-                          <div className="flex items-center justify-center w-6 h-6 bg-blue-500 rounded-full shadow-lg">
-                            <Check className="h-4 w-4 text-white" />
-                          </div>
-                        </div>
+                        <span
+                          className={`absolute -right-1 -top-1 inline-flex h-4 w-4  items-center justify-center rounded-full bg-${getSelectedBorder()} text-${getSelectedText()}`}
+                        >
+                          <Check className="h-3 w-3" />
+                        </span>
+                      )}
+                    </span>
+                    {/* <div>
+                      <p className="text-sm font-medium">{color.name}</p>
+                      <p className="text-[12px] text-muted-foreground">{color.description}</p>
+                    </div> */}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-base font-semibold">Theme Mode</h3>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              {THEME_MODES.map((mode) => {
+                const isSelected = selectedMode === mode.id;
+
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => handleModeSelect(mode.id)}
+                    className={cn(
+                      'group text-left',
+                      isSelected ? 'text-primary' : 'text-foreground'
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        'relative mb-3 h-32 w-full overflow-hidden rounded-xl border-2 transition-all duration-200',
+                        isSelected
+                          ? `${getSelectedBorder()} shadow-lg shadow-primary/20`
+                          : 'border-border group-hover:border-foreground/40'
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          'flex h-full w-full flex-col justify-center gap-3 px-4',
+                          mode.preview.background
+                        )}
+                      >
+                        <span className={cn('h-3 w-full rounded-md', mode.preview.barPrimary)} />
+                        <span className={cn('h-3 w-3/4 rounded-md', mode.preview.barSecondary)} />
+                      </div>
+                      {isSelected && (
+                        <span className="absolute right-3 top-3 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                          <Check className="h-4 w-4" />
+                        </span>
                       )}
                     </div>
-
-                    {/* Theme Details */}
                     <div className="space-y-1">
-                      <h4
-                        className={`font-medium text-sm text-center
-                                            ${isSelected && 'text-blue-500'}`}
-                      >
-                        {themeOption.name}
-                      </h4>
+                      <p className="font-medium text-center">{mode.name}</p>
+                      {/* <p className="text-sm text-muted-foreground">{mode.description}</p> */}
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
