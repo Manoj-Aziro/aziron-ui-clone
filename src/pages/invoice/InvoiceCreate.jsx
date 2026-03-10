@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { ArrowLeft, ArrowRight, Check, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
+import { parseDecimalInput, parseDecimalInputOrZero } from '@/lib/decimalInput';
 import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
@@ -12,6 +13,7 @@ import { createInvoice } from '@/redux/slices/invoiceSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
 import { fetchCurrencyRates, fetchCurrencyRate } from '@/redux/slices/currencySlice';
+import { getProjects } from '@/services/invoiceApiService';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -43,6 +45,7 @@ const STEPS = [
   { number: 3, title: 'Review Details', description: 'Validate entered invoice data' },
   { number: 4, title: 'Final Confirmation', description: 'Confirm and create invoice' },
 ];
+const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 const resolveInvoiceId = (payload) => {
   const invoice = payload?.data ?? payload ?? {};
@@ -68,6 +71,8 @@ export default function InvoiceCreate() {
   const [conversionRate, setConversionRate] = useState(null);
   const [conversionRateError, setConversionRateError] = useState('');
   const [usdRevenue, setUsdRevenue] = useState(0);
+  const [customerProjects, setCustomerProjects] = useState([]);
+  const [customerProjectsLoading, setCustomerProjectsLoading] = useState(false);
 
   const form = useForm({
     defaultValues: {
@@ -87,7 +92,8 @@ export default function InvoiceCreate() {
   });
 
   const watchedValues = form.watch();
-  const selectedProject = projects.find((p) => p.id === watchedValues.project_id);
+  const selectedProject = customerProjects.find((p) => p.id === watchedValues.project_id)
+    ?? projects.find((p) => p.id === watchedValues.project_id);
   const selectedCustomer = customers.find((c) => c.id === watchedValues.customer_id);
 
   useEffect(() => {
@@ -95,6 +101,27 @@ export default function InvoiceCreate() {
     dispatch(fetchProjects());
     dispatch(fetchCurrencyRates());
   }, [dispatch]);
+
+  // When customer changes, fetch ALL projects for that customer directly (bypasses pagination).
+  useEffect(() => {
+    if (!watchedValues.customer_id) {
+      setCustomerProjects([]);
+      return;
+    }
+    let cancelled = false;
+    setCustomerProjectsLoading(true);
+    getProjects({ customer_id: watchedValues.customer_id, limit: 1000, page: 1 })
+      .then((res) => {
+        if (!cancelled) setCustomerProjects(res?.data ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setCustomerProjects([]);
+      })
+      .finally(() => {
+        if (!cancelled) setCustomerProjectsLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [watchedValues.customer_id]);
 
   // Warm the invoice detail chunk to avoid a full-screen Suspense flash after create.
   useEffect(() => {
@@ -104,11 +131,11 @@ export default function InvoiceCreate() {
   // Keep project selection valid when customer changes.
   useEffect(() => {
     if (!watchedValues.project_id) return;
-    const currentProject = projects.find((project) => project.id === watchedValues.project_id);
+    const currentProject = customerProjects.find((project) => project.id === watchedValues.project_id);
     if (!currentProject || currentProject.customer_id !== watchedValues.customer_id) {
       form.setValue('project_id', '');
     }
-  }, [watchedValues.customer_id, watchedValues.project_id, projects, form]);
+  }, [watchedValues.customer_id, watchedValues.project_id, customerProjects, form]);
 
   // Auto-select currency when customer changes
   useEffect(() => {
@@ -130,7 +157,10 @@ export default function InvoiceCreate() {
         if (watchedValues.currency === 'USD') {
           setConversionRate(1);
           setConversionRateError('');
-          const grossRevenue = parseFloat(watchedValues.gross_revenue) || 0;
+          const grossRevenue = parseDecimalInputOrZero(
+            watchedValues.gross_revenue,
+            MONEY_INPUT_OPTIONS
+          );
           setUsdRevenue(grossRevenue);
           return;
         }
@@ -148,7 +178,10 @@ export default function InvoiceCreate() {
             setConversionRate(result.data.conversion_rate);
 
             // Calculate USD revenue
-            const grossRevenue = parseFloat(watchedValues.gross_revenue) || 0;
+            const grossRevenue = parseDecimalInputOrZero(
+              watchedValues.gross_revenue,
+              MONEY_INPUT_OPTIONS
+            );
             if (grossRevenue > 0) {
               const usd = grossRevenue / result.data.conversion_rate;
               setUsdRevenue(usd);
@@ -179,15 +212,18 @@ export default function InvoiceCreate() {
 
   // Calculate totals
   const calculateTotals = () => {
-    const grossRevenue = parseFloat(watchedValues.gross_revenue) || 0;
-    const reimbursement = parseFloat(watchedValues.reimbursement) || 0;
+    const grossRevenue = parseDecimalInputOrZero(watchedValues.gross_revenue, MONEY_INPUT_OPTIONS);
+    const reimbursement = parseDecimalInputOrZero(watchedValues.reimbursement, MONEY_INPUT_OPTIONS);
 
     // Sale Value = Gross Revenue + Reimbursement
     const saleValue = grossRevenue + reimbursement;
 
     // GST
     const applyGst = selectedProject?.gst_applicable ?? false;
-    const gstPercentage = parseFloat(selectedProject?.gst_percentage) || 0;
+    const gstPercentage = parseDecimalInputOrZero(
+      selectedProject?.gst_percentage,
+      MONEY_INPUT_OPTIONS
+    );
     const gstAmount = applyGst ? Math.round(saleValue * (gstPercentage / 100) * 100) / 100 : 0;
 
     // Total Invoice Value = ROUND(Sale Value + GST, 2)
@@ -277,8 +313,8 @@ export default function InvoiceCreate() {
         po_number: data.po_number || null,
         num_resources: data.num_resources ? parseInt(data.num_resources, 10) : null,
         currency: data.currency,
-        gross_revenue: parseFloat(data.gross_revenue),
-        reimbursement_amount: parseFloat(data.reimbursement || 0),
+        gross_revenue: parseDecimalInput(data.gross_revenue, MONEY_INPUT_OPTIONS),
+        reimbursement_amount: parseDecimalInputOrZero(data.reimbursement, MONEY_INPUT_OPTIONS),
         gst_amount: totals.gstAmount,
         remarks: data.notes || null,
       };
@@ -417,18 +453,14 @@ export default function InvoiceCreate() {
                           <EntitySearchSelect
                             value={field.value}
                             onValueChange={field.onChange}
-                            disabled={!watchedValues.customer_id}
-                            placeholder="Select project"
+                            disabled={!watchedValues.customer_id || customerProjectsLoading}
+                            placeholder={customerProjectsLoading ? 'Loading projects...' : 'Select project'}
                             searchPlaceholder="Search project..."
                             emptyText="No projects found"
-                            options={projects
-                              .filter(
-                                (project) => project.customer_id === watchedValues.customer_id
-                              )
-                              .map((project) => ({
-                                value: project.id,
-                                label: project.name,
-                              }))}
+                            options={customerProjects.map((project) => ({
+                              value: project.id,
+                              label: project.name,
+                            }))}
                           />
                         </FormControl>
                         <FormDescription>Projects filtered by selected customer</FormDescription>
@@ -624,8 +656,8 @@ export default function InvoiceCreate() {
                     rules={{
                       required: 'Gross revenue is required',
                       validate: (value) => {
-                        const num = parseFloat(value);
-                        if (isNaN(num) || num <= 0) {
+                        const num = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
+                        if (Number.isNaN(num) || num <= 0) {
                           return 'Gross revenue must be a positive number';
                         }
                         return true;
@@ -635,7 +667,7 @@ export default function InvoiceCreate() {
                       <FormItem>
                         <FormLabel>Gross Revenue *</FormLabel>
                         <FormControl>
-                          <Input {...field} type="number" step="0.01" min="0" placeholder="0.00" />
+                          <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -648,8 +680,8 @@ export default function InvoiceCreate() {
                     rules={{
                       validate: (value) => {
                         if (!value) return true;
-                        const num = parseFloat(value);
-                        if (isNaN(num) || num < 0) {
+                        const num = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
+                        if (Number.isNaN(num) || num < 0) {
                           return 'Reimbursement must be a positive number or zero';
                         }
                         return true;
@@ -659,7 +691,7 @@ export default function InvoiceCreate() {
                       <FormItem>
                         <FormLabel>Reimbursement (Optional)</FormLabel>
                         <FormControl>
-                          <Input {...field} type="number" step="0.01" min="0" placeholder="0.00" />
+                          <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
                         </FormControl>
                         <FormDescription>Additional reimbursable expenses</FormDescription>
                         <FormMessage />
@@ -905,7 +937,9 @@ export default function InvoiceCreate() {
                     type="button"
                     onClick={handleNext}
                     disabled={currentStep === 2 && !!conversionRateError}
-                    title={currentStep === 2 && conversionRateError ? conversionRateError : undefined}
+                    title={
+                      currentStep === 2 && conversionRateError ? conversionRateError : undefined
+                    }
                   >
                     {currentStep === STEPS.length - 1 ? 'Proceed to Final Confirmation' : 'Next'}
                     <ArrowRight className="h-4 w-4 ml-2" />

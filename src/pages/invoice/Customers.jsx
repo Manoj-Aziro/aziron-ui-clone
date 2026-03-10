@@ -622,7 +622,7 @@ export default function Customers() {
                       <FormLabel>Status *</FormLabel>
                       <Select onValueChange={field.onChange} value={field.value}>
                         <FormControl>
-                          <SelectTrigger>
+                          <SelectTrigger className="capitalize">
                             <SelectValue placeholder="Select status" />
                           </SelectTrigger>
                         </FormControl>

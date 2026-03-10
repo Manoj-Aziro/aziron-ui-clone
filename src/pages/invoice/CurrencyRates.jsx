@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Plus, Edit } from 'lucide-react';
+import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -11,6 +12,7 @@ import {
 } from '@tanstack/react-table';
 import { toast } from 'sonner';
 import { CURRENCY_RATE_OPTIONS, CURRENCY_CONFIG } from '@/constants';
+import { parseDecimalInput, parseDecimalInputOrZero } from '@/lib/decimalInput';
 
 import {
   fetchCurrencyRates,
@@ -64,6 +66,7 @@ import {
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
 const columnHelper = createColumnHelper();
+const RATE_INPUT_OPTIONS = { maxFractionDigits: 4 };
 
 const toMonthInputValue = (monthValue) => {
   if (!monthValue) return '';
@@ -85,6 +88,8 @@ const toMonthPayloadValue = (monthValue) => {
 export default function CurrencyRates() {
   const dispatch = useDispatch();
   const { rates, loading, error } = useSelector((state) => state.currency);
+  const authUser = useAuthUser();
+  const userIsArAdmin = isArAdmin(authUser);
   const [sorting, setSorting] = useState([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
@@ -102,7 +107,16 @@ export default function CurrencyRates() {
     dispatch(fetchCurrencyRates());
   }, [dispatch]);
 
+  const showManageRatesUnauthorizedMessage = () => {
+    toast.error('Only AR Admin users can manage currency rates');
+  };
+
   const handleCreate = () => {
+    if (!userIsArAdmin) {
+      showManageRatesUnauthorizedMessage();
+      return;
+    }
+
     setIsEditMode(false);
     setSelectedRate(null);
     form.reset({
@@ -114,6 +128,11 @@ export default function CurrencyRates() {
   };
 
   const handleEdit = (rate) => {
+    if (!userIsArAdmin) {
+      showManageRatesUnauthorizedMessage();
+      return;
+    }
+
     setIsEditMode(true);
     setSelectedRate(rate);
     form.reset({
@@ -125,11 +144,16 @@ export default function CurrencyRates() {
   };
 
   const onSubmit = async (data) => {
+    if (!userIsArAdmin) {
+      showManageRatesUnauthorizedMessage();
+      return;
+    }
+
     try {
       const payload = {
         month: toMonthPayloadValue(data.month),
         currency_code: data.currency_code,
-        conversion_rate: parseFloat(data.conversion_rate),
+        conversion_rate: parseDecimalInput(data.conversion_rate, RATE_INPUT_OPTIONS),
       };
 
       if (isEditMode) {
@@ -175,7 +199,7 @@ export default function CurrencyRates() {
       cell: (info) => {
         const currency = info.row.original.currency_code || info.row.original.currency || '';
         const symbol = CURRENCY_CONFIG[currency]?.symbol || currency;
-        const rate = parseFloat(info.getValue()).toFixed(2);
+        const rate = parseDecimalInputOrZero(info.getValue(), RATE_INPUT_OPTIONS).toFixed(2);
         return (
           <span className="font-medium">
             {symbol} {rate}
@@ -201,15 +225,19 @@ export default function CurrencyRates() {
         </span>
       ),
     }),
-    columnHelper.display({
-      id: 'actions',
-      header: 'Actions',
-      cell: (props) => (
-        <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
-          <Edit className="h-4 w-4" />
-        </Button>
-      ),
-    }),
+    ...(userIsArAdmin
+      ? [
+          columnHelper.display({
+            id: 'actions',
+            header: 'Actions',
+            cell: (props) => (
+              <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
+                <Edit className="h-4 w-4" />
+              </Button>
+            ),
+          }),
+        ]
+      : []),
   ];
 
   const table = useReactTable({
@@ -230,10 +258,12 @@ export default function CurrencyRates() {
             Manage monthly currency exchange rates for accurate invoice conversions
           </p>
         </div>
-        <Button variant="outline" onClick={handleCreate}>
-          <Plus className="h-4 w-4 mr-2" />
-          Add Rate
-        </Button>
+        {userIsArAdmin && (
+          <Button variant="outline" onClick={handleCreate}>
+            <Plus className="h-4 w-4 mr-2" />
+            Add Rate
+          </Button>
+        )}
       </header>
 
       {error && (
@@ -263,7 +293,13 @@ export default function CurrencyRates() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button onClick={handleCreate}>Add Rate</Button>
+            {userIsArAdmin ? (
+              <Button onClick={handleCreate}>Add Rate</Button>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                You have read-only access to currency rates.
+              </p>
+            )}
           </EmptyContent>
         </Empty>
       ) : (
@@ -298,13 +334,22 @@ export default function CurrencyRates() {
       )}
 
       {/* Create/Edit Dialog */}
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Dialog
+        open={isDialogOpen}
+        onOpenChange={(nextOpen) => {
+          if (nextOpen && !userIsArAdmin) {
+            showManageRatesUnauthorizedMessage();
+            return;
+          }
+          setIsDialogOpen(nextOpen);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{isEditMode ? 'Edit Currency Rate' : 'Add Currency Rate'}</DialogTitle>
             <DialogDescription>
-              Configure the monthly conversion rate used for invoice calculations.
-              All rates represent how many units of the selected currency equal{' '}
+              Configure the monthly conversion rate used for invoice calculations. All rates
+              represent how many units of the selected currency equal{' '}
               <span className="font-medium text-foreground">1 USD</span>.
             </DialogDescription>
           </DialogHeader>
@@ -365,8 +410,8 @@ export default function CurrencyRates() {
                 rules={{
                   required: 'Exchange rate is required',
                   validate: (value) => {
-                    const num = parseFloat(value);
-                    if (isNaN(num) || num <= 0) {
+                    const num = parseDecimalInput(value, RATE_INPUT_OPTIONS);
+                    if (Number.isNaN(num) || num <= 0) {
                       return 'Rate must be a positive number';
                     }
                     return true;
@@ -378,9 +423,8 @@ export default function CurrencyRates() {
                     <FormControl>
                       <Input
                         {...field}
-                        type="number"
-                        step="0.0001"
-                        min="0"
+                        type="text"
+                        inputMode="decimal"
                         placeholder="e.g., 83.5000"
                       />
                     </FormControl>

@@ -949,3 +949,15 @@ body,
 .wizard-step[data-direction='backward'] {
   animation: wizard-slide-backward 260ms ease forwards;
 }
+
+/* Remove spin buttons from all number inputs */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}

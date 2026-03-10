@@ -4,9 +4,14 @@ import { useForm } from 'react-hook-form';
 import { FileMinus, Calendar, FileText, AlertCircle } from 'lucide-react';
 import { CURRENCY_CONFIG } from '@/constants';
 import { toast } from 'sonner';
+import { parseDecimalInput } from '@/lib/decimalInput';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
-import { createCreditNote, fetchCreditNotesByInvoice } from '@/redux/slices/creditNoteSlice';
+import {
+  createCreditNote,
+  updateCreditNote,
+  fetchCreditNotesByInvoice,
+} from '@/redux/slices/creditNoteSlice';
 import { fetchInvoice } from '@/redux/slices/invoiceSlice';
 
 import {
@@ -33,6 +38,14 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { CurrencyDisplay } from './CurrencyDisplay';
 
 const getTodayDate = () => new Date().toISOString().split('T')[0];
+const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
+
+const getDefaultCreditNoteFormValues = () => ({
+  credit_note_number: '',
+  credit_date: getTodayDate(),
+  amount: '',
+  reason: '',
+});
 
 export function CreditNoteCreateDialog({
   invoice,
@@ -40,33 +53,50 @@ export function CreditNoteCreateDialog({
   open,
   onOpenChange,
   onSuccess,
+  initialCreditNote = null,
 }) {
   const dispatch = useDispatch();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isEditMode = !!initialCreditNote;
   const parsedOutstanding = Number(currentOutstanding) || 0;
+  const balanceLabel = isEditMode ? 'Available Balance:' : 'Current Outstanding:';
+  const remainingLabel = isEditMode
+    ? 'Available balance after update:'
+    : 'Outstanding after credit note:';
+  const settledMessage = isEditMode
+    ? 'This update will fully use the available balance'
+    : 'This credit note will fully settle the invoice';
+  // In edit mode, available = current outstanding + original credit note amount (since we're replacing it)
+  const effectiveOutstanding = isEditMode
+    ? parsedOutstanding + (Number(initialCreditNote?.amount) || 0)
+    : parsedOutstanding;
 
   const form = useForm({
-    defaultValues: {
-      credit_note_number: '',
-      credit_date: getTodayDate(),
-      amount: '',
-      reason: '',
-    },
+    mode: 'onChange',
+    defaultValues: getDefaultCreditNoteFormValues(),
   });
 
   useEffect(() => {
     if (!open) return;
 
-    form.reset({
-      credit_note_number: '',
-      credit_date: getTodayDate(),
-      amount: '',
-      reason: '',
-    });
-  }, [open, form]);
+    if (isEditMode && initialCreditNote) {
+      form.reset({
+        credit_note_number: initialCreditNote.credit_note_number || '',
+        credit_date: initialCreditNote.credit_date
+          ? initialCreditNote.credit_date.split('T')[0]
+          : getTodayDate(),
+        amount: String(initialCreditNote.amount ?? ''),
+        reason: initialCreditNote.reason || '',
+      });
+    } else {
+      form.reset(getDefaultCreditNoteFormValues());
+    }
+  }, [form, initialCreditNote, isEditMode, open]);
 
   const watchedAmount = form.watch('amount');
-  const remainingOutstanding = parsedOutstanding - (parseFloat(watchedAmount) || 0);
+  const parsedAmount = parseDecimalInput(watchedAmount, MONEY_INPUT_OPTIONS);
+  const hasAmountPreview = Number.isFinite(parsedAmount) && parsedAmount > 0;
+  const remainingOutstanding = effectiveOutstanding - (hasAmountPreview ? parsedAmount : 0);
 
   const validateCreditDate = (value) => {
     if (!invoice) return true;
@@ -90,13 +120,13 @@ export function CreditNoteCreateDialog({
   };
 
   const validateAmount = (value) => {
-    const amount = parseFloat(value);
+    const amount = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
 
     if (Number.isNaN(amount) || amount <= 0) {
       return 'Amount must be greater than 0';
     }
-    if (amount > parsedOutstanding) {
-      return `Amount cannot exceed outstanding balance (${parsedOutstanding.toFixed(2)})`;
+    if (amount > effectiveOutstanding) {
+      return `Amount cannot exceed available balance (${effectiveOutstanding.toFixed(2)})`;
     }
 
     return true;
@@ -105,26 +135,43 @@ export function CreditNoteCreateDialog({
   const onSubmit = async (data) => {
     setIsSubmitting(true);
     try {
-      const payload = {
-        credit_note_number: data.credit_note_number.trim(),
-        credit_date: `${data.credit_date}T00:00:00Z`,
-        amount: parseFloat(data.amount),
-        reason: data.reason?.trim() || null,
-        credit_type: 'partial',
-      };
+      if (isEditMode) {
+        const payload = {
+          credit_note_number: data.credit_note_number.trim(),
+          credit_date: data.credit_date,
+          amount: parseDecimalInput(data.amount, MONEY_INPUT_OPTIONS),
+          reason: data.reason?.trim() || '',
+          credit_type: initialCreditNote.credit_type || 'partial',
+        };
+        await dispatch(updateCreditNote({ id: initialCreditNote.id, data: payload })).unwrap();
+        toast.success('Credit note updated successfully');
+      } else {
+        const payload = {
+          credit_note_number: data.credit_note_number.trim(),
+          credit_date: `${data.credit_date}T00:00:00Z`,
+          amount: parseDecimalInput(data.amount, MONEY_INPUT_OPTIONS),
+          reason: data.reason?.trim() || null,
+          credit_type: 'partial',
+        };
+        await dispatch(createCreditNote({ invoiceId: invoice.id, data: payload })).unwrap();
+        toast.success('Credit note created successfully');
+      }
 
-      await dispatch(createCreditNote({ invoiceId: invoice.id, data: payload })).unwrap();
       await dispatch(fetchInvoice(invoice.id));
       await dispatch(fetchCreditNotesByInvoice(invoice.id));
 
-      toast.success('Credit note created successfully');
       onOpenChange(false);
 
       if (onSuccess) {
         onSuccess();
       }
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to create credit note'));
+      toast.error(
+        getErrorMessage(
+          err,
+          isEditMode ? 'Failed to update credit note' : 'Failed to create credit note'
+        )
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -138,7 +185,7 @@ export function CreditNoteCreateDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileMinus className="h-5 w-5" />
-            Create Credit Note
+            {isEditMode ? 'Edit Credit Note' : 'Create Credit Note'}
           </DialogTitle>
           <DialogDescription>
             Invoice: <span className="font-medium">{invoice.invoice_number}</span>
@@ -147,9 +194,9 @@ export function CreditNoteCreateDialog({
 
         <div className="rounded-lg border bg-muted/50 p-4">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Current Outstanding:</span>
+            <span className="text-sm text-muted-foreground">{balanceLabel}</span>
             <span className="text-lg font-semibold">
-              <CurrencyDisplay amount={parsedOutstanding} currency={invoice.currency} />
+              <CurrencyDisplay amount={effectiveOutstanding} currency={invoice.currency} />
             </span>
           </div>
         </div>
@@ -214,11 +261,11 @@ export function CreditNoteCreateDialog({
                     Credit Note Amount *
                   </FormLabel>
                   <FormControl>
-                    <Input {...field} type="number" step="0.01" min="0" placeholder="0.00" />
+                    <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
                   </FormControl>
                   <FormDescription>
                     Maximum:{' '}
-                    <CurrencyDisplay amount={parsedOutstanding} currency={invoice.currency} />
+                    <CurrencyDisplay amount={effectiveOutstanding} currency={invoice.currency} />
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -250,17 +297,42 @@ export function CreditNoteCreateDialog({
               )}
             />
 
-            {watchedAmount && parseFloat(watchedAmount) > 0 && (
-              <Alert>
-                <AlertCircle className="h-4 w-4" />
+            {hasAmountPreview && (
+              <Alert
+                className={
+                  remainingOutstanding < 0
+                    ? 'border-destructive bg-destructive/10'
+                    : remainingOutstanding === 0
+                      ? 'border-green-500 bg-green-50'
+                      : ''
+                }
+              >
+                <AlertCircle
+                  className={`h-4 w-4 ${remainingOutstanding < 0 ? 'text-destructive' : ''}`}
+                />
                 <AlertDescription>
-                  Outstanding after credit note:{' '}
-                  <span className="font-semibold">
-                    <CurrencyDisplay
-                      amount={Math.max(0, remainingOutstanding)}
-                      currency={invoice.currency}
-                    />
-                  </span>
+                  <div className="flex items-center justify-between">
+                    <span>{remainingLabel}</span>
+                    <span
+                      className={`font-semibold ${
+                        remainingOutstanding < 0
+                          ? 'text-destructive'
+                          : remainingOutstanding === 0
+                            ? 'text-green-600'
+                            : ''
+                      }`}
+                    >
+                      <CurrencyDisplay amount={remainingOutstanding} currency={invoice.currency} />
+                    </span>
+                  </div>
+                  {remainingOutstanding < 0 && (
+                    <p className="mt-1 text-xs text-destructive">
+                      Amount exceeds the outstanding balance
+                    </p>
+                  )}
+                  {remainingOutstanding === 0 && (
+                    <p className="mt-1 text-xs text-green-600">{settledMessage}</p>
+                  )}
                 </AlertDescription>
               </Alert>
             )}
@@ -274,8 +346,17 @@ export function CreditNoteCreateDialog({
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={isSubmitting || parsedOutstanding <= 0}>
-                {isSubmitting ? 'Creating...' : 'Create Credit Note'}
+              <Button
+                type="submit"
+                disabled={isSubmitting || (!isEditMode && effectiveOutstanding <= 0)}
+              >
+                {isSubmitting
+                  ? isEditMode
+                    ? 'Saving...'
+                    : 'Creating...'
+                  : isEditMode
+                    ? 'Save Changes'
+                    : 'Create Credit Note'}
               </Button>
             </DialogFooter>
           </form>
