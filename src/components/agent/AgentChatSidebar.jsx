@@ -394,7 +394,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const handleEditMessage = useCallback(
     (message) => {
       if (!agent?.id || !message?.id) {
-        console.log('Missing agent.id or message.id');
         return;
       }
 
