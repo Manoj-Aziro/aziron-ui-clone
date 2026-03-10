@@ -1,4 +1,13 @@
-import { ChevronUp, Code2, Command, LifeBuoy, Settings2, Sparkles, User2 } from 'lucide-react';
+import {
+  BookText,
+  ChevronUp,
+  Code2,
+  Command,
+  LifeBuoy,
+  Settings2,
+  Sparkles,
+  User2,
+} from 'lucide-react';
 
 import {
   ComputerIcon,
@@ -109,7 +118,7 @@ const DEFAULT_DATA = {
         {
           title: 'Invoice Management',
           url: '/invoices/dashboard',
-          icon: InvoiceIcon,
+          icon: BookText,
           description: 'Manage invoices, payments, and financial reports',
           adminOnly: true,
           items: [
