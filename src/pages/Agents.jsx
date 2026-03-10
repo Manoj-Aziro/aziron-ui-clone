@@ -118,6 +118,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
         {/* RIGHT SIDE OPTIONS MENU */}
         <div className="ml-auto flex items-start">
           <DropdownMenu>
+            {/* DO NOT DELETE as this will be implemented with RBAC*/}
             {/* <DropdownMenuTrigger asChild>
               <button
                 type="button"
