@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
 
 /**
@@ -8,6 +8,16 @@ import { toast } from 'sonner';
 export function useClipboard() {
   const [isCopied, setIsCopied] = useState(false);
   const [error, setError] = useState(null);
+  const timeoutRef = useRef(null);
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+    };
+  }, []);
 
   const copyToClipboard = useCallback(async (text, options = {}) => {
     const {
@@ -49,9 +59,15 @@ export function useClipboard() {
         toast.success(successMessage);
       }
 
+      // Clear any existing timeout before scheduling a new one
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+
       // Reset copied state after 2 seconds
-      setTimeout(() => {
+      timeoutRef.current = setTimeout(() => {
         setIsCopied(false);
+        timeoutRef.current = null;
       }, 2000);
 
       return true;
