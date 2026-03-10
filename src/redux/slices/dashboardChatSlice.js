@@ -211,16 +211,6 @@ const dashboardChatSlice = createSlice({
         state.activeConversationId = state.conversationOrder[0] ?? null;
       }
     },
-    setEditingMessage(state, action) {
-      const { conversationId, messageId } = action.payload;
-      const conversation = getConversation(state, conversationId);
-      conversation.editingMessageId = messageId;
-    },
-    cancelEditMessage(state, action) {
-      const { conversationId } = action.payload;
-      const conversation = getConversation(state, conversationId);
-      conversation.editingMessageId = null;
-    },
     editUserMessage(state, action) {
       const { conversationId, messageId, newContent } = action.payload;
       const conversation = getConversation(state, conversationId);
@@ -230,7 +220,6 @@ const dashboardChatSlice = createSlice({
         conversation.messages[messageIndex].content = newContent;
         conversation.messages[messageIndex].edited = true;
         conversation.messages[messageIndex].editedAt = new Date().toISOString();
-        conversation.editingMessageId = null;
       }
     },
     deleteMessagesAfter(state, action) {
@@ -518,8 +507,6 @@ export const {
   setConversationStatus,
   setActiveConversation,
   clearConversation,
-  setEditingMessage,
-  cancelEditMessage,
   editUserMessage,
   deleteMessagesAfter,
 } = dashboardChatSlice.actions;

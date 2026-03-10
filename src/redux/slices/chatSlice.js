@@ -42,7 +42,6 @@ const ensureAgentState = (state, agentId) => {
       currentUploadMessageId: null,
       activeRequestId: null, // Track active request to prevent stale responses
       flowExecution: createInitialFlowExecutionState(),
-      editingMessageId: null,
     };
   }
   if (!state.agentChats[agentId].flowExecution) {
@@ -1406,7 +1405,6 @@ const chatSlice = createSlice({
         currentUploadMessageId: null,
         activeRequestId: null, // Clear active request to reject pending responses
         flowExecution: createInitialFlowExecutionState(),
-        editingMessageId: null,
       };
     },
     stopMessage(state, action) {
@@ -1419,16 +1417,6 @@ const chatSlice = createSlice({
       const agentState = ensureAgentState(state, agentId);
       agentState.conversationId = conversationId;
     },
-    setEditingMessage(state, action) {
-      const { agentId, messageId } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      agentState.editingMessageId = messageId;
-    },
-    cancelEditMessage(state, action) {
-      const { agentId } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      agentState.editingMessageId = null;
-    },
     editUserMessage(state, action) {
       const { agentId, messageId, newContent } = action.payload;
       const agentState = ensureAgentState(state, agentId);
@@ -1438,7 +1426,6 @@ const chatSlice = createSlice({
         agentState.messages[messageIndex].data = newContent;
         agentState.messages[messageIndex].edited = true;
         agentState.messages[messageIndex].editedAt = new Date().toISOString();
-        agentState.editingMessageId = null;
       }
     },
     deleteMessage(state, action) {
@@ -1605,8 +1592,6 @@ export const {
   resetChat,
   stopMessage,
   setAgentConversationId,
-  setEditingMessage,
-  cancelEditMessage,
   editUserMessage,
   deleteMessage,
   deleteMessagesAfter,
