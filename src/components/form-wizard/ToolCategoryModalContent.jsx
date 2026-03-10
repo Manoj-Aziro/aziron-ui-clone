@@ -6,6 +6,8 @@ import { DialogFooter } from '../ui/dialog';
 import { Separator } from '../ui/separator';
 import { DynamicForm } from './DynamicForm';
 import { ToolsList } from './ToolsList';
+import { useDispatch } from 'react-redux';
+import { setToolsCat } from '@/redux/slices/createAgentSlice';
 
 function createDefVals(schemaArr) {
   const defVals = {};
@@ -19,7 +21,8 @@ function createDefVals(schemaArr) {
   return defVals;
 }
 
-export function ToolCategoryModalContent({ activeTile, onCancel, onFieldChange, onClose }) {
+export function ToolCategoryModalContent({ activeTile, onCancel, onClose }) {
+  const dispatch = useDispatch();
   const firstFormSchema = activeTile?.tools;
   const [activeFormSchema, setActiveFormSchema] = useState(null);
 
@@ -48,7 +51,11 @@ export function ToolCategoryModalContent({ activeTile, onCancel, onFieldChange, 
         return newObj;
       });
 
-      onFieldChange('categoryConfigurations', formData);
+      const payload = {
+        [activeTile?.category_name]: formData,
+      };
+
+      dispatch(setToolsCat(payload));
 
       form.reset(createDefVals(currentActiveSchema), { keepDefaultValues: false });
 

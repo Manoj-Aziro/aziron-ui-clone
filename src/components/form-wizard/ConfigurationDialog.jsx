@@ -46,7 +46,6 @@ export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
 
         <ToolCategoryModalContent
           activeTile={memoizedActiveTile}
-          // activeTile={activeTile}
           onCancel={onClose}
           onFieldChange={onFieldChange}
           onClose={onClose}

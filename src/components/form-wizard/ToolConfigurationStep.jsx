@@ -7,8 +7,12 @@ import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import { useQuery } from '@tanstack/react-query';
 import { ConfigurationDialog } from './ConfigurationDialog';
 import { TileCard } from './TileCard';
+import { useDispatch, useSelector } from 'react-redux';
+import { delToolsCat } from '@/redux/slices/createAgentSlice';
 
 export function ToolConfigurationStep({ onFieldChange }) {
+  const dispatch = useDispatch();
+  const { toolsCat } = useSelector((state) => state.createAgent);
   const [dialogOpen, setDialogOpen] = useState(null);
 
   const {
@@ -91,7 +95,15 @@ export function ToolConfigurationStep({ onFieldChange }) {
 
             tile.tools = tools;
 
-            return <TileCard key={tile.category_name} tile={tile} onOpenDialog={openDialog} />;
+            return (
+              <TileCard
+                isSelected={toolsCat[key]}
+                key={tile.category_name}
+                tile={tile}
+                onOpenDialog={openDialog}
+                onDeleteConfiguration={() => dispatch(delToolsCat(tile.category_name))}
+              />
+            );
           })}
         </div>
       )}

@@ -147,19 +147,27 @@ export function validateVectorDatabase(values) {
 /* ----------------------------------------------
    Payload Builders
 ---------------------------------------------- */
-export function buildAgentPayload(state) {
+export function buildAgentPayload(state, toolsCat) {
   const { 'agent-details': agentDetails, vector, tools } = state;
 
   const categoryConfigurations = tools.categoryConfigurations || {};
-  const toolCategoryKeys = Object.keys(categoryConfigurations);
-  const toolCategories = uniqueStrings(toolCategoryKeys);
 
-  const allowedTools = uniqueStrings(
-    toolCategoryKeys.flatMap((categoryName) => {
-      const selections = categoryConfigurations[categoryName]?.selectedToolIds;
-      return Array.isArray(selections) ? selections : [];
-    })
-  );
+  let toolCategories = [];
+  let allowedTools = [];
+  let metadata = {};
+
+  for (const [cat, val] of Object.entries(toolsCat)) {
+    toolCategories.push(cat);
+
+    for (const tool of val) {
+      allowedTools.push(tool.name);
+
+      metadata = {
+        ...metadata,
+        ...tool.schema,
+      };
+    }
+  }
 
   const payload = {
     name: agentDetails.name?.trim(),
@@ -174,20 +182,17 @@ export function buildAgentPayload(state) {
       temperature: DEFAULT_TEMPERATURE,
       vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
       is_rag: agentDetails.isRag ?? false,
+      max_tokens: 4096,
+      tool_invocation_mode: 'auto',
+      max_tool_calls: 10,
+      allowed_tools: allowedTools,
     },
     status: DEFAULT_AGENT_STATUS,
     visibility: DEFAULT_AGENT_VISIBILITY,
     max_iterations: DEFAULT_MAX_ITERATIONS,
     timeout: DEFAULT_TIMEOUT_SECONDS,
     retry_count: DEFAULT_RETRY_COUNT,
-    metadata: {
-      category: agentDetails.category,
-      use_case: agentDetails.useCase,
-      version: '2.0.0',
-      supports_conversation: true,
-      supports_file_processing: true,
-      supports_structured_output: true,
-    },
+    metadata: metadata,
   };
 
   if (allowedTools.length > 0) payload.config.allowed_tools = allowedTools;
