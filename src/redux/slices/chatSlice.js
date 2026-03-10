@@ -1406,6 +1406,7 @@ const chatSlice = createSlice({
         currentUploadMessageId: null,
         activeRequestId: null, // Clear active request to reject pending responses
         flowExecution: createInitialFlowExecutionState(),
+        editingMessageId: null,
       };
     },
     stopMessage(state, action) {
@@ -1467,7 +1468,7 @@ const chatSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(sendAgentMessage.pending, (state, action) => {
-        const { agentId, message, fileAttachments, agent, skipAddingUserMessage } = action.meta.arg;
+        const { agentId, message, fileAttachments, agent } = action.meta.arg;
         const agentState = ensureAgentState(state, agentId);
         const isFlowAgent = agent?.isFlow === true;
         // Set active request ID to track this specific request
@@ -1477,8 +1478,7 @@ const chatSlice = createSlice({
           agentState.flowExecution = createInitialFlowExecutionState();
         }
 
-        // Only add a new user message if not skipping (e.g., when resending edited message)
-        if (!skipAddingUserMessage && (message?.trim() || fileAttachments)) {
+        if (message?.trim() || fileAttachments) {
           const messageId = generateId();
           agentState.messages.push({
             id: messageId,

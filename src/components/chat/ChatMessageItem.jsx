@@ -51,7 +51,6 @@ export function ChatMessageItem({
   onRetry,
   onShare,
   showActions = true,
-  onResend,
   allMessages = [],
 }) {
   const { resolvedTheme } = useTheme();
@@ -207,7 +206,6 @@ ChatMessageItem.propTypes = {
   onRetry: PropTypes.func,
   onShare: PropTypes.func,
   showActions: PropTypes.bool,
-  onResend: PropTypes.func,
   allMessages: PropTypes.array,
 };
 

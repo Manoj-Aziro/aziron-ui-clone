@@ -40,11 +40,6 @@ import {
   setAgentConversationHistory,
   setCurrentQuery,
   updateFileUploadProgress,
-  setEditingMessage,
-  cancelEditMessage,
-  editUserMessage,
-  deleteMessagesAfter,
-  retryAgentMessage,
 } from '@/redux/slices/chatSlice';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { isAbortError, validateFile } from '@/utils';
@@ -186,11 +181,10 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const authenticatedUserId = useAppSelector(
     (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
   );
-  const messages = chatState?.messages ?? [];
+  const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
   const conversationId = chatState?.conversationId ?? null;
-  const editingMessageId = chatState?.editingMessageId ?? null;
   const endRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const textareaRef = useRef(null);
@@ -418,36 +412,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       }, 50);
     },
     [agent?.id, dispatch, textareaRef]
-  );
-
-  // Note: handleSaveEdit removed - edit now pastes to input instead of inline editing
-
-  // Note: handleCancelEdit removed - edit now pastes to input instead of inline editing
-
-  const handleResendMessage = useCallback(
-    async (message, newContent) => {
-      if (!agent?.id || !message?.id) return;
-
-      // Update the message content
-      dispatch(editUserMessage({ agentId: agent.id, messageId: message.id, newContent }));
-
-      // Delete all messages after this one
-      dispatch(deleteMessagesAfter({ agentId: agent.id, messageId: message.id }));
-
-      // Resend the edited message without adding a new user message
-      const request = dispatch(
-        sendAgentMessage({
-          agentId: agent.id,
-          message: newContent,
-          agent,
-          conversationId,
-          vaultKeys: allVaults.map((v) => v.key),
-          skipAddingUserMessage: true,
-        })
-      );
-      activeRequestRef.current = request;
-    },
-    [agent, dispatch, allVaults, conversationId]
   );
 
   const handleRetryMessage = useCallback(
@@ -948,7 +912,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   onEdit={handleEditMessage}
                                   onRetry={handleRetryMessage}
                                   onShare={handleShareMessage}
-                                  onResend={handleResendMessage}
                                   allMessages={messages}
                                 />
                               );

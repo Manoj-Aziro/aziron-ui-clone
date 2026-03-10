@@ -10,8 +10,6 @@ import {
   hydrateFromStorage,
   sendDashboardMessage,
   setActiveConversation,
-  editUserMessage,
-  deleteMessagesAfter,
 } from '@/redux/slices/dashboardChatSlice';
 import { getDiscoveryModels, getDiscoveryTools, getVectorDatabases } from '@/services/apiService';
 import {
@@ -529,25 +527,6 @@ export default function Dashboard() {
   // Note: handleSaveEdit removed - edit now pastes to input instead of inline editing
 
   // Note: handleCancelEdit removed - edit now pastes to input instead of inline editing
-
-  const handleResendMessage = useCallback(
-    async (message, newContent) => {
-      if (!routeConversationId || !message?.id) return;
-
-      // Update the message content
-      dispatch(
-        editUserMessage({ conversationId: routeConversationId, messageId: message.id, newContent })
-      );
-
-      // Delete all messages after this one
-      dispatch(deleteMessagesAfter({ conversationId: routeConversationId, messageId: message.id }));
-
-      // Resend the edited message
-      handleSend(newContent);
-    },
-    [routeConversationId, dispatch, handleSend]
-  );
-
   const handleRetryMessage = useCallback(
     (message) => {
       if (!conversation || !routeConversationId) return;
@@ -622,7 +601,6 @@ export default function Dashboard() {
       onEditMessage={handleEditMessage}
       onRetryMessage={handleRetryMessage}
       onShareMessage={handleShareMessage}
-      onResendMessage={handleResendMessage}
     />
   );
 }
