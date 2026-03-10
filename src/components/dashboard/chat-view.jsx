@@ -118,7 +118,7 @@ function ChatView({
         <div className="mx-auto w-full max-w-5xl">
           <form onSubmit={onSubmit}>
             <div className="relative rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm">
-              <div className="min-h-[3.5rem] max-h-32">
+              <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
                 <CustomMentionsEditor
                   value={inputValue}
                   onChange={onInputChange}
