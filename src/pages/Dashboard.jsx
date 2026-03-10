@@ -197,135 +197,64 @@ export default function Dashboard() {
   useEffect(() => {
     let isMounted = true;
 
-    const loadModels = async () => {
-      setIsModelLoading(true);
-      try {
-        const response = await getDiscoveryModels();
-        const sections = normalizeModelSections(response?.data?.data);
+    const loadDiscoveryData = async () => {
+      const [modelsResult, databasesResult, toolsResult] = await Promise.allSettled([
+        getDiscoveryModels(),
+        getVectorDatabases(),
+        getDiscoveryTools(),
+      ]);
 
-        if (!isMounted) {
-          return;
-        }
+      if (!isMounted) return;
 
+      if (modelsResult.status === 'fulfilled') {
+        const sections = normalizeModelSections(modelsResult.value?.data?.data);
         setModelSections(sections);
-
         setSelectedModel((previous) => {
-          if (sections.length === 0) {
-            return '';
-          }
-
+          if (sections.length === 0) return '';
           const selectionExists = sections.some((section) => section.models.includes(previous));
-
-          if (selectionExists && previous) {
-            return previous;
-          }
-
-          const fallbackModel = sections.find((section) => section.models.length > 0)?.models[0];
-          return fallbackModel ?? '';
+          if (selectionExists && previous) return previous;
+          return sections.find((section) => section.models.length > 0)?.models[0] ?? '';
         });
-      } catch (error) {
-        if (isMounted) {
-          console.error('Failed to load discovery models:', error);
-          setModelSections([]);
-          setSelectedModel('');
-        }
-      } finally {
-        if (isMounted) {
-          setIsModelLoading(false);
-        }
+      } else {
+        console.error('Failed to load discovery models:', modelsResult.reason);
+        setModelSections([]);
+        setSelectedModel('');
       }
-    };
+      setIsModelLoading(false);
 
-    loadModels();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    const loadDatabases = async () => {
-      setIsDatabaseLoading(true);
-
-      try {
-        const response = await getVectorDatabases();
-        const options = normalizeDatabaseOptions(response?.data?.data);
-
-        if (!isMounted) {
-          return;
-        }
-
+      if (databasesResult.status === 'fulfilled') {
+        const options = normalizeDatabaseOptions(databasesResult.value?.data?.data);
         setDatabaseOptions(options);
         setSelectedDatabase((previous) => {
-          if (!previous) {
-            return '';
-          }
-
-          const exists = options.some((option) => option.id === previous);
-          return exists ? previous : '';
+          if (!previous) return '';
+          return options.some((option) => option.id === previous) ? previous : '';
         });
-      } catch (error) {
-        if (isMounted) {
-          console.error('Failed to load vector databases:', error);
-          setDatabaseOptions([]);
-          setSelectedDatabase('');
-        }
-      } finally {
-        if (isMounted) {
-          setIsDatabaseLoading(false);
-        }
+      } else {
+        console.error('Failed to load vector databases:', databasesResult.reason);
+        setDatabaseOptions([]);
+        setSelectedDatabase('');
       }
-    };
+      setIsDatabaseLoading(false);
 
-    loadDatabases();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    const loadTools = async () => {
-      setIsToolLoading(true);
-
-      try {
-        const response = await getDiscoveryTools();
-        const categories = normalizeToolCategories(response?.data?.data);
-
-        if (!isMounted) {
-          return;
-        }
-
+      if (toolsResult.status === 'fulfilled') {
+        const categories = normalizeToolCategories(toolsResult.value?.data?.data);
         setToolCategories(categories);
         setSelectedTool((previous) => {
-          if (!previous) {
-            return '';
-          }
-
+          if (!previous) return '';
           const selectionExists = categories.some((category) =>
             category.tools.some((tool) => tool.value === previous)
           );
-
           return selectionExists ? previous : '';
         });
-      } catch (error) {
-        if (isMounted) {
-          console.error('Failed to load discovery tools:', error);
-          setToolCategories([]);
-          setSelectedTool('');
-        }
-      } finally {
-        if (isMounted) {
-          setIsToolLoading(false);
-        }
+      } else {
+        console.error('Failed to load discovery tools:', toolsResult.reason);
+        setToolCategories([]);
+        setSelectedTool('');
       }
+      setIsToolLoading(false);
     };
 
-    loadTools();
+    loadDiscoveryData();
 
     return () => {
       isMounted = false;
