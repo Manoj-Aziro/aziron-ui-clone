@@ -9,7 +9,7 @@ import {
   IconBrain,
 } from '@tabler/icons-react';
 import { cn } from '@/lib/utils';
-import { NODE_LIBRARY_MAP } from './constants';
+import { NODE_LIBRARY_MAP } from './node-library';
 
 /**
  * Base node component for the flow builder

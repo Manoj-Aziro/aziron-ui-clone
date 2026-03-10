@@ -17,8 +17,10 @@ import { useTheme } from 'next-themes';
 
 import { getFlow, createFlow } from '@/services/apiService';
 import { useAppSelector } from '@/hooks/useRedux';
-
-import { useAgents, useDiscoveryTools, useVaults, useKnowledgeHub } from './hooks';
+import { useAgents } from '@/hooks/useAgents';
+import { useDiscoveryTools } from '@/hooks/useDiscoveryTools';
+import { useVaults } from '@/hooks/useVaults';
+import { useKnowledgeHub } from '@/hooks/useKnowledgeHub';
 import { AddNodeDialog } from './AddNodeDialog';
 import {
   FlowBuilderTopBar,
@@ -27,7 +29,8 @@ import {
   FlowNodeDetailsSidebar,
 } from './FlowBuilderPanels';
 import { getAgentAvatar } from '@/utils/agent-assets';
-import { LOCAL_STORAGE_KEY, SNAP_GRID, defaultEdgeOptions } from './constants';
+import { defaultEdgeOptions } from './edge-config';
+import { LOCAL_STORAGE_KEY, SNAP_GRID } from './storage';
 import {
   generateId,
   buildNode,

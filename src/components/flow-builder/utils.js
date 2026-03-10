@@ -1,4 +1,5 @@
-import { NODE_LIBRARY_MAP, defaultEdgeOptions } from './constants';
+import { defaultEdgeOptions } from './edge-config';
+import { NODE_LIBRARY_MAP } from './node-library';
 import { IconTool, IconLock, IconDatabase } from '@tabler/icons-react';
 
 export const MIN_HORIZONTAL_NODE_GAP = 420;
