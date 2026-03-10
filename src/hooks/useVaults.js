@@ -1,36 +1,41 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getVaults } from '@/services/apiService';
 
 export function useVaults() {
   const [vaults, setVaults] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const isMountedRef = useRef(true);
 
-  const fetchVaults = useCallback(async (isMounted = { current: true }) => {
-    setIsLoading(true);
-    setError(null);
+  const fetchVaults = useCallback(async () => {
+    if (isMountedRef.current) {
+      setIsLoading(true);
+      setError(null);
+    }
+
     try {
       const response = await getVaults();
       const data = response?.data?.data?.env_variables || [];
-      if (isMounted.current) {
+      if (isMountedRef.current) {
         setVaults(Array.isArray(data) ? data : []);
       }
     } catch (err) {
-      if (isMounted.current) {
+      if (isMountedRef.current) {
         setError(err?.message || 'Unable to load vaults');
       }
     } finally {
-      if (isMounted.current) {
+      if (isMountedRef.current) {
         setIsLoading(false);
       }
     }
   }, []);
 
   useEffect(() => {
-    const isMounted = { current: true };
-    fetchVaults(isMounted);
+    isMountedRef.current = true;
+    fetchVaults();
+
     return () => {
-      isMounted.current = false;
+      isMountedRef.current = false;
     };
   }, [fetchVaults]);
 
