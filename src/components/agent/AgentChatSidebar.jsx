@@ -23,7 +23,6 @@ import { useAgentSidebar } from '@/components/app-layout';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
-import { useVaults } from '@/components/flow-builder/hooks';
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
 import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
@@ -59,6 +58,7 @@ import {
 } from './utils';
 import { queryClient } from '@/lib/queryUtils';
 import { useEffectEvent } from 'react';
+import { useVaults } from '@/hooks/useVaults';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
