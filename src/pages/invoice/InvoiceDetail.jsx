@@ -29,6 +29,11 @@ import {
 import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
+import {
+  getInvoiceBalanceSummary,
+  getMergedInvoiceCreditNotes,
+  getMergedInvoicePayments,
+} from '@/lib/invoiceBalance';
 
 const isValidInvoiceId = (value) => {
   if (value == null) return false;
@@ -98,66 +103,29 @@ export default function InvoiceDetail() {
       payment.allocations?.some((alloc) => alloc.invoice_id === invoice?.id)
   );
 
-  const embeddedInvoicePayments = Array.isArray(invoice?.payments) ? invoice.payments : [];
-  const mergedInvoicePaymentsMap = new Map();
-
-  [...embeddedInvoicePayments, ...fetchedInvoicePayments].forEach((payment) => {
-    if (!payment || !payment.id) return;
-    mergedInvoicePaymentsMap.set(payment.id, payment);
-  });
-
-  const invoicePayments = Array.from(mergedInvoicePaymentsMap.values());
+  const invoicePayments = getMergedInvoicePayments(invoice, fetchedInvoicePayments);
 
   const fetchedInvoiceCreditNotes = Array.isArray(creditNotes) ? creditNotes : [];
-  const embeddedInvoiceCreditNotes = Array.isArray(invoice?.credit_notes)
-    ? invoice.credit_notes
-    : [];
-  const mergedInvoiceCreditNotesMap = new Map();
-
-  [...embeddedInvoiceCreditNotes, ...fetchedInvoiceCreditNotes].forEach((creditNote) => {
-    if (!creditNote || !creditNote.id) return;
-    mergedInvoiceCreditNotesMap.set(creditNote.id, creditNote);
+  const invoiceCreditNotes = getMergedInvoiceCreditNotes(invoice, fetchedInvoiceCreditNotes);
+  const {
+    totalInvoiceAmount,
+    originalGrossRevenue,
+    reimbursementAmount,
+    originalGst,
+    gstPct,
+    totalCreditedAmount,
+    hasCreditNotes,
+    effectiveGrossRevenue,
+    effectiveSaleValue,
+    effectiveGst,
+    effectiveTotal,
+    totalReceived,
+    outstandingAmount,
+  } = getInvoiceBalanceSummary(invoice, {
+    payments: fetchedInvoicePayments,
+    creditNotes: fetchedInvoiceCreditNotes,
+    paymentRecordsKnown: true,
   });
-
-  const invoiceCreditNotes = Array.from(mergedInvoiceCreditNotesMap.values());
-
-  const toNumber = (value) => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : 0;
-  };
-
-  // Original invoice values
-  const totalInvoiceAmount = toNumber(invoice?.total_amount ?? invoice?.total_invoice_value);
-  const originalGrossRevenue = toNumber(invoice?.gross_revenue);
-  const reimbursementAmount = toNumber(invoice?.reimbursement ?? invoice?.reimbursement_amount);
-  const originalGst = toNumber(invoice?.gst_amount);
-  const originalSaleValue = originalGrossRevenue + reimbursementAmount;
-  // Derive GST rate from stored amounts (e.g. 0.18)
-  const gstRate = originalSaleValue > 0 && originalGst > 0 ? originalGst / originalSaleValue : 0;
-  const gstPct = Math.round(gstRate * 100);
-
-  // Credit notes total (exclude cancelled)
-  const totalCreditedAmount = invoiceCreditNotes.reduce((sum, note) => {
-    const status = String(note.status || '').toLowerCase();
-    return status === 'cancelled' ? sum : sum + toNumber(note.amount);
-  }, 0);
-
-  // Credit notes reduce Gross Revenue; GST is recalculated on the effective sale value
-  const hasCreditNotes = totalCreditedAmount > 0;
-  const effectiveGrossRevenue = Math.max(originalGrossRevenue - totalCreditedAmount, 0);
-  const effectiveSaleValue = effectiveGrossRevenue + reimbursementAmount;
-  const effectiveGst = originalGst > 0 ? Math.round(gstRate * effectiveSaleValue * 100) / 100 : 0;
-  const effectiveTotal = Math.round((effectiveSaleValue + effectiveGst) * 100) / 100;
-
-  // Payments
-  const totalReceivedFromPayments = invoicePayments.reduce((sum, payment) => {
-    const amount = toNumber(payment.payment_amount ?? payment.amount);
-    return payment.is_reversal ? sum - amount : sum + amount;
-  }, 0);
-  const totalReceived = invoicePayments.length > 0 ? Math.max(totalReceivedFromPayments, 0) : 0;
-
-  // Outstanding = effectiveTotal - paid, cannot go below zero
-  const outstandingAmount = Math.max(effectiveTotal - totalReceived, 0);
 
   const canEdit = invoice?.status === 'draft';
   const normalizedInvoiceStatus = String(invoice?.status || '').toLowerCase();
@@ -282,6 +250,7 @@ export default function InvoiceDetail() {
       {/* Payment Recording Dialog */}
       <PaymentRecordDialog
         invoice={invoice}
+        currentOutstanding={outstandingAmount}
         open={paymentDialogOpen || !!editingPayment}
         onOpenChange={(v) => {
           setPaymentDialogOpen(v);

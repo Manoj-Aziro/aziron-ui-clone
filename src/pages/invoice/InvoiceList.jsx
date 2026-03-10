@@ -49,6 +49,7 @@ import { InvoiceTableActions } from '@/components/invoice/InvoiceTableActions';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
+import { getInvoiceBalanceSummary } from '@/lib/invoiceBalance';
 
 const columnHelper = createColumnHelper();
 const DEFAULT_INVOICE_LIST_SORT = '-created_at';
@@ -257,7 +258,8 @@ export default function InvoiceList() {
         <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
       ),
     }),
-    columnHelper.accessor('outstanding_amount', {
+    columnHelper.accessor((row) => getInvoiceBalanceSummary(row).outstandingAmount, {
+      id: 'outstanding_amount',
       header: 'Outstanding',
       cell: (info) => (
         <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />

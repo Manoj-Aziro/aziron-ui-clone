@@ -53,6 +53,7 @@ const getDefaultPaymentFormValues = () => ({
 
 export function PaymentRecordDialog({
   invoice,
+  currentOutstanding,
   open,
   onOpenChange,
   onSuccess,
@@ -90,9 +91,13 @@ export function PaymentRecordDialog({
   }, [form, initialPayment, isEditMode, open]);
 
   // In edit mode, outstanding includes the original payment amount (since we're replacing it)
+  const parsedOutstanding =
+    Number.isFinite(Number(currentOutstanding)) && currentOutstanding !== null
+      ? Number(currentOutstanding)
+      : Number(invoice?.outstanding_amount) || 0;
   const effectiveOutstanding = isEditMode
-    ? (invoice?.outstanding_amount || 0) + (initialPayment?.payment_amount || 0)
-    : invoice?.outstanding_amount || 0;
+    ? parsedOutstanding + (initialPayment?.payment_amount || 0)
+    : parsedOutstanding;
 
   const watchedAmount = form.watch('payment_amount');
   const parsedAmount = parseDecimalInput(watchedAmount, MONEY_INPUT_OPTIONS);
