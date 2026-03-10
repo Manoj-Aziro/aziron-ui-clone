@@ -71,11 +71,9 @@ export default function AccountSection({ user }) {
     <>
       <div className="flex flex-col">
         <h1 className="text-md font-semibold text-foreground">Account</h1>
-        <p className="text-muted-foreground mt-2 text-sm">
-          Manage your account setting and preferences
-        </p>
+        <p className="text-muted-foreground text-sm">Manage your account setting and preferences</p>
       </div>
-      <Card className="border-border/60 bg-card hover:bg-card mt-4 max-h-[calc(100vh-25vh)] overflow-y-auto">
+      <Card className="border-border/60 bg-card hover:bg-card mt-4 max-h-[calc(100vh-23vh)] overflow-y-auto">
         <CardHeader className="py-5">
           <CardTitle className="text-md">Profile Information</CardTitle>
           <CardDescription className="mt-0">

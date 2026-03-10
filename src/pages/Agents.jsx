@@ -133,7 +133,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
               </button>
             </PopoverTrigger>
 
-            <PopoverContent align="end" className="w-36 p-1" style={{ zIndex: 200 }}>
+            <PopoverContent align="end" className="w-36 p-0" style={{ zIndex: 200 }}>
               <button
                 className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
                 onClick={(e) => {
@@ -184,11 +184,11 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
 
 function AgentsSkeleton() {
   return (
-    <div className="grid items-stretch gap-6 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,380px))] gap-4 2xl:gap-8 justify-center md:justify-start">
       {Array.from({ length: 10 }).map((_, index) => (
         <Card
           key={index}
-          className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border"
+          className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary"
         >
           <CardHeader className="flex flex-row items-start gap-3 p-2">
             <Skeleton className="h-10 w-10 rounded-xl bg-secondary" />
@@ -312,7 +312,7 @@ function Agents() {
               </CardHeader>
             </Card>
           ) : hasAgents ? (
-            <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,400px))] gap-4 2xl:gap-8 justify-center md:justify-start">
               {agents
                 .filter((agent) => agent.isFlow === false)
                 .map((agent) => (

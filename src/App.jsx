@@ -181,7 +181,11 @@ function App() {
                 <Route path="usage" element={<UsagePage />} />
                 <Route path="resources" element={<ResourcesPage />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
-                <Route path="settings/*" element={<SettingsPage />} />
+                <Route path="settings">
+                  <Route index element={<Navigate to="account" replace />} />
+                  <Route path=":section" element={<SettingsPage />} />
+                </Route>
+
                 <Route path="workspace" element={<WorkspacePage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Route>

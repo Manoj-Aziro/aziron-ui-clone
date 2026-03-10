@@ -10,6 +10,7 @@ import KeySection from '@/components/setting/api-key/KeySection';
 import { useAuthUser } from '@/hooks/use-auth';
 import { fetchUserProfile } from '@/services/userService';
 import { PROFILE_TABS } from '@/constants';
+import SupportSection from '@/components/setting/SupportSection';
 
 const getUserId = (user) =>
   user?.id ?? user?.user_id ?? user?.userId ?? user?.uuid ?? user?.userID ?? '';
@@ -86,8 +87,12 @@ export default function Settings() {
               <KeySection routeAction={routeAction} routeKeyName={routeAction} />
             </TabsContent>
 
+            <TabsContent value="support" className="mt-0">
+              <SupportSection />
+            </TabsContent>
+
             {PROFILE_TABS.filter(
-              (tab) => !['account', 'appearance', 'api-keys'].includes(tab.value)
+              (tab) => !['account', 'appearance', 'api-keys', 'support'].includes(tab.value)
             ).map((tab) => (
               <TabsContent key={tab.value} value={tab.value} className="mt-0">
                 <Card className="border-border/60 bg-card hover:bg-card">

@@ -694,7 +694,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     <>
       <AgentIcon avatar={avatar} />
       <div className="flex min-w-0 flex-col">
-        <span className="text-xs font-medium uppercase text-muted-foreground">Selected Agent</span>
+        {/* <span className="text-xs font-medium uppercase text-muted-foreground">Selected Agent</span> */}
         <span className="text-sm font-semibold text-foreground max-w-[180px] truncate">
           {agentName}
         </span>
@@ -1001,7 +1001,10 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                     <Panel minSize="25%" maxSize="50%" defaultSize="25%" className="pb-4">
                       {/* Upload error message */}
                       <SidebarFooter
-                        className={cn(classes.footer, 'h-full relative')}
+                        className={cn(
+                          classes.footer,
+                          'h-full relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background'
+                        )}
                         onDragEnter={handleDragEnter}
                         onDragLeave={handleDragLeave}
                         onDragOver={handleDragOver}

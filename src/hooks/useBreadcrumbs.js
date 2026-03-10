@@ -4,9 +4,26 @@ import { useLocation, matchPath } from 'react-router-dom';
 export const useBreadcrumbs = () => {
   const location = useLocation();
 
-  const match = ROUTE_BREADCRUMBS.find((route) =>
-    matchPath({ path: route.path, end: true }, location.pathname)
-  );
+  for (const route of ROUTE_BREADCRUMBS) {
+    const match = matchPath({ path: route.path, end: true }, location.pathname);
 
-  return match?.breadcrumbs || [];
+    if (match) {
+      const params = match.params;
+
+      const breadcrumbs = route.breadcrumbs.map((crumb) => {
+        if (crumb.title === 'Section' && params.section) {
+          return {
+            ...crumb,
+            title: params.section.charAt(0).toUpperCase() + params.section.slice(1),
+          };
+        }
+
+        return crumb;
+      });
+
+      return breadcrumbs;
+    }
+  }
+
+  return [];
 };

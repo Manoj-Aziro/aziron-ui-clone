@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { useTheme } from 'next-themes';
+
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+
 import {
   DEFAULT_COLOR_ID,
   DEFAULT_MODE_ID,
@@ -10,38 +12,71 @@ import {
   THEME_MODES,
   getThemeForSelection,
 } from '@/constants/theme-options';
+
 import { applyThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
+/* -------------------------------- */
+/* Tailwind Safe Class Maps         */
+/* -------------------------------- */
+
+const BORDER_CLASSES = {
+  white: 'border-white',
+  black: 'border-black',
+};
+
+const BG_CLASSES = {
+  white: 'bg-white',
+  black: 'bg-black',
+};
+
+const TEXT_CLASSES = {
+  white: 'text-white',
+  black: 'text-black',
+};
+
 export default function AppearanceSection() {
-  // Helper to get correct border color for selected mode
-  const getSelectedBorder = () => {
-    if (selectedMode === 'system') {
-      if (systemTheme === 'dark') return 'white';
-      return 'black';
-    }
-    if (selectedMode === 'dark') return 'white';
-    return 'black';
-  };
-
-  const getSelectedText = () => {
-    if (selectedMode === 'system') {
-      if (systemTheme === 'dark') return 'black';
-      return 'white';
-    }
-    if (selectedMode === 'dark') return 'black';
-    return 'white';
-  };
-
   const { theme, setTheme, systemTheme } = useTheme();
+
   const [mounted, setMounted] = useState(false);
   const [selectedColor, setSelectedColor] = useState(DEFAULT_COLOR_ID);
   const [selectedMode, setSelectedMode] = useState(DEFAULT_MODE_ID);
-  console.log(getSelectedText());
+
+  /* -------------------------------- */
+  /* Mount Fix for Next Themes        */
+  /* -------------------------------- */
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  /* -------------------------------- */
+  /* Selected Border Color            */
+  /* -------------------------------- */
+
+  const selectedBorder = useMemo(() => {
+    if (selectedMode === 'system') {
+      return systemTheme === 'dark' ? 'white' : 'black';
+    }
+
+    return selectedMode === 'dark' ? 'white' : 'black';
+  }, [selectedMode, systemTheme]);
+
+  /* -------------------------------- */
+  /* Selected Check Text Color        */
+  /* -------------------------------- */
+
+  const selectedText = useMemo(() => {
+    if (selectedMode === 'system') {
+      return systemTheme === 'dark' ? 'black' : 'white';
+    }
+
+    return selectedMode === 'dark' ? 'black' : 'white';
+  }, [selectedMode, systemTheme]);
+
+  /* -------------------------------- */
+  /* Sync Theme From Next Themes      */
+  /* -------------------------------- */
 
   const syncThemeSelection = useCallback((activeTheme) => {
     if (activeTheme === 'system') {
@@ -63,12 +98,14 @@ export default function AppearanceSection() {
   }, []);
 
   useEffect(() => {
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
 
     syncThemeSelection(theme ?? getThemeForSelection(DEFAULT_COLOR_ID, DEFAULT_MODE_ID));
-  }, [mounted, syncThemeSelection, systemTheme, theme]);
+  }, [mounted, theme, systemTheme, syncThemeSelection]);
+
+  /* -------------------------------- */
+  /* Update Theme                     */
+  /* -------------------------------- */
 
   const updateTheme = useCallback(
     (colorId, modeId) => {
@@ -97,27 +134,29 @@ export default function AppearanceSection() {
     [setTheme, systemTheme]
   );
 
+  /* -------------------------------- */
+  /* Color Select                     */
+  /* -------------------------------- */
+
   const handleColorSelect = (colorId) => {
-    if (colorId === selectedColor) {
-      return;
-    }
+    if (colorId === selectedColor) return;
 
     setSelectedColor(colorId);
     updateTheme(colorId, selectedMode);
   };
 
+  /* -------------------------------- */
+  /* Mode Select                      */
+  /* -------------------------------- */
+
   const handleModeSelect = (modeId) => {
-    if (modeId === selectedMode) {
-      return;
-    }
+    if (modeId === selectedMode) return;
 
     setSelectedMode(modeId);
     updateTheme(selectedColor, modeId);
   };
 
-  if (!mounted) {
-    return null;
-  }
+  if (!mounted) return null;
 
   return (
     <div className="space-y-6">
@@ -129,13 +168,14 @@ export default function AppearanceSection() {
         </CardHeader>
 
         <CardContent className="space-y-8">
+          {/* ---------------- Theme Colors ---------------- */}
+
           <div className="space-y-4">
             <CardDescription className="text-md text-secondary-foreground">
               Manage your appearance settings and preferences.
             </CardDescription>
-            <div>
-              <h3 className="text-base font-semibold">Theme Color</h3>
-            </div>
+
+            <h3 className="text-base font-semibold">Theme Color</h3>
 
             <div className="flex flex-wrap gap-4">
               {THEME_COLORS.map((color) => {
@@ -155,7 +195,7 @@ export default function AppearanceSection() {
                       className={cn(
                         'relative inline-flex h-9 w-9 items-center justify-center rounded-full border-2 transition-shadow',
                         isSelected
-                          ? `border-${getSelectedBorder()} shadow shadow-primary/30`
+                          ? `${BORDER_CLASSES[selectedBorder]} shadow shadow-primary/30`
                           : 'border-transparent'
                       )}
                     >
@@ -163,28 +203,30 @@ export default function AppearanceSection() {
                         className="h-7 w-7 rounded-full"
                         style={{ backgroundColor: color.swatch }}
                       />
+
                       {isSelected && (
                         <span
-                          className={`absolute -right-1 -top-1 inline-flex h-4 w-4  items-center justify-center rounded-full bg-${getSelectedBorder()} text-${getSelectedText()}`}
+                          className={cn(
+                            'absolute -right-1 -top-1 inline-flex h-3 w-3 items-center justify-center rounded-full',
+                            BG_CLASSES[selectedBorder],
+                            TEXT_CLASSES[selectedText]
+                          )}
                         >
-                          <Check className="h-3 w-3" />
+                          <Check className="h-2 w-2" />
                         </span>
                       )}
                     </span>
-                    {/* <div>
-                      <p className="text-sm font-medium">{color.name}</p>
-                      <p className="text-[12px] text-muted-foreground">{color.description}</p>
-                    </div> */}
                   </button>
                 );
               })}
             </div>
           </div>
 
+          {/* ---------------- Theme Mode ---------------- */}
+
           <div className="space-y-4">
-            <div>
-              <h3 className="text-base font-semibold">Theme Mode</h3>
-            </div>
+            <h3 className="text-base font-semibold">Theme Mode</h3>
+
             <div className="grid gap-4 sm:grid-cols-3">
               {THEME_MODES.map((mode) => {
                 const isSelected = selectedMode === mode.id;
@@ -203,7 +245,7 @@ export default function AppearanceSection() {
                       className={cn(
                         'relative mb-3 h-32 w-full overflow-hidden rounded-xl border-2 transition-all duration-200',
                         isSelected
-                          ? `${getSelectedBorder()} shadow-lg shadow-primary/20`
+                          ? `${BORDER_CLASSES[selectedBorder]} shadow-lg shadow-primary/20`
                           : 'border-border group-hover:border-foreground/40'
                       )}
                     >
@@ -216,16 +258,15 @@ export default function AppearanceSection() {
                         <span className={cn('h-3 w-full rounded-md', mode.preview.barPrimary)} />
                         <span className={cn('h-3 w-3/4 rounded-md', mode.preview.barSecondary)} />
                       </div>
+
                       {isSelected && (
                         <span className="absolute right-3 top-3 inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground">
                           <Check className="h-4 w-4" />
                         </span>
                       )}
                     </div>
-                    <div className="space-y-1">
-                      <p className="font-medium text-center">{mode.name}</p>
-                      {/* <p className="text-sm text-muted-foreground">{mode.description}</p> */}
-                    </div>
+
+                    <p className="font-medium text-center">{mode.name}</p>
                   </button>
                 );
               })}

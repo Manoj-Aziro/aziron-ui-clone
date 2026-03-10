@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
+import { ProviderIcon } from '@/components/icons/provider-icon';
 
 // ActionMenu for actions
 function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) {
@@ -57,7 +58,7 @@ function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) 
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-40 p-1" style={{ zIndex: 200 }}>
+        <PopoverContent align="end" className="w-40 p-0" style={{ zIndex: 200 }}>
           <button
             className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
             onClick={handleView}
@@ -65,27 +66,33 @@ function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) 
             <Eye className="h-4 w-4" />
             View
           </button>
-          <button
-            className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
-            onClick={handleAssignUser}
-          >
-            <Users className="h-4 w-4" />
-            Assign User
-          </button>
-          <button
-            className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
-            onClick={handleEdit}
-          >
-            <Edit className="h-4 w-4" />
-            Edit
-          </button>
-          <button
-            className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
-            onClick={handleDisable}
-          >
-            <Ban className="h-4 w-4" />
-            Disable
-          </button>
+          {onAssignUser && (
+            <button
+              className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+              onClick={handleAssignUser}
+            >
+              <Users className="h-4 w-4" />
+              Assign User
+            </button>
+          )}
+          {onEdit && (
+            <button
+              className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+              onClick={handleEdit}
+            >
+              <Edit className="h-4 w-4" />
+              Edit
+            </button>
+          )}
+          {onDisable && (
+            <button
+              className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+              onClick={handleDisable}
+            >
+              <Ban className="h-4 w-4" />
+              Disable
+            </button>
+          )}
           <div className="my-1 h-px bg-border" />
           <button
             className="w-full text-left px-3 py-2 hover:bg-destructive/10 text-destructive rounded text-sm flex items-center gap-2"
@@ -178,15 +185,7 @@ function ApiKeysTable({
         provider: 'openai',
         created_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 7).toISOString(),
         updated_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 2).toISOString(),
-      },
-      {
-        id: 'local-4',
-        key_name: 'Legacy key',
-        masked_api_key: 'sk-••••••••••••4',
-        provider: 'custom',
-        created_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 365).toISOString(),
-        updated_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 200).toISOString(),
-      },
+      }
     ];
   }, []);
 
@@ -201,6 +200,7 @@ function ApiKeysTable({
             checked={table.getIsAllPageRowsSelected()}
             onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
             aria-label="Select all"
+            className="border-border"
           />
         ),
         cell: ({ row }) => (
@@ -208,6 +208,7 @@ function ApiKeysTable({
             checked={row.getIsSelected()}
             onCheckedChange={(value) => row.toggleSelected(!!value)}
             aria-label="Select row"
+            className="border-border"
           />
         ),
         enableSorting: false,
@@ -218,24 +219,19 @@ function ApiKeysTable({
         header: 'Key Name',
         accessorKey: 'key_name',
         enableSorting: false,
-        size: 3,
-        minSize: 200,
+        size: 4,
+        minSize: 150,
         cell: ({ row }) => (
-          <div className="space-y-1">
-            <div className="">{row.original.key_name}</div>
-            <div className="text-xs text-muted-foreground font-mono">
-              {row.original.masked_api_key || '••••••••••••••••'}
+          <div className="space-y-1 flex items-center gap-2">
+            <ProviderIcon provider={row.original.provider} className="inline-block" />
+            <div>
+              <div>{row.original.key_name}</div>
+              <div className="text-xs text-muted-foreground font-mono">
+                {row.original.masked_api_key || '••••••••••••••••'}
+              </div>
             </div>
           </div>
         ),
-      },
-      {
-        header: 'Provider',
-        accessorKey: 'provider',
-        enableSorting: false,
-        size: 1.5,
-        minSize: 120,
-        cell: ({ getValue }) => <span className="text-sm capitalize">{getValue()}</span>,
       },
       {
         header: 'Created On',
@@ -261,9 +257,9 @@ function ApiKeysTable({
           <ActionMenu
             row={row}
             onView={onView}
-            onAssignUser={onAssignUser}
-            onEdit={onEdit}
-            onDisable={onDisable}
+            onAssignUser={undefined}
+            onEdit={undefined}
+            onDisable={undefined}
             onDelete={onDelete}
           />
         ),

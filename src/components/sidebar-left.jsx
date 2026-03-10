@@ -28,12 +28,14 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  useSidebar,
 } from '@/components/ui/sidebar';
 
 import { APP_NAME } from '@/constants';
 import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
 import { isAdminUser, useAuthActions, useAuthUser } from '@/hooks/use-auth';
 import { useNavigate } from 'react-router-dom';
+import { cn } from '@/lib/utils';
 
 const DEFAULT_DATA = {
   teams: [
@@ -183,6 +185,8 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   const navigate = useNavigate();
   const { logout } = useAuthActions();
   const isAdmin = isAdminUser(user);
+  const sidebar = useSidebar();
+  const isCollapsed = sidebar?.state === 'collapsed';
 
   const getUserLogo = (user) => {
     const { first_name, last_name } = user || {};
@@ -238,7 +242,12 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                   <ChevronUp className="ml-auto" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" className="w-[--radix-popper-anchor-width]">
+              <DropdownMenuContent
+                side="top"
+                align="end"
+                sideOffset={8}
+                className={cn('min-w-[10rem]', isCollapsed && 'translate-x-4')}
+              >
                 <DropdownMenuItem onSelect={handleOpenSettings}>
                   <span>Settings</span>
                 </DropdownMenuItem>

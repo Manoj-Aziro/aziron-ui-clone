@@ -7,12 +7,17 @@ import azironGroupedLogo from '@/assets/svg/aziron-logo-animated.svg';
 import { cn } from '@/lib/utils';
 import { SidebarMenu, SidebarMenuItem, useSidebar } from './ui/sidebar';
 
-export function TeamSwitcher() {
+export function TeamSwitcher({ azironName }) {
   const { theme } = useTheme();
   const navigate = useNavigate();
   const sidebar = useSidebar();
   const isCollapsed = sidebar?.state === 'collapsed';
-  const logoLabel = theme?.includes('dark') ? azironLabelWhite : azironLabelDark;
+  let logoLabel;
+  if (azironName) {
+    logoLabel = azironName;
+  } else {
+    logoLabel = theme?.includes('dark') ? azironLabelWhite : azironLabelDark;
+  }
 
   const handleNavigateHome = () => {
     navigate('/dashboard');
