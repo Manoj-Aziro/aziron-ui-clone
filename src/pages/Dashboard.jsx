@@ -51,6 +51,7 @@ export default function Dashboard() {
   const lastPersistedPayloadRef = useRef('');
   const persistTimeoutRef = useRef(null);
   const persistIdleCallbackRef = useRef(null);
+  const activeRequestRef = useRef(null);
 
   const { conversations, conversationOrder, activeConversationId } = useSelector(
     (state) => state.dashboardChat
@@ -425,6 +426,13 @@ export default function Dashboard() {
     setInputValue(event.target.value);
   }, []);
 
+  const handleStopMessage = useCallback(() => {
+    if (activeRequestRef.current) {
+      activeRequestRef.current.abort();
+      activeRequestRef.current = null;
+    }
+  }, []);
+
   const handleSend = useCallback(
     async (eventOrMessage) => {
       // Handle both event objects and direct message strings
@@ -472,7 +480,7 @@ export default function Dashboard() {
 
       setIsSending(true);
       try {
-        await dispatch(
+        const request = dispatch(
           sendDashboardMessage({
             conversationId: targetConversationId,
             message: trimmed,
@@ -484,6 +492,9 @@ export default function Dashboard() {
             vaultKeys: allVaults?.map((v) => v.key) || [],
           })
         );
+        activeRequestRef.current = request;
+        await request;
+        activeRequestRef.current = null;
       } finally {
         setIsSending(false);
       }
@@ -582,6 +593,7 @@ export default function Dashboard() {
         onSubmit={handleSend}
         onKeyDown={handleComposerKeyDown}
         isSubmitting={isSubmitting}
+        onStopMessage={handleStopMessage}
         selectedModel={selectedModel}
         onSelectModel={setSelectedModel}
         modelSections={modelSections}
@@ -608,6 +620,7 @@ export default function Dashboard() {
       onInputChange={handleInputChange}
       onSubmit={handleSend}
       isSubmitting={isSubmitting}
+      onStopMessage={handleStopMessage}
       selectedModel={selectedModel}
       onSelectModel={setSelectedModel}
       modelSections={modelSections}
