@@ -149,6 +149,17 @@ export const voidInvoice = createAsyncThunk(
   }
 );
 
+export const bulkUploadInvoices = createAsyncThunk(
+  'invoice/bulkUploadInvoices',
+  async (file, { rejectWithValue }) => {
+    try {
+      return await invoiceApi.bulkUploadInvoices(file);
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
 const invoiceSlice = createSlice({
   name: 'invoice',
   initialState: initialInvoiceState,
