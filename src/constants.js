@@ -363,3 +363,5 @@ export const ADD_COLLECTIONS = 'add-collections';
 export const K_H_UPLOAD = 'k-h-upload';
 
 export const K_H_ERR = 'k-h-err';
+
+export const CONV_HISTORY = 'conv-history';

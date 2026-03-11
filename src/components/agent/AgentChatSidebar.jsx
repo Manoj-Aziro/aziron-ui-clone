@@ -26,7 +26,7 @@ import FileUploadPreview from '@/components/file-upload-preview';
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
 import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
-import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
+import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES, CONV_HISTORY } from '@/constants';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
@@ -248,7 +248,7 @@ export default function AgentChatSidebar({ agent, onClose, ...props }) {
 
   const invalidateQuery = useEffectEvent((msgLength) => {
     if (msgLength === 3) {
-      queryClient.invalidateQueries(['conv-history', agent?.id]);
+      queryClient.invalidateQueries({ queryKey: [CONV_HISTORY, agent?.id] });
     }
   });
 

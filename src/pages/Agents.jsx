@@ -183,7 +183,7 @@ function AgentsSkeleton() {
       {Array.from({ length: 12 }).map((_, index) => (
         <Card
           key={index}
-          className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border shimmer-bg hover:bg-card"
+          className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border hover:bg-card"
         >
           <CardHeader className="flex flex-row items-start gap-3 p-2">
             <Skeleton className="h-10 w-10 rounded-xl" />

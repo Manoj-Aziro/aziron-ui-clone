@@ -18,6 +18,7 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from './ui/sidebar';
+import { CONV_HISTORY } from '@/constants';
 
 async function handleHistorySelect(historyItem, dispatch, selectedAgent, authenticatedUserId) {
   if (!historyItem?.id) {
@@ -82,12 +83,10 @@ export default function ConvHistory() {
     isLoading,
     error,
   } = useQuery({
-    queryKey: ['conv-history', selectedAgent?.id],
+    queryKey: [CONV_HISTORY, selectedAgent?.id],
     queryFn: async () => await getAndProcessConvHistory(selectedAgent, authenticatedUserId),
     enabled: !!selectedAgent,
   });
-
-  const isRecent = isLoading ? true : agntHist?.length > 0;
 
   if (state === 'collapsed') return null;
 
@@ -97,39 +96,35 @@ export default function ConvHistory() {
     <SidebarGroup className={cn('p-0')}>
       <SidebarGroupLabel>RECENT</SidebarGroupLabel>
 
-      {!isRecent && <div className="text-xs text-muted-foreground">No recent conversations</div>}
-
-      {isRecent && (
-        <StateRenderer isLoading={isLoading} error={error}>
-          <SidebarMenu className="max-h-48 overflow-y-auto">
-            <SidebarMenuItem>
-              <SidebarMenuSub>
-                {agntHist?.map((hist) => (
-                  <SidebarMenuSubItem key={hist.id}>
-                    <SidebarMenuSubButton
-                      asChild
-                      className={cn(
-                        'justify-start bg-transparent',
-                        agentChats?.[selectedAgent.id]?.conversationId === hist.id && 'bg-primary'
-                      )}
+      <StateRenderer isLoading={isLoading} error={error}>
+        <SidebarMenu className="max-h-48 overflow-y-auto">
+          <SidebarMenuItem>
+            <SidebarMenuSub>
+              {agntHist?.map((hist) => (
+                <SidebarMenuSubItem key={hist.id}>
+                  <SidebarMenuSubButton
+                    asChild
+                    className={cn(
+                      'justify-start bg-transparent',
+                      agentChats?.[selectedAgent.id]?.conversationId === hist.id && 'bg-primary'
+                    )}
+                  >
+                    <Button
+                      variant="outline"
+                      className="w-full text-left border-none"
+                      onClick={() =>
+                        handleHistorySelect(hist, dispatch, selectedAgent, authenticatedUserId)
+                      }
                     >
-                      <Button
-                        variant="outline"
-                        className="w-full text-left border-none"
-                        onClick={() =>
-                          handleHistorySelect(hist, dispatch, selectedAgent, authenticatedUserId)
-                        }
-                      >
-                        <span className="truncate text-sm">{hist.text}</span>{' '}
-                      </Button>
-                    </SidebarMenuSubButton>
-                  </SidebarMenuSubItem>
-                ))}
-              </SidebarMenuSub>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </StateRenderer>
-      )}
+                      <span className="truncate text-sm">{hist.text}</span>{' '}
+                    </Button>
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              ))}
+            </SidebarMenuSub>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </StateRenderer>
     </SidebarGroup>
   );
 }

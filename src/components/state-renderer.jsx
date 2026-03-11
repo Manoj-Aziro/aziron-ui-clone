@@ -7,29 +7,30 @@ import { Button } from './ui/button';
  * StateRenderer
  *
  * Renders one of:
- * - loadingComponent when `loading` is true
- * - errorComponent when `error` is truthy
- * - emptyComponent when children is null/undefined/empty
+ * - loadingComponent when `isLoading` is true
+ * - errorComponent when `error` is truthy (if omitted a DefaultError UI is rendered)
+ * - emptyComponent when children is null/undefined/empty (determined via React.Children.count)
  * - children when ready
  *
  * Props:
- * - loading: boolean
+ * - isLoading: boolean
  * - error: boolean | object | string
  * - children: React node (data UI)
  * - loadingComponent: optional node to render while loading
- * - errorComponent: optional node to render on error (if omitted a basic message + optional retry is shown)
+ * - errorComponent: optional node to render on error (if omitted a DefaultError is used)
  * - emptyComponent: optional node to render when children is falsy
- * - onRetry: optional function to call for retry action
+ * - onRetry: optional function to call for retry action (passed to default error UI when used)
  */
 export default function StateRenderer({
   isLoading,
   error,
   children,
   loadingComponent,
-  errorComponent,
+  errorComponent = <DefaultError />,
   emptyComponent,
   onRetry,
 }) {
+  console.log(error, 'test error');
   if (isLoading) {
     return loadingComponent ?? <LoadingScreen />;
   }
@@ -79,5 +80,32 @@ StateRenderer.defaultProps = {
   loadingComponent: null,
   errorComponent: null,
   emptyComponent: null,
+  onRetry: undefined,
+};
+
+function DefaultError({ message, onRetry }) {
+  return (
+    <div className="p-4 text-center">
+      <div className="mb-2 text-sm font-medium text-destructive">
+        {message ?? 'Something went wrong'}
+      </div>
+      {onRetry ? (
+        <div>
+          <Button variant="ghost" size="sm" onClick={onRetry}>
+            Retry
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+DefaultError.propTypes = {
+  message: PropTypes.string,
+  onRetry: PropTypes.func,
+};
+
+DefaultError.defaultProps = {
+  message: 'Something went wrong',
   onRetry: undefined,
 };
