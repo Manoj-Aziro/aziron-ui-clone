@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { bulkUploadInvoices } from '@/redux/slices/invoiceSlice';
 import * as invoiceApi from '@/services/invoiceApiService';
 import { validateFile } from '@/utils';
+import { downloadBlob } from '@/utils/download-util';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import DropZone from '@/components/drop-zone';
 
@@ -29,19 +30,10 @@ import {
   TableRow,
 } from '@/components/ui/table';
 
-const POLL_INTERVAL_MS = 2000;
+const POLL_INTERVAL_MS = 3000;
 const CSV_MIME_TYPES = ['text/csv', 'application/csv', 'application/vnd.ms-excel'];
 const CSV_TEMPLATE_HEADERS =
   'invoice_number,customer_name,project_name,invoice_date,due_date,currency,gross_revenue,description';
-
-function downloadBlob(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 /** Parse the error CSV blob into row objects for table rendering */
 async function parseErrorCsv(blob) {
@@ -78,7 +70,7 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
 
   const stopPolling = useCallback(() => {
     if (pollRef.current) {
-      clearInterval(pollRef.current);
+      clearTimeout(pollRef.current);
       pollRef.current = null;
     }
   }, []);
@@ -106,7 +98,11 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
   const validateCsvFile = useCallback((f) => {
     const isCsv = CSV_MIME_TYPES.includes(f.type) || f.name.toLowerCase().endsWith('.csv');
     if (!isCsv) return 'Only CSV files are supported.';
-    const sizeError = validateFile(f, { maxSizeMB: 5, allowedMimeTypes: CSV_MIME_TYPES });
+    const sizeError = validateFile(f, {
+      maxSizeMB: 5,
+      allowedMimeTypes: CSV_MIME_TYPES,
+      acceptedExtensions: '.csv',
+    });
     return sizeError ?? null;
   }, []);
 
@@ -153,30 +149,35 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
 
   const startPolling = useCallback(
     (jobId) => {
-      pollRef.current = setInterval(async () => {
-        try {
-          const status = await invoiceApi.getBulkUploadStatus(jobId);
-          setJobStatus(status);
+      const scheduleNext = () => {
+        pollRef.current = setTimeout(async () => {
+          try {
+            const status = await invoiceApi.getBulkUploadStatus(jobId);
+            setJobStatus(status);
 
-          if (status.status === 'completed' || status.status === 'failed') {
-            stopPolling();
-            setPhase('done');
+            if (status.status === 'completed' || status.status === 'failed') {
+              stopPolling();
+              setPhase('done');
 
-            if (status.status === 'completed' && !status.has_errors) {
-              toast.success(
-                `Bulk upload complete — ${status.created_invoice_count} invoice(s) created.`
-              );
-              onSuccess?.();
-            } else if (status.has_errors) {
-              await finishWithErrors(jobId);
+              if (status.status === 'completed' && !status.has_errors) {
+                toast.success(
+                  `Bulk upload complete — ${status.created_invoice_count} invoice(s) created.`
+                );
+                onSuccess?.();
+              } else if (status.has_errors) {
+                await finishWithErrors(jobId);
+              }
+            } else {
+              scheduleNext();
             }
+          } catch (err) {
+            stopPolling();
+            setUploadError(getErrorMessage(err, 'Failed to fetch job status.'));
+            setPhase('done');
           }
-        } catch (err) {
-          stopPolling();
-          setUploadError(getErrorMessage(err, 'Failed to fetch job status.'));
-          setPhase('done');
-        }
-      }, POLL_INTERVAL_MS);
+        }, POLL_INTERVAL_MS);
+      };
+      scheduleNext();
     },
     [stopPolling, onSuccess, finishWithErrors]
   );

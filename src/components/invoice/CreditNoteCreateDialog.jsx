@@ -72,10 +72,12 @@ export function CreditNoteCreateDialog({
   // effectively reduces the GST-inclusive outstanding by amount × gstMultiplier.
   const invoiceBase =
     (Number(invoice?.gross_revenue) || 0) + (Number(invoice?.reimbursement_amount) || 0);
+  const totalWithGst =
+    Number(invoice?.total_amount) ||
+    Number(invoice?.total_invoice_value) ||
+    (invoiceBase + (Number(invoice?.gst_amount) || 0));
   const gstMultiplier =
-    invoiceBase > 0 && (Number(invoice?.gst_amount) || 0) > 0
-      ? (Number(invoice?.total_invoice_value) || invoiceBase) / invoiceBase
-      : 1.0;
+    invoiceBase > 0 && totalWithGst > 0 ? totalWithGst / invoiceBase : 1.0;
 
   // In edit mode, outstanding already excludes the existing credit note.
   // Add back the original base amount (× multiplier to get GST-inclusive) so the
