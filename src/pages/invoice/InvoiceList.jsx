@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Filter, X } from 'lucide-react';
+import { Plus, Filter, X, Upload } from 'lucide-react';
 import {
   createColumnHelper,
   flexRender,
@@ -54,6 +54,7 @@ import { useFilterState } from '@/hooks/useFilterState';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { findEntityNameById } from './shared/entityLookup';
 import { resolveInvoiceId } from './shared/invoiceIdentity';
+import { BulkInvoiceUploadDialog } from '@/components/invoice/BulkInvoiceUploadDialog';
 
 const columnHelper = createColumnHelper();
 const DEFAULT_INVOICE_LIST_SORT = '-created_at';
@@ -138,6 +139,7 @@ export default function InvoiceList() {
   const { projects } = useSelector((state) => state.project);
   const [sorting, setSorting] = useState([]);
   const [showFilters, setShowFilters] = useState(false);
+  const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
   const {
     filters: localFilters,
     setFilter,
@@ -323,6 +325,10 @@ export default function InvoiceList() {
             >
               <Filter className="h-4 w-4 mr-2" />
               {showFilters ? 'Hide Filters' : 'Show Filters'}
+            </Button>
+            <Button variant="outline" onClick={() => setBulkUploadOpen(true)}>
+              <Upload className="h-4 w-4 mr-2" />
+              Bulk Upload
             </Button>
             <Button variant="outline" onClick={() => navigate('/invoices/create')}>
               <Plus className="h-4 w-4 mr-2" />
@@ -520,6 +526,13 @@ export default function InvoiceList() {
           <DataTablePagination table={table} />
         </div>
       )}
+      <BulkInvoiceUploadDialog
+        open={bulkUploadOpen}
+        onOpenChange={setBulkUploadOpen}
+        onSuccess={() =>
+          dispatch(fetchInvoices(withInvoiceListSort({ ...filters, page: 1, limit: pagination.limit })))
+        }
+      />
     </section>
   );
 }

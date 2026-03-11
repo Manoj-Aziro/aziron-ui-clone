@@ -173,6 +173,26 @@ export const markInvoicePaid = async (id) => {
   return response.data;
 };
 
+// Invoice Bulk Upload
+export const bulkUploadInvoices = async (file) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.INVOICE_BULK_UPLOAD, formData);
+  return response.data;
+};
+
+export const getBulkUploadStatus = async (jobId) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICE_BULK_UPLOAD_STATUS(jobId));
+  return response.data;
+};
+
+export const getBulkUploadErrors = async (jobId) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICE_BULK_UPLOAD_ERRORS(jobId), {
+    responseType: 'blob',
+  });
+  return response.data;
+};
+
 // ============================================
 // PAYMENT APIs
 // ============================================
