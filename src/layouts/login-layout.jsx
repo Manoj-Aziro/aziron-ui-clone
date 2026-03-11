@@ -13,7 +13,7 @@ export default function LoginLayout() {
         <div className="absolute inset-0">
           <NeuralBackground />
         </div>
-        <div className="relative flex w-full flex-col items-center justify-center px-4">
+        <div className="relative flex w-full flex-col items-center justify-center px-4  w-full min-h-screen overflow-y-auto">
           <div className="absolute inset-0 -z-10 w-full rounded-lg" />
           <div className="relative z-10 w-full max-w-sm">
             <Outlet />

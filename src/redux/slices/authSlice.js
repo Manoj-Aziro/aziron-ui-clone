@@ -32,11 +32,10 @@ export const login = createAsyncThunk(
         { username, password },
         config
       );
-
       return response.data;
     } catch (error) {
-      if (error.response && error.response.data) {
-        return rejectWithValue(error.response.data);
+      if (error.response && error.response.data && error.response.data.error) {
+        return rejectWithValue(error.response.data.error);
       } else {
         return rejectWithValue(error.message);
       }

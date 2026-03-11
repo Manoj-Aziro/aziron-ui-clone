@@ -159,10 +159,10 @@ export default function Login() {
       if (login.fulfilled.match(result)) {
         navigate('/dashboard', { replace: true });
       } else {
-        throw new Error(result.error?.message || 'Login failed');
+        setFormError(result.payload || 'unable to login');
       }
     } catch (err) {
-      setFormError(err.message);
+      setFormError(err.message || 'Unable to login. Please try again later.');
     } finally {
       setSubmitting(false);
     }
