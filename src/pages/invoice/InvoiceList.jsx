@@ -45,13 +45,27 @@ import {
 import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
+import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
+import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { InvoiceTableActions } from '@/components/invoice/InvoiceTableActions';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { DataTablePagination } from '@/components/ui/pagination';
+import { useFilterState } from '@/hooks/useFilterState';
 import { getErrorMessage } from '@/lib/getErrorMessage';
+import { findEntityNameById } from './shared/entityLookup';
+import { resolveInvoiceId } from './shared/invoiceIdentity';
 
 const columnHelper = createColumnHelper();
 const DEFAULT_INVOICE_LIST_SORT = '-created_at';
+const INITIAL_INVOICE_FILTERS = {
+  status: '',
+  customer_id: '',
+  project_id: '',
+  division: '',
+  team: '',
+  date_from: '',
+  date_to: '',
+};
 
 const normalizeInvoiceListSort = (sort) => {
   if (!sort) return DEFAULT_INVOICE_LIST_SORT;
@@ -68,18 +82,6 @@ const withInvoiceListSort = (params = {}) => ({
   ...params,
   sort: normalizeInvoiceListSort(params.sort),
 });
-
-const resolveInvoiceId = (invoice) => {
-  const candidate = invoice?.id ?? invoice?.invoice_id;
-  if (candidate == null) return null;
-
-  const normalized = String(candidate).trim();
-  if (!normalized || normalized === 'undefined' || normalized === 'null') {
-    return null;
-  }
-
-  return normalized;
-};
 
 const parseInvoiceDate = (value) => {
   if (!value) return null;
@@ -136,26 +138,19 @@ export default function InvoiceList() {
   const { projects } = useSelector((state) => state.project);
   const [sorting, setSorting] = useState([]);
   const [showFilters, setShowFilters] = useState(false);
-
-  const [localFilters, setLocalFilters] = useState({
-    status: '',
-    customer_id: '',
-    project_id: '',
-    division: '',
-    team: '',
-    date_from: '',
-    date_to: '',
-  });
+  const {
+    filters: localFilters,
+    setFilter,
+    replaceFilters,
+  } = useFilterState(INITIAL_INVOICE_FILTERS);
 
   useEffect(() => {
     dispatch(fetchInvoices(withInvoiceListSort({ ...filters, page: 1, limit: 25 })));
     dispatch(fetchCustomers());
     dispatch(fetchProjects());
+    // Initial list load intentionally reuses the persisted Redux filters only once on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
-
-  const handleFilterChange = (key, value) => {
-    setLocalFilters((prev) => ({ ...prev, [key]: value }));
-  };
 
   const handleApplyFilters = () => {
     dispatch(setFilters(localFilters));
@@ -165,17 +160,8 @@ export default function InvoiceList() {
   };
 
   const handleClearFilters = () => {
-    const emptyFilters = {
-      status: '',
-      customer_id: '',
-      project_id: '',
-      division: '',
-      team: '',
-      date_from: '',
-      date_to: '',
-    };
-    setLocalFilters(emptyFilters);
-    dispatch(setFilters(emptyFilters));
+    replaceFilters(INITIAL_INVOICE_FILTERS);
+    dispatch(setFilters(INITIAL_INVOICE_FILTERS));
     dispatch(fetchInvoices(withInvoiceListSort({ page: 1, limit: pagination.limit })));
   };
 
@@ -198,13 +184,11 @@ export default function InvoiceList() {
   };
 
   const getCustomerName = (customerId) => {
-    const customer = customers.find((c) => c.id === customerId);
-    return customer?.name || 'Unknown';
+    return findEntityNameById(customers, customerId);
   };
 
   const getProjectName = (projectId) => {
-    const project = projects.find((p) => p.id === projectId);
-    return project?.name || 'Unknown';
+    return findEntityNameById(projects, projectId);
   };
 
   const sortedInvoices = useMemo(
@@ -328,142 +312,142 @@ export default function InvoiceList() {
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="space-y-2 flex justify-between items-start">
-        <div>
-          <h1 className="text-3xl font-semibold text-foreground">Invoices</h1>
-          <p className="text-muted-foreground">Manage and track all customer invoices</p>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant={showFilters ? 'default' : 'outline'}
-            onClick={() => setShowFilters(!showFilters)}
-          >
-            <Filter className="h-4 w-4 mr-2" />
-            {showFilters ? 'Hide Filters' : 'Show Filters'}
-          </Button>
-          <Button variant="outline" onClick={() => navigate('/invoices/create')}>
-            <Plus className="h-4 w-4 mr-2" />
-            Create Invoice
-          </Button>
-        </div>
-      </header>
+      <InvoicePageHeader
+        title="Invoices"
+        description="Manage and track all customer invoices"
+        actions={
+          <>
+            <Button
+              variant={showFilters ? 'default' : 'outline'}
+              onClick={() => setShowFilters(!showFilters)}
+            >
+              <Filter className="h-4 w-4 mr-2" />
+              {showFilters ? 'Hide Filters' : 'Show Filters'}
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/invoices/create')}>
+              <Plus className="h-4 w-4 mr-2" />
+              Create Invoice
+            </Button>
+          </>
+        }
+      />
 
-      {/* Filter Bar */}
-      {showFilters && (
-        <div className="rounded-lg border bg-card p-4 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Status</label>
-              <Select
-                value={localFilters.status}
-                onValueChange={(value) => handleFilterChange('status', value)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="All Statuses" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">All Statuses</SelectItem>
-                  <SelectItem value="draft">Draft</SelectItem>
-                  <SelectItem value="submitted">Submitted</SelectItem>
-                  <SelectItem value="approved">Approved</SelectItem>
-                  <SelectItem value="finalized">Finalized</SelectItem>
-                  <SelectItem value="paid">Paid</SelectItem>
-                  <SelectItem value="voided">Voided</SelectItem>
-                  <SelectItem value="overdue">Overdue</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Customer</label>
-              <EntitySearchSelect
-                value={localFilters.customer_id}
-                onValueChange={(value) => handleFilterChange('customer_id', value)}
-                placeholder="All Customers"
-                searchPlaceholder="Search customer..."
-                emptyText="No customers found"
-                options={[
-                  { value: '', label: 'All Customers' },
-                  ...customers.map((customer) => ({
-                    value: customer.id,
-                    label: customer.name,
-                  })),
-                ]}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Project</label>
-              <EntitySearchSelect
-                value={localFilters.project_id}
-                onValueChange={(value) => handleFilterChange('project_id', value)}
-                placeholder="All Projects"
-                searchPlaceholder="Search project..."
-                emptyText="No projects found"
-                options={[
-                  { value: '', label: 'All Projects' },
-                  ...projects.map((project) => ({
-                    value: project.id,
-                    label: project.name,
-                  })),
-                ]}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Division</label>
-              <Select
-                value={localFilters.division}
-                onValueChange={(value) => handleFilterChange('division', value)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="All Divisions" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">All Divisions</SelectItem>
-                  <SelectItem value="Aziro India">Aziro India</SelectItem>
-                  <SelectItem value="Aziro US">Aziro US</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Team</label>
-              <Input
-                placeholder="Team name"
-                value={localFilters.team}
-                onChange={(e) => handleFilterChange('team', e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Date From</label>
-              <Input
-                type="date"
-                value={localFilters.date_from}
-                onChange={(e) => handleFilterChange('date_from', e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Date To</label>
-              <Input
-                type="date"
-                value={localFilters.date_to}
-                onChange={(e) => handleFilterChange('date_to', e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="flex gap-2">
+      <InvoiceFilterCard
+        visible={showFilters}
+        actions={
+          <>
             <Button onClick={handleApplyFilters}>Apply Filters</Button>
             <Button variant="outline" onClick={handleClearFilters}>
               <X className="h-4 w-4 mr-2" />
               Clear Filters
             </Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Status</label>
+            <Select
+              value={localFilters.status}
+              onValueChange={(value) => setFilter('status', value)}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="All Statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">All Statuses</SelectItem>
+                <SelectItem value="draft">Draft</SelectItem>
+                <SelectItem value="submitted">Submitted</SelectItem>
+                <SelectItem value="approved">Approved</SelectItem>
+                <SelectItem value="finalized">Finalized</SelectItem>
+                <SelectItem value="paid">Paid</SelectItem>
+                <SelectItem value="voided">Voided</SelectItem>
+                <SelectItem value="overdue">Overdue</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Customer</label>
+            <EntitySearchSelect
+              value={localFilters.customer_id}
+              onValueChange={(value) => setFilter('customer_id', value)}
+              placeholder="All Customers"
+              searchPlaceholder="Search customer..."
+              emptyText="No customers found"
+              options={[
+                { value: '', label: 'All Customers' },
+                ...customers.map((customer) => ({
+                  value: customer.id,
+                  label: customer.name,
+                })),
+              ]}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Project</label>
+            <EntitySearchSelect
+              value={localFilters.project_id}
+              onValueChange={(value) => setFilter('project_id', value)}
+              placeholder="All Projects"
+              searchPlaceholder="Search project..."
+              emptyText="No projects found"
+              options={[
+                { value: '', label: 'All Projects' },
+                ...projects.map((project) => ({
+                  value: project.id,
+                  label: project.name,
+                })),
+              ]}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Division</label>
+            <Select
+              value={localFilters.division}
+              onValueChange={(value) => setFilter('division', value)}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="All Divisions" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">All Divisions</SelectItem>
+                <SelectItem value="Aziro India">Aziro India</SelectItem>
+                <SelectItem value="Aziro US">Aziro US</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Team</label>
+            <Input
+              placeholder="Team name"
+              value={localFilters.team}
+              onChange={(e) => setFilter('team', e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Date From</label>
+            <Input
+              type="date"
+              value={localFilters.date_from}
+              onChange={(e) => setFilter('date_from', e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Date To</label>
+            <Input
+              type="date"
+              value={localFilters.date_to}
+              onChange={(e) => setFilter('date_to', e.target.value)}
+            />
           </div>
         </div>
-      )}
+      </InvoiceFilterCard>
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">

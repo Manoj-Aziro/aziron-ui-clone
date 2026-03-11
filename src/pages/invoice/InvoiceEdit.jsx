@@ -35,12 +35,8 @@ import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
+import { isValidInvoiceId } from './shared/invoiceIdentity';
 
-const isValidInvoiceId = (value) => {
-  if (value == null) return false;
-  const normalized = String(value).trim();
-  return normalized !== '' && normalized !== 'undefined' && normalized !== 'null';
-};
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 export default function InvoiceEdit() {

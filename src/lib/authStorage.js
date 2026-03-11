@@ -11,6 +11,8 @@ const sanitizeAuthState = (authState) => ({
   user: authState?.user ?? null,
 });
 
+export const selectPersistableAuth = (authState) => sanitizeAuthState(authState);
+
 export const loadAuthState = () => {
   if (!isBrowser()) {
     return undefined;
@@ -54,7 +56,7 @@ export const persistAuthState = (authState) => {
   }
 
   try {
-    const serialized = JSON.stringify(sanitizeAuthState(authState));
+    const serialized = JSON.stringify(selectPersistableAuth(authState));
     window.localStorage.setItem(AUTH_STORAGE_KEY, serialized);
   } catch (error) {
     console.warn('Failed to persist auth state', error);

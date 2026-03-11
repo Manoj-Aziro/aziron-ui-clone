@@ -9,8 +9,8 @@ const PopoverTrigger = PopoverPrimitive.Trigger;
 
 const PopoverAnchor = PopoverPrimitive.Anchor;
 
-const PopoverContent = React.forwardRef(
-  ({ className, align = 'center', sideOffset = 4, ...props }, ref) => (
+function PopoverContent({ ref, className, align = 'center', sideOffset = 4, ...props }) {
+  return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
         ref={ref}
@@ -23,8 +23,8 @@ const PopoverContent = React.forwardRef(
         {...props}
       />
     </PopoverPrimitive.Portal>
-  )
-);
+  );
+}
 PopoverContent.displayName = PopoverPrimitive.Content.displayName;
 
 export { Popover, PopoverTrigger, PopoverContent, PopoverAnchor };

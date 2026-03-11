@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import {
   BarChart,
   Bar,
@@ -45,22 +44,28 @@ import {
 } from '@/components/ui/table';
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from '@/components/ui/empty';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
+import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
+import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
+import { ReportMetricCards } from '@/components/invoice/reports/ReportMetricCards';
+import { useFilterState } from '@/hooks/useFilterState';
 
 const columnHelper = createColumnHelper();
+const INITIAL_REVENUE_FILTERS = {
+  date_from: '',
+  date_to: '',
+  group_by: 'month',
+};
 
 export default function RevenueReport() {
   const dispatch = useDispatch();
-  const navigate = useNavigate();
   const { revenue, loading } = useSelector((state) => state.report);
   const [sorting, setSorting] = useState([]);
-  const [filters, setFilters] = useState({
-    date_from: '',
-    date_to: '',
-    group_by: 'month',
-  });
+  const { filters, setFilter, replaceFilters } = useFilterState(INITIAL_REVENUE_FILTERS);
 
   useEffect(() => {
     dispatch(fetchRevenueReport(filters));
+    // Keep the initial fetch on mount; subsequent filter requests are user-triggered via Apply.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
 
   const handleApplyFilters = () => {
@@ -68,9 +73,8 @@ export default function RevenueReport() {
   };
 
   const handleClearFilters = () => {
-    const defaultFilters = { date_from: '', date_to: '', group_by: 'month' };
-    setFilters(defaultFilters);
-    dispatch(fetchRevenueReport(defaultFilters));
+    replaceFilters(INITIAL_REVENUE_FILTERS);
+    dispatch(fetchRevenueReport(INITIAL_REVENUE_FILTERS));
   };
 
   const handleExport = () => {
@@ -156,37 +160,36 @@ export default function RevenueReport() {
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="space-y-4">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="sm" onClick={() => navigate('/invoice-reports')}>
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Reports
-          </Button>
-        </div>
-
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-3xl font-semibold text-foreground">Revenue Analysis</h1>
-            <p className="text-muted-foreground mt-1">
-              Analyze revenue trends by month, division, or team
-            </p>
-          </div>
+      <InvoicePageHeader
+        title="Revenue Analysis"
+        description="Analyze revenue trends by month, division, or team"
+        backHref="/invoice-reports"
+        backLabel="Back to Reports"
+        actions={
           <Button variant="outline" onClick={handleExport}>
             <Download className="h-4 w-4 mr-2" />
             Export CSV
           </Button>
-        </div>
-      </header>
+        }
+      />
 
-      {/* Filters */}
-      <div className="rounded-lg border bg-card p-4">
+      <InvoiceFilterCard
+        actions={
+          <>
+            <Button onClick={handleApplyFilters}>Apply</Button>
+            <Button variant="outline" onClick={handleClearFilters}>
+              Clear
+            </Button>
+          </>
+        }
+      >
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div className="space-y-2">
             <label className="text-sm font-medium">Date From</label>
             <Input
               type="date"
               value={filters.date_from}
-              onChange={(e) => setFilters({ ...filters, date_from: e.target.value })}
+              onChange={(e) => setFilter('date_from', e.target.value)}
             />
           </div>
 
@@ -195,7 +198,7 @@ export default function RevenueReport() {
             <Input
               type="date"
               value={filters.date_to}
-              onChange={(e) => setFilters({ ...filters, date_to: e.target.value })}
+              onChange={(e) => setFilter('date_to', e.target.value)}
             />
           </div>
 
@@ -203,7 +206,7 @@ export default function RevenueReport() {
             <label className="text-sm font-medium">Group By</label>
             <Select
               value={filters.group_by}
-              onValueChange={(value) => setFilters({ ...filters, group_by: value })}
+              onValueChange={(value) => setFilter('group_by', value)}
             >
               <SelectTrigger>
                 <SelectValue />
@@ -215,33 +218,19 @@ export default function RevenueReport() {
               </SelectContent>
             </Select>
           </div>
-
-          <div className="space-y-2 flex items-end gap-2">
-            <Button onClick={handleApplyFilters}>Apply</Button>
-            <Button variant="outline" onClick={handleClearFilters}>
-              Clear
-            </Button>
-          </div>
         </div>
-      </div>
+      </InvoiceFilterCard>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Total Revenue</p>
-          <p className="text-3xl font-bold mt-2">₹{totalRevenue.toLocaleString()}</p>
-        </div>
-
-        <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Average per {filters.group_by}</p>
-          <p className="text-3xl font-bold mt-2">₹{averageRevenue.toLocaleString()}</p>
-        </div>
-
-        <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Data Points</p>
-          <p className="text-3xl font-bold mt-2">{revenueData.length}</p>
-        </div>
-      </div>
+      <ReportMetricCards
+        items={[
+          { label: 'Total Revenue', value: `₹${totalRevenue.toLocaleString()}` },
+          {
+            label: `Average per ${filters.group_by}`,
+            value: `₹${averageRevenue.toLocaleString()}`,
+          },
+          { label: 'Data Points', value: revenueData.length },
+        ]}
+      />
 
       {/* Revenue Chart */}
       {revenueData.length === 0 ? (
