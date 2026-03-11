@@ -22,6 +22,7 @@ export const messagePropType = PropTypes.shape({
   role: PropTypes.oneOf(['user', 'assistant']).isRequired,
   content: PropTypes.string.isRequired,
   error: PropTypes.bool,
+  aborted: PropTypes.bool,
   metadata: PropTypes.object,
 });
 

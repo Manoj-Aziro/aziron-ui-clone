@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { Loader2, Send } from 'lucide-react';
+import { Loader2, Send, Square } from 'lucide-react';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ function ChatView({
   onInputChange,
   onSubmit,
   isSubmitting,
+  onStopMessage,
   selectedModel,
   onSelectModel,
   modelSections,
@@ -118,7 +119,7 @@ function ChatView({
         <div className="mx-auto w-full max-w-5xl">
           <form onSubmit={onSubmit}>
             <div className="relative rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm">
-              <div className="min-h-[3.5rem] max-h-32">
+              <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
                 <CustomMentionsEditor
                   value={inputValue}
                   onChange={onInputChange}
@@ -157,13 +158,15 @@ function ChatView({
                 </div>
 
                 <Button
-                  type="submit"
+                  type={isSubmitting ? 'button' : 'submit'}
+                  onClick={isSubmitting ? onStopMessage : undefined}
                   variant="primary"
                   className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                  disabled={isSubmitting || !inputValue.trim()}
+                  disabled={!isSubmitting && !inputValue.trim()}
+                  aria-label={isSubmitting ? 'Stop message' : 'Send message'}
                 >
                   {isSubmitting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Square className="h-4 w-4" fill="currentColor" />
                   ) : (
                     <Send className="h-4 w-4" />
                   )}
@@ -183,6 +186,7 @@ ChatView.propTypes = {
   onInputChange: PropTypes.func.isRequired,
   onSubmit: PropTypes.func.isRequired,
   isSubmitting: PropTypes.bool.isRequired,
+  onStopMessage: PropTypes.func.isRequired,
   selectedModel: PropTypes.string.isRequired,
   onSelectModel: PropTypes.func.isRequired,
   modelSections: PropTypes.arrayOf(
