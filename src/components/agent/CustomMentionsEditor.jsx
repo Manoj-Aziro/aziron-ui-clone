@@ -1,5 +1,6 @@
 // Libraries
 import {
+  forwardRef,
   useImperativeHandle,
   useCallback,
   useEffect,
@@ -462,6 +463,7 @@ CustomValueSyncPlugin.propTypes = {
  */
 function MentionsMenuComponent({ menuHeader, isMentionMenuOpenRef, loading, open, ...props }) {
   // These are part of the BeautifulMentions menu component contract.
+  void menuHeader;
   void loading;
   void open;
 
@@ -533,214 +535,196 @@ MentionsMenuComponent.propTypes = {
 /**
  * CustomMentionsEditor - Textarea with slash command autocomplete using lexical-beautiful-mentions
  */
-export function CustomMentionsEditor({
-  ref,
-  value,
-  onChange,
-  onKeyDown,
-  placeholder,
-  className,
-  mentionData = [],
-  mentionTrigger = '/',
-  menuHeader = 'List',
-  onVaultCreated,
-}) {
-    const isMentionMenuOpen = useRef(false);
-    const hasTriggerRef = useRef(false);
-    const editorInstanceRef = useRef(null);
+export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
+  {
+    value,
+    onChange,
+    onKeyDown,
+    placeholder,
+    className,
+    mentionData = [],
+    mentionTrigger = '/',
+    menuHeader = 'List',
+    onVaultCreated,
+  },
+  ref
+) {
+  const isMentionMenuOpen = useRef(false);
+  const hasTriggerRef = useRef(false);
+  const editorInstanceRef = useRef(null);
 
-    // Vault dialog state
-    const [vaultDialogOpen, setVaultDialogOpen] = useState(false);
-    const [selectedTextForVault, setSelectedTextForVault] = useState('');
-    const [selectionInfo, setSelectionInfo] = useState(null);
+  // Vault dialog state
+  const [vaultDialogOpen, setVaultDialogOpen] = useState(false);
+  const [selectedTextForVault, setSelectedTextForVault] = useState('');
+  const [selectionInfo, setSelectionInfo] = useState(null);
 
-    // Handle adding selected text to vault
-    const handleAddToVault = useCallback((text, selectionData) => {
-      setSelectedTextForVault(text);
-      setSelectionInfo(selectionData);
-      setVaultDialogOpen(true);
-    }, []);
+  // Handle adding selected text to vault
+  const handleAddToVault = useCallback((text, selectionData) => {
+    setSelectedTextForVault(text);
+    setSelectionInfo(selectionData);
+    setVaultDialogOpen(true);
+  }, []);
 
-    // Handle vault creation success
-    const handleVaultCreated = useCallback(
-      (vaultData) => {
-        setVaultDialogOpen(false);
+  // Handle vault creation success
+  const handleVaultCreated = useCallback(
+    (vaultData) => {
+      setVaultDialogOpen(false);
 
-        // Notify parent component to refresh vault data FIRST
-        // This ensures mentionData is updated before we insert the mention node
-        if (onVaultCreated) {
-          onVaultCreated(vaultData);
-        }
+      // Notify parent component to refresh vault data FIRST
+      // This ensures mentionData is updated before we insert the mention node
+      if (onVaultCreated) {
+        onVaultCreated(vaultData);
+      }
 
-        // Replace selected text with mention node
-        // Using vaultData directly (not relying on refetched mentionData) to avoid race condition
-        if (selectionInfo && editorInstanceRef.current && vaultData?.key) {
-          editorInstanceRef.current.update(() => {
-            const root = $getRoot();
-            const nodes = root.getAllTextNodes();
-            // Find the text node that contains the selection
-            for (const node of nodes) {
-              if (node.getKey() === selectionInfo.nodeKey) {
-                const textContent = node.getTextContent();
-                const { startOffset, endOffset } = selectionInfo;
-
-                // Split the text into before, mention, and after parts
-                const beforeText = textContent.substring(0, startOffset);
-                const afterText = textContent.substring(endOffset);
-
-                // Create the mention node using vaultData directly
-                const mentionNode = $createBeautifulMentionNode(mentionTrigger, vaultData.key, {
-                  id: vaultData.key,
-                  display: vaultData.key,
-                });
-
-                // Update the text node with the before text
-                if (beforeText) {
-                  node.setTextContent(beforeText);
-                  // Insert mention after the before text
-                  node.insertAfter(mentionNode);
-
-                  // Add after text if exists
-                  if (afterText) {
-                    const afterNode = $createTextNode(afterText);
-                    mentionNode.insertAfter(afterNode);
-                    // Set cursor after the mention
-                    afterNode.select(0, 0);
-                  } else {
-                    // Add a space after mention for better UX
-                    const spaceNode = $createTextNode(' ');
-                    mentionNode.insertAfter(spaceNode);
-                    spaceNode.select(1, 1);
-                  }
-                } else {
-                  // Replace the entire node
-                  node.replace(mentionNode);
-
-                  // Add after text if exists
-                  if (afterText) {
-                    const afterNode = $createTextNode(afterText);
-                    mentionNode.insertAfter(afterNode);
-                    afterNode.select(0, 0);
-                  } else {
-                    // Add a space after mention
-                    const spaceNode = $createTextNode(' ');
-                    mentionNode.insertAfter(spaceNode);
-                    spaceNode.select(1, 1);
-                  }
-                }
-                break;
-              }
-            }
-          });
-        }
-
-        setSelectedTextForVault('');
-        setSelectionInfo(null);
-      },
-      [onVaultCreated, selectionInfo, mentionTrigger]
-    );
-
-    // Initial editor configuration with custom mention node
-    const initialConfig = useMemo(() => {
-      const [CustomMentionNode, replacement] = createBeautifulMentionNode(
-        CustomVaultMentionComponent
-      );
-
-      return {
-        namespace: 'CustomMentionsEditor',
-        theme: {
-          paragraph: 'mb-1',
-          text: {
-            bold: 'font-bold',
-            italic: 'italic',
-            underline: 'underline',
-          },
-          beautifulMentions: {
-            '@': 'px-1 mx-px align-baseline inline-block rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300 font-medium cursor-pointer',
-            '/': 'px-1 mx-px align-baseline inline-block rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300 font-medium cursor-pointer',
-          },
-        },
-        onError: (error) => {
-          console.error('Lexical error:', error);
-        },
-        nodes: [CustomMentionNode, replacement],
-      };
-    }, []);
-
-    const handleChange = useCallback(
-      (editorState) => {
-        editorState.read(() => {
+      // Replace selected text with mention node
+      // Using vaultData directly (not relying on refetched mentionData) to avoid race condition
+      if (selectionInfo && editorInstanceRef.current && vaultData?.key) {
+        editorInstanceRef.current.update(() => {
           const root = $getRoot();
-          const textContent = root.getTextContent();
+          const nodes = root.getAllTextNodes();
+          // Find the text node that contains the selection
+          for (const node of nodes) {
+            if (node.getKey() === selectionInfo.nodeKey) {
+              const textContent = node.getTextContent();
+              const { startOffset, endOffset } = selectionInfo;
 
-          // Call onChange with textContent (display format for UI)
-          // Conversion to API format happens in Redux slices
-          if (onChange) {
-            onChange({
-              target: {
-                value: textContent,
-              },
-            });
+              // Split the text into before, mention, and after parts
+              const beforeText = textContent.substring(0, startOffset);
+              const afterText = textContent.substring(endOffset);
+
+              // Create the mention node using vaultData directly
+              const mentionNode = $createBeautifulMentionNode(mentionTrigger, vaultData.key, {
+                id: vaultData.key,
+                display: vaultData.key,
+              });
+
+              // Update the text node with the before text
+              if (beforeText) {
+                node.setTextContent(beforeText);
+                // Insert mention after the before text
+                node.insertAfter(mentionNode);
+
+                // Add after text if exists
+                if (afterText) {
+                  const afterNode = $createTextNode(afterText);
+                  mentionNode.insertAfter(afterNode);
+                  // Set cursor after the mention
+                  afterNode.select(0, 0);
+                } else {
+                  // Add a space after mention for better UX
+                  const spaceNode = $createTextNode(' ');
+                  mentionNode.insertAfter(spaceNode);
+                  spaceNode.select(1, 1);
+                }
+              } else {
+                // Replace the entire node
+                node.replace(mentionNode);
+
+                // Add after text if exists
+                if (afterText) {
+                  const afterNode = $createTextNode(afterText);
+                  mentionNode.insertAfter(afterNode);
+                  afterNode.select(0, 0);
+                } else {
+                  // Add a space after mention
+                  const spaceNode = $createTextNode(' ');
+                  mentionNode.insertAfter(spaceNode);
+                  spaceNode.select(1, 1);
+                }
+              }
+              break;
+            }
           }
         });
+      }
+
+      setSelectedTextForVault('');
+      setSelectionInfo(null);
+    },
+    [onVaultCreated, selectionInfo, mentionTrigger]
+  );
+
+  // Initial editor configuration with custom mention node
+  const initialConfig = useMemo(() => {
+    const [CustomMentionNode, replacement] = createBeautifulMentionNode(
+      CustomVaultMentionComponent
+    );
+
+    return {
+      namespace: 'CustomMentionsEditor',
+      theme: {
+        paragraph: 'mb-1',
+        text: {
+          bold: 'font-bold',
+          italic: 'italic',
+          underline: 'underline',
+        },
+        beautifulMentions: {
+          '@': 'px-1 mx-px align-baseline inline-block rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300 font-medium cursor-pointer',
+          '/': 'px-1 mx-px align-baseline inline-block rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300 font-medium cursor-pointer',
+        },
       },
-      [onChange]
-    );
+      onError: (error) => {
+        console.error('Lexical error:', error);
+      },
+      nodes: [CustomMentionNode, replacement],
+    };
+  }, []);
 
-    // Custom menu component wrapper for mentions
-    const MenuComponent = useCallback(
-      (props) => (
-        <MentionsMenuComponent
-          menuHeader={menuHeader}
-          isMentionMenuOpenRef={isMentionMenuOpen}
+  const handleChange = useCallback(
+    (editorState) => {
+      editorState.read(() => {
+        const root = $getRoot();
+        const textContent = root.getTextContent();
+
+        // Call onChange with textContent (display format for UI)
+        // Conversion to API format happens in Redux slices
+        if (onChange) {
+          onChange({
+            target: {
+              value: textContent,
+            },
+          });
+        }
+      });
+    },
+    [onChange]
+  );
+
+  // Custom menu component wrapper for mentions
+  const MenuComponent = useCallback(
+    (props) => (
+      <MentionsMenuComponent
+        menuHeader={menuHeader}
+        isMentionMenuOpenRef={isMentionMenuOpen}
+        {...props}
+      />
+    ),
+    [menuHeader, isMentionMenuOpen]
+  );
+
+  // Custom menu item component
+  const MenuItemComponent = useCallback(
+    ({
+      selected,
+      item,
+      /* eslint-disable-next-line no-unused-vars */
+      itemValue,
+      ...props
+    }) => {
+      return (
+        <button
           {...props}
-        />
-      ),
-      [menuHeader, isMentionMenuOpen]
-    );
-
-    // Custom menu item component
-    const MenuItemComponent = useCallback(
-      ({
-        selected,
-        item,
-        /* eslint-disable-next-line no-unused-vars */
-        itemValue,
-        ...props
-      }) => {
-        // Generate color based on first letter
-        const firstLetter = item.data.display?.[0]?.toUpperCase();
-        const charCode = firstLetter.charCodeAt(0);
-
-        // Color palette with light backgrounds and dark text
-        const colorPairs = [
-          { bg: 'bg-blue-100', text: 'text-blue-700' },
-          { bg: 'bg-purple-100', text: 'text-purple-700' },
-          { bg: 'bg-pink-100', text: 'text-pink-700' },
-          { bg: 'bg-red-100', text: 'text-red-700' },
-          { bg: 'bg-orange-100', text: 'text-orange-700' },
-          { bg: 'bg-yellow-100', text: 'text-yellow-700' },
-          { bg: 'bg-green-100', text: 'text-green-700' },
-          { bg: 'bg-teal-100', text: 'text-teal-700' },
-          { bg: 'bg-cyan-100', text: 'text-cyan-700' },
-          { bg: 'bg-indigo-100', text: 'text-indigo-700' },
-        ];
-
-        const colorPair = colorPairs[charCode % colorPairs.length];
-
-        return (
-          <button
-            {...props}
-            type="button"
-            className={cn(
-              'w-full px-3 py-2.5 flex items-center gap-3 text-left transition-colors',
-              'hover:bg-accent hover:text-accent-foreground',
-              'focus:outline-none focus:bg-accent focus:text-accent-foreground',
-              selected && 'bg-accent text-accent-foreground'
-            )}
-          >
-            {/* Avatar with first letter - light background with dark text */}
-            {/* <div
+          type="button"
+          className={cn(
+            'w-full px-3 py-2.5 flex items-center gap-3 text-left transition-colors',
+            'hover:bg-accent hover:text-accent-foreground',
+            'focus:outline-none focus:bg-accent focus:text-accent-foreground',
+            selected && 'bg-accent text-accent-foreground'
+          )}
+        >
+          {/* Avatar with first letter - light background with dark text */}
+          {/* <div
               className={cn(
                 'flex h-7 w-7 items-center justify-center rounded font-semibold text-xs flex-shrink-0',
                 colorPair.bg,
@@ -750,84 +734,84 @@ export function CustomMentionsEditor({
               {firstLetter}
             </div> */}
 
-            {/* Content */}
-            <div className="flex-1 min-w-0">
-              <div className="text-sm font-medium truncate">{item.data.display}</div>
-            </div>
-          </button>
-        );
-      },
-      []
-    );
+          {/* Content */}
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-medium truncate">{item.data.display}</div>
+          </div>
+        </button>
+      );
+    },
+    []
+  );
 
-    const mentionItems = useMemo(
-      () => ({
-        [mentionTrigger]: mentionData,
-      }),
-      [mentionTrigger, mentionData]
-    );
+  const mentionItems = useMemo(
+    () => ({
+      [mentionTrigger]: mentionData,
+    }),
+    [mentionTrigger, mentionData]
+  );
 
-    return (
-      <TooltipProvider delayDuration={300}>
-        <LexicalComposer initialConfig={initialConfig}>
-          <div className="relative h-full max-h-full overflow-hidden">
-            <PlainTextPlugin
-              contentEditable={
-                <ContentEditable
-                  className={cn(
-                    'outline-none h-full max-h-full overflow-y-auto p-2 px-3 pb-2 text-sm',
-                    className
-                  )}
-                  aria-placeholder={placeholder}
-                />
-              }
-              placeholder={
-                <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none text-sm">
-                  {placeholder}
-                </div>
-              }
-              ErrorBoundary={LexicalErrorBoundary}
-            />
-
-            <HistoryPlugin />
-            <OnChangePlugin onChange={handleChange} />
-            <CustomKeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
-            {mentionData.length > 0 && (
-              <CustomTriggerTrackerPlugin
-                hasTriggerRef={hasTriggerRef}
-                mentionTrigger={mentionTrigger}
+  return (
+    <TooltipProvider delayDuration={300}>
+      <LexicalComposer initialConfig={initialConfig}>
+        <div className="relative h-full max-h-full overflow-hidden">
+          <PlainTextPlugin
+            contentEditable={
+              <ContentEditable
+                className={cn(
+                  'outline-none h-full max-h-full overflow-y-auto p-2 px-3 pb-2 text-sm',
+                  className
+                )}
+                aria-placeholder={placeholder}
               />
-            )}
-            <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
-            <CustomValueSyncPlugin
-              value={value}
-              mentionData={mentionData}
+            }
+            placeholder={
+              <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none text-sm">
+                {placeholder}
+              </div>
+            }
+            ErrorBoundary={LexicalErrorBoundary}
+          />
+
+          <HistoryPlugin />
+          <OnChangePlugin onChange={handleChange} />
+          <CustomKeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
+          {mentionData.length > 0 && (
+            <CustomTriggerTrackerPlugin
+              hasTriggerRef={hasTriggerRef}
               mentionTrigger={mentionTrigger}
             />
-            <SelectionActionPlugin onAddToVault={handleAddToVault} />
-
-            {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
-            <BeautifulMentionsPlugin
-              items={mentionItems}
-              menuComponent={MenuComponent}
-              menuItemComponent={MenuItemComponent}
-              menuItemLimit={false}
-              insertOnBlur={false}
-              showMentionsOnDelete={false}
-            />
-          </div>
-
-          {/* Vault Creation Dialog */}
-          <CreateVaultDialog
-            open={vaultDialogOpen}
-            onOpenChange={setVaultDialogOpen}
-            onVaultCreated={handleVaultCreated}
-            editVault={{ value: selectedTextForVault }}
+          )}
+          <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
+          <CustomValueSyncPlugin
+            value={value}
+            mentionData={mentionData}
+            mentionTrigger={mentionTrigger}
           />
-        </LexicalComposer>
-      </TooltipProvider>
-    );
-}
+          <SelectionActionPlugin onAddToVault={handleAddToVault} />
+
+          {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
+          <BeautifulMentionsPlugin
+            items={mentionItems}
+            menuComponent={MenuComponent}
+            menuItemComponent={MenuItemComponent}
+            menuItemLimit={false}
+            insertOnBlur={false}
+            showMentionsOnDelete={false}
+          />
+        </div>
+
+        {/* Vault Creation Dialog */}
+        <CreateVaultDialog
+          open={vaultDialogOpen}
+          onOpenChange={setVaultDialogOpen}
+          onVaultCreated={handleVaultCreated}
+          editVault={{ value: selectedTextForVault }}
+        />
+      </LexicalComposer>
+    </TooltipProvider>
+  );
+});
 
 CustomMentionsEditor.displayName = 'CustomMentionsEditor';
 

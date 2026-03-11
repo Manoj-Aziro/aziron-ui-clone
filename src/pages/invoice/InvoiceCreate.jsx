@@ -1,4 +1,4 @@
-import { useState, useEffect, useTransition } from 'react';
+import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -54,7 +54,7 @@ export default function InvoiceCreate() {
   const { customers } = useSelector((state) => state.customer);
   const { projects } = useSelector((state) => state.project);
   const [currentStep, setCurrentStep] = useState(1);
-  const [isSubmitting, startSubmitTransition] = useTransition();
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFinalConfirmationChecked, setIsFinalConfirmationChecked] = useState(false);
   const [conversionRate, setConversionRate] = useState(null);
   const [conversionRateError, setConversionRateError] = useState('');
@@ -284,7 +284,7 @@ export default function InvoiceCreate() {
     }
   };
 
-  const onSubmit = (data) => {
+  const onSubmit = async (data) => {
     if (currentStep !== STEPS.length) {
       toast.error('Please complete all steps before creating the invoice');
       return;
@@ -294,39 +294,40 @@ export default function InvoiceCreate() {
       return;
     }
 
-    startSubmitTransition(async () => {
-      try {
-        const payload = {
-          invoice_number: data.invoice_number.trim(),
-          customer_id: data.customer_id,
-          project_id: data.project_id,
-          month: data.invoice_month,
-          invoice_date: data.invoice_date,
-          invoiced_until: data.invoiced_until || null,
-          po_number: data.po_number || null,
-          num_resources: data.num_resources ? parseInt(data.num_resources, 10) : null,
-          currency: data.currency,
-          gross_revenue: parseDecimalInput(data.gross_revenue, MONEY_INPUT_OPTIONS),
-          reimbursement_amount: parseDecimalInputOrZero(data.reimbursement, MONEY_INPUT_OPTIONS),
-          gst_amount: totals.gstAmount,
-          remarks: data.notes || null,
-        };
+    setIsSubmitting(true);
+    try {
+      const payload = {
+        invoice_number: data.invoice_number.trim(),
+        customer_id: data.customer_id,
+        project_id: data.project_id,
+        month: data.invoice_month,
+        invoice_date: data.invoice_date,
+        invoiced_until: data.invoiced_until || null,
+        po_number: data.po_number || null,
+        num_resources: data.num_resources ? parseInt(data.num_resources, 10) : null,
+        currency: data.currency,
+        gross_revenue: parseDecimalInput(data.gross_revenue, MONEY_INPUT_OPTIONS),
+        reimbursement_amount: parseDecimalInputOrZero(data.reimbursement, MONEY_INPUT_OPTIONS),
+        gst_amount: totals.gstAmount,
+        remarks: data.notes || null,
+      };
 
-        const result = await dispatch(createInvoice(payload)).unwrap();
-        const invoiceId = resolveInvoiceId(result);
-        toast.success('Invoice created successfully');
+      const result = await dispatch(createInvoice(payload)).unwrap();
+      const invoiceId = resolveInvoiceId(result);
+      toast.success('Invoice created successfully');
 
-        if (!invoiceId) {
-          toast.error('Invoice created but invoice ID is missing');
-          navigate('/invoices/list');
-          return;
-        }
-
-        navigate(`/invoices/${invoiceId}`);
-      } catch (err) {
-        toast.error(getErrorMessage(err, 'Failed to create invoice'));
+      if (!invoiceId) {
+        toast.error('Invoice created but invoice ID is missing');
+        navigate('/invoices/list');
+        return;
       }
-    });
+
+      navigate(`/invoices/${invoiceId}`);
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to create invoice'));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (

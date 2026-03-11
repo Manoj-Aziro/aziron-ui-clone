@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -89,7 +89,7 @@ export default function Login() {
   const [touched, setTouched] = useState({});
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
-  const [isSubmitting, startSubmitTransition] = useTransition();
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const validationRules = {
     username: [
@@ -135,10 +135,7 @@ export default function Login() {
     return out;
   };
 
-  const isValid = useMemo(
-    () => Object.values(validateAll(values)).every((m) => !m),
-    [values, validateAll]
-  );
+  const isValid = Object.values(validateAll(values)).every((message) => !message);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -152,20 +149,21 @@ export default function Login() {
 
     setFormError('');
 
-    startSubmitTransition(async () => {
-      try {
-        const result = await dispatch(
-          login({ username: values.username.trim(), password: values.password })
-        );
-        if (login.fulfilled.match(result)) {
-          navigate('/dashboard', { replace: true });
-        } else {
-          throw new Error(result.error?.message || 'Login failed');
-        }
-      } catch (err) {
-        setFormError(err.message);
+    setIsSubmitting(true);
+    try {
+      const result = await dispatch(
+        login({ username: values.username.trim(), password: values.password })
+      );
+      if (login.fulfilled.match(result)) {
+        navigate('/dashboard', { replace: true });
+      } else {
+        throw new Error(result.error?.message || 'Login failed');
       }
-    });
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleOnChange = (e) => {
