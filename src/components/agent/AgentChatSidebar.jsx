@@ -431,8 +431,32 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
         if (userMessage) {
           const content = userMessage.data || userMessage.content || '';
+          const fileAttachments = userMessage.fileAttachments || [];
+          const hasFiles = Array.isArray(fileAttachments) && fileAttachments.length > 0;
 
-          // Send the previous user message as a new message (don't delete anything)
+          // Reconstruct File objects from file attachments if they exist
+          const files = hasFiles
+            ? fileAttachments
+                .map((attachment) => {
+                  // If we have base64 data, convert it back to a File object
+                  if (attachment.data) {
+                    // Convert base64 to blob
+                    const byteString = window.atob(attachment.data.split(',')[1]);
+                    const mimeString = attachment.data.split(',')[0].split(':')[1].split(';')[0];
+                    const ab = new ArrayBuffer(byteString.length);
+                    const ia = new Uint8Array(ab);
+                    for (let i = 0; i < byteString.length; i++) {
+                      ia[i] = byteString.charCodeAt(i);
+                    }
+                    const blob = new Blob([ab], { type: mimeString });
+                    return new File([blob], attachment.name, { type: attachment.type });
+                  }
+                  return null;
+                })
+                .filter(Boolean)
+            : null;
+
+          // Send the previous user message as a new message with files if they existed
           const request = dispatch(
             sendAgentMessage({
               agentId: agent.id,
@@ -440,6 +464,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
               agent,
               conversationId,
               vaultKeys: allVaults?.map((v) => v.key) || [],
+              files: files,
+              fileAttachments: hasFiles ? fileAttachments : null,
             })
           );
           activeRequestRef.current = request;
