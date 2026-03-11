@@ -59,24 +59,24 @@ apiClient.interceptors.request.use(
     if (!isFormData && !headers['Content-Type'] && !headers['content-type']) {
       headers['Content-Type'] = 'application/json';
     }
+    let span;
     try {
-      const span = tracer.startSpan(
+      span = tracer.startSpan(
         `HTTP ${String(restConfig.method || 'GET').toUpperCase()} ${restConfig.url}`,
         { attributes: { 'http.method': restConfig.method, 'http.url': restConfig.url } }
       );
-      // todo : A span is started in this try block; if any subsequent step throws (e.g., propagation.inject), the catch path returns without ending the span, which leaks spans. Ensure any created span is ended on the error path as well (or restructure so only the response/error interceptors own span.end()).
-      // create a context with the span so propagation uses the correct context
       const spanCtx = trace.setSpan(otContext.active(), span);
-      // inject trace headers into the outgoing request
       propagation.inject(spanCtx, headers);
 
-      // attach span to the request so response/error interceptor can end it
+      // attach span to the request so response/error interceptors can end it
       return {
         ...restConfig,
         headers,
         _otSpan: span,
       };
     } catch {
+      // end the span here since it won't reach the response interceptor
+      span?.end();
       restConfig.headers = headers;
       return restConfig;
     }

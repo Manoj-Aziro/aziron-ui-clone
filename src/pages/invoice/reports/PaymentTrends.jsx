@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import {
   LineChart,
   Line,
@@ -36,18 +35,22 @@ import {
 } from '@/components/ui/table';
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from '@/components/ui/empty';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
+import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
+import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
+import { ReportMetricCards } from '@/components/invoice/reports/ReportMetricCards';
+import { useFilterState } from '@/hooks/useFilterState';
 
 const columnHelper = createColumnHelper();
+const INITIAL_PAYMENT_TRENDS_FILTERS = {
+  date_from: '',
+  date_to: '',
+};
 
 export default function PaymentTrends() {
   const dispatch = useDispatch();
-  const navigate = useNavigate();
   const { paymentTrends, loading } = useSelector((state) => state.report);
   const [sorting, setSorting] = useState([]);
-  const [filters, setFilters] = useState({
-    date_from: '',
-    date_to: '',
-  });
+  const { filters, setFilter, replaceFilters } = useFilterState(INITIAL_PAYMENT_TRENDS_FILTERS);
 
   useEffect(() => {
     // Default to last 12 months if no filters
@@ -60,8 +63,7 @@ export default function PaymentTrends() {
   };
 
   const handleClearFilters = () => {
-    const defaultFilters = { date_from: '', date_to: '' };
-    setFilters(defaultFilters);
+    replaceFilters(INITIAL_PAYMENT_TRENDS_FILTERS);
     dispatch(fetchPaymentTrendsReport({ months: 12 }));
   };
 
@@ -144,37 +146,36 @@ export default function PaymentTrends() {
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="space-y-4">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="sm" onClick={() => navigate('/invoice-reports')}>
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Reports
-          </Button>
-        </div>
-
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-3xl font-semibold text-foreground">Payment Trends</h1>
-            <p className="text-muted-foreground mt-1">
-              Visualize payment collection trends over time
-            </p>
-          </div>
+      <InvoicePageHeader
+        title="Payment Trends"
+        description="Visualize payment collection trends over time"
+        backHref="/invoice-reports"
+        backLabel="Back to Reports"
+        actions={
           <Button variant="outline" onClick={handleExport}>
             <Download className="h-4 w-4 mr-2" />
             Export CSV
           </Button>
-        </div>
-      </header>
+        }
+      />
 
-      {/* Filters */}
-      <div className="rounded-lg border bg-card p-4">
+      <InvoiceFilterCard
+        actions={
+          <>
+            <Button onClick={handleApplyFilters}>Apply Filters</Button>
+            <Button variant="outline" onClick={handleClearFilters}>
+              Clear
+            </Button>
+          </>
+        }
+      >
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="space-y-2">
             <label className="text-sm font-medium">Date From</label>
             <Input
               type="date"
               value={filters.date_from}
-              onChange={(e) => setFilters({ ...filters, date_from: e.target.value })}
+              onChange={(e) => setFilter('date_from', e.target.value)}
             />
           </div>
 
@@ -183,36 +184,19 @@ export default function PaymentTrends() {
             <Input
               type="date"
               value={filters.date_to}
-              onChange={(e) => setFilters({ ...filters, date_to: e.target.value })}
+              onChange={(e) => setFilter('date_to', e.target.value)}
             />
           </div>
-
-          <div className="space-y-2 flex items-end gap-2">
-            <Button onClick={handleApplyFilters}>Apply Filters</Button>
-            <Button variant="outline" onClick={handleClearFilters}>
-              Clear
-            </Button>
-          </div>
         </div>
-      </div>
+      </InvoiceFilterCard>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Total Payments</p>
-          <p className="text-3xl font-bold mt-2">{totalPayments}</p>
-        </div>
-
-        <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Total Amount</p>
-          <p className="text-3xl font-bold mt-2">₹{totalAmount.toLocaleString()}</p>
-        </div>
-
-        <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Average Payment</p>
-          <p className="text-3xl font-bold mt-2">₹{averagePayment.toLocaleString()}</p>
-        </div>
-      </div>
+      <ReportMetricCards
+        items={[
+          { label: 'Total Payments', value: totalPayments },
+          { label: 'Total Amount', value: `₹${totalAmount.toLocaleString()}` },
+          { label: 'Average Payment', value: `₹${averagePayment.toLocaleString()}` },
+        ]}
+      />
 
       {/* Payment Trends Chart */}
       {trendsData.length === 0 ? (

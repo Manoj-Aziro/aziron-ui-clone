@@ -1,4 +1,4 @@
-import { forwardRef, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Check, ChevronsUpDown, Search } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -7,20 +7,18 @@ import { Input } from '@/components/ui/input';
 
 const normalize = (value) => String(value ?? '').trim().toLowerCase();
 
-export const EntitySearchSelect = forwardRef(function EntitySearchSelect(
-  {
-    value = '',
-    onValueChange,
-    options = [],
-    placeholder = 'Select an option',
-    searchPlaceholder = 'Search...',
-    emptyText = 'No options found',
-    disabled = false,
-    className,
-    ...triggerProps
-  },
-  ref
-) {
+export function EntitySearchSelect({
+  ref,
+  value = '',
+  onValueChange,
+  options = [],
+  placeholder = 'Select an option',
+  searchPlaceholder = 'Search...',
+  emptyText = 'No options found',
+  disabled = false,
+  className,
+  ...triggerProps
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -126,4 +124,4 @@ export const EntitySearchSelect = forwardRef(function EntitySearchSelect(
       </PopoverContent>
     </Popover>
   );
-});
+}

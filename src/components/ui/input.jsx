@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 
 const isPickerInputType = (type) => type === 'date' || type === 'month';
 
-const Input = React.forwardRef(({ className, type, onClick, ...props }, ref) => {
+function Input({ ref, className, type, onClick, ...props }) {
   const handleClick = (event) => {
     onClick?.(event);
     if (event.defaultPrevented || !isPickerInputType(type)) return;
@@ -63,7 +63,7 @@ const Input = React.forwardRef(({ className, type, onClick, ...props }, ref) => 
       </div>
     </div>
   );
-});
+}
 Input.displayName = 'Input';
 
 export { Input };
