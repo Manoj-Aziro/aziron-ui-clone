@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/select';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
+import { resolveInvoiceId } from './shared/invoiceIdentity';
 
 const STEPS = [
   { number: 1, title: 'Basic Information', description: 'Customer and project details' },
@@ -46,19 +47,6 @@ const STEPS = [
   { number: 4, title: 'Final Confirmation', description: 'Confirm and create invoice' },
 ];
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
-
-const resolveInvoiceId = (payload) => {
-  const invoice = payload?.data ?? payload ?? {};
-  const candidate = invoice?.id ?? invoice?.invoice_id;
-  if (candidate == null) return null;
-
-  const normalized = String(candidate).trim();
-  if (!normalized || normalized === 'undefined' || normalized === 'null') {
-    return null;
-  }
-
-  return normalized;
-};
 
 export default function InvoiceCreate() {
   const dispatch = useDispatch();
@@ -92,8 +80,9 @@ export default function InvoiceCreate() {
   });
 
   const watchedValues = form.watch();
-  const selectedProject = customerProjects.find((p) => p.id === watchedValues.project_id)
-    ?? projects.find((p) => p.id === watchedValues.project_id);
+  const selectedProject =
+    customerProjects.find((p) => p.id === watchedValues.project_id) ??
+    projects.find((p) => p.id === watchedValues.project_id);
   const selectedCustomer = customers.find((c) => c.id === watchedValues.customer_id);
 
   useEffect(() => {
@@ -120,7 +109,9 @@ export default function InvoiceCreate() {
       .finally(() => {
         if (!cancelled) setCustomerProjectsLoading(false);
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [watchedValues.customer_id]);
 
   // Warm the invoice detail chunk to avoid a full-screen Suspense flash after create.
@@ -131,7 +122,9 @@ export default function InvoiceCreate() {
   // Keep project selection valid when customer changes.
   useEffect(() => {
     if (!watchedValues.project_id) return;
-    const currentProject = customerProjects.find((project) => project.id === watchedValues.project_id);
+    const currentProject = customerProjects.find(
+      (project) => project.id === watchedValues.project_id
+    );
     if (!currentProject || currentProject.customer_id !== watchedValues.customer_id) {
       form.setValue('project_id', '');
     }
@@ -302,37 +295,37 @@ export default function InvoiceCreate() {
     }
 
     startSubmitTransition(async () => {
-    try {
-      const payload = {
-        invoice_number: data.invoice_number.trim(),
-        customer_id: data.customer_id,
-        project_id: data.project_id,
-        month: data.invoice_month,
-        invoice_date: data.invoice_date,
-        invoiced_until: data.invoiced_until || null,
-        po_number: data.po_number || null,
-        num_resources: data.num_resources ? parseInt(data.num_resources, 10) : null,
-        currency: data.currency,
-        gross_revenue: parseDecimalInput(data.gross_revenue, MONEY_INPUT_OPTIONS),
-        reimbursement_amount: parseDecimalInputOrZero(data.reimbursement, MONEY_INPUT_OPTIONS),
-        gst_amount: totals.gstAmount,
-        remarks: data.notes || null,
-      };
+      try {
+        const payload = {
+          invoice_number: data.invoice_number.trim(),
+          customer_id: data.customer_id,
+          project_id: data.project_id,
+          month: data.invoice_month,
+          invoice_date: data.invoice_date,
+          invoiced_until: data.invoiced_until || null,
+          po_number: data.po_number || null,
+          num_resources: data.num_resources ? parseInt(data.num_resources, 10) : null,
+          currency: data.currency,
+          gross_revenue: parseDecimalInput(data.gross_revenue, MONEY_INPUT_OPTIONS),
+          reimbursement_amount: parseDecimalInputOrZero(data.reimbursement, MONEY_INPUT_OPTIONS),
+          gst_amount: totals.gstAmount,
+          remarks: data.notes || null,
+        };
 
-      const result = await dispatch(createInvoice(payload)).unwrap();
-      const invoiceId = resolveInvoiceId(result);
-      toast.success('Invoice created successfully');
+        const result = await dispatch(createInvoice(payload)).unwrap();
+        const invoiceId = resolveInvoiceId(result);
+        toast.success('Invoice created successfully');
 
-      if (!invoiceId) {
-        toast.error('Invoice created but invoice ID is missing');
-        navigate('/invoices/list');
-        return;
+        if (!invoiceId) {
+          toast.error('Invoice created but invoice ID is missing');
+          navigate('/invoices/list');
+          return;
+        }
+
+        navigate(`/invoices/${invoiceId}`);
+      } catch (err) {
+        toast.error(getErrorMessage(err, 'Failed to create invoice'));
       }
-
-      navigate(`/invoices/${invoiceId}`);
-    } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to create invoice'));
-    }
     });
   };
 
@@ -453,7 +446,9 @@ export default function InvoiceCreate() {
                             value={field.value}
                             onValueChange={field.onChange}
                             disabled={!watchedValues.customer_id || customerProjectsLoading}
-                            placeholder={customerProjectsLoading ? 'Loading projects...' : 'Select project'}
+                            placeholder={
+                              customerProjectsLoading ? 'Loading projects...' : 'Select project'
+                            }
                             searchPlaceholder="Search project..."
                             emptyText="No projects found"
                             options={customerProjects.map((project) => ({

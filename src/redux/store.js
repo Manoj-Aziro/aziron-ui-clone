@@ -1,6 +1,11 @@
 import { configureStore } from '@reduxjs/toolkit';
 
-import { clearAuthState, loadAuthState, persistAuthState } from '@/lib/authStorage';
+import {
+  clearAuthState,
+  loadAuthState,
+  persistAuthState,
+  selectPersistableAuth,
+} from '@/lib/authStorage';
 import rootReducer from './reducer';
 import { DEV_ENV } from '@/constants';
 
@@ -19,13 +24,6 @@ const getPreloadedState = () => {
     auth: authState,
   };
 };
-
-const selectPersistableAuth = (authState) => ({
-  token: authState?.token ?? null,
-  refreshToken: authState?.refreshToken ?? null,
-  expiresAt: authState?.expiresAt ?? null,
-  user: authState?.user ?? null,
-});
 
 const store = configureStore({
   reducer: rootReducer,
