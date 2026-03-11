@@ -154,6 +154,7 @@ export async function handleSubmit(e, tableData, dispatch, setFormErrors, resour
     dispatch(setIsLoading(false));
   }
 }
+
 export async function delCollnsNdInvalQry(resourceId, collectionIds) {
   try {
     await apiClient.delete(`/api/v1/vectordb/${resourceId}/collections/batch`, {

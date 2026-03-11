@@ -1,7 +1,7 @@
 import { DATA_EDIT, KHUB_RESOURCES, VIEW_KHUB } from '@/constants';
 import apiClient from '@/lib/apiClient';
 import { queryClient } from '@/main';
-import { setResource, setTabValue } from '@/redux/slices/kHubSlice';
+import { setResource, setTabValue, toggleModal } from '@/redux/slices/kHubSlice';
 import { logIfNotProd } from '@/utils';
 import { ArrowDown, ArrowUp, Command, Delete } from 'lucide-react';
 import { toast } from 'sonner';
@@ -20,7 +20,7 @@ function handleViewOrEdit(info, dispatch, mode) {
   dispatch(setResource(info.row.original));
   dispatch(setTabValue(tabsList[1].val));
 
-  btn.click();
+  dispatch(toggleModal(true));
 }
 
 async function handleDel(id) {
@@ -37,13 +37,6 @@ async function handleDel(id) {
 }
 
 export const POPOVER_BTNS = [
-  {
-    key: 'view',
-    label: 'View',
-    onClick: (info, dispatch) => handleViewOrEdit(info, dispatch, 'view'),
-    className:
-      'w-full justify-start py-2 text-start border-b border-border border-x-0 rounded-none border-t-0',
-  },
   {
     key: 'edit',
     label: 'Edit',

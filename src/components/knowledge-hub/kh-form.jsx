@@ -10,6 +10,7 @@ import Text from '../ui/text';
 import { Textarea } from '../ui/textarea';
 import { tabsList } from './comp/tabs-list';
 import { handleSubmit } from './utils/form-utils';
+import { FILE_UPLOAD_MODE, getMode } from './utils/edit-modal';
 
 export default function KhubForm() {
   const dispatch = useDispatch();
@@ -70,12 +71,16 @@ export default function KhubForm() {
 
           <Button disabled={isLoading} type="submit" variant="primary">
             {isLoading ? (
-              'Creating...'
+              <>
+                <Check size={16} strokeWidth={3} className="mt-0.5" />
+
+                <span>{getMode() === FILE_UPLOAD_MODE.ADD ? 'Creating...' : 'Updating...'}</span>
+              </>
             ) : (
               <>
                 <Check size={16} strokeWidth={3} className="mt-0.5" />
 
-                <span>Create</span>
+                <span>{getMode() === FILE_UPLOAD_MODE.ADD ? 'Create' : 'Update'}</span>
               </>
             )}
           </Button>

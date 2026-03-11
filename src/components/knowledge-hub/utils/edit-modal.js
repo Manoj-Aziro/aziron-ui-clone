@@ -7,6 +7,12 @@ export function handleUploadClick() {
     input.click();
   }
 }
+
+export const FILE_UPLOAD_MODE = {
+  ADD: 'add',
+  EDIT: 'edit',
+};
+
 export function getMode() {
   return document.getElementById(VIEW_KHUB).attributes[DATA_EDIT].value;
 }

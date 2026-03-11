@@ -18,15 +18,21 @@ import {
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
-import { ArrowUpDown, Trash2 } from 'lucide-react';
+import { ArrowUpDown, CircleAlert, CircleCheck, LoaderCircle, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { LoadingScreen } from '../LoadingScreen';
 import Text from '../ui/text';
 import { sortObj } from './comp/const';
 import { convertBytesToMB, formatToDDMMYYYY, initDB } from './utils';
-import { getMode } from './utils/edit-modal';
+import { FILE_UPLOAD_MODE, getMode } from './utils/edit-modal';
 import { delCollnsNdInvalQry } from './utils/form-utils';
+
+const FILE_STATUS = {
+  completed: <CircleCheck className="text-green-500" size={18} />,
+  queued_for_extraction: <LoaderCircle className="animate-spin" size={18} />,
+  failed: <CircleAlert className="text-destructive" size={18} />,
+};
 
 const columnHelper = createColumnHelper();
 
@@ -43,15 +49,13 @@ export default function FilesListTable() {
   const { isFetching, isError } = useQuery({
     queryKey: [K_HUB_ACTIONS_FILES],
     staleTime: 0,
-    gcTime: 0,
+    cacheTime: 0,
     queryFn: async () => {
       const mode = getMode();
 
       const id = resource?.id;
 
-      if (mode === 'add') return null;
-
-      if (tableData.length > 0) return null;
+      if (mode === FILE_UPLOAD_MODE.ADD) return null;
 
       try {
         const { data } = await apiClient.get(`/api/v1/vectordb/${id}/collections`);
@@ -61,6 +65,7 @@ export default function FilesListTable() {
           size: e?.metadata?.file_size || null,
           date: formatToDDMMYYYY(e?.created_at) || 'N/A',
           id: e?.id,
+          status: e?.files?.[0]?.status || 'N/A',
         }));
 
         const db = await initDB(DB_NAME);
@@ -81,6 +86,7 @@ export default function FilesListTable() {
         return null;
       }
     },
+    enabled: getMode() !== FILE_UPLOAD_MODE.ADD,
   });
 
   const columns = useMemo(() => {
@@ -89,12 +95,6 @@ export default function FilesListTable() {
         id: 'select',
         enableSorting: false,
         cell: (info) => {
-          const mode = getMode();
-
-          if (mode === 'view') {
-            return null;
-          }
-
           return (
             <input
               type="checkbox"
@@ -114,12 +114,6 @@ export default function FilesListTable() {
           );
         },
         header: () => {
-          const mode = getMode();
-
-          if (mode === 'view') {
-            return null;
-          }
-
           return (
             <input
               type="checkbox"
@@ -141,21 +135,16 @@ export default function FilesListTable() {
         },
       }),
       columnHelper.accessor('name', {
-        cell: (info) => (
-          <div className="text-start flex gap-2 truncate">
-            <span>
-              <img
-                className="inline min-w-[18px] min-h-[18px]"
-                src={tickMark}
-                alt="Tick mark icon"
-                width={18}
-                height={18}
-              />
-            </span>
+        cell: (info) => {
+          const { status } = info.row.original;
+          return (
+            <div className="text-start flex gap-2 truncate">
+              <span>{FILE_STATUS[status]}</span>
 
-            <Text className="truncate">{info.getValue()}</Text>
-          </div>
-        ),
+              <Text className="truncate">{info.getValue()}</Text>
+            </div>
+          );
+        },
         header: () => <Text>File Name</Text>,
         id: 'fileName',
       }),
@@ -188,12 +177,6 @@ export default function FilesListTable() {
         header: '',
         id: 'action',
         cell: (info) => {
-          const mode = getMode();
-
-          if (mode === 'view') {
-            return null;
-          }
-
           return (
             <button
               className="cursor-pointer"

@@ -32,9 +32,33 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
         <Text>Create your first Knowledge Hub to begin uploading and embedding documents.</Text>
       )}
 
-      <Dialog open={isModalOpen} onOpenChange={(open) => dispatch(toggleModal(open))}>
+      <Dialog
+        open={isModalOpen}
+        onOpenChange={(open) => {
+          dispatch(toggleModal(open));
+
+          console.log('open', open);
+
+          if (open) return;
+
+          const btn = document.getElementById(VIEW_KHUB);
+
+          btn.attributes['data-edit'].value = '';
+        }}
+      >
         <DialogTrigger asChild>
-          <Button data-obj="" data-edit="add" type="button" id={VIEW_KHUB} variant="primary">
+          <Button
+            data-obj=""
+            data-edit=""
+            type="button"
+            id={VIEW_KHUB}
+            variant="primary"
+            onClick={() => {
+              const btn = document.getElementById(VIEW_KHUB);
+
+              btn.attributes['data-edit'].value = 'add';
+            }}
+          >
             <span>+</span>
 
             {!isTitleBtn && <span>Add Knowledge Hub</span>}

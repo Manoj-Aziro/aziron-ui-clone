@@ -23,7 +23,7 @@ const kHubSlice = createSlice({
   initialState,
   reducers: {
     addFilesFromFolders(state, action) {
-      state.tableData = [...state.tableData, ...action.payload];
+      state.tableData = action.payload;
     },
     removeTableDataById(state, action) {
       const tableData = state.tableData.filter((obj) => action.payload !== obj.id);
