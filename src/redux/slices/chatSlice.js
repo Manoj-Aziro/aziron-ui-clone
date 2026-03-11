@@ -1417,40 +1417,6 @@ const chatSlice = createSlice({
       const agentState = ensureAgentState(state, agentId);
       agentState.conversationId = conversationId;
     },
-    editUserMessage(state, action) {
-      const { agentId, messageId, newContent } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      const messageIndex = agentState.messages.findIndex((msg) => msg.id === messageId);
-
-      if (messageIndex !== -1 && agentState.messages[messageIndex].sender === 'user') {
-        agentState.messages[messageIndex].data = newContent;
-        agentState.messages[messageIndex].edited = true;
-        agentState.messages[messageIndex].editedAt = new Date().toISOString();
-      }
-    },
-    deleteMessage(state, action) {
-      const { agentId, messageId } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      agentState.messages = agentState.messages.filter((msg) => msg.id !== messageId);
-    },
-    deleteMessagesAfter(state, action) {
-      const { agentId, messageId } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      const messageIndex = agentState.messages.findIndex((msg) => msg.id === messageId);
-      if (messageIndex !== -1) {
-        agentState.messages = agentState.messages.slice(0, messageIndex + 1);
-      }
-    },
-    retryAgentMessage(state, action) {
-      const { agentId, messageId } = action.payload;
-      const agentState = ensureAgentState(state, agentId);
-      const messageIndex = agentState.messages.findIndex((msg) => msg.id === messageId);
-
-      if (messageIndex !== -1 && agentState.messages[messageIndex].sender === 'agent') {
-        agentState.messages[messageIndex].retrying = true;
-        agentState.status = 'loading';
-      }
-    },
   },
   extraReducers: (builder) => {
     builder
@@ -1592,10 +1558,6 @@ export const {
   resetChat,
   stopMessage,
   setAgentConversationId,
-  editUserMessage,
-  deleteMessage,
-  deleteMessagesAfter,
-  retryAgentMessage,
 } = chatSlice.actions;
 
 export default chatSlice.reducer;

@@ -211,25 +211,6 @@ const dashboardChatSlice = createSlice({
         state.activeConversationId = state.conversationOrder[0] ?? null;
       }
     },
-    editUserMessage(state, action) {
-      const { conversationId, messageId, newContent } = action.payload;
-      const conversation = getConversation(state, conversationId);
-      const messageIndex = conversation.messages.findIndex((msg) => msg.id === messageId);
-
-      if (messageIndex !== -1 && conversation.messages[messageIndex].role === 'user') {
-        conversation.messages[messageIndex].content = newContent;
-        conversation.messages[messageIndex].edited = true;
-        conversation.messages[messageIndex].editedAt = new Date().toISOString();
-      }
-    },
-    deleteMessagesAfter(state, action) {
-      const { conversationId, messageId } = action.payload;
-      const conversation = getConversation(state, conversationId);
-      const messageIndex = conversation.messages.findIndex((msg) => msg.id === messageId);
-      if (messageIndex !== -1) {
-        conversation.messages = conversation.messages.slice(0, messageIndex + 1);
-      }
-    },
   },
   extraReducers: (builder) => {
     builder
@@ -521,8 +502,6 @@ export const {
   setConversationStatus,
   setActiveConversation,
   clearConversation,
-  editUserMessage,
-  deleteMessagesAfter,
 } = dashboardChatSlice.actions;
 
 export default dashboardChatSlice.reducer;
