@@ -1,6 +1,5 @@
 // Libraries
 import {
-  forwardRef,
   useImperativeHandle,
   useCallback,
   useEffect,
@@ -44,7 +43,7 @@ import { debounce } from './utils';
 /**
  * Custom Mention Component with hover tooltip showing vault value
  */
-const CustomVaultMentionComponent = forwardRef(({ value, children, ...other }, ref) => {
+function CustomVaultMentionComponent({ ref, value, children, ...other }) {
   const [isOpen, setIsOpen] = useState(false);
   const { value: vaultValue, loading, error } = useVaultValue(value, isOpen);
 
@@ -76,7 +75,7 @@ const CustomVaultMentionComponent = forwardRef(({ value, children, ...other }, r
       </TooltipContent>
     </Tooltip>
   );
-});
+}
 
 CustomVaultMentionComponent.displayName = 'CustomVaultMentionComponent';
 
@@ -534,21 +533,18 @@ MentionsMenuComponent.propTypes = {
 /**
  * CustomMentionsEditor - Textarea with slash command autocomplete using lexical-beautiful-mentions
  */
-export const CustomMentionsEditor = forwardRef(
-  (
-    {
-      value,
-      onChange,
-      onKeyDown,
-      placeholder,
-      className,
-      mentionData = [],
-      mentionTrigger = '/',
-      menuHeader = 'List',
-      onVaultCreated,
-    },
-    ref
-  ) => {
+export function CustomMentionsEditor({
+  ref,
+  value,
+  onChange,
+  onKeyDown,
+  placeholder,
+  className,
+  mentionData = [],
+  mentionTrigger = '/',
+  menuHeader = 'List',
+  onVaultCreated,
+}) {
     const isMentionMenuOpen = useRef(false);
     const hasTriggerRef = useRef(false);
     const editorInstanceRef = useRef(null);
@@ -831,8 +827,7 @@ export const CustomMentionsEditor = forwardRef(
         </LexicalComposer>
       </TooltipProvider>
     );
-  }
-);
+}
 
 CustomMentionsEditor.displayName = 'CustomMentionsEditor';
 

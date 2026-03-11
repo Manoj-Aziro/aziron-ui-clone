@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useTransition } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -66,7 +66,7 @@ export default function InvoiceCreate() {
   const { customers } = useSelector((state) => state.customer);
   const { projects } = useSelector((state) => state.project);
   const [currentStep, setCurrentStep] = useState(1);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSubmitting, startSubmitTransition] = useTransition();
   const [isFinalConfirmationChecked, setIsFinalConfirmationChecked] = useState(false);
   const [conversionRate, setConversionRate] = useState(null);
   const [conversionRateError, setConversionRateError] = useState('');
@@ -291,7 +291,7 @@ export default function InvoiceCreate() {
     }
   };
 
-  const onSubmit = async (data) => {
+  const onSubmit = (data) => {
     if (currentStep !== STEPS.length) {
       toast.error('Please complete all steps before creating the invoice');
       return;
@@ -301,7 +301,7 @@ export default function InvoiceCreate() {
       return;
     }
 
-    setIsSubmitting(true);
+    startSubmitTransition(async () => {
     try {
       const payload = {
         invoice_number: data.invoice_number.trim(),
@@ -332,9 +332,8 @@ export default function InvoiceCreate() {
       navigate(`/invoices/${invoiceId}`);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to create invoice'));
-    } finally {
-      setIsSubmitting(false);
     }
+    });
   };
 
   return (

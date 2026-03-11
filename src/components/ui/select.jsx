@@ -34,10 +34,7 @@ export function Select({ value, defaultValue, onValueChange, children, disabled 
   );
 }
 
-export const SelectTrigger = React.forwardRef(function SelectTrigger(
-  { className, children, ...props },
-  ref
-) {
+export function SelectTrigger({ ref, className, children, ...props }) {
   const ctx = React.useContext(SelectContext);
   return (
     <PopoverTrigger asChild>
@@ -58,7 +55,7 @@ export const SelectTrigger = React.forwardRef(function SelectTrigger(
       </button>
     </PopoverTrigger>
   );
-});
+}
 
 export function SelectValue({ placeholder }) {
   const ctx = React.useContext(SelectContext);

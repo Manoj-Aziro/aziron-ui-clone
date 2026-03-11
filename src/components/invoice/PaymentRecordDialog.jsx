@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useTransition } from 'react';
 import { useDispatch } from 'react-redux';
 import { useForm } from 'react-hook-form';
 import { DollarSign, Calendar, AlertCircle } from 'lucide-react';
@@ -59,7 +59,7 @@ export function PaymentRecordDialog({
   initialPayment = null,
 }) {
   const dispatch = useDispatch();
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSubmitting, startSubmitTransition] = useTransition();
   const isEditMode = !!initialPayment;
   const balanceLabel = isEditMode ? 'Available Balance:' : 'Current Outstanding:';
   const remainingLabel = isEditMode ? 'Remaining Available Balance:' : 'Remaining Outstanding:';
@@ -135,8 +135,8 @@ export function PaymentRecordDialog({
     return true;
   };
 
-  const onSubmit = async (data) => {
-    setIsSubmitting(true);
+  const onSubmit = (data) => {
+    startSubmitTransition(async () => {
     try {
       if (isEditMode) {
         const payload = {
@@ -175,9 +175,8 @@ export function PaymentRecordDialog({
       toast.error(
         getErrorMessage(err, isEditMode ? 'Failed to update payment' : 'Failed to record payment')
       );
-    } finally {
-      setIsSubmitting(false);
     }
+    });
   };
 
   if (!invoice) return null;

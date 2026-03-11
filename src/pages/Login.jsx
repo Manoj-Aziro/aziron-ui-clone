@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useDispatch } from 'react-redux';
 import { useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -89,7 +89,7 @@ export default function Login() {
   const [touched, setTouched] = useState({});
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
-  const [isSubmitting, setSubmitting] = useState(false);
+  const [isSubmitting, startSubmitTransition] = useTransition();
 
   const validationRules = {
     username: [
@@ -151,22 +151,21 @@ export default function Login() {
     if (Object.values(errs).some(Boolean)) return;
 
     setFormError('');
-    setSubmitting(true);
 
-    try {
-      const result = await dispatch(
-        login({ username: values.username.trim(), password: values.password })
-      );
-      if (login.fulfilled.match(result)) {
-        navigate('/dashboard', { replace: true });
-      } else {
-        throw new Error(result.error?.message || 'Login failed');
+    startSubmitTransition(async () => {
+      try {
+        const result = await dispatch(
+          login({ username: values.username.trim(), password: values.password })
+        );
+        if (login.fulfilled.match(result)) {
+          navigate('/dashboard', { replace: true });
+        } else {
+          throw new Error(result.error?.message || 'Login failed');
+        }
+      } catch (err) {
+        setFormError(err.message);
       }
-    } catch (err) {
-      setFormError(err.message);
-    } finally {
-      setSubmitting(false);
-    }
+    });
   };
 
   const handleOnChange = (e) => {
