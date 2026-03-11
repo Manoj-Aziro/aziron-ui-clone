@@ -14,7 +14,7 @@ function createDefVals(schemaArr) {
 
   schemaArr?.forEach((schema) => {
     Object.entries(schema?.schema?.properties || {})?.forEach(([label, valObj]) => {
-      defVals[label] = valObj?.default || (valObj?.type === 'boolean' ? false : '');
+      defVals[label] = valObj?.default ?? (valObj?.type === 'boolean' ? false : '');
     });
   });
 
@@ -136,6 +136,5 @@ export function ToolCategoryModalContent({ activeTile, onCancel, onClose }) {
 ToolCategoryModalContent.propTypes = {
   activeTile: PropTypes.object.isRequired,
   onCancel: PropTypes.func.isRequired,
-  onFieldChange: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
 };

@@ -104,7 +104,6 @@ function SwitchComp({ enumArr: _enumArr, formState, defaultValue: _dv, ...props 
     <>
       <label className="relative inline-flex items-center cursor-pointer">
         <input
-          aria-label="toggle"
           aria-invalid={!!formState?.errors?.[props.name]}
           aria-describedby={formState?.errors?.[props.name] ? `${props.name}-error` : undefined}
           className="sr-only peer"

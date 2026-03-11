@@ -8,9 +8,9 @@ export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
   const memoizedActiveTile = useMemo(() => {
     const labelsCounter = {};
     const memoizedTools = activeTile?.tools?.map((tool) => {
-      const entries = Object.entries(tool.schema.properties);
+      const entries = Object.entries(tool?.schema?.properties);
 
-      entries.forEach(([key]) => {
+      entries?.forEach(([key]) => {
         if (labelsCounter[key]) {
           delete tool.schema.properties[key];
         } else {
@@ -18,7 +18,7 @@ export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
         }
       });
 
-      entries.forEach(([key, val]) => {
+      entries?.forEach(([key, val]) => {
         if (!val['x-preconfigured']) {
           delete tool.schema.properties[key];
         }
@@ -35,13 +35,12 @@ export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
       tools: memoizedTools,
     };
   }, [activeTile]);
+
   return (
     <Dialog open={activeTile} onOpenChange={onClose}>
       <DialogContent className="max-w-4xl max-h-[85vh] h-full [container-type:size] overflow-auto lg:overflow-hidden">
         <DialogHeader>
           <DialogTitle>{formatLabel(activeTile?.category_name)}</DialogTitle>
-          {/* //todo : check what description*/}
-          {/* <DialogDescription>Description</DialogDescription>*/}
         </DialogHeader>
 
         <ToolCategoryModalContent

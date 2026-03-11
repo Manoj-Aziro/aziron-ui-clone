@@ -18,9 +18,12 @@ const createAgentSlice = createSlice({
 
       state.toolsCat = { ...state.toolsCat };
     },
+    clearToolsCat(state) {
+      state.toolsCat = {};
+    },
   },
 });
 
-export const { setToolsCat, delToolsCat } = createAgentSlice.actions;
+export const { setToolsCat, delToolsCat, clearToolsCat } = createAgentSlice.actions;
 
 export default createAgentSlice.reducer;

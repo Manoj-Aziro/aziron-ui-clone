@@ -13,6 +13,7 @@ import { createContext, useReducer, useState, useCallback, useMemo, useContext }
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
+import { clearToolsCat } from '@/redux/slices/createAgentSlice';
 
 const CreateAgentWizardContext = createContext(null);
 
@@ -128,6 +129,7 @@ export default function CreateAgent() {
       toast.error(errorMessage);
     } finally {
       setIsSubmitting(false);
+      dispatch(clearToolsCat());
     }
   }, [isSubmitting, moveToStep, navigate, state, toolsCat]);
 

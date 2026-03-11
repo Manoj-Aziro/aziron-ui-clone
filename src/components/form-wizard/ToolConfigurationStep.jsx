@@ -101,7 +101,6 @@ export function ToolConfigurationStep({ onFieldChange }) {
                 key={tile.category_name}
                 tile={tile}
                 onOpenDialog={openDialog}
-                onDeleteConfiguration={() => dispatch(delToolsCat(tile.category_name))}
               />
             );
           })}

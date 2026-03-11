@@ -8,7 +8,7 @@ import { delToolsCat } from '@/redux/slices/createAgentSlice';
 import { useDispatch } from 'react-redux';
 
 // Modular Components
-export function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration }) {
+export function TileCard({ tile, isSelected, onOpenDialog }) {
   const dispatch = useDispatch();
   const isVaultsTile = tile.type === 'vaults';
   const label = tile.display_name || formatLabel(tile.category_name);
@@ -65,7 +65,6 @@ export function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration
               className="text-destructive hover:text-destructive"
               onClick={() => {
                 dispatch(delToolsCat(tile.category_name));
-                onDeleteConfiguration();
               }}
               aria-label={`Remove ${label}`}
             >
