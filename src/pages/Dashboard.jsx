@@ -537,13 +537,37 @@ export default function Dashboard() {
         if (previousMessage.role === 'user') {
           const content = previousMessage.content || previousMessage.data || '';
 
-          // Send the previous user message as a new message (don't delete anything)
-          handleSend(content);
-          toast.info('Retrying message...');
+          // Get original configuration from the assistant message metadata
+          const originalMetadata = message.metadata || {};
+          const originalProvider = originalMetadata.provider;
+          const originalModel = originalMetadata.model;
+          const originalDatabaseId = originalMetadata.databaseId || '';
+          const originalToolCategories = originalMetadata.toolCategories || [];
+          const originalAllowedTools = originalMetadata.allowedTools || [];
+          const originalVaultKeys = allVaults?.map((v) => v.key) || [];
+
+          // Send the previous user message with original configuration
+          setIsSending(true);
+          dispatch(
+            sendDashboardMessage({
+              conversationId: routeConversationId,
+              message: content,
+              provider: originalProvider,
+              model: originalModel,
+              databaseId: originalDatabaseId,
+              toolCategories: originalToolCategories,
+              allowedTools: originalAllowedTools,
+              vaultKeys: originalVaultKeys,
+            })
+          ).finally(() => {
+            setIsSending(false);
+          });
+
+          toast.info('Retrying message with original settings...');
         }
       }
     },
-    [conversation, routeConversationId, handleSend]
+    [conversation, routeConversationId, dispatch, allVaults]
   );
 
   const handleShareMessage = useCallback(() => {
