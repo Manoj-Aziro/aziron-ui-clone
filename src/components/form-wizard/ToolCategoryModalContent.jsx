@@ -8,6 +8,7 @@ import { DynamicForm } from './DynamicForm';
 import { ToolsList } from './ToolsList';
 import { useDispatch } from 'react-redux';
 import { setToolsCat } from '@/redux/slices/createAgentSlice';
+import { toast } from 'sonner';
 
 function createDefVals(schemaArr) {
   const defVals = {};
@@ -60,8 +61,8 @@ export function ToolCategoryModalContent({ activeTile, onCancel, onClose }) {
       form.reset(createDefVals(currentActiveSchema), { keepDefaultValues: false });
 
       onClose();
-    } catch (error) {
-      console.error('Error processing form submission:', error);
+    } catch {
+      toast.error('An error occurred while saving the configuration. Please try again.');
     }
   }
 

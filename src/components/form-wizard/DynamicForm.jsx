@@ -2,6 +2,7 @@ import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { cn } from '@/lib/utils';
+import PropTypes from 'prop-types';
 
 export function DynamicForm({ label, valObj, required, form }) {
   const {
@@ -54,6 +55,27 @@ export function DynamicForm({ label, valObj, required, form }) {
     </section>
   );
 }
+
+DynamicForm.propTypes = {
+  label: PropTypes.string.isRequired,
+  valObj: PropTypes.shape({
+    type: PropTypes.string,
+    description: PropTypes.string,
+    enum: PropTypes.array,
+    default: PropTypes.any,
+    'x-preconfigured': PropTypes.bool,
+  }).isRequired,
+  required: PropTypes.arrayOf(PropTypes.string),
+  form: PropTypes.shape({
+    register: PropTypes.func,
+    formState: PropTypes.object,
+  }),
+};
+
+DynamicForm.defaultProps = {
+  required: [],
+  form: null,
+};
 
 const fieldObj = {
   enum: SelComp,

@@ -5,13 +5,11 @@ import { Card } from '@/components/ui/card';
 import apiClient from '@/lib/apiClient';
 import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import { useQuery } from '@tanstack/react-query';
+import { useSelector } from 'react-redux';
 import { ConfigurationDialog } from './ConfigurationDialog';
 import { TileCard } from './TileCard';
-import { useDispatch, useSelector } from 'react-redux';
-import { delToolsCat } from '@/redux/slices/createAgentSlice';
 
 export function ToolConfigurationStep({ onFieldChange }) {
-  const dispatch = useDispatch();
   const { toolsCat } = useSelector((state) => state.createAgent);
   const [dialogOpen, setDialogOpen] = useState(null);
 

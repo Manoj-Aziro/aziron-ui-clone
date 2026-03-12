@@ -26,7 +26,7 @@ export function ToolsList({ activeTile, handleActiveFormSchema, removeActiveForm
                     }
                   }}
                   className="mt-1"
-                  defaultChecked={tool.defaultValue || false}
+                  defaultChecked={tool.defaultValue}
                 />
                 <div>
                   <div className="font-medium capitalize">{formatLabel(tool.name)}</div>
