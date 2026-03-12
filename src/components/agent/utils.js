@@ -273,7 +273,7 @@ export function getActiveConversationLabel(conversationId, conversationHistory) 
  * @param {number} limit - Maximum number of items to return
  * @returns {Array} Sorted and filtered conversation history
  */
-export function processConversationHistory(conversations, agentId, userId = null) {
+export function processConversationHistory(conversations, agentId, userId = null, limit = 3) {
   return conversations
     .filter((conversation) => {
       const matchesAgent = conversation?.agent_id === agentId;
@@ -285,10 +285,26 @@ export function processConversationHistory(conversations, agentId, userId = null
       const bTime = new Date(b?.updated_at ?? b?.created_at ?? 0).getTime();
       return bTime - aTime;
     })
+    .slice(0, limit)
     .map((conversation) => ({
       id: conversation.id,
       text: conversation.title || 'New Chat',
     }));
+}
+
+export function sortTopFiveConversations(conversations) {
+  return conversations
+    .sort((a, b) => {
+      const aTime = new Date(a?.last_message_at).getTime();
+      const bTime = new Date(b?.last_message_at).getTime();
+      return bTime - aTime;
+    })
+    .slice(0, 5);
+
+  // .map((conversation) => ({
+  //   id: conversation.id,
+  //   text: conversation.title || 'New Chat',
+  // }));
 }
 
 /**

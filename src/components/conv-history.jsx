@@ -1,10 +1,11 @@
-import { useAppSelector } from '@/hooks/useRedux';
+import { CONV_HISTORY } from '@/constants';
+import { queryClient } from '@/lib/queryUtils';
 import { cn } from '@/lib/utils';
 import { setAgentConversationHistory } from '@/redux/slices/chatSlice';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { useQuery } from '@tanstack/react-query';
-import { useDispatch, useSelector } from 'react-redux';
-import { normalizeConversationMessages, processConversationHistory } from './agent/utils';
+import { useDispatch } from 'react-redux';
+import { normalizeConversationMessages, sortTopFiveConversations } from './agent/utils';
 import { useAgentSidebar } from './app-layout';
 import StateRenderer from './state-renderer';
 import { Button } from './ui/button';
@@ -18,28 +19,32 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from './ui/sidebar';
-import { CONV_HISTORY } from '@/constants';
 
-async function handleHistorySelect(historyItem, dispatch, selectedAgent, authenticatedUserId) {
+async function handleHistorySelect(historyItem, dispatch, selectAgent) {
   if (!historyItem?.id) {
     return;
   }
 
   try {
     const response = await getConversationDetail(historyItem.id);
+
+    const cachedAgents = queryClient.getQueryData(['agents']);
+
+    const cachedAgent = cachedAgents?.find((agent) => agent.id === historyItem.agent_id);
+
+    selectAgent(cachedAgent);
+
     const conversationData = response?.data ?? response;
-    const isAgentMatch = conversationData?.agent_id === selectedAgent.id;
-    const isUserMatch = authenticatedUserId
-      ? conversationData?.user_id === authenticatedUserId
-      : true;
-    if (!conversationData || !isAgentMatch || !isUserMatch) {
+    const isAgentMatch = conversationData?.agent_id === historyItem.agent_id;
+
+    if (!conversationData || !isAgentMatch) {
       throw new Error('Conversation not available for this agent.');
     }
     const normalizedMessages = normalizeConversationMessages(conversationData);
 
     dispatch(
       setAgentConversationHistory({
-        agentId: selectedAgent.id,
+        agentId: historyItem.agent_id,
         messages: normalizedMessages,
         conversationId: conversationData.id,
       })
@@ -49,7 +54,7 @@ async function handleHistorySelect(historyItem, dispatch, selectedAgent, authent
   }
 }
 
-async function getAndProcessConvHistory(selectedAgent, authenticatedUserId) {
+async function getAndProcessConvHistory() {
   const response = await getConversationHistory();
   const payload = response?.data ?? response;
   const conversationsData = Array.isArray(payload?.conversations)
@@ -58,23 +63,15 @@ async function getAndProcessConvHistory(selectedAgent, authenticatedUserId) {
       ? payload
       : [];
 
-  const sorted = processConversationHistory(
-    conversationsData,
-    selectedAgent.id,
-    authenticatedUserId
-  );
+  const newSorted = sortTopFiveConversations(conversationsData);
 
-  return sorted;
+  return newSorted;
 }
 
 export default function ConvHistory() {
   const dispatch = useDispatch();
-  const authenticatedUserId = useAppSelector(
-    (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
-  );
-  const { agentChats } = useSelector((state) => state.chat);
 
-  const { selectedAgent } = useAgentSidebar();
+  const { selectAgent } = useAgentSidebar();
 
   const { state } = useSidebar();
 
@@ -83,14 +80,12 @@ export default function ConvHistory() {
     isLoading,
     error,
   } = useQuery({
-    queryKey: [CONV_HISTORY, selectedAgent?.id],
-    queryFn: async () => await getAndProcessConvHistory(selectedAgent, authenticatedUserId),
-    enabled: !!selectedAgent,
+    queryKey: [CONV_HISTORY],
+    queryFn: async () => await getAndProcessConvHistory(),
+    refetchInterval: 2 * 60 * 1000,
   });
 
   if (state === 'collapsed') return null;
-
-  if (!selectedAgent) return null;
 
   return (
     <SidebarGroup className={cn('p-0')}>
@@ -102,21 +97,13 @@ export default function ConvHistory() {
             <SidebarMenuSub>
               {agntHist?.map((hist) => (
                 <SidebarMenuSubItem key={hist.id}>
-                  <SidebarMenuSubButton
-                    asChild
-                    className={cn(
-                      'justify-start bg-transparent',
-                      agentChats?.[selectedAgent.id]?.conversationId === hist.id && 'bg-primary'
-                    )}
-                  >
+                  <SidebarMenuSubButton asChild className={cn('justify-start bg-transparent')}>
                     <Button
                       variant="outline"
                       className="w-full text-left border-none"
-                      onClick={() =>
-                        handleHistorySelect(hist, dispatch, selectedAgent, authenticatedUserId)
-                      }
+                      onClick={() => handleHistorySelect(hist, dispatch, selectAgent)}
                     >
-                      <span className="truncate text-sm">{hist.text}</span>{' '}
+                      <span className="truncate text-sm">{hist.title}</span>
                     </Button>
                   </SidebarMenuSubButton>
                 </SidebarMenuSubItem>

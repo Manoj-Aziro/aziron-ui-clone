@@ -3,6 +3,7 @@ import {
   Check,
   Eye,
   FileText,
+  History,
   Loader2,
   MessageSquare,
   Paperclip,
@@ -25,24 +26,27 @@ import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
-import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES, CONV_HISTORY } from '@/constants';
+import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
+import { useVaults } from '@/hooks/useVaults';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import {
   resetChat,
   sendAgentMessage,
+  setAgentConversationHistory,
   setCurrentQuery,
   updateFileUploadProgress,
 } from '@/redux/slices/chatSlice';
+import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { isAbortError, validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { getLoadingMessage } from '@/utils/chat-loading';
 import { downloadPdf } from '@/utils/download-util';
 import { Group, Panel, Separator } from 'react-resizable-panels';
-import { VITAL_EVENTS_GROUPS } from './constants';
 import {
   createFileAttachmentInfo,
   createFileObject,
@@ -50,15 +54,15 @@ import {
   getChatSidebarClasses,
   handleFileDrop,
   handleFilePreview,
-  lazyLoadFileData,
   MAX_FILE_SIZE_MB,
+  normalizeConversationMessages,
+  processConversationHistory,
   revokeBlobUrls,
   revokeMessageBlobUrls,
   validateFileSize,
+  lazyLoadFileData,
 } from './utils';
-import { queryClient } from '@/lib/queryUtils';
-import { useEffectEvent } from 'react';
-import { useVaults } from '@/hooks/useVaults';
+import { VITAL_EVENTS_GROUPS } from './constants';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -164,7 +168,7 @@ function groupImportantEvents(messages) {
   return result;
 }
 
-export default function AgentChatSidebar({ agent, onClose, ...props }) {
+export function AgentChatSidebar({ agent, onClose, ...props }) {
   const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
   const isMob = useIsMobile(1024);
 
@@ -173,6 +177,9 @@ export default function AgentChatSidebar({ agent, onClose, ...props }) {
   const dispatch = useAppDispatch();
   const chatState = useAppSelector((state) =>
     agent ? state.chat.agentChats[agent.id] : undefined
+  );
+  const authenticatedUserId = useAppSelector(
+    (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
   );
   const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
   const message = chatState?.currentQuery ?? '';
@@ -186,6 +193,14 @@ export default function AgentChatSidebar({ agent, onClose, ...props }) {
   const [uploadError, setUploadError] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [conversationHistory, setConversationHistory] = useState({
+    items: [],
+    isLoading: false,
+    error: null,
+  });
+  const [historyLoadingId, setHistoryLoadingId] = useState(null);
+  const [historyError, setHistoryError] = useState(null);
   const dragCounterRef = useRef(0);
   const activeRequestRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
@@ -246,16 +261,63 @@ export default function AgentChatSidebar({ agent, onClose, ...props }) {
     }
   }, [previewData, isExpanded, setLeftSidebarOpen]);
 
-  const invalidateQuery = useEffectEvent((msgLength) => {
-    if (msgLength === 2) {
-      queryClient.invalidateQueries({ queryKey: [CONV_HISTORY, agent?.id] });
-    }
-  });
+  useEffect(() => {
+    setHistoryLoadingId(null);
+    setHistoryError(null);
+  }, [agent?.id, authenticatedUserId]);
+
+  // Fetch top conversation history for selected agent
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchHistory = async () => {
+      if (!agent?.id || isFlowContext) {
+        if (isMounted) {
+          setConversationHistory({ items: [], isLoading: false, error: null });
+        }
+        return;
+      }
+
+      setConversationHistory({ items: [], isLoading: true, error: null });
+
+      try {
+        const response = await getConversationHistory();
+        if (!isMounted) return;
+        const payload = response?.data ?? response;
+        const conversationsData = Array.isArray(payload?.conversations)
+          ? payload.conversations
+          : Array.isArray(payload)
+            ? payload
+            : [];
+
+        const sorted = processConversationHistory(
+          conversationsData,
+          agent.id,
+          authenticatedUserId,
+          3
+        );
+
+        setConversationHistory({ items: sorted, isLoading: false, error: null });
+      } catch (error) {
+        if (!isMounted) return;
+        console.error('Failed to fetch conversation history', error);
+        setConversationHistory({
+          items: [],
+          isLoading: false,
+          error: 'Unable to load conversation history.',
+        });
+      }
+    };
+
+    fetchHistory();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [agent?.id, authenticatedUserId, isFlowContext]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-
-    invalidateQuery(messages.length);
   }, [messages.length]);
 
   // Cleanup preview URLs when component unmounts
@@ -474,6 +536,41 @@ export default function AgentChatSidebar({ agent, onClose, ...props }) {
     dispatch(setCurrentQuery({ agentId: agent.id, query: promptText }));
   };
 
+  const handleHistorySelect = async (historyItem) => {
+    if (!agent || !historyItem?.id) {
+      return;
+    }
+    setHistoryError(null);
+    setHistoryLoadingId(historyItem.id);
+
+    try {
+      const response = await getConversationDetail(historyItem.id);
+      const conversationData = response?.data ?? response;
+      const isAgentMatch = conversationData?.agent_id === agent.id;
+      const isUserMatch = authenticatedUserId
+        ? conversationData?.user_id === authenticatedUserId
+        : true;
+      if (!conversationData || !isAgentMatch || !isUserMatch) {
+        throw new Error('Conversation not available for this agent.');
+      }
+      const normalizedMessages = normalizeConversationMessages(conversationData);
+      dispatch(
+        setAgentConversationHistory({
+          agentId: agent.id,
+          messages: normalizedMessages,
+          conversationId: conversationData.id,
+        })
+      );
+      setIsHistoryOpen(false);
+      textareaRef.current?.focus();
+    } catch (error) {
+      console.error('Failed to load conversation history', error);
+      setHistoryError('Unable to load conversation. Please try again.');
+    } finally {
+      setHistoryLoadingId(null);
+    }
+  };
+
   const handleNewConversation = () => {
     if (!agent) {
       return;
@@ -483,6 +580,7 @@ export default function AgentChatSidebar({ agent, onClose, ...props }) {
     setSelectedFiles([]);
     setPreviewData(null);
     setUploadError(null);
+    setIsHistoryOpen(false);
     textareaRef.current?.focus();
   };
 
@@ -941,13 +1039,13 @@ export default function AgentChatSidebar({ agent, onClose, ...props }) {
                                       <div className="flex-1 min-w-0">
                                         <div className="flex items-center gap-1.5">
                                           {fileObj.uploadStatus === 'uploading' && (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-500" />
                                           )}
                                           {fileObj.uploadStatus === 'completed' && (
-                                            <Check className="h-3.5 w-3.5 text-success" />
+                                            <Check className="h-3.5 w-3.5 text-green-500" />
                                           )}
                                           {fileObj.uploadStatus === 'error' && (
-                                            <AlertCircle className="h-3.5 w-3.5 text-destructive" />
+                                            <AlertCircle className="h-3.5 w-3.5 text-red-500" />
                                           )}
                                           <p className="text-sm font-medium truncate">
                                             {fileObj.file.name}
@@ -1035,6 +1133,17 @@ export default function AgentChatSidebar({ agent, onClose, ...props }) {
                               >
                                 <Plus className="h-4 w-4" />
                               </Button>
+
+                              {!isFlowContext ? (
+                                <HistoryPopover
+                                  isHistoryOpen={isHistoryOpen}
+                                  setIsHistoryOpen={setIsHistoryOpen}
+                                  conversationHistory={conversationHistory}
+                                  handleHistorySelect={handleHistorySelect}
+                                  historyLoadingId={historyLoadingId}
+                                  historyError={historyError}
+                                />
+                              ) : null}
                             </div>
 
                             <div className="flex gap-2">
@@ -1114,4 +1223,79 @@ AgentChatSidebar.propTypes = {
     is_preview: PropTypes.bool,
   }).isRequired,
   onClose: PropTypes.func.isRequired,
+};
+
+export default AgentChatSidebar;
+
+function HistoryPopover({
+  isHistoryOpen,
+  setIsHistoryOpen,
+  conversationHistory,
+  handleHistorySelect,
+  historyLoadingId,
+  historyError,
+}) {
+  return (
+    <Popover open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
+      <PopoverTrigger asChild>
+        <Button size="icon" variant="ghost" aria-label="Show history">
+          <History className="h-4 w-4" />
+        </Button>
+      </PopoverTrigger>
+
+      <PopoverContent
+        align="start"
+        side="top"
+        className="w-64 p-3"
+        aria-label="Recent chat history"
+      >
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase text-muted-foreground">Recent Topics</p>
+          {conversationHistory.isLoading ? (
+            <p className="text-sm text-muted-foreground">Loading history...</p>
+          ) : conversationHistory.error ? (
+            <p className="text-sm text-destructive">{conversationHistory.error}</p>
+          ) : conversationHistory.items.length > 0 ? (
+            <div className="space-y-1">
+              {conversationHistory.items.map((historyItem, index) => (
+                <button
+                  key={`${historyItem.id ?? 'history'}-${index}`}
+                  type="button"
+                  onClick={() => handleHistorySelect(historyItem)}
+                  disabled={historyLoadingId === historyItem.id}
+                  className="flex w-full items-center justify-between rounded-md border border-transparent p-2 text-left text-sm transition hover:border-border hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <span className="line-clamp-2">{historyItem.text}</span>
+                  {historyLoadingId === historyItem.id && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+                  )}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">No history yet.</p>
+          )}
+          {historyError ? <p className="text-xs text-destructive">{historyError}</p> : null}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+HistoryPopover.propTypes = {
+  isHistoryOpen: PropTypes.bool.isRequired,
+  setIsHistoryOpen: PropTypes.func.isRequired,
+  conversationHistory: PropTypes.shape({
+    items: PropTypes.arrayOf(
+      PropTypes.shape({
+        id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+        text: PropTypes.string,
+      })
+    ),
+    isLoading: PropTypes.bool,
+    error: PropTypes.string,
+  }).isRequired,
+  handleHistorySelect: PropTypes.func.isRequired,
+  historyLoadingId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  historyError: PropTypes.string,
 };
