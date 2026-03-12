@@ -37,8 +37,6 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
         onOpenChange={(open) => {
           dispatch(toggleModal(open));
 
-          console.log('open', open);
-
           if (open) return;
 
           const btn = document.getElementById(VIEW_KHUB);

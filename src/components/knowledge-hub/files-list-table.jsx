@@ -64,7 +64,7 @@ export default function FilesListTable() {
           size: e?.metadata?.file_size || null,
           date: formatToDDMMYYYY(e?.created_at) || 'N/A',
           id: e?.id,
-          status: e?.files?.[0]?.status || 'N/A',
+          status: e?.files?.[0]?.status,
         }));
 
         const db = await initDB(DB_NAME);
