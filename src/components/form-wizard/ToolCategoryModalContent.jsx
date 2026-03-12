@@ -9,6 +9,7 @@ import { ToolsList } from './ToolsList';
 import { useDispatch } from 'react-redux';
 import { setToolsCat } from '@/redux/slices/createAgentSlice';
 import { toast } from 'sonner';
+import Flex from '../ui/flex';
 
 function createDefVals(schemaArr) {
   const defVals = {};
@@ -104,8 +105,14 @@ export function ToolCategoryModalContent({ activeTile, onCancel, onClose }) {
                 <div key={schema?.name} className="space-y-1">
                   {/* <p className="text-sm font-medium text-foreground">{formatLabel(schema?.name)}</p>*/}
 
-                  <div>
+                  <Flex className="flex-col gap-4">
                     {Object.entries(schema?.schema?.properties || {}).map(([label, valObj]) => {
+                      console.log(
+                        'Rendering DynamicForm for label:',
+                        label,
+                        'with valObj:',
+                        valObj
+                      );
                       return (
                         <DynamicForm
                           key={label}
@@ -116,10 +123,24 @@ export function ToolCategoryModalContent({ activeTile, onCancel, onClose }) {
                         />
                       );
                     })}
-                  </div>
+                  </Flex>
                 </div>
               );
             })}
+
+            <DynamicForm
+              label={'Select-Test'}
+              valObj={{
+                type: 'string',
+                description: 'This is a test field to check the form functionality.',
+                default: '',
+                'x-preconfigured': true,
+                enum: ['Option 1', 'Option 2', 'Option 3'],
+                name: 'select_test',
+              }}
+              required={['Select-Test']}
+              form={form}
+            />
           </div>
         </div>
       </div>
