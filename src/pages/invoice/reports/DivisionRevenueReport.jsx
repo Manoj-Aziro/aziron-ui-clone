@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { fetchInvoices } from '@/redux/slices/invoiceSlice';
@@ -80,6 +80,7 @@ export default function DivisionRevenueReport() {
   const initialFilters = useMemo(() => buildInitialFilters(), []);
   const { filters, setFilter, replaceFilters } = useFilterState(initialFilters);
   const [appliedFilters, setAppliedFilters] = useState(initialFilters);
+  const hasAutoAlignedInitialMonth = useRef(false);
   const { invoices, loading, error } = useSelector((state) => state.invoice);
   const { customers } = useSelector((state) => state.customer);
   const { projects } = useSelector((state) => state.project);
@@ -99,6 +100,45 @@ export default function DivisionRevenueReport() {
   );
 
   const defaultInvoiceMonth = availableInvoiceMonths[0] || getCurrentMonthInputValue();
+
+  useEffect(() => {
+    if (hasAutoAlignedInitialMonth.current || availableInvoiceMonths.length === 0) {
+      return;
+    }
+
+    const shouldAutoAlign =
+      filters.invoice_month === initialFilters.invoice_month &&
+      appliedFilters.invoice_month === initialFilters.invoice_month;
+
+    hasAutoAlignedInitialMonth.current = true;
+
+    if (!shouldAutoAlign) {
+      return;
+    }
+
+    const resolvedMonth = resolveInvoiceMonthFilter(
+      initialFilters.invoice_month,
+      availableInvoiceMonths,
+      defaultInvoiceMonth
+    );
+
+    if (resolvedMonth === initialFilters.invoice_month) {
+      return;
+    }
+
+    replaceFilters({ ...filters, invoice_month: resolvedMonth });
+    startTransition(() => {
+      setAppliedFilters((current) => ({ ...current, invoice_month: resolvedMonth }));
+    });
+  }, [
+    appliedFilters.invoice_month,
+    availableInvoiceMonths,
+    defaultInvoiceMonth,
+    filters,
+    initialFilters.invoice_month,
+    replaceFilters,
+  ]);
+
   const activeFilters = useMemo(
     () => ({
       ...appliedFilters,
@@ -122,7 +162,10 @@ export default function DivisionRevenueReport() {
     };
 
     setAppliedFilters(nextAppliedFilters);
-    dispatch(fetchInvoices(buildInvoiceQuery(nextAppliedFilters)));
+
+    if (nextAppliedFilters.division !== appliedFilters.division) {
+      dispatch(fetchInvoices(buildInvoiceQuery(nextAppliedFilters)));
+    }
   };
 
   const handleClearFilters = () => {

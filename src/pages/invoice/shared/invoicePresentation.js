@@ -32,6 +32,10 @@ export const getInvoiceProjectName = (invoice, projects = [], fallback = 'Unknow
   toTrimmedText(invoice?.project?.name) ||
   findEntityNameById(projects, invoice?.project_id, fallback);
 
+export const getInvoiceNestedCustomerName = (invoice) => toTrimmedText(invoice?.customer?.name);
+
+export const getInvoiceNestedProjectName = (invoice) => toTrimmedText(invoice?.project?.name);
+
 export const getInvoiceMonthValue = (invoice) => {
   const directMonthValue = toTrimmedText(invoice?.invoice_month);
   if (YEAR_MONTH_PATTERN.test(directMonthValue)) {
@@ -62,7 +66,7 @@ export const getInvoiceMonthLabel = (invoice) => {
   }
 
   if (!normalizedMonthValue) {
-    return '-';
+    return rawMonth || '-';
   }
 
   const [normalizedYear, normalizedMonth] = normalizedMonthValue.split('-');

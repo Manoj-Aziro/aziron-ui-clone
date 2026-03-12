@@ -1,8 +1,8 @@
 import { normalizeEntityId } from './invoiceIdentity';
 import {
-  getInvoiceCustomerName,
   getInvoiceMonthValue,
-  getInvoiceProjectName,
+  getInvoiceNestedCustomerName,
+  getInvoiceNestedProjectName,
 } from './invoicePresentation';
 
 export const DIVISION_REVENUE_INCLUDED_STATUSES = new Set([
@@ -72,13 +72,14 @@ export const aggregateDivisionRevenue = ({
     const customerId = normalizeEntityId(invoice?.customer_id) || '__unknown_customer__';
     const projectId = normalizeEntityId(invoice?.project_id) || '__unknown_project__';
     const revenue = toRevenueNumber(invoice?.gross_revenue);
-    const fallbackCustomerName = getInvoiceCustomerName(invoice, customers, 'Unknown Customer');
-    const fallbackProjectName = getInvoiceProjectName(invoice, projects, 'Unknown Project');
 
     if (!customerBuckets.has(customerId)) {
       customerBuckets.set(customerId, {
         customerId,
-        customerName: customerNameById.get(customerId) || fallbackCustomerName,
+        customerName:
+          customerNameById.get(customerId) ||
+          getInvoiceNestedCustomerName(invoice) ||
+          'Unknown Customer',
         totalRevenue: 0,
         invoiceCount: 0,
         projects: new Map(),
@@ -92,7 +93,10 @@ export const aggregateDivisionRevenue = ({
     if (!customerBucket.projects.has(projectId)) {
       customerBucket.projects.set(projectId, {
         projectId,
-        projectName: projectNameById.get(projectId) || fallbackProjectName,
+        projectName:
+          projectNameById.get(projectId) ||
+          getInvoiceNestedProjectName(invoice) ||
+          'Unknown Project',
         revenue: 0,
         invoiceCount: 0,
       });
