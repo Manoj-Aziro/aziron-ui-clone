@@ -946,7 +946,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     onEdit={handleEditMessage}
                                     onRetry={handleRetryMessage}
                                     onShare={handleShareMessage}
-                                    onContactSupport={handleContactSupport}
+                                    // TODO: Uncomment to enable contact support feature
+                                    // onContactSupport={handleContactSupport}
                                     allMessages={messages}
                                   />
                                 );
