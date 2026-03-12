@@ -99,9 +99,9 @@ export default function RevenueReport() {
             <span className="text-muted-foreground">Revenue: </span>
             <span className="font-medium">₹{payload[0].value.toLocaleString()}</span>
           </p>
-          {payload[0].payload.invoice_count && (
+          {payload[0].payload.total_invoices && (
             <p className="text-sm text-muted-foreground">
-              {payload[0].payload.invoice_count} invoice(s)
+              {payload[0].payload.total_invoices} invoice(s)
             </p>
           )}
         </div>
@@ -250,7 +250,7 @@ export default function RevenueReport() {
               {filters.group_by === 'month' ? (
                 <LineChart data={revenueData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="group" stroke="var(--muted-foreground)" fontSize={12} />
+                  <XAxis dataKey="period" stroke="var(--muted-foreground)" fontSize={12} />
                   <YAxis
                     stroke="var(--muted-foreground)"
                     fontSize={12}
@@ -270,7 +270,7 @@ export default function RevenueReport() {
               ) : (
                 <BarChart data={revenueData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="group" stroke="var(--muted-foreground)" fontSize={12} />
+                  <XAxis dataKey="period" stroke="var(--muted-foreground)" fontSize={12} />
                   <YAxis
                     stroke="var(--muted-foreground)"
                     fontSize={12}
