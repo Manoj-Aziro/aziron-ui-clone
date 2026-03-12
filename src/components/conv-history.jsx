@@ -94,21 +94,19 @@ export default function ConvHistory() {
       <StateRenderer isLoading={isLoading} error={error}>
         <SidebarMenu className="max-h-48 overflow-y-auto">
           <SidebarMenuItem>
-            <SidebarMenuSub>
-              {agntHist?.map((hist) => (
-                <SidebarMenuSubItem key={hist.id}>
-                  <SidebarMenuSubButton asChild className={cn('justify-start bg-transparent')}>
-                    <Button
-                      variant="outline"
-                      className="w-full text-left border-none"
-                      onClick={() => handleHistorySelect(hist, dispatch, selectAgent)}
-                    >
-                      <span className="truncate text-sm">{hist.title}</span>
-                    </Button>
-                  </SidebarMenuSubButton>
-                </SidebarMenuSubItem>
-              ))}
-            </SidebarMenuSub>
+            {agntHist?.map((hist) => (
+              <SidebarMenuSubItem key={hist.id}>
+                <SidebarMenuSubButton asChild className={cn('justify-start bg-transparent')}>
+                  <Button
+                    variant="outline"
+                    className="w-full text-left border-none"
+                    onClick={() => handleHistorySelect(hist, dispatch, selectAgent)}
+                  >
+                    <span className="truncate text-sm">{hist.title}</span>
+                  </Button>
+                </SidebarMenuSubButton>
+              </SidebarMenuSubItem>
+            ))}
           </SidebarMenuItem>
         </SidebarMenu>
       </StateRenderer>
