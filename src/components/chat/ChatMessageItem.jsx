@@ -154,7 +154,7 @@ export function ChatMessageItem({
         {!isAgentMessage && message?.aborted && (
           <div className="flex items-center gap-1.5 px-2 py-0.5 text-xs text-muted-foreground">
             <AlertCircle className="h-3 w-3" />
-            <span>Message aborted</span>
+            <span>Stopped generating</span>
           </div>
         )}
       </div>

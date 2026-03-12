@@ -14,8 +14,7 @@ import { deleteProviderKey } from '@/services/apiService';
 import { toast } from 'sonner';
 import Lottie from 'lottie-react';
 
-const DELETE_WARNING_ANIMATION_URL =
-  'https://assets10.lottiefiles.com/packages/lf20_jcikwtux.json';
+const DELETE_WARNING_ANIMATION_URL = 'https://assets10.lottiefiles.com/packages/lf20_jcikwtux.json';
 
 function ConfirmDeleteApiKeyDialog({ open, onClose, onConfirm, apiKeyName }) {
   const [confirmText, setConfirmText] = useState('');
@@ -64,12 +63,7 @@ function ConfirmDeleteApiKeyDialog({ open, onClose, onConfirm, apiKeyName }) {
           <div className="flex items-center gap-4 px-6 py-4">
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10">
               {animationData && !animationError ? (
-                <Lottie
-                  animationData={animationData}
-                  loop
-                  autoplay
-                  className="h-16 w-16"
-                />
+                <Lottie animationData={animationData} loop autoplay className="h-16 w-16" />
               ) : (
                 <AlertTriangle className="h-8 w-8 text-destructive" aria-hidden="true" />
               )}
@@ -103,7 +97,7 @@ function ConfirmDeleteApiKeyDialog({ open, onClose, onConfirm, apiKeyName }) {
           </div>
         </div>
         <DialogFooter className="border-t px-6 py-4 flex gap-3">
-          <Button variant="outline" onClick={onClose} disabled={isDeleting} className="flex-1">
+          <Button variant="secondary" onClick={onClose} disabled={isDeleting} className="flex-1">
             Cancel
           </Button>
           <Button

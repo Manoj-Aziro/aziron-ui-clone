@@ -90,8 +90,6 @@ export function CreateVaultDialog({
 
     if (!values.keyName.trim()) {
       validationErrors.keyName = 'Key name is required.';
-    } else if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(values.keyName)) {
-      validationErrors.keyName = 'Only letters, numbers and underscores allowed.';
     }
 
     if (!values.value.trim()) {
@@ -159,17 +157,17 @@ export function CreateVaultDialog({
   return (
     <Dialog open={open} onOpenChange={handleDialogOpenChange} bodyClassName="p-0">
       <DialogContent className="max-w-2xl p-0">
-        <DialogHeader className="border-b py-3">
+        <DialogHeader className="border-b py-5">
           <DialogTitle className="px-6">{isEdit ? 'Edit Secret' : 'Add Secret'}</DialogTitle>
-          <DialogDescription className="px-6">
+          <DialogDescription className="px-6 text-sm">
             Securely store keys and secret values your AI agents and workflows can reference without
             exposing sensitive data.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="px-6 py-4 overflow-y-auto max-h-[65vh]">
+        <div className="px-6 py-4 overflow-y-auto max-h-[65vh] space-y-4">
           {/* Key Name */}
-          <div className="space-y-2">
+          <div className="space-y-4">
             <Label htmlFor="vault-key-name">Key Name</Label>
             <span className="ml-1 text-destructive">*</span>
             <Input
@@ -180,15 +178,19 @@ export function CreateVaultDialog({
               disabled={isEdit} // Do not allow editing key name
               required
             />
-            <p className="text-xs text-muted-foreground">
-              Choose a unique name. This will be used inside prompts like:{' '}
-              <code className="inline-block">{`{{${form.keyName?.trim() || 'your_access_key_id'}}}`}</code>
-            </p>
-            {errors.keyName && <p className="text-sm text-destructive">{errors.keyName}</p>}
-            <p className="text-sm font-medium">Used as </p>
-            <p className="text-xs text-muted-foreground">
-              <code>{`{{${form.keyName?.trim() || 'your_access_key_id'}}}`}</code>
-            </p>
+            <div>
+              <p className="text-sm text-muted-foreground">
+                Choose a unique name. This will be used inside prompts like:{' '}
+                <code className="inline-block">{`{{${form.keyName?.trim() || 'your_access_key_id'}}}`}</code>
+              </p>
+              {errors.keyName && <p className="text-sm text-destructive">{errors.keyName}</p>}
+            </div>
+            <div>
+              <p className="text-sm font-medium">Used as </p>
+              <p className="text-sm text-muted-foreground">
+                <code>{`{{${form.keyName?.trim() || 'your_access_key_id'}}}`}</code>
+              </p>
+            </div>
           </div>
 
           {/* Category */}
@@ -211,7 +213,7 @@ export function CreateVaultDialog({
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">Used to authenticate external services.</p>
+            <p className="text-sm text-muted-foreground">Used to authenticate external services.</p>
             {errors.category && <p className="text-sm text-destructive">{errors.category}</p>}
           </div>
 
@@ -228,7 +230,7 @@ export function CreateVaultDialog({
               onChange={(e) => handleFieldChange('value', e.target.value)}
               rows={4}
             />
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               This value will be encrypted immediately after saving.
             </p>
             {errors.value && <p className="text-sm text-destructive">{errors.value}</p>}
@@ -241,15 +243,15 @@ export function CreateVaultDialog({
           )}
         </div>
 
-        <DialogFooter className="border-t px-6 py-3">
+        <DialogFooter className="border-t px-6 py-5">
           <Button
-            variant="outline"
+            variant="secondary"
             onClick={() => handleDialogOpenChange(false)}
             disabled={isCreating}
           >
             Cancel
           </Button>
-          <Button onClick={handleCreateOrUpdateVault} disabled={isCreating} variant="primary">
+          <Button onClick={handleCreateOrUpdateVault} disabled={isCreating} variant="default">
             {isCreating ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

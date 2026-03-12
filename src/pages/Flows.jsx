@@ -34,7 +34,7 @@ function FlowsSkeleton() {
       {Array.from({ length: 10 }).map((_, index) => (
         <Card
           key={index}
-          className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border"
+          className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary"
         >
           <CardHeader className="flex flex-row items-start gap-3 p-2">
             <div className="flex-1 space-y-2 min-w-0">
@@ -321,7 +321,7 @@ function Flows() {
         </div>
         {hasFlows && (
           <div className="flex gap-2">
-            <Button variant="outline" onClick={handleCreateFlow}>
+            <Button variant="primary" onClick={handleCreateFlow}>
               <Plus className="h-4 w-4" />
               Create Flow
             </Button>
@@ -368,7 +368,7 @@ function FlowCard({ flow, handleOpenFlow }) {
   return (
     <Card
       key={flow.id}
-      className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border cursor-pointer transition-colors hover:bg-accent/20"
+      className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary cursor-pointer transition-colors hover:bg-accent/20"
       role="button"
       tabIndex={0}
       onClick={() => handleOpenFlow(flow)}

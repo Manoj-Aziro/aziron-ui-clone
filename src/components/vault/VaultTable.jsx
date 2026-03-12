@@ -8,12 +8,13 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Eye, EyeOff, Copy, MoreHorizontal, ArrowDownUp } from 'lucide-react';
+import { Eye, EyeOff, Copy, MoreHorizontal, ArrowDownUp, Edit, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatToDDMMYYYY } from '../knowledge-hub/utils';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 
 // Column sizing
 const TOTAL_COLUMN_SIZE_UNITS = 12;
@@ -44,16 +45,18 @@ function ActionMenu({ row, onEdit, onDelete }) {
       </PopoverTrigger>
       <PopoverContent align="end" className="w-32 p-1">
         <button
-          className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm"
+          className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
           onClick={handleEdit}
         >
+          <Edit className="h-4 w-4" />
           Edit
         </button>
         <div className="my-1 h-px bg-border" />
         <button
-          className="w-full text-left px-3 py-2 hover:bg-destructive/10 text-destructive rounded text-sm"
+          className="w-full text-left px-3 py-2 hover:bg-muted text-destructive rounded text-sm flex items-center gap-2"
           onClick={onDelete}
         >
+          <Trash2 className="h-4 w-4" />
           Delete
         </button>
       </PopoverContent>
@@ -164,7 +167,7 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
         accessorKey: 'type',
         cell: ({ getValue }) => (
           <div className="flex items-center gap-2 w-full">
-            <span className="border border-border rounded-md px-3">{getValue() || 'API key'}</span>
+            <span className="border border-border rounded-md px-3 py-1">{getValue() || 'API key'}</span>
           </div>
         ),
         size: 1.5,
@@ -229,30 +232,20 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
     <div className="space-y-4">
       <div
         className="rounded-xl border border-border/50 bg-transparent"
-        style={{ maxHeight: 'calc(100vh - 220px)', position: 'relative', overflow: 'hidden' }}
+        style={{ maxHeight: 'calc(100vh - 180px)', position: 'relative', overflow: 'hidden' }}
       >
         <div
           ref={tableContainerRef}
-          style={{ maxHeight: 'calc(100vh - 220px)', overflowY: 'auto', overflowX: 'auto' }}
+          style={{ maxHeight: 'calc(100vh - 180px)', overflowY: 'auto', overflowX: 'auto' }}
         >
-          <table className="w-full" style={{ display: 'grid', minWidth: '1000px' }}>
-            <thead
-              className="border-b"
-              style={{
-                display: 'grid',
-                position: 'sticky',
-                top: 0,
-                zIndex: 2,
-                backgroundColor: 'var(--background)',
-                boxShadow: '0 2px 4px 0 rgba(0,0,0,0.1)',
-              }}
-            >
+          <Table className="w-full">
+            <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
-                <tr key={headerGroup.id} style={{ display: 'flex', width: '100%' }}>
+                <TableRow key={headerGroup.id} style={{ display: 'flex', width: '100%' }}>
                   {headerGroup.headers.map((header) => (
-                    <th
+                    <TableHead
                       key={header.id}
-                      className="px-4 py-3 text-left text-sm font-medium whitespace-nowrap"
+                      className=""
                       style={{
                         display: 'flex',
                         width: `${(header.getSize() / TOTAL_COLUMN_SIZE_UNITS) * 100}%`,
@@ -270,12 +263,12 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
                       >
                         {flexRender(header.column.columnDef.header, header.getContext())}
                       </div>
-                    </th>
+                    </TableHead>
                   ))}
-                </tr>
+                </TableRow>
               ))}
-            </thead>
-            <tbody
+            </TableHeader>
+            <TableBody
               style={{
                 display: 'grid',
                 height: `${rowVirtualizer.getTotalSize()}px`,
@@ -285,7 +278,7 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
               {rowVirtualizer.getVirtualItems().map((virtualRow, index) => {
                 const row = rows[virtualRow.index];
                 return (
-                  <tr
+                  <TableRow
                     key={row.id}
                     data-index={virtualRow.index}
                     ref={(node) => rowVirtualizer.measureElement(node)}
@@ -297,9 +290,8 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
                     }}
                   >
                     {row.getVisibleCells().map((cell) => (
-                      <td
+                      <TableCell
                         key={cell.id}
-                        className="px-4 py-3 text-sm"
                         style={{
                           display: 'flex',
                           width: `${(cell.column.getSize() / TOTAL_COLUMN_SIZE_UNITS) * 100}%`,
@@ -310,13 +302,13 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
                         {typeof cell.column.columnDef.cell === 'function'
                           ? cell.column.columnDef.cell(cell.getContext())
                           : flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </td>
+                      </TableCell>
                     ))}
-                  </tr>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       </div>
     </div>

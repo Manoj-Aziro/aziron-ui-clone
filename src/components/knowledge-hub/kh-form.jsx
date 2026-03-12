@@ -50,7 +50,7 @@ export default function KhubForm() {
 
         <DialogFooter className="flex flex-col md:flex-row justify-end">
           <DialogClose asChild>
-            <Button type="button" variant="outline">
+            <Button type="button" variant="secondary">
               Cancel
             </Button>
           </DialogClose>

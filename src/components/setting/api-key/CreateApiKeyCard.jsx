@@ -540,13 +540,13 @@ export function CreateApiKeyCard({
         </CardContent>
 
         <CardFooter className="flex items-center justify-end gap-2 pt-4 border-t border-border mx-4">
-          <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
+          <Button type="button" variant="secondary" onClick={onCancel} disabled={isSubmitting}>
             <X className="mr-2 h-4 w-4" />
             Cancel
           </Button>
           <Button
             type="submit"
-            variant="primary"
+            variant="default"
             disabled={
               isSubmitting || (!(mode === 'edit') && !hasValidatedKey) || !(apiKeyName || '').trim()
             }

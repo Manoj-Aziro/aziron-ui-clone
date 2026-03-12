@@ -402,7 +402,7 @@ export default function Customers() {
           <h1 className="text-3xl font-semibold text-foreground">Customers</h1>
           <p className="text-muted-foreground">Manage your customer database for invoicing</p>
         </div>
-        <Button variant="outline" onClick={handleCreate}>
+        <Button variant="primary" onClick={handleCreate}>
           <Plus className="mr-2 h-4 w-4" />
           Add Customer
         </Button>

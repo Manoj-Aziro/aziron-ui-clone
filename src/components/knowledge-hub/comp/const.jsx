@@ -3,7 +3,7 @@ import apiClient from '@/lib/apiClient';
 import { queryClient } from '@/main';
 import { setResource, setTabValue } from '@/redux/slices/kHubSlice';
 import { logIfNotProd } from '@/utils';
-import { ArrowDown, ArrowUp, Command, Delete } from 'lucide-react';
+import { ArrowDown, ArrowUp, Edit, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { tabsList } from './tabs-list';
 
@@ -23,7 +23,7 @@ function handleViewOrEdit(info, dispatch, mode) {
   btn.click();
 }
 
-async function handleDel(id) {
+export async function deleteKnowledgeHub(id) {
   try {
     await apiClient.delete(`/api/v1/vectordb/${id}`);
 
@@ -32,37 +32,40 @@ async function handleDel(id) {
     queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES], refetchType: 'all' });
   } catch (err) {
     const msg = 'Failed to delete the knowledge hub';
+    toast.error(msg);
     logIfNotProd(msg, err.message);
+    throw err;
   }
 }
 
 export const POPOVER_BTNS = [
-  {
-    key: 'view',
-    label: 'View',
-    onClick: (info, dispatch) => handleViewOrEdit(info, dispatch, 'view'),
-    className:
-      'w-full justify-start py-2 text-start border-b border-border border-x-0 rounded-none border-t-0',
-  },
+  // {
+  //   key: 'view',
+  //   label: 'View',
+  //   onClick: (info, dispatch) => handleViewOrEdit(info, dispatch, 'view'),
+  //   className:
+  //     'w-full justify-start py-2 text-start border-b border-border border-x-0 rounded-none border-t-0',
+  // },
   {
     key: 'edit',
-    label: 'Edit',
+    label: (
+      <span className="flex items-center gap-2 text-sm">
+        <Edit className="h-4 w-4" />
+        <span>Edit</span>
+      </span>
+    ),
     onClick: (info, dispatch) => handleViewOrEdit(info, dispatch, 'edit'),
     className:
-      'w-full justify-start gap-0 pb-2 text-start border-b border-border border-x-0 rounded-none border-t-0',
+      'w-full justify-start gap-0 pb-2 text-start border-b border-border border-x-0 rounded-none border-t-0 bg-unset hover:bg-muted',
   },
   {
     key: 'delete',
     label: (
-      <>
-        <span className="text-destructive ">Delete</span>
-        <span className="flex gap-1">
-          <Command size={16} className="mt-0.5" />
-          <Delete size={16} className="mt-0.5" />
-        </span>
-      </>
+      <span className="flex items-center gap-2 text-sm text-destructive">
+        <Trash2 className="h-4 w-4" />
+        <span>Delete</span>
+      </span>
     ),
-    onClick: async (info) => await handleDel(info.row.original.id),
-    className: 'flex justify-between w-full border-0 rounded-none py-0',
+    className: 'flex justify-between w-full border-0 rounded-none py-0 bg-unset hover:bg-muted',
   },
 ];

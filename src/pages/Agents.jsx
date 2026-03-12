@@ -94,7 +94,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
       className={cn(
         // ensure a consistent minimum width so cards don't collapse when sidebars shrink
         // include a transparent border by default so hover/selected borders don't shift layout
-        'min-w-[20rem] w-full flex h-full flex-col justify-between border border-border',
+        'min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary',
         onSelect &&
           'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         isSelected && 'shadow-lg ring-1 ring-ring bg-sidebar'
@@ -184,7 +184,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
 
 function AgentsSkeleton() {
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,380px))] gap-4 2xl:gap-8 justify-center md:justify-start">
+    <div className="grid items-stretch gap-6 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
       {Array.from({ length: 10 }).map((_, index) => (
         <Card
           key={index}
@@ -295,7 +295,7 @@ function Agents() {
               </p>
             </div>
             <div>
-              <Button variant="outline" onClick={() => openCreateAgentDialog()}>
+              <Button variant="primary" onClick={() => openCreateAgentDialog()}>
                 <Plus className="h-4 w-4" />
                 Create Agent
               </Button>
@@ -312,7 +312,7 @@ function Agents() {
               </CardHeader>
             </Card>
           ) : hasAgents ? (
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,400px))] gap-4 2xl:gap-8 justify-center md:justify-start">
+            <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
               {agents
                 .filter((agent) => agent.isFlow === false)
                 .map((agent) => (

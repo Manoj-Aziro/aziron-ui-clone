@@ -11,7 +11,7 @@ import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
-import { getLoadingMessage } from '@/utils/chat-loading';
+import LoadingMessage from '../LoadingMessage';
 
 function ChatView({
   conversation,
@@ -49,7 +49,6 @@ function ChatView({
   const userMessageCount = conversation.messages.filter(
     (message) => message.role === 'user'
   ).length;
-  const loadingMessage = getLoadingMessage(userMessageCount);
 
   useEffect(() => {
     if (conversation.status === 'loading') {
@@ -94,11 +93,13 @@ function ChatView({
               className="flex w-full justify-start"
               role="status"
               aria-live="polite"
-              aria-label={loadingMessage}
+              aria-label="loadingMessage"
             >
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
-                <span className="font-medium">{loadingMessage}</span>
+                <span className="font-medium text-muted-foreground">
+                  <LoadingMessage userMessageCount={userMessageCount} />
+                </span>
               </div>
             </div>
           )}

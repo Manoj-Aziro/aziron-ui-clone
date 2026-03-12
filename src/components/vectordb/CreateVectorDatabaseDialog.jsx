@@ -291,7 +291,7 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
         <DialogFooter>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             onClick={() => handleDialogOpenChange(false)}
             disabled={isCreating}
           >

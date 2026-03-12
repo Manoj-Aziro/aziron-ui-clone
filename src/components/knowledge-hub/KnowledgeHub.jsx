@@ -19,6 +19,7 @@ import { K_H_UPLOAD, MAX_FILE_SIZE_MB, MB, VIEW_KHUB } from '@/constants';
 import PropTypes from 'prop-types';
 import { tabsList } from './comp/tabs-list';
 import { handleInput } from './utils/form-utils';
+import { Plus } from 'lucide-react';
 
 export default function KnowledgeHubInitial({ isTitleBtn = true }) {
   const dispatch = useDispatch();
@@ -32,19 +33,23 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
         <Text>Create your first Knowledge Hub to begin uploading and embedding documents.</Text>
       )}
 
-      <Dialog open={isModalOpen} onOpenChange={(open) => dispatch(toggleModal(open))}>
+      <Dialog
+        open={isModalOpen}
+        onOpenChange={(open) => dispatch(toggleModal(open))}
+        className="py-3"
+      >
         <DialogTrigger asChild>
           <Button data-obj="" data-edit="add" type="button" id={VIEW_KHUB} variant="primary">
-            <span>+</span>
+            <Plus />
 
             {!isTitleBtn && <span>Add Knowledge Hub</span>}
 
-            {isTitleBtn && <span>Create Knowledge Hub</span>}
+            {isTitleBtn && <span>Add Knowledge Hub</span>}
           </Button>
         </DialogTrigger>
 
-        <DialogContent className="overflow-auto lg:max-w-3xl">
-          <DialogHeader>
+        <DialogContent className="lg:max-w-3xl pt-5">
+          <DialogHeader className="px-6">
             <DialogTitle>Create Knowledge Hub</DialogTitle>
 
             <DialogDescription>
@@ -71,7 +76,7 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
           <Tabs activationMode="manual" value={tabValue}>
             {tabsList.map((tab) => (
               <TabsContent
-                className="focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
+                className="focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 mt-2"
                 key={tab.val}
                 value={tab.val}
               >

@@ -44,7 +44,6 @@ import {
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { isAbortError, validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
-import { getLoadingMessage } from '@/utils/chat-loading';
 import { downloadPdf } from '@/utils/download-util';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import {
@@ -63,6 +62,7 @@ import {
   lazyLoadFileData,
 } from './utils';
 import { VITAL_EVENTS_GROUPS } from './constants';
+import LoadingMessage from '../LoadingMessage';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -204,7 +204,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const dragCounterRef = useRef(0);
   const activeRequestRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
-  const loadingMessage = getLoadingMessage(userMessageCount);
   const { setLeftSidebarOpen } = useAgentSidebar();
   const isFlowContext = agent?.isFlow === true;
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
@@ -853,7 +852,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               className="flex w-full justify-start"
                               role="status"
                               aria-live="polite"
-                              aria-label={loadingMessage}
+                              aria-label="loadingMessage"
                             >
                               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                                 <img
@@ -862,7 +861,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   className="h-6 w-6"
                                   aria-hidden="true"
                                 />
-                                <span className="font-medium">{loadingMessage}</span>
+                                <span className="font-medium text-muted-foreground">
+                                  <LoadingMessage userMessageCount={userMessageCount} />
+                                </span>
                               </div>
                             </div>
                           )}
@@ -874,7 +875,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         <div className={cn('px-4 pb-2 w-full', isExpanded ? 'lg:px-8' : undefined)}>
                           <div
                             className={cn(
-                              'mx-auto w-full max-w-5xl',
+                              'mx-auto w-full max-w-3xl',
                               previewData ? 'lg:mx-0' : undefined
                             )}
                           >
@@ -900,7 +901,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         <div className={cn('px-4 pb-2 w-full', isExpanded ? 'lg:px-8' : undefined)}>
                           <div
                             className={cn(
-                              'mx-auto w-full max-w-5xl',
+                              'mx-auto w-full max-w-3xl',
                               previewData ? 'lg:mx-0' : undefined
                             )}
                           >
@@ -998,12 +999,12 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         </div>
                       )}
                     </Panel>
-                    <Panel minSize="25%" maxSize="50%" defaultSize="25%" className="pb-4">
+                    <Panel minSize="25%" maxSize="50%" defaultSize="25%" className="pb-4 px-2">
                       {/* Upload error message */}
                       <SidebarFooter
                         className={cn(
                           classes.footer,
-                          'h-full relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background'
+                          'h-full relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto'
                         )}
                         onDragEnter={handleDragEnter}
                         onDragLeave={handleDragLeave}

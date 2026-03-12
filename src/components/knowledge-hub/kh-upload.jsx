@@ -13,7 +13,7 @@ export function KHubUpload() {
   const { tableData, fileValidationError } = useSelector((state) => state.kHub);
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 px-6">
       <div className="py-14">
         <main className="md:flex gap-2 ">
           <DropZone
@@ -54,10 +54,10 @@ export function KHubUpload() {
                 key={service.alt}
                 variant="outline"
                 className={cn(
-                  'bg-transparent size-20 lg:size-24 md:flex-[0_0_calc(33.33%-0.833rem)]'
+                  'bg-transparent size-20 lg:size-50 md:flex-[0_0_calc(33.33%-0.833rem)]'
                 )}
               >
-                <img src={service.src} alt={service.alt} width={24} height={24} />
+                <img src={service.src} alt={service.alt} width={50} height={50} />
               </Button>
             ))}
           </section>

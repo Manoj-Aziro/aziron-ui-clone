@@ -1,7 +1,7 @@
-import { useState } from 'react';
+/* eslint-disable react-hooks/incompatible-library */
+import { useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import Flex from '@/components/ui/flex';
 import { KHUB_RESOURCES } from '@/constants';
 import { cn } from '@/lib/utils';
 import { setResourcesData, toggleInitialPage } from '@/redux/slices/kHubSlice';
@@ -12,16 +12,18 @@ import {
   flexRender,
   getCoreRowModel,
   getFilteredRowModel,
-  getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
-import { ArrowUpDown, MoreHorizontal } from 'lucide-react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { ArrowUpDown, MoreHorizontal, Trash2 } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useDispatch } from 'react-redux';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
+import ConfirmDialog from '../ui/ConfirmDialog';
 import Text from '../ui/text';
-import { POPOVER_BTNS, sortObj } from './comp/const';
+import { deleteKnowledgeHub, POPOVER_BTNS, sortObj } from './comp/const';
 import { formatToDDMMYYYY } from './utils';
 
 async function getVecDbOrDispatch(dispatch) {
@@ -39,163 +41,219 @@ export default function KHubResources() {
   const dispatch = useDispatch();
 
   const [sorting, setSorting] = useState([]);
-  const [pagination, setPagination] = useState({
-    pageIndex: 0,
-    pageSize: 10,
-  });
-
   const { data } = useSuspenseQuery({
     queryKey: [KHUB_RESOURCES],
     queryFn: async () => await getVecDbOrDispatch(dispatch),
     staleTime: 0,
   });
 
-  // eslint-disable-next-line react-hooks/incompatible-library
+  // @ts-expect-error React compiler does not support TanStack Table yet.
   const table = useReactTable({
     data: data || [],
     columns,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
     onSortingChange: setSorting,
-    onPaginationChange: setPagination,
     state: {
       sorting,
-      pagination,
     },
   });
 
+  const tableContainerRef = useRef(null);
+  const rows = table.getRowModel().rows;
+  // @ts-expect-error React compiler does not support TanStack Virtual yet.
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => tableContainerRef.current,
+    estimateSize: () => 56,
+    overscan: 8,
+  });
+
   return (
-    <div className="px-2 max-w-full flex flex-col gap-4 overflow-auto">
-      <div className="overflow-auto lg:min-h-[480px] border rounded-lg">
-        <table
-          id="k-h-table"
-          className="w-full border-separate rounded-lg border-spacing-0 overflow-auto"
+    <div className="px-8 max-w-full flex flex-col gap-4 mt-6">
+      <div
+        className="rounded-xl border border-border/50 bg-transparent shadow-sm"
+        style={{ maxHeight: 'calc(100vh - 180px)', overflow: 'hidden' }}
+      >
+        <div
+          ref={tableContainerRef}
+          className="overflow-auto"
+          style={{ maxHeight: 'calc(100vh - 180px)' }}
         >
-          <thead className="text-center">
-            {table.getHeaderGroups().map((headerGroup) => (
-              <tr key={headerGroup.id} className="border-b border-border">
-                {headerGroup.headers.map((header, idx) => {
-                  return (
-                    <th key={header.id} colSpan={header.colSpan} className={cn('border-b')}>
+          <Table className="w-full min-w-[900px]">
+            <TableHeader>
+              {table.getHeaderGroups().map((headerGroup) => (
+                <TableRow key={headerGroup.id} style={{ display: 'flex', width: '100%' }}>
+                  {headerGroup.headers.map((header) => (
+                    <TableHead
+                      key={header.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        flex: header.column.columnDef?.meta?.flex ?? 1,
+                      }}
+                      onClick={
+                        header.column.getCanSort()
+                          ? header.column.getToggleSortingHandler()
+                          : undefined
+                      }
+                    >
                       {header.isPlaceholder ? null : (
                         <div
                           className={cn(
-                            header.column.getCanSort() && 'cursor-pointer select-none',
-                            'py-2 flex w-full items-center gap-2',
-                            idx === 0 && 'pl-4',
-                            idx === headerGroup.headers.length - 1 && 'justify-center'
+                            'flex items-center gap-2',
+                            header.column.getCanSort() && 'cursor-pointer select-none'
                           )}
-                          onClick={header.column.getToggleSortingHandler()}
-                          title={
-                            header.column.getCanSort()
-                              ? header.column.getNextSortingOrder() === 'asc'
-                                ? 'Sort ascending'
-                                : header.column.getNextSortingOrder() === 'desc'
-                                  ? 'Sort descending'
-                                  : 'Clear sort'
-                              : undefined
-                          }
                         >
                           <span>
                             {flexRender(header.column.columnDef.header, header.getContext())}
                           </span>
-
-                          {header.column.getCanSort() && (
-                            <span>
+                          {/* {header.column.getCanSort() && (
+                            <span className="inline-flex h-4 w-4 text-muted-foreground">
                               {header.column.getIsSorted() ? (
                                 sortObj[header.column.getIsSorted()]
                               ) : (
-                                <ArrowUpDown className="h-4" />
+                                <ArrowUpDown className="h-4 w-4" />
                               )}
                             </span>
-                          )}
+                          )} */}
                         </div>
                       )}
-                    </th>
-                  );
-                })}
-              </tr>
-            ))}
-          </thead>
-
-          <tbody className="p-2">
-            {table.getRowModel().rows.map((row) => (
-              <tr key={row.id}>
-                {row.getVisibleCells().map((cell, cellIdx) => (
-                  <td
-                    className={cn('p-2 border-b last:text-center', cellIdx === 0 && 'pl-4')}
-                    key={cell.id}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              ))}
+            </TableHeader>
+            <TableBody
+              style={
+                rows.length
+                  ? {
+                      display: 'grid',
+                      height: `${rowVirtualizer.getTotalSize()}px`,
+                      position: 'relative',
+                    }
+                  : undefined
+              }
+            >
+              {rows.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={columns.length}
+                    className="h-32 text-center text-muted-foreground"
                   >
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                    No knowledge hubs yet.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                  const row = rows[virtualRow.index];
+                  return (
+                    <TableRow
+                      key={row.id}
+                      data-index={virtualRow.index}
+                      ref={(node) => rowVirtualizer.measureElement(node)}
+                      style={{
+                        display: 'flex',
+                        position: 'absolute',
+                        transform: `translateY(${virtualRow.start}px)`,
+                        width: '100%',
+                      }}
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell
+                          key={cell.id}
+                          className={cn(
+                            '',
+                            cell.column.columnDef?.meta?.align === 'center' && 'justify-center'
+                          )}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            flex: cell.column.columnDef?.meta?.flex ?? 1,
+                          }}
+                        >
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </div>
       </div>
-
-      <KHubFooter table={table} />
     </div>
   );
 }
 
-function KHubFooter({ table }) {
-  return (
-    <Flex className="w-full justify-between">
-      <p></p>
-
-      <Flex className="gap-2">
-        <Button
-          variant="outline"
-          onClick={table.previousPage}
-          disabled={!table.getCanPreviousPage()}
-        >
-          Previous
-        </Button>
-
-        <Button variant="outline" onClick={table.nextPage} disabled={!table.getCanNextPage()}>
-          Next
-        </Button>
-      </Flex>
-    </Flex>
-  );
-}
-
-KHubFooter.propTypes = {
-  table: PropTypes.object.isRequired,
-};
-
 function KHubActions({ info }) {
   const dispatch = useDispatch();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const resource = info.row.original;
+  const hubName = resource?.name || 'this knowledge hub';
+
+  const handleConfirmDelete = async () => {
+    if (!resource?.id) return;
+    setDeleteLoading(true);
+    try {
+      await deleteKnowledgeHub(resource.id);
+      setConfirmOpen(false);
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
+
+  const handleAction = (btn) => {
+    if (btn.key === 'delete') {
+      setConfirmOpen(true);
+      return;
+    }
+
+    btn.onClick?.(info, dispatch);
+  };
 
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="icon" className="size-8" aria-label="Open actions menu">
-          <MoreHorizontal />
-        </Button>
-      </PopoverTrigger>
+    <>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label="Actions">
+            <MoreHorizontal className="h-4 w-4" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-32 p-1">
+          {POPOVER_BTNS.map((btn) => (
+            <PopoverClose asChild key={btn.key}>
+              <Button variant="outline" onClick={() => handleAction(btn)} className={btn.className}>
+                {btn.label}
+              </Button>
+            </PopoverClose>
+          ))}
+        </PopoverContent>
+      </Popover>
 
-      <PopoverContent
-        align="end"
-        className="flex flex-col bg-background rounded-md border border-border w-44 p-0"
-      >
-        {POPOVER_BTNS.map((btn) => (
-          <PopoverClose asChild key={btn.key}>
-            <Button
-              variant="outline"
-              onClick={() => btn.onClick(info, dispatch)}
-              className={btn.className}
-            >
-              {btn.label}
-            </Button>
-          </PopoverClose>
-        ))}
-      </PopoverContent>
-    </Popover>
+      <ConfirmDialog
+        open={confirmOpen}
+        onClose={setConfirmOpen}
+        onConfirm={handleConfirmDelete}
+        title="Delete knowledge hub"
+        description={
+          <div className="flex flex-col items-start space-y-2">
+            <p className="font-medium text-sm">
+              Are you sure you want to delete this Knowledge Hub?
+            </p>
+            <p className="font-normal text-sm">This action cannot be undone.</p>
+            <p className="text-foreground">Knowledge Hub Name: {hubName}</p>
+          </div>
+        }
+        confirmText="Delete"
+        variant="destructive"
+        loading={deleteLoading}
+        icon={Trash2}
+      />
+    </>
   );
 }
 
@@ -208,6 +266,7 @@ const columns = [
     accessorKey: 'name',
     cell: (info) => <Text>{info.getValue() || 'N/A'}</Text>,
     header: () => <h4>Knowledge Hub Name</h4>,
+    meta: { flex: 2.4 },
   },
   // {
   //   accessorKey: 'size',
@@ -219,11 +278,13 @@ const columns = [
     accessorKey: 'provider',
     cell: (info) => info.getValue() || 'N/A',
     header: 'Provider',
+    meta: { flex: 1.2 },
   },
   {
     accessorKey: 'collections',
     cell: (info) => info.getValue()?.length || 0,
     header: 'No of Collections',
+    meta: { flex: 1 },
   },
   // {
   //   accessorKey: 'totFiles',
@@ -234,10 +295,12 @@ const columns = [
     accessorKey: 'created_at',
     cell: (info) => formatToDDMMYYYY(info.getValue()) || 'N/A',
     header: 'Created On',
+    meta: { flex: 1.2 },
   },
   {
     cell: (info) => <KHubActions info={info} />,
     header: 'Action',
     enableSorting: false,
+    meta: { flex: 0.8 },
   },
 ];

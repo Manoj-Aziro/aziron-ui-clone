@@ -5,8 +5,8 @@ export const ROUTE_BREADCRUMBS = [
     breadcrumbs: [{ title: 'Agents', href: '/agents' }, { title: 'Create Agent' }],
   },
   {
-    path: '/agents/:agentId/edit',
-    breadcrumbs: [{ title: 'Agents', href: '/agents' }, { title: 'Edit Agent' }],
+    path: '/agents/:agentId/update',
+    breadcrumbs: [{ title: 'Agents', href: '/agents' }, { title: 'Update Agent' }],
   },
 
   // Flows

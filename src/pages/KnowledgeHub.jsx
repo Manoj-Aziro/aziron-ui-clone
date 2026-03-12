@@ -2,10 +2,12 @@ import KHubResources from '@/components/knowledge-hub/KHubResources';
 import KnowledgeHubInitial from '@/components/knowledge-hub/KnowledgeHub';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import SuspenseWithErrBry from '@/components/suspense-with-err-bry';
+import { Button } from '@/components/ui/button';
 import Flex from '@/components/ui/flex';
 import Text from '@/components/ui/text';
 import { Title } from '@/components/ui/title';
 import { cn } from '@/lib/utils';
+import { Plus } from 'lucide-react';
 import { useSelector } from 'react-redux';
 
 export default function KnowledgeHub() {
@@ -30,18 +32,16 @@ export default function KnowledgeHub() {
 
 function KhubHeader() {
   return (
-    <header className="mb-6 mt-4 px-4 flex justify-between items-center sm:px-6 lg:px-8">
-      <Flex className="flex-col">
-        <Title className="text-2xl font-semibold tracking-tight text-foreground">
-          Knowledge Hub
-        </Title>
-
-        <Text className="mt-1 text-foreground opacity-75">
-          Centralized oversight of all Knowledge Hubs in your workspace.
-        </Text>
-      </Flex>
-
+<section className="space-y-6 px-4 pt-6 lg:px-8">
+      <header className="space-y-2 flex justify-between">
+        <div>
+          <h1 className="text-3xl font-semibold text-foreground">Knowledge Hub</h1>
+          <p className="text-muted-foreground">
+            Centralized oversight of all Knowledge Hub in your workspace.
+          </p>
+        </div>
       <KnowledgeHubInitial />
-    </header>
+      </header>
+</section>
   );
 }

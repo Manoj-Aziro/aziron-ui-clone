@@ -36,9 +36,12 @@ const DialogContent = React.forwardRef(
           'w-[90%] md:w-[80%] lg:w-[65%] text-sm md:text-base rounded-lg max-h-[95%] min-h-[30%]',
           className
         )}
+        onInteractOutside={(event) => {
+          event.preventDefault();
+        }}
         {...props}
       >
-        <div className={cn('flex-1 overflow-y-auto min-h-0', bodyClassName)}>{children}</div>
+        <div className={cn('flex-1 min-h-0', bodyClassName)}>{children}</div>
         {!hideClose && (
           <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-1 focus:ring-ring focus:ring-offset-2 z-10">
             <X className="h-4 w-4" />

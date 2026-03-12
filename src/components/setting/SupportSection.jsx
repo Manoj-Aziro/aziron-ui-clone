@@ -205,7 +205,7 @@ export default function SupportSection() {
                   className="border border-border pt-6 px-6 space-y-4 hover:bg-card/5 max-w-sm mx-auto"
                 >
                   <CardHeader className="space-y-2 p-0">
-                    <Icon className="text-primary my-6 ml-2" size={30} />
+                    <Icon className="text-primary my-6 ml-2" size={34} />
                     <CardTitle className="text-md font-semibold">{item.title}</CardTitle>
                     <CardDescription className="text-muted-foreground text-sm">
                       {item.description}
