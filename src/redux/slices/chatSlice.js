@@ -334,7 +334,6 @@ export const sendAgentMessage = createAsyncThunk(
     {
       agentId,
       message,
-      orchestration_mode = 'buffer',
       agent,
       files = null,
       fileAttachments = null,
@@ -652,16 +651,11 @@ export const sendAgentMessage = createAsyncThunk(
           Authorization: `Bearer ${token}`,
         };
 
-        const requestBody = hasFileMetadata
-          ? JSON.stringify({
-              message: apiMessage,
-              file_metadata_ids: fileMetadataIds,
-              stream: true,
-            })
-          : JSON.stringify({
-              message: apiMessage,
-              orchestration_mode,
-            });
+        const requestBody = JSON.stringify({
+          message: apiMessage,
+          ...(hasFileMetadata && { file_metadata_ids: fileMetadataIds }),
+          stream: true,
+        });
 
         // Use fetch for streaming responses (supports SSE)
         {
