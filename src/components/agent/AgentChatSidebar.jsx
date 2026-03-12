@@ -401,7 +401,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         // Check upload results for errors
         const uploadedFiles = uploadResult.files || [];
         const errorFiles = uploadedFiles.filter((f) => f.status === 'error');
-        const successFiles = uploadedFiles.filter((f) => f.status === 'uploaded');
+        const successFiles = uploadedFiles.filter(
+          (f) => f.status === 'uploaded' || f.status === 'completed'
+        );
 
         if (errorFiles.length > 0 && successFiles.length === 0) {
           // All files failed
@@ -1006,7 +1008,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               <div className="flex items-center justify-between px-1">
                                 <span className="text-xs font-medium text-muted-foreground">
                                   {uploadedFiles.length} file{uploadedFiles.length > 1 ? 's' : ''}{' '}
-                                  {uploadedFiles.every((f) => f.status === 'uploaded')
+                                  {uploadedFiles.every(
+                                    (f) => f.status === 'uploaded' || f.status === 'completed'
+                                  )
                                     ? 'uploaded'
                                     : 'uploading...'}
                                 </span>
@@ -1037,7 +1041,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                           {fileObj.status === 'uploading' && (
                                             <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-500" />
                                           )}
-                                          {fileObj.status === 'uploaded' && (
+                                          {(fileObj.status === 'uploaded' ||
+                                            fileObj.status === 'completed') && (
                                             <Check className="h-3.5 w-3.5 text-green-500" />
                                           )}
                                           {fileObj.status === 'error' && (

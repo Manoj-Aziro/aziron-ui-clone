@@ -247,6 +247,10 @@ export const uploadAgentFiles = createAsyncThunk(
 
       // Real-time upload progress tracking using axios onUploadProgress
       const progressCallback = (loaded, total) => {
+        // Guard against invalid total (undefined/0) when Content-Length is not computable
+        if (!Number.isFinite(total) || total <= 0) {
+          return; // Skip update for indeterminate progress
+        }
         const percentage = Math.round((loaded / total) * 100);
         // Dispatch progress update for all files being uploaded together
         dispatch(
