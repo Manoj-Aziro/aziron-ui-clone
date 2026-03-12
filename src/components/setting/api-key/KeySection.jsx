@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Search, Plus } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Search, Plus, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,11 +9,17 @@ import { ViewApiKeyCard } from './ViewApiKeyDialog';
 import CreateApiKeyCard from './CreateApiKeyCard';
 import { ApiKeySuccessDialog } from './ApiKeySuccessDialog';
 import { toast } from 'sonner';
-import { createProviderKey, getProviderKeys, updateProviderKey } from '@/services/apiService';
+import {
+  createProviderKey,
+  getProviderKeys,
+  updateProviderKey,
+  deleteProviderKey,
+} from '@/services/apiService';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
 function KeySection({ routeAction = null }) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter] = useState('all');
   const [showCreateCard, setShowCreateCard] = useState(false);
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'view'
   const [selectedApiKey, setSelectedApiKey] = useState(null);
@@ -29,24 +35,28 @@ function KeySection({ routeAction = null }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successDialogOpen, setSuccessDialogOpen] = useState(false);
   const [createdApiKey, setCreatedApiKey] = useState(null);
+  const [selectedKeys, setSelectedKeys] = useState([]);
+  const [selectionResetKey, setSelectionResetKey] = useState(0);
+  const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+
+  const fetchApiKeys = useCallback(async () => {
+    try {
+      setLoading(true);
+      const response = await getProviderKeys();
+      const data = response?.data?.data || [];
+      setApiKeys(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('Failed to fetch API keys:', err);
+      toast.error('Failed to load API keys');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const fetchApiKeys = async () => {
-      try {
-        setLoading(true);
-        const response = await getProviderKeys();
-        const data = response?.data?.data || [];
-        setApiKeys(Array.isArray(data) ? data : []);
-      } catch (err) {
-        console.error('Failed to fetch API keys:', err);
-        toast.error('Failed to load API keys');
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchApiKeys();
-  }, [createdApiKey]);
+  }, [fetchApiKeys, createdApiKey]);
 
   // React to route-driven actions (create/view) when page is loaded via route
   useEffect(() => {
@@ -67,7 +77,13 @@ function KeySection({ routeAction = null }) {
         setSelectedApiKey(found);
         setViewMode('view');
       }
+      return;
     }
+
+    // When no route action is present, ensure we return to the default table view
+    setShowCreateCard(false);
+    setViewMode('table');
+    setSelectedApiKey(null);
   }, [routeAction, apiKeys]);
 
   const navigate = useNavigate();
@@ -217,7 +233,7 @@ function KeySection({ routeAction = null }) {
     setSelectedApiKey(null);
   };
 
-  const handleAssignUser = (apiKey) => {
+  const handleAssignUser = () => {
     // TODO: Implement assign user functionality
   };
 
@@ -234,26 +250,40 @@ function KeySection({ routeAction = null }) {
     setShowCreateCard(true);
   };
 
-  const handleDisable = (apiKey) => {
+  const handleDisable = () => {
     // TODO: Implement disable functionality
   };
 
-  const handleDelete = (apiKey) => {
-    // After a successful delete (handled by ConfirmDeleteApiKeyDialog),
-    // refresh the table from the server so deleted rows are removed.
-    (async () => {
-      try {
-        setLoading(true);
-        const response = await getProviderKeys();
-        const data = response?.data?.data || [];
-        setApiKeys(Array.isArray(data) ? data : []);
-      } catch (err) {
-        console.error('Failed to refresh API keys after delete:', err);
-        toast.error('Failed to refresh API keys');
-      } finally {
-        setLoading(false);
-      }
-    })();
+  const handleDelete = () => {
+    fetchApiKeys();
+    setSelectedKeys([]);
+    setSelectionResetKey((prev) => prev + 1);
+  };
+
+  const handleBulkDeleteConfirm = async () => {
+    if (!selectedKeys.length) return;
+    const keysToDelete = selectedKeys
+      .map((key) => key.key_name || key.id || key.name || key.api_key_name)
+      .filter(Boolean);
+    if (keysToDelete.length === 0) {
+      toast.error('Could not determine which API keys to delete');
+      setBulkDeleteDialogOpen(false);
+      return;
+    }
+    setIsBulkDeleting(true);
+    try {
+      await Promise.all(keysToDelete.map((key) => deleteProviderKey(key)));
+      toast.success('Selected API keys deleted');
+      setBulkDeleteDialogOpen(false);
+      setSelectedKeys([]);
+      setSelectionResetKey((prev) => prev + 1);
+      fetchApiKeys();
+    } catch (err) {
+      console.error('Failed to delete selected API keys:', err);
+      toast.error('Failed to delete selected API keys');
+    } finally {
+      setIsBulkDeleting(false);
+    }
   };
 
   // Filter API keys based on search and status
@@ -282,14 +312,23 @@ function KeySection({ routeAction = null }) {
       ) : viewMode === 'view' && selectedApiKey ? (
         <ViewApiKeyCard apiKey={selectedApiKey} onBack={handleBackToTable} />
       ) : (
-        <Card className="w-full border-border/60 bg-card hover:bg-card">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg font-medium">API Keys</CardTitle>
-            <CardDescription className="text-sm text-muted-foreground">
-              Manage your API keys and integration tokens
+        // <Card className="w-full border-border/60 bg-card hover:bg-card">
+        //   <CardHeader className="pb-4">
+        //     <CardTitle className="text-lg font-medium">API Keys</CardTitle>
+        //     <CardDescription className="text-sm text-muted-foreground">
+        //       Manage your API keys and integration tokens
+        //     </CardDescription>
+        //   </CardHeader>
+        // <div className="space-y-6">
+        <Card className="border-secondary bg-card hover:bg-card max-w-5xl shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
+          <CardHeader className="py-4 border-b border-secondary space-y-0">
+            <CardTitle className="text-lg text-foreground font-medium">API Keys</CardTitle>
+            <CardDescription className="text-secondary-foreground">
+              Manage your API keys and integration tokens.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4 pt-0">
+
+          <CardContent className="space-y-4 pt-4">
             <div className="flex items-center gap-3 justify-between">
               <div className="flex items-center gap-3 flex-wrap">
                 <div className="relative w-[300px]">
@@ -302,10 +341,22 @@ function KeySection({ routeAction = null }) {
                   />
                 </div>
               </div>
-              <Button onClick={handleCreateKey} className="gap-2" variant="primary">
-                <Plus className="h-4 w-4" />
-                Create API Key
-              </Button>
+              {selectedKeys.length > 0 ? (
+                <Button
+                  onClick={() => setBulkDeleteDialogOpen(true)}
+                  className="gap-2"
+                  variant="destructive"
+                  disabled={isBulkDeleting}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete Selected ({selectedKeys.length})
+                </Button>
+              ) : (
+                <Button onClick={handleCreateKey} className="gap-2" variant="primary">
+                  <Plus className="h-4 w-4" />
+                  Create API Key
+                </Button>
+              )}
             </div>
 
             <ApiKeysTable
@@ -316,6 +367,8 @@ function KeySection({ routeAction = null }) {
               onEdit={handleEdit}
               onDisable={handleDisable}
               onDelete={handleDelete}
+              onSelectionChange={setSelectedKeys}
+              selectionResetKey={selectionResetKey}
             />
           </CardContent>
         </Card>
@@ -328,6 +381,19 @@ function KeySection({ routeAction = null }) {
           apiKeyData={createdApiKey}
         />
       )}
+
+      <ConfirmDialog
+        open={bulkDeleteDialogOpen}
+        onClose={(open) => {
+          if (isBulkDeleting) return;
+          setBulkDeleteDialogOpen(open);
+        }}
+        onConfirm={handleBulkDeleteConfirm}
+        title="Delete selected API keys?"
+        description="This action will permanently remove the selected API keys."
+        confirmText={isBulkDeleting ? 'Deleting...' : 'Delete Selected'}
+        loading={isBulkDeleting}
+      />
     </div>
   );
 }

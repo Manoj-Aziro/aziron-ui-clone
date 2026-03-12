@@ -63,7 +63,7 @@ export function ApiKeySuccessDialog({ open, onOpenChange, apiKeyData }) {
         </div>
 
         <DialogFooter>
-          <Button onClick={handleGoToApiKeys} variant="outline" className="w-1/2 mx-auto mt-4">
+          <Button onClick={handleGoToApiKeys} variant="secondary" className="w-1/2 mx-auto mt-4">
             <Check className="mr-2 h-4 w-4" />
             Go to API Keys
           </Button>

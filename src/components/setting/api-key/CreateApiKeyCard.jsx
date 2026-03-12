@@ -265,18 +265,18 @@ export function CreateApiKeyCard({
   };
 
   return (
-    <Card className="w-full border-border/60 bg-card hover:bg-card">
+    <Card className="border-secondary bg-card hover:bg-card max-w-5xl shadow-none hover:shadow-none">
       <form onSubmit={handleSubmit} className="flex flex-col h-full">
-        <CardHeader className="pb-4">
-          <CardTitle className="text-lg font-semibold">
+        <CardHeader className="py-4 border-b border-secondary space-y-0">
+          <CardTitle className="text-lg text-foreground font-medium">
             {mode === 'edit' ? 'Update API Key' : 'Create API Key'}
           </CardTitle>
-          <CardDescription className="text-base">
+          <CardDescription className="text-secondary-foreground">
             Securely generate and manage access for integrations.
           </CardDescription>
         </CardHeader>
 
-        <CardContent className="flex-1 space-y-6 pt-0 max-h-[calc(100vh-42vh)] overflow-y-auto">
+        <CardContent className="flex-1 space-y-6 pt-0 max-h-[calc(100vh-250px)] overflow-y-auto pt-4">
           <div className="space-y-2  max-w-xs">
             <div className="flex items-center justify-between gap-2">
               <label htmlFor="api-key-name" className="text-sm font-medium text-foreground">
@@ -539,9 +539,8 @@ export function CreateApiKeyCard({
           )}
         </CardContent>
 
-        <CardFooter className="flex items-center justify-end gap-2 pt-4 border-t border-border mx-4">
+        <CardFooter className="flex items-center justify-end gap-2 pt-4 border-t border-secondary ">
           <Button type="button" variant="secondary" onClick={onCancel} disabled={isSubmitting}>
-            <X className="mr-2 h-4 w-4" />
             Cancel
           </Button>
           <Button
@@ -551,7 +550,6 @@ export function CreateApiKeyCard({
               isSubmitting || (!(mode === 'edit') && !hasValidatedKey) || !(apiKeyName || '').trim()
             }
           >
-            <ChevronRight className="mr-2 h-4 w-4" />
             {mode === 'edit' ? 'Update API Key' : 'Create API Key'}
           </Button>
         </CardFooter>

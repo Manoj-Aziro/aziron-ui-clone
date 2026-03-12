@@ -56,6 +56,12 @@ export default function Settings() {
 
   const [activeTab, setActiveTab] = useState(currentTab);
 
+  useEffect(() => {
+    if (currentTab !== activeTab) {
+      setActiveTab(currentTab);
+    }
+  }, [currentTab, activeTab]);
+
   const handleTabChange = (newTab) => {
     setActiveTab(newTab);
     navigate(`/settings/${newTab}`, { replace: true });

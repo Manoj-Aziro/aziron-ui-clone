@@ -219,7 +219,8 @@ function KHubActions({ info }) {
     <>
       <Popover>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="Actions">
+        <Button variant="ghost" size="icon" aria-label="Actions" className="w-6 h-6">
+
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </PopoverTrigger>

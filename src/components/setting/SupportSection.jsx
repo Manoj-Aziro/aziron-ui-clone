@@ -2,7 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BookText, Headset, GraduationCap } from 'lucide-react';
 import { useTheme } from 'next-themes';
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 
 import {
   DEFAULT_COLOR_ID,
@@ -180,42 +187,37 @@ export default function SupportSection() {
 
   return (
     <div className="space-y-6">
-      <Card className="border-border/60 bg-card hover:bg-card min-h-[calc(100vh-14vh)] overflow-y-auto">
-        <CardHeader className="pb-2">
-          <div className="flex items-center gap-3">
-            <CardTitle className="text-lg">Support</CardTitle>
-          </div>
+      <Card className="border-secondary bg-card hover:bg-card max-w-5xl shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
+        <CardHeader className="py-4 border-b border-secondary space-y-0">
+          <CardTitle className="text-lg text-foreground font-medium">Support</CardTitle>
+          <CardDescription className="text-secondary-foreground">
+            Manage your support settings and preferences.
+          </CardDescription>
         </CardHeader>
 
-        <CardContent className="space-y-8">
-          <div className="space-y-4">
-            <CardDescription className="text-md text-secondary-foreground">
-              Manage your support settings and preferences.
-            </CardDescription>
-          </div>
-
+        <CardContent className="space-y-4 pt-4">
           {/* ---------------- display card ---------------- */}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 justify-start 2xl:grid-cols-5 2xl:justify-start">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 justify-start 2xl:grid-cols-3 2xl:justify-start">
             {supportCards.map((item, idx) => {
               const Icon = item.icon;
               return (
                 <Card
                   key={idx}
-                  className="border border-border pt-6 px-6 space-y-4 hover:bg-card/5 max-w-sm mx-auto"
+                  className="border border-border pt-6 px-6 space-y-4 hover:bg-card/5 max-w-sm mx-auto flex flex-col justify-between"
                 >
+                  <Icon className="text-primary my-6 ml-2" size={34} />
                   <CardHeader className="space-y-2 p-0">
-                    <Icon className="text-primary my-6 ml-2" size={34} />
                     <CardTitle className="text-md font-semibold">{item.title}</CardTitle>
                     <CardDescription className="text-muted-foreground text-sm">
                       {item.description}
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="pt-0 px-0">
+                  <CardFooter className="pt-0 px-0">
                     <Button variant="az-none" className="px-0 text-primary">
                       {item.btn} <ArrowRight className="inline-block" />
                     </Button>
-                  </CardContent>
+                  </CardFooter>
                 </Card>
               );
             })}

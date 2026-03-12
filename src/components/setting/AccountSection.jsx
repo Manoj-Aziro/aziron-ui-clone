@@ -69,19 +69,15 @@ export default function AccountSection({ user }) {
 
   return (
     <>
-      <div className="flex flex-col">
-        <h1 className="text-md font-semibold text-foreground">Account</h1>
-        <p className="text-muted-foreground text-sm">Manage your account setting and preferences</p>
-      </div>
-      <Card className="border-border/60 bg-card hover:bg-card mt-4 max-h-[calc(100vh-23vh)] overflow-y-auto">
-        <CardHeader className="py-5">
-          <CardTitle className="text-md">Profile Information</CardTitle>
-          <CardDescription className="mt-0">
+      <Card className="border-secondary bg-card hover:bg-card max-w-5xl shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
+        <CardHeader className="py-4 border-b border-secondary space-y-0">
+          <CardTitle className="text-lg text-foreground font-medium">Profile Information</CardTitle>
+          <CardDescription className="text-secondary-foreground">
             Update your profile details and public information.
           </CardDescription>
         </CardHeader>
 
-        <CardContent className="space-y-6">
+        <CardContent className="space-y-3 max-h-[calc(100vh-23vh)] overflow-y-auto pt-4">
           {/* Avatar Upload Section */}
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-center gap-4">
@@ -123,7 +119,7 @@ export default function AccountSection({ user }) {
           {/* Form Fields */}
           <div className="space-y-2">
             {/* First Name and Last Name */}
-            <div className="grid gap-4 sm:grid-cols-2">
+            {/* <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="firstName">First Name</Label>
                 <Input
@@ -144,10 +140,10 @@ export default function AccountSection({ user }) {
                   className="bg-background"
                 />
               </div>
-            </div>
+            </div> */}
 
             {/* Email and Language */}
-            <div className="grid gap-4 sm:grid-cols-2">
+            {/* <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
                 <Input
@@ -171,20 +167,20 @@ export default function AccountSection({ user }) {
                   className="bg-background"
                 />
               </div>
-            </div>
+            </div> */}
 
             {/* Account Details Section */}
             <CardHeader className="px-0 py-2">
-              <CardTitle className="text-xl">Account Details</CardTitle>
+              <CardTitle className="text-xl font-medium">Account Details</CardTitle>
             </CardHeader>
-            <Card className="border-border/60 bg-card hover:bg-card py-6 px-0">
+            <Card className="border-secondary bg-background hover:bg-background pt-4 px-0 shadow-none hover:shadow-none">
               <CardContent>
-                <dl className="grid gap-4 sm:grid-cols-2">
+                <dl className="grid gap-4 md:grid-cols-2">
                   <div className="space-y-1">
-                    <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    <dt className="text-sm font-medium uppercase tracking-wide text-muted-foreground">
                       Member Since
                     </dt>
-                    <dd className="text-md font-medium">{memberSince}</dd>
+                    <dd className="text-base font-medium text-foreground">{memberSince}</dd>
                   </div>
                   <div className="space-y-1">
                     <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

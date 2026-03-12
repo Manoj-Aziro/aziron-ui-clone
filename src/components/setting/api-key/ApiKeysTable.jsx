@@ -1,4 +1,5 @@
-import { useMemo, useState, memo, useRef } from 'react';
+/* eslint-disable react-hooks/incompatible-library */
+import { useMemo, useState, memo, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import {
   flexRender,
@@ -154,6 +155,8 @@ function ApiKeysTable({
   onEdit,
   onDisable,
   onDelete,
+  onSelectionChange,
+  selectionResetKey = 0,
 }) {
   const [rowSelection, setRowSelection] = useState({});
   const tableContainerRef = useRef(null);
@@ -185,7 +188,7 @@ function ApiKeysTable({
         provider: 'openai',
         created_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 7).toISOString(),
         updated_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 2).toISOString(),
-      }
+      },
     ];
   }, []);
 
@@ -213,7 +216,7 @@ function ApiKeysTable({
         ),
         enableSorting: false,
         size: 0.5,
-        minSize: 20,
+        minSize: 5,
       },
       {
         header: 'Key Name',
@@ -257,9 +260,9 @@ function ApiKeysTable({
           <ActionMenu
             row={row}
             onView={onView}
-            onAssignUser={undefined}
-            onEdit={undefined}
-            onDisable={undefined}
+            onAssignUser={onAssignUser}
+            onEdit={onEdit}
+            onDisable={onDisable}
             onDelete={onDelete}
           />
         ),
@@ -270,6 +273,7 @@ function ApiKeysTable({
     [onView, onAssignUser, onEdit, onDisable, onDelete]
   );
 
+  // @ts-expect-error React compiler does not support TanStack Table yet.
   const table = useReactTable({
     data: tableData,
     columns,
@@ -284,9 +288,20 @@ function ApiKeysTable({
       rowSelection,
     },
   });
-
   const { rows } = table.getRowModel();
 
+  useEffect(() => {
+    if (!onSelectionChange) return;
+    const selectedRows = rows.filter((row) => rowSelection[row.id]).map((row) => row.original);
+    onSelectionChange(selectedRows);
+  }, [rowSelection, rows, onSelectionChange]);
+
+  useEffect(() => {
+    if (selectionResetKey === 0) return;
+    setRowSelection({});
+  }, [selectionResetKey]);
+
+  // @ts-expect-error React compiler does not support TanStack Virtual yet.
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => tableContainerRef.current,
@@ -297,19 +312,6 @@ function ApiKeysTable({
         : undefined,
     overscan: 5,
   });
-
-  if (loading) {
-    return (
-      <div
-        className="flex items-center justify-center py-8"
-        style={{
-          minHeight: 'calc(100vh - 280px)',
-        }}
-      >
-        <div className="text-muted-foreground">Loading API keys...</div>
-      </div>
-    );
-  }
 
   // Show empty state only when there is truly no data,
   // not when falling back to local dummy rows.
@@ -448,6 +450,8 @@ ApiKeysTable.propTypes = {
   onEdit: PropTypes.func,
   onDisable: PropTypes.func,
   onDelete: PropTypes.func,
+  onSelectionChange: PropTypes.func,
+  selectionResetKey: PropTypes.number,
 };
 
 export default ApiKeysTable;

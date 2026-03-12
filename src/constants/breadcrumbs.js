@@ -30,6 +30,14 @@ export const ROUTE_BREADCRUMBS = [
     path: '/settings/:section',
     breadcrumbs: [{ title: 'Settings', href: '/settings' }, { title: 'Section' }],
   },
+  {
+    path: '/settings/api-keys/create',
+    breadcrumbs: [
+      { title: 'Settings', href: '/settings' },
+      { title: 'API Keys', href: '/settings/api-keys' },
+      { title: 'Create Key' },
+    ],
+  },
 
   // Invoice module
   {

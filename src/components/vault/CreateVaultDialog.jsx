@@ -93,7 +93,7 @@ export function CreateVaultDialog({
     }
 
     if (!values.value.trim()) {
-      validationErrors.value = 'Vault value is required.';
+      validationErrors.value = 'Value is required.';
     }
 
     if (!values.category) {
@@ -156,7 +156,7 @@ export function CreateVaultDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleDialogOpenChange} bodyClassName="p-0">
-      <DialogContent className="max-w-2xl p-0">
+      <DialogContent className="max-w-4xl p-0">
         <DialogHeader className="border-b py-5">
           <DialogTitle className="px-6">{isEdit ? 'Edit Secret' : 'Add Secret'}</DialogTitle>
           <DialogDescription className="px-6 text-sm">
@@ -167,7 +167,7 @@ export function CreateVaultDialog({
 
         <div className="px-6 py-4 overflow-y-auto max-h-[65vh] space-y-4">
           {/* Key Name */}
-          <div className="space-y-4">
+          <div className="space-y-2">
             <Label htmlFor="vault-key-name">Key Name</Label>
             <span className="ml-1 text-destructive">*</span>
             <Input
@@ -179,19 +179,16 @@ export function CreateVaultDialog({
               required
             />
             <div>
-              <p className="text-sm text-muted-foreground">
-                Choose a unique name. This will be used inside prompts like:{' '}
-                <code className="inline-block">{`{{${form.keyName?.trim() || 'your_access_key_id'}}}`}</code>
-              </p>
               {errors.keyName && <p className="text-sm text-destructive">{errors.keyName}</p>}
             </div>
+          </div>
+
             <div>
               <p className="text-sm font-medium">Used as </p>
               <p className="text-sm text-muted-foreground">
                 <code>{`{{${form.keyName?.trim() || 'your_access_key_id'}}}`}</code>
               </p>
             </div>
-          </div>
 
           {/* Category */}
           <div className="space-y-2">
@@ -213,8 +210,14 @@ export function CreateVaultDialog({
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-sm text-muted-foreground">Used to authenticate external services.</p>
-            {errors.category && <p className="text-sm text-destructive">{errors.category}</p>}
+
+            {errors.category ? (
+              <p className="text-sm text-destructive">{errors.category}</p>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Used to authenticate external services.
+              </p>
+            )}
           </div>
 
           {/* Value */}
@@ -230,10 +233,14 @@ export function CreateVaultDialog({
               onChange={(e) => handleFieldChange('value', e.target.value)}
               rows={4}
             />
-            <p className="text-sm text-muted-foreground">
-              This value will be encrypted immediately after saving.
-            </p>
-            {errors.value && <p className="text-sm text-destructive">{errors.value}</p>}
+
+            {errors.value ? (
+              <p className="text-sm text-destructive">{errors.value}</p>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                This value will be encrypted immediately after saving.
+              </p>
+            )}
           </div>
 
           {errors.form && (

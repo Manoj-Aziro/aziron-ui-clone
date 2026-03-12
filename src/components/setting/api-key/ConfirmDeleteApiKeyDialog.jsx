@@ -13,6 +13,7 @@ import { AlertTriangle, Loader2 } from 'lucide-react';
 import { deleteProviderKey } from '@/services/apiService';
 import { toast } from 'sonner';
 import Lottie from 'lottie-react';
+import popIcon from './popicon.json';
 
 const DELETE_WARNING_ANIMATION_URL = 'https://assets10.lottiefiles.com/packages/lf20_jcikwtux.json';
 
@@ -39,7 +40,7 @@ function ConfirmDeleteApiKeyDialog({ open, onClose, onConfirm, apiKeyName }) {
         }
         const data = await response.json();
         if (isMounted) {
-          setAnimationData(data);
+          setAnimationData(popIcon);
         }
       } catch (error) {
         console.error('Unable to load delete confirmation animation:', error);
@@ -61,9 +62,9 @@ function ConfirmDeleteApiKeyDialog({ open, onClose, onConfirm, apiKeyName }) {
       <DialogContent className="max-w-md bg-card p-0">
         <DialogHeader>
           <div className="flex items-center gap-4 px-6 py-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10">
+            <div className="flex h-30 w-30 items-center justify-center rounded-full bg-destructive/10">
               {animationData && !animationError ? (
-                <Lottie animationData={animationData} loop autoplay className="h-16 w-16" />
+                <Lottie animationData={animationData} loop autoplay className="h-30 w-30" />
               ) : (
                 <AlertTriangle className="h-8 w-8 text-destructive" aria-hidden="true" />
               )}

@@ -160,22 +160,20 @@ export default function AppearanceSection() {
 
   return (
     <div className="space-y-6">
-      <Card className="border-border/60 bg-card hover:bg-card min-h-[calc(100vh-14vh)] overflow-y-auto">
-        <CardHeader className="pb-2">
-          <div className="flex items-center gap-3">
-            <CardTitle className="text-lg">Appearance</CardTitle>
-          </div>
+      <Card className="border-secondary bg-card hover:bg-card max-w-5xl shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
+        <CardHeader className="py-4 border-b border-secondary space-y-0">
+          <CardTitle className="text-lg text-foreground font-medium">Appearance</CardTitle>
+          <CardDescription className="text-secondary-foreground">
+            Manage your appearance settings and preferences.
+          </CardDescription>
         </CardHeader>
 
-        <CardContent className="space-y-8">
+        <CardContent className="space-y-8 pt-4">
           {/* ---------------- Theme Colors ---------------- */}
 
           <div className="space-y-4">
-            <CardDescription className="text-md text-secondary-foreground">
-              Manage your appearance settings and preferences.
-            </CardDescription>
 
-            <h3 className="text-base font-semibold">Theme Color</h3>
+            <h3 className="text-base font-semibold text-foreground">Theme Color</h3>
 
             <div className="flex flex-wrap gap-4">
               {THEME_COLORS.map((color) => {
@@ -225,7 +223,7 @@ export default function AppearanceSection() {
           {/* ---------------- Theme Mode ---------------- */}
 
           <div className="space-y-4">
-            <h3 className="text-base font-semibold">Theme Mode</h3>
+            <h3 className="text-xl font-medium text-foreground">Theme Mode</h3>
 
             <div className="grid gap-4 sm:grid-cols-3">
               {THEME_MODES.map((mode) => {
@@ -266,7 +264,7 @@ export default function AppearanceSection() {
                       )}
                     </div>
 
-                    <p className="font-medium text-center">{mode.name}</p>
+                    <p className="font-medium text-center text-foreground">{mode.name}</p>
                   </button>
                 );
               })}

@@ -1,4 +1,4 @@
-import { Command, LifeBuoy, Settings2, Sparkles, User2, ChevronUp, Code2 } from 'lucide-react';
+import { Command, LifeBuoy, Settings2, Sparkles, User2, ChevronUp, Code2, KeySquare } from 'lucide-react';
 
 import {
   ComputerIcon,
@@ -96,7 +96,7 @@ const DEFAULT_DATA = {
         {
           title: 'Vaults',
           url: '/vaults',
-          icon: KeyIcon,
+          icon: KeySquare,
         },
         {
           title: 'Connectors',

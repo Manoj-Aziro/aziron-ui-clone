@@ -20,6 +20,7 @@ import {
   Key,
   Grid3x3,
   HelpCircle,
+  KeySquare,
 } from 'lucide-react';
 
 export const APP_NAME = 'Aziron';
@@ -434,7 +435,7 @@ export const PROFILE_TABS = [
   // { value: 'security', label: 'Security', icon: Shield },
   // { value: 'data-privacy', label: 'Data & Privacy', icon: Lock },
   // { value: 'billing', label: 'Billing & Usage', icon: CreditCard },
-  { value: 'api-keys', label: 'API Keys', icon: Key },
+  { value: 'api-keys', label: 'API Keys', icon: KeySquare },
   { value: 'integration', label: 'Integration', icon: Grid3x3 },
   { value: 'support', label: 'Support', icon: HelpCircle },
 ];

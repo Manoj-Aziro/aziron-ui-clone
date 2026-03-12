@@ -40,15 +40,8 @@ export function LoginForm({
   const [showPassword, setShowPassword] = useState(false);
   const currentYear = new Date().getFullYear();
 
-  // Show toast for rejected error only when formError changes
-  useEffect(() => {
-    if (formError) {
-      toast.error(formError);
-    }
-    console.log(isSubmitting);
-  }, [formError, isSubmitting]);
   return (
-    <div className={cn('flex flex-col gap-2 my-6', className)} {...props}>
+    <div className={cn('flex flex-col gap-2 ', className)} {...props}>
       <TeamSwitcher azironName={azironName} />
       <div className="flex-1 w-full">
         <Card className="bg-white hover:bg-white text-black px-2 rounded-2xl w-full max-w-lg md:max-w-3xl lg:max-w-4xl xl:max-w-5xl mx-auto">
@@ -78,10 +71,10 @@ export function LoginForm({
             </>
           ) : (
             <>
-              <CardHeader className="text-center space-y-4">
+              <CardHeader className="text-center space-y-2">
                 <div className="space-y-2">
                   <CardTitle className="text-2xl">Sign in to Aziron</CardTitle>
-                  <CardDescription className="text-[gray] text-sm">
+                  <CardDescription className="text-[#64748B] text-sm">
                     Sign in to continue to your workspace
                   </CardDescription>
                 </div>
@@ -89,6 +82,11 @@ export function LoginForm({
 
               <CardContent>
                 <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
+                  {formError ? (
+                    <div className="rounded-md border border-destructive bg-destructive/10 p-3 text-sm text-destructive capitalize">
+                      {formError}
+                    </div>
+                  ) : null}
                   <div className="grid gap-2">
                     {/* Email */}
                     <div className="grid gap-2">
@@ -199,7 +197,7 @@ export function LoginForm({
           )}
         </Card>
       </div>
-      <div className="flex items-center justify-center mt-4">
+      <div className="flex items-center justify-center mt-2">
         <span className="text-white text-xs flex items-center gap-1">
           <Copyright className="w-4 h-4" /> {currentYear} Aziro, All Rights Reserved.
         </span>

@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/incompatible-library */
 import { useMemo, useState, memo, createContext, useContext, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { getVaultValue } from '@/services/apiService';
@@ -12,7 +13,6 @@ import { Eye, EyeOff, Copy, MoreHorizontal, ArrowDownUp, Edit, Trash2 } from 'lu
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatToDDMMYYYY } from '../knowledge-hub/utils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 
@@ -32,14 +32,16 @@ function ActionMenu({ row, onEdit, onDelete }) {
       const key = row.original.key;
       const response = await getVaultValue(key);
       value = response?.data?.data?.value ?? '';
-    } catch {}
+    } catch (error) {
+      console.error('Failed to prefill vault secret', error);
+    }
     onEdit && onEdit({ key: row.original.key, value });
   };
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Actions">
+        <Button variant="ghost" size="icon" aria-label="Actions" className="w-6 h-6">
           <MoreHorizontal className="h-4 w-4" />
         </Button>
       </PopoverTrigger>
@@ -75,15 +77,21 @@ const ValueCell = memo(function ValueCell({ row }) {
   const [, forceUpdate] = useState({});
   const [fetchedValue, setFetchedValue] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [isCopying, setIsCopying] = useState(false);
   const isVisible = visibleRowRef.current === row.id;
+
+  const fetchSecretValue = async () => {
+    const key = row.original.key;
+    const response = await getVaultValue(key);
+    return response?.data?.data?.value ?? '';
+  };
 
   const handleToggle = async () => {
     if (!isVisible) {
       setLoading(true);
       try {
-        const key = row.original.key;
-        const response = await getVaultValue(key);
-        setFetchedValue(response?.data?.data?.value ?? '');
+        const value = await fetchSecretValue();
+        setFetchedValue(value);
       } catch {
         toast.error('Failed to fetch value');
         setFetchedValue('');
@@ -94,41 +102,51 @@ const ValueCell = memo(function ValueCell({ row }) {
     toggleVisibility(row.id, () => forceUpdate({}));
   };
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(isVisible ? (fetchedValue ?? '') : '');
-    toast.success(`${row.original.key} Value copied`);
+  const handleCopy = async () => {
+    setIsCopying(true);
+    try {
+      const value = await fetchSecretValue();
+      setFetchedValue(value);
+      await navigator.clipboard.writeText(value || '');
+      toast.success(`${row.original.key} value copied`);
+    } catch {
+      toast.error('Failed to copy value');
+    } finally {
+      setIsCopying(false);
+    }
   };
 
   return (
     <div className="flex items-center gap-2 w-full">
-      <button
+      {/* <Button
         onClick={handleToggle}
         disabled={loading}
         className="p-1 rounded hover:bg-muted transition-colors flex-shrink-0"
+      > */}
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Eye ${row.original.key}`}
+        className="w-6 h-6 rounded"
+        onClick={handleToggle}
+        disabled={loading}
       >
         {isVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-      </button>
+      </Button>
       <span className="font-mono flex-1 truncate">
         {isVisible ? (loading ? 'Loading...' : (fetchedValue ?? '')) : '********************'}
       </span>
-      <TooltipProvider delayDuration={300}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              onClick={handleCopy}
-              disabled={!isVisible}
-              className="p-1 rounded hover:bg-muted transition-colors disabled:opacity-50 disabled:hover:bg-transparent flex-shrink-0"
-            >
-              <Copy className="h-4 w-4" />
-            </button>
-          </TooltipTrigger>
-          {!isVisible && (
-            <TooltipContent side="top" className="text-xs">
-              Click the eye icon to reveal and copy
-            </TooltipContent>
-          )}
-        </Tooltip>
-      </TooltipProvider>
+
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Copy ${row.original.key}`}
+        className="w-6 h-6 rounded"
+        onClick={handleCopy}
+        disabled={isCopying}
+      >
+        <Copy className="h-4 w-4" />
+      </Button>
     </div>
   );
 });
@@ -167,7 +185,9 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
         accessorKey: 'type',
         cell: ({ getValue }) => (
           <div className="flex items-center gap-2 w-full">
-            <span className="border border-border rounded-md px-3 py-1">{getValue() || 'API key'}</span>
+            <span className="border border-border rounded-md px-3 py-0 bg-muted">
+              {getValue() || 'API key'}
+            </span>
           </div>
         ),
         size: 1.5,
@@ -200,6 +220,7 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
     [onEdit, onDelete]
   );
 
+  // @ts-expect-error React compiler does not support TanStack Table yet.
   const table = useReactTable({
     data: vaults,
     columns,
@@ -214,6 +235,7 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
   });
 
   const { rows } = table.getRowModel();
+  // @ts-expect-error React compiler does not support TanStack Virtual yet.
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => tableContainerRef.current,
@@ -275,7 +297,7 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
                 position: 'relative',
               }}
             >
-              {rowVirtualizer.getVirtualItems().map((virtualRow, index) => {
+              {rowVirtualizer.getVirtualItems().map((virtualRow) => {
                 const row = rows[virtualRow.index];
                 return (
                   <TableRow
