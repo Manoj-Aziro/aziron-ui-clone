@@ -94,7 +94,6 @@ const fieldObj = {
 
 function SelComp({ enumArr, formState, control, name, defaultValue }) {
   if (!control) {
-    console.error('SelComp: control prop is required');
     return null;
   }
 
