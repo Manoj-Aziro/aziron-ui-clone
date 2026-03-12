@@ -29,6 +29,7 @@ import {
 import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
+import { getInvoiceMonthLabel } from './shared/invoicePresentation';
 
 const isValidInvoiceId = (value) => {
   if (value == null) return false;
@@ -375,7 +376,7 @@ export default function InvoiceDetail() {
               <div className="space-y-3 text-sm">
                 <div>
                   <span className="text-muted-foreground">Invoice Month</span>
-                  <p className="font-medium">{invoice.invoice_month || invoice.month || '-'}</p>
+                  <p className="font-medium">{getInvoiceMonthLabel(invoice)}</p>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Invoice Date</span>

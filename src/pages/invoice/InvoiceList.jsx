@@ -52,8 +52,13 @@ import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { useFilterState } from '@/hooks/useFilterState';
 import { getErrorMessage } from '@/lib/getErrorMessage';
-import { findEntityNameById } from './shared/entityLookup';
 import { resolveInvoiceId } from './shared/invoiceIdentity';
+import {
+  getInvoiceCustomerName,
+  getInvoiceOutstandingAmount,
+  getInvoiceProjectName,
+  getInvoiceTotalAmount,
+} from './shared/invoicePresentation';
 import { BulkInvoiceUploadDialog } from '@/components/invoice/BulkInvoiceUploadDialog';
 
 const columnHelper = createColumnHelper();
@@ -185,14 +190,6 @@ export default function InvoiceList() {
     navigate(`/invoices/${invoiceId}/edit`);
   };
 
-  const getCustomerName = (customerId) => {
-    return findEntityNameById(customers, customerId);
-  };
-
-  const getProjectName = (projectId) => {
-    return findEntityNameById(projects, projectId);
-  };
-
   const sortedInvoices = useMemo(
     () =>
       [...invoices].sort((a, b) => {
@@ -225,25 +222,25 @@ export default function InvoiceList() {
       header: 'Date',
       cell: (info) => <DateDisplay date={info.getValue()} />,
     }),
-    columnHelper.accessor('customer_id', {
+    columnHelper.accessor((row) => getInvoiceCustomerName(row, customers), {
+      id: 'customer_name',
       header: 'Customer',
-      cell: (info) => (
-        <span className="text-muted-foreground">{getCustomerName(info.getValue())}</span>
-      ),
+      cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
     }),
-    columnHelper.accessor('project_id', {
+    columnHelper.accessor((row) => getInvoiceProjectName(row, projects), {
+      id: 'project_name',
       header: 'Project',
-      cell: (info) => (
-        <span className="text-muted-foreground">{getProjectName(info.getValue())}</span>
-      ),
+      cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
     }),
-    columnHelper.accessor('total_amount', {
+    columnHelper.accessor((row) => getInvoiceTotalAmount(row), {
+      id: 'total_amount',
       header: 'Amount',
       cell: (info) => (
         <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
       ),
     }),
-    columnHelper.accessor('outstanding_amount', {
+    columnHelper.accessor((row) => getInvoiceOutstandingAmount(row), {
+      id: 'outstanding_amount',
       header: 'Outstanding',
       cell: (info) => (
         <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
@@ -530,7 +527,9 @@ export default function InvoiceList() {
         open={bulkUploadOpen}
         onOpenChange={setBulkUploadOpen}
         onSuccess={() =>
-          dispatch(fetchInvoices(withInvoiceListSort({ ...filters, page: 1, limit: pagination.limit })))
+          dispatch(
+            fetchInvoices(withInvoiceListSort({ ...filters, page: 1, limit: pagination.limit }))
+          )
         }
       />
     </section>
