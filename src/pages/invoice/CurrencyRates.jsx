@@ -166,7 +166,7 @@ export default function CurrencyRates() {
       setIsDialogOpen(false);
       form.reset();
     } catch (err) {
-      toast.error(err?.message || 'Failed to save currency rate');
+      toast.error(err?.message || err?.error || 'Failed to save currency rate');
     }
   };
 
