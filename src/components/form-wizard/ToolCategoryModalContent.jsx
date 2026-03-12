@@ -128,19 +128,6 @@ export function ToolCategoryModalContent({ activeTile, onCancel, onClose }) {
               );
             })}
 
-            <DynamicForm
-              label={'Select-Test'}
-              valObj={{
-                type: 'string',
-                description: 'This is a test field to check the form functionality.',
-                default: '',
-                'x-preconfigured': true,
-                enum: ['Option 1', 'Option 2', 'Option 3'],
-                name: 'select_test',
-              }}
-              required={['Select-Test']}
-              form={form}
-            />
           </div>
         </div>
       </div>
