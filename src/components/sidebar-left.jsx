@@ -12,7 +12,6 @@ import {
 import {
   ComputerIcon,
   ConnectorsIcon,
-  InvoiceIcon,
   KeyIcon,
   StorageIcon,
   TextFileIcon,

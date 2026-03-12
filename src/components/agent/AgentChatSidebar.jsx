@@ -174,9 +174,6 @@ export default function AgentChatSidebar({ agent, onClose, ...props }) {
   const chatState = useAppSelector((state) =>
     agent ? state.chat.agentChats[agent.id] : undefined
   );
-  const authenticatedUserId = useAppSelector(
-    (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
-  );
   const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
@@ -250,7 +247,7 @@ export default function AgentChatSidebar({ agent, onClose, ...props }) {
   }, [previewData, isExpanded, setLeftSidebarOpen]);
 
   const invalidateQuery = useEffectEvent((msgLength) => {
-    if (msgLength === 3) {
+    if (msgLength === 2) {
       queryClient.invalidateQueries({ queryKey: [CONV_HISTORY, agent?.id] });
     }
   });

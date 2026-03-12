@@ -30,7 +30,6 @@ export default function StateRenderer({
   emptyComponent,
   onRetry,
 }) {
-  console.log(error, 'test error');
   if (isLoading) {
     return loadingComponent ?? <LoadingScreen />;
   }
