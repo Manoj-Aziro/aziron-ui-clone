@@ -394,8 +394,28 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       try {
         // Extract actual File objects from wrapped file objects
         const filesToUpload = result.validFiles.map((fileObj) => fileObj.file);
-        await dispatch(uploadAgentFiles({ agentId: agent.id, files: filesToUpload })).unwrap();
-        toast.success(`${result.validFiles.length} file(s) uploaded successfully`);
+        const uploadResult = await dispatch(
+          uploadAgentFiles({ agentId: agent.id, files: filesToUpload })
+        ).unwrap();
+
+        // Check upload results for errors
+        const uploadedFiles = uploadResult.files || [];
+        const errorFiles = uploadedFiles.filter((f) => f.status === 'error');
+        const successFiles = uploadedFiles.filter((f) => f.status === 'uploaded');
+
+        if (errorFiles.length > 0 && successFiles.length === 0) {
+          // All files failed
+          const errorMsg = errorFiles[0]?.error || 'File upload failed';
+          setUploadError(errorMsg);
+          toast.error(`Upload failed: ${errorMsg}`);
+        } else if (errorFiles.length > 0) {
+          // Some files failed
+          toast.warning(`${successFiles.length} file(s) uploaded, ${errorFiles.length} failed`);
+          setUploadError(`${errorFiles.length} file(s) failed to upload`);
+        } else {
+          // All files succeeded
+          toast.success(`${successFiles.length} file(s) uploaded successfully`);
+        }
       } catch (error) {
         // Extract error message from various possible error structures
         const errorMsg =
@@ -679,9 +699,20 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
     // NEW STRATEGY: Upload file immediately
     try {
-      await dispatch(uploadAgentFiles({ agentId: agent.id, files: [file] })).unwrap();
-      // File uploaded successfully - it's now in Redux state (uploadedFiles)
-      toast.success(`${file.name} uploaded successfully`);
+      const result = await dispatch(
+        uploadAgentFiles({ agentId: agent.id, files: [file] })
+      ).unwrap();
+
+      // Check if the uploaded file has error status
+      const uploadedFile = result.files?.[0];
+      if (uploadedFile?.status === 'error') {
+        const errorMsg = uploadedFile.error || 'File upload failed';
+        setUploadError(errorMsg);
+        toast.error(`Upload failed: ${errorMsg}`);
+      } else {
+        // File uploaded successfully
+        toast.success(`${file.name} uploaded successfully`);
+      }
     } catch (error) {
       // Extract error message from various possible error structures
       const errorMsg =

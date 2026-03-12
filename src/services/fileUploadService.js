@@ -15,11 +15,7 @@ export async function uploadFiles(agentId, files, onProgress = null) {
     formData.append('files', file);
   });
 
-  const config = {
-    headers: {
-      'Content-Type': 'multipart/form-data',
-    },
-  };
+  const config = {};
 
   // Add upload progress tracking if callback provided
   if (onProgress && typeof onProgress === 'function') {
