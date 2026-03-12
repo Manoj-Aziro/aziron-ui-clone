@@ -24,6 +24,9 @@ export const API_ENDPOINTS = {
     GET_ALL: '/api/v1/agents', // GET all agents
     GET_ONE: (agentId) => `/api/v1/agents/${agentId}`, // GET single agent
     UPDATE: (agentId) => `/api/v1/agents/${agentId}`, // PUT/PATCH update agent
+    UPLOAD_FILES: (agentId) => `/api/v1/agents/${agentId}/files/upload`, // POST upload files
+    FILE_STATUS: (agentId, fileMetadataId) =>
+      `/api/v1/agents/${agentId}/files/${fileMetadataId}/status`, // GET file status
   },
   FLOWS: {
     GET_ALL: '/api/v1/flows', // GET all flows
