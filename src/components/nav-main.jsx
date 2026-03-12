@@ -88,7 +88,7 @@ export function NavMain({ items }) {
                     defaultOpen={isActive}
                     className="group/collapsible"
                   >
-                    <SidebarMenuItem>
+                    <SidebarMenuItem className="z-10">
                       <CollapsibleTrigger asChild>
                         <SidebarMenuButton
                           tooltip={item.title}
@@ -135,7 +135,7 @@ export function NavMain({ items }) {
               );
 
               return (
-                <SidebarMenuItem key={item.title}>
+                <SidebarMenuItem key={item.title} className="z-10">
                   <SidebarMenuButton asChild isActive={isActive}>
                     {content}
                   </SidebarMenuButton>

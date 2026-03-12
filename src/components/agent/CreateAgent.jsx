@@ -12,6 +12,8 @@ import { createAgent } from '@/services/apiService';
 import { createContext, useReducer, useState, useCallback, useMemo, useContext } from 'react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
+import { useSelector } from 'react-redux';
+import { clearToolsCat } from '@/redux/slices/createAgentSlice';
 
 const CreateAgentWizardContext = createContext(null);
 
@@ -26,6 +28,7 @@ export function useCreateAgentWizard() {
 }
 
 export default function CreateAgent() {
+  const { toolsCat } = useSelector((state) => state.createAgent);
   const navigate = useNavigate();
 
   // 🌟 Keep original variable names
@@ -110,7 +113,7 @@ export default function CreateAgent() {
       return;
     }
 
-    const payload = buildAgentPayload(state);
+    const payload = buildAgentPayload(state, toolsCat);
 
     setIsSubmitting(true);
     try {
@@ -126,8 +129,9 @@ export default function CreateAgent() {
       toast.error(errorMessage);
     } finally {
       setIsSubmitting(false);
+      dispatch(clearToolsCat());
     }
-  }, [isSubmitting, moveToStep, navigate, state]);
+  }, [isSubmitting, moveToStep, navigate, state, toolsCat]);
 
   const handleNext = useCallback(() => {
     setAttemptedSteps((prev) => ({ ...prev, [currentStep.id]: true }));
