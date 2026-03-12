@@ -41,6 +41,9 @@ const ReportsPage = lazy(() => import('@/pages/invoice/Reports'));
 const AgingReportPage = lazy(() => import('@/pages/invoice/reports/AgingReport'));
 const ReceivablesReportPage = lazy(() => import('@/pages/invoice/reports/ReceivablesReport'));
 const RevenueReportPage = lazy(() => import('@/pages/invoice/reports/RevenueReport'));
+const DivisionRevenueReportPage = lazy(
+  () => import('@/pages/invoice/reports/DivisionRevenueReport')
+);
 const PaymentTrendsPage = lazy(() => import('@/pages/invoice/reports/PaymentTrends'));
 const OverdueReportPage = lazy(() => import('@/pages/invoice/reports/OverdueInvoices'));
 
@@ -223,6 +226,7 @@ function App() {
                   <Route path="aging" element={<AgingReportPage />} />
                   <Route path="receivables" element={<ReceivablesReportPage />} />
                   <Route path="revenue" element={<RevenueReportPage />} />
+                  <Route path="division-revenue" element={<DivisionRevenueReportPage />} />
                   <Route path="overdue" element={<OverdueReportPage />} />
                   <Route path="payment-trends" element={<PaymentTrendsPage />} />
                 </Route>

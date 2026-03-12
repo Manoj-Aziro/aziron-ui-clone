@@ -10,6 +10,14 @@ import {
 import { findEntityNameById, buildOptionList } from '../entityLookup';
 import { normalizeEntityId, isValidInvoiceId, resolveInvoiceId } from '../invoiceIdentity';
 import {
+  getInvoiceCustomerName,
+  getInvoiceMonthLabel,
+  getInvoiceMonthValue,
+  getInvoiceOutstandingAmount,
+  getInvoiceProjectName,
+  getInvoiceTotalAmount,
+} from '../invoicePresentation';
+import {
   compactQueryParams,
   resetPaginationParams,
   normalizeDateRangeFilters,
@@ -120,6 +128,47 @@ describe('invoice shared helpers', () => {
         date_from: '2026-03-01',
         customer_id: '1',
       });
+    });
+  });
+
+  describe('invoicePresentation', () => {
+    const customers = [{ id: 'cust-1', name: 'Acme Corp' }];
+    const projects = [{ id: 'proj-1', name: 'Platform Revamp' }];
+
+    it('prefers nested customer and project names from invoice payloads', () => {
+      expect(
+        getInvoiceCustomerName(
+          {
+            customer_id: 'cust-1',
+            customer: { name: 'Nested Customer' },
+          },
+          customers
+        )
+      ).toBe('Nested Customer');
+      expect(
+        getInvoiceProjectName(
+          {
+            project_id: 'proj-1',
+            project: { name: 'Nested Project' },
+          },
+          projects
+        )
+      ).toBe('Nested Project');
+    });
+
+    it('normalizes month and year payloads for report filters and display', () => {
+      const invoice = { month: 'February', year: 2025 };
+      expect(getInvoiceMonthValue(invoice)).toBe('2025-02');
+      expect(getInvoiceMonthLabel(invoice)).toBe('February 2025');
+    });
+
+    it('falls back to legacy amount aliases safely', () => {
+      const invoice = {
+        total_invoice_value: 1250,
+        outstanding: 600,
+      };
+      expect(getInvoiceTotalAmount(invoice)).toBe(1250);
+      expect(getInvoiceOutstandingAmount(invoice)).toBe(600);
     });
   });
 });

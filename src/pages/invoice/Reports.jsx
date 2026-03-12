@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { Clock, DollarSign, TrendingUp, AlertCircle, CreditCard } from 'lucide-react';
+import { Clock, DollarSign, TrendingUp, AlertCircle, CreditCard, Building2 } from 'lucide-react';
 
 const REPORTS = [
   {
@@ -28,6 +28,15 @@ const REPORTS = [
     path: '/invoice-reports/revenue',
     color: 'text-purple-500',
     bgColor: 'bg-purple-500/10',
+  },
+  {
+    id: 'division-revenue',
+    title: 'Division Revenue',
+    description: 'Review customer revenue totals with project-wise breakdown for each division',
+    icon: Building2,
+    path: '/invoice-reports/division-revenue',
+    color: 'text-cyan-600',
+    bgColor: 'bg-cyan-500/10',
   },
   {
     id: 'overdue',
