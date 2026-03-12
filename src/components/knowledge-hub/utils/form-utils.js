@@ -204,7 +204,7 @@ export async function handleInput(e, tableData, dispatch) {
       });
     }
 
-    dispatch(addFilesFromFolders(enrichedFiles));
+    dispatch(addFilesFromFolders([...tableData, ...enrichedFiles]));
     dispatch(setTabValue(tabsList[1].val));
   } catch (err) {
     dispatch(setFileValidationError(err.message));
