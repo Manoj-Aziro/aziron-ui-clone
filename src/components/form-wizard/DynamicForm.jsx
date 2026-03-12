@@ -110,11 +110,11 @@ function SelComp({ enumArr, formState, control, name, defaultValue }) {
             value={field.value}
             className="w-full border-primary"
           >
-            <SelectTrigger className="w-full border-border focus-within:ring-ring">
+            <SelectTrigger className="w-full data-[state=open]:ring-1 data-[state=open]:ring-primary">
               <SelectValue placeholder="Select an option" />
             </SelectTrigger>
 
-            <SelectContent className="w-full">
+            <SelectContent>
               {enumArr?.map((option) => (
                 <SelectItem key={option} value={option} className="w-full">
                   {option}
