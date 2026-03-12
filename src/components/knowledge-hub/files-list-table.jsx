@@ -40,7 +40,7 @@ export default function FilesListTable() {
   const [sorting, setSorting] = useState([]);
   const isAllFilesChecked = useRef(false);
 
-  const { isFetching, isError } = useQuery({
+  const { isLoading, isError } = useQuery({
     queryKey: [K_HUB_ACTIONS_FILES],
     staleTime: 0,
     gcTime: 0,
@@ -207,11 +207,11 @@ export default function FilesListTable() {
                   return dispatch(removeTableDataById(info.row.original.id));
                 }
 
-                dispatch(clearData());
+                dispatch(removeTableDataById(info.row.original.id));
 
                 await delCollnsNdInvalQry(resource.id, [info.row.original.id]);
 
-                queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES], refetchType: 'all' });
+                queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES] });
               }}
             >
               <Trash2 className="text-destructive" size={18} />
@@ -233,7 +233,7 @@ export default function FilesListTable() {
     getSortedRowModel: getSortedRowModel(),
   });
 
-  if (isFetching) {
+  if (isLoading) {
     return <LoadingScreen className="min-h-96 bg-transparent" />;
   }
 
@@ -245,7 +245,7 @@ export default function FilesListTable() {
     <div className="[container-type:size] [container-name:filelist] h-[25rem]" key={Math.random()}>
       <div className="p-2 mb-2 max-w-full max-h-[20rem] md:max-h-[25rem] overflow-auto h-[100cqh] w-[100cqw]">
         <table className="w-full text-center border border-border overflow-auto">
-          <thead className="border sticky -top-1 border-border text-center z-20 bg-background">
+          <thead className="border sticky -top-3 border-border text-center z-20 bg-background">
             {table.getHeaderGroups().map((headerGroup) => (
               <tr key={headerGroup.id}>
                 {headerGroup.headers.map((header, idx) => {

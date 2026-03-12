@@ -411,7 +411,11 @@ function FlowBuilderCanvas({
       return;
     }
 
-    window.localStorage.setItem(LOCAL_STORAGE_KEY, serializeFlow(nodes, edges));
+    const timer = setTimeout(() => {
+      window.localStorage.setItem(LOCAL_STORAGE_KEY, serializeFlow(nodes, edges));
+    }, 300);
+
+    return () => clearTimeout(timer);
   }, [nodes, edges, hasHydrated, shouldUseLocalStorage]);
 
   const recentFlowEvents = useMemo(() => {

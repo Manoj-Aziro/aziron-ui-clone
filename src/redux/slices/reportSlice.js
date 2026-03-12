@@ -1,5 +1,11 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import * as invoiceApi from '@/services/invoiceApiService';
+import {
+  mergePagination,
+  setPaginationReducer,
+  setPageReducer,
+  setPageSizeReducer,
+} from './shared/pagination';
 
 export const initialReportState = {
   dashboard: null,
@@ -111,26 +117,13 @@ const reportSlice = createSlice({
       state.overdue = null;
       state.paymentTrends = null;
     },
-    setAgingPagination: (state, action) => {
-      state.agingPagination = { ...state.agingPagination, ...action.payload };
-    },
-    setAgingPage: (state, action) => {
-      state.agingPagination.page = action.payload;
-    },
-    setAgingPageSize: (state, action) => {
-      state.agingPagination.limit = action.payload;
-      state.agingPagination.page = 1;
-    },
-    setOverduePagination: (state, action) => {
-      state.overduePagination = { ...state.overduePagination, ...action.payload };
-    },
-    setOverduePage: (state, action) => {
-      state.overduePagination.page = action.payload;
-    },
-    setOverduePageSize: (state, action) => {
-      state.overduePagination.limit = action.payload;
-      state.overduePagination.page = 1;
-    },
+    setAgingPagination: (state, action) => setPaginationReducer(state, action, 'agingPagination'),
+    setAgingPage: (state, action) => setPageReducer(state, action, 'agingPagination'),
+    setAgingPageSize: (state, action) => setPageSizeReducer(state, action, 'agingPagination'),
+    setOverduePagination: (state, action) =>
+      setPaginationReducer(state, action, 'overduePagination'),
+    setOverduePage: (state, action) => setPageReducer(state, action, 'overduePagination'),
+    setOverduePageSize: (state, action) => setPageSizeReducer(state, action, 'overduePagination'),
   },
   extraReducers: (builder) => {
     builder
@@ -155,10 +148,7 @@ const reportSlice = createSlice({
         state.aging = action.payload.data;
         // Update pagination if provided by backend
         if (action.payload.pagination) {
-          state.agingPagination = {
-            ...state.agingPagination,
-            ...action.payload.pagination,
-          };
+          state.agingPagination = mergePagination(state.agingPagination, action.payload.pagination);
         }
       })
       .addCase(fetchAgingReport.rejected, (state, action) => {
@@ -198,10 +188,10 @@ const reportSlice = createSlice({
         state.overdue = action.payload.data;
         // Update pagination if provided by backend
         if (action.payload.pagination) {
-          state.overduePagination = {
-            ...state.overduePagination,
-            ...action.payload.pagination,
-          };
+          state.overduePagination = mergePagination(
+            state.overduePagination,
+            action.payload.pagination
+          );
         }
       })
       .addCase(fetchOverdueReport.rejected, (state, action) => {

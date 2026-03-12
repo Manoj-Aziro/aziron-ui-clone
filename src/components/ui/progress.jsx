@@ -4,7 +4,7 @@ import PropTypes from 'prop-types';
 
 import { cn } from '@/lib/utils';
 
-const Progress = React.forwardRef(({ className, value, status = 'default', ...props }, ref) => {
+function Progress({ ref, className, value, status = 'default', ...props }) {
   // Determine color based on status
   const getIndicatorColor = () => {
     switch (status) {
@@ -31,7 +31,7 @@ const Progress = React.forwardRef(({ className, value, status = 'default', ...pr
       />
     </ProgressPrimitive.Root>
   );
-});
+}
 Progress.displayName = ProgressPrimitive.Root.displayName;
 
 Progress.propTypes = {

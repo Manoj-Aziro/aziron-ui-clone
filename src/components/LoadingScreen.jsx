@@ -20,5 +20,4 @@ export function LoadingScreen({ message = 'Loading...', className = '', ...props
 LoadingScreen.propTypes = {
   message: PropTypes.string,
   className: PropTypes.string,
-  props: PropTypes.object,
 };

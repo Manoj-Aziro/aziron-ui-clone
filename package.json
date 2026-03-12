@@ -11,7 +11,9 @@
     "format": "prettier --write \"src/**/*.{js,jsx,json,css}\"",
     "test": "vitest",
     "test:ui": "vitest --ui",
-    "test:coverage": "vitest --coverage"
+    "test:coverage": "vitest --coverage",
+    "dup:check": "jscpd --min-lines 5 --min-tokens 50 --threshold 6 src",
+    "dup:invoice": "jscpd --min-lines 5 --min-tokens 50 src/pages/invoice src/components/invoice"
   },
   "dependencies": {
     "@lexical/react": "^0.40.0",
@@ -110,6 +112,7 @@
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.26",
+    "jscpd": "^4.0.8",
     "jsdom": "^27.4.0",
     "postcss": "^8.4.49",
     "prettier": "^3.3.3",

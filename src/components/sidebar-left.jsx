@@ -159,7 +159,7 @@ const DEFAULT_DATA = {
       items: [
         {
           title: 'Support',
-          url: 'https://chat.google.com/room/AAQAkNrnzaM?cls=1',
+          url: 'https://teams.microsoft.com/l/channel/19%3A1cb3afca1d944c14ad5ee7a53de440d0%40thread.tacv2/support?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
           icon: LifeBuoy,
           external: true,
         },
