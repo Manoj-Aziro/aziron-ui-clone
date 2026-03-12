@@ -104,7 +104,11 @@ export function normalizeConversationMessages(conversationData) {
  * @returns {number} Total size in bytes
  */
 export function calculateTotalFileSize(selectedFiles) {
-  return selectedFiles.reduce((sum, fileObj) => sum + fileObj.file.size, 0);
+  return selectedFiles.reduce((sum, fileObj) => {
+    // Support both old format (fileObj.file.size) and new format (fileObj.size)
+    const fileSize = fileObj.file?.size ?? fileObj.size ?? 0;
+    return sum + fileSize;
+  }, 0);
 }
 
 /**

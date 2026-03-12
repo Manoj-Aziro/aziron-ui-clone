@@ -392,10 +392,20 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     // NEW STRATEGY: Upload valid files immediately
     if (result.validFiles.length > 0) {
       try {
-        await dispatch(uploadAgentFiles({ agentId: agent.id, files: result.validFiles })).unwrap();
+        // Extract actual File objects from wrapped file objects
+        const filesToUpload = result.validFiles.map((fileObj) => fileObj.file);
+        await dispatch(uploadAgentFiles({ agentId: agent.id, files: filesToUpload })).unwrap();
         toast.success(`${result.validFiles.length} file(s) uploaded successfully`);
       } catch (error) {
-        const errorMsg = error || 'File upload failed';
+        // Extract error message from various possible error structures
+        const errorMsg =
+          typeof error === 'string'
+            ? error
+            : error?.message
+              ? error.message
+              : error?.error
+                ? error.error
+                : 'File upload failed';
         setUploadError(errorMsg);
         toast.error(`Upload failed: ${errorMsg}`);
       }
@@ -673,7 +683,15 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       // File uploaded successfully - it's now in Redux state (uploadedFiles)
       toast.success(`${file.name} uploaded successfully`);
     } catch (error) {
-      const errorMsg = error || 'File upload failed';
+      // Extract error message from various possible error structures
+      const errorMsg =
+        typeof error === 'string'
+          ? error
+          : error?.message
+            ? error.message
+            : error?.error
+              ? error.error
+              : 'File upload failed';
       setUploadError(errorMsg);
       toast.error(`Upload failed: ${errorMsg}`);
     }

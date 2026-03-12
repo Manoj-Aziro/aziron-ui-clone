@@ -232,10 +232,9 @@ export const uploadAgentFiles = createAsyncThunk(
       // Import file upload service dynamically
       const fileUploadService = await import('@/services/fileUploadService');
 
-      // Create file entries for result mapping
+      // Create file entries for result mapping (without File objects for Redux state)
       const fileEntries = files.map((file, index) => ({
         id: generateId(),
-        file,
         name: file.name,
         size: file.size,
         type: file.type,
@@ -1476,10 +1475,9 @@ const chatSlice = createSlice({
         const agentState = ensureAgentState(state, agentId);
         agentState.fileUploadError = null;
 
-        // Add files with uploading status
+        // Add files with uploading status (without File objects for serialization)
         const fileEntries = files.map((file, index) => ({
           id: `${Date.now()}-${index}-${file.name}`,
-          file,
           name: file.name,
           size: file.size,
           type: file.type,
