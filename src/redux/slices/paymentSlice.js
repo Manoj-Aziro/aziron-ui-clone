@@ -75,6 +75,30 @@ export const reversePayment = createAsyncThunk(
   }
 );
 
+export const updatePayment = createAsyncThunk(
+  'payment/updatePayment',
+  async ({ id, data }, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.updatePayment(id, data);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const deletePayment = createAsyncThunk(
+  'payment/deletePayment',
+  async (id, { rejectWithValue }) => {
+    try {
+      await invoiceApi.deletePayment(id);
+      return id;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
 export const fetchAdvancePayments = createAsyncThunk(
   'payment/fetchAdvancePayments',
   async (customerId, { rejectWithValue }) => {
@@ -128,6 +152,17 @@ const paymentSlice = createSlice({
       })
       .addCase(recordPayment.fulfilled, (state, action) => {
         state.payments.unshift(action.payload.data);
+      })
+      .addCase(updatePayment.fulfilled, (state, action) => {
+        const updated = action.payload.data;
+        if (updated) {
+          const idx = state.payments.findIndex((p) => p.id === updated.id);
+          if (idx !== -1) state.payments[idx] = updated;
+        }
+      })
+      .addCase(deletePayment.fulfilled, (state, action) => {
+        const deletedId = action.payload;
+        state.payments = state.payments.filter((p) => p.id !== deletedId);
       })
       .addCase(allocatePayment.fulfilled, (state, action) => {
         state.currentPayment = action.payload.data;

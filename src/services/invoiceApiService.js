@@ -173,6 +173,26 @@ export const markInvoicePaid = async (id) => {
   return response.data;
 };
 
+// Invoice Bulk Upload
+export const bulkUploadInvoices = async (file) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.INVOICE_BULK_UPLOAD, formData);
+  return response.data;
+};
+
+export const getBulkUploadStatus = async (jobId) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICE_BULK_UPLOAD_STATUS(jobId));
+  return response.data;
+};
+
+export const getBulkUploadErrors = async (jobId) => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.INVOICE_BULK_UPLOAD_ERRORS(jobId), {
+    responseType: 'blob',
+  });
+  return response.data;
+};
+
 // ============================================
 // PAYMENT APIs
 // ============================================
@@ -191,6 +211,16 @@ export const getPayment = async (id) => {
 
 export const recordPayment = async (data) => {
   const response = await apiClient.post(API_ENDPOINTS.INVOICE.PAYMENTS, data);
+  return response.data;
+};
+
+export const updatePayment = async (id, data) => {
+  const response = await apiClient.put(API_ENDPOINTS.INVOICE.PAYMENT(id), data);
+  return response.data;
+};
+
+export const deletePayment = async (id) => {
+  const response = await apiClient.delete(API_ENDPOINTS.INVOICE.PAYMENT(id));
   return response.data;
 };
 
@@ -254,6 +284,16 @@ export const createCreditNote = async (invoiceId, data) => {
     API_ENDPOINTS.INVOICE.INVOICE_CREDIT_NOTES(ensureValidId(invoiceId, 'invoice id')),
     data
   );
+  return response.data;
+};
+
+export const updateCreditNote = async (id, data) => {
+  const response = await apiClient.put(API_ENDPOINTS.INVOICE.CREDIT_NOTE(id), data);
+  return response.data;
+};
+
+export const deleteCreditNote = async (id) => {
+  const response = await apiClient.delete(API_ENDPOINTS.INVOICE.CREDIT_NOTE(id));
   return response.data;
 };
 

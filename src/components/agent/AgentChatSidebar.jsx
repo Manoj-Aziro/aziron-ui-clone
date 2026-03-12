@@ -32,7 +32,7 @@ import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
-import { useVaults } from '@/components/flow-builder/hooks';
+import { useVaults } from '@/hooks/useVaults';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import {
@@ -183,7 +183,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const authenticatedUserId = useAppSelector(
     (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
   );
-  const messages = chatState?.messages ?? [];
+  const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
   const conversationId = chatState?.conversationId ?? null;
@@ -393,6 +393,102 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       setSelectedFiles((prev) => [...prev, ...result.validFiles]);
     }
   };
+
+  // Message action handlers - must be defined before early return
+  const handleEditMessage = useCallback(
+    (message) => {
+      if (!agent?.id || !message?.id) {
+        return;
+      }
+
+      // Get the message content
+      const content = message.data || message.content || '';
+
+      // Paste the content into the input as a new message
+      dispatch(setCurrentQuery({ agentId: agent.id, query: content }));
+
+      // Focus the editor after a short delay to ensure the content is set
+      setTimeout(() => {
+        if (textareaRef.current?.focus) {
+          textareaRef.current.focus();
+        }
+      }, 50);
+    },
+    [agent?.id, dispatch, textareaRef]
+  );
+
+  const handleRetryMessage = useCallback(
+    (message) => {
+      if (!agent?.id || !message?.id) return;
+
+      // Find the user message before this agent message
+      const messageIndex = messages.findIndex((m) => m.id === message.id);
+      if (messageIndex > 0) {
+        // Look backwards to find the user message (skip all agent messages)
+        let userMessage = null;
+        for (let i = messageIndex - 1; i >= 0; i--) {
+          if (messages[i].sender === 'user') {
+            userMessage = messages[i];
+            break;
+          }
+        }
+
+        if (userMessage) {
+          const content = userMessage.data || userMessage.content || '';
+          const fileAttachments = userMessage.fileAttachments || [];
+          const hasFiles = Array.isArray(fileAttachments) && fileAttachments.length > 0;
+
+          // Reconstruct File objects from file attachments if they exist
+          const files = hasFiles
+            ? fileAttachments
+                .map((attachment) => {
+                  // If we have base64 data, convert it back to a File object
+                  if (attachment.data) {
+                    // Convert base64 to blob
+                    const byteString = window.atob(attachment.data.split(',')[1]);
+                    const mimeString = attachment.data.split(',')[0].split(':')[1].split(';')[0];
+                    const ab = new ArrayBuffer(byteString.length);
+                    const ia = new Uint8Array(ab);
+                    for (let i = 0; i < byteString.length; i++) {
+                      ia[i] = byteString.charCodeAt(i);
+                    }
+                    const blob = new Blob([ab], { type: mimeString });
+                    return new File([blob], attachment.name, { type: attachment.type });
+                  }
+                  return null;
+                })
+                .filter(Boolean)
+            : null;
+
+          // Send the previous user message as a new message with files if they existed
+          const request = dispatch(
+            sendAgentMessage({
+              agentId: agent.id,
+              message: content,
+              agent,
+              conversationId,
+              vaultKeys: allVaults?.map((v) => v.key) || [],
+              files: files,
+              fileAttachments: hasFiles ? fileAttachments : null,
+            })
+          );
+          activeRequestRef.current = request;
+
+          toast.info('Retrying message...');
+        }
+      }
+    },
+    [agent, messages, dispatch, allVaults, conversationId]
+  );
+
+  const handleShareMessage = useCallback(() => {
+    toast.success('Share functionality coming soon!');
+  }, []);
+
+  const handleContactSupport = useCallback((errorDetails) => {
+    setSupportErrorDetails(errorDetails);
+    setSupportModalOpen(true);
+  }, []);
 
   if (!agent) {
     return null;
@@ -847,10 +943,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     onDocumentPreview={handleDocumentPreview}
                                     onFileAttachmentClick={handleFileAttachmentClick}
                                     vaultKeys={allVaults.map((v) => v.key)}
-                                    onContactSupport={(errorDetails) => {
-                                      setSupportErrorDetails(errorDetails);
-                                      setSupportModalOpen(true);
-                                    }}
+                                    onEdit={handleEditMessage}
+                                    onRetry={handleRetryMessage}
+                                    onShare={handleShareMessage}
+                                    onContactSupport={handleContactSupport}
+                                    allMessages={messages}
                                   />
                                 );
                               })
@@ -1011,115 +1108,120 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         )}
                       </Panel>
                       <Panel minSize="25%" maxSize="50%" defaultSize="25%" className="pb-4">
-                      {/* Upload error message */}
-                      <SidebarFooter
-                        className={cn(classes.footer, 'h-full relative')}
-                        onDragEnter={handleDragEnter}
-                        onDragLeave={handleDragLeave}
-                        onDragOver={handleDragOver}
-                        onDrop={handleDrop}
-                      >
-                        <div className={cn(classes.footerInner, 'flex-col h-full')}>
-                          <div className="flex-1 overflow-hidden">
-                            <CustomMentionsEditor
-                              ref={textareaRef}
-                              value={message}
-                              onChange={(event) => {
-                                // Store display text (with /variable format) for UI consistency
-                                dispatch(
-                                  setCurrentQuery({ agentId: agent.id, query: event.target.value })
-                                );
-                              }}
-                              onKeyDown={handleKeyDown}
-                              placeholder={`Message ${agentName}...`}
-                              mentionData={mentionData}
-                              menuHeader={'Vault Variables'}
-                              mentionTrigger={'/'}
-                              className={cn('border-0 focus-visible:ring-0')}
-                              onVaultCreated={handleVaultCreated}
-                            />
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 border-t border-border/40">
-                            <div>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                onClick={handleNewConversation}
-                                aria-label="Start new conversation"
-                              >
-                                <Plus className="h-4 w-4" />
-                              </Button>
-
-                              {!isFlowContext ? (
-                                <HistoryPopover
-                                  isHistoryOpen={isHistoryOpen}
-                                  setIsHistoryOpen={setIsHistoryOpen}
-                                  conversationHistory={conversationHistory}
-                                  handleHistorySelect={handleHistorySelect}
-                                  historyLoadingId={historyLoadingId}
-                                  historyError={historyError}
-                                />
-                              ) : null}
+                        {/* Upload error message */}
+                        <SidebarFooter
+                          className={cn(classes.footer, 'h-full relative')}
+                          onDragEnter={handleDragEnter}
+                          onDragLeave={handleDragLeave}
+                          onDragOver={handleDragOver}
+                          onDrop={handleDrop}
+                        >
+                          <div className={cn(classes.footerInner, 'flex-col h-full')}>
+                            <div className="flex-1 overflow-hidden">
+                              <CustomMentionsEditor
+                                ref={textareaRef}
+                                value={message}
+                                onChange={(event) => {
+                                  // Store display text (with /variable format) for UI consistency
+                                  dispatch(
+                                    setCurrentQuery({
+                                      agentId: agent.id,
+                                      query: event.target.value,
+                                    })
+                                  );
+                                }}
+                                onKeyDown={handleKeyDown}
+                                placeholder={`Message ${agentName}...`}
+                                mentionData={mentionData}
+                                menuHeader={'Vault Variables'}
+                                mentionTrigger={'/'}
+                                className={cn('border-0 focus-visible:ring-0')}
+                                onVaultCreated={handleVaultCreated}
+                              />
                             </div>
 
-                            <div className="flex gap-2">
-                              <FileUploadPreview
-                                onFileSelect={handleFileSelect}
-                                onFileRemove={handleFileRemove}
-                                onValidationError={handleValidationError}
-                                disabled={isSending}
-                                hidePreview={true}
-                              >
-                                {({ onClick, disabled }) => (
-                                  <Button
-                                    onClick={onClick}
-                                    disabled={disabled || isSending}
-                                    size="icon"
-                                    variant="ghost"
-                                    className="h-8 w-8"
-                                    aria-label="Attach file"
-                                  >
-                                    <Paperclip className="h-4 w-4" />
-                                  </Button>
-                                )}
-                              </FileUploadPreview>
+                            <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 border-t border-border/40">
+                              <div>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={handleNewConversation}
+                                  aria-label="Start new conversation"
+                                >
+                                  <Plus className="h-4 w-4" />
+                                </Button>
 
-                              <Button
-                                onClick={isSending || isUploading ? handleStopMessage : handleSend}
-                                disabled={
-                                  !isSending &&
-                                  !isUploading &&
-                                  !message.trim() &&
-                                  selectedFiles.length === 0
-                                }
-                                size="icon"
-                                className="h-8 w-8"
-                                aria-label={
-                                  isSending || isUploading ? 'Stop message' : 'Send message'
-                                }
-                              >
-                                {isSending || isUploading ? (
-                                  <Square className="h-4 w-4" fill="currentColor" />
-                                ) : (
-                                  <Send className="h-4 w-4" />
-                                )}
-                              </Button>
+                                {!isFlowContext ? (
+                                  <HistoryPopover
+                                    isHistoryOpen={isHistoryOpen}
+                                    setIsHistoryOpen={setIsHistoryOpen}
+                                    conversationHistory={conversationHistory}
+                                    handleHistorySelect={handleHistorySelect}
+                                    historyLoadingId={historyLoadingId}
+                                    historyError={historyError}
+                                  />
+                                ) : null}
+                              </div>
+
+                              <div className="flex gap-2">
+                                <FileUploadPreview
+                                  onFileSelect={handleFileSelect}
+                                  onFileRemove={handleFileRemove}
+                                  onValidationError={handleValidationError}
+                                  disabled={isSending}
+                                  hidePreview={true}
+                                >
+                                  {({ onClick, disabled }) => (
+                                    <Button
+                                      onClick={onClick}
+                                      disabled={disabled || isSending}
+                                      size="icon"
+                                      variant="ghost"
+                                      className="h-8 w-8"
+                                      aria-label="Attach file"
+                                    >
+                                      <Paperclip className="h-4 w-4" />
+                                    </Button>
+                                  )}
+                                </FileUploadPreview>
+
+                                <Button
+                                  onClick={
+                                    isSending || isUploading ? handleStopMessage : handleSend
+                                  }
+                                  disabled={
+                                    !isSending &&
+                                    !isUploading &&
+                                    !message.trim() &&
+                                    selectedFiles.length === 0
+                                  }
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  aria-label={
+                                    isSending || isUploading ? 'Stop message' : 'Send message'
+                                  }
+                                >
+                                  {isSending || isUploading ? (
+                                    <Square className="h-4 w-4" fill="currentColor" />
+                                  ) : (
+                                    <Send className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        {/* Drag and drop overlay */}
-                        {isDragging && (
-                          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5 backdrop-blur-sm">
-                            <div className="flex flex-col items-center gap-2 text-primary">
-                              <Paperclip className="h-8 w-8" />
-                              <p className="text-sm font-medium">Drop files here</p>
+                          {/* Drag and drop overlay */}
+                          {isDragging && (
+                            <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5 backdrop-blur-sm">
+                              <div className="flex flex-col items-center gap-2 text-primary">
+                                <Paperclip className="h-8 w-8" />
+                                <p className="text-sm font-medium">Drop files here</p>
+                              </div>
                             </div>
-                          </div>
-                        )}
-                      </SidebarFooter>
-                    </Panel>
+                          )}
+                        </SidebarFooter>
+                      </Panel>
                     </Group>
                   </div>
                 </div>

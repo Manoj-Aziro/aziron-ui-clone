@@ -2,18 +2,10 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import Flex from '@/components/ui/flex';
-import { DATA_EDIT, KHUB_RESOURCES, VIEW_KHUB } from '@/constants';
-import apiClient from '@/lib/apiClient';
+import { KHUB_RESOURCES } from '@/constants';
 import { cn } from '@/lib/utils';
-import { queryClient } from '@/main';
-import {
-  setResource,
-  setResourcesData,
-  setTabValue,
-  toggleInitialPage,
-} from '@/redux/slices/kHubSlice';
+import { setResourcesData, toggleInitialPage } from '@/redux/slices/kHubSlice';
 import { getVectorDatabases } from '@/services/apiService';
-import { logIfNotProd } from '@/utils';
 import { PopoverClose } from '@radix-ui/react-popover';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import {
@@ -24,25 +16,13 @@ import {
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
-import { ArrowUpDown, Command, Delete, MoreHorizontal } from 'lucide-react';
+import { ArrowUpDown, MoreHorizontal } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useDispatch } from 'react-redux';
-import { toast } from 'sonner';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import Text from '../ui/text';
-import { sortObj, tabsList } from './comp/const';
+import { POPOVER_BTNS, sortObj } from './comp/const';
 import { formatToDDMMYYYY } from './utils';
-
-function handleViewOrEdit(info, dispatch, mode) {
-  const btn = document.getElementById(VIEW_KHUB);
-
-  btn.attributes[DATA_EDIT].value = mode;
-
-  dispatch(setResource(info.row.original));
-  dispatch(setTabValue(tabsList[1].val));
-
-  btn.click();
-}
 
 async function getVecDbOrDispatch(dispatch) {
   const {
@@ -53,19 +33,6 @@ async function getVecDbOrDispatch(dispatch) {
   dispatch(setResourcesData(data));
 
   return data;
-}
-
-async function handleDel(id) {
-  try {
-    await apiClient.delete(`/api/v1/vectordb/${id}`);
-
-    toast.success('Knowledge hub deleted successfully.');
-
-    queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES], refetchType: 'all' });
-  } catch (err) {
-    const msg = 'Failed to delete the knowledge hub';
-    logIfNotProd(msg, err.message);
-  }
 }
 
 export default function KHubResources() {
@@ -83,6 +50,7 @@ export default function KHubResources() {
     staleTime: 0,
   });
 
+  // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: data || [],
     columns,
@@ -107,19 +75,17 @@ export default function KHubResources() {
         >
           <thead className="text-center">
             {table.getHeaderGroups().map((headerGroup) => (
-              <tr key={headerGroup.id} className="border-b border-gray-700">
+              <tr key={headerGroup.id} className="border-b border-border">
                 {headerGroup.headers.map((header, idx) => {
                   return (
-                    <th
-                      key={header.id}
-                      colSpan={header.colSpan}
-                      className={cn('border-b', idx === 0 && 'w-[40%]')}
-                    >
+                    <th key={header.id} colSpan={header.colSpan} className={cn('border-b')}>
                       {header.isPlaceholder ? null : (
                         <div
                           className={cn(
                             header.column.getCanSort() && 'cursor-pointer select-none',
-                            'py-2 flex w-full justify-center items-center gap-2'
+                            'py-2 flex w-full items-center gap-2',
+                            idx === 0 && 'pl-4',
+                            idx === headerGroup.headers.length - 1 && 'justify-center'
                           )}
                           onClick={header.column.getToggleSortingHandler()}
                           title={
@@ -141,7 +107,7 @@ export default function KHubResources() {
                               {header.column.getIsSorted() ? (
                                 sortObj[header.column.getIsSorted()]
                               ) : (
-                                <ArrowUpDown />
+                                <ArrowUpDown className="h-4" />
                               )}
                             </span>
                           )}
@@ -157,8 +123,11 @@ export default function KHubResources() {
           <tbody className="p-2">
             {table.getRowModel().rows.map((row) => (
               <tr key={row.id}>
-                {row.getVisibleCells().map((cell) => (
-                  <td className="p-2 text-center border-b" key={cell.id}>
+                {row.getVisibleCells().map((cell, cellIdx) => (
+                  <td
+                    className={cn('p-2 border-b last:text-center', cellIdx === 0 && 'pl-4')}
+                    key={cell.id}
+                  >
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </td>
                 ))}
@@ -204,44 +173,27 @@ function KHubActions({ info }) {
 
   return (
     <Popover>
-      <PopoverTrigger>
-        <MoreHorizontal />
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="icon" className="size-8" aria-label="Open actions menu">
+          <MoreHorizontal />
+        </Button>
       </PopoverTrigger>
 
       <PopoverContent
         align="end"
-        className="flex flex-col dark:bg-background rounded-md gap-2 border border-border w-44"
+        className="flex flex-col bg-background rounded-md border border-border w-44 p-0"
       >
-        <PopoverClose asChild>
-          <button
-            onClick={() => handleViewOrEdit(info, dispatch, 'view')}
-            className="w-full justify-start pb-2 text-start border-b border-border"
-          >
-            View
-          </button>
-        </PopoverClose>
-
-        <PopoverClose asChild>
-          <button
-            onClick={() => handleViewOrEdit(info, dispatch, 'edit')}
-            className="w-full justify-start gap-0 pb-2 text-start border-b border-border"
-          >
-            Edit
-          </button>
-        </PopoverClose>
-
-        <PopoverClose asChild>
-          <button
-            onClick={async () => await handleDel(info.row.original.id)}
-            className="flex justify-between w-full"
-          >
-            <span className="text-destructive ">Delete</span>
-            <span className="flex gap-1">
-              <Command size={16} className="mt-0.5" />
-              <Delete size={16} className="mt-0.5" />
-            </span>
-          </button>
-        </PopoverClose>
+        {POPOVER_BTNS.map((btn) => (
+          <PopoverClose asChild key={btn.key}>
+            <Button
+              variant="outline"
+              onClick={() => btn.onClick(info, dispatch)}
+              className={btn.className}
+            >
+              {btn.label}
+            </Button>
+          </PopoverClose>
+        ))}
       </PopoverContent>
     </Popover>
   );

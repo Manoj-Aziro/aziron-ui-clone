@@ -5,12 +5,10 @@ import { useForm } from 'react-hook-form';
 import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
+import { parseDecimalInput, parseDecimalInputOrZero } from '@/lib/decimalInput';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
-import {
-  fetchInvoice,
-  updateInvoice,
-} from '@/redux/slices/invoiceSlice';
+import { fetchInvoice, updateInvoice } from '@/redux/slices/invoiceSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
 
@@ -37,12 +35,9 @@ import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
+import { isValidInvoiceId } from './shared/invoiceIdentity';
 
-const isValidInvoiceId = (value) => {
-  if (value == null) return false;
-  const normalized = String(value).trim();
-  return normalized !== '' && normalized !== 'undefined' && normalized !== 'null';
-};
+const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 export default function InvoiceEdit() {
   const { invoiceId: routeInvoiceId } = useParams();
@@ -120,8 +115,8 @@ export default function InvoiceEdit() {
 
   // Calculate totals
   const calculateTotals = () => {
-    const grossRevenue = parseFloat(watchedValues.gross_revenue) || 0;
-    const reimbursement = parseFloat(watchedValues.reimbursement) || 0;
+    const grossRevenue = parseDecimalInputOrZero(watchedValues.gross_revenue, MONEY_INPUT_OPTIONS);
+    const reimbursement = parseDecimalInputOrZero(watchedValues.reimbursement, MONEY_INPUT_OPTIONS);
     const subtotal = grossRevenue + reimbursement;
     const gstAmount = watchedValues.apply_gst ? subtotal * 0.18 : 0;
     const totalAmount = subtotal + gstAmount;
@@ -153,8 +148,8 @@ export default function InvoiceEdit() {
         invoiced_until: data.invoiced_until || null,
         num_resources: data.num_resources ? parseInt(data.num_resources, 10) : null,
         currency: data.currency,
-        gross_revenue: parseFloat(data.gross_revenue),
-        reimbursement_amount: parseFloat(data.reimbursement || 0),
+        gross_revenue: parseDecimalInput(data.gross_revenue, MONEY_INPUT_OPTIONS),
+        reimbursement_amount: parseDecimalInputOrZero(data.reimbursement, MONEY_INPUT_OPTIONS),
         remarks: data.notes || null,
       };
 
@@ -258,9 +253,7 @@ export default function InvoiceEdit() {
                             }))}
                         />
                       </FormControl>
-                      <FormDescription>
-                        Projects filtered by selected customer
-                      </FormDescription>
+                      <FormDescription>Projects filtered by selected customer</FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -389,8 +382,8 @@ export default function InvoiceEdit() {
                   rules={{
                     required: 'Gross revenue is required',
                     validate: (value) => {
-                      const num = parseFloat(value);
-                      if (isNaN(num) || num <= 0) {
+                      const num = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
+                      if (Number.isNaN(num) || num <= 0) {
                         return 'Gross revenue must be a positive number';
                       }
                       return true;
@@ -400,13 +393,7 @@ export default function InvoiceEdit() {
                     <FormItem>
                       <FormLabel>Gross Revenue *</FormLabel>
                       <FormControl>
-                        <Input
-                          {...field}
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          placeholder="0.00"
-                        />
+                        <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -419,8 +406,8 @@ export default function InvoiceEdit() {
                   rules={{
                     validate: (value) => {
                       if (!value) return true;
-                      const num = parseFloat(value);
-                      if (isNaN(num) || num < 0) {
+                      const num = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
+                      if (Number.isNaN(num) || num < 0) {
                         return 'Reimbursement must be a positive number or zero';
                       }
                       return true;
@@ -430,17 +417,9 @@ export default function InvoiceEdit() {
                     <FormItem>
                       <FormLabel>Reimbursement (Optional)</FormLabel>
                       <FormControl>
-                        <Input
-                          {...field}
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          placeholder="0.00"
-                        />
+                        <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
                       </FormControl>
-                      <FormDescription>
-                        Additional reimbursable expenses
-                      </FormDescription>
+                      <FormDescription>Additional reimbursable expenses</FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -460,10 +439,7 @@ export default function InvoiceEdit() {
                         </FormDescription>
                       </div>
                       <FormControl>
-                        <Switch
-                          checked={field.value}
-                          onCheckedChange={field.onChange}
-                        />
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
                       </FormControl>
                     </FormItem>
                   )}
@@ -475,11 +451,17 @@ export default function InvoiceEdit() {
                   <div className="space-y-1 text-sm">
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Gross Revenue:</span>
-                      <CurrencyDisplay amount={totals.grossRevenue} currency={watchedValues.currency} />
+                      <CurrencyDisplay
+                        amount={totals.grossRevenue}
+                        currency={watchedValues.currency}
+                      />
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Reimbursement:</span>
-                      <CurrencyDisplay amount={totals.reimbursement} currency={watchedValues.currency} />
+                      <CurrencyDisplay
+                        amount={totals.reimbursement}
+                        currency={watchedValues.currency}
+                      />
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">Subtotal:</span>
@@ -488,12 +470,18 @@ export default function InvoiceEdit() {
                     {watchedValues.apply_gst && (
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">GST (18%):</span>
-                        <CurrencyDisplay amount={totals.gstAmount} currency={watchedValues.currency} />
+                        <CurrencyDisplay
+                          amount={totals.gstAmount}
+                          currency={watchedValues.currency}
+                        />
                       </div>
                     )}
                     <div className="flex justify-between pt-2 border-t font-medium">
                       <span>Total Amount:</span>
-                      <CurrencyDisplay amount={totals.totalAmount} currency={watchedValues.currency} />
+                      <CurrencyDisplay
+                        amount={totals.totalAmount}
+                        currency={watchedValues.currency}
+                      />
                     </div>
                   </div>
                 </div>

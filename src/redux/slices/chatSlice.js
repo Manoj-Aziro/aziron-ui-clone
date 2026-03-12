@@ -1,7 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { joinBackendUrl } from '@/lib/backendUrl';
-import { sanitizeFileName } from '@/utils';
+import { parseBackendError, sanitizeFileName } from '@/utils';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 
 const generateId = () =>
@@ -448,6 +448,7 @@ export const sendAgentMessage = createAsyncThunk(
         const fileSize = firstFile?.size || 0;
 
         const fileName = sanitizeFileName(rawFileName);
+
         if (!documentData || documentData.error) {
           const errorDetails = documentData?.error || 'No document data received from API';
           const isNetworkError = documentData?.isNetworkError || false;
@@ -745,19 +746,6 @@ export const sendAgentMessage = createAsyncThunk(
                     if (chunkContent) {
                       fullResponse += chunkContent;
                     }
-
-                    // Update the last message in the chat with streaming content for agent_response_chunk events
-                    // if (eventType === 'agent_response_chunk' && parsed.content) {
-                    //   dispatch(
-                    //     updateAgentStreamingMessage({
-                    //       agentId,
-                    //       requestId: activeRequestId,
-                    //       content: fullResponse,
-                    //       id: lastMessageId,
-                    //       model: lastModel,
-                    //     })
-                    //   );
-                    // }
 
                     if (
                       eventType === 'agent_response_complete' ||
@@ -1495,15 +1483,18 @@ const chatSlice = createSlice({
           return;
         }
 
+        // Check if this is an error response (document-processor-error model)
+        const isErrorResponse = response?.model === 'document-processor-error';
+
         agentState.messages.push({
           id: response?.id ?? generateId(),
           sender: 'agent',
           data: response?.content ?? '',
           model: response?.model ?? undefined,
-          error: false,
+          error: isErrorResponse,
         });
-        agentState.status = 'succeeded';
-        agentState.error = null;
+        agentState.status = isErrorResponse ? 'failed' : 'succeeded';
+        agentState.error = isErrorResponse ? response?.content : null;
 
         // Update conversationId when present to enable successive requests
         if (targetConversationId !== null) {

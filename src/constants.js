@@ -83,6 +83,9 @@ export const API_ENDPOINTS = {
     INVOICE_FINALIZE: (id) => `/api/v1/ar/invoices/${id}/finalize`,
     INVOICE_VOID: (id) => `/api/v1/ar/invoices/${id}/void`,
     INVOICE_MARK_PAID: (id) => `/api/v1/ar/invoices/${id}/mark-paid`,
+    INVOICE_BULK_UPLOAD: '/api/v1/ar/invoices/bulk-upload',
+    INVOICE_BULK_UPLOAD_STATUS: (jobId) => `/api/v1/ar/invoices/bulk-upload/${jobId}`,
+    INVOICE_BULK_UPLOAD_ERRORS: (jobId) => `/api/v1/ar/invoices/bulk-upload/${jobId}/errors`,
     // Payments
     PAYMENTS: '/api/v1/ar/payments',
     PAYMENT: (id) => `/api/v1/ar/payments/${id}`,
@@ -126,6 +129,7 @@ export const CURRENCY_CONFIG = {
   EURO: { locale: 'en-GB', currency: 'EUR', symbol: '€' },
   EUR: { locale: 'en-GB', currency: 'EUR', symbol: '€' },
   GBP: { locale: 'en-GB', currency: 'GBP', symbol: '£' },
+  JPY: { locale: 'ja-JP', currency: 'JPY', symbol: '¥' },
 };
 
 const buildCurrencyOption = (code) => ({
@@ -136,7 +140,7 @@ const buildCurrencyOption = (code) => ({
 
 export const INVOICE_CURRENCY_OPTIONS = ['INR', 'USD', 'AUD'].map(buildCurrencyOption);
 
-export const CURRENCY_RATE_OPTIONS = ['INR', 'USD', 'AUD', 'EURO', 'GBP'].map(buildCurrencyOption);
+export const CURRENCY_RATE_OPTIONS = ['INR', 'AUD', 'EURO', 'GBP'].map(buildCurrencyOption);
 
 export const SIDEBAR_ITEMS = {
   BUILD: {
@@ -211,41 +215,6 @@ export const SIDEBAR_ITEMS = {
     ],
   },
 };
-
-export const FLOWS_DATA = [
-  {
-    id: 1,
-    title: 'Intelligent Log Analysis & Incident Response',
-    description:
-      'AI-powered log analysis with automated incident response — detect, prioritize, and resolve issues faster.',
-    date: 'Aug 12, 2025',
-    icons: ['settings', 'play', 'logs'],
-  },
-  {
-    id: 2,
-    title: 'Enterprise Search & Knowledge Base',
-    description:
-      'Unified AI-powered search and knowledge base — instantly find answers, documents, and insights across your enterprise.',
-    date: 'Aug 12, 2025',
-    icons: ['settings', 'play', 'logs'],
-  },
-  {
-    id: 3,
-    title: 'Ceph Infrastructure Automation Flow',
-    description:
-      'Chef automates infrastructure management by defining configurations as code, ensuring consistency, scalability, and faster deployments.',
-    date: 'Aug 12, 2025',
-    icons: ['settings', 'play', 'logs'],
-  },
-  {
-    id: 4,
-    title: 'Chef & Kubernetes infrastructure deployment',
-    description:
-      'Chef automates infrastructure provisioning and configuration, while Kubernetes orchestrates and scales containerized applications across clusters.',
-    date: 'Aug 12, 2025',
-    icons: ['settings', 'play', 'logs'],
-  },
-];
 
 export const PAGE_HEIGHT = 842; // px for reduced A4 display (~75% of full size)
 export const PAGE_WIDTH = 595; // px for reduced A4 display (~75% of full size)
@@ -378,8 +347,8 @@ export const MB = 1 * 1024 * 1024;
 export const DEFAULT_VECTOR_DB_PROVIDER = 'qdrant';
 export const DEFAULT_EMBEDDING_PROVIDER = 'openai';
 export const DEFAULT_EMBEDDING_MODEL = 'text-embedding-3-small';
-export const DEFAULT_CHUNK_SIZE = 1000;
-export const DEFAULT_CHUNK_OVERLAP = 200;
+export const DEFAULT_CHUNK_SIZE = 10_000;
+export const DEFAULT_CHUNK_OVERLAP = 1_000;
 export const COLLECTION_SUFFIX_MIN = 1000000000;
 export const COLLECTION_SUFFIX_RANGE = 9000000000;
 

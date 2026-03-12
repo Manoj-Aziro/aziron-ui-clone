@@ -43,12 +43,23 @@ import {
 } from '@/components/ui/empty';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
+import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
+import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { PaymentMethodBadge } from '@/components/invoice/PaymentMethodBadge';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { DataTablePagination } from '@/components/ui/pagination';
+import { useFilterState } from '@/hooks/useFilterState';
 import { getErrorMessage } from '@/lib/getErrorMessage';
+import { findEntityNameById } from './shared/entityLookup';
+import { normalizeEntityId } from './shared/invoiceIdentity';
 
 const columnHelper = createColumnHelper();
+const INITIAL_PAYMENT_FILTERS = {
+  customer_id: '',
+  payment_method: '',
+  date_from: '',
+  date_to: '',
+};
 
 export default function Payments() {
   const dispatch = useDispatch();
@@ -58,13 +69,11 @@ export default function Payments() {
   const { invoices } = useSelector((state) => state.invoice);
   const [sorting, setSorting] = useState([]);
   const [showFilters, setShowFilters] = useState(false);
-
-  const [localFilters, setLocalFilters] = useState({
-    customer_id: '',
-    payment_method: '',
-    date_from: '',
-    date_to: '',
-  });
+  const {
+    filters: localFilters,
+    setFilter,
+    resetFilters,
+  } = useFilterState(INITIAL_PAYMENT_FILTERS);
 
   useEffect(() => {
     dispatch(fetchCustomers());
@@ -81,28 +90,17 @@ export default function Payments() {
     );
   }, [dispatch, pagination.page, pagination.limit, localFilters]);
 
-  const handleFilterChange = (key, value) => {
-    setLocalFilters((prev) => ({ ...prev, [key]: value }));
-  };
-
   const handleApplyFilters = () => {
     dispatch(fetchPayments(localFilters));
   };
 
   const handleClearFilters = () => {
-    const emptyFilters = {
-      customer_id: '',
-      payment_method: '',
-      date_from: '',
-      date_to: '',
-    };
-    setLocalFilters(emptyFilters);
+    resetFilters();
     dispatch(fetchPayments());
   };
 
   const getCustomerName = (customerId) => {
-    const customer = customers.find((c) => c.id === customerId);
-    return customer?.name || 'Unknown';
+    return findEntityNameById(customers, customerId);
   };
 
   const getInvoiceNumber = (invoiceId) => {
@@ -130,14 +128,10 @@ export default function Payments() {
       header: 'Invoice #',
       cell: (info) => {
         const invoiceId = info.getValue();
-        const normalizedInvoiceId = invoiceId == null ? '' : String(invoiceId).trim();
-        const hasValidInvoiceId =
-          normalizedInvoiceId !== '' &&
-          normalizedInvoiceId !== 'undefined' &&
-          normalizedInvoiceId !== 'null';
+        const normalizedInvoiceId = normalizeEntityId(invoiceId);
         const invoiceNumber = getInvoiceNumber(invoiceId);
 
-        if (hasValidInvoiceId) {
+        if (normalizedInvoiceId) {
           return (
             <button
               onClick={() => navigate(`/invoices/${normalizedInvoiceId}`)}
@@ -207,12 +201,10 @@ export default function Payments() {
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="space-y-2 flex justify-between items-start">
-        <div>
-          <h1 className="text-3xl font-semibold text-foreground">Payments</h1>
-          <p className="text-muted-foreground">Record and track customer payments</p>
-        </div>
-        <div className="flex gap-2">
+      <InvoicePageHeader
+        title="Payments"
+        description="Record and track customer payments"
+        actions={
           <Button
             variant={showFilters ? 'default' : 'outline'}
             onClick={() => setShowFilters(!showFilters)}
@@ -220,78 +212,78 @@ export default function Payments() {
             <Filter className="h-4 w-4 mr-2" />
             {showFilters ? 'Hide Filters' : 'Show Filters'}
           </Button>
-        </div>
-      </header>
+        }
+      />
 
-      {/* Filter Bar */}
-      {showFilters && (
-        <div className="rounded-lg border bg-card p-4 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Customer</label>
-              <EntitySearchSelect
-                value={localFilters.customer_id}
-                onValueChange={(value) => handleFilterChange('customer_id', value)}
-                placeholder="All Customers"
-                searchPlaceholder="Search customer..."
-                emptyText="No customers found"
-                options={[
-                  { value: '', label: 'All Customers' },
-                  ...customers.map((customer) => ({
-                    value: customer.id,
-                    label: customer.name,
-                  })),
-                ]}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Payment Method</label>
-              <Select
-                value={localFilters.payment_method}
-                onValueChange={(value) => handleFilterChange('payment_method', value)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="All Methods" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">All Methods</SelectItem>
-                  <SelectItem value="Wire Transfer">Wire Transfer</SelectItem>
-                  <SelectItem value="ACH">ACH</SelectItem>
-                  <SelectItem value="Check">Check</SelectItem>
-                  <SelectItem value="Cash">Cash</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Date From</label>
-              <Input
-                type="date"
-                value={localFilters.date_from}
-                onChange={(e) => handleFilterChange('date_from', e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Date To</label>
-              <Input
-                type="date"
-                value={localFilters.date_to}
-                onChange={(e) => handleFilterChange('date_to', e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="flex gap-2">
+      <InvoiceFilterCard
+        visible={showFilters}
+        actions={
+          <>
             <Button onClick={handleApplyFilters}>Apply Filters</Button>
             <Button variant="outline" onClick={handleClearFilters}>
               <X className="h-4 w-4 mr-2" />
               Clear Filters
             </Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Customer</label>
+            <EntitySearchSelect
+              value={localFilters.customer_id}
+              onValueChange={(value) => setFilter('customer_id', value)}
+              placeholder="All Customers"
+              searchPlaceholder="Search customer..."
+              emptyText="No customers found"
+              options={[
+                { value: '', label: 'All Customers' },
+                ...customers.map((customer) => ({
+                  value: customer.id,
+                  label: customer.name,
+                })),
+              ]}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Payment Method</label>
+            <Select
+              value={localFilters.payment_method}
+              onValueChange={(value) => setFilter('payment_method', value)}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="All Methods" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">All Methods</SelectItem>
+                <SelectItem value="Wire Transfer">Wire Transfer</SelectItem>
+                <SelectItem value="ACH">ACH</SelectItem>
+                <SelectItem value="Check">Check</SelectItem>
+                <SelectItem value="Cash">Cash</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Date From</label>
+            <Input
+              type="date"
+              value={localFilters.date_from}
+              onChange={(e) => setFilter('date_from', e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Date To</label>
+            <Input
+              type="date"
+              value={localFilters.date_to}
+              onChange={(e) => setFilter('date_to', e.target.value)}
+            />
           </div>
         </div>
-      )}
+      </InvoiceFilterCard>
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">

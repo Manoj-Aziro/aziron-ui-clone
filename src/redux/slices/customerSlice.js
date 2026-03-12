@@ -1,5 +1,11 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import * as invoiceApi from '@/services/invoiceApiService';
+import {
+  mergePagination,
+  setPaginationReducer,
+  setPageReducer,
+  setPageSizeReducer,
+} from './shared/pagination';
 
 export const initialCustomerState = {
   customers: [],
@@ -84,16 +90,9 @@ const customerSlice = createSlice({
     clearCurrentCustomer: (state) => {
       state.currentCustomer = null;
     },
-    setPagination: (state, action) => {
-      state.pagination = { ...state.pagination, ...action.payload };
-    },
-    setPage: (state, action) => {
-      state.pagination.page = action.payload;
-    },
-    setPageSize: (state, action) => {
-      state.pagination.limit = action.payload;
-      state.pagination.page = 1; // Reset to first page on size change
-    },
+    setPagination: (state, action) => setPaginationReducer(state, action),
+    setPage: (state, action) => setPageReducer(state, action),
+    setPageSize: (state, action) => setPageSizeReducer(state, action),
   },
   extraReducers: (builder) => {
     builder
@@ -106,10 +105,7 @@ const customerSlice = createSlice({
         state.customers = action.payload.data || [];
         // Update pagination if provided by backend
         if (action.payload.pagination) {
-          state.pagination = {
-            ...state.pagination,
-            ...action.payload.pagination,
-          };
+          state.pagination = mergePagination(state.pagination, action.payload.pagination);
         }
       })
       .addCase(fetchCustomers.rejected, (state, action) => {

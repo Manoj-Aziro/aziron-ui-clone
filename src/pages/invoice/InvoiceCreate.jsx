@@ -5,15 +5,15 @@ import { useForm } from 'react-hook-form';
 import { ArrowLeft, ArrowRight, Check, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
+import { parseDecimalInput, parseDecimalInputOrZero } from '@/lib/decimalInput';
 import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
-import {
-  createInvoice,
-} from '@/redux/slices/invoiceSlice';
+import { createInvoice } from '@/redux/slices/invoiceSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
 import { fetchCurrencyRates, fetchCurrencyRate } from '@/redux/slices/currencySlice';
+import { getProjects } from '@/services/invoiceApiService';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -28,6 +28,7 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select,
   SelectContent,
@@ -37,25 +38,15 @@ import {
 } from '@/components/ui/select';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
+import { resolveInvoiceId } from './shared/invoiceIdentity';
 
 const STEPS = [
   { number: 1, title: 'Basic Information', description: 'Customer and project details' },
   { number: 2, title: 'Financial Details', description: 'Revenue and amounts' },
-  { number: 3, title: 'Review & Submit', description: 'Confirm invoice details' },
+  { number: 3, title: 'Review Details', description: 'Validate entered invoice data' },
+  { number: 4, title: 'Final Confirmation', description: 'Confirm and create invoice' },
 ];
-
-const resolveInvoiceId = (payload) => {
-  const invoice = payload?.data ?? payload ?? {};
-  const candidate = invoice?.id ?? invoice?.invoice_id;
-  if (candidate == null) return null;
-
-  const normalized = String(candidate).trim();
-  if (!normalized || normalized === 'undefined' || normalized === 'null') {
-    return null;
-  }
-
-  return normalized;
-};
+const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 export default function InvoiceCreate() {
   const dispatch = useDispatch();
@@ -64,9 +55,12 @@ export default function InvoiceCreate() {
   const { projects } = useSelector((state) => state.project);
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isFinalConfirmationChecked, setIsFinalConfirmationChecked] = useState(false);
   const [conversionRate, setConversionRate] = useState(null);
   const [conversionRateError, setConversionRateError] = useState('');
   const [usdRevenue, setUsdRevenue] = useState(0);
+  const [customerProjects, setCustomerProjects] = useState([]);
+  const [customerProjectsLoading, setCustomerProjectsLoading] = useState(false);
 
   const form = useForm({
     defaultValues: {
@@ -86,7 +80,9 @@ export default function InvoiceCreate() {
   });
 
   const watchedValues = form.watch();
-  const selectedProject = projects.find((p) => p.id === watchedValues.project_id);
+  const selectedProject =
+    customerProjects.find((p) => p.id === watchedValues.project_id) ??
+    projects.find((p) => p.id === watchedValues.project_id);
   const selectedCustomer = customers.find((c) => c.id === watchedValues.customer_id);
 
   useEffect(() => {
@@ -94,6 +90,29 @@ export default function InvoiceCreate() {
     dispatch(fetchProjects());
     dispatch(fetchCurrencyRates());
   }, [dispatch]);
+
+  // When customer changes, fetch ALL projects for that customer directly (bypasses pagination).
+  useEffect(() => {
+    if (!watchedValues.customer_id) {
+      setCustomerProjects([]);
+      return;
+    }
+    let cancelled = false;
+    setCustomerProjectsLoading(true);
+    getProjects({ customer_id: watchedValues.customer_id, limit: 1000, page: 1 })
+      .then((res) => {
+        if (!cancelled) setCustomerProjects(res?.data ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setCustomerProjects([]);
+      })
+      .finally(() => {
+        if (!cancelled) setCustomerProjectsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [watchedValues.customer_id]);
 
   // Warm the invoice detail chunk to avoid a full-screen Suspense flash after create.
   useEffect(() => {
@@ -103,11 +122,13 @@ export default function InvoiceCreate() {
   // Keep project selection valid when customer changes.
   useEffect(() => {
     if (!watchedValues.project_id) return;
-    const currentProject = projects.find((project) => project.id === watchedValues.project_id);
+    const currentProject = customerProjects.find(
+      (project) => project.id === watchedValues.project_id
+    );
     if (!currentProject || currentProject.customer_id !== watchedValues.customer_id) {
       form.setValue('project_id', '');
     }
-  }, [watchedValues.customer_id, watchedValues.project_id, projects, form]);
+  }, [watchedValues.customer_id, watchedValues.project_id, customerProjects, form]);
 
   // Auto-select currency when customer changes
   useEffect(() => {
@@ -115,7 +136,7 @@ export default function InvoiceCreate() {
       // Auto-select first supported currency if current currency is not supported
       const currentCurrency = watchedValues.currency;
       const isCurrencySupported = selectedCustomer.supported_currencies.includes(currentCurrency);
-      
+
       if (!isCurrencySupported) {
         form.setValue('currency', selectedCustomer.supported_currencies[0]);
       }
@@ -129,23 +150,31 @@ export default function InvoiceCreate() {
         if (watchedValues.currency === 'USD') {
           setConversionRate(1);
           setConversionRateError('');
-          const grossRevenue = parseFloat(watchedValues.gross_revenue) || 0;
+          const grossRevenue = parseDecimalInputOrZero(
+            watchedValues.gross_revenue,
+            MONEY_INPUT_OPTIONS
+          );
           setUsdRevenue(grossRevenue);
           return;
         }
 
         try {
           setConversionRateError('');
-          const result = await dispatch(fetchCurrencyRate({
-            month: watchedValues.invoice_month,
-            currency: watchedValues.currency
-          })).unwrap();
-          
+          const result = await dispatch(
+            fetchCurrencyRate({
+              month: watchedValues.invoice_month,
+              currency: watchedValues.currency,
+            })
+          ).unwrap();
+
           if (result.data && result.data.conversion_rate) {
             setConversionRate(result.data.conversion_rate);
-            
+
             // Calculate USD revenue
-            const grossRevenue = parseFloat(watchedValues.gross_revenue) || 0;
+            const grossRevenue = parseDecimalInputOrZero(
+              watchedValues.gross_revenue,
+              MONEY_INPUT_OPTIONS
+            );
             if (grossRevenue > 0) {
               const usd = grossRevenue / result.data.conversion_rate;
               setUsdRevenue(usd);
@@ -158,7 +187,9 @@ export default function InvoiceCreate() {
             setUsdRevenue(0);
           }
         } catch (err) {
-          setConversionRateError(`Failed to fetch conversion rate: ${err.message || 'Unknown error'}`);
+          setConversionRateError(
+            `Failed to fetch conversion rate: ${err.message || 'Unknown error'}`
+          );
           setConversionRate(null);
           setUsdRevenue(0);
         }
@@ -174,19 +205,30 @@ export default function InvoiceCreate() {
 
   // Calculate totals
   const calculateTotals = () => {
-    const grossRevenue = parseFloat(watchedValues.gross_revenue) || 0;
-    const reimbursement = parseFloat(watchedValues.reimbursement) || 0;
+    const grossRevenue = parseDecimalInputOrZero(watchedValues.gross_revenue, MONEY_INPUT_OPTIONS);
+    const reimbursement = parseDecimalInputOrZero(watchedValues.reimbursement, MONEY_INPUT_OPTIONS);
 
     // Sale Value = Gross Revenue + Reimbursement
     const saleValue = grossRevenue + reimbursement;
 
-    // Total Invoice Value = ROUND(Sale Value, 2)
-    const totalAmount = Math.round(saleValue * 100) / 100;
+    // GST
+    const applyGst = selectedProject?.gst_applicable ?? false;
+    const gstPercentage = parseDecimalInputOrZero(
+      selectedProject?.gst_percentage,
+      MONEY_INPUT_OPTIONS
+    );
+    const gstAmount = applyGst ? Math.round(saleValue * (gstPercentage / 100) * 100) / 100 : 0;
+
+    // Total Invoice Value = ROUND(Sale Value + GST, 2)
+    const totalAmount = Math.round((saleValue + gstAmount) * 100) / 100;
 
     return {
       grossRevenue,
       reimbursement,
       saleValue,
+      applyGst,
+      gstPercentage,
+      gstAmount,
       totalAmount,
       usdRevenue,
     };
@@ -210,7 +252,13 @@ export default function InvoiceCreate() {
     let fieldsToValidate = [];
 
     if (step === 1) {
-      fieldsToValidate = ['invoice_number', 'customer_id', 'project_id', 'invoice_month', 'invoice_date'];
+      fieldsToValidate = [
+        'invoice_number',
+        'customer_id',
+        'project_id',
+        'invoice_month',
+        'invoice_date',
+      ];
     } else if (step === 2) {
       fieldsToValidate = ['currency', 'gross_revenue'];
     }
@@ -221,8 +269,12 @@ export default function InvoiceCreate() {
 
   const handleNext = async () => {
     const isValid = await validateStep(currentStep);
-    if (isValid && currentStep < 3) {
-      setCurrentStep(currentStep + 1);
+    if (isValid && currentStep < STEPS.length) {
+      const nextStep = currentStep + 1;
+      if (nextStep === STEPS.length) {
+        setIsFinalConfirmationChecked(false);
+      }
+      setCurrentStep(nextStep);
     }
   };
 
@@ -233,6 +285,15 @@ export default function InvoiceCreate() {
   };
 
   const onSubmit = async (data) => {
+    if (currentStep !== STEPS.length) {
+      toast.error('Please complete all steps before creating the invoice');
+      return;
+    }
+    if (!isFinalConfirmationChecked) {
+      toast.error('Please confirm final review before creating the invoice');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const payload = {
@@ -245,8 +306,9 @@ export default function InvoiceCreate() {
         po_number: data.po_number || null,
         num_resources: data.num_resources ? parseInt(data.num_resources, 10) : null,
         currency: data.currency,
-        gross_revenue: parseFloat(data.gross_revenue),
-        reimbursement_amount: parseFloat(data.reimbursement || 0),
+        gross_revenue: parseDecimalInput(data.gross_revenue, MONEY_INPUT_OPTIONS),
+        reimbursement_amount: parseDecimalInputOrZero(data.reimbursement, MONEY_INPUT_OPTIONS),
+        gst_amount: totals.gstAmount,
         remarks: data.notes || null,
       };
 
@@ -272,11 +334,7 @@ export default function InvoiceCreate() {
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <header className="space-y-2">
         <div className="flex items-center gap-4">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => navigate('/invoices/list')}
-          >
+          <Button variant="ghost" size="sm" onClick={() => navigate('/invoices/list')}>
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back to Invoices
           </Button>
@@ -388,21 +446,19 @@ export default function InvoiceCreate() {
                           <EntitySearchSelect
                             value={field.value}
                             onValueChange={field.onChange}
-                            disabled={!watchedValues.customer_id}
-                            placeholder="Select project"
+                            disabled={!watchedValues.customer_id || customerProjectsLoading}
+                            placeholder={
+                              customerProjectsLoading ? 'Loading projects...' : 'Select project'
+                            }
                             searchPlaceholder="Search project..."
                             emptyText="No projects found"
-                            options={projects
-                              .filter((project) => project.customer_id === watchedValues.customer_id)
-                              .map((project) => ({
-                                value: project.id,
-                                label: project.name,
-                              }))}
+                            options={customerProjects.map((project) => ({
+                              value: project.id,
+                              label: project.name,
+                            }))}
                           />
                         </FormControl>
-                        <FormDescription>
-                          Projects filtered by selected customer
-                        </FormDescription>
+                        <FormDescription>Projects filtered by selected customer</FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -429,7 +485,7 @@ export default function InvoiceCreate() {
                       name="invoice_date"
                       rules={{
                         required: 'Invoice date is required',
-                        validate: validateInvoiceDate
+                        validate: validateInvoiceDate,
                       }}
                       render={({ field }) => (
                         <FormItem>
@@ -518,6 +574,26 @@ export default function InvoiceCreate() {
                 <div className="space-y-4">
                   <h2 className="text-xl font-semibold">Financial Details</h2>
 
+                  {/* GST info derived from selected project */}
+                  {selectedProject && (
+                    <div
+                      className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-sm ${
+                        selectedProject.gst_applicable
+                          ? 'border-green-200 bg-green-50 text-green-800'
+                          : 'border-muted bg-muted/30 text-muted-foreground'
+                      }`}
+                    >
+                      <span className="font-medium">
+                        {selectedProject.gst_applicable
+                          ? `GST Applied — ${selectedProject.gst_percentage ?? 0}% on sale value`
+                          : 'No GST on this project'}
+                      </span>
+                      <span className="ml-auto text-xs opacity-70">
+                        project: {selectedProject.name}
+                      </span>
+                    </div>
+                  )}
+
                   <FormField
                     control={form.control}
                     name="currency"
@@ -532,7 +608,11 @@ export default function InvoiceCreate() {
                         >
                           <FormControl>
                             <SelectTrigger>
-                              <SelectValue placeholder={selectedCustomer ? "Select currency" : "Select customer first"} />
+                              <SelectValue
+                                placeholder={
+                                  selectedCustomer ? 'Select currency' : 'Select customer first'
+                                }
+                              />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
@@ -542,7 +622,10 @@ export default function InvoiceCreate() {
                                   (opt) => opt.value === currencyCode
                                 );
                                 return currencyOption ? (
-                                  <SelectItem key={currencyOption.value} value={currencyOption.value}>
+                                  <SelectItem
+                                    key={currencyOption.value}
+                                    value={currencyOption.value}
+                                  >
                                     {currencyOption.shortLabel}
                                   </SelectItem>
                                 ) : null;
@@ -568,8 +651,8 @@ export default function InvoiceCreate() {
                     rules={{
                       required: 'Gross revenue is required',
                       validate: (value) => {
-                        const num = parseFloat(value);
-                        if (isNaN(num) || num <= 0) {
+                        const num = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
+                        if (Number.isNaN(num) || num <= 0) {
                           return 'Gross revenue must be a positive number';
                         }
                         return true;
@@ -579,13 +662,7 @@ export default function InvoiceCreate() {
                       <FormItem>
                         <FormLabel>Gross Revenue *</FormLabel>
                         <FormControl>
-                          <Input
-                            {...field}
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            placeholder="0.00"
-                          />
+                          <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -598,8 +675,8 @@ export default function InvoiceCreate() {
                     rules={{
                       validate: (value) => {
                         if (!value) return true;
-                        const num = parseFloat(value);
-                        if (isNaN(num) || num < 0) {
+                        const num = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
+                        if (Number.isNaN(num) || num < 0) {
                           return 'Reimbursement must be a positive number or zero';
                         }
                         return true;
@@ -609,17 +686,9 @@ export default function InvoiceCreate() {
                       <FormItem>
                         <FormLabel>Reimbursement (Optional)</FormLabel>
                         <FormControl>
-                          <Input
-                            {...field}
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            placeholder="0.00"
-                          />
+                          <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
                         </FormControl>
-                        <FormDescription>
-                          Additional reimbursable expenses
-                        </FormDescription>
+                        <FormDescription>Additional reimbursable expenses</FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -639,21 +708,42 @@ export default function InvoiceCreate() {
                     <div className="space-y-1 text-sm">
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Gross Revenue:</span>
-                        <CurrencyDisplay amount={totals.grossRevenue} currency={watchedValues.currency} />
+                        <CurrencyDisplay
+                          amount={totals.grossRevenue}
+                          currency={watchedValues.currency}
+                        />
                       </div>
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Reimbursement:</span>
-                        <CurrencyDisplay amount={totals.reimbursement} currency={watchedValues.currency} />
+                        <CurrencyDisplay
+                          amount={totals.reimbursement}
+                          currency={watchedValues.currency}
+                        />
                       </div>
                       <div className="flex justify-between font-medium">
                         <span className="text-muted-foreground">Sale Value:</span>
-                        <CurrencyDisplay amount={totals.saleValue} currency={watchedValues.currency} />
+                        <CurrencyDisplay
+                          amount={totals.saleValue}
+                          currency={watchedValues.currency}
+                        />
                       </div>
+                      {totals.applyGst && (
+                        <div className="flex justify-between text-sm font-medium text-green-700 bg-green-50 rounded px-2 py-1">
+                          <span>GST ({totals.gstPercentage}%):</span>
+                          <CurrencyDisplay
+                            amount={totals.gstAmount}
+                            currency={watchedValues.currency}
+                          />
+                        </div>
+                      )}
                       <div className="flex justify-between pt-2 border-t font-medium text-base">
-                        <span>Total Invoice Value:</span>
-                        <CurrencyDisplay amount={totals.totalAmount} currency={watchedValues.currency} />
+                        <span>Total Invoice Value{totals.applyGst ? ' (incl. GST)' : ''}:</span>
+                        <CurrencyDisplay
+                          amount={totals.totalAmount}
+                          currency={watchedValues.currency}
+                        />
                       </div>
-                      
+
                       {/* USD Conversion Display */}
                       {conversionRate && watchedValues.currency !== 'USD' && (
                         <>
@@ -672,10 +762,10 @@ export default function InvoiceCreate() {
                 </div>
               )}
 
-              {/* Step 3: Review & Submit */}
+              {/* Step 3: Review Details */}
               {currentStep === 3 && (
                 <div className="space-y-4">
-                  <h2 className="text-xl font-semibold">Review & Submit</h2>
+                  <h2 className="text-xl font-semibold">Review Details</h2>
 
                   <div className="rounded-lg border bg-card p-4 space-y-4">
                     <div>
@@ -737,26 +827,90 @@ export default function InvoiceCreate() {
                         </div>
                         <div className="flex justify-between">
                           <span className="text-muted-foreground">Gross Revenue:</span>
-                          <CurrencyDisplay amount={totals.grossRevenue} currency={watchedValues.currency} />
+                          <CurrencyDisplay
+                            amount={totals.grossRevenue}
+                            currency={watchedValues.currency}
+                          />
                         </div>
                         <div className="flex justify-between">
                           <span className="text-muted-foreground">Reimbursement:</span>
-                          <CurrencyDisplay amount={totals.reimbursement} currency={watchedValues.currency} />
+                          <CurrencyDisplay
+                            amount={totals.reimbursement}
+                            currency={watchedValues.currency}
+                          />
                         </div>
                         <div className="flex justify-between">
                           <span className="text-muted-foreground">Sale Value:</span>
-                          <CurrencyDisplay amount={totals.saleValue} currency={watchedValues.currency} />
+                          <CurrencyDisplay
+                            amount={totals.saleValue}
+                            currency={watchedValues.currency}
+                          />
                         </div>
                         <div className="flex justify-between pt-2 border-t font-medium text-base">
                           <span>Total Amount:</span>
-                          <CurrencyDisplay amount={totals.totalAmount} currency={watchedValues.currency} />
+                          <CurrencyDisplay
+                            amount={totals.totalAmount}
+                            currency={watchedValues.currency}
+                          />
                         </div>
                         <div className="flex justify-between pt-2 border-t font-medium text-base">
                           <span>Outstanding:</span>
-                          <CurrencyDisplay amount={totals.totalAmount} currency={watchedValues.currency} />
+                          <CurrencyDisplay
+                            amount={totals.totalAmount}
+                            currency={watchedValues.currency}
+                          />
                         </div>
                       </div>
                     </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Step 4: Final Confirmation */}
+              {currentStep === 4 && (
+                <div className="space-y-4">
+                  <h2 className="text-xl font-semibold">Final Confirmation</h2>
+                  <Alert>
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>
+                      Review completed. Confirm below to create this invoice.
+                    </AlertDescription>
+                  </Alert>
+
+                  <div className="rounded-lg border bg-muted/30 p-4 space-y-2 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Invoice Number:</span>
+                      <span className="font-medium">{watchedValues.invoice_number}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Customer:</span>
+                      <span className="font-medium">{selectedCustomer?.name || '-'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Project:</span>
+                      <span className="font-medium">{selectedProject?.name || '-'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Total Amount:</span>
+                      <CurrencyDisplay
+                        amount={totals.totalAmount}
+                        currency={watchedValues.currency}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3 rounded-lg border p-4">
+                    <Checkbox
+                      id="invoice-final-confirmation"
+                      checked={isFinalConfirmationChecked}
+                      onCheckedChange={(checked) => setIsFinalConfirmationChecked(Boolean(checked))}
+                    />
+                    <label
+                      htmlFor="invoice-final-confirmation"
+                      className="text-sm leading-5 text-foreground cursor-pointer"
+                    >
+                      I confirm that I reviewed all invoice details and want to create this invoice.
+                    </label>
                   </div>
                 </div>
               )}
@@ -773,13 +927,20 @@ export default function InvoiceCreate() {
                   Back
                 </Button>
 
-                {currentStep < 3 ? (
-                  <Button type="button" onClick={handleNext}>
-                    Next
+                {currentStep < STEPS.length ? (
+                  <Button
+                    type="button"
+                    onClick={handleNext}
+                    disabled={currentStep === 2 && !!conversionRateError}
+                    title={
+                      currentStep === 2 && conversionRateError ? conversionRateError : undefined
+                    }
+                  >
+                    {currentStep === STEPS.length - 1 ? 'Proceed to Final Confirmation' : 'Next'}
                     <ArrowRight className="h-4 w-4 ml-2" />
                   </Button>
                 ) : (
-                  <Button type="submit" disabled={isSubmitting}>
+                  <Button type="submit" disabled={isSubmitting || !isFinalConfirmationChecked}>
                     {isSubmitting ? 'Creating...' : 'Create Invoice'}
                   </Button>
                 )}

@@ -1,40 +1,44 @@
-import KhFooter from '@/components/knowledge-hub/kh-footer';
 import { handleFileUpload, iconsArr } from '@/components/knowledge-hub/utils';
 import { Button } from '@/components/ui/button';
 import Text from '@/components/ui/text';
-import { DATA_EDIT, MAX_FILE_SIZE_MB, VIEW_KHUB } from '@/constants';
+import { MAX_FILE_SIZE_MB } from '@/constants';
 import { cn } from '@/lib/utils';
-import { setTabValue } from '@/redux/slices/kHubSlice';
 import { CloudUpload, Upload } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
-import { tabsList } from './comp/const';
+import DropZone from '../drop-zone';
+import { handleInput } from './utils/form-utils';
 
 export function KHubUpload() {
   const dispatch = useDispatch();
   const { tableData, fileValidationError } = useSelector((state) => state.kHub);
 
-  const disabledNext = tableData.length === 0;
-
   return (
     <div className="flex flex-col gap-2">
       <div className="py-14">
         <main className="md:flex gap-2 ">
-          <section className="flex flex-col py-6 px-8 justify-center items-center gap-5 border border-dashed rounded-lg md:min-w-[45%]">
+          <DropZone
+            className="flex flex-col py-6 px-8 justify-center items-center gap-5 border border-dashed rounded-lg md:min-w-[45%]"
+            onDrop={(e) => handleInput(e, tableData, dispatch)}
+          >
             <CloudUpload size={48} strokeWidth={1.5} />
 
             <Text className="md:text-xs mb-2">
-              Select one or multiple files or drag and drop here (PDF, CSV, TXT, DOC).
+              Select one or multiple files or drag and drop here (PDF, CSV, TXT, DOCX, XLSX).
               <br />
               Files should not be more than&nbsp;
               {MAX_FILE_SIZE_MB} MB
             </Text>
 
-            <Button variant="az-ring" onClick={handleFileUpload}>
+            <Button
+              variant="outline"
+              onClick={handleFileUpload}
+              className="ring-offset-border ring-2 ring-[var(--background)] ring-offset-2 rounded-2xl"
+            >
               <Upload />
 
               <span>Upload file</span>
             </Button>
-          </section>
+          </DropZone>
 
           <div className="flex items-center w-full md:w-fit gap-2 md:flex-col">
             <span className="flex-1 h-px border border-dashed" />
@@ -60,18 +64,9 @@ export function KHubUpload() {
         </main>
 
         {fileValidationError && (
-          <Text className="text-red-600 md:text-xs mt-2">{fileValidationError}</Text>
+          <Text className="text-destructive md:text-xs mt-2">{fileValidationError}</Text>
         )}
       </div>
-
-      <KhFooter
-        value="files-list"
-        disabledNext={disabledNext}
-        onNextClick={() => {
-          document.getElementById(VIEW_KHUB).setAttribute(DATA_EDIT, 'add');
-          dispatch(setTabValue(tabsList[1].val));
-        }}
-      />
     </div>
   );
 }

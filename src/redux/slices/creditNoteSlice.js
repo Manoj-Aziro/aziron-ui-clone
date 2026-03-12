@@ -37,6 +37,30 @@ export const createCreditNote = createAsyncThunk(
   }
 );
 
+export const updateCreditNote = createAsyncThunk(
+  'creditNote/updateCreditNote',
+  async ({ id, data }, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.updateCreditNote(id, data);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const deleteCreditNote = createAsyncThunk(
+  'creditNote/deleteCreditNote',
+  async (id, { rejectWithValue }) => {
+    try {
+      await invoiceApi.deleteCreditNote(id);
+      return id;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
 const creditNoteSlice = createSlice({
   name: 'creditNote',
   initialState: initialCreditNoteState,
@@ -68,6 +92,18 @@ const creditNoteSlice = createSlice({
       })
       .addCase(createCreditNote.rejected, (state, action) => {
         state.error = action.payload;
+      })
+      .addCase(updateCreditNote.fulfilled, (state, action) => {
+        const updated = action.payload.data;
+        if (updated) {
+          const idx = state.creditNotes.findIndex((cn) => cn.id === updated.id);
+          if (idx !== -1) state.creditNotes[idx] = updated;
+        }
+      })
+      .addCase(deleteCreditNote.fulfilled, (state, action) => {
+        const deletedId = action.payload;
+        const idx = state.creditNotes.findIndex((cn) => cn.id === deletedId);
+        if (idx !== -1) state.creditNotes[idx] = { ...state.creditNotes[idx], status: 'cancelled' };
       });
   },
 });
