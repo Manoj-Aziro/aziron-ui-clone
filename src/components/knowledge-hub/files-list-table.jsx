@@ -36,9 +36,6 @@ const FILE_STATUS = {
 const columnHelper = createColumnHelper();
 
 export default function FilesListTable() {
-  // Disabling memoization as tanstack table has some issues with it
-  'use no memo';
-
   const dispatch = useDispatch();
   const { tableData, resource, fileValidationError } = useSelector((state) => state.kHub);
 
