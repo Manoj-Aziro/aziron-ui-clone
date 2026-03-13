@@ -317,7 +317,7 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
                 </Alert>
               )}
 
-              <p className="text-xs text-muted-foreground">
+              <p className="hidden text-xs text-muted-foreground">
                 Need the format?{' '}
                 <button
                   type="button"
