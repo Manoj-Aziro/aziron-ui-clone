@@ -69,6 +69,9 @@ import { getErrorMessage } from '@/lib/getErrorMessage';
 import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Checkbox } from '@/components/ui/checkbox';
+import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
+import { useCrudDialogState } from '@/hooks/useCrudDialogState';
+import { toTrimmedString, toIsoDateStart, toInputDate } from './shared/formValueTransforms';
 
 const columnHelper = createColumnHelper();
 const CUSTOMER_CURRENCY_OPTIONS = INVOICE_CURRENCY_OPTIONS.map((currency) => ({
@@ -96,18 +99,6 @@ const CUSTOMER_DEFAULT_VALUES = {
   postal_code: '',
   website: '',
   notes: '',
-};
-
-const toTrimmedString = (value) => String(value ?? '').trim();
-
-const toIsoDateStart = (value) => {
-  const date = toTrimmedString(value);
-  return date ? `${date}T00:00:00Z` : undefined;
-};
-
-const toInputDate = (value) => {
-  const normalized = toTrimmedString(value);
-  return normalized ? normalized.slice(0, 10) : '';
 };
 
 const normalizeCurrencyValues = (value) => {
@@ -194,12 +185,21 @@ export default function Customers() {
   const dispatch = useDispatch();
   const { customers, loading, error, pagination } = useSelector((state) => state.customer);
   const [sorting, setSorting] = useState([]);
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [isEditMode, setIsEditMode] = useState(false);
-  const [selectedCustomer, setSelectedCustomer] = useState(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [customerToDelete, setCustomerToDelete] = useState(null);
   const [currencyPopoverOpen, setCurrencyPopoverOpen] = useState(false);
+  const {
+    isDialogOpen,
+    isEditMode,
+    selectedItem: selectedCustomer,
+    deleteDialogOpen,
+    itemToDelete: customerToDelete,
+    openCreate,
+    openEdit,
+    openDelete,
+    closeDialog,
+    closeDelete,
+    setIsDialogOpen,
+    setItemToDelete,
+  } = useCrudDialogState();
 
   const form = useForm({
     defaultValues: CUSTOMER_DEFAULT_VALUES,
@@ -215,16 +215,13 @@ export default function Customers() {
   }, [dispatch]);
 
   const handleCreate = () => {
-    setIsEditMode(false);
-    setSelectedCustomer(null);
+    openCreate();
     form.reset(CUSTOMER_DEFAULT_VALUES);
     setCurrencyPopoverOpen(false);
-    setIsDialogOpen(true);
   };
 
   const handleEdit = (customer) => {
-    setIsEditMode(true);
-    setSelectedCustomer(customer);
+    openEdit(customer);
     form.reset({
       name: customer.name || '',
       billing_book: customer.billing_book || 'India Billing',
@@ -246,20 +243,18 @@ export default function Customers() {
       notes: customer.notes || '',
     });
     setCurrencyPopoverOpen(false);
-    setIsDialogOpen(true);
   };
 
   const handleDeleteClick = (customer) => {
-    setCustomerToDelete(customer);
-    setDeleteDialogOpen(true);
+    openDelete(customer);
   };
 
   const handleDeleteConfirm = async () => {
     try {
       await dispatch(deleteCustomer(customerToDelete.id)).unwrap();
       toast.success('Customer deleted successfully');
-      setDeleteDialogOpen(false);
-      setCustomerToDelete(null);
+      closeDelete();
+      setItemToDelete(null);
     } catch (err) {
       toast.error(err?.message || 'Failed to delete customer');
     }
@@ -278,7 +273,7 @@ export default function Customers() {
         await dispatch(createCustomer(payload)).unwrap();
         toast.success('Customer created successfully');
       }
-      setIsDialogOpen(false);
+      closeDialog();
       form.reset(CUSTOMER_DEFAULT_VALUES);
       setCurrencyPopoverOpen(false);
     } catch (err) {
@@ -397,16 +392,16 @@ export default function Customers() {
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="flex items-start justify-between space-y-2">
-        <div>
-          <h1 className="text-3xl font-semibold text-foreground">Customers</h1>
-          <p className="text-muted-foreground">Manage your customer database for invoicing</p>
-        </div>
-        <Button variant="primary" onClick={handleCreate}>
-          <Plus className="mr-2 h-4 w-4" />
-          Add Customer
-        </Button>
-      </header>
+      <InvoicePageHeader
+        title="Customers"
+        description="Manage your customer database for invoicing"
+        actions={
+          <Button variant="outline" onClick={handleCreate}>
+            <Plus className="mr-2 h-4 w-4" />
+            Add Customer
+          </Button>
+        }
+      />
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
@@ -622,7 +617,7 @@ export default function Customers() {
                       <FormLabel>Status *</FormLabel>
                       <Select onValueChange={field.onChange} value={field.value}>
                         <FormControl>
-                          <SelectTrigger>
+                          <SelectTrigger className="capitalize">
                             <SelectValue placeholder="Select status" />
                           </SelectTrigger>
                         </FormControl>
@@ -836,7 +831,7 @@ export default function Customers() {
 
       <ConfirmDialog
         open={deleteDialogOpen}
-        onClose={setDeleteDialogOpen}
+        onClose={closeDelete}
         onConfirm={handleDeleteConfirm}
         title="Delete Customer"
         description={`Are you sure you want to delete "${customerToDelete?.name}"? This action cannot be undone.`}

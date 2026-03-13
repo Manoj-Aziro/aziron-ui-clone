@@ -84,59 +84,59 @@ export const API_ENDPOINTS = {
     UPDATE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
     DELETE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
   },
-  ADMIN: {
-    SETTINGS: {
-      PROVIDERS: {
-        KEYS: '/api/v1/admin/settings/providers/keys',
-      },
+  SETTINGS: {
+    PROVIDERS: {
+      KEYS: '/api/v1/admin/settings/providers/keys',
     },
-
-    INVOICE: {
-      // Customers
-      CUSTOMERS: '/api/v1/ar/customers',
-      CUSTOMER: (id) => `/api/v1/ar/customers/${id}`,
-      // Projects
-      PROJECTS: '/api/v1/ar/projects',
-      PROJECT: (id) => `/api/v1/ar/projects/${id}`,
-      // Currency Rates
-      CURRENCIES: '/api/v1/ar/currencies',
-      CURRENCY: (id) => `/api/v1/ar/currencies/${id}`,
-      CURRENCY_RATE: '/api/v1/ar/currencies/rate',
-      // Invoices
-      INVOICES: '/api/v1/ar/invoices',
-      INVOICE: (id) => `/api/v1/ar/invoices/${id}`,
-      INVOICE_NEXT_NUMBER: '/api/v1/ar/invoices/next-number',
-      INVOICE_SUBMIT: (id) => `/api/v1/ar/invoices/${id}/submit`,
-      INVOICE_APPROVE: (id) => `/api/v1/ar/invoices/${id}/approve`,
-      INVOICE_FINALIZE: (id) => `/api/v1/ar/invoices/${id}/finalize`,
-      INVOICE_VOID: (id) => `/api/v1/ar/invoices/${id}/void`,
-      INVOICE_MARK_PAID: (id) => `/api/v1/ar/invoices/${id}/mark-paid`,
-      // Payments
-      PAYMENTS: '/api/v1/ar/payments',
-      PAYMENT: (id) => `/api/v1/ar/payments/${id}`,
-      PAYMENT_ALLOCATE: (id) => `/api/v1/ar/payments/${id}/allocate`,
-      PAYMENT_DEALLOCATE: (id) => `/api/v1/ar/payments/${id}/deallocate`,
-      PAYMENT_REVERSE: (id) => `/api/v1/ar/payments/${id}/reverse`,
-      PAYMENT_ADVANCE: '/api/v1/ar/payments/advance',
-      PAYMENT_BY_INVOICE: (id) => `/api/v1/ar/payments/invoice/${id}`,
-      PAYMENT_BY_CUSTOMER: (id) => `/api/v1/ar/payments/customer/${id}`,
-      PAYMENT_SUMMARY: (id) => `/api/v1/ar/payments/summary/${id}`,
-      PAYMENT_ALLOCATIONS: (id) => `/api/v1/ar/payments/${id}/allocations`,
-      INVOICE_ALLOCATIONS: (id) => `/api/v1/ar/invoices/${id}/allocations`,
-      // Credit Notes
-      CREDIT_NOTES: '/api/v1/ar/credit-notes',
-      CREDIT_NOTE: (id) => `/api/v1/ar/credit-notes/${id}`,
-      INVOICE_CREDIT_NOTES: (id) => `/api/v1/ar/invoices/${id}/credit-notes`,
-      CREDIT_NOTE_APPROVE: (id) => `/api/v1/ar/credit-notes/${id}/approve`,
-      CREDIT_NOTE_REJECT: (id) => `/api/v1/ar/credit-notes/${id}/reject`,
-      // Reports
-      REPORTS_DASHBOARD: '/api/v1/ar/reports/dashboard',
-      REPORTS_AGING: '/api/v1/ar/reports/aging',
-      REPORTS_RECEIVABLES: '/api/v1/ar/reports/receivables',
-      REPORTS_REVENUE: '/api/v1/ar/reports/revenue',
-      REPORTS_OVERDUE: '/api/v1/ar/reports/overdue',
-      REPORTS_PAYMENT_TRENDS: '/api/v1/ar/reports/payment-trends',
-    },
+  },
+  INVOICE: {
+    // Customers
+    CUSTOMERS: '/api/v1/ar/customers',
+    CUSTOMER: (id) => `/api/v1/ar/customers/${id}`,
+    // Projects
+    PROJECTS: '/api/v1/ar/projects',
+    PROJECT: (id) => `/api/v1/ar/projects/${id}`,
+    // Currency Rates
+    CURRENCIES: '/api/v1/ar/currencies',
+    CURRENCY: (id) => `/api/v1/ar/currencies/${id}`,
+    CURRENCY_RATE: '/api/v1/ar/currencies/rate',
+    // Invoices
+    INVOICES: '/api/v1/ar/invoices',
+    INVOICE: (id) => `/api/v1/ar/invoices/${id}`,
+    INVOICE_NEXT_NUMBER: '/api/v1/ar/invoices/next-number',
+    INVOICE_SUBMIT: (id) => `/api/v1/ar/invoices/${id}/submit`,
+    INVOICE_APPROVE: (id) => `/api/v1/ar/invoices/${id}/approve`,
+    INVOICE_FINALIZE: (id) => `/api/v1/ar/invoices/${id}/finalize`,
+    INVOICE_VOID: (id) => `/api/v1/ar/invoices/${id}/void`,
+    INVOICE_MARK_PAID: (id) => `/api/v1/ar/invoices/${id}/mark-paid`,
+    INVOICE_BULK_UPLOAD: '/api/v1/ar/invoices/bulk-upload',
+    INVOICE_BULK_UPLOAD_STATUS: (jobId) => `/api/v1/ar/invoices/bulk-upload/${jobId}`,
+    INVOICE_BULK_UPLOAD_ERRORS: (jobId) => `/api/v1/ar/invoices/bulk-upload/${jobId}/errors`,
+    // Payments
+    PAYMENTS: '/api/v1/ar/payments',
+    PAYMENT: (id) => `/api/v1/ar/payments/${id}`,
+    PAYMENT_ALLOCATE: (id) => `/api/v1/ar/payments/${id}/allocate`,
+    PAYMENT_DEALLOCATE: (id) => `/api/v1/ar/payments/${id}/deallocate`,
+    PAYMENT_REVERSE: (id) => `/api/v1/ar/payments/${id}/reverse`,
+    PAYMENT_ADVANCE: '/api/v1/ar/payments/advance',
+    PAYMENT_BY_INVOICE: (id) => `/api/v1/ar/payments/invoice/${id}`,
+    PAYMENT_BY_CUSTOMER: (id) => `/api/v1/ar/payments/customer/${id}`,
+    PAYMENT_SUMMARY: (id) => `/api/v1/ar/payments/summary/${id}`,
+    PAYMENT_ALLOCATIONS: (id) => `/api/v1/ar/payments/${id}/allocations`,
+    INVOICE_ALLOCATIONS: (id) => `/api/v1/ar/invoices/${id}/allocations`,
+    // Credit Notes
+    CREDIT_NOTES: '/api/v1/ar/credit-notes',
+    CREDIT_NOTE: (id) => `/api/v1/ar/credit-notes/${id}`,
+    INVOICE_CREDIT_NOTES: (id) => `/api/v1/ar/invoices/${id}/credit-notes`,
+    CREDIT_NOTE_APPROVE: (id) => `/api/v1/ar/credit-notes/${id}/approve`,
+    CREDIT_NOTE_REJECT: (id) => `/api/v1/ar/credit-notes/${id}/reject`,
+    // Reports
+    REPORTS_DASHBOARD: '/api/v1/ar/reports/dashboard',
+    REPORTS_AGING: '/api/v1/ar/reports/aging',
+    REPORTS_RECEIVABLES: '/api/v1/ar/reports/receivables',
+    REPORTS_REVENUE: '/api/v1/ar/reports/revenue',
+    REPORTS_OVERDUE: '/api/v1/ar/reports/overdue',
+    REPORTS_PAYMENT_TRENDS: '/api/v1/ar/reports/payment-trends',
   },
 };
 
@@ -241,41 +241,6 @@ export const SIDEBAR_ITEMS = {
     ],
   },
 };
-
-export const FLOWS_DATA = [
-  {
-    id: 1,
-    title: 'Intelligent Log Analysis & Incident Response',
-    description:
-      'AI-powered log analysis with automated incident response — detect, prioritize, and resolve issues faster.',
-    date: 'Aug 12, 2025',
-    icons: ['settings', 'play', 'logs'],
-  },
-  {
-    id: 2,
-    title: 'Enterprise Search & Knowledge Base',
-    description:
-      'Unified AI-powered search and knowledge base — instantly find answers, documents, and insights across your enterprise.',
-    date: 'Aug 12, 2025',
-    icons: ['settings', 'play', 'logs'],
-  },
-  {
-    id: 3,
-    title: 'Ceph Infrastructure Automation Flow',
-    description:
-      'Chef automates infrastructure management by defining configurations as code, ensuring consistency, scalability, and faster deployments.',
-    date: 'Aug 12, 2025',
-    icons: ['settings', 'play', 'logs'],
-  },
-  {
-    id: 4,
-    title: 'Chef & Kubernetes infrastructure deployment',
-    description:
-      'Chef automates infrastructure provisioning and configuration, while Kubernetes orchestrates and scales containerized applications across clusters.',
-    date: 'Aug 12, 2025',
-    icons: ['settings', 'play', 'logs'],
-  },
-];
 
 export const PAGE_HEIGHT = 842; // px for reduced A4 display (~75% of full size)
 export const PAGE_WIDTH = 595; // px for reduced A4 display (~75% of full size)

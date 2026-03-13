@@ -75,7 +75,7 @@ export const updateVault = (key, data) => apiClient.put(API_ENDPOINTS.VAULTS.UPD
 export const deleteVault = (key) => apiClient.delete(API_ENDPOINTS.VAULTS.DELETE(key));
 
 // Admin Settings API
-export const getProviderKeys = () => apiClient.get(API_ENDPOINTS.ADMIN.SETTINGS.PROVIDERS.KEYS);
+export const getProviderKeys = () => apiClient.get(API_ENDPOINTS.SETTINGS.PROVIDERS.KEYS);
 
 // Fetch AI Providers List
 export const getProviders = () => apiClient.get('/api/v1/admin/settings/providers');

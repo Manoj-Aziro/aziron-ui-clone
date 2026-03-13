@@ -45,7 +45,7 @@ const FormField = ({ control, name, render, rules, shouldUnregister }) => (
   </FormFieldContext.Provider>
 );
 
-const FormItem = React.forwardRef(({ className, ...props }, ref) => {
+function FormItem({ ref, className, ...props }) {
   const id = React.useId();
 
   return (
@@ -53,10 +53,10 @@ const FormItem = React.forwardRef(({ className, ...props }, ref) => {
       <div ref={ref} className={cn('space-y-2', className)} {...props} />
     </FormItemContext.Provider>
   );
-});
+}
 FormItem.displayName = 'FormItem';
 
-const FormLabel = React.forwardRef(({ className, ...props }, ref) => {
+function FormLabel({ ref, className, ...props }) {
   const { error, formItemId } = useFormField();
   return (
     <label
@@ -70,10 +70,10 @@ const FormLabel = React.forwardRef(({ className, ...props }, ref) => {
       {...props}
     />
   );
-});
+}
 FormLabel.displayName = 'FormLabel';
 
-const FormControl = React.forwardRef(({ ...props }, ref) => {
+function FormControl({ ref, ...props }) {
   const { formItemId, formDescriptionId, formMessageId } = useFormField();
   return (
     <Slot
@@ -84,10 +84,10 @@ const FormControl = React.forwardRef(({ ...props }, ref) => {
       {...props}
     />
   );
-});
+}
 FormControl.displayName = 'FormControl';
 
-const FormDescription = React.forwardRef(({ className, ...props }, ref) => {
+function FormDescription({ ref, className, ...props }) {
   const { formDescriptionId } = useFormField();
   return (
     <p
@@ -97,10 +97,10 @@ const FormDescription = React.forwardRef(({ className, ...props }, ref) => {
       {...props}
     />
   );
-});
+}
 FormDescription.displayName = 'FormDescription';
 
-const FormMessage = React.forwardRef(({ className, children, ...props }, ref) => {
+function FormMessage({ ref, className, children, ...props }) {
   const { error, formMessageId } = useFormField();
   const body = error ? error.message : children;
 
@@ -118,7 +118,7 @@ const FormMessage = React.forwardRef(({ className, children, ...props }, ref) =>
       {body}
     </p>
   );
-});
+}
 FormMessage.displayName = 'FormMessage';
 
 export { Form, FormField, FormItem, FormLabel, FormControl, FormDescription, FormMessage };

@@ -4,12 +4,7 @@ import { DB_NAME, K_HUB_ACTIONS_FILES, KHUB_RESOURCES, STORE_NAME } from '@/cons
 import apiClient from '@/lib/apiClient';
 import { cn } from '@/lib/utils';
 import { queryClient } from '@/main';
-import {
-  addFilesFromFolders,
-  clearData,
-  removeTableDataById,
-  toggleCheckbox,
-} from '@/redux/slices/kHubSlice';
+import { addFilesFromFolders, removeTableDataById, toggleCheckbox } from '@/redux/slices/kHubSlice';
 import { useQuery } from '@tanstack/react-query';
 import {
   createColumnHelper,
@@ -18,12 +13,11 @@ import {
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
-import { ArrowUpDown, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { LoadingScreen } from '../LoadingScreen';
 import Text from '../ui/text';
-import { sortObj } from './comp/const';
 import { convertBytesToMB, formatToDDMMYYYY, initDB } from './utils';
 import { getMode } from './utils/edit-modal';
 import { delCollnsNdInvalQry } from './utils/form-utils';
@@ -41,7 +35,7 @@ export default function FilesListTable() {
   const [sorting, setSorting] = useState([]);
   const isAllFilesChecked = useRef(false);
 
-  const { isFetching, isError } = useQuery({
+  const { isLoading, isError } = useQuery({
     queryKey: [K_HUB_ACTIONS_FILES],
     staleTime: 0,
     gcTime: 0,
@@ -208,11 +202,11 @@ export default function FilesListTable() {
                   return dispatch(removeTableDataById(info.row.original.id));
                 }
 
-                dispatch(clearData());
+                dispatch(removeTableDataById(info.row.original.id));
 
                 await delCollnsNdInvalQry(resource.id, [info.row.original.id]);
 
-                queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES], refetchType: 'all' });
+                queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES] });
               }}
             >
               <Trash2 className="text-destructive" size={18} />
@@ -234,7 +228,7 @@ export default function FilesListTable() {
     getSortedRowModel: getSortedRowModel(),
   });
 
-  if (isFetching) {
+  if (isLoading) {
     return <LoadingScreen className="min-h-[calc(100vh-40vh)] bg-transparents" />;
   }
 
@@ -248,43 +242,42 @@ export default function FilesListTable() {
         className="rounded-xl border border-border/50 bg-transparent"
         style={{ maxHeight: 'calc(100vh - 42vh)', position: 'relative', overflow: 'hidden' }}
       >
-        <div
-          style={{ maxHeight: 'calc(100vh - 42vh)', overflowY: 'auto', overflowX: 'auto' }}
-        ><table className="w-full border border-border">
-          <thead className="border sticky -top-1 border-border z-10 bg-background">
-            {table.getHeaderGroups().map((headerGroup) => (
-              <tr key={headerGroup.id}>
-                {headerGroup.headers.map((header, idx) => {
-                  return (
-                    <th
-                      className={cn(
-                        'truncate bg-clip-padding bg-background px-2',
-                        idx === 1 && 'max-w-20'
-                      )}
-                      key={header.id}
-                      colSpan={header.colSpan}
-                    >
-                      {header.isPlaceholder ? null : (
-                        <div
-                          className={cn(
-                            header.column.getCanSort() && 'cursor-pointer select-none',
-                            'py-2 flex w-full items-center gap-2'
-                          )}
-                          onClick={header.column.getToggleSortingHandler()}
-                          title={
-                            header.column.getCanSort()
-                              ? header.column.getNextSortingOrder() === 'asc'
-                                ? 'Sort ascending'
-                                : header.column.getNextSortingOrder() === 'desc'
-                                  ? 'Sort descending'
-                                  : 'Clear sort'
-                              : undefined
-                          }
-                        >
-                          <span>
-                            {flexRender(header.column.columnDef.header, header.getContext())}
-                          </span>
-                          {/* {header.column.getCanSort() && (
+        <div style={{ maxHeight: 'calc(100vh - 42vh)', overflowY: 'auto', overflowX: 'auto' }}>
+          <table className="w-full border border-border">
+            <thead className="border sticky -top-1 border-border z-10 bg-background">
+              {table.getHeaderGroups().map((headerGroup) => (
+                <tr key={headerGroup.id}>
+                  {headerGroup.headers.map((header, idx) => {
+                    return (
+                      <th
+                        className={cn(
+                          'truncate bg-clip-padding bg-background px-2',
+                          idx === 1 && 'max-w-20'
+                        )}
+                        key={header.id}
+                        colSpan={header.colSpan}
+                      >
+                        {header.isPlaceholder ? null : (
+                          <div
+                            className={cn(
+                              header.column.getCanSort() && 'cursor-pointer select-none',
+                              'py-2 flex w-full items-center gap-2'
+                            )}
+                            onClick={header.column.getToggleSortingHandler()}
+                            title={
+                              header.column.getCanSort()
+                                ? header.column.getNextSortingOrder() === 'asc'
+                                  ? 'Sort ascending'
+                                  : header.column.getNextSortingOrder() === 'desc'
+                                    ? 'Sort descending'
+                                    : 'Clear sort'
+                                : undefined
+                            }
+                          >
+                            <span>
+                              {flexRender(header.column.columnDef.header, header.getContext())}
+                            </span>
+                            {/* {header.column.getCanSort() && (
                             <span>
                               {header.column.getIsSorted() ? (
                                 sortObj[header.column.getIsSorted()]
@@ -293,27 +286,31 @@ export default function FilesListTable() {
                               )}
                             </span>
                           )} */}
-                        </div>
-                      )}
-                    </th>
-                  );
-                })}
-              </tr>
-            ))}
-          </thead>
+                          </div>
+                        )}
+                      </th>
+                    );
+                  })}
+                </tr>
+              ))}
+            </thead>
 
-          <TableBody className="p-2">
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id} className="border border-border p-4">
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell className={cn('p-2 max-w-32 truncate')} title={cell.getValue()} key={cell.id}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </table>
+            <TableBody className="p-2">
+              {table.getRowModel().rows.map((row) => (
+                <TableRow key={row.id} className="border border-border p-4">
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell
+                      className={cn('p-2 max-w-32 truncate')}
+                      title={cell.getValue()}
+                      key={cell.id}
+                    >
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </table>
         </div>
         {/* <div className="h-4" /> */}
       </div>

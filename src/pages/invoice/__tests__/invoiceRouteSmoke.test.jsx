@@ -1,0 +1,277 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import Customers from '../Customers';
+import Projects from '../Projects';
+import InvoiceList from '../InvoiceList';
+import Payments from '../Payments';
+import RevenueReport from '../reports/RevenueReport';
+import DivisionRevenueReport from '../reports/DivisionRevenueReport';
+import PaymentTrends from '../reports/PaymentTrends';
+
+const mockDispatch = vi.fn();
+const mockNavigate = vi.fn();
+
+let mockState;
+
+vi.mock('react-redux', () => ({
+  useDispatch: () => mockDispatch,
+  useSelector: (selector) => selector(mockState),
+}));
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom');
+
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+  };
+});
+
+vi.mock('sonner', () => ({
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+  },
+}));
+
+const createBaseState = () => ({
+  customer: {
+    customers: [
+      {
+        id: 'cust-1',
+        name: 'Acme Corp',
+        billing_book: 'India Billing',
+        division: 'Aziro India',
+        team_category: 'Digital',
+        supported_currencies: ['USD'],
+        status: 'active',
+      },
+    ],
+    loading: false,
+    error: null,
+    pagination: {
+      page: 1,
+      limit: 25,
+      total: 1,
+      totalPages: 1,
+    },
+  },
+  project: {
+    projects: [
+      {
+        id: 'proj-1',
+        name: 'Platform Revamp',
+        project_code: 'ACM-PLAT-1',
+        customer_id: 'cust-1',
+        billing_type: 'fixed_price',
+        gst_applicable: true,
+        gst_percentage: 18,
+        status: 'active',
+      },
+    ],
+    loading: false,
+    error: null,
+    pagination: {
+      page: 1,
+      limit: 25,
+      total: 1,
+      totalPages: 1,
+    },
+  },
+  invoice: {
+    invoices: [
+      {
+        id: 'inv-1',
+        invoice_number: 'INV-001',
+        invoice_date: '2026-03-01',
+        customer_id: 'cust-1',
+        project_id: 'proj-1',
+        customer: { id: 'cust-1', name: 'Acme Corp' },
+        project: { id: 'proj-1', name: 'Platform Revamp' },
+        total_amount: 1000,
+        outstanding_amount: 250,
+        gross_revenue: 850,
+        month: 'March',
+        year: 2026,
+        division: 'Aziro India',
+        status: 'submitted',
+        currency: 'USD',
+        created_at: '2026-03-02T00:00:00Z',
+      },
+    ],
+    currentInvoice: null,
+    loading: false,
+    error: null,
+    pagination: {
+      page: 1,
+      limit: 25,
+      total: 1,
+      totalPages: 1,
+    },
+    filters: {
+      status: '',
+      customerId: '',
+      projectId: '',
+      division: '',
+      team: '',
+      dateFrom: '',
+      dateTo: '',
+    },
+  },
+  payment: {
+    payments: [
+      {
+        id: 'pay-1',
+        payment_date: '2026-03-05',
+        reference_number: 'REF-123',
+        customer_id: 'cust-1',
+        invoice_id: 'inv-1',
+        payment_amount: 750,
+        payment_method: 'ACH',
+        currency: 'USD',
+      },
+    ],
+    currentPayment: null,
+    advancePayments: [],
+    loading: false,
+    error: null,
+    pagination: {
+      page: 1,
+      limit: 50,
+      total: 1,
+      totalPages: 1,
+    },
+  },
+  report: {
+    revenue: {
+      data: [
+        { group: 'March 2026', revenue: 5000, invoice_count: 3 },
+        { group: 'April 2026', revenue: 2500, invoice_count: 2 },
+      ],
+    },
+    paymentTrends: {
+      trends: [
+        { period: 'Mar 2026', total_payments: 3, total_amount: 3000 },
+        { period: 'Apr 2026', total_payments: 2, total_amount: 1800 },
+      ],
+    },
+    overdue: null,
+    loading: false,
+    error: null,
+    agingPagination: { page: 1, limit: 50, total: 0, totalPages: 0 },
+    overduePagination: { page: 1, limit: 50, total: 0, totalPages: 0 },
+  },
+});
+
+const renderWithRouter = (ui, initialEntry = '/') =>
+  render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <Routes>
+        <Route path="*" element={ui} />
+      </Routes>
+    </MemoryRouter>
+  );
+
+describe('invoice route smoke tests', () => {
+  beforeEach(() => {
+    mockDispatch.mockClear();
+    mockNavigate.mockClear();
+    mockState = createBaseState();
+  });
+
+  it('renders customers page and opens the create dialog', async () => {
+    const user = userEvent.setup();
+
+    renderWithRouter(<Customers />, '/invoice-customers');
+
+    expect(screen.getByRole('heading', { name: 'Customers' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /add customer/i }));
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Create Customer' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Customer name')).toBeInTheDocument();
+  });
+
+  it('renders projects page and opens the create dialog', async () => {
+    const user = userEvent.setup();
+
+    renderWithRouter(<Projects />, '/invoice-projects');
+
+    expect(screen.getByRole('heading', { name: 'Projects' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /add project/i }));
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Create Project' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /project name/i })).toBeInTheDocument();
+  });
+
+  it('renders invoice list page and reveals filters', async () => {
+    const user = userEvent.setup();
+
+    renderWithRouter(<InvoiceList />, '/invoices/list');
+
+    expect(screen.getByRole('heading', { name: 'Invoices' })).toBeInTheDocument();
+    expect(screen.getByText('INV-001')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /show filters/i }));
+
+    expect(screen.getByText('All Statuses')).toBeInTheDocument();
+    expect(screen.getByText('All Customers')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /create invoice/i })).toBeInTheDocument();
+  });
+
+  it('renders payments page and reveals filters', async () => {
+    const user = userEvent.setup();
+
+    renderWithRouter(<Payments />, '/payments');
+
+    expect(screen.getByRole('heading', { name: 'Payments' })).toBeInTheDocument();
+    expect(screen.getByText('REF-123')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /show filters/i }));
+
+    expect(screen.getByText('All Methods')).toBeInTheDocument();
+    expect(screen.getByText('All Customers')).toBeInTheDocument();
+  });
+
+  it('renders revenue report route shell and summary cards', () => {
+    renderWithRouter(<RevenueReport />, '/invoice-reports/revenue');
+
+    expect(screen.getByRole('heading', { name: 'Revenue Analysis' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /back to reports/i })).toHaveAttribute(
+      'href',
+      '/invoice-reports'
+    );
+    expect(screen.getByText('Total Revenue')).toBeInTheDocument();
+    expect(screen.getByText('Data Points')).toBeInTheDocument();
+  });
+
+  it('renders division revenue report route shell and total section', () => {
+    renderWithRouter(<DivisionRevenueReport />, '/invoice-reports/division-revenue');
+
+    expect(screen.getByRole('heading', { name: 'Division Revenue' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /back to reports/i })).toHaveAttribute(
+      'href',
+      '/invoice-reports'
+    );
+    expect(screen.getByText('Grand Total Revenue')).toBeInTheDocument();
+  });
+
+  it('renders payment trends route shell and summary cards', () => {
+    renderWithRouter(<PaymentTrends />, '/invoice-reports/payment-trends');
+
+    expect(screen.getByRole('heading', { name: 'Payment Trends' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /back to reports/i })).toHaveAttribute(
+      'href',
+      '/invoice-reports'
+    );
+    expect(screen.getByText('Total Payments')).toBeInTheDocument();
+    expect(screen.getAllByText('Average Payment').length).toBeGreaterThan(0);
+  });
+});

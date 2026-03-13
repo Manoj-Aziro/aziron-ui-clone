@@ -74,7 +74,7 @@ export function NavMain({ items }) {
                     defaultOpen={isActive}
                     className="group/collapsible"
                   >
-                    <SidebarMenuItem>
+                    <SidebarMenuItem className="z-10">
                       <CollapsibleTrigger asChild>
                         <SidebarMenuButton
                           tooltip={isCollapsed ? item.title : undefined}
@@ -132,7 +132,7 @@ export function NavMain({ items }) {
                   <SidebarMenuButton
                     asChild
                     isActive={isActive}
-                    tooltip={isCollapsed && hasSubItems? item.title : undefined}
+                    tooltip={isCollapsed && hasSubItems ? item.title : undefined}
                     className={cn(isCollapsed && 'justify-center')}
                   >
                     {content}

@@ -1,5 +1,4 @@
 /* eslint-disable react/prop-types */
-import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 
@@ -75,26 +74,30 @@ const DialogFooter = ({ className, ...props }) => (
 );
 DialogFooter.displayName = 'DialogFooter';
 
-const DialogTitle = React.forwardRef(({ className, ...props }, ref) => (
-  <DialogPrimitive.Title
-    ref={ref}
-    className={cn(
-      'text-lg font-semibold leading-none tracking-tight',
-      'text-sm md:text-base',
-      className
-    )}
-    {...props}
-  />
-));
+function DialogTitle({ ref, className, ...props }) {
+  return (
+    <DialogPrimitive.Title
+      ref={ref}
+      className={cn(
+        'text-lg font-semibold leading-none tracking-tight',
+        'text-sm md:text-base',
+        className
+      )}
+      {...props}
+    />
+  );
+}
 DialogTitle.displayName = DialogPrimitive.Title.displayName;
 
-const DialogDescription = React.forwardRef(({ className, ...props }, ref) => (
-  <DialogPrimitive.Description
-    ref={ref}
-    className={cn('text-sm text-muted-foreground', 'text-xs md:text-sm', className)}
-    {...props}
-  />
-));
+function DialogDescription({ ref, className, ...props }) {
+  return (
+    <DialogPrimitive.Description
+      ref={ref}
+      className={cn('text-sm text-muted-foreground', 'text-xs md:text-sm', className)}
+      {...props}
+    />
+  );
+}
 
 DialogDescription.displayName = DialogPrimitive.Description.displayName;
 

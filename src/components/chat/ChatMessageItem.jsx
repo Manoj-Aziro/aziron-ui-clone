@@ -7,6 +7,7 @@ import { extractDocumentData } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
 import FileMessageBubble from './FileMessageBubble';
+import MessageActionBar from './MessageActionBar';
 import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
 import MentionText from './MentionText';
@@ -46,6 +47,11 @@ export function ChatMessageItem({
   onDocumentPreview,
   onFileAttachmentClick,
   vaultKeys = [],
+  onEdit,
+  onRetry,
+  onShare,
+  showActions = true,
+  allMessages = [],
 }) {
   const { resolvedTheme } = useTheme();
 
@@ -57,6 +63,11 @@ export function ChatMessageItem({
   const isError = isAgentMessage && Boolean(message?.error);
   const fileAttachments = Array.isArray(message?.fileAttachments) ? message.fileAttachments : [];
   const hasFileAttachments = !isAgentMessage && fileAttachments.length > 0;
+
+  // For flow agents: only show actions on the final completion message (model: 'flow'),
+  // not on intermediate notification messages (model: 'flow-notification')
+  const isFlowNotification = message?.model === 'flow-notification';
+  const shouldShowActions = showActions && !isFlowNotification;
 
   if (isError && typeof content !== 'string') {
     return null;
@@ -91,7 +102,7 @@ export function ChatMessageItem({
   return (
     <div
       className={cn(
-        'flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out',
+        'flex w-full animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out group',
         messageAlignment
       )}
     >
@@ -118,9 +129,9 @@ export function ChatMessageItem({
                 }
               />
             ) : (
-              <div className="min-w-0 overflow-x-auto">
+              <div className="min-w-0">
                 <Streamdown
-                  className="prose prose-sm max-w-none dark:prose-invert"
+                  className="prose prose-sm max-w-none dark:prose-invert prose-pre:max-w-full prose-pre:overflow-x-auto"
                   animated
                   isAnimating={isStreaming}
                   plugins={{
@@ -151,6 +162,20 @@ export function ChatMessageItem({
             <MentionText text={content} vaultKeys={vaultKeys} />
           )}
         </div>
+
+        {/* Message Action Bar - Below message */}
+        {shouldShowActions && (isAgentMessage || !isStreaming) && (
+          <MessageActionBar
+            message={message}
+            isAgentMessage={isAgentMessage}
+            onEdit={onEdit}
+            onRetry={onRetry}
+            onShare={onShare}
+            className="mt-1"
+            allMessages={allMessages}
+          />
+        )}
+
         {!isAgentMessage && message?.aborted && (
           <div className="flex items-center gap-1.5 px-2 py-0.5 text-xs text-muted-foreground">
             <AlertCircle className="h-3 w-3" />
@@ -172,6 +197,7 @@ ChatMessageItem.propTypes = {
     error: PropTypes.bool,
     aborted: PropTypes.bool,
     metadata: PropTypes.object,
+    model: PropTypes.string,
     fileAttachments: PropTypes.array,
   }).isRequired,
   isStreaming: PropTypes.bool,
@@ -179,6 +205,11 @@ ChatMessageItem.propTypes = {
   onDocumentPreview: PropTypes.func,
   onFileAttachmentClick: PropTypes.func,
   vaultKeys: PropTypes.arrayOf(PropTypes.string),
+  onEdit: PropTypes.func,
+  onRetry: PropTypes.func,
+  onShare: PropTypes.func,
+  showActions: PropTypes.bool,
+  allMessages: PropTypes.array,
 };
 
 export default ChatMessageItem;
