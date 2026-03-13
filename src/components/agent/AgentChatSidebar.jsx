@@ -20,7 +20,6 @@ import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
-import { useAgentSidebar } from '@/contexts/agent-sidebar-context';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
@@ -63,6 +62,7 @@ import {
 } from './utils';
 import { VITAL_EVENTS_GROUPS } from './constants';
 import LoadingMessage from '../LoadingMessage';
+import { useAgentSidebar } from '../app-layout';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {

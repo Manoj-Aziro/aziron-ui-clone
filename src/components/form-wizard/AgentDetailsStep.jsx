@@ -562,9 +562,9 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               </div>
 
               {(form.getValues('quickPrompts') || []).length > 0 && (
-                <div className="border rounded-lg pb-6 pt-2">
+                <div className="border rounded-lg pb-6 pt-2 space-y-4">
                   {(form.getValues('quickPrompts') || []).map((item, index) => (
-                    <div key={index} className="px-3 py-4">
+                    <div key={index} className="px-3">
                       <div className="flex flex-col md:flex-row items-start gap-2 relative">
                         <div className="w-full md:w-40 relative">
                           <Input
@@ -639,7 +639,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                             isError={quickPromptsTouched[index]?.prompt && !item.prompt?.trim()}
                           />
                           {quickPromptsTouched[index]?.prompt && !item.prompt?.trim() && (
-                            <p className="absolute px-1 text-sm text-destructive mt-1">
+                            <p className="px-1 text-sm text-destructive mt-1">
                               Prompt is required
                             </p>
                           )}
@@ -662,7 +662,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                               form.clearErrors('quickPrompts');
                             }
                           }}
-                          className="flex-shrink-0 w-full md:w-auto self-center"
+                          className="flex-shrink-0 w-full md:w-auto self-top"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
