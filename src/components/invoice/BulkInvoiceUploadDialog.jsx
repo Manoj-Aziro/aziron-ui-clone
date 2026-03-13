@@ -32,8 +32,17 @@ import {
 
 const POLL_INTERVAL_MS = 3000;
 const CSV_MIME_TYPES = ['text/csv', 'application/csv', 'application/vnd.ms-excel'];
-const CSV_TEMPLATE_HEADERS =
-  'invoice_number,customer_name,project_name,invoice_date,due_date,currency,gross_revenue,description';
+const CSV_TEMPLATE_HEADERS = [
+  'Invoice Date',
+  'Invoice Number',
+  'Customer',
+  'Project',
+  'Month',
+  'Year',
+  'Num of Resources',
+  'Currency',
+  'Gross Revenue',
+].join(',');
 
 /** Parse the error endpoint payload into structured rows or a fallback message */
 async function parseErrorPayload(blob) {
@@ -317,7 +326,7 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
                 </Alert>
               )}
 
-              <p className="hidden text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Need the format?{' '}
                 <button
                   type="button"
