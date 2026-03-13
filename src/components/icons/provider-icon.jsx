@@ -8,23 +8,11 @@ export function ProviderIcon({ provider, className }) {
   const isDark = !!resolvedTheme?.includes('dark');
 
   if (provider === 'anthropic') {
-    return (
-      <img
-        src={anthropicIcon}
-        alt="Anthropic"
-        className={className}
-        style={{ width: 20, height: 20 }}
-      />
-    );
+    return <img src={anthropicIcon} alt="Anthropic" className={className} />;
   }
   if (provider === 'openai') {
     return (
-      <img
-        src={!isDark ? chatGptIconLight : chatGptIcon}
-        alt="OpenAI"
-        className={className}
-        style={{ width: 20, height: 20 }}
-      />
+      <img src={!isDark ? chatGptIconLight : chatGptIcon} alt="OpenAI" className={className} />
     );
   }
   return null;

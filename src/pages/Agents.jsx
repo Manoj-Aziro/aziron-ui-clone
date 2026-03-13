@@ -24,9 +24,8 @@ import { getAgentAvatar } from '@/utils/agent-assets';
 import PropTypes from 'prop-types';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Edit, Plus } from 'lucide-react';
-import chatGptIcon from '@/assets/svg/chatGpt.svg';
-import anthropicIcon from '@/assets/svg/claude-ai-icon.svg';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { ProviderIcon } from '@/components/icons/provider-icon';
 
 function formatCreatedDate(value) {
   if (!value) {
@@ -155,15 +154,10 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
           {providerLabel || modelLabel ? (
             <>
               {providerLabel && (
-                <span className="inline-flex items-center mr-1">
-                  {providerLabel.toLowerCase() === 'openai' ? (
-                    <img src={chatGptIcon} alt="OpenAI" className="h-4 w-4 inline-block" />
-                  ) : providerLabel.toLowerCase() === 'anthropic' ? (
-                    <img src={anthropicIcon} alt="Anthropic" className="h-4 w-4 inline-block" />
-                  ) : (
-                    <b>{providerLabel}</b>
-                  )}
-                </span>
+                <ProviderIcon
+                  className="h-4 w-4 inline-block"
+                  provider={providerLabel.toLowerCase()}
+                />
               )}
 
               {providerLabel && modelLabel && <span className="mx-1"></span>}

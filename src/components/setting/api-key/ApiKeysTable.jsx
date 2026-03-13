@@ -234,7 +234,7 @@ function ApiKeysTable({
         minSize: 150,
         cell: ({ row }) => (
           <div className="space-y-1 flex items-center gap-2">
-            <ProviderIcon provider={row.original.provider} className="inline-block" />
+            <ProviderIcon provider={row.original.provider} className="h-6 w-6 inline-block" />
             <div>
               <div>{row.original.key_name}</div>
               <div className="text-xs text-muted-foreground font-mono">
@@ -395,7 +395,7 @@ function ApiKeysTable({
               const row = rows[virtualRow.index];
               return (
                 <TableRow
-                className='py-0'
+                  className="py-0"
                   data-index={virtualRow.index}
                   ref={(node) => rowVirtualizer.measureElement(node)}
                   key={row.id}

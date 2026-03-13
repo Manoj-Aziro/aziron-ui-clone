@@ -1,11 +1,6 @@
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ArrowLeft } from 'lucide-react';
-import { Button } from '../ui/button';
-import { useNavigate } from 'react-router-dom';
 
 export default function SettingsTabList({ tabs }) {
-  const navigate = useNavigate();
-
   return (
     <TabsList className="flex flex-col h-fit w-60 gap-1 bg-transparent p-0">
       <div className="flex items-center justify-start w-[100%] gap-4">

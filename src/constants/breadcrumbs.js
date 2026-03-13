@@ -38,6 +38,14 @@ export const ROUTE_BREADCRUMBS = [
       { title: 'Create Key' },
     ],
   },
+  {
+    path: '/settings/api-keys/:keyName',
+    breadcrumbs: [
+      { title: 'Settings', href: '/settings' },
+      { title: 'API Keys', href: '/settings/api-keys' },
+      { title: 'API Key', paramKey: 'keyName' },
+    ],
+  },
 
   // Invoice module
   {
