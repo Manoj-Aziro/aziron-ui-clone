@@ -15,7 +15,7 @@ export const sortObj = {
 
 function handleViewOrEdit(info, dispatch, mode) {
   dispatch(setResource(info.row.original));
-  dispatch(setTabValue(tabsList[1].val));
+  dispatch(setTabValue(tabsList[3].val));
 
   dispatch(toggleModal(mode));
 }
