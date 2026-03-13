@@ -232,7 +232,7 @@ export const uploadAgentFiles = createAsyncThunk(
       // Import file upload service dynamically
       const fileUploadService = await import('@/services/fileUploadService');
 
-      // Create file entries for result mapping (without File objects for Redux state)
+      // Create file entries for result mapping (include File refs for preview)
       const fileEntries = files.map((file, index) => ({
         id: generateId(),
         name: file.name,
@@ -243,6 +243,7 @@ export const uploadAgentFiles = createAsyncThunk(
         fileMetadataId: null,
         error: null,
         index,
+        fileRef: file, // Keep File reference for preview
       }));
 
       // Real-time upload progress tracking using axios onUploadProgress
@@ -1356,6 +1357,7 @@ const chatSlice = createSlice({
               fileMetadataId: f.fileMetadataId,
               uploadStatus: 'completed',
               uploadProgress: 100,
+              fileRef: f.fileRef, // Include File reference for preview
             }));
         }
 
@@ -1473,7 +1475,7 @@ const chatSlice = createSlice({
         const agentState = ensureAgentState(state, agentId);
         agentState.fileUploadError = null;
 
-        // Add files with uploading status (without File objects for serialization)
+        // Add files with uploading status (include File refs for preview)
         const fileEntries = files.map((file, index) => ({
           id: `${Date.now()}-${index}-${file.name}`,
           name: file.name,
@@ -1483,6 +1485,7 @@ const chatSlice = createSlice({
           progress: 0,
           fileMetadataId: null,
           error: null,
+          fileRef: file, // Keep File reference for preview
         }));
 
         agentState.uploadedFiles = [...agentState.uploadedFiles, ...fileEntries];
