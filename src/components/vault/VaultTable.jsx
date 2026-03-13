@@ -41,7 +41,7 @@ function ActionMenu({ row, onEdit, onDelete }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Actions" className="w-6 h-6">
+        <Button variant="ghost" size="icon" aria-label="Actions" className="w-7 h-7 rounded">
           <MoreHorizontal className="h-4 w-4" />
         </Button>
       </PopoverTrigger>
@@ -127,7 +127,7 @@ const ValueCell = memo(function ValueCell({ row }) {
         variant="ghost"
         size="icon"
         aria-label={`Eye ${row.original.key}`}
-        className="w-6 h-6 rounded"
+        className="w-7 h-7 rounded"
         onClick={handleToggle}
         disabled={loading}
       >
@@ -141,7 +141,7 @@ const ValueCell = memo(function ValueCell({ row }) {
         variant="ghost"
         size="icon"
         aria-label={`Copy ${row.original.key}`}
-        className="w-6 h-6 rounded"
+        className="w-7 h-7 rounded"
         onClick={handleCopy}
         disabled={isCopying}
       >

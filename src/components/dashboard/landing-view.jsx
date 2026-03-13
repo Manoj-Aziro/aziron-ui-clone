@@ -73,7 +73,7 @@ function LandingView({
         </div>
 
         <form onSubmit={onSubmit} className="w-full max-w-2xl">
-          <div className="relative rounded-2xl gradient-border-ring bg-background/50 p-4 backdrop-blur-sm focus-within:ring-1 focus-within:ring-ring">
+          <div className="relative rounded-2xl gradient-border-ring bg-background/50 p-4 backdrop-blur-sm focus-within:ring-1 focus-within:ring-ring border border-secondary">
             <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
               <CustomMentionsEditor
                 value={inputValue}

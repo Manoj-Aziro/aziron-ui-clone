@@ -7,6 +7,8 @@ import {
   ChevronUp,
   Code2,
   KeySquare,
+  Settings,
+  LogOut,
 } from 'lucide-react';
 
 import {
@@ -266,10 +268,12 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                 className={cn('min-w-[10rem]', isCollapsed && 'translate-x-4')}
               >
                 <DropdownMenuItem onSelect={handleOpenSettings}>
+            <Settings className="h-4 w-4" />
                   <span>Settings</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={handleLogout}>
+            <LogOut className="h-4 w-4"/>
                   <span>Log out</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>

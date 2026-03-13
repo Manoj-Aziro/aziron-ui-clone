@@ -1099,7 +1099,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                       <SidebarFooter
                         className={cn(
                           classes.footer,
-                          'h-full relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto'
+                          'h-full relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto border-secondary lg:border-secondary'
                         )}
                         onDragEnter={handleDragEnter}
                         onDragLeave={handleDragLeave}
@@ -1127,7 +1127,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                             />
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 border-t border-border/40">
+                          <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2">
                             <div>
                               <Button
                                 size="icon"
