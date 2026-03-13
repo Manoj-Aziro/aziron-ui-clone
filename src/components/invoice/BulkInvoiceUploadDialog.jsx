@@ -33,15 +33,19 @@ import {
 const POLL_INTERVAL_MS = 3000;
 const CSV_MIME_TYPES = ['text/csv', 'application/csv', 'application/vnd.ms-excel'];
 const CSV_TEMPLATE_HEADERS = [
-  'Invoice Date',
   'Invoice Number',
   'Customer',
   'Project',
   'Month',
   'Year',
-  'Num of Resources',
+  'Invoice Date',
+  'Invoiced Until',
+  'No. of Resources',
+  'PO Number',
+  'Notes',
   'Currency',
   'Gross Revenue',
+  'Reimbursement',
 ].join(',');
 
 /** Parse the error endpoint payload into structured rows or a fallback message */
