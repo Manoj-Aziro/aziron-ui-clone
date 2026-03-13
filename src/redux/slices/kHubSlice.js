@@ -9,7 +9,7 @@ const initialState = {
    * @type {Array<{name: string, size: number, isChecked: boolean, date: string, idx: number, file: File}>}
    */
   tableData: [],
-  isModalOpen: false,
+  isModalOpen: null,
   isInitialPage: false,
   resourcesData: [],
   tabValue: tabsList[0].val,

@@ -1,4 +1,5 @@
-import { DATA_EDIT, KHUB_RESOURCES, VIEW_KHUB } from '@/constants';
+import { KHUB_RESOURCES } from '@/constants';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import apiClient from '@/lib/apiClient';
 import { queryClient } from '@/main';
 import { setResource, setTabValue, toggleModal } from '@/redux/slices/kHubSlice';
@@ -13,14 +14,10 @@ export const sortObj = {
 };
 
 function handleViewOrEdit(info, dispatch, mode) {
-  const btn = document.getElementById(VIEW_KHUB);
-
-  btn.attributes[DATA_EDIT].value = mode;
-
   dispatch(setResource(info.row.original));
   dispatch(setTabValue(tabsList[1].val));
 
-  dispatch(toggleModal(true));
+  dispatch(toggleModal(mode));
 }
 
 async function handleDel(id) {
@@ -40,7 +37,7 @@ export const POPOVER_BTNS = [
   {
     key: 'edit',
     label: 'Edit',
-    onClick: (info, dispatch) => handleViewOrEdit(info, dispatch, 'edit'),
+    onClick: (info, dispatch) => handleViewOrEdit(info, dispatch, FILE_UPLOAD_MODE.EDIT),
     className:
       'w-full justify-start gap-0 pb-2 text-start border-b border-border border-x-0 rounded-none border-t-0',
   },

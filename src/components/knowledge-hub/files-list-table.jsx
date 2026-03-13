@@ -24,8 +24,8 @@ import { LoadingScreen } from '../LoadingScreen';
 import Text from '../ui/text';
 import { sortObj } from './comp/const';
 import { convertBytesToMB, formatToDDMMYYYY, initDB } from './utils';
-import { FILE_UPLOAD_MODE, getMode } from './utils/edit-modal';
 import { delCollnsNdInvalQry } from './utils/form-utils';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 
 const FILE_STATUS = {
   completed: <CircleCheck className="text-green-500" size={18} />,
@@ -37,7 +37,12 @@ const columnHelper = createColumnHelper();
 
 export default function FilesListTable() {
   const dispatch = useDispatch();
-  const { tableData, resource, fileValidationError } = useSelector((state) => state.kHub);
+  const {
+    tableData,
+    resource,
+    fileValidationError,
+    isModalOpen: mode,
+  } = useSelector((state) => state.kHub);
 
   const [sorting, setSorting] = useState([]);
   const isAllFilesChecked = useRef(false);
@@ -45,10 +50,7 @@ export default function FilesListTable() {
   const { isFetching, isError } = useQuery({
     queryKey: [K_HUB_ACTIONS_FILES],
     staleTime: 0,
-    cacheTime: 0,
     queryFn: async () => {
-      const mode = getMode();
-
       const id = resource?.id;
 
       if (mode === FILE_UPLOAD_MODE.ADD) return null;
@@ -82,7 +84,7 @@ export default function FilesListTable() {
         return null;
       }
     },
-    enabled: getMode() !== FILE_UPLOAD_MODE.ADD,
+    enabled: mode !== FILE_UPLOAD_MODE.ADD,
   });
 
   const columns = useMemo(() => {

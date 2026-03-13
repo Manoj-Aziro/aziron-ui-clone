@@ -15,7 +15,8 @@ import { toggleModal } from '@/redux/slices/kHubSlice';
 import { TabsContent } from '@radix-ui/react-tabs';
 import { useDispatch, useSelector } from 'react-redux';
 
-import { K_H_UPLOAD, MAX_FILE_SIZE_MB, MB, VIEW_KHUB } from '@/constants';
+import { K_H_UPLOAD, MAX_FILE_SIZE_MB, MB } from '@/constants';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import PropTypes from 'prop-types';
 import { tabsList } from './comp/tabs-list';
 import { handleInput } from './utils/form-utils';
@@ -23,6 +24,10 @@ import { handleInput } from './utils/form-utils';
 export default function KnowledgeHubInitial({ isTitleBtn = true }) {
   const dispatch = useDispatch();
   const { tableData, isModalOpen, tabValue } = useSelector((state) => state.kHub);
+
+  console.log('KnowledgeHubInitial rendered with:', {
+    isModalOpen,
+  });
 
   return (
     <main className="flex gap-2.5 flex-col justify-center items-center h-full text-center transition-all duration-300 text-sm md:text-base">
@@ -35,26 +40,18 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
       <Dialog
         open={isModalOpen}
         onOpenChange={(open) => {
-          dispatch(toggleModal(open));
-
           if (open) return;
 
-          const btn = document.getElementById(VIEW_KHUB);
-
-          btn.attributes['data-edit'].value = '';
+          dispatch(toggleModal(null));
         }}
       >
         <DialogTrigger asChild>
           <Button
             data-obj=""
-            data-edit=""
             type="button"
-            id={VIEW_KHUB}
             variant="primary"
             onClick={() => {
-              const btn = document.getElementById(VIEW_KHUB);
-
-              btn.attributes['data-edit'].value = 'add';
+              dispatch(toggleModal(FILE_UPLOAD_MODE.ADD));
             }}
           >
             <span>+</span>
@@ -67,12 +64,16 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
 
         <DialogContent className="overflow-auto lg:max-w-3xl">
           <DialogHeader>
-            <DialogTitle>Create Knowledge Hub</DialogTitle>
+            {isModalOpen !== FILE_UPLOAD_MODE.EDIT && (
+              <>
+                <DialogTitle>Create Knowledge Hub</DialogTitle>
 
-            <DialogDescription>
-              Store the files and knowledge your AI agents will use for answering questions,
-              reasoning, and workflows.
-            </DialogDescription>
+                <DialogDescription>
+                  Store the files and knowledge your AI agents will use for answering questions,
+                  reasoning, and workflows.
+                </DialogDescription>
+              </>
+            )}
 
             <input
               //? Reason: the file input wasn't reliably triggering onChange when re-selecting files with the same filenames.

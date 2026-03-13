@@ -10,11 +10,11 @@ import Text from '../ui/text';
 import { Textarea } from '../ui/textarea';
 import { tabsList } from './comp/tabs-list';
 import { handleSubmit } from './utils/form-utils';
-import { FILE_UPLOAD_MODE, getMode } from './utils/edit-modal';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 
 export default function KhubForm() {
   const dispatch = useDispatch();
-  const { tableData, resource, isLoading } = useSelector((state) => state.kHub);
+  const { tableData, resource, isLoading, isModalOpen: mode } = useSelector((state) => state.kHub);
 
   const [formErrors, setFormErrors] = useState({
     nameErr: '',
@@ -74,13 +74,13 @@ export default function KhubForm() {
               <>
                 <Check size={16} strokeWidth={3} className="mt-0.5" />
 
-                <span>{getMode() === FILE_UPLOAD_MODE.ADD ? 'Creating...' : 'Updating...'}</span>
+                <span>{mode === FILE_UPLOAD_MODE.ADD ? 'Creating...' : 'Updating...'}</span>
               </>
             ) : (
               <>
                 <Check size={16} strokeWidth={3} className="mt-0.5" />
 
-                <span>{getMode() === FILE_UPLOAD_MODE.ADD ? 'Create' : 'Update'}</span>
+                <span>{mode === FILE_UPLOAD_MODE.ADD ? 'Create' : 'Update'}</span>
               </>
             )}
           </Button>

@@ -8,14 +8,13 @@ import { delCollnsNdInvalQry, handleInput } from '../utils/form-utils';
 import { queryClient } from '@/main';
 import DropZone from '@/components/drop-zone';
 import { Upload } from 'lucide-react';
-import { getMode } from '../utils/edit-modal';
+// import { getMode } from '../utils/edit-modal';
 import { useMemo } from 'react';
 import Text from '@/components/ui/text';
 
 export default function FileListHeader() {
-  const mode = getMode();
   const dispatch = useDispatch();
-  const { tableData, resource } = useSelector((state) => state.kHub);
+  const { tableData, resource, isModalOpen: mode } = useSelector((state) => state.kHub);
 
   const { isChecked, totSize } = useMemo(() => {
     const acc = tableData.reduce(
