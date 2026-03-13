@@ -43,6 +43,7 @@ import {
   clearUploadedFiles,
   removeUploadedFile,
   checkFilesStatus,
+  convertFilesToBase64,
 } from '@/redux/slices/chatSlice';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { validateFile } from '@/utils';
@@ -582,7 +583,14 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
           return;
         }
 
-        // Send message with file_metadata_ids
+        // Convert files to base64 before sending
+        const conversionResult = await dispatch(
+          convertFilesToBase64({ agentId: agent.id, fileMetadataIds })
+        ).unwrap();
+
+        const convertedFileAttachments = conversionResult.convertedFiles;
+
+        // Send message with converted file attachments
         dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
         const request = dispatch(
           sendAgentMessage({
@@ -590,13 +598,14 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             message: trimmed,
             agent,
             conversationId,
-            fileMetadataIds,
+            fileAttachments: convertedFileAttachments, // Pass converted files with base64 data
+            fileMetadataIds, // Still pass IDs for backend
             vaultKeys: allVaults.map((v) => v.key),
           })
         );
         activeRequestRef.current = request;
 
-        // Clear uploaded files after sending
+        // Clear uploaded files after sending (this will also clean up registry)
         dispatch(clearUploadedFiles({ agentId: agent.id }));
       } catch {
         toast.error('Failed to verify file status. Please try again.');

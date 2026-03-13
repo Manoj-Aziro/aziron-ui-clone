@@ -4,6 +4,8 @@ import { joinBackendUrl } from '@/lib/backendUrl';
 import { sanitizeFileName } from '@/utils';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 
+import { fileRegistry } from './chat/fileRegistry';
+
 const generateId = () =>
   typeof globalThis !== 'undefined' &&
   globalThis.crypto &&
@@ -217,6 +219,67 @@ export const buildFlowExecuteStreamUrl = (flowId, flowVersion) => {
   return joinBackendUrl(`/api/v1/flows/${flowId}/execute/stream${query}`);
 };
 
+// Helper function to convert File to base64
+const fileToBase64 = (file) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+};
+
+// Convert uploaded files to base64 for storage in messages
+export const convertFilesToBase64 = createAsyncThunk(
+  'chat/convertFilesToBase64',
+  async ({ agentId, fileMetadataIds }, { getState }) => {
+    const state = getState();
+    const agentState = state.chat?.agentChats?.[agentId];
+
+    if (!agentState) {
+      return { agentId, convertedFiles: [] };
+    }
+
+    const filesToConvert = agentState.uploadedFiles.filter((f) =>
+      fileMetadataIds.includes(f.fileMetadataId)
+    );
+
+    const convertedFiles = await Promise.all(
+      filesToConvert.map(async (f) => {
+        const file = fileRegistry.get(f.fileRefId);
+        if (!file) {
+          return {
+            ...f,
+            data: null,
+            error: 'File not found in registry',
+          };
+        }
+
+        try {
+          const base64Data = await fileToBase64(file);
+          return {
+            name: f.name,
+            size: f.size,
+            type: f.type,
+            fileMetadataId: f.fileMetadataId,
+            data: base64Data,
+            uploadStatus: 'completed',
+            uploadProgress: 100,
+          };
+        } catch {
+          return {
+            ...f,
+            data: null,
+            error: 'Failed to convert file',
+          };
+        }
+      })
+    );
+
+    return { agentId, convertedFiles };
+  }
+);
+
 // File upload thunk - uploads files immediately when selected
 export const uploadAgentFiles = createAsyncThunk(
   'chat/uploadAgentFiles',
@@ -232,18 +295,12 @@ export const uploadAgentFiles = createAsyncThunk(
       // Import file upload service dynamically
       const fileUploadService = await import('@/services/fileUploadService');
 
-      // Create file entries for result mapping (include File refs for preview)
+      // Create simple file info for result mapping (files already registered in pending reducer)
       const fileEntries = files.map((file, index) => ({
-        id: generateId(),
         name: file.name,
         size: file.size,
         type: file.type,
-        status: 'uploading',
-        progress: 0,
-        fileMetadataId: null,
-        error: null,
         index,
-        fileRef: file, // Keep File reference for preview
       }));
 
       // Real-time upload progress tracking using axios onUploadProgress
@@ -1200,12 +1257,28 @@ const chatSlice = createSlice({
     clearUploadedFiles(state, action) {
       const { agentId } = action.payload;
       const agentState = ensureAgentState(state, agentId);
+
+      // Clean up files from registry - safe to do now since we converted to base64
+      agentState.uploadedFiles.forEach((file) => {
+        if (file.fileRefId) {
+          fileRegistry.remove(file.fileRefId);
+        }
+      });
+
       agentState.uploadedFiles = [];
       agentState.fileUploadError = null;
     },
     removeUploadedFile(state, action) {
       const { agentId, fileId } = action.payload;
       const agentState = ensureAgentState(state, agentId);
+
+      // Find the file to get its fileRefId before removing
+      const fileToRemove = agentState.uploadedFiles.find((f) => f.id === fileId);
+      if (fileToRemove?.fileRefId) {
+        // Clean up from file registry (safe to do here - file hasn't been sent in a message yet)
+        fileRegistry.remove(fileToRemove.fileRefId);
+      }
+
       agentState.uploadedFiles = agentState.uploadedFiles.filter((f) => f.id !== fileId);
     },
     setFileUploadError(state, action) {
@@ -1345,9 +1418,12 @@ const chatSlice = createSlice({
         }
 
         // Create file attachments from uploaded files if using new strategy
+        // If fileAttachments are already provided (with base64 data), use them directly
         let messageFileAttachments = fileAttachments;
-        if (fileMetadataIds && fileMetadataIds.length > 0 && !fileAttachments) {
-          // Get file info from uploadedFiles state
+
+        // Only build from uploadedFiles if fileAttachments not provided (backward compatibility)
+        if (!messageFileAttachments && fileMetadataIds && fileMetadataIds.length > 0) {
+          // Fallback: Get file info from uploadedFiles state
           messageFileAttachments = agentState.uploadedFiles
             .filter((f) => fileMetadataIds.includes(f.fileMetadataId))
             .map((f) => ({
@@ -1357,7 +1433,7 @@ const chatSlice = createSlice({
               fileMetadataId: f.fileMetadataId,
               uploadStatus: 'completed',
               uploadProgress: 100,
-              fileRef: f.fileRef, // Include File reference for preview
+              fileRefId: f.fileRefId, // Keep fileRefId for lazy loading
             }));
         }
 
@@ -1475,18 +1551,22 @@ const chatSlice = createSlice({
         const agentState = ensureAgentState(state, agentId);
         agentState.fileUploadError = null;
 
-        // Add files with uploading status (include File refs for preview)
-        const fileEntries = files.map((file, index) => ({
-          id: `${Date.now()}-${index}-${file.name}`,
-          name: file.name,
-          size: file.size,
-          type: file.type,
-          status: 'uploading',
-          progress: 0,
-          fileMetadataId: null,
-          error: null,
-          fileRef: file, // Keep File reference for preview
-        }));
+        // Add files with uploading status (register files in registry)
+        const fileEntries = files.map((file, index) => {
+          const fileId = `${Date.now()}-${index}-${file.name}`;
+          const fileRefId = fileRegistry.register(file, fileId);
+          return {
+            id: fileId,
+            name: file.name,
+            size: file.size,
+            type: file.type,
+            status: 'uploading',
+            progress: 0,
+            fileMetadataId: null,
+            error: null,
+            fileRefId, // Store file registry ID instead of File object
+          };
+        });
 
         agentState.uploadedFiles = [...agentState.uploadedFiles, ...fileEntries];
       })
@@ -1503,13 +1583,14 @@ const chatSlice = createSlice({
               f.status === 'uploading'
           );
           if (index !== -1) {
-            // Update the existing file entry with upload results
+            // Update the existing file entry with upload results (preserve fileRefId)
             agentState.uploadedFiles[index] = {
               ...agentState.uploadedFiles[index],
               status: uploadedFile.status,
               fileMetadataId: uploadedFile.fileMetadataId,
               progress: 100,
               error: uploadedFile.error,
+              // fileRefId is already set from pending reducer
             };
           }
         });
