@@ -255,7 +255,9 @@ describe('invoice route smoke tests', () => {
   it('renders division revenue report route shell and total section', () => {
     renderWithRouter(<DivisionRevenueReport />, '/invoice-reports/division-revenue');
 
-    expect(screen.getByRole('heading', { name: 'Division Revenue' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Month on Month Revenue Report' })
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /back to reports/i })).toHaveAttribute(
       'href',
       '/invoice-reports'
