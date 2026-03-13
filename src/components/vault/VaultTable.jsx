@@ -267,7 +267,6 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
                   {headerGroup.headers.map((header) => (
                     <TableHead
                       key={header.id}
-                      className=""
                       style={{
                         display: 'flex',
                         width: `${(header.getSize() / TOTAL_COLUMN_SIZE_UNITS) * 100}%`,

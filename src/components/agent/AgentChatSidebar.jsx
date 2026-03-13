@@ -20,7 +20,7 @@ import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
-import { useAgentSidebar } from '@/components/app-layout';
+import { useAgentSidebar } from '@/contexts/agent-sidebar-context';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';

@@ -36,7 +36,7 @@ export function Select({ value, defaultValue, onValueChange, children, disabled 
 }
 
 export const SelectTrigger = React.forwardRef(function SelectTrigger(
-  { className, children, showChevron = false, ...props },
+  { className, children, showChevron = false, isError = false, ...props },
   ref
 ) {
   const ctx = React.useContext(SelectContext);
@@ -51,7 +51,9 @@ export const SelectTrigger = React.forwardRef(function SelectTrigger(
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           'data-[state=open]:ring-2',
           'active:outline-none',
-          className
+        isError &&
+          'border-destructive focus-visible:ring-0 focus-visible:ring-destructive text-destructive placeholder:text-destructive',
+        className
         )}
         {...props}
       >

@@ -290,6 +290,7 @@ export function CreateApiKeyCard({
                 handleFieldChange('apiKeyName', e.target.value);
                 if (nameError) setNameError('');
               }}
+              isError={nameError}
               placeholder="e.g. OpenAI Production"
               // required removed, handled by React validation
             />
@@ -324,7 +325,12 @@ export function CreateApiKeyCard({
                 if (providerError) setProviderError('');
               }}
             >
-              <SelectTrigger id="ai-provider" className="w-full" showChevron>
+              <SelectTrigger
+                id="ai-provider"
+                className="w-full"
+                showChevron
+                isError={providerError}
+              >
                 <div className="flex w-full items-center gap-2 text-sm">
                   {!provider && (
                     <span className="inline-flex h-5 w-5 items-center justify-center overflow-hidden rounded-full bg-muted">

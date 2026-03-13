@@ -209,6 +209,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                     updateState('name', event.target.value);
                   }}
                   aria-invalid={Boolean(formErrors.name)}
+                  isError={formErrors.name}
                 />
               </FormControl>
               <StepFieldHint
@@ -240,6 +241,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                     updateState('description', event.target.value);
                   }}
                   aria-invalid={Boolean(formErrors.description)}
+                  isError={formErrors.description}
                 />
               </FormControl>
               <StepFieldHint
@@ -271,6 +273,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                     updateState('systemPrompt', event.target.value);
                   }}
                   aria-invalid={Boolean(formErrors.systemPrompt)}
+                  isError={formErrors.systemPrompt}
                 />
               </FormControl>
               <StepFieldHint
@@ -294,7 +297,11 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                 <FormLabel htmlFor="llm-provider">LLM provider</FormLabel>
                 <FormControl>
                   <Select value={field.value || ''} onValueChange={handleProviderChange}>
-                    <SelectTrigger id="llm-provider" className="w-full">
+                    <SelectTrigger
+                      id="llm-provider"
+                      className="w-full"
+                      isError={formErrors.llmProvider}
+                    >
                       <SelectValue placeholder="Select provider" />
                     </SelectTrigger>
                     <SelectContent>
@@ -328,30 +335,30 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               <FormItem className="flex-1 space-y-2">
                 <FormLabel htmlFor="llm-model">LLM model</FormLabel>
                 {/* <FormControl> */}
-                  <Select
-                    value={field.value || ''}
-                    onValueChange={(value) => {
-                      field.onChange(value);
-                      updateState('llmModel', value);
-                    }}
-                    disabled={!provider}
-                  >
-                    <SelectTrigger id="llm-model" className="w-full">
-                      <SelectValue
-                        placeholder={provider ? 'Select model' : 'Select provider first'}
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectLabel>Models</SelectLabel>
-                        {models.map((model) => (
-                          <SelectItem key={model} value={model}>
-                            {model}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
+                <Select
+                  value={field.value || ''}
+                  onValueChange={(value) => {
+                    field.onChange(value);
+                    updateState('llmModel', value);
+                  }}
+                  disabled={!provider}
+                >
+                  <SelectTrigger id="llm-model" className="w-full" isError={formErrors.llmModel}>
+                    <SelectValue
+                      placeholder={provider ? 'Select model' : 'Select provider first'}
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectLabel>Models</SelectLabel>
+                      {models.map((model) => (
+                        <SelectItem key={model} value={model}>
+                          {model}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
                 {/* </FormControl> */}
                 <StepFieldHint
                   message={formErrors.llmModel?.message}
@@ -387,7 +394,11 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                         updateState('llmApiToken', value);
                       }}
                     >
-                      <SelectTrigger id="llm-api-token" className="w-full">
+                      <SelectTrigger
+                        id="llm-api-token"
+                        className="w-full"
+                        isError={formErrors.llmApiToken}
+                      >
                         <SelectValue placeholder="Select token" />
                       </SelectTrigger>
                       <SelectContent>
@@ -586,6 +597,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                               setQuickPromptsTouched(newTouched);
                               form.trigger('quickPrompts');
                             }}
+                            isError={quickPromptsTouched[index]?.label && !item.label?.trim()}
                           />
                           {quickPromptsTouched[index]?.label && !item.label?.trim() && (
                             <p className="absolute px-1 text-sm text-destructive mt-1">
@@ -624,6 +636,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                               setQuickPromptsTouched(newTouched);
                               form.trigger('quickPrompts');
                             }}
+                            isError={quickPromptsTouched[index]?.prompt && !item.prompt?.trim()}
                           />
                           {quickPromptsTouched[index]?.prompt && !item.prompt?.trim() && (
                             <p className="absolute px-1 text-sm text-destructive mt-1">

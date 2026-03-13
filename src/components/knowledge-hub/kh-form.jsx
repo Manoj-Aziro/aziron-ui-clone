@@ -36,6 +36,7 @@ export default function KhubForm() {
           placeholder="Enter Knowledge Hub Name"
           name="k-h-name"
           defaultValue={resource?.name || ''}
+          isError={formErrors.nameErr}
         />
 
         {formErrors.nameErr && <Text className="text-destructive">{formErrors.nameErr}</Text>}

@@ -15,6 +15,14 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { ProviderIcon } from '@/components/icons/provider-icon';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 // ActionMenu for actions
 function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) {
@@ -55,7 +63,7 @@ function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) 
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="Actions">
+          <Button variant="ghost" size="icon" aria-label="Actions" className="w-7 h-7 rounded">
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </PopoverTrigger>
@@ -96,7 +104,7 @@ function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) 
           )}
           <div className="my-1 h-px bg-border" />
           <button
-            className="w-full text-left px-3 py-2 hover:bg-destructive/10 text-destructive rounded text-sm flex items-center gap-2"
+            className="w-full text-left px-3 py-2 hover:bg-muted text-destructive rounded text-sm flex items-center gap-2"
             onClick={handleDelete}
           >
             <Trash2 className="h-4 w-4" />
@@ -342,32 +350,14 @@ function ApiKeysTable({
           overflowX: 'auto',
         }}
       >
-        <table style={{ display: 'grid', width: '100%' }}>
-          <thead
-            className="border-b"
-            style={{
-              display: 'grid',
-              position: 'sticky',
-              top: 0,
-              zIndex: 100,
-              // backgroundColor: 'hsl(var(--background))',
-              boxShadow: '0 2px 4px 0 rgba(0, 0, 0, 0.1)',
-            }}
-          >
+        <Table style={{ display: 'grid', width: '100%' }}>
+          <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
-              <tr
-                key={headerGroup.id}
-                style={{
-                  display: 'flex',
-                  width: '100%',
-                  // backgroundColor: 'hsl(var(--background))',
-                }}
-              >
+              <TableRow key={headerGroup.id} style={{ display: 'flex', width: '100%' }}>
                 {headerGroup.headers.map((header) => {
                   return (
-                    <th
+                    <TableHead
                       key={header.id}
-                      className="px-4 py-3 text-left text-sm font-medium whitespace-nowrap"
                       style={{
                         display: 'flex',
                         flex: `${header.getSize()} 1 0`,
@@ -388,13 +378,13 @@ function ApiKeysTable({
                           <ArrowDownUp className={`h-4 w-4 transition-opacity`} />
                         )}
                       </div>
-                    </th>
+                    </TableHead>
                   );
                 })}
-              </tr>
+              </TableRow>
             ))}
-          </thead>
-          <tbody
+          </TableHeader>
+          <TableBody
             style={{
               display: 'grid',
               height: `${rowVirtualizer.getTotalSize()}px`,
@@ -404,11 +394,11 @@ function ApiKeysTable({
             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
               const row = rows[virtualRow.index];
               return (
-                <tr
+                <TableRow
+                className='py-0'
                   data-index={virtualRow.index}
                   ref={(node) => rowVirtualizer.measureElement(node)}
                   key={row.id}
-                  className="border-b last:border-0"
                   style={{
                     display: 'flex',
                     position: 'absolute',
@@ -418,9 +408,8 @@ function ApiKeysTable({
                 >
                   {row.getVisibleCells().map((cell) => {
                     return (
-                      <td
+                      <TableCell
                         key={cell.id}
-                        className="px-4 py-3 text-sm"
                         style={{
                           display: 'flex',
                           alignItems: 'center',
@@ -429,14 +418,14 @@ function ApiKeysTable({
                         }}
                       >
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </td>
+                      </TableCell>
                     );
                   })}
-                </tr>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
     </div>
   );

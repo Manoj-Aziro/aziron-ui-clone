@@ -177,18 +177,19 @@ export function CreateVaultDialog({
               onChange={(e) => handleFieldChange('keyName', e.target.value)}
               disabled={isEdit} // Do not allow editing key name
               required
+              isError={errors.keyName}
             />
             <div>
               {errors.keyName && <p className="text-sm text-destructive">{errors.keyName}</p>}
             </div>
           </div>
 
-            <div>
-              <p className="text-sm font-medium">Used as </p>
-              <p className="text-sm text-muted-foreground">
-                <code>{`{{${form.keyName?.trim() || 'your_access_key_id'}}}`}</code>
-              </p>
-            </div>
+          <div>
+            <p className="text-sm font-medium">Used as </p>
+            <p className="text-sm text-muted-foreground">
+              <code>{`{{${form.keyName?.trim() || 'your_access_key_id'}}}`}</code>
+            </p>
+          </div>
 
           {/* Category */}
           <div className="space-y-2">
@@ -199,7 +200,7 @@ export function CreateVaultDialog({
               onValueChange={(value) => handleFieldChange('category', value)}
               disabled={isEdit}
             >
-              <SelectTrigger>
+              <SelectTrigger isError={errors.category}>
                 <SelectValue placeholder="Select category" />
               </SelectTrigger>
               <SelectContent>
@@ -232,6 +233,7 @@ export function CreateVaultDialog({
               value={form.value}
               onChange={(e) => handleFieldChange('value', e.target.value)}
               rows={4}
+              isError={errors.value}
             />
 
             {errors.value ? (

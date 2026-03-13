@@ -7,7 +7,6 @@ import { AgentChatSidebar } from '@/components/agent/AgentChatSidebar';
 import { useAgentSidebar } from '@/components/app-layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import {
   Empty,
   EmptyContent,
