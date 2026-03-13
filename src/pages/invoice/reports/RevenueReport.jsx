@@ -99,11 +99,9 @@ export default function RevenueReport() {
             <span className="text-muted-foreground">Revenue: </span>
             <span className="font-medium">₹{payload[0].value.toLocaleString()}</span>
           </p>
-          {payload[0].payload.total_invoices && (
-            <p className="text-sm text-muted-foreground">
-              {payload[0].payload.total_invoices} invoice(s)
-            </p>
-          )}
+          <p className="text-sm text-muted-foreground">
+            {payload[0]?.payload.total_invoices || 0} invoice(s)
+          </p>
         </div>
       );
     }
