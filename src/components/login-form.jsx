@@ -104,7 +104,12 @@ export function LoginForm({
                         placeholder="Enter your email"
                         aria-invalid={Boolean(touched.username && errors.username)}
                         aria-describedby="username-error"
-                        className="border-[#CBD5E1] focus-visible:ring-2 focus-visible:ring-[#CBD5E1]"
+                        className={cn(
+                          'border-[#CBD5E1] focus-visible:ring-2 focus-visible:ring-[#CBD5E1]',
+                          touched.username &&
+                            errors.username &&
+                            'border-destructive focus-visible:ring-0 focus-visible:ring-destructive text-destructive placeholder:text-destructive'
+                        )}
                         isError={touched.username && errors.username}
                       />
 
@@ -137,7 +142,12 @@ export function LoginForm({
                           placeholder="••••••"
                           aria-invalid={Boolean(touched.password && errors.password)}
                           aria-describedby="password-error"
-                          className="border-[#CBD5E1] focus-visible:ring-2 focus-visible:ring-[#CBD5E1] pr-10"
+                          className={cn(
+                            'border-[#CBD5E1] focus-visible:ring-2 focus-visible:ring-[#CBD5E1] pr-10',
+                            touched.password &&
+                              errors.password &&
+                              'border-destructive focus-visible:ring-0 focus-visible:ring-destructive text-destructive placeholder:text-destructive'
+                          )}
                           isError={touched.password && errors.password}
                         />
 
