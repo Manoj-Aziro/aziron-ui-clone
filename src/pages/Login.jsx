@@ -89,7 +89,7 @@ export default function Login() {
   const [touched, setTouched] = useState({});
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
-  const [isSubmitting, setSubmitting] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const validationRules = {
     username: [
@@ -135,10 +135,7 @@ export default function Login() {
     return out;
   };
 
-  const isValid = useMemo(
-    () => Object.values(validateAll(values)).every((m) => !m),
-    [values, validateAll]
-  );
+  const isValid = Object.values(validateAll(values)).every((message) => !message);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -151,8 +148,8 @@ export default function Login() {
     if (Object.values(errs).some(Boolean)) return;
 
     setFormError('');
-    setSubmitting(true);
 
+    setIsSubmitting(true);
     try {
       const result = await dispatch(
         login({ username: values.username.trim(), password: values.password })
@@ -165,7 +162,7 @@ export default function Login() {
     } catch (err) {
       setFormError(err.message);
     } finally {
-      setSubmitting(false);
+      setIsSubmitting(false);
     }
   };
 

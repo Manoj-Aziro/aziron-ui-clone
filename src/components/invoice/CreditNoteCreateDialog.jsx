@@ -66,10 +66,28 @@ export function CreditNoteCreateDialog({
   const settledMessage = isEditMode
     ? 'This update will fully use the available balance'
     : 'This credit note will fully settle the invoice';
-  // In edit mode, available = current outstanding + original credit note amount (since we're replacing it)
+
+  // Derive the GST multiplier from stored invoice fields.
+  // Credit note amounts are entered as base (pre-GST); each unit of credit note
+  // effectively reduces the GST-inclusive outstanding by amount × gstMultiplier.
+  const invoiceBase =
+    (Number(invoice?.gross_revenue) || 0) + (Number(invoice?.reimbursement_amount) || 0);
+  const totalWithGst =
+    Number(invoice?.total_amount) ||
+    Number(invoice?.total_invoice_value) ||
+    (invoiceBase + (Number(invoice?.gst_amount) || 0));
+  const gstMultiplier =
+    invoiceBase > 0 && totalWithGst > 0 ? totalWithGst / invoiceBase : 1.0;
+
+  // In edit mode, outstanding already excludes the existing credit note.
+  // Add back the original base amount (× multiplier to get GST-inclusive) so the
+  // modal shows the right "available" number before the updated value is applied.
   const effectiveOutstanding = isEditMode
-    ? parsedOutstanding + (Number(initialCreditNote?.amount) || 0)
+    ? parsedOutstanding + (Number(initialCreditNote?.amount) || 0) * gstMultiplier
     : parsedOutstanding;
+
+  // The maximum BASE amount the user is allowed to enter.
+  const maxBaseAmount = effectiveOutstanding / gstMultiplier;
 
   const form = useForm({
     mode: 'onChange',
@@ -96,7 +114,8 @@ export function CreditNoteCreateDialog({
   const watchedAmount = form.watch('amount');
   const parsedAmount = parseDecimalInput(watchedAmount, MONEY_INPUT_OPTIONS);
   const hasAmountPreview = Number.isFinite(parsedAmount) && parsedAmount > 0;
-  const remainingOutstanding = effectiveOutstanding - (hasAmountPreview ? parsedAmount : 0);
+  // Outstanding reduces by the GST-inclusive equivalent of the base credit note amount.
+  const remainingOutstanding = effectiveOutstanding - (hasAmountPreview ? parsedAmount * gstMultiplier : 0);
 
   const validateCreditDate = (value) => {
     if (!invoice) return true;
@@ -125,8 +144,8 @@ export function CreditNoteCreateDialog({
     if (Number.isNaN(amount) || amount <= 0) {
       return 'Amount must be greater than 0';
     }
-    if (amount > effectiveOutstanding) {
-      return `Amount cannot exceed available balance (${effectiveOutstanding.toFixed(2)})`;
+    if (amount > maxBaseAmount) {
+      return `Amount cannot exceed available balance (${maxBaseAmount.toFixed(2)})`;
     }
 
     return true;
@@ -265,7 +284,7 @@ export function CreditNoteCreateDialog({
                   </FormControl>
                   <FormDescription>
                     Maximum:{' '}
-                    <CurrencyDisplay amount={effectiveOutstanding} currency={invoice.currency} />
+                    <CurrencyDisplay amount={maxBaseAmount} currency={invoice.currency} />
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -348,7 +367,7 @@ export function CreditNoteCreateDialog({
               </Button>
               <Button
                 type="submit"
-                disabled={isSubmitting || (!isEditMode && effectiveOutstanding <= 0)}
+                disabled={isSubmitting || (!isEditMode && maxBaseAmount <= 0)}
               >
                 {isSubmitting
                   ? isEditMode

@@ -235,9 +235,10 @@ const dashboardChatSlice = createSlice({
         conversation.error = null;
       })
       .addCase('dashboardChat/sendMessage/rejected', (state, action) => {
-        const { payload } = action;
-        const conversationId = payload?.conversationId ?? action.meta?.arg?.conversationId;
+        const { payload, meta } = action;
+        const conversationId = payload?.conversationId ?? meta?.arg?.conversationId;
         const streamingMessageId = payload?.agentMessageId ?? null;
+        const aborted = Boolean(meta?.aborted);
         const errorMessage =
           payload?.error ??
           action.error?.message ??
@@ -248,6 +249,19 @@ const dashboardChatSlice = createSlice({
         }
 
         const conversation = getConversation(state, conversationId);
+
+        // If aborted, mark the last user message as aborted
+        if (aborted) {
+          conversation.status = 'idle';
+          if (conversation.messages.length > 0) {
+            const lastMessage = conversation.messages[conversation.messages.length - 1];
+            if (lastMessage.role === 'user') {
+              lastMessage.aborted = true;
+            }
+          }
+          return;
+        }
+
         const streamingMessageIndex =
           streamingMessageId != null
             ? conversation.messages.findIndex(
@@ -287,16 +301,6 @@ const dashboardChatSlice = createSlice({
       });
   },
 });
-
-export const {
-  hydrateFromStorage,
-  ensureConversationExists,
-  addMessage,
-  upsertStreamingAssistantMessage,
-  setConversationStatus,
-  setActiveConversation,
-  clearConversation,
-} = dashboardChatSlice.actions;
 
 export const sendDashboardMessage = createAsyncThunk(
   'dashboardChat/sendMessage',
@@ -489,5 +493,15 @@ export const sendDashboardMessage = createAsyncThunk(
     }
   }
 );
+
+export const {
+  hydrateFromStorage,
+  ensureConversationExists,
+  addMessage,
+  upsertStreamingAssistantMessage,
+  setConversationStatus,
+  setActiveConversation,
+  clearConversation,
+} = dashboardChatSlice.actions;
 
 export default dashboardChatSlice.reducer;

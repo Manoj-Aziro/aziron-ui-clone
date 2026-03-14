@@ -83,6 +83,9 @@ export const API_ENDPOINTS = {
     INVOICE_FINALIZE: (id) => `/api/v1/ar/invoices/${id}/finalize`,
     INVOICE_VOID: (id) => `/api/v1/ar/invoices/${id}/void`,
     INVOICE_MARK_PAID: (id) => `/api/v1/ar/invoices/${id}/mark-paid`,
+    INVOICE_BULK_UPLOAD: '/api/v1/ar/invoices/bulk-upload',
+    INVOICE_BULK_UPLOAD_STATUS: (jobId) => `/api/v1/ar/invoices/bulk-upload/${jobId}`,
+    INVOICE_BULK_UPLOAD_ERRORS: (jobId) => `/api/v1/ar/invoices/bulk-upload/${jobId}/errors`,
     // Payments
     PAYMENTS: '/api/v1/ar/payments',
     PAYMENT: (id) => `/api/v1/ar/payments/${id}`,

@@ -67,9 +67,18 @@ import {
 } from '@/components/ui/empty';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
+import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { parseDecimalInput } from '@/lib/decimalInput';
 import { getErrorMessage } from '@/lib/getErrorMessage';
+import { useCrudDialogState } from '@/hooks/useCrudDialogState';
+import {
+  toTrimmedString,
+  toOptionalNumber,
+  toOptionalDecimal,
+  toIsoDateStart,
+  toInputDate,
+} from './shared/formValueTransforms';
 
 const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
@@ -94,8 +103,6 @@ const PROJECT_DEFAULT_VALUES = {
   priority: 'medium',
   notes: '',
 };
-
-const toTrimmedString = (value) => String(value ?? '').trim();
 
 const toCodeToken = (value) =>
   toTrimmedString(value)
@@ -129,28 +136,6 @@ const generateProjectCode = ({ projectName, customerName, randomToken }) => {
   return `${customerToken}-${projectToken}-${suffixToken}`;
 };
 
-const toOptionalNumber = (value) => {
-  if (value === '' || value === null || value === undefined) return undefined;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
-};
-
-const toOptionalDecimal = (value, options = MONEY_INPUT_OPTIONS) => {
-  if (value === '' || value === null || value === undefined) return undefined;
-  const parsed = parseDecimalInput(value, options);
-  return Number.isFinite(parsed) ? parsed : undefined;
-};
-
-const toIsoDateStart = (value) => {
-  const date = toTrimmedString(value);
-  return date ? `${date}T00:00:00Z` : undefined;
-};
-
-const toInputDate = (value) => {
-  const normalized = toTrimmedString(value);
-  return normalized ? normalized.slice(0, 10) : '';
-};
-
 const normalizeProjectStatus = (project) => {
   if (project.status) return project.status;
   if (typeof project.is_active === 'boolean') {
@@ -172,7 +157,7 @@ const buildProjectPayload = (formData) => {
   };
 
   if (isGstApplicable) {
-    const gstPercentage = toOptionalDecimal(formData.gst_percentage);
+    const gstPercentage = toOptionalDecimal(formData.gst_percentage, MONEY_INPUT_OPTIONS);
     payload.gst_percentage = gstPercentage !== undefined ? Number(gstPercentage.toFixed(2)) : 18.0;
   } else {
     payload.gst_percentage = 0;
@@ -184,8 +169,8 @@ const buildProjectPayload = (formData) => {
   if (endDate) payload.end_date = endDate;
 
   const estimatedHours = toOptionalNumber(formData.estimated_hours);
-  const hourlyRate = toOptionalDecimal(formData.hourly_rate);
-  const fixedPrice = toOptionalDecimal(formData.fixed_price);
+  const hourlyRate = toOptionalDecimal(formData.hourly_rate, MONEY_INPUT_OPTIONS);
+  const fixedPrice = toOptionalDecimal(formData.fixed_price, MONEY_INPUT_OPTIONS);
   const teamSize = toOptionalNumber(formData.team_size);
 
   if (estimatedHours !== undefined) payload.estimated_hours = estimatedHours;
@@ -208,17 +193,26 @@ export default function Projects() {
   const { projects, loading, error, pagination } = useSelector((state) => state.project);
   const { customers } = useSelector((state) => state.customer);
   const [sorting, setSorting] = useState([]);
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [isEditMode, setIsEditMode] = useState(false);
-  const [selectedProject, setSelectedProject] = useState(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [projectToDelete, setProjectToDelete] = useState(null);
   const [selectedBillingType, setSelectedBillingType] = useState(
     PROJECT_DEFAULT_VALUES.billing_type
   );
   const [isGstApplicable, setIsGstApplicable] = useState(PROJECT_DEFAULT_VALUES.gst_applicable);
   const [isProjectCodeManuallyEdited, setIsProjectCodeManuallyEdited] = useState(false);
   const [projectCodeSuffix, setProjectCodeSuffix] = useState(() => createRandomCodeToken(4));
+  const {
+    isDialogOpen,
+    isEditMode,
+    selectedItem: selectedProject,
+    deleteDialogOpen,
+    itemToDelete: projectToDelete,
+    openCreate,
+    openEdit,
+    openDelete,
+    closeDialog,
+    closeDelete,
+    setIsDialogOpen,
+    setItemToDelete,
+  } = useCrudDialogState();
 
   const form = useForm({
     defaultValues: PROJECT_DEFAULT_VALUES,
@@ -255,20 +249,17 @@ export default function Projects() {
   };
 
   const handleCreate = () => {
-    setIsEditMode(false);
-    setSelectedProject(null);
+    openCreate();
     form.reset(PROJECT_DEFAULT_VALUES);
     setSelectedBillingType(PROJECT_DEFAULT_VALUES.billing_type);
     setIsGstApplicable(PROJECT_DEFAULT_VALUES.gst_applicable);
     setIsProjectCodeManuallyEdited(false);
     setProjectCodeSuffix(createRandomCodeToken(4));
-    setIsDialogOpen(true);
   };
 
   const handleEdit = (project) => {
     const projectIsGstApplicable = Boolean(project.gst_applicable);
-    setIsEditMode(true);
-    setSelectedProject(project);
+    openEdit(project);
     form.reset({
       name: project.name || '',
       project_code: project.project_code || '',
@@ -296,20 +287,18 @@ export default function Projects() {
     setIsGstApplicable(projectIsGstApplicable);
     setIsProjectCodeManuallyEdited(Boolean(project.project_code));
     setProjectCodeSuffix(createRandomCodeToken(4));
-    setIsDialogOpen(true);
   };
 
   const handleDeleteClick = (project) => {
-    setProjectToDelete(project);
-    setDeleteDialogOpen(true);
+    openDelete(project);
   };
 
   const handleDeleteConfirm = async () => {
     try {
       await dispatch(deleteProject(projectToDelete.id)).unwrap();
       toast.success('Project deleted successfully');
-      setDeleteDialogOpen(false);
-      setProjectToDelete(null);
+      closeDelete();
+      setItemToDelete(null);
     } catch (err) {
       toast.error(err?.message || 'Failed to delete project');
     }
@@ -326,7 +315,7 @@ export default function Projects() {
         await dispatch(createProject(payload)).unwrap();
         toast.success('Project created successfully');
       }
-      setIsDialogOpen(false);
+      closeDialog();
       form.reset(PROJECT_DEFAULT_VALUES);
       setSelectedBillingType(PROJECT_DEFAULT_VALUES.billing_type);
       setIsGstApplicable(PROJECT_DEFAULT_VALUES.gst_applicable);
@@ -462,18 +451,16 @@ export default function Projects() {
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="flex items-start justify-between space-y-2">
-        <div>
-          <h1 className="text-3xl font-semibold text-foreground">Projects</h1>
-          <p className="text-muted-foreground">
-            Manage projects for organizing invoices by customer
-          </p>
-        </div>
-        <Button variant="outline" onClick={handleCreate}>
-          <Plus className="mr-2 h-4 w-4" />
-          Add Project
-        </Button>
-      </header>
+      <InvoicePageHeader
+        title="Projects"
+        description="Manage projects for organizing invoices by customer"
+        actions={
+          <Button variant="outline" onClick={handleCreate}>
+            <Plus className="mr-2 h-4 w-4" />
+            Add Project
+          </Button>
+        }
+      />
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
@@ -879,7 +866,7 @@ export default function Projects() {
 
       <ConfirmDialog
         open={deleteDialogOpen}
-        onClose={setDeleteDialogOpen}
+        onClose={closeDelete}
         onConfirm={handleDeleteConfirm}
         title="Delete Project"
         description={`Are you sure you want to delete "${projectToDelete?.name}"? This action cannot be undone.`}
