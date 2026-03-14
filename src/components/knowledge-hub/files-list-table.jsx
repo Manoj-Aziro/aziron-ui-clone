@@ -176,10 +176,10 @@ export default function FilesListTable() {
         cell: (info) => {
           const { status } = info.row.original;
           return (
-            <div className="text-start flex gap-2 truncate">
-              <span>{FILE_STATUS[status]}</span>
+            <div className="text-start flex gap-2 items-center">
+              <span className="flex-shrink-0">{FILE_STATUS[status]}</span>
 
-              <Text className="truncate">{info.getValue()}</Text>
+              <Text className="break-all">{info.getValue()}</Text>
             </div>
           );
         },
@@ -317,7 +317,7 @@ export default function FilesListTable() {
                 <tr key={row.id} className="border border-border p-4">
                   {row.getVisibleCells().map((cell) => (
                     <td
-                      className={cn('p-2 max-w-32 truncate')}
+                      className={cn('p-2 max-w-32 break-words')}
                       title={cell.getValue()}
                       key={cell.id}
                     >
