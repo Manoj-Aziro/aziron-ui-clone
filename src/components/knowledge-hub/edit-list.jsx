@@ -49,8 +49,6 @@ export default function EditList() {
     );
   }, [currentValues, resource]);
 
-  console.log('haschannnnnn', hasChanges);
-
   const onSubmit = async (data) => {
     // Check if data has changed before submitting
 
@@ -63,7 +61,6 @@ export default function EditList() {
       await tx.done;
 
       if (dataFromStore.length === 0 && hasChanges === false) {
-        console.log('cheeeeeeeeekkkkkkk');
         throw new Error('No changes detected or no data in IndexedDB, skipping update');
       }
 
