@@ -44,6 +44,7 @@ export default function FileListHeader() {
       <Flex className="gap-2">
         {isChecked && (
           <Button
+            type="button"
             onClick={async () => {
               const db = await initDB(DB_NAME);
               const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -81,19 +82,17 @@ export default function FileListHeader() {
           </Button>
         )}
 
-        {mode !== 'view' && (
-          <DropZone
-            onDrop={(e) => {
-              handleInput(e, tableData, dispatch);
-            }}
-          >
-            <Button variant="primary" onClick={handleFileUpload} size="sm">
-              <Upload />
+        <DropZone
+          onDrop={(e) => {
+            handleInput(e, tableData, dispatch, mode);
+          }}
+        >
+          <Button type="button" variant="primary" onClick={handleFileUpload} size="sm">
+            <Upload />
 
-              <span>Upload files</span>
-            </Button>
-          </DropZone>
-        )}
+            <span>Upload files</span>
+          </Button>
+        </DropZone>
       </Flex>
     </Flex>
   );

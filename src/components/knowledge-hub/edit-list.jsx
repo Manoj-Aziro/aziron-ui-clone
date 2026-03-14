@@ -1,153 +1,145 @@
-import { useSelector } from 'react-redux';
-import { useState, useRef, useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { useDispatch, useSelector } from 'react-redux';
+import { useForm, FormProvider } from 'react-hook-form';
+import { useMemo, useState } from 'react';
 import Flex from '../ui/flex';
 import FileListHeader from './comp/files-list-header';
 import FilesListTable from './files-list-table';
-import { Input } from '../ui/input';
 import { DialogClose, DialogFooter } from '../ui/dialog';
 import { Button } from '../ui/button';
-import { Textarea } from '../ui/textarea';
-import Text from '../ui/text';
-import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
-import { cn } from '@/lib/utils';
+import EditableInput from './comp/editable-input';
+import EditableTextarea from './comp/editable-textarea';
+import apiClient from '@/lib/apiClient';
+import { initDB } from './utils';
+import {
+  DB_NAME,
+  DEFAULT_CHUNK_OVERLAP,
+  DEFAULT_CHUNK_SIZE,
+  DEFAULT_EMBEDDING_MODEL,
+  DEFAULT_EMBEDDING_PROVIDER,
+  KHUB_RESOURCES,
+  STORE_NAME,
+} from '@/constants';
+import { uploadFiles } from './utils/form-utils';
+import { queryClient } from '@/main';
+import { toggleModal } from '@/redux/slices/kHubSlice';
 
 export default function EditList() {
-  const { tableData, resource, isLoading, isModalOpen: mode } = useSelector((state) => state.kHub);
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
-  const [isEditingDescription, setIsEditingDescription] = useState(false);
+  const dispatch = useDispatch();
+  const { resource, isLoading: reduxLoading } = useSelector((state) => state.kHub);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const titleRef = useRef(null);
-  const descriptionRef = useRef(null);
-
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm({
+  const methods = useForm({
     defaultValues: {
       name: resource?.name || '',
       description: resource?.description || '',
     },
   });
 
-  // Handle click outside for title input
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (titleRef.current && !titleRef.current.contains(event.target)) {
-        setIsEditingTitle(false);
+  const { handleSubmit, watch } = methods;
+
+  // Watch current form values
+  const currentValues = watch();
+
+  // Check if data has changed
+  const hasChanges = useMemo(() => {
+    if (!resource) return false;
+
+    return (
+      currentValues.name !== resource.name || currentValues.description !== resource.description
+    );
+  }, [currentValues, resource]);
+
+  console.log('haschannnnnn', hasChanges);
+
+  const onSubmit = async (data) => {
+    // Check if data has changed before submitting
+
+    setIsSubmitting(true);
+
+    try {
+      const db = await initDB(DB_NAME);
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const dataFromStore = await tx.objectStore(STORE_NAME).getAll();
+      await tx.done;
+
+      if (dataFromStore.length === 0 && hasChanges === false) {
+        console.log('cheeeeeeeeekkkkkkk');
+        throw new Error('No changes detected or no data in IndexedDB, skipping update');
       }
-    };
 
-    if (isEditingTitle) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
+      // Simulate API call
+      // await new Promise((resolve) => setTimeout(resolve, 2000));
+      await apiClient.put(`/api/v1/vectordb/${resource.id}`, {
+        name: data.name,
+        description: data.description,
+        metadata: {
+          project: '',
+          environment: '',
+          last_modified_by: '',
+          version: '2.0',
+          tags: ['production', 'nlp', 'search'],
+        },
+      });
 
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isEditingTitle]);
+      if (dataFromStore.length > 0) {
+        const upldFrm = new FormData();
+        const collection = resource.collection;
+        const dbId = resource.id;
 
-  // Handle click outside for description textarea
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (descriptionRef.current && !descriptionRef.current.contains(event.target)) {
-        setIsEditingDescription(false);
+        upldFrm.append('collection_name', collection);
+        upldFrm.append('embedding_provider', DEFAULT_EMBEDDING_PROVIDER);
+        upldFrm.append('embedding_model', DEFAULT_EMBEDDING_MODEL);
+        upldFrm.append('chunk_size', String(DEFAULT_CHUNK_SIZE));
+        upldFrm.append('chunk_overlap', String(DEFAULT_CHUNK_OVERLAP));
+
+        for (const file of dataFromStore) {
+          upldFrm.append('files', file);
+        }
+        await uploadFiles(upldFrm, dbId);
       }
-    };
 
-    if (isEditingDescription) {
-      document.addEventListener('mousedown', handleClickOutside);
+      // Here you would dispatch your update action or make an API call
+      // await dispatch(updateResource({ id: resource.id, ...data }));
+      queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES], refetchType: 'all' });
+      dispatch(toggleModal(null));
+    } catch (error) {
+      console.error('Failed to update Knowledge Hub:', error);
+    } finally {
+      setIsSubmitting(false);
     }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isEditingDescription]);
-
-  const onSubmit = (data) => {
-    console.log('Form data:', data);
-    // Handle form submission here
-    // dispatch your update action with data.name and data.description
   };
 
-  const { ref: nameRegisterRef, ...nameRegister } = register('name', {
-    required: 'Knowledge Hub name is required',
-    minLength: {
-      value: 3,
-      message: 'Name must be at least 3 characters',
-    },
-  });
-
-  const { ref: descriptionRegisterRef, ...descriptionRegister } = register('description', {
-    required: 'Description is required',
-    minLength: {
-      value: 10,
-      message: 'Description must be at least 10 characters',
-    },
-  });
+  const loading = isSubmitting || reduxLoading;
 
   return (
     <Flex className="flex-col gap-2">
-      <form onSubmit={handleSubmit(onSubmit)}>
-        <Input
-          id="k-h-edit-name"
-          type={isEditingTitle ? 'text' : 'button'}
-          placeholder="Enter Knowledge Hub Name"
-          {...nameRegister}
-          ref={(e) => {
-            nameRegisterRef(e);
-            titleRef.current = e;
-          }}
-          onClick={() => setIsEditingTitle(true)}
-          autoFocus={isEditingTitle}
-          className={cn(
-            'disabled:cursor-pointer disabled:opacity-100 text-left',
-            isEditingTitle
-              ? 'cursor-text'
-              : 'cursor-pointer border-none ring-0 p-0 focus:ring-0 focus:outline-none'
-          )}
-        />
+      <FormProvider {...methods}>
+        <form onSubmit={handleSubmit(onSubmit)}>
+          <EditableInput id="k-h-edit-input" name="name" placeholder="Enter Knowledge Hub Name" />
 
-        {errors.name && <Text className="text-destructive">{errors.name.message}</Text>}
+          <EditableTextarea
+            id="k-h-edit-textarea"
+            name="description"
+            placeholder="Enter description"
+          />
 
-        <Textarea
-          {...descriptionRegister}
-          ref={(e) => {
-            descriptionRegisterRef(e);
-            descriptionRef.current = e;
-          }}
-          className={cn(
-            'w-full rounded-md focus:outline-none disabled:cursor-pointer min-h-fit disabled:opacity-100',
-            isEditingDescription
-              ? 'cursor-text border-border'
-              : 'cursor-pointer border-none ring-0 p-0 focus:ring-0 focus:outline-none resize-none opacity-50'
-          )}
-          onClick={() => setIsEditingDescription(true)}
-          autoFocus={isEditingDescription}
-          readOnly={!isEditingDescription}
-        ></Textarea>
+          <FileListHeader />
 
-        {errors.description && (
-          <Text className="text-destructive">{errors.description.message}</Text>
-        )}
+          <FilesListTable />
 
-        <FileListHeader />
+          <DialogFooter className="flex flex-col md:flex-row justify-end">
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                Cancel
+              </Button>
+            </DialogClose>
 
-        <FilesListTable />
-
-        <DialogFooter className="flex flex-col md:flex-row justify-end">
-          <DialogClose asChild>
-            <Button type="button" variant="outline">
-              Cancel
+            <Button type="submit" variant="primary">
+              {loading ? 'Updating...' : 'Update Knowledge Hub'}
             </Button>
-          </DialogClose>
-
-          <Button disabled={isLoading} type="submit" variant="primary">
-            {isLoading ? 'Updating...' : 'Update Knowledge Hub'}
-          </Button>
-        </DialogFooter>
-      </form>
+          </DialogFooter>
+        </form>
+      </FormProvider>
     </Flex>
   );
 }

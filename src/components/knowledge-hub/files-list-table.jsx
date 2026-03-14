@@ -178,6 +178,7 @@ export default function FilesListTable() {
           return (
             <button
               className="cursor-pointer"
+              type="button"
               onClick={async () => {
                 const db = await initDB(DB_NAME);
                 const tx = db.transaction(STORE_NAME, 'readwrite');

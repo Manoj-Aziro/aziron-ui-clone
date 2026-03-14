@@ -25,10 +25,6 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
   const dispatch = useDispatch();
   const { tableData, isModalOpen, tabValue } = useSelector((state) => state.kHub);
 
-  console.log('KnowledgeHubInitial rendered with:', {
-    isModalOpen,
-  });
-
   return (
     <main className="flex gap-2.5 flex-col justify-center items-center h-full text-center transition-all duration-300 text-sm md:text-base">
       {!isTitleBtn && <CreateNewIcon />}
@@ -86,7 +82,7 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
               accept=".csv,.txt,.pdf,.docx,.xlsx"
               multiple
               size={MAX_FILE_SIZE_MB * MB}
-              onChange={(e) => handleInput(e, tableData, dispatch)}
+              onChange={(e) => handleInput(e, tableData, dispatch, isModalOpen)}
               hidden
             />
           </DialogHeader>

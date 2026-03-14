@@ -27,6 +27,7 @@ import { toast } from 'sonner';
 import { maxLength, minLength, object, parse, pipe, string } from 'valibot';
 import { checkFileExtensionsAndSize, initDB, storeFile } from './index';
 import { tabsList } from '../comp/tabs-list';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 
 export async function uploadFiles(formData, dbId) {
   await apiClient.post(`/api/v1/vectordb/${dbId}/upload/multiple`, formData, {
@@ -171,7 +172,7 @@ export async function delCollnsNdInvalQry(resourceId, collectionIds) {
   }
 }
 
-export async function handleInput(e, tableData, dispatch) {
+export async function handleInput(e, tableData, dispatch, mode) {
   dispatch(setFileValidationError(null));
   try {
     const files = e?.target?.files || e;
@@ -205,7 +206,10 @@ export async function handleInput(e, tableData, dispatch) {
     }
 
     dispatch(addFilesFromFolders([...tableData, ...enrichedFiles]));
-    dispatch(setTabValue(tabsList[1].val));
+
+    if (mode === FILE_UPLOAD_MODE.ADD) {
+      dispatch(setTabValue(tabsList[1].val));
+    }
   } catch (err) {
     dispatch(setFileValidationError(err.message));
   }
