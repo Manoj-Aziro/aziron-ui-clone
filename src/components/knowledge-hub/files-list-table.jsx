@@ -1,14 +1,10 @@
 /* eslint-disable react-hooks/incompatible-library */
 import { DB_NAME, K_HUB_ACTIONS_FILES, KHUB_RESOURCES, STORE_NAME } from '@/constants';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import apiClient from '@/lib/apiClient';
 import { cn } from '@/lib/utils';
 import { queryClient } from '@/main';
-import {
-  addFilesFromFolders,
-  clearData,
-  removeTableDataById,
-  toggleCheckbox,
-} from '@/redux/slices/kHubSlice';
+import { addFilesFromFolders, removeTableDataById, toggleCheckbox } from '@/redux/slices/kHubSlice';
 import { useQuery } from '@tanstack/react-query';
 import {
   createColumnHelper,
@@ -25,7 +21,6 @@ import Text from '../ui/text';
 import { sortObj } from './comp/const';
 import { convertBytesToMB, formatToDDMMYYYY, initDB } from './utils';
 import { delCollnsNdInvalQry } from './utils/form-utils';
-import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 
 const FILE_STATUS = {
   completed: <CircleCheck className="text-green-500" size={18} />,
