@@ -13,10 +13,11 @@ import {
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
-import { ArrowUpDown, CircleAlert, CircleCheck, LoaderCircle, Trash2 } from 'lucide-react';
+import { ArrowUpDown, CircleAlert, CircleCheck, LoaderCircle, Trash2, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { LoadingScreen } from '../LoadingScreen';
+import { Button } from '../ui/button';
 import Text from '../ui/text';
 import { sortObj } from './comp/const';
 import { convertBytesToMB, formatToDDMMYYYY, initDB } from './utils';
@@ -40,7 +41,10 @@ export default function FilesListTable() {
   } = useSelector((state) => state.kHub);
 
   const [sorting, setSorting] = useState([]);
+  const [expandedRowId, setExpandedRowId] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const isAllFilesChecked = useRef(false);
+  const scrollContainerRef = useRef(null);
 
   const { isLoading, isError } = useQuery({
     queryKey: [K_HUB_ACTIONS_FILES],
@@ -81,6 +85,47 @@ export default function FilesListTable() {
     },
     enabled: mode !== FILE_UPLOAD_MODE.ADD,
   });
+
+  const handleDelete = async (rowData) => {
+    setIsDeleting(true);
+    try {
+      const db = await initDB(DB_NAME);
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+
+      if (typeof rowData.id === 'number') {
+        tx.objectStore(STORE_NAME).delete(rowData.id);
+        await tx.done;
+        dispatch(removeTableDataById(rowData.id));
+      } else {
+        dispatch(removeTableDataById(rowData.id));
+        await delCollnsNdInvalQry(resource.id, [rowData.id]);
+        queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES] });
+      }
+      setExpandedRowId(null);
+    } catch (error) {
+      console.error('Failed to delete file:', error);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleToggleExpand = (rowId) => {
+    // Preserve scroll position
+    const currentScrollTop = scrollContainerRef.current?.scrollTop || 0;
+
+    if (expandedRowId === rowId) {
+      setExpandedRowId(null);
+    } else {
+      setExpandedRowId(rowId);
+    }
+
+    // Restore scroll position after state update
+    window.requestAnimationFrame(() => {
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = currentScrollTop;
+      }
+    });
+  };
 
   const columns = useMemo(() => {
     return [
@@ -170,34 +215,24 @@ export default function FilesListTable() {
         header: '',
         id: 'action',
         cell: (info) => {
+          const isExpanded = expandedRowId === info.row.original.id;
           return (
             <button
               className="cursor-pointer"
               type="button"
-              onClick={async () => {
-                const db = await initDB(DB_NAME);
-                const tx = db.transaction(STORE_NAME, 'readwrite');
-
-                if (typeof info.row.original.id === 'number') {
-                  tx.objectStore(STORE_NAME).delete(info.row.original.id);
-                  await tx.done;
-                  return dispatch(removeTableDataById(info.row.original.id));
-                }
-
-                dispatch(removeTableDataById(info.row.original.id));
-
-                await delCollnsNdInvalQry(resource.id, [info.row.original.id]);
-
-                queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES] });
-              }}
+              onClick={() => handleToggleExpand(info.row.original.id)}
             >
-              <Trash2 className="text-destructive" size={18} />
+              {isExpanded ? (
+                <X className="text-muted-foreground" size={18} />
+              ) : (
+                <Trash2 className="text-destructive" size={18} />
+              )}
             </button>
           );
         },
       }),
     ];
-  }, [dispatch, tableData, resource]);
+  }, [dispatch, tableData, expandedRowId]);
 
   const table = useReactTable({
     data: tableData,
@@ -219,8 +254,11 @@ export default function FilesListTable() {
   }
 
   return (
-    <div className="[container-type:size] [container-name:filelist] h-[25rem]" key={Math.random()}>
-      <div className="p-2 mb-2 max-w-full max-h-[20rem] md:max-h-[25rem] overflow-auto h-[100cqh] w-[100cqw]">
+    <div className="[container-type:size] [container-name:filelist] h-[25rem]">
+      <div
+        ref={scrollContainerRef}
+        className="p-2 mb-2 max-w-full max-h-[20rem] md:max-h-[25rem] overflow-auto h-[100cqh] w-[100cqw]"
+      >
         <table className="w-full text-center border border-border overflow-auto">
           <thead className="border sticky -top-3 border-border text-center z-20 bg-background">
             {table.getHeaderGroups().map((headerGroup) => (
@@ -275,13 +313,56 @@ export default function FilesListTable() {
 
           <tbody className="p-2">
             {table.getRowModel().rows.map((row) => (
-              <tr key={row.id} className="border border-border p-4">
-                {row.getVisibleCells().map((cell) => (
-                  <td className={cn('p-2 max-w-32 truncate')} title={cell.getValue()} key={cell.id}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
-              </tr>
+              <>
+                <tr key={row.id} className="border border-border p-4">
+                  {row.getVisibleCells().map((cell) => (
+                    <td
+                      className={cn('p-2 max-w-32 truncate')}
+                      title={cell.getValue()}
+                      key={cell.id}
+                    >
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  ))}
+                </tr>
+
+                {/* Expanded Row */}
+                {expandedRowId === row.original.id && (
+                  <tr key={`${row.id}-expanded`} className="border-x border-b border-border">
+                    <td colSpan={columns.length} className="p-4 bg-muted/30">
+                      <div className="flex flex-col gap-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <Text className="font-semibold text-sm">Delete Confirmation</Text>
+                            <Text className="text-xs text-muted-foreground mt-1">{`Are you sure you want to delete "${row.original.name}"? This action
+                              cannot be undone.`}</Text>
+                          </div>
+                        </div>
+                        <div className="flex gap-2 justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setExpandedRowId(null)}
+                            disabled={isDeleting}
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => handleDelete(row.original)}
+                            disabled={isDeleting}
+                          >
+                            {isDeleting ? 'Deleting...' : 'Delete'}
+                          </Button>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </>
             ))}
           </tbody>
         </table>
