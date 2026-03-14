@@ -1,7 +1,7 @@
 import Text from '@/components/ui/text';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useFormContext } from 'react-hook-form';
 import { useClickOutsideEditing } from '../hooks/use-click-outside-editing';
 

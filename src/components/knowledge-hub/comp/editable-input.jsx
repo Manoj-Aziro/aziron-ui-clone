@@ -1,7 +1,7 @@
 import { Input } from '@/components/ui/input';
 import Text from '@/components/ui/text';
 import { cn } from '@/lib/utils';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useFormContext } from 'react-hook-form';
 import { useClickOutsideEditing } from '../hooks/use-click-outside-editing';
 import { handleKeyDown } from '../utils/edit-modal';
@@ -56,6 +56,7 @@ export default function EditableInput({
         }}
         onChange={(e) => {
           if (typeof registerOnChange === 'function') registerOnChange(e);
+          if (typeof props.onChange === 'function') props.onChange(e);
         }}
         autoFocus={isEditing}
         className={cn(

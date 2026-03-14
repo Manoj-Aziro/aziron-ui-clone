@@ -23,7 +23,7 @@ import { handleInput } from './utils/form-utils';
 
 export default function KnowledgeHubInitial({ isTitleBtn = true }) {
   const dispatch = useDispatch();
-  const { tableData, isModalOpen, tabValue } = useSelector((state) => state.kHub);
+  const { tableData, isModalOpen: mode, tabValue } = useSelector((state) => state.kHub);
 
   return (
     <main className="flex gap-2.5 flex-col justify-center items-center h-full text-center transition-all duration-300 text-sm md:text-base">
@@ -34,7 +34,7 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
       )}
 
       <Dialog
-        open={isModalOpen}
+        open={Boolean(mode)}
         onOpenChange={(open) => {
           if (open) return;
 
@@ -60,7 +60,7 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
 
         <DialogContent className="overflow-auto lg:max-w-3xl">
           <DialogHeader>
-            {isModalOpen !== FILE_UPLOAD_MODE.EDIT && (
+            {mode !== FILE_UPLOAD_MODE.EDIT && (
               <>
                 <DialogTitle>Create Knowledge Hub</DialogTitle>
 
@@ -82,7 +82,7 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
               accept=".csv,.txt,.pdf,.docx,.xlsx"
               multiple
               size={MAX_FILE_SIZE_MB * MB}
-              onChange={(e) => handleInput(e, tableData, dispatch, isModalOpen)}
+              onChange={(e) => handleInput(e, tableData, dispatch, mode)}
               hidden
             />
           </DialogHeader>

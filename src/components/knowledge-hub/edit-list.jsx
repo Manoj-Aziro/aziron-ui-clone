@@ -64,8 +64,7 @@ export default function EditList() {
         throw new Error('No changes detected or no data in IndexedDB, skipping update');
       }
 
-      // Simulate API call
-      // await new Promise((resolve) => setTimeout(resolve, 2000));
+      // TODO: fix metadata fields and values
       await apiClient.put(`/api/v1/vectordb/${resource.id}`, {
         name: data.name,
         description: data.description,
@@ -80,7 +79,7 @@ export default function EditList() {
 
       if (dataFromStore.length > 0) {
         const upldFrm = new FormData();
-        const collection = resource.collection;
+        const collection = resource.collection_name ?? resource.collection;
         const dbId = resource.id;
 
         upldFrm.append('collection_name', collection);
