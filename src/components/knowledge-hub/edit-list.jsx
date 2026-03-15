@@ -110,14 +110,16 @@ export default function EditList() {
   return (
     <Flex className="flex-col gap-2">
       <FormProvider {...methods}>
-        <form onSubmit={handleSubmit(onSubmit)}>
-          <EditableInput id="k-h-edit-input" name="name" placeholder="Enter Knowledge Hub Name" />
+        <form className="flex flex-col gap-2" onSubmit={handleSubmit(onSubmit)}>
+          <div>
+            <EditableInput id="k-h-edit-input" name="name" placeholder="Enter Knowledge Hub Name" />
 
-          <EditableTextarea
-            id="k-h-edit-textarea"
-            name="description"
-            placeholder="Enter description"
-          />
+            <EditableTextarea
+              id="k-h-edit-textarea"
+              name="description"
+              placeholder="Enter description"
+            />
+          </div>
 
           <FileListHeader />
 

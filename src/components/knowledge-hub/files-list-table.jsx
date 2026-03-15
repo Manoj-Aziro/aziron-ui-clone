@@ -13,7 +13,15 @@ import {
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
-import { ArrowUpDown, CircleAlert, CircleCheck, LoaderCircle, Trash2, X } from 'lucide-react';
+import {
+  ArrowUpDown,
+  CircleAlert,
+  CircleCheck,
+  LoaderCircle,
+  Trash2,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { LoadingScreen } from '../LoadingScreen';
@@ -232,6 +240,7 @@ export default function FilesListTable() {
         },
       }),
     ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, tableData, expandedRowId]);
 
   const table = useReactTable({
@@ -328,16 +337,18 @@ export default function FilesListTable() {
 
                 {/* Expanded Row */}
                 {expandedRowId === row.original.id && (
-                  <tr key={`${row.id}-expanded`} className="border-x border-b border-border">
-                    <td colSpan={columns.length} className="p-4 bg-muted/30">
-                      <div className="flex flex-col gap-3">
+                  <tr
+                    key={`${row.id}-expanded`}
+                    className="border-x border-b border-border bg-destructive-foreground"
+                  >
+                    <td colSpan={columns.length} className="p-2 bg-muted/30">
+                      <div className="flex gap-3 justify-end">
                         <div className="flex items-center justify-between">
-                          <div>
-                            <Text className="font-semibold text-sm">Delete Confirmation</Text>
-                            <Text className="text-xs text-muted-foreground mt-1">{`Are you sure you want to delete "${row.original.name}"? This action
-                              cannot be undone.`}</Text>
-                          </div>
+                          <TriangleAlert className="text-destructive mr-2" size={16} />
+
+                          <Text className="font-semibold text-sm">Delete this file?</Text>
                         </div>
+
                         <div className="flex gap-2 justify-end">
                           <Button
                             type="button"
@@ -348,12 +359,14 @@ export default function FilesListTable() {
                           >
                             Cancel
                           </Button>
+
                           <Button
                             type="button"
                             variant="destructive"
-                            size="sm"
+                            // size="sm"
                             onClick={() => handleDelete(row.original)}
                             disabled={isDeleting}
+                            className={cn('py-1 px-3 h-8', isDeleting && 'cursor-not-allowed')}
                           >
                             {isDeleting ? 'Deleting...' : 'Delete'}
                           </Button>
