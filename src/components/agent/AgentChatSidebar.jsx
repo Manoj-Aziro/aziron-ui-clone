@@ -36,6 +36,7 @@ import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import {
   resetChat,
+  resumeFlowExecution,
   sendAgentMessage,
   setAgentConversationHistory,
   setCurrentQuery,
@@ -185,6 +186,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
   const conversationId = chatState?.conversationId ?? null;
+  const awaitingApproval = chatState?.flowExecution?.awaitingApproval ?? null;
   const endRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const textareaRef = useRef(null);
@@ -409,19 +411,29 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       return;
     }
 
-    // Keep display format for UI (Redux stores this)
-    // The backend conversion will happen in the API call
     dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
-    const request = dispatch(
-      sendAgentMessage({
-        agentId: agent.id,
-        message: trimmed,
-        agent,
-        conversationId,
-        vaultKeys: allVaults.map((v) => v.key),
-      })
-    );
-    activeRequestRef.current = request;
+    if (awaitingApproval) {
+      const request = dispatch(
+        resumeFlowExecution({
+          agentId: agent.id,
+          executionId: awaitingApproval.executionId,
+          nodeId: awaitingApproval.nodeId,
+          inputValue: trimmed,
+        })
+      );
+      activeRequestRef.current = request;
+    } else {
+      const request = dispatch(
+        sendAgentMessage({
+          agentId: agent.id,
+          message: trimmed,
+          agent,
+          conversationId,
+          vaultKeys: allVaults.map((v) => v.key),
+        })
+      );
+      activeRequestRef.current = request;
+    }
   };
 
   const handleStopMessage = () => {
@@ -1019,7 +1031,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 );
                               }}
                               onKeyDown={handleKeyDown}
-                              placeholder={`Message ${agentName}...`}
+                              placeholder={awaitingApproval ? "Respond to the approval request above..." : `Message ${agentName}...`}
                               mentionData={mentionData}
                               menuHeader={'Vault Variables'}
                               mentionTrigger={'/'}
