@@ -149,12 +149,12 @@ const createBaseState = () => ({
   report: {
     revenue: {
       data: [
-        { group: 'March 2026', revenue: 5000, invoice_count: 3 },
-        { group: 'April 2026', revenue: 2500, invoice_count: 2 },
+        { period: 'March 2026', total_revenue: 5000, total_invoices: 3 },
+        { period: 'April 2026', total_revenue: 2500, total_invoices: 2 },
       ],
     },
     paymentTrends: {
-      trends: [
+      data: [
         { period: 'Mar 2026', total_payments: 3, total_amount: 3000 },
         { period: 'Apr 2026', total_payments: 2, total_amount: 1800 },
       ],

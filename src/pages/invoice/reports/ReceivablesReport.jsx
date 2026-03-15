@@ -58,13 +58,13 @@ export default function ReceivablesReport() {
     toast.info('Export feature coming soon');
   };
 
-  const receivablesData = Array.isArray(receivables?.receivables)
-    ? receivables.receivables
+  const receivablesData = Array.isArray(receivables?.data)
+    ? receivables.data
     : Array.isArray(receivables)
       ? receivables
       : [];
   const totalOutstanding = receivablesData.reduce((sum, r) => sum + r.total_outstanding, 0);
-  const totalInvoices = receivablesData.reduce((sum, r) => sum + r.invoice_count, 0);
+  const totalInvoices = receivablesData.reduce((sum, r) => sum + r.total_invoices, 0);
 
   const columns = [
     columnHelper.accessor('customer_name', {
@@ -74,23 +74,16 @@ export default function ReceivablesReport() {
     columnHelper.accessor('total_outstanding', {
       header: 'Total Outstanding',
       cell: (info) => (
-        <CurrencyDisplay
-          amount={info.getValue()}
-          currency={info.row.original.currency || 'INR'}
-        />
+        <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency || 'INR'} />
       ),
     }),
     columnHelper.accessor('oldest_invoice_date', {
       header: 'Oldest Invoice',
-      cell: (info) => (
-        info.getValue() ? <DateDisplay date={info.getValue()} /> : '-'
-      ),
+      cell: (info) => (info.getValue() ? <DateDisplay date={info.getValue()} /> : '-'),
     }),
-    columnHelper.accessor('invoice_count', {
+    columnHelper.accessor('total_invoices', {
       header: '# of Invoices',
-      cell: (info) => (
-        <span className="text-center w-full block">{info.getValue()}</span>
-      ),
+      cell: (info) => <span className="text-center w-full block">{info.getValue()}</span>,
     }),
   ];
 
@@ -117,11 +110,7 @@ export default function ReceivablesReport() {
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <header className="space-y-4">
         <div className="flex items-center gap-4">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => navigate('/invoice-reports')}
-          >
+          <Button variant="ghost" size="sm" onClick={() => navigate('/invoice-reports')}>
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back to Reports
           </Button>
@@ -130,9 +119,7 @@ export default function ReceivablesReport() {
         <div className="flex items-start justify-between">
           <div>
             <h1 className="text-3xl font-semibold text-foreground">Outstanding Receivables</h1>
-            <p className="text-muted-foreground mt-1">
-              Outstanding amounts grouped by customer
-            </p>
+            <p className="text-muted-foreground mt-1">Outstanding amounts grouped by customer</p>
           </div>
           <Button variant="outline" onClick={handleExport}>
             <Download className="h-4 w-4 mr-2" />
@@ -175,23 +162,17 @@ export default function ReceivablesReport() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-lg border bg-card p-6">
           <p className="text-sm text-muted-foreground">Total Outstanding</p>
-          <p className="text-3xl font-bold mt-2">
-            ₹{totalOutstanding.toLocaleString()}
-          </p>
+          <p className="text-3xl font-bold mt-2">₹{totalOutstanding.toLocaleString()}</p>
         </div>
 
         <div className="rounded-lg border bg-card p-6">
           <p className="text-sm text-muted-foreground">Total Customers</p>
-          <p className="text-3xl font-bold mt-2">
-            {receivablesData.length}
-          </p>
+          <p className="text-3xl font-bold mt-2">{receivablesData.length}</p>
         </div>
 
         <div className="rounded-lg border bg-card p-6">
           <p className="text-sm text-muted-foreground">Total Invoices</p>
-          <p className="text-3xl font-bold mt-2">
-            {totalInvoices}
-          </p>
+          <p className="text-3xl font-bold mt-2">{totalInvoices}</p>
         </div>
       </div>
 
