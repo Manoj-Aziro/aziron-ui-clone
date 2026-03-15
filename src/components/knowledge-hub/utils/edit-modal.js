@@ -8,5 +8,5 @@ export function handleUploadClick() {
   }
 }
 export function getMode() {
-  return document.getElementById(VIEW_KHUB).attributes[DATA_EDIT].value;
+  return document.getElementById(VIEW_KHUB)?.attributes?.[DATA_EDIT]?.value;
 }

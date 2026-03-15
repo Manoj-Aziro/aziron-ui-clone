@@ -8,6 +8,7 @@ import Projects from '../Projects';
 import InvoiceList from '../InvoiceList';
 import Payments from '../Payments';
 import RevenueReport from '../reports/RevenueReport';
+import DivisionRevenueReport from '../reports/DivisionRevenueReport';
 import PaymentTrends from '../reports/PaymentTrends';
 
 const mockDispatch = vi.fn();
@@ -89,9 +90,15 @@ const createBaseState = () => ({
         invoice_date: '2026-03-01',
         customer_id: 'cust-1',
         project_id: 'proj-1',
+        customer: { id: 'cust-1', name: 'Acme Corp' },
+        project: { id: 'proj-1', name: 'Platform Revamp' },
         total_amount: 1000,
         outstanding_amount: 250,
-        status: 'draft',
+        gross_revenue: 850,
+        month: 'March',
+        year: 2026,
+        division: 'Aziro India',
+        status: 'submitted',
         currency: 'USD',
         created_at: '2026-03-02T00:00:00Z',
       },
@@ -243,6 +250,19 @@ describe('invoice route smoke tests', () => {
     );
     expect(screen.getByText('Total Revenue')).toBeInTheDocument();
     expect(screen.getByText('Data Points')).toBeInTheDocument();
+  });
+
+  it('renders division revenue report route shell and total section', () => {
+    renderWithRouter(<DivisionRevenueReport />, '/invoice-reports/division-revenue');
+
+    expect(
+      screen.getByRole('heading', { name: 'Month on Month Revenue Report' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /back to reports/i })).toHaveAttribute(
+      'href',
+      '/invoice-reports'
+    );
+    expect(screen.getByText('Grand Total Revenue')).toBeInTheDocument();
   });
 
   it('renders payment trends route shell and summary cards', () => {

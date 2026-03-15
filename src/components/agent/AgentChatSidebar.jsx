@@ -182,7 +182,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const authenticatedUserId = useAppSelector(
     (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
   );
-  const messages = chatState?.messages ?? [];
+  const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
   const conversationId = chatState?.conversationId ?? null;
@@ -391,6 +391,97 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       setSelectedFiles((prev) => [...prev, ...result.validFiles]);
     }
   };
+
+  // Message action handlers - must be defined before early return
+  const handleEditMessage = useCallback(
+    (message) => {
+      if (!agent?.id || !message?.id) {
+        return;
+      }
+
+      // Get the message content
+      const content = message.data || message.content || '';
+
+      // Paste the content into the input as a new message
+      dispatch(setCurrentQuery({ agentId: agent.id, query: content }));
+
+      // Focus the editor after a short delay to ensure the content is set
+      setTimeout(() => {
+        if (textareaRef.current?.focus) {
+          textareaRef.current.focus();
+        }
+      }, 50);
+    },
+    [agent?.id, dispatch, textareaRef]
+  );
+
+  const handleRetryMessage = useCallback(
+    (message) => {
+      if (!agent?.id || !message?.id) return;
+
+      // Find the user message before this agent message
+      const messageIndex = messages.findIndex((m) => m.id === message.id);
+      if (messageIndex > 0) {
+        // Look backwards to find the user message (skip all agent messages)
+        let userMessage = null;
+        for (let i = messageIndex - 1; i >= 0; i--) {
+          if (messages[i].sender === 'user') {
+            userMessage = messages[i];
+            break;
+          }
+        }
+
+        if (userMessage) {
+          const content = userMessage.data || userMessage.content || '';
+          const fileAttachments = userMessage.fileAttachments || [];
+          const hasFiles = Array.isArray(fileAttachments) && fileAttachments.length > 0;
+
+          // Reconstruct File objects from file attachments if they exist
+          const files = hasFiles
+            ? fileAttachments
+                .map((attachment) => {
+                  // If we have base64 data, convert it back to a File object
+                  if (attachment.data) {
+                    // Convert base64 to blob
+                    const byteString = window.atob(attachment.data.split(',')[1]);
+                    const mimeString = attachment.data.split(',')[0].split(':')[1].split(';')[0];
+                    const ab = new ArrayBuffer(byteString.length);
+                    const ia = new Uint8Array(ab);
+                    for (let i = 0; i < byteString.length; i++) {
+                      ia[i] = byteString.charCodeAt(i);
+                    }
+                    const blob = new Blob([ab], { type: mimeString });
+                    return new File([blob], attachment.name, { type: attachment.type });
+                  }
+                  return null;
+                })
+                .filter(Boolean)
+            : null;
+
+          // Send the previous user message as a new message with files if they existed
+          const request = dispatch(
+            sendAgentMessage({
+              agentId: agent.id,
+              message: content,
+              agent,
+              conversationId,
+              vaultKeys: allVaults?.map((v) => v.key) || [],
+              files: files,
+              fileAttachments: hasFiles ? fileAttachments : null,
+            })
+          );
+          activeRequestRef.current = request;
+
+          toast.info('Retrying message...');
+        }
+      }
+    },
+    [agent, messages, dispatch, allVaults, conversationId]
+  );
+
+  const handleShareMessage = useCallback(() => {
+    toast.success('Share functionality coming soon!');
+  }, []);
 
   if (!agent) {
     return null;
@@ -855,6 +946,10 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   onDocumentPreview={handleDocumentPreview}
                                   onFileAttachmentClick={handleFileAttachmentClick}
                                   vaultKeys={allVaults.map((v) => v.key)}
+                                  onEdit={handleEditMessage}
+                                  onRetry={handleRetryMessage}
+                                  onShare={handleShareMessage}
+                                  allMessages={messages}
                                 />
                               );
                             })

@@ -15,6 +15,7 @@ import currencyReducer from './slices/currencySlice';
 import paymentReducer from './slices/paymentSlice';
 import creditNoteReducer from './slices/creditNoteSlice';
 import reportReducer from './slices/reportSlice';
+import createAgentReducer from './slices/createAgentSlice';
 
 const rootReducer = combineReducers({
   auth: authReducer,
@@ -31,6 +32,7 @@ const rootReducer = combineReducers({
   payment: paymentReducer,
   creditNote: creditNoteReducer,
   report: reportReducer,
+  createAgent: createAgentReducer,
 });
 
 export default rootReducer;

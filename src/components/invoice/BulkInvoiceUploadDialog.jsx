@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { bulkUploadInvoices } from '@/redux/slices/invoiceSlice';
 import * as invoiceApi from '@/services/invoiceApiService';
 import { validateFile } from '@/utils';
+import { downloadBlob } from '@/utils/download-util';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import DropZone from '@/components/drop-zone';
 
@@ -29,39 +30,60 @@ import {
   TableRow,
 } from '@/components/ui/table';
 
-const POLL_INTERVAL_MS = 2000;
+const POLL_INTERVAL_MS = 3000;
 const CSV_MIME_TYPES = ['text/csv', 'application/csv', 'application/vnd.ms-excel'];
-const CSV_TEMPLATE_HEADERS =
-  'invoice_number,customer_name,project_name,invoice_date,due_date,currency,gross_revenue,description';
+const CSV_TEMPLATE_HEADERS = [
+  'Invoice Number',
+  'Customer',
+  'Project',
+  'Month',
+  'Year',
+  'Invoice Date',
+  'Invoiced Until',
+  'No. of Resources',
+  'PO Number',
+  'Notes',
+  'Currency',
+  'Gross Revenue',
+  'Reimbursement',
+].join(',');
 
-function downloadBlob(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
+/** Parse the error endpoint payload into structured rows or a fallback message */
+async function parseErrorPayload(blob) {
+  const text = (await blob.text()).replace(/\r\n/g, '\n').trim();
+  if (!text) return { rows: [], message: '' };
 
-/** Parse the error CSV blob into row objects for table rendering */
-async function parseErrorCsv(blob) {
-  const text = await blob.text();
-  const lines = text.trim().split('\n');
-  if (lines.length < 2) return [];
+  const lines = text.split('\n').filter(Boolean);
+  const header = lines[0]?.toLowerCase() ?? '';
+  const looksLikeCsv =
+    lines.length >= 2 &&
+    header.includes('row') &&
+    header.includes('invoice') &&
+    header.includes('error');
 
-  // Skip header row (line 0), parse data rows
-  return lines.slice(1).map((line) => {
-    // Split on comma but respect quoted fields
-    const cols = line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);
-    const clean = (s) => (s ?? '').replace(/^"|"$/g, '').trim();
-    return {
-      row: clean(cols[0]),
-      invoiceNumber: clean(cols[1]),
-      customer: clean(cols[2]),
-      project: clean(cols[3]),
-      errors: clean(cols[4]),
-    };
-  });
+  if (!looksLikeCsv) {
+    try {
+      return { rows: [], message: getErrorMessage(JSON.parse(text), text) };
+    } catch {
+      return { rows: [], message: text };
+    }
+  }
+
+  return {
+    rows: lines.slice(1).map((line) => {
+      // Split on comma but respect quoted fields
+      const cols = line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);
+      const clean = (s) => (s ?? '').replace(/^"|"$/g, '').trim();
+      return {
+        row: clean(cols[0]),
+        invoiceNumber: clean(cols[1]),
+        customer: clean(cols[2]),
+        project: clean(cols[3]),
+        errors: clean(cols[4]),
+      };
+    }),
+    message: '',
+  };
 }
 
 export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
@@ -78,7 +100,7 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
 
   const stopPolling = useCallback(() => {
     if (pollRef.current) {
-      clearInterval(pollRef.current);
+      clearTimeout(pollRef.current);
       pollRef.current = null;
     }
   }, []);
@@ -106,7 +128,11 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
   const validateCsvFile = useCallback((f) => {
     const isCsv = CSV_MIME_TYPES.includes(f.type) || f.name.toLowerCase().endsWith('.csv');
     if (!isCsv) return 'Only CSV files are supported.';
-    const sizeError = validateFile(f, { maxSizeMB: 5, allowedMimeTypes: CSV_MIME_TYPES });
+    const sizeError = validateFile(f, {
+      maxSizeMB: 5,
+      allowedMimeTypes: CSV_MIME_TYPES,
+      acceptedExtensions: '.csv',
+    });
     return sizeError ?? null;
   }, []);
 
@@ -141,44 +167,57 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
     [handleFileSelect]
   );
 
-  const finishWithErrors = useCallback(async (jobId) => {
+  const loadErrorDetails = useCallback(async (jobId) => {
     try {
       const blob = await invoiceApi.getBulkUploadErrors(jobId);
-      const rows = await parseErrorCsv(blob);
+      const { rows, message } = await parseErrorPayload(blob);
       setErrorRows(rows);
+      if (message) {
+        setUploadError(message);
+      }
+      return rows.length > 0 || Boolean(message);
     } catch {
-      // Non-critical: table will just be empty, status counters still show
+      // Non-critical: we still fall back to status.error_message or the generic message
+      return false;
     }
   }, []);
 
   const startPolling = useCallback(
     (jobId) => {
-      pollRef.current = setInterval(async () => {
-        try {
-          const status = await invoiceApi.getBulkUploadStatus(jobId);
-          setJobStatus(status);
+      const scheduleNext = () => {
+        pollRef.current = setTimeout(async () => {
+          try {
+            const status = await invoiceApi.getBulkUploadStatus(jobId);
+            setJobStatus(status);
 
-          if (status.status === 'completed' || status.status === 'failed') {
-            stopPolling();
-            setPhase('done');
+            if (status.status === 'completed' || status.status === 'failed') {
+              stopPolling();
+              setPhase('done');
 
-            if (status.status === 'completed' && !status.has_errors) {
-              toast.success(
-                `Bulk upload complete — ${status.created_invoice_count} invoice(s) created.`
-              );
-              onSuccess?.();
-            } else if (status.has_errors) {
-              await finishWithErrors(jobId);
+              if (status.status === 'completed' && !status.has_errors) {
+                toast.success(
+                  `Bulk upload complete — ${status.created_invoice_count} invoice(s) created.`
+                );
+                onSuccess?.();
+              } else {
+                const hasErrorDetails = await loadErrorDetails(jobId);
+                if (!hasErrorDetails && status.error_message?.trim()) {
+                  setUploadError(status.error_message.trim());
+                }
+              }
+            } else {
+              scheduleNext();
             }
+          } catch (err) {
+            stopPolling();
+            setUploadError(getErrorMessage(err, 'Failed to fetch job status.'));
+            setPhase('done');
           }
-        } catch (err) {
-          stopPolling();
-          setUploadError(getErrorMessage(err, 'Failed to fetch job status.'));
-          setPhase('done');
-        }
-      }, POLL_INTERVAL_MS);
+        }, POLL_INTERVAL_MS);
+      };
+      scheduleNext();
     },
-    [stopPolling, onSuccess, finishWithErrors]
+    [stopPolling, onSuccess, loadErrorDetails]
   );
 
   const handleUpload = useCallback(async () => {
@@ -206,10 +245,13 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
   const isDone = phase === 'done';
   const progress = jobStatus?.progress;
   const hasErrors = jobStatus?.has_errors;
-  const isSystemFailure = isDone && jobStatus?.status === 'failed';
+  const createdCount = Math.max(progress?.succeeded ?? 0, jobStatus?.created_invoice_count ?? 0);
+  const showDetailedErrors = isDone && (hasErrors || errorRows.length > 0);
+  const isSystemFailure = isDone && jobStatus?.status === 'failed' && !showDetailedErrors;
 
   // Wider dialog when showing error table
-  const dialogWidth = isDone && hasErrors && errorRows.length > 0 ? 'sm:max-w-3xl' : 'sm:max-w-[500px]';
+  const dialogWidth =
+    showDetailedErrors && errorRows.length > 0 ? 'sm:max-w-3xl' : 'sm:max-w-[500px]';
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -239,7 +281,9 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
                   <div className="space-y-1">
                     <p className="text-sm font-medium">
                       Drop your CSV here or{' '}
-                      <span className="text-primary underline-offset-2 hover:underline">browse</span>
+                      <span className="text-primary underline-offset-2 hover:underline">
+                        browse
+                      </span>
                     </p>
                     <p className="text-xs text-muted-foreground">CSV files only, max 5 MB</p>
                   </div>
@@ -339,17 +383,7 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
           {/* ---- DONE ---- */}
           {isDone && (
             <div className="space-y-4">
-              {isSystemFailure ? (
-                <div className="flex flex-col items-center gap-3 py-4 text-center">
-                  <AlertCircle className="h-10 w-10 text-destructive" />
-                  <div>
-                    <p className="font-medium">Upload failed</p>
-                    <p className="text-sm text-muted-foreground">
-                      {uploadError || 'A system error occurred. Please try again.'}
-                    </p>
-                  </div>
-                </div>
-              ) : hasErrors ? (
+              {showDetailedErrors ? (
                 <>
                   {/* Summary bar */}
                   <div className="flex items-center gap-3 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3">
@@ -357,11 +391,17 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
                     <div className="flex-1 text-sm text-foreground">
                       <span className="font-medium">Completed with errors — </span>
                       <span className="text-muted-foreground">
-                        {progress?.succeeded ?? jobStatus?.created_invoice_count ?? 0} created,{' '}
-                        {progress?.failed ?? 0} failed
+                        {createdCount} created, {progress?.failed ?? errorRows.length} failed
                       </span>
                     </div>
                   </div>
+
+                  {uploadError && errorRows.length === 0 && (
+                    <Alert variant="destructive">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertDescription>{uploadError}</AlertDescription>
+                    </Alert>
+                  )}
 
                   {/* Error rows table */}
                   {errorRows.length > 0 && (
@@ -381,12 +421,22 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
                             {errorRows.map((row, i) => (
                               <TableRow key={i}>
                                 <TableCell className="text-muted-foreground">{row.row}</TableCell>
-                                <TableCell>{row.invoiceNumber || <span className="text-muted-foreground">—</span>}</TableCell>
-                                <TableCell>{row.customer || <span className="text-muted-foreground">—</span>}</TableCell>
-                                <TableCell>{row.project || <span className="text-muted-foreground">—</span>}</TableCell>
+                                <TableCell>
+                                  {row.invoiceNumber || (
+                                    <span className="text-muted-foreground">—</span>
+                                  )}
+                                </TableCell>
+                                <TableCell>
+                                  {row.customer || <span className="text-muted-foreground">—</span>}
+                                </TableCell>
+                                <TableCell>
+                                  {row.project || <span className="text-muted-foreground">—</span>}
+                                </TableCell>
                                 <TableCell className="text-destructive text-xs">
                                   {row.errors.split(';').map((e, j) => (
-                                    <span key={j} className="block">• {e.trim()}</span>
+                                    <span key={j} className="block">
+                                      • {e.trim()}
+                                    </span>
                                   ))}
                                 </TableCell>
                               </TableRow>
@@ -397,14 +447,23 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
                     </div>
                   )}
                 </>
+              ) : isSystemFailure ? (
+                <div className="flex flex-col items-center gap-3 py-4 text-center">
+                  <AlertCircle className="h-10 w-10 text-destructive" />
+                  <div>
+                    <p className="font-medium">Upload failed</p>
+                    <p className="text-sm text-muted-foreground">
+                      {uploadError || 'A system error occurred. Please try again.'}
+                    </p>
+                  </div>
+                </div>
               ) : (
                 <div className="flex flex-col items-center gap-3 py-4 text-center">
                   <CheckCircle2 className="h-10 w-10 text-emerald-600" />
                   <div>
                     <p className="font-medium">Upload successful</p>
                     <p className="text-sm text-muted-foreground">
-                      {jobStatus?.created_invoice_count ?? progress?.succeeded ?? 0} invoice(s)
-                      created successfully
+                      {createdCount} invoice(s) created successfully
                     </p>
                   </div>
                 </div>
@@ -434,13 +493,13 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
 
           {isDone && (
             <>
-              {(isSystemFailure || hasErrors) && (
+              {(isSystemFailure || showDetailedErrors) && (
                 <Button variant="outline" onClick={resetState}>
                   Try Again
                 </Button>
               )}
               <Button onClick={() => handleOpenChange(false)}>
-                {hasErrors && !isSystemFailure ? 'Close' : 'Done'}
+                {showDetailedErrors && !isSystemFailure ? 'Close' : 'Done'}
               </Button>
             </>
           )}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
+import { toast } from 'sonner';
 
 import ChatView from '@/components/dashboard/chat-view';
 import LandingView from '@/components/dashboard/landing-view';
@@ -50,6 +51,7 @@ export default function Dashboard() {
   const lastPersistedPayloadRef = useRef('');
   const persistTimeoutRef = useRef(null);
   const persistIdleCallbackRef = useRef(null);
+  const activeRequestRef = useRef(null);
 
   const { conversations, conversationOrder, activeConversationId } = useSelector(
     (state) => state.dashboardChat
@@ -343,18 +345,37 @@ export default function Dashboard() {
     }
   }, [routeConversationId, conversations, dispatch, navigate, hasHydrated]);
 
+  // Clear input value when navigating between conversations or back to landing
+  useEffect(() => {
+    setInputValue('');
+  }, [routeConversationId]);
+
   const handleInputChange = useCallback((event) => {
     // Store display format (with /variable) for UI consistency
     setInputValue(event.target.value);
   }, []);
 
+  const handleStopMessage = useCallback(() => {
+    if (activeRequestRef.current) {
+      activeRequestRef.current.abort();
+      activeRequestRef.current = null;
+    }
+  }, []);
+
   const handleSend = useCallback(
-    async (event) => {
-      if (event) {
-        event.preventDefault();
+    async (eventOrMessage) => {
+      // Handle both event objects and direct message strings
+      let messageToSend = inputValue;
+
+      if (typeof eventOrMessage === 'string') {
+        // Called with a message string directly (e.g., from resend)
+        messageToSend = eventOrMessage;
+      } else if (eventOrMessage?.preventDefault) {
+        // Called with an event object
+        eventOrMessage.preventDefault();
       }
 
-      const trimmed = inputValue.trim();
+      const trimmed = messageToSend.trim();
       if (!trimmed || isSending) {
         return;
       }
@@ -388,7 +409,7 @@ export default function Dashboard() {
 
       setIsSending(true);
       try {
-        await dispatch(
+        const request = dispatch(
           sendDashboardMessage({
             conversationId: targetConversationId,
             message: trimmed,
@@ -400,6 +421,9 @@ export default function Dashboard() {
             vaultKeys: allVaults?.map((v) => v.key) || [],
           })
         );
+        activeRequestRef.current = request;
+        await request;
+        activeRequestRef.current = null;
       } finally {
         setIsSending(false);
       }
@@ -429,6 +453,67 @@ export default function Dashboard() {
     [handleSend]
   );
 
+  // Message action handlers for Dashboard chat
+  const handleEditMessage = useCallback((message) => {
+    if (!message?.id) return;
+
+    // Get the message content
+    const content = message.content || message.data || '';
+
+    // Paste the content into the input as a new message
+    setInputValue(content);
+  }, []);
+
+  // Note: handleSaveEdit removed - edit now pastes to input instead of inline editing
+
+  // Note: handleCancelEdit removed - edit now pastes to input instead of inline editing
+  const handleRetryMessage = useCallback(
+    (message) => {
+      if (!conversation || !routeConversationId) return;
+
+      const messageIndex = conversation.messages.findIndex((m) => m.id === message.id);
+      if (messageIndex > 0) {
+        const previousMessage = conversation.messages[messageIndex - 1];
+        if (previousMessage.role === 'user') {
+          const content = previousMessage.content || previousMessage.data || '';
+
+          // Get original configuration from the assistant message metadata
+          const originalMetadata = message.metadata || {};
+          const originalProvider = originalMetadata.provider;
+          const originalModel = originalMetadata.model;
+          const originalDatabaseId = originalMetadata.databaseId || '';
+          const originalToolCategories = originalMetadata.toolCategories || [];
+          const originalAllowedTools = originalMetadata.allowedTools || [];
+          const originalVaultKeys = allVaults?.map((v) => v.key) || [];
+
+          // Send the previous user message with original configuration
+          setIsSending(true);
+          dispatch(
+            sendDashboardMessage({
+              conversationId: routeConversationId,
+              message: content,
+              provider: originalProvider,
+              model: originalModel,
+              databaseId: originalDatabaseId,
+              toolCategories: originalToolCategories,
+              allowedTools: originalAllowedTools,
+              vaultKeys: originalVaultKeys,
+            })
+          ).finally(() => {
+            setIsSending(false);
+          });
+
+          toast.info('Retrying message with original settings...');
+        }
+      }
+    },
+    [conversation, routeConversationId, dispatch, allVaults]
+  );
+
+  const handleShareMessage = useCallback(() => {
+    toast.success('Share functionality coming soon!');
+  }, []);
+
   if (!hasConversation) {
     return (
       <LandingView
@@ -437,6 +522,7 @@ export default function Dashboard() {
         onSubmit={handleSend}
         onKeyDown={handleComposerKeyDown}
         isSubmitting={isSubmitting}
+        onStopMessage={handleStopMessage}
         selectedModel={selectedModel}
         onSelectModel={setSelectedModel}
         modelSections={modelSections}
@@ -463,6 +549,7 @@ export default function Dashboard() {
       onInputChange={handleInputChange}
       onSubmit={handleSend}
       isSubmitting={isSubmitting}
+      onStopMessage={handleStopMessage}
       selectedModel={selectedModel}
       onSelectModel={setSelectedModel}
       modelSections={modelSections}
@@ -477,6 +564,9 @@ export default function Dashboard() {
       isDatabaseLoading={isDatabaseLoading}
       vaultVariables={allVaults}
       onVaultCreated={handleVaultCreated}
+      onEditMessage={handleEditMessage}
+      onRetryMessage={handleRetryMessage}
+      onShareMessage={handleShareMessage}
     />
   );
 }

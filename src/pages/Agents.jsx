@@ -1,18 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { IconDotsVertical, IconFolderCode } from '@tabler/icons-react';
+import { IconFolderCode } from '@tabler/icons-react';
 
 import { AgentIcon } from '@/components/agent-icon';
 import { AgentChatSidebar } from '@/components/agent/AgentChatSidebar';
 import { useAgentSidebar } from '@/components/app-layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import {
   Empty,
   EmptyContent,
@@ -118,7 +113,8 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
         {/* RIGHT SIDE OPTIONS MENU */}
         <div className="ml-auto flex items-start">
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+            {/* DO NOT DELETE as this will be implemented with RBAC*/}
+            {/* <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 aria-label="More options"
@@ -127,7 +123,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
               >
                 <IconDotsVertical className="h-4 w-4" />
               </button>
-            </DropdownMenuTrigger>
+            </DropdownMenuTrigger>*/}
 
             <DropdownMenuContent
               align="end"
