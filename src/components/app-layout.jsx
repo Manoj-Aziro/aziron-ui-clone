@@ -90,7 +90,7 @@ export function AppLayout({ children }) {
 
   // Close left sidebar automatically when navigating to settings routes
   useEffect(() => {
-    if (pathname?.startsWith('/setting')) {
+    if (pathname?.startsWith('/settings')) {
       setLeftSidebarOpen(false);
     }
   }, [pathname]);

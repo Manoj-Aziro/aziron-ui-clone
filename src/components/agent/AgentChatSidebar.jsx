@@ -947,7 +947,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               className="flex w-full justify-start"
                               role="status"
                               aria-live="polite"
-                              aria-label="loadingMessage"
                             >
                               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                                 <img

@@ -40,6 +40,10 @@ import { CreateVaultDialog } from '@/components/vault/CreateVaultDialog';
 import { useVaultValue } from '@/hooks/use-vault-value';
 import { debounce } from './utils';
 
+function escapeRegExp(string) {
+  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /**
  * Custom Mention Component with hover tooltip showing vault value
  */
@@ -395,7 +399,12 @@ function CustomValueSyncPlugin({ value, mentionData, mentionTrigger }) {
 
         if (normalizedValue.length > 0) {
           // Parse the text for mentions and create appropriate nodes
-          const mentionRegex = /\{\{([A-Z_][A-Z0-9_]*)\}\}/g;
+
+          const escapedTrigger = escapeRegExp(mentionTrigger);
+          const mentionRegex =
+            mentionTrigger === '{{'
+              ? new RegExp('\\{\\{([A-Z_][A-Z0-9_]*)\\}\\}', 'g')
+              : new RegExp(escapedTrigger + '([A-Z_][A-Z0-9_]*)', 'g');
 
           // Create a map of valid mention keys for quick lookup
           const validMentionKeys = new Set(mentionData?.map((item) => item.value) || []);
@@ -653,7 +662,8 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
       const trigger = this.getTrigger();
       const value = this.getValue();
       const baseText = `${trigger}${value}`;
-      return trigger === '{{' ? `${baseText}}}` : baseText;
+      const closing = trigger === '{{' ? '}}' : '';
+      return `${baseText}${closing}`;
     };
 
     return {

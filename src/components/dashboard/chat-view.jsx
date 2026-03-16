@@ -98,12 +98,7 @@ function ChatView({
             />
           ))}
           {conversation.status === 'loading' && (
-            <div
-              className="flex w-full justify-start"
-              role="status"
-              aria-live="polite"
-              aria-label="loadingMessage"
-            >
+            <div className="flex w-full justify-start" role="status" aria-live="polite">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
                 <span className="font-medium text-muted-foreground">
