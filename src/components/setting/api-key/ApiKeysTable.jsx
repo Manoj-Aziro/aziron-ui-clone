@@ -8,13 +8,14 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { MoreHorizontal, ArrowDownUp, Eye, Users, Edit, Ban, Trash2 } from 'lucide-react';
+import { MoreHorizontal, Eye, Users, Edit, Ban, Trash2 } from 'lucide-react';
 import ConfirmDeleteApiKeyDialog from './ConfirmDeleteApiKeyDialog';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { ProviderIcon } from '@/components/icons/provider-icon';
+import { ArrowDownAZIcon, ArrowDownUpIcon, ArrowDownZAIcon } from '@/components/ui/sort-icons';
 import {
   Table,
   TableBody,
@@ -229,7 +230,7 @@ function ApiKeysTable({
       {
         header: 'Key Name',
         accessorKey: 'key_name',
-        enableSorting: false,
+        enableSorting: true,
         size: 4,
         minSize: 150,
         cell: ({ row }) => (
@@ -371,11 +372,17 @@ function ApiKeysTable({
                       }
                     >
                       <div
-                        className={`flex items-center gap-1 ${header.column.getCanSort() ? 'cursor-pointer' : ''}`}
+                        className={`group flex items-center gap-1 ${header.column.getCanSort() ? 'cursor-pointer select-none' : ''}`}
                       >
                         {flexRender(header.column.columnDef.header, header.getContext())}
                         {header.column.getCanSort() && (
-                          <ArrowDownUp className={`h-4 w-4 transition-opacity`} />
+                          <span
+                            className={`${header.column.getIsSorted() ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                          >
+                            {header.column.getIsSorted() === 'asc' && <ArrowDownAZIcon />}
+                            {header.column.getIsSorted() === 'desc' && <ArrowDownZAIcon />}
+                            {!header.column.getIsSorted() && <ArrowDownUpIcon />}
+                          </span>
                         )}
                       </div>
                     </TableHead>

@@ -9,7 +9,8 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Eye, EyeOff, Copy, MoreHorizontal, ArrowDownUp, Edit, Trash2 } from 'lucide-react';
+import { Eye, EyeOff, Copy, MoreHorizontal, Edit, Trash2 } from 'lucide-react';
+import { ArrowDownAZIcon, ArrowDownUpIcon, ArrowDownZAIcon } from '@/components/ui/sort-icons';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -41,26 +42,28 @@ function ActionMenu({ row, onEdit, onDelete }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Actions" className="w-7 h-7 rounded">
+        <Button variant="ghost" size="icon" aria-label="Actions" className="w-7 h-7 rounded px-1">
           <MoreHorizontal className="h-4 w-4" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-32 p-1">
-        <button
-          className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+      <PopoverContent align="end" className="w-32 p-1 space-y-1">
+        <Button
+          variant="outline"
+          className="w-full justify-start gap-2 pb-2 text-start rounded-md border-0 bg-unset hover:bg-muted"
           onClick={handleEdit}
         >
           <Edit className="h-4 w-4" />
           Edit
-        </button>
+        </Button>
         <div className="my-1 h-px bg-border" />
-        <button
-          className="w-full text-left px-3 py-2 hover:bg-muted text-destructive rounded text-sm flex items-center gap-2"
+        <Button
+          variant="outline"
+          className="w-full gap-2 justify-start pb-2 text-start text-destructive rounded-md border-0 bg-unset hover:bg-muted hover:text-destructive"
           onClick={onDelete}
         >
           <Trash2 className="h-4 w-4" />
           Delete
-        </button>
+        </Button>
       </PopoverContent>
     </Popover>
   );
@@ -170,7 +173,7 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
         header: 'Key Name',
         accessorKey: 'key',
         cell: ({ getValue }) => <span className="w-full">{getValue()}</span>,
-        size: 2,
+        size: 2.5,
       },
       { header: 'Value', accessorKey: 'value', cell: (props) => <ValueCell {...props} />, size: 3 },
       {
@@ -193,14 +196,7 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
         size: 1.5,
       },
       {
-        header: () => (
-          <div className="flex items-center gap-1">
-            Created On
-            <div className="flex flex-col">
-              <ArrowDownUp className="h-4 ml-2" />
-            </div>
-          </div>
-        ),
+        header: 'Created On',
         accessorKey: 'created_at',
         cell: (props) => <DateCell {...props} />,
         size: 2,
@@ -214,7 +210,7 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
             onDelete={() => onDelete({ key: row.original.key })}
           />
         ),
-        size: 1,
+        size: 0.5,
       },
     ],
     [onEdit, onDelete]
@@ -280,9 +276,18 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
                       }
                     >
                       <div
-                        className={`flex items-center gap-1 ${header.column.getCanSort() ? 'cursor-pointer' : ''}`}
+                        className={`group flex items-center gap-1 ${header.column.getCanSort() ? 'cursor-pointer select-none' : ''}`}
                       >
                         {flexRender(header.column.columnDef.header, header.getContext())}
+                        {header.column.getCanSort() && (
+                          <span
+                            className={`${header.column.getIsSorted() ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+                          >
+                            {header.column.getIsSorted() === 'asc' && <ArrowDownAZIcon />}
+                            {header.column.getIsSorted() === 'desc' && <ArrowDownZAIcon />}
+                            {!header.column.getIsSorted() && <ArrowDownUpIcon />}
+                          </span>
+                        )}
                       </div>
                     </TableHead>
                   ))}

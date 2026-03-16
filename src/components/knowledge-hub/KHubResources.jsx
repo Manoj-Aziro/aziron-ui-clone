@@ -1,12 +1,11 @@
 /* eslint-disable react-hooks/incompatible-library */
-import { useRef, useState } from 'react';
-
+import { useMemo, useRef, useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { KHUB_RESOURCES } from '@/constants';
 import { cn } from '@/lib/utils';
 import { setResourcesData, toggleInitialPage } from '@/redux/slices/kHubSlice';
 import { getVectorDatabases } from '@/services/apiService';
-import { PopoverClose } from '@radix-ui/react-popover';
 import { useSuspenseQuery } from '@tanstack/react-query';
 import {
   flexRender,
@@ -16,15 +15,17 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowUpDown, MoreHorizontal, Trash2 } from 'lucide-react';
+import { MoreHorizontal, Trash2, Edit } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import Text from '../ui/text';
-import { deleteKnowledgeHub, POPOVER_BTNS, sortObj } from './comp/const';
+import { deleteKnowledgeHub, handleViewOrEdit } from './comp/const';
 import { formatToDDMMYYYY } from './utils';
+import { setSelectedHubs } from '@/redux/slices/kHubSlice';
+import { ArrowDownAZIcon, ArrowDownUpIcon, ArrowDownZAIcon } from '@/components/ui/sort-icons';
 
 async function getVecDbOrDispatch(dispatch) {
   const {
@@ -41,6 +42,7 @@ export default function KHubResources() {
   const dispatch = useDispatch();
 
   const [sorting, setSorting] = useState([]);
+  const [rowSelection, setRowSelection] = useState({});
   const { data } = useSuspenseQuery({
     queryKey: [KHUB_RESOURCES],
     queryFn: async () => await getVecDbOrDispatch(dispatch),
@@ -55,13 +57,21 @@ export default function KHubResources() {
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     onSortingChange: setSorting,
+    onRowSelectionChange: setRowSelection,
     state: {
       sorting,
+      rowSelection,
     },
   });
 
   const tableContainerRef = useRef(null);
   const rows = table.getRowModel().rows;
+  const selectedRows = table.getSelectedRowModel().rows;
+  const selectedHubs = useMemo(
+    () => selectedRows.map((row) => row.original).filter(Boolean),
+    [selectedRows]
+  );
+  const selectionResetToken = useSelector((state) => state.kHub.selectionResetToken);
   // @ts-expect-error React compiler does not support TanStack Virtual yet.
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
@@ -69,6 +79,14 @@ export default function KHubResources() {
     estimateSize: () => 56,
     overscan: 8,
   });
+
+  useEffect(() => {
+    setRowSelection({});
+  }, [selectionResetToken]);
+
+  useEffect(() => {
+    dispatch(setSelectedHubs(selectedHubs));
+  }, [dispatch, selectedHubs]);
 
   return (
     <div className="px-8 max-w-full flex flex-col gap-4 mt-6">
@@ -102,22 +120,33 @@ export default function KHubResources() {
                       {header.isPlaceholder ? null : (
                         <div
                           className={cn(
-                            'flex items-center gap-2',
+                            'group flex items-center gap-2',
                             header.column.getCanSort() && 'cursor-pointer select-none'
                           )}
                         >
                           <span>
                             {flexRender(header.column.columnDef.header, header.getContext())}
                           </span>
-                          {/* {header.column.getCanSort() && (
-                            <span className="inline-flex h-4 w-4 text-muted-foreground">
-                              {header.column.getIsSorted() ? (
-                                sortObj[header.column.getIsSorted()]
-                              ) : (
-                                <ArrowUpDown className="h-4 w-4" />
+                          {header.column.getCanSort() && (
+                            <span
+                              className={cn(
+                                'inline-flex h-4 w-4 items-center justify-center transition-opacity duration-150',
+                                header.column.getIsSorted()
+                                  ? 'opacity-100'
+                                  : 'opacity-0 group-hover:opacity-100'
+                              )}
+                            >
+                              {header.column.getIsSorted() === 'asc' && (
+                                <ArrowDownAZIcon className="h-4 w-4" />
+                              )}
+                              {header.column.getIsSorted() === 'desc' && (
+                                <ArrowDownZAIcon className="h-4 w-4" />
+                              )}
+                              {!header.column.getIsSorted() && (
+                                <ArrowDownUpIcon className="h-4 w-4" />
                               )}
                             </span>
-                          )} */}
+                          )}
                         </div>
                       )}
                     </TableHead>
@@ -190,6 +219,7 @@ export default function KHubResources() {
 
 function KHubActions({ info }) {
   const dispatch = useDispatch();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const resource = info.row.original;
@@ -206,32 +236,42 @@ function KHubActions({ info }) {
     }
   };
 
-  const handleAction = (btn) => {
-    if (btn.key === 'delete') {
-      setConfirmOpen(true);
-      return;
-    }
+  const handleEdit = () => {
+    handleViewOrEdit(info, dispatch, 'edit');
+    setMenuOpen(false);
+  };
 
-    btn.onClick?.(info, dispatch);
+  const handleDelete = () => {
+    setMenuOpen(false);
+    setConfirmOpen(true);
   };
 
   return (
     <>
-      <Popover>
+      <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Actions" className="w-7 h-7 rounded">
-
+          <Button variant="ghost" size="icon" aria-label="Actions" className="w-7 h-7 rounded">
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-32 p-1">
-          {POPOVER_BTNS.map((btn) => (
-            <PopoverClose asChild key={btn.key}>
-              <Button variant="outline" onClick={() => handleAction(btn)} className={btn.className}>
-                {btn.label}
-              </Button>
-            </PopoverClose>
-          ))}
+        <PopoverContent align="end" className="w-32 p-1 space-y-1">
+          <Button
+            variant="outline"
+            className="w-full justify-start gap-2 pb-2 text-start rounded-md border-0 bg-unset hover:bg-muted"
+            onClick={handleEdit}
+          >
+            <Edit className="h-4 w-4" />
+            Edit
+          </Button>
+          <div className="my-1 h-px bg-border" />
+          <Button
+            variant="outline"
+            className="w-full gap-2 justify-start pb-2 text-start text-destructive rounded-md border-0 bg-unset hover:bg-muted hover:text-destructive"
+            onClick={handleDelete}
+          >
+            <Trash2 className="h-4 w-4" />
+            Delete
+          </Button>
         </PopoverContent>
       </Popover>
 
@@ -263,6 +303,28 @@ KHubActions.propTypes = {
 };
 
 const columns = [
+  {
+    id: 'select',
+    header: ({ table }) => (
+      <Checkbox
+        checked={table.getIsAllPageRowsSelected()}
+        onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+        aria-label="Select all knowledge hubs"
+        className="border-border"
+      />
+    ),
+    cell: ({ row }) => (
+      <Checkbox
+        checked={row.getIsSelected()}
+        onCheckedChange={(value) => row.toggleSelected(!!value)}
+        aria-label="Select knowledge hub"
+        className="border-border"
+      />
+    ),
+    enableSorting: false,
+    enableHiding: false,
+    meta: { flex: 0.5, align: 'center' },
+  },
   {
     accessorKey: 'name',
     cell: (info) => <Text>{info.getValue() || 'N/A'}</Text>,

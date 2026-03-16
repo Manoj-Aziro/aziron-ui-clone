@@ -20,10 +20,10 @@ export const ROUTE_BREADCRUMBS = [
   },
 
   // Dashboard conversation
-  {
-    path: '/dashboard/:conversationId',
-    breadcrumbs: [{ title: 'Dashboard', href: '/dashboard' }, { title: 'Conversation' }],
-  },
+  // {
+  //   path: '/dashboard/:conversationId',
+  //   breadcrumbs: [{ title: 'Dashboard', href: '/dashboard' }, { title: 'Conversation' }],
+  // },
 
   // Settings nested pages
   {

@@ -1118,10 +1118,10 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 );
                               }}
                               onKeyDown={handleKeyDown}
-                              placeholder={`Message ${agentName}...`}
+                              placeholder={`Ask anything, or describe your task…`}
                               mentionData={mentionData}
                               menuHeader={'Vault Variables'}
-                              mentionTrigger={'/'}
+                              mentionTrigger={'{{'}
                               className={cn('border-0 focus-visible:ring-0')}
                               onVaultCreated={handleVaultCreated}
                             />
@@ -1181,7 +1181,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   selectedFiles.length === 0
                                 }
                                 size="icon"
-                                className="h-8 w-8"
+                                className="h-8 w-8 rounded-full"
                                 aria-label={
                                   isSending || isUploading ? 'Stop message' : 'Send message'
                                 }

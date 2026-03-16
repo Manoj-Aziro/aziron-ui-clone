@@ -17,6 +17,8 @@ const initialState = {
   resource: null,
   fileValidationError: null,
   isLoading: false,
+  selectedHubs: [],
+  selectionResetToken: 0,
 };
 
 const kHubSlice = createSlice({
@@ -70,6 +72,12 @@ const kHubSlice = createSlice({
     setIsLoading(state, action) {
       state.isLoading = action.payload;
     },
+    setSelectedHubs(state, action) {
+      state.selectedHubs = action.payload || [];
+    },
+    incrementSelectionResetToken(state) {
+      state.selectionResetToken += 1;
+    },
   },
 });
 
@@ -85,6 +93,8 @@ export const {
   setResource,
   setFileValidationError,
   setIsLoading,
+  setSelectedHubs,
+  incrementSelectionResetToken,
 } = kHubSlice.actions;
 
 export default kHubSlice.reducer;

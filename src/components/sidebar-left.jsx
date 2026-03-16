@@ -9,6 +9,8 @@ import {
   KeySquare,
   Settings,
   LogOut,
+  Vault,
+  Bot,
 } from 'lucide-react';
 
 import {
@@ -73,7 +75,7 @@ const DEFAULT_DATA = {
         {
           title: 'Agents',
           url: `/agents?${AGNT_CHAT_PAN_STAT}=${encodeURIComponent(ZERO)}`,
-          icon: ComputerIcon,
+          icon: Bot,
           description: 'Create and oversee your team of virtual professionals.',
         },
         {
@@ -106,7 +108,7 @@ const DEFAULT_DATA = {
         {
           title: 'Vaults',
           url: '/vaults',
-          icon: KeySquare,
+          icon: Vault,
         },
         {
           title: 'Connectors',
@@ -268,12 +270,12 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                 className={cn('min-w-[10rem]', isCollapsed && 'translate-x-4')}
               >
                 <DropdownMenuItem onSelect={handleOpenSettings}>
-            <Settings className="h-4 w-4" />
+                  <Settings className="h-4 w-4" />
                   <span>Settings</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={handleLogout}>
-            <LogOut className="h-4 w-4"/>
+                  <LogOut className="h-4 w-4" />
                   <span>Log out</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>

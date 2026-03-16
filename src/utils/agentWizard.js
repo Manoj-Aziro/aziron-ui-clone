@@ -120,11 +120,10 @@ export function validateGeneral(values) {
   // Validate quick prompts - only validate non-empty prompts
   if (values?.quickPrompts && values.quickPrompts.length > 0) {
     for (let i = 0; i < values.quickPrompts.length; i++) {
-      const hasLabel = values.quickPrompts[i].label?.trim();
-      const hasPrompt = values.quickPrompts[i].prompt?.trim();
-
+      const hasLabel = values.quickPrompts[i]?.label?.trim();
+      const hasPrompt = values.quickPrompts[i]?.prompt?.trim();
       // If either field has content, both must be filled
-      if ((hasLabel || hasPrompt) && (!hasLabel || !hasPrompt)) {
+      if (!hasLabel || !hasPrompt) {
         errors.quickPrompts = `Quick prompt ${i + 1}: Both label and prompt are required`;
         break;
       }

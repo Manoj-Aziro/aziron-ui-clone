@@ -82,7 +82,7 @@ function LandingView({
                 placeholder="Hi there! I'm your internal AI assistant. How can I make your day easier?"
                 className="border-0 bg-transparent text-base text-left placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
                 mentionData={mentionData}
-                mentionTrigger="/"
+                mentionTrigger="{{"
                 menuHeader="Vault Variables"
                 onVaultCreated={onVaultCreated}
               />
