@@ -1,7 +1,9 @@
 import { tabsList } from '@/components/knowledge-hub/comp/tabs-list';
-import { removeDb } from '@/components/knowledge-hub/utils';
-import { DB_NAME } from '@/constants';
-import { createSlice } from '@reduxjs/toolkit';
+import { removeDb, formatToDDMMYYYY, initDB } from '@/components/knowledge-hub/utils';
+import { DB_NAME, STORE_NAME } from '@/constants';
+import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import apiClient from '@/lib/apiClient';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 
 const initialState = {
   /**
@@ -16,7 +18,60 @@ const initialState = {
   resource: null,
   fileValidationError: null,
   isLoading: false,
+  isFetchingFiles: false,
+  fetchFilesError: null,
 };
+
+/**
+ * Async thunk to fetch files from API and IndexedDB
+ * Combines server-side collections with local IndexedDB files
+ */
+export const fetchKHubFiles = createAsyncThunk(
+  'kHub/fetchFiles',
+  async ({ resourceId, mode }, { dispatch, rejectWithValue }) => {
+    try {
+      // Skip if in ADD mode
+      if (mode === FILE_UPLOAD_MODE.ADD) {
+        return [];
+      }
+
+      // Fetch API and IndexedDB data in parallel
+      const [apiResponse, db] = await Promise.all([
+        apiClient.get(`/api/v1/vectordb/${resourceId}/collections`),
+        initDB(DB_NAME),
+      ]);
+
+      // Format API data
+      const formattedData = apiResponse.data.data.collections.map((e) => ({
+        name: e?.name || 'N/A',
+        size: e?.metadata?.file_size || null,
+        date: formatToDDMMYYYY(e?.created_at) || 'N/A',
+        id: e?.id,
+        status: e?.files?.[0]?.status,
+        isChecked: false,
+      }));
+
+      // Get IndexedDB data (readonly transaction for better performance)
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const dataFromStore = await tx.objectStore(STORE_NAME).getAll();
+
+      // Format IndexedDB data
+      const serializedData = dataFromStore.map((e) => ({
+        name: e?.name || 'N/A',
+        size: e?.size || null,
+        date: formatToDDMMYYYY(e?.date) || 'N/A',
+        id: e?.id,
+        isChecked: false,
+      }));
+
+      // Combine and return both datasets
+      return [...formattedData, ...serializedData];
+    } catch (error) {
+      console.error('Failed to fetch KHub files:', error);
+      return rejectWithValue(error.response?.data?.message || 'Failed to fetch files');
+    }
+  }
+);
 
 const kHubSlice = createSlice({
   name: 'kHub',
@@ -46,7 +101,6 @@ const kHubSlice = createSlice({
         state.tableData = [];
         removeDb(DB_NAME);
         state.resource = null;
-        // state.tabValue = tabsList[0].val;
         state.fileValidationError = null;
       }
       state.isModalOpen = action.payload;
@@ -69,6 +123,26 @@ const kHubSlice = createSlice({
     setIsLoading(state, action) {
       state.isLoading = action.payload;
     },
+  },
+  extraReducers: (builder) => {
+    builder
+      // Handle fetchKHubFiles pending
+      .addCase(fetchKHubFiles.pending, (state) => {
+        state.isFetchingFiles = true;
+        state.fetchFilesError = null;
+      })
+      // Handle fetchKHubFiles fulfilled
+      .addCase(fetchKHubFiles.fulfilled, (state, action) => {
+        state.isFetchingFiles = false;
+        state.tableData = action.payload;
+        state.fetchFilesError = null;
+      })
+      // Handle fetchKHubFiles rejected
+      .addCase(fetchKHubFiles.rejected, (state, action) => {
+        state.isFetchingFiles = false;
+        state.fetchFilesError = action.payload;
+        state.tableData = [];
+      });
   },
 });
 

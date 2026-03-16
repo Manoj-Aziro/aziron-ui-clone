@@ -161,11 +161,6 @@ export async function delCollnsNdInvalQry(resourceId, collectionIds) {
     await apiClient.delete(`/api/v1/vectordb/${resourceId}/collections/batch`, {
       data: { collection_ids: collectionIds },
     });
-
-    queryClient.invalidateQueries({
-      queryKey: [K_HUB_ACTIONS_FILES],
-      refetchType: 'all',
-    });
   } catch (error) {
     logIfNotProd('Error deleting collections:', error);
     throw error;

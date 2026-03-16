@@ -78,7 +78,7 @@ export default function FileListHeader() {
                   await tx.done;
 
                   if (arr.length > 0) {
-                    dispatch(clearData());
+                    // dispatch(clearData());
 
                     await delCollnsNdInvalQry(
                       resource.id,
