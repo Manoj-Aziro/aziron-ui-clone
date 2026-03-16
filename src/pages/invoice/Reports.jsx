@@ -31,8 +31,9 @@ const REPORTS = [
   },
   {
     id: 'division-revenue',
-    title: 'Division Revenue',
-    description: 'Review customer revenue totals with project-wise breakdown for each division',
+    title: 'Month on Month Revenue Report',
+    description:
+      'Review customer revenue totals with project-wise breakdown across a selected month range',
     icon: Building2,
     path: '/invoice-reports/division-revenue',
     color: 'text-cyan-600',

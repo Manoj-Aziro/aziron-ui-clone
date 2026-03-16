@@ -81,13 +81,12 @@ export default function RevenueReport() {
     // TODO: Implement CSV export
     toast.info('Export feature coming soon');
   };
-
   const revenueData = Array.isArray(revenue?.data)
     ? revenue.data
     : Array.isArray(revenue)
       ? revenue
       : [];
-  const totalRevenue = revenueData.reduce((sum, item) => sum + item.revenue, 0);
+  const totalRevenue = revenueData.reduce((sum, item) => sum + item.total_revenue, 0);
   const averageRevenue = revenueData.length > 0 ? totalRevenue / revenueData.length : 0;
 
   // Custom tooltip for charts
@@ -100,11 +99,9 @@ export default function RevenueReport() {
             <span className="text-muted-foreground">Revenue: </span>
             <span className="font-medium">₹{payload[0].value.toLocaleString()}</span>
           </p>
-          {payload[0].payload.invoice_count && (
-            <p className="text-sm text-muted-foreground">
-              {payload[0].payload.invoice_count} invoice(s)
-            </p>
-          )}
+          <p className="text-sm text-muted-foreground">
+            {payload[0]?.payload.total_invoices || 0} invoice(s)
+          </p>
         </div>
       );
     }
@@ -112,7 +109,7 @@ export default function RevenueReport() {
   };
 
   const columns = [
-    columnHelper.accessor('group', {
+    columnHelper.accessor('period', {
       header:
         filters.group_by === 'month'
           ? 'Month'
@@ -121,11 +118,11 @@ export default function RevenueReport() {
             : 'Team',
       cell: (info) => <span className="font-medium">{info.getValue()}</span>,
     }),
-    columnHelper.accessor('revenue', {
+    columnHelper.accessor('total_revenue', {
       header: 'Revenue',
       cell: (info) => <CurrencyDisplay amount={info.getValue()} currency="INR" />,
     }),
-    columnHelper.accessor('invoice_count', {
+    columnHelper.accessor('total_invoices', {
       header: '# of Invoices',
       cell: (info) => <span className="text-center w-full block">{info.getValue()}</span>,
     }),
@@ -133,7 +130,7 @@ export default function RevenueReport() {
       id: 'percentage',
       header: '% of Total',
       cell: (props) => {
-        const percentage = totalRevenue > 0 ? (props.row.original.revenue / totalRevenue) * 100 : 0;
+        const percentage = totalRevenue > 0 ? (props.row.original.total_revenue / totalRevenue) * 100 : 0;
         return <span className="text-muted-foreground">{percentage.toFixed(1)}%</span>;
       },
     }),
@@ -251,7 +248,7 @@ export default function RevenueReport() {
               {filters.group_by === 'month' ? (
                 <LineChart data={revenueData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="group" stroke="var(--muted-foreground)" fontSize={12} />
+                  <XAxis dataKey="period" stroke="var(--muted-foreground)" fontSize={12} />
                   <YAxis
                     stroke="var(--muted-foreground)"
                     fontSize={12}
@@ -261,7 +258,7 @@ export default function RevenueReport() {
                   <Legend />
                   <Line
                     type="monotone"
-                    dataKey="revenue"
+                    dataKey="total_revenue"
                     name="Revenue"
                     stroke="var(--chart-1)"
                     strokeWidth={2}
@@ -271,7 +268,7 @@ export default function RevenueReport() {
               ) : (
                 <BarChart data={revenueData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-                  <XAxis dataKey="group" stroke="var(--muted-foreground)" fontSize={12} />
+                  <XAxis dataKey="period" stroke="var(--muted-foreground)" fontSize={12} />
                   <YAxis
                     stroke="var(--muted-foreground)"
                     fontSize={12}
@@ -280,7 +277,7 @@ export default function RevenueReport() {
                   <Tooltip content={<CustomTooltip />} />
                   <Legend />
                   <Bar
-                    dataKey="revenue"
+                    dataKey="total_revenue"
                     name="Revenue"
                     fill="var(--chart-3)"
                     radius={[4, 4, 0, 0]}
