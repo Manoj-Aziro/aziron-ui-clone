@@ -11,15 +11,16 @@ import {
 import Text from '@/components/ui/text';
 
 import { Tabs } from '@/components/ui/tabs';
-import { toggleModal } from '@/redux/slices/kHubSlice';
+import { setTabValue, toggleModal } from '@/redux/slices/kHubSlice';
 import { TabsContent } from '@radix-ui/react-tabs';
 import { useDispatch, useSelector } from 'react-redux';
 
-import { K_H_UPLOAD, MAX_FILE_SIZE_MB, MB } from '@/constants';
+import { K_H_UPLOAD, K_HUB_ACTIONS_FILES, MAX_FILE_SIZE_MB, MB } from '@/constants';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import PropTypes from 'prop-types';
 import { tabsList } from './comp/tabs-list';
 import { handleInput } from './utils/form-utils';
+import { queryClient } from '@/main';
 
 export default function KnowledgeHubInitial({ isTitleBtn = true }) {
   const dispatch = useDispatch();
@@ -39,6 +40,8 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
           if (open) return;
 
           dispatch(toggleModal(null));
+          queryClient.invalidateQueries({ queryKey: [K_HUB_ACTIONS_FILES] });
+          // dispatch(stat)
         }}
       >
         <DialogTrigger asChild>
@@ -48,6 +51,7 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
             variant="primary"
             onClick={() => {
               dispatch(toggleModal(FILE_UPLOAD_MODE.ADD));
+              dispatch(setTabValue(tabsList[0].val));
             }}
           >
             <span>+</span>
@@ -60,17 +64,6 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
 
         <DialogContent className="overflow-auto lg:max-w-3xl">
           <DialogHeader>
-            {mode !== FILE_UPLOAD_MODE.EDIT && (
-              <>
-                <DialogTitle>Create Knowledge Hub</DialogTitle>
-
-                <DialogDescription>
-                  Store the files and knowledge your AI agents will use for answering questions,
-                  reasoning, and workflows.
-                </DialogDescription>
-              </>
-            )}
-
             <input
               //? Reason: the file input wasn't reliably triggering onChange when re-selecting files with the same filenames.
               //? Using a randomized key forces React to remount the input so selecting files with identical names still fires the handler.
@@ -82,7 +75,7 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
               accept=".csv,.txt,.pdf,.docx,.xlsx"
               multiple
               size={MAX_FILE_SIZE_MB * MB}
-              onChange={(e) => handleInput(e, tableData, dispatch, mode)}
+              onChange={(e) => handleInput(e, tableData, dispatch)}
               hidden
             />
           </DialogHeader>

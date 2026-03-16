@@ -172,7 +172,7 @@ export async function delCollnsNdInvalQry(resourceId, collectionIds) {
   }
 }
 
-export async function handleInput(e, tableData, dispatch, mode) {
+export async function handleInput(e, tableData, dispatch) {
   dispatch(setFileValidationError(null));
   try {
     const files = e?.target?.files || e;
@@ -207,9 +207,7 @@ export async function handleInput(e, tableData, dispatch, mode) {
 
     dispatch(addFilesFromFolders([...tableData, ...enrichedFiles]));
 
-    if (mode === FILE_UPLOAD_MODE.ADD) {
-      dispatch(setTabValue(tabsList[1].val));
-    }
+    dispatch(setTabValue(tabsList[3].val));
   } catch (err) {
     dispatch(setFileValidationError(err.message));
   }

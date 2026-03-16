@@ -46,7 +46,7 @@ const kHubSlice = createSlice({
         state.tableData = [];
         removeDb(DB_NAME);
         state.resource = null;
-        state.tabValue = tabsList[0].val;
+        // state.tabValue = tabsList[0].val;
         state.fileValidationError = null;
       }
       state.isModalOpen = action.payload;

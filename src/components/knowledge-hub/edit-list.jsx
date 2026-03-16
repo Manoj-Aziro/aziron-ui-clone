@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import Flex from '../ui/flex';
 import FileListHeader from './comp/files-list-header';
 import FilesListTable from './files-list-table';
-import { DialogClose, DialogFooter } from '../ui/dialog';
+import { DialogClose, DialogDescription, DialogFooter, DialogTitle } from '../ui/dialog';
 import { Button } from '../ui/button';
 import EditableInput from './comp/editable-input';
 import EditableTextarea from './comp/editable-textarea';
@@ -22,10 +22,16 @@ import {
 import { uploadFiles } from './utils/form-utils';
 import { queryClient } from '@/main';
 import { toggleModal } from '@/redux/slices/kHubSlice';
+import KhFooter from './kh-footer';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 
 export default function EditList() {
   const dispatch = useDispatch();
-  const { resource, isLoading: reduxLoading } = useSelector((state) => state.kHub);
+  const {
+    resource,
+    isLoading: reduxLoading,
+    isModalOpen: mode,
+  } = useSelector((state) => state.kHub);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const methods = useForm({
@@ -111,31 +117,38 @@ export default function EditList() {
     <Flex className="flex-col gap-2">
       <FormProvider {...methods}>
         <form className="flex flex-col gap-2" onSubmit={handleSubmit(onSubmit)}>
-          <div>
-            <EditableInput id="k-h-edit-input" name="name" placeholder="Enter Knowledge Hub Name" />
+          {mode === FILE_UPLOAD_MODE.ADD && (
+            <>
+              <DialogTitle>Create Knowledge Hub</DialogTitle>
 
-            <EditableTextarea
-              id="k-h-edit-textarea"
-              name="description"
-              placeholder="Enter description"
-            />
-          </div>
+              <DialogDescription>
+                Store the files and knowledge your AI agents will use for answering questions,
+                reasoning, and workflows.
+              </DialogDescription>
+            </>
+          )}
+
+          {mode === FILE_UPLOAD_MODE.EDIT && (
+            <div>
+              <EditableInput
+                id="k-h-edit-input"
+                name="name"
+                placeholder="Enter Knowledge Hub Name"
+              />
+
+              <EditableTextarea
+                id="k-h-edit-textarea"
+                name="description"
+                placeholder="Enter description"
+              />
+            </div>
+          )}
 
           <FileListHeader />
 
           <FilesListTable />
 
-          <DialogFooter className="flex flex-col md:flex-row justify-end">
-            <DialogClose asChild>
-              <Button type="button" variant="outline">
-                Cancel
-              </Button>
-            </DialogClose>
-
-            <Button type="submit" variant="primary">
-              {loading ? 'Updating...' : 'Update Knowledge Hub'}
-            </Button>
-          </DialogFooter>
+          <KhFooter loading={loading} />
         </form>
       </FormProvider>
     </Flex>

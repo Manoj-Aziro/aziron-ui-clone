@@ -7,24 +7,26 @@ import { clearData, removeTableDataById } from '@/redux/slices/kHubSlice';
 import { delCollnsNdInvalQry, handleInput } from '../utils/form-utils';
 import { queryClient } from '@/main';
 import DropZone from '@/components/drop-zone';
-import { Upload } from 'lucide-react';
+import { TriangleAlert, Upload } from 'lucide-react';
 // import { getMode } from '../utils/edit-modal';
 import { useMemo } from 'react';
 import Text from '@/components/ui/text';
+import { useState } from 'react';
 
 export default function FileListHeader() {
   const dispatch = useDispatch();
   const { tableData, resource, isModalOpen: mode } = useSelector((state) => state.kHub);
+  const [isDelMany, setIsDelMany] = useState(false);
 
   const { isChecked, totSize } = useMemo(() => {
     const acc = tableData.reduce(
       (acc, file) => {
         acc.totByteSize += file.size ?? 0;
 
-        if (!acc.isChecked && file.isChecked) acc.isChecked = true;
+        if (file.isChecked) acc.isChecked++;
         return acc;
       },
-      { totByteSize: 0, isChecked: false }
+      { totByteSize: 0, isChecked: 0 }
     );
 
     return {
@@ -35,65 +37,106 @@ export default function FileListHeader() {
 
   return (
     <Flex className="justify-between items-center">
-      <Text>
-        <span>Total Files: {tableData.length} | Total Size:</span>
+      {isDelMany && (
+        <Flex className="justify-between items-center w-full p-4 rounded-md border border-border">
+          <Text className="flex gap-2 items-center">
+            <span>
+              <TriangleAlert className="text-destructive" size={16} />
+            </span>
 
-        <span>{totSize === null ? '-' : totSize}</span>
-      </Text>
+            <span>Delete this {isChecked} file(s) selected?</span>
+          </Text>
 
-      <Flex className="gap-2">
-        {isChecked && (
-          <Button
-            type="button"
-            onClick={async () => {
-              const db = await initDB(DB_NAME);
-              const tx = db.transaction(STORE_NAME, 'readwrite');
+          <Flex className="gap-2">
+            <Button type="button" variant="outline" onClick={() => setIsDelMany(false)}>
+              Cancel
+            </Button>
 
-              const arr = [];
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={async () => {
+                try {
+                  const db = await initDB(DB_NAME);
+                  const tx = db.transaction(STORE_NAME, 'readwrite');
 
-              tableData.forEach((e) => {
-                if (e.isChecked) {
-                  if (typeof e.id === 'number') {
-                    tx.objectStore(STORE_NAME).delete(e.id);
-                  } else {
-                    // dispatch(clearData());
-                    arr.push(e);
+                  const arr = [];
+
+                  // use for-of to allow await/try around the loop if needed
+                  for (const e of tableData) {
+                    if (e.isChecked) {
+                      if (typeof e.id === 'number') {
+                        tx.objectStore(STORE_NAME).delete(e.id);
+                      } else {
+                        // collect non-indexed items for server-side deletion
+                        arr.push(e);
+                      }
+                      dispatch(removeTableDataById(e.id));
+                    }
                   }
-                  dispatch(removeTableDataById(e.id));
+
+                  await tx.done;
+
+                  if (arr.length > 0) {
+                    dispatch(clearData());
+
+                    await delCollnsNdInvalQry(
+                      resource.id,
+                      arr.map((e) => e.id)
+                    );
+
+                    queryClient.invalidateQueries({
+                      queryKey: [KHUB_RESOURCES],
+                      refetchType: 'all',
+                    });
+                  }
+                } catch (err) {
+                  // surface the error to console and continue to finally block
+                  console.error('Failed deleting selected files', err);
+                } finally {
+                  setIsDelMany(false);
                 }
-              });
-              await tx.done;
+              }}
+            >
+              Delete All
+            </Button>
+          </Flex>
+        </Flex>
+      )}
 
-              if (arr.length > 0) {
-                dispatch(clearData());
+      {!isDelMany && (
+        <>
+          <Text>
+            <span>Total Files: {tableData.length} | Total Size:</span>
 
-                await delCollnsNdInvalQry(
-                  resource.id,
-                  arr.map((e) => e.id)
-                );
+            <span>{totSize === null ? '-' : totSize}</span>
+          </Text>
+          <Flex className="gap-2">
+            {isChecked > 1 ? (
+              <Button
+                type="button"
+                onClick={() => setIsDelMany(true)}
+                variant="destructive"
+                size="sm"
+              >
+                <span>Delete Selected</span>
+              </Button>
+            ) : (
+              <DropZone
+                onDrop={(e) => {
+                  handleInput(e, tableData, dispatch, mode);
+                }}
+              >
+                <Button type="button" variant="primary" onClick={handleFileUpload} size="sm">
+                  <Upload />
 
-                queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES], refetchType: 'all' });
-              }
-            }}
-            variant="outline"
-            size="sm"
-          >
-            <span>Delete Selected</span>
-          </Button>
-        )}
-
-        <DropZone
-          onDrop={(e) => {
-            handleInput(e, tableData, dispatch, mode);
-          }}
-        >
-          <Button type="button" variant="primary" onClick={handleFileUpload} size="sm">
-            <Upload />
-
-            <span>Upload files</span>
-          </Button>
-        </DropZone>
-      </Flex>
+                  <span>Upload files</span>
+                </Button>
+              </DropZone>
+            )}
+          </Flex>
+        </>
+      )}
     </Flex>
   );
 }

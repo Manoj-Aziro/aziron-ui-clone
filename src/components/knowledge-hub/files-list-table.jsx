@@ -1,10 +1,14 @@
-/* eslint-disable react-hooks/incompatible-library */
 import { DB_NAME, K_HUB_ACTIONS_FILES, KHUB_RESOURCES, STORE_NAME } from '@/constants';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import apiClient from '@/lib/apiClient';
 import { cn } from '@/lib/utils';
 import { queryClient } from '@/main';
-import { addFilesFromFolders, removeTableDataById, toggleCheckbox } from '@/redux/slices/kHubSlice';
+import {
+  addFilesFromFolders,
+  removeTableDataById,
+  setTabValue,
+  toggleCheckbox,
+} from '@/redux/slices/kHubSlice';
 import { useQuery } from '@tanstack/react-query';
 import {
   createColumnHelper,
@@ -30,10 +34,12 @@ import Text from '../ui/text';
 import { sortObj } from './comp/const';
 import { convertBytesToMB, formatToDDMMYYYY, initDB } from './utils';
 import { delCollnsNdInvalQry } from './utils/form-utils';
+import { tabsList } from './comp/tabs-list';
 
 const FILE_STATUS = {
   completed: <CircleCheck className="text-green-500" size={18} />,
   queued_for_extraction: <LoaderCircle className="animate-spin" size={18} />,
+  processing: <LoaderCircle className="animate-spin" size={18} />,
   failed: <CircleAlert className="text-destructive" size={18} />,
 };
 
@@ -58,6 +64,11 @@ export default function FilesListTable() {
     queryKey: [K_HUB_ACTIONS_FILES],
     staleTime: 0,
     queryFn: async () => {
+      if (!resource.collections && tableData.length === 0) {
+        dispatch(setTabValue(tabsList[0].val));
+        return null;
+      }
+
       const id = resource?.id;
 
       if (mode === FILE_UPLOAD_MODE.ADD) return null;
@@ -240,7 +251,6 @@ export default function FilesListTable() {
         },
       }),
     ];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch, tableData, expandedRowId]);
 
   const table = useReactTable({
@@ -259,14 +269,18 @@ export default function FilesListTable() {
   }
 
   if (isError) {
-    return <div>Error loading data.</div>;
+    return (
+      <div className="min-h-96 bg-transparent flex items-center justify-center">
+        Error loading data.
+      </div>
+    );
   }
 
   return (
     <div className="[container-type:size] [container-name:filelist] h-[25rem]">
       <div
         ref={scrollContainerRef}
-        className="p-2 mb-2 max-w-full max-h-[20rem] md:max-h-[25rem] overflow-auto h-[100cqh] w-[100cqw]"
+        className="mb-2 max-w-full max-h-[20rem] md:max-h-[25rem] overflow-auto h-[100cqh] w-[100cqw]"
       >
         <table className="w-full text-center border border-border overflow-auto">
           <thead className="border sticky -top-3 border-border text-center z-20 bg-background">
@@ -337,10 +351,7 @@ export default function FilesListTable() {
 
                 {/* Expanded Row */}
                 {expandedRowId === row.original.id && (
-                  <tr
-                    key={`${row.id}-expanded`}
-                    className="border-x border-b border-border bg-destructive-foreground"
-                  >
+                  <tr key={`${row.id}-expanded`} className="border-x border-b border-border">
                     <td colSpan={columns.length} className="p-2 bg-muted/30">
                       <div className="flex gap-3 justify-end">
                         <div className="flex items-center justify-between">
