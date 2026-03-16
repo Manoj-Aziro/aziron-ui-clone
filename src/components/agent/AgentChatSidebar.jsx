@@ -605,8 +605,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         );
         activeRequestRef.current = request;
 
-        // Clear uploaded files after sending (this will also clean up registry)
-        dispatch(clearUploadedFiles({ agentId: agent.id }));
+        // Clear uploaded files after sending, but preserve registry for abort recovery
+        dispatch(clearUploadedFiles({ agentId: agent.id, preserveRegistry: true }));
       } catch {
         toast.error('Failed to verify file status. Please try again.');
         return;

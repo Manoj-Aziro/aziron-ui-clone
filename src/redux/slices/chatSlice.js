@@ -46,6 +46,7 @@ const ensureAgentState = (state, agentId) => {
       flowExecution: createInitialFlowExecutionState(),
       uploadedFiles: [], // Track uploaded files with metadata IDs
       fileUploadError: null,
+      lastUploadedFilesSnapshot: [], // Snapshot for abort recovery
     };
   }
   if (!state.agentChats[agentId].flowExecution) {
@@ -53,6 +54,9 @@ const ensureAgentState = (state, agentId) => {
   }
   if (!state.agentChats[agentId].uploadedFiles) {
     state.agentChats[agentId].uploadedFiles = [];
+  }
+  if (!state.agentChats[agentId].lastUploadedFilesSnapshot) {
+    state.agentChats[agentId].lastUploadedFilesSnapshot = [];
   }
   return state.agentChats[agentId];
 };
@@ -1255,15 +1259,17 @@ const chatSlice = createSlice({
       );
     },
     clearUploadedFiles(state, action) {
-      const { agentId } = action.payload;
+      const { agentId, preserveRegistry = false } = action.payload;
       const agentState = ensureAgentState(state, agentId);
 
-      // Clean up files from registry - safe to do now since we converted to base64
-      agentState.uploadedFiles.forEach((file) => {
-        if (file.fileRefId) {
-          fileRegistry.remove(file.fileRefId);
-        }
-      });
+      // Only clean up registry if explicitly requested (not preserving for abort recovery)
+      if (!preserveRegistry) {
+        agentState.uploadedFiles.forEach((file) => {
+          if (file.fileRefId) {
+            fileRegistry.remove(file.fileRefId);
+          }
+        });
+      }
 
       agentState.uploadedFiles = [];
       agentState.fileUploadError = null;
@@ -1382,6 +1388,24 @@ const chatSlice = createSlice({
     },
     resetChat(state, action) {
       const { agentId } = action.payload;
+      const agentState = state.agentChats[agentId];
+
+      // Clean up files from registry (including snapshot)
+      if (agentState?.uploadedFiles) {
+        agentState.uploadedFiles.forEach((file) => {
+          if (file.fileRefId) {
+            fileRegistry.remove(file.fileRefId);
+          }
+        });
+      }
+      if (agentState?.lastUploadedFilesSnapshot) {
+        agentState.lastUploadedFilesSnapshot.forEach((file) => {
+          if (file.fileRefId) {
+            fileRegistry.remove(file.fileRefId);
+          }
+        });
+      }
+
       state.agentChats[agentId] = {
         messages: [],
         currentQuery: '',
@@ -1391,6 +1415,9 @@ const chatSlice = createSlice({
         currentUploadMessageId: null,
         activeRequestId: null, // Clear active request to reject pending responses
         flowExecution: createInitialFlowExecutionState(),
+        uploadedFiles: [],
+        fileUploadError: null,
+        lastUploadedFilesSnapshot: [],
       };
     },
     stopMessage(state, action) {
@@ -1416,6 +1443,10 @@ const chatSlice = createSlice({
         if (isFlowAgent) {
           agentState.flowExecution = createInitialFlowExecutionState();
         }
+
+        // Store a snapshot of uploadedFiles before clearing (for abort recovery)
+        // This preserves fileRefIds so files can still be previewed after abort
+        agentState.lastUploadedFilesSnapshot = [...agentState.uploadedFiles];
 
         // Create file attachments from uploaded files if using new strategy
         // If fileAttachments are already provided (with base64 data), use them directly
@@ -1462,6 +1493,21 @@ const chatSlice = createSlice({
 
         // Clear the upload message ID tracking
         agentState.currentUploadMessageId = null;
+
+        // Clean up file registry now that message was successfully sent
+        if (
+          agentState.lastUploadedFilesSnapshot &&
+          agentState.lastUploadedFilesSnapshot.length > 0
+        ) {
+          agentState.lastUploadedFilesSnapshot.forEach((file) => {
+            if (file.fileRefId) {
+              fileRegistry.remove(file.fileRefId);
+            }
+          });
+        }
+
+        // Clear the snapshot since message was successful
+        agentState.lastUploadedFilesSnapshot = [];
 
         // Reject response if this request was cancelled/superseded by a new chat
         if (action.meta.requestId !== agentState.activeRequestId) {
@@ -1522,6 +1568,16 @@ const chatSlice = createSlice({
           agentState.status = 'idle';
           agentState.currentQuery = message || '';
           agentState.currentUploadMessageId = null; // Clear upload tracking
+
+          // Restore uploaded files from snapshot (preserves fileRefIds for preview)
+          if (
+            agentState.lastUploadedFilesSnapshot &&
+            agentState.lastUploadedFilesSnapshot.length > 0
+          ) {
+            agentState.uploadedFiles = agentState.lastUploadedFilesSnapshot;
+            agentState.lastUploadedFilesSnapshot = []; // Clear snapshot after restoration
+          }
+
           // Mark the last user message as aborted
           if (agentState.messages.length > 0) {
             const lastMessage = agentState.messages[agentState.messages.length - 1];
