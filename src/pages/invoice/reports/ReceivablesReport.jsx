@@ -2,17 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Download } from 'lucide-react';
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  getSortedRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
 import { toast } from 'sonner';
 
 import { fetchReceivablesReport } from '@/redux/slices/reportSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
+import { fetchInvoices } from '@/redux/slices/invoiceSlice';
 import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 
 import { Button } from '@/components/ui/button';
@@ -25,13 +19,20 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from '@/components/ui/empty';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { CurrencySelector } from '@/components/invoice/CurrencySelector';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
+import { resolveInvoiceId } from '@/pages/invoice/shared/invoiceIdentity';
 
-const columnHelper = createColumnHelper();
+const normalizeInvoiceNumber = (value) => String(value ?? '').trim();
 
 const getReceivablesRows = (receivables, reportCurrency) => {
   const rawRows = Array.isArray(receivables?.data)
@@ -71,12 +72,13 @@ export default function ReceivablesReport() {
   const navigate = useNavigate();
   const { receivables, loading } = useSelector((state) => state.report);
   const { customers } = useSelector((state) => state.customer);
-  const [sorting, setSorting] = useState([]);
+  const { invoices } = useSelector((state) => state.invoice);
   const [customerId, setCustomerId] = useState('');
   const [selectedCurrency, setSelectedCurrency] = useCurrencyPreference('USD');
 
   useEffect(() => {
     dispatch(fetchCustomers());
+    dispatch(fetchInvoices({ page: 1, limit: 1000 }));
   }, [dispatch]);
 
   useEffect(() => {
@@ -137,42 +139,20 @@ export default function ReceivablesReport() {
     ],
     [customers]
   );
+  const invoiceIdByNumber = useMemo(() => {
+    const map = new Map();
 
-  const columns = useMemo(
-    () => [
-      columnHelper.accessor('customer_name', {
-        header: 'Customer',
-        cell: (info) => <span className="font-medium">{info.getValue()}</span>,
-      }),
-      columnHelper.accessor('total_outstanding', {
-        header: `Total Outstanding (${reportCurrency})`,
-        cell: (info) => (
-          <CurrencyDisplay
-            amount={info.getValue()}
-            currency={info.row.original.currency || reportCurrency}
-          />
-        ),
-      }),
-      columnHelper.accessor('oldest_invoice_date', {
-        header: 'Oldest Invoice',
-        cell: (info) => (info.getValue() ? <DateDisplay date={info.getValue()} /> : '-'),
-      }),
-      columnHelper.accessor('total_invoices', {
-        header: '# of Invoices',
-        cell: (info) => <span className="text-center w-full block">{info.getValue()}</span>,
-      }),
-    ],
-    [reportCurrency]
-  );
+    invoices.forEach((invoice) => {
+      const invoiceId = resolveInvoiceId(invoice);
+      const invoiceNumber = normalizeInvoiceNumber(invoice?.invoice_number);
 
-  const table = useReactTable({
-    data: receivablesData,
-    columns,
-    state: { sorting },
-    onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-  });
+      if (invoiceId && invoiceNumber) {
+        map.set(invoiceNumber, invoiceId);
+      }
+    });
+
+    return map;
+  }, [invoices]);
 
   if (loading) {
     return (
@@ -275,33 +255,151 @@ export default function ReceivablesReport() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className="rounded-md border">
-          <Table>
-            <TableHeader>
-              {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => (
-                    <TableHead key={header.id}>
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <div className="overflow-hidden rounded-lg border bg-card">
+          <div className="grid grid-cols-[minmax(0,1.8fr)_140px_180px_180px_180px] gap-4 border-b bg-muted/40 px-4 py-3 text-sm font-medium text-muted-foreground">
+            <div>Customer</div>
+            <div>Invoice Count</div>
+            <div>Oldest Invoice</div>
+            <div className="text-right">Outstanding</div>
+            <div className="text-right">Revenue</div>
+          </div>
+
+          <Accordion type="single" collapsible className="w-full">
+            {receivablesData.map((customer, index) => (
+              <AccordionItem
+                key={customer.customer_id || `customer-${index}`}
+                value={customer.customer_id || `customer-${index}`}
+                className="border-b last:border-b-0"
+              >
+                <AccordionTrigger className="px-4 py-0 hover:no-underline">
+                  <div className="grid flex-1 grid-cols-[minmax(0,1.8fr)_140px_180px_180px_180px] items-center gap-4 py-4 text-left text-sm">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground">
+                        {customer.customer_name}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Expand to view invoice details
+                      </p>
+                    </div>
+                    <div>{customer.total_invoices}</div>
+                    <div>
+                      {customer.oldest_invoice_date ? (
+                        <DateDisplay date={customer.oldest_invoice_date} />
+                      ) : (
+                        '-'
+                      )}
+                    </div>
+                    <div className="text-right">
+                      <CurrencyDisplay
+                        amount={customer.total_outstanding}
+                        currency={customer.currency || reportCurrency}
+                      />
+                    </div>
+                    <div className="text-right">
+                      <CurrencyDisplay
+                        amount={customer.total_revenue}
+                        currency={customer.currency || reportCurrency}
+                      />
+                    </div>
+                  </div>
+                </AccordionTrigger>
+
+                <AccordionContent className="px-4 pb-4">
+                  <div className="rounded-md border bg-background">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Invoice #</TableHead>
+                          <TableHead>Invoice Date</TableHead>
+                          <TableHead>Due Date</TableHead>
+                          <TableHead className="text-right">Total Amount</TableHead>
+                          <TableHead className="text-right">Outstanding</TableHead>
+                          <TableHead className="text-right">Days Overdue</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {customer.invoices.length > 0 ? (
+                          customer.invoices.map((invoice, invoiceIndex) => {
+                            const invoiceNumber = normalizeInvoiceNumber(
+                              invoice?.invoice_no || invoice?.invoice_number
+                            );
+                            const invoiceId =
+                              resolveInvoiceId(invoice) || invoiceIdByNumber.get(invoiceNumber);
+
+                            return (
+                              <TableRow
+                                key={`${customer.customer_id || index}-${invoiceId || invoice.invoice_no || invoiceIndex}`}
+                              >
+                                <TableCell className="font-medium">
+                                  {invoiceId ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => navigate(`/invoices/${invoiceId}`)}
+                                      className="font-medium text-az-primary hover:underline"
+                                    >
+                                      {invoice.invoice_no || invoiceId}
+                                    </button>
+                                  ) : (
+                                    invoice.invoice_no || '-'
+                                  )}
+                                </TableCell>
+                                <TableCell>
+                                  {invoice.invoice_date ? (
+                                    <DateDisplay date={invoice.invoice_date} />
+                                  ) : (
+                                    '-'
+                                  )}
+                                </TableCell>
+                                <TableCell>
+                                  {invoice.due_date ? <DateDisplay date={invoice.due_date} /> : '-'}
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <CurrencyDisplay
+                                    amount={invoice.total_amount || 0}
+                                    currency={
+                                      invoice.currency || customer.currency || reportCurrency
+                                    }
+                                  />
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <CurrencyDisplay
+                                    amount={invoice.outstanding_amount || 0}
+                                    currency={
+                                      invoice.currency || customer.currency || reportCurrency
+                                    }
+                                  />
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <span
+                                    className={
+                                      Number(invoice.days_overdue || 0) > 0
+                                        ? 'font-medium text-red-600'
+                                        : 'text-muted-foreground'
+                                    }
+                                  >
+                                    {Number(invoice.days_overdue || 0)}
+                                  </span>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })
+                        ) : (
+                          <TableRow>
+                            <TableCell
+                              colSpan={6}
+                              className="py-8 text-center text-muted-foreground"
+                            >
+                              No invoices available for this customer
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
         </div>
       )}
     </section>

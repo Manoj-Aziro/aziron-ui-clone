@@ -29,25 +29,8 @@ import {
 import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
+import { isValidInvoiceId, resolveInvoiceId } from './shared/invoiceIdentity';
 import { getInvoiceMonthLabel } from './shared/invoicePresentation';
-
-const isValidInvoiceId = (value) => {
-  if (value == null) return false;
-  const normalized = String(value).trim();
-  return normalized !== '' && normalized !== 'undefined' && normalized !== 'null';
-};
-
-const resolveInvoiceId = (invoice) => {
-  const candidate = invoice?.id ?? invoice?.invoice_id;
-  if (candidate == null) return null;
-
-  const normalized = String(candidate).trim();
-  if (!normalized || normalized === 'undefined' || normalized === 'null') {
-    return null;
-  }
-
-  return normalized;
-};
 
 export default function InvoiceDetail() {
   const { invoiceId: routeInvoiceId } = useParams();
