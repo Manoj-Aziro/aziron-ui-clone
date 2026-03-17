@@ -296,7 +296,7 @@ export default function ReceivablesReport() {
 
       {/* Filter */}
       <div className="rounded-lg border bg-card p-4">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <MultiSelectFilter
             label="Billing Book"
             placeholder="All Billing Books"
@@ -342,13 +342,13 @@ export default function ReceivablesReport() {
               }
             />
           </div>
+        </div>
 
-          <div className="space-y-2 flex items-end gap-2">
-            <Button onClick={handleApplyFilter}>Apply Filter</Button>
-            <Button variant="outline" onClick={handleClearFilter}>
-              Clear
-            </Button>
-          </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button onClick={handleApplyFilter}>Apply Filter</Button>
+          <Button variant="outline" onClick={handleClearFilter}>
+            Clear
+          </Button>
         </div>
       </div>
 
