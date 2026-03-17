@@ -12,7 +12,7 @@ export const initialReportState = {
   aging: null,
   receivables: null,
   revenue: null,
-  totalRevenue: null,
+  projectTotalRevenue: null,
   overdue: null,
   paymentTrends: null,
   loading: false,
@@ -82,11 +82,11 @@ export const fetchRevenueReport = createAsyncThunk(
   }
 );
 
-export const fetchTotalRevenueReport = createAsyncThunk(
-  'report/fetchTotalRevenue',
+export const fetchProjectTotalRevenueReport = createAsyncThunk(
+  'report/fetchProjectTotalRevenue',
   async (params, { rejectWithValue }) => {
     try {
-      const response = await invoiceApi.getTotalRevenueReport(params);
+      const response = await invoiceApi.getProjectTotalRevenueReport(params);
       return response;
     } catch (error) {
       return rejectWithValue(error.response?.data || error.message);
@@ -127,7 +127,7 @@ const reportSlice = createSlice({
       state.aging = null;
       state.receivables = null;
       state.revenue = null;
-      state.totalRevenue = null;
+      state.projectTotalRevenue = null;
       state.overdue = null;
       state.paymentTrends = null;
     },
@@ -193,15 +193,15 @@ const reportSlice = createSlice({
         state.loading = false;
         state.error = action.payload;
       })
-      .addCase(fetchTotalRevenueReport.pending, (state) => {
+      .addCase(fetchProjectTotalRevenueReport.pending, (state) => {
         state.loading = true;
         state.error = null;
       })
-      .addCase(fetchTotalRevenueReport.fulfilled, (state, action) => {
+      .addCase(fetchProjectTotalRevenueReport.fulfilled, (state, action) => {
         state.loading = false;
-        state.totalRevenue = action.payload.data;
+        state.projectTotalRevenue = action.payload.data;
       })
-      .addCase(fetchTotalRevenueReport.rejected, (state, action) => {
+      .addCase(fetchProjectTotalRevenueReport.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload;
       })
