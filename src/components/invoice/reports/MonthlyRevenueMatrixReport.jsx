@@ -138,7 +138,7 @@ const resolveCustomerIdsForPayload = (filters, customers) => {
 
   const allowedBillingBooks = new Set(filters.billingBooks);
   return customers
-    .filter((customer) => allowedBillingBooks.has(toTrimmedText(customer?.billing_book)))
+    .filter((customer) => allowedBillingBooks.has(resolveCustomerBillingBook(customer)))
     .map((customer) => normalizeEntityId(customer?.id))
     .filter(Boolean);
 };
@@ -149,6 +149,21 @@ const resolveProjectCustomerId = (project) =>
   normalizeEntityId(project?.customer?.id) ||
   normalizeEntityId(project?.customer?.customer_id) ||
   null;
+
+const resolveCustomerBillingBook = (customer) =>
+  toTrimmedText(customer?.billing_book) ||
+  toTrimmedText(customer?.billingBook) ||
+  toTrimmedText(customer?.customer?.billing_book) ||
+  toTrimmedText(customer?.customer?.billingBook) ||
+  '';
+
+const resolveProjectBillingBook = (project, customerBillingBookById) =>
+  toTrimmedText(project?.billing_book) ||
+  toTrimmedText(project?.billingBook) ||
+  toTrimmedText(project?.customer?.billing_book) ||
+  toTrimmedText(project?.customer?.billingBook) ||
+  customerBillingBookById.get(resolveProjectCustomerId(project)) ||
+  '';
 
 const buildProjectTotalRevenuePayload = (currency, filters, customers, includeProjectFilter) => {
   const startBoundary = getMonthBoundaryDates(filters.start_month);
@@ -362,7 +377,7 @@ export function MonthlyRevenueMatrixReport({
     const allowedBillingBooks = new Set(billingBooks);
     const allowedCustomerIds = new Set(
       customers
-        .filter((customer) => allowedBillingBooks.has(toTrimmedText(customer?.billing_book)))
+        .filter((customer) => allowedBillingBooks.has(resolveCustomerBillingBook(customer)))
         .map((customer) => normalizeEntityId(customer?.id))
         .filter(Boolean)
     );
@@ -380,14 +395,14 @@ export function MonthlyRevenueMatrixReport({
     const customerBillingBookById = new Map(
       customers.map((customer) => [
         normalizeEntityId(customer?.id),
-        toTrimmedText(customer?.billing_book),
+        resolveCustomerBillingBook(customer),
       ])
     );
     const allowedProjectIds = new Set(
       projects
         .filter((project) => {
           const customerId = resolveProjectCustomerId(project);
-          const customerBillingBook = customerBillingBookById.get(customerId);
+          const customerBillingBook = resolveProjectBillingBook(project, customerBillingBookById);
 
           if (allowedBillingBooks && !allowedBillingBooks.has(customerBillingBook)) {
             return false;
@@ -407,10 +422,10 @@ export function MonthlyRevenueMatrixReport({
   };
 
   useEffect(() => {
-    dispatch(fetchCustomers({ page: 1, limit: 1000 }));
+    dispatch(fetchCustomers());
 
     if (includeProjectFilter) {
-      dispatch(fetchProjects({ page: 1, limit: 1000 }));
+      dispatch(fetchProjects());
     }
   }, [dispatch, includeProjectFilter]);
 
@@ -420,7 +435,7 @@ export function MonthlyRevenueMatrixReport({
 
   const billingBookOptions = useMemo(() => {
     const customerBillingBooks = customers
-      .map((customer) => toTrimmedText(customer?.billing_book))
+      .map((customer) => resolveCustomerBillingBook(customer))
       .filter(Boolean);
 
     return Array.from(
@@ -441,7 +456,7 @@ export function MonthlyRevenueMatrixReport({
           return true;
         }
 
-        return allowedBillingBooks.has(toTrimmedText(customer?.billing_book));
+        return allowedBillingBooks.has(resolveCustomerBillingBook(customer));
       })
       .map((customer) => ({
         value: normalizeEntityId(customer?.id),
@@ -461,14 +476,14 @@ export function MonthlyRevenueMatrixReport({
     const customerBillingBookById = new Map(
       customers.map((customer) => [
         normalizeEntityId(customer?.id),
-        toTrimmedText(customer?.billing_book),
+        resolveCustomerBillingBook(customer),
       ])
     );
 
     return projects
       .filter((project) => {
         const customerId = resolveProjectCustomerId(project);
-        const customerBillingBook = customerBillingBookById.get(customerId);
+        const customerBillingBook = resolveProjectBillingBook(project, customerBillingBookById);
 
         if (allowedBillingBooks && !allowedBillingBooks.has(customerBillingBook)) {
           return false;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronsUpDown, Download } from 'lucide-react';
+import { ArrowLeft, ChevronsUpDown, Download, Search } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { fetchReceivablesReport } from '@/redux/slices/reportSlice';
@@ -36,6 +36,18 @@ import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { resolveInvoiceId } from '@/pages/invoice/shared/invoiceIdentity';
 
 const normalizeInvoiceNumber = (value) => String(value ?? '').trim();
+const normalizeSearchText = (value) =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase();
+const resolveCustomerBillingBook = (customer) =>
+  String(
+    customer?.billing_book ??
+      customer?.billingBook ??
+      customer?.customer?.billing_book ??
+      customer?.customer?.billingBook ??
+      ''
+  ).trim();
 const getTodayDateValue = () => new Date().toISOString().slice(0, 10);
 const createInitialFilters = () => ({
   customerIds: [],
@@ -61,8 +73,10 @@ function MultiSelectFilter({
   selectedValues,
   onChange,
   emptyText = 'No options found',
+  searchPlaceholder = 'Search...',
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
 
   const selectedLabel =
     selectedValues.length > 0
@@ -72,6 +86,21 @@ function MultiSelectFilter({
           .join(', ')
       : placeholder;
 
+  const filteredOptions = useMemo(() => {
+    const normalizedQuery = normalizeSearchText(query);
+    if (!normalizedQuery) {
+      return options;
+    }
+
+    return options.filter((option) => {
+      const haystack = [option.label, option.value, ...(option.keywords || [])]
+        .map(normalizeSearchText)
+        .join(' ');
+
+      return haystack.includes(normalizedQuery);
+    });
+  }, [options, query]);
+
   const toggleValue = (value) => {
     const nextValues = selectedValues.includes(value)
       ? selectedValues.filter((item) => item !== value)
@@ -79,10 +108,17 @@ function MultiSelectFilter({
     onChange(nextValues);
   };
 
+  const handleOpenChange = (nextOpen) => {
+    setOpen(nextOpen);
+    if (!nextOpen) {
+      setQuery('');
+    }
+  };
+
   return (
     <div className="space-y-2">
       <label className="text-sm font-medium">{label}</label>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -90,29 +126,48 @@ function MultiSelectFilter({
             aria-expanded={open}
             className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
-            <span className="truncate text-left text-muted-foreground">{selectedLabel}</span>
+            <span
+              className={`truncate text-left ${
+                selectedValues.length > 0 ? 'text-foreground' : 'text-muted-foreground'
+              }`}
+            >
+              {selectedLabel}
+            </span>
             <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-2">
-          {options.length === 0 ? (
-            <div className="px-2 py-6 text-center text-sm text-muted-foreground">{emptyText}</div>
-          ) : (
-            <div className="space-y-2">
-              {options.map((option) => (
-                <label
-                  key={option.value}
-                  className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-muted"
-                >
-                  <Checkbox
-                    checked={selectedValues.includes(option.value)}
-                    onCheckedChange={() => toggleValue(option.value)}
-                  />
-                  <span className="text-sm">{option.label}</span>
-                </label>
-              ))}
+        <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
+          <div className="border-b p-2">
+            <div className="relative">
+              <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={searchPlaceholder}
+                className="h-9 pl-8"
+              />
             </div>
-          )}
+          </div>
+          <div className="max-h-64 overflow-y-auto p-2">
+            {filteredOptions.length === 0 ? (
+              <div className="px-2 py-6 text-center text-sm text-muted-foreground">{emptyText}</div>
+            ) : (
+              <div className="space-y-2">
+                {filteredOptions.map((option) => (
+                  <label
+                    key={option.value}
+                    className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-muted"
+                  >
+                    <Checkbox
+                      checked={selectedValues.includes(option.value)}
+                      onCheckedChange={() => toggleValue(option.value)}
+                    />
+                    <span className="text-sm">{option.label}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
         </PopoverContent>
       </Popover>
     </div>
@@ -216,7 +271,7 @@ export default function ReceivablesReport() {
       customers.map((customer) => ({
         value: customer.id,
         label: customer.name,
-        billingBook: String(customer?.billing_book ?? '').trim(),
+        billingBook: resolveCustomerBillingBook(customer),
       })),
     [customers]
   );
@@ -230,7 +285,7 @@ export default function ReceivablesReport() {
   }, [customerOptions, draftFilters.billingBooks]);
   const billingBookOptions = useMemo(() => {
     const customerBillingBooks = customers
-      .map((customer) => String(customer?.billing_book ?? '').trim())
+      .map((customer) => resolveCustomerBillingBook(customer))
       .filter(Boolean);
     const uniqueBillingBooks = Array.from(
       new Set([...BILLING_BOOK_OPTIONS.map((option) => option.value), ...customerBillingBooks])
@@ -302,6 +357,7 @@ export default function ReceivablesReport() {
             placeholder="All Billing Books"
             options={billingBookOptions}
             selectedValues={draftFilters.billingBooks}
+            searchPlaceholder="Search billing books..."
             onChange={(billingBooks) =>
               setDraftFilters((current) => {
                 if (billingBooks.length === 0) {
@@ -328,6 +384,7 @@ export default function ReceivablesReport() {
             placeholder="All Customers"
             options={filteredCustomerOptions}
             selectedValues={draftFilters.customerIds}
+            searchPlaceholder="Search customers..."
             onChange={(customerIds) => setDraftFilters((current) => ({ ...current, customerIds }))}
             emptyText="No customers found"
           />
