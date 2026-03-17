@@ -393,7 +393,7 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
                 Uploading...
               </>
             ) : (
-              'Upload to knowledge Hub'
+              'Upload to Knowledge Hub'
             )}
           </Button>
         </DialogFooter>
