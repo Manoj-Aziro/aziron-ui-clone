@@ -438,8 +438,9 @@ export function getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn) {
     ),
     quickPromptsOuter: cn('px-4 py-3 lg:border-sidebar-border', isExpanded ? 'lg:px-8' : undefined),
     quickPromptsInner: cn(
-      'space-y-2 mx-auto w-full max-w-5xl',
-      shouldShowPreviewPanel ? 'lg:mx-0' : undefined
+      'space-y-2 mx-auto w-full max-w-3xl',
+      shouldShowPreviewPanel ? 'lg:mx-0' : undefined,
+      isExpanded && 'px-2'
     ),
     footer: cn(
       'border-t border-b border-l border-r border-border/60 rounded-lg lg:border-sidebar-border m-2'

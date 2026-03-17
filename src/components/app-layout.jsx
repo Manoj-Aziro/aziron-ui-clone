@@ -173,7 +173,7 @@ export function AppLayout({ children }) {
               <div className="flex items-center gap-2">{/* <ThemeToggle /> */}</div>
             </header>
             <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
-              <div className="flex-1 overflow-y-auto w-full max-w-[1500px] mx-auto">{content}</div>
+              <div className="flex-1 overflow-y-auto">{content}</div>
             </div>
           </div>
         </SidebarInset>

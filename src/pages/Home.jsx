@@ -7,7 +7,7 @@ function Home() {
   const { value, status, error } = useAppSelector((state) => state.counter);
 
   return (
-    <section className="space-y-6  px-4 py-6 lg:px-8">
+    <section className="space-y-6  px-4 py-6 lg:px-8 w-full max-w-[1920px] mx-auto">
       <header className="space-y-2">
         <p className="text-sm uppercase tracking-wide text-muted-foreground">Welcome to</p>
         <h1 className="text-4xl font-bold text-foreground">{APP_NAME}</h1>

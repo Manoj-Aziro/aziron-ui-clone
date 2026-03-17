@@ -75,7 +75,7 @@ export default function Settings() {
   }, [location.pathname, navigate]);
 
   return (
-    <div className="flex flex-col gap-4 p-4 w-full items-center overflow-x-hidden">
+    <div className="flex flex-col gap-4 p-4 w-full items-center overflow-x-hidden w-full max-w-[1920px] mx-auto">
       <div className="w-full space-y-4">
         <Tabs value={activeTab} onValueChange={handleTabChange} className="flex gap-6">
           <SettingsTabList tabs={PROFILE_TABS} />

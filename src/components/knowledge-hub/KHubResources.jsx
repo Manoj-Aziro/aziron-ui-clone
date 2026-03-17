@@ -89,7 +89,7 @@ export default function KHubResources() {
   }, [dispatch, selectedHubs]);
 
   return (
-    <div className="px-8 max-w-full flex flex-col gap-4 mt-6">
+    <div className="px-8 max-w-full flex flex-col gap-4 mt-6  w-full max-w-[1920px] mx-auto">
       <div
         className="rounded-xl border border-border/50 bg-transparent shadow-sm"
         style={{ maxHeight: 'calc(100vh - 180px)', overflow: 'hidden' }}
