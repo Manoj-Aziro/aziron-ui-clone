@@ -108,8 +108,13 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
       // Pre-populate the knowledge hub with files
       dispatch(addFilesFromFolders(enrichedFiles));
 
-      // Set tab to files-list (skip upload step)
-      dispatch(setTabValue(tabsList[1].val));
+      // Set tab to files-list (skip upload step) by stable `val`, not index
+      const filesListTab = tabsList.find((tab) => tab.val === 'files-list');
+      if (filesListTab) {
+        dispatch(setTabValue(filesListTab.val));
+      } else {
+        console.warn('files-list tab not found in tabsList configuration');
+      }
 
       // Open knowledge hub creation modal
       dispatch(toggleModal(true));
@@ -407,6 +412,7 @@ AddToKnowledgeHubModal.propTypes = {
       size: PropTypes.number,
       status: PropTypes.string,
       fileMetadataId: PropTypes.string,
+      fileRefId: PropTypes.string, // Reference ID to retrieve File object from fileRegistry
     })
   ),
   onSuccess: PropTypes.func,
