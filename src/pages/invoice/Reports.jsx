@@ -1,5 +1,14 @@
 import { useNavigate } from 'react-router-dom';
-import { Clock, DollarSign, TrendingUp, AlertCircle, CreditCard, Building2 } from 'lucide-react';
+import {
+  Clock,
+  DollarSign,
+  TrendingUp,
+  AlertCircle,
+  CreditCard,
+  Building2,
+  BriefcaseBusiness,
+  Users,
+} from 'lucide-react';
 
 const REPORTS = [
   {
@@ -38,6 +47,25 @@ const REPORTS = [
     path: '/invoice-reports/division-revenue',
     color: 'text-cyan-600',
     bgColor: 'bg-cyan-500/10',
+  },
+  {
+    id: 'customer-revenue',
+    title: 'Customer Revenue Report',
+    description: 'Review customer-wise revenue by billing book across a selected month range',
+    icon: Users,
+    path: '/invoice-reports/customer-revenue',
+    color: 'text-emerald-600',
+    bgColor: 'bg-emerald-500/10',
+  },
+  {
+    id: 'project-revenue',
+    title: 'Project Revenue Report',
+    description:
+      'Review project-wise revenue by customer and billing book across a selected month range',
+    icon: BriefcaseBusiness,
+    path: '/invoice-reports/project-revenue',
+    color: 'text-rose-600',
+    bgColor: 'bg-rose-500/10',
   },
   {
     id: 'overdue',

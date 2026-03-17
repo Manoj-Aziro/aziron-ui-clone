@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'rea
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
-import { useAuth, isAdminUser, isFinanceUser } from '@/hooks/use-auth';
+import { useAuth, isFinanceUser } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 
 const AppLayout = lazy(() =>
@@ -41,6 +41,10 @@ const ReportsPage = lazy(() => import('@/pages/invoice/Reports'));
 const AgingReportPage = lazy(() => import('@/pages/invoice/reports/AgingReport'));
 const ReceivablesReportPage = lazy(() => import('@/pages/invoice/reports/ReceivablesReport'));
 const RevenueReportPage = lazy(() => import('@/pages/invoice/reports/RevenueReport'));
+const CustomerRevenueReportPage = lazy(
+  () => import('@/pages/invoice/reports/CustomerRevenueReport')
+);
+const ProjectRevenueReportPage = lazy(() => import('@/pages/invoice/reports/ProjectRevenueReport'));
 const DivisionRevenueReportPage = lazy(
   () => import('@/pages/invoice/reports/DivisionRevenueReport')
 );
@@ -79,21 +83,6 @@ function RequireAuth() {
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location }} />;
-  }
-
-  return <Outlet />;
-}
-
-function RequireAdmin() {
-  const { isAuthenticated, user } = useAuth();
-  const location = useLocation();
-
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
-  }
-
-  if (!isAdminUser(user)) {
-    return <Navigate to="/dashboard" replace />;
   }
 
   return <Outlet />;
@@ -226,6 +215,8 @@ function App() {
                   <Route path="aging" element={<AgingReportPage />} />
                   <Route path="receivables" element={<ReceivablesReportPage />} />
                   <Route path="revenue" element={<RevenueReportPage />} />
+                  <Route path="customer-revenue" element={<CustomerRevenueReportPage />} />
+                  <Route path="project-revenue" element={<ProjectRevenueReportPage />} />
                   <Route path="division-revenue" element={<DivisionRevenueReportPage />} />
                   <Route path="overdue" element={<OverdueReportPage />} />
                   <Route path="payment-trends" element={<PaymentTrendsPage />} />
