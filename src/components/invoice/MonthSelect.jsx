@@ -66,6 +66,10 @@ export function MonthSelect({
 
     return generatedYears;
   }, [selectedYear, yearStart, yearEnd]);
+  const selectedMonthLabel = useMemo(
+    () => MONTH_OPTIONS.find((option) => option.value === selectedMonth)?.label || '',
+    [selectedMonth]
+  );
 
   const emitMonthValue = (nextYear, nextMonth) => {
     if (!nextYear || !nextMonth) {
@@ -87,7 +91,7 @@ export function MonthSelect({
         disabled={disabled}
       >
         <SelectTrigger>
-          <SelectValue placeholder="Month" />
+          <SelectValue placeholder="Month">{selectedMonthLabel || undefined}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {MONTH_OPTIONS.map((option) => (

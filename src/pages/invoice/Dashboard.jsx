@@ -35,6 +35,7 @@ import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from '@/components/u
 import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
+import { resolveInvoiceId } from './shared/invoiceIdentity';
 
 function DashboardTooltip({ active, payload, label, currencySymbol }) {
   if (active && payload && payload.length) {
@@ -56,18 +57,6 @@ function DashboardTooltip({ active, payload, label, currencySymbol }) {
 const toNumber = (value) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
-};
-
-const resolveInvoiceId = (invoice) => {
-  const candidate = invoice?.id ?? invoice?.invoice_id;
-  if (candidate == null) return null;
-
-  const normalized = String(candidate).trim();
-  if (!normalized || normalized === 'undefined' || normalized === 'null') {
-    return null;
-  }
-
-  return normalized;
 };
 
 export default function Dashboard() {

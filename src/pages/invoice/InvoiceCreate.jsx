@@ -99,7 +99,7 @@ export default function InvoiceCreate() {
     }
     let cancelled = false;
     setCustomerProjectsLoading(true);
-    getProjects({ customer_id: watchedValues.customer_id, limit: 1000, page: 1 })
+    getProjects({ customer_id: watchedValues.customer_id })
       .then((res) => {
         if (!cancelled) setCustomerProjects(res?.data ?? []);
       })

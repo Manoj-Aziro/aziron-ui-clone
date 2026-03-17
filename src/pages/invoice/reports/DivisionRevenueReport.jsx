@@ -110,8 +110,8 @@ export default function DivisionRevenueReport() {
   const { projects } = useSelector((state) => state.project);
 
   useEffect(() => {
-    dispatch(fetchCustomers({ page: 1, limit: 1000 }));
-    dispatch(fetchProjects({ page: 1, limit: 1000 }));
+    dispatch(fetchCustomers());
+    dispatch(fetchProjects());
     dispatch(fetchInvoices(buildInvoiceQuery()));
   }, [dispatch]);
 

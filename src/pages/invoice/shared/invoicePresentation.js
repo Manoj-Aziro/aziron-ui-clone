@@ -32,6 +32,31 @@ export const getInvoiceProjectName = (invoice, projects = [], fallback = 'Unknow
   toTrimmedText(invoice?.project?.name) ||
   findEntityNameById(projects, invoice?.project_id, fallback);
 
+export const getInvoiceBillingBook = (invoice, customers = [], fallback = '-') => {
+  const matchedCustomer = customers.find((customer) => customer?.id === invoice?.customer_id);
+
+  return (
+    toTrimmedText(invoice?.billing_book) ||
+    toTrimmedText(invoice?.customer?.billing_book) ||
+    toTrimmedText(matchedCustomer?.billing_book) ||
+    fallback
+  );
+};
+
+export const getInvoiceTeamName = (invoice, customers = [], fallback = '-') => {
+  const matchedCustomer = customers.find((customer) => customer?.id === invoice?.customer_id);
+
+  return (
+    toTrimmedText(invoice?.team) ||
+    toTrimmedText(invoice?.team_category) ||
+    toTrimmedText(invoice?.customer?.team) ||
+    toTrimmedText(invoice?.customer?.team_category) ||
+    toTrimmedText(matchedCustomer?.team) ||
+    toTrimmedText(matchedCustomer?.team_category) ||
+    fallback
+  );
+};
+
 export const getInvoiceNestedCustomerName = (invoice) => toTrimmedText(invoice?.customer?.name);
 
 export const getInvoiceNestedProjectName = (invoice) => toTrimmedText(invoice?.project?.name);

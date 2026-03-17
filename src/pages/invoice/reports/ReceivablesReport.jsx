@@ -1,21 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Download } from 'lucide-react';
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  getSortedRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
+import { ArrowLeft, ChevronsUpDown, Download, Search } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { fetchReceivablesReport } from '@/redux/slices/reportSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
+import { fetchInvoices } from '@/redux/slices/invoiceSlice';
 import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
+import { BILLING_BOOK_OPTIONS } from '@/constants';
 
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -25,13 +23,156 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from '@/components/ui/empty';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { CurrencySelector } from '@/components/invoice/CurrencySelector';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
-import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
+import { resolveInvoiceId } from '@/pages/invoice/shared/invoiceIdentity';
 
-const columnHelper = createColumnHelper();
+const normalizeInvoiceNumber = (value) => String(value ?? '').trim();
+const normalizeSearchText = (value) =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase();
+const resolveCustomerBillingBook = (customer) =>
+  String(
+    customer?.billing_book ??
+      customer?.billingBook ??
+      customer?.customer?.billing_book ??
+      customer?.customer?.billingBook ??
+      ''
+  ).trim();
+const getTodayDateValue = () => new Date().toISOString().slice(0, 10);
+const createInitialFilters = () => ({
+  customerIds: [],
+  billingBooks: [],
+  asOnDate: getTodayDateValue(),
+});
+
+const buildReceivablesQueryParams = (currency, filters) => {
+  const params = {
+    currency,
+    as_of_date: filters.asOnDate,
+    customers: filters.customerIds,
+    billing_books: filters.billingBooks,
+  };
+
+  return params;
+};
+
+function MultiSelectFilter({
+  label,
+  placeholder,
+  options,
+  selectedValues,
+  onChange,
+  emptyText = 'No options found',
+  searchPlaceholder = 'Search...',
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+
+  const selectedLabel =
+    selectedValues.length > 0
+      ? options
+          .filter((option) => selectedValues.includes(option.value))
+          .map((option) => option.label)
+          .join(', ')
+      : placeholder;
+
+  const filteredOptions = useMemo(() => {
+    const normalizedQuery = normalizeSearchText(query);
+    if (!normalizedQuery) {
+      return options;
+    }
+
+    return options.filter((option) => {
+      const haystack = [option.label, option.value, ...(option.keywords || [])]
+        .map(normalizeSearchText)
+        .join(' ');
+
+      return haystack.includes(normalizedQuery);
+    });
+  }, [options, query]);
+
+  const toggleValue = (value) => {
+    const nextValues = selectedValues.includes(value)
+      ? selectedValues.filter((item) => item !== value)
+      : [...selectedValues, value];
+    onChange(nextValues);
+  };
+
+  const handleOpenChange = (nextOpen) => {
+    setOpen(nextOpen);
+    if (!nextOpen) {
+      setQuery('');
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <label className="text-sm font-medium">{label}</label>
+      <Popover open={open} onOpenChange={handleOpenChange}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            role="combobox"
+            aria-expanded={open}
+            className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <span
+              className={`truncate text-left ${
+                selectedValues.length > 0 ? 'text-foreground' : 'text-muted-foreground'
+              }`}
+            >
+              {selectedLabel}
+            </span>
+            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
+          <div className="border-b p-2">
+            <div className="relative">
+              <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={searchPlaceholder}
+                className="h-9 pl-8"
+              />
+            </div>
+          </div>
+          <div className="max-h-64 overflow-y-auto p-2">
+            {filteredOptions.length === 0 ? (
+              <div className="px-2 py-6 text-center text-sm text-muted-foreground">{emptyText}</div>
+            ) : (
+              <div className="space-y-2">
+                {filteredOptions.map((option) => (
+                  <label
+                    key={option.value}
+                    className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-muted"
+                  >
+                    <Checkbox
+                      checked={selectedValues.includes(option.value)}
+                      onCheckedChange={() => toggleValue(option.value)}
+                    />
+                    <span className="text-sm">{option.label}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
 
 const getReceivablesRows = (receivables, reportCurrency) => {
   const rawRows = Array.isArray(receivables?.data)
@@ -50,7 +191,12 @@ const getReceivablesRows = (receivables, reportCurrency) => {
 
       return !oldest || invoiceDate < oldest ? invoiceDate : oldest;
     }, '');
-    const totalOutstanding = Number(customer?.total_outstanding ?? customer?.total_revenue ?? 0);
+    const totalOutstanding = Number(
+      customer?.total_outstanding_amount ??
+        customer?.total_outstanding ??
+        customer?.total_revenue ??
+        0
+    );
     const totalRevenue = Number(customer?.total_revenue ?? 0);
     const currency = customer?.currency || invoices[0]?.currency || reportCurrency;
 
@@ -71,35 +217,28 @@ export default function ReceivablesReport() {
   const navigate = useNavigate();
   const { receivables, loading } = useSelector((state) => state.report);
   const { customers } = useSelector((state) => state.customer);
-  const [sorting, setSorting] = useState([]);
-  const [customerId, setCustomerId] = useState('');
+  const { invoices } = useSelector((state) => state.invoice);
+  const [draftFilters, setDraftFilters] = useState(createInitialFilters);
+  const [appliedFilters, setAppliedFilters] = useState(createInitialFilters);
   const [selectedCurrency, setSelectedCurrency] = useCurrencyPreference('USD');
 
   useEffect(() => {
     dispatch(fetchCustomers());
+    dispatch(fetchInvoices({ page: 1, limit: 1000 }));
   }, [dispatch]);
 
   useEffect(() => {
-    dispatch(fetchReceivablesReport({ currency: selectedCurrency }));
-  }, [dispatch, selectedCurrency]);
-
-  const fetchReportData = (overrides = {}) => {
-    const params = { currency: selectedCurrency, ...overrides };
-
-    if (!params.customer_id) {
-      delete params.customer_id;
-    }
-
-    dispatch(fetchReceivablesReport(params));
-  };
+    dispatch(fetchReceivablesReport(buildReceivablesQueryParams(selectedCurrency, appliedFilters)));
+  }, [appliedFilters, dispatch, selectedCurrency]);
 
   const handleApplyFilter = () => {
-    fetchReportData(customerId ? { customer_id: customerId } : {});
+    setAppliedFilters(draftFilters);
   };
 
   const handleClearFilter = () => {
-    setCustomerId('');
-    fetchReportData();
+    const nextFilters = createInitialFilters();
+    setDraftFilters(nextFilters);
+    setAppliedFilters(nextFilters);
   };
 
   const handleExport = () => {
@@ -128,51 +267,50 @@ export default function ReceivablesReport() {
     [receivablesData]
   );
   const customerOptions = useMemo(
-    () => [
-      { value: '', label: 'All Customers' },
-      ...customers.map((customer) => ({
+    () =>
+      customers.map((customer) => ({
         value: customer.id,
         label: customer.name,
+        billingBook: resolveCustomerBillingBook(customer),
       })),
-    ],
     [customers]
   );
+  const filteredCustomerOptions = useMemo(() => {
+    if (draftFilters.billingBooks.length === 0) {
+      return customerOptions;
+    }
 
-  const columns = useMemo(
-    () => [
-      columnHelper.accessor('customer_name', {
-        header: 'Customer',
-        cell: (info) => <span className="font-medium">{info.getValue()}</span>,
-      }),
-      columnHelper.accessor('total_outstanding', {
-        header: `Total Outstanding (${reportCurrency})`,
-        cell: (info) => (
-          <CurrencyDisplay
-            amount={info.getValue()}
-            currency={info.row.original.currency || reportCurrency}
-          />
-        ),
-      }),
-      columnHelper.accessor('oldest_invoice_date', {
-        header: 'Oldest Invoice',
-        cell: (info) => (info.getValue() ? <DateDisplay date={info.getValue()} /> : '-'),
-      }),
-      columnHelper.accessor('total_invoices', {
-        header: '# of Invoices',
-        cell: (info) => <span className="text-center w-full block">{info.getValue()}</span>,
-      }),
-    ],
-    [reportCurrency]
-  );
+    const allowedBillingBooks = new Set(draftFilters.billingBooks);
+    return customerOptions.filter((customer) => allowedBillingBooks.has(customer.billingBook));
+  }, [customerOptions, draftFilters.billingBooks]);
+  const billingBookOptions = useMemo(() => {
+    const customerBillingBooks = customers
+      .map((customer) => resolveCustomerBillingBook(customer))
+      .filter(Boolean);
+    const uniqueBillingBooks = Array.from(
+      new Set([...BILLING_BOOK_OPTIONS.map((option) => option.value), ...customerBillingBooks])
+    );
 
-  const table = useReactTable({
-    data: receivablesData,
-    columns,
-    state: { sorting },
-    onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-  });
+    return uniqueBillingBooks.map((billingBook) => ({
+      value: billingBook,
+      label: billingBook,
+    }));
+  }, [customers]);
+  const invoiceIdByNumber = useMemo(() => {
+    const map = new Map();
+
+    invoices.forEach((invoice) => {
+      const invoiceId = resolveInvoiceId(invoice);
+      [invoice?.invoice_number, invoice?.invoice_no].forEach((rawInvoiceNumber) => {
+        const invoiceNumber = normalizeInvoiceNumber(rawInvoiceNumber);
+        if (invoiceId && invoiceNumber) {
+          map.set(invoiceNumber, invoiceId);
+        }
+      });
+    });
+
+    return map;
+  }, [invoices]);
 
   if (loading) {
     return (
@@ -213,25 +351,61 @@ export default function ReceivablesReport() {
 
       {/* Filter */}
       <div className="rounded-lg border bg-card p-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <MultiSelectFilter
+            label="Billing Book"
+            placeholder="All Billing Books"
+            options={billingBookOptions}
+            selectedValues={draftFilters.billingBooks}
+            searchPlaceholder="Search billing books..."
+            onChange={(billingBooks) =>
+              setDraftFilters((current) => {
+                if (billingBooks.length === 0) {
+                  return { ...current, billingBooks };
+                }
+
+                const allowedBillingBooks = new Set(billingBooks);
+                const nextCustomerIds = current.customerIds.filter((customerId) => {
+                  const customer = customerOptions.find((option) => option.value === customerId);
+                  return customer ? allowedBillingBooks.has(customer.billingBook) : false;
+                });
+
+                return {
+                  ...current,
+                  billingBooks,
+                  customerIds: nextCustomerIds,
+                };
+              })
+            }
+          />
+
+          <MultiSelectFilter
+            label="Customer"
+            placeholder="All Customers"
+            options={filteredCustomerOptions}
+            selectedValues={draftFilters.customerIds}
+            searchPlaceholder="Search customers..."
+            onChange={(customerIds) => setDraftFilters((current) => ({ ...current, customerIds }))}
+            emptyText="No customers found"
+          />
+
           <div className="space-y-2">
-            <label className="text-sm font-medium">Filter by Customer</label>
-            <EntitySearchSelect
-              value={customerId}
-              onValueChange={setCustomerId}
-              placeholder="All Customers"
-              searchPlaceholder="Search customer..."
-              emptyText="No customers found"
-              options={customerOptions}
+            <label className="text-sm font-medium">As on Date</label>
+            <Input
+              type="date"
+              value={draftFilters.asOnDate}
+              onChange={(event) =>
+                setDraftFilters((current) => ({ ...current, asOnDate: event.target.value }))
+              }
             />
           </div>
+        </div>
 
-          <div className="space-y-2 flex items-end gap-2">
-            <Button onClick={handleApplyFilter}>Apply Filter</Button>
-            <Button variant="outline" onClick={handleClearFilter}>
-              Clear
-            </Button>
-          </div>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button onClick={handleApplyFilter}>Apply Filter</Button>
+          <Button variant="outline" onClick={handleClearFilter}>
+            Clear
+          </Button>
         </div>
       </div>
 
@@ -268,40 +442,158 @@ export default function ReceivablesReport() {
           <EmptyHeader>
             <EmptyTitle>All invoices are fully paid!</EmptyTitle>
             <EmptyDescription>
-              {customerId
-                ? 'This customer has no outstanding invoices'
+              {appliedFilters.customerIds.length > 0
+                ? 'The selected customers have no outstanding invoices'
                 : 'There are no outstanding receivables at this time'}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className="rounded-md border">
-          <Table>
-            <TableHeader>
-              {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => (
-                    <TableHead key={header.id}>
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <div className="overflow-hidden rounded-lg border bg-card">
+          <div className="grid grid-cols-[minmax(0,1.8fr)_140px_180px_180px_180px] gap-4 border-b bg-muted/40 px-4 py-3 text-sm font-medium text-muted-foreground">
+            <div>Customer</div>
+            <div>Invoice Count</div>
+            <div>Oldest Invoice</div>
+            <div className="text-right">Outstanding</div>
+            <div className="text-right">Revenue</div>
+          </div>
+
+          <Accordion type="single" collapsible className="w-full">
+            {receivablesData.map((customer, index) => (
+              <AccordionItem
+                key={customer.customer_id || `customer-${index}`}
+                value={customer.customer_id || `customer-${index}`}
+                className="border-b last:border-b-0"
+              >
+                <AccordionTrigger className="px-4 py-0 hover:no-underline">
+                  <div className="grid flex-1 grid-cols-[minmax(0,1.8fr)_140px_180px_180px_180px] items-center gap-4 py-4 text-left text-sm">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground">
+                        {customer.customer_name}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Expand to view invoice details
+                      </p>
+                    </div>
+                    <div>{customer.total_invoices}</div>
+                    <div>
+                      {customer.oldest_invoice_date ? (
+                        <DateDisplay date={customer.oldest_invoice_date} />
+                      ) : (
+                        '-'
+                      )}
+                    </div>
+                    <div className="text-right">
+                      <CurrencyDisplay
+                        amount={customer.total_outstanding}
+                        currency={customer.currency || reportCurrency}
+                      />
+                    </div>
+                    <div className="text-right">
+                      <CurrencyDisplay
+                        amount={customer.total_revenue}
+                        currency={customer.currency || reportCurrency}
+                      />
+                    </div>
+                  </div>
+                </AccordionTrigger>
+
+                <AccordionContent className="px-4 pb-4">
+                  <div className="rounded-md border bg-background">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Invoice #</TableHead>
+                          <TableHead>Invoice Date</TableHead>
+                          <TableHead>Due Date</TableHead>
+                          <TableHead className="text-right">Total Amount</TableHead>
+                          <TableHead className="text-right">Outstanding Amount</TableHead>
+                          <TableHead className="text-right">Days Overdue</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {customer.invoices.length > 0 ? (
+                          customer.invoices.map((invoice, invoiceIndex) => {
+                            const invoiceNumber = normalizeInvoiceNumber(
+                              invoice?.invoice_no || invoice?.invoice_number
+                            );
+                            const invoiceId =
+                              resolveInvoiceId(invoice) || invoiceIdByNumber.get(invoiceNumber);
+
+                            return (
+                              <TableRow
+                                key={`${customer.customer_id || index}-${invoiceId || invoice.invoice_no || invoiceIndex}`}
+                              >
+                                <TableCell className="font-medium">
+                                  {invoiceId ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => navigate(`/invoices/${invoiceId}`)}
+                                      className="font-medium text-az-primary hover:underline"
+                                    >
+                                      {invoice.invoice_no || invoiceId}
+                                    </button>
+                                  ) : (
+                                    invoice.invoice_no || '-'
+                                  )}
+                                </TableCell>
+                                <TableCell>
+                                  {invoice.invoice_date ? (
+                                    <DateDisplay date={invoice.invoice_date} />
+                                  ) : (
+                                    '-'
+                                  )}
+                                </TableCell>
+                                <TableCell>
+                                  {invoice.due_date ? <DateDisplay date={invoice.due_date} /> : '-'}
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <CurrencyDisplay
+                                    amount={invoice.total_amount || 0}
+                                    currency={
+                                      invoice.currency || customer.currency || reportCurrency
+                                    }
+                                  />
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <CurrencyDisplay
+                                    amount={invoice.outstanding_amount || 0}
+                                    currency={
+                                      invoice.currency || customer.currency || reportCurrency
+                                    }
+                                  />
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <span
+                                    className={
+                                      Number(invoice.days_overdue || 0) > 0
+                                        ? 'font-medium text-red-600'
+                                        : 'text-muted-foreground'
+                                    }
+                                  >
+                                    {Number(invoice.days_overdue || 0)}
+                                  </span>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })
+                        ) : (
+                          <TableRow>
+                            <TableCell
+                              colSpan={6}
+                              className="py-8 text-center text-muted-foreground"
+                            >
+                              No invoices available for this customer
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
         </div>
       )}
     </section>
