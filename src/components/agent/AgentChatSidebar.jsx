@@ -1057,9 +1057,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     key={fileObj.id}
                                     className="flex flex-col gap-1 rounded-lg border border-border bg-card p-2"
                                   >
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-start gap-2">
                                       <FileText
-                                        className="h-5 w-5 text-foreground flex-shrink-0"
+                                        className="h-5 w-5 text-foreground flex-shrink-0 mt-0.5"
                                         strokeWidth={1.5}
                                       />
                                       <div className="flex-1 min-w-0">
@@ -1075,26 +1075,28 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                           )}
                                         </p>
                                       </div>
-                                      {fileObj.status === 'uploading' && (
-                                        <Loader2 className="h-4 w-4 animate-spin text-blue-500 flex-shrink-0" />
-                                      )}
-                                      {(fileObj.status === 'uploaded' ||
-                                        fileObj.status === 'completed') && (
-                                        <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
-                                      )}
-                                      {fileObj.status === 'error' && (
-                                        <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0" />
-                                      )}
-                                      <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        className="h-6 w-6 flex-shrink-0"
-                                        onClick={() => handleFileRemove(fileObj.id)}
-                                        aria-label="Remove file"
-                                        disabled={fileObj.status === 'uploading'}
-                                      >
-                                        <X className="h-4 w-4" />
-                                      </Button>
+                                      <div className="flex items-center gap-1 flex-shrink-0">
+                                        {fileObj.status === 'uploading' && (
+                                          <Loader2 className="h-4 w-4 animate-spin text-blue-500" />
+                                        )}
+                                        {(fileObj.status === 'uploaded' ||
+                                          fileObj.status === 'completed') && (
+                                          <Check className="h-4 w-4 text-green-500" />
+                                        )}
+                                        {fileObj.status === 'error' && (
+                                          <AlertCircle className="h-4 w-4 text-red-500" />
+                                        )}
+                                        <Button
+                                          variant="ghost"
+                                          size="icon"
+                                          className="h-6 w-6"
+                                          onClick={() => handleFileRemove(fileObj.id)}
+                                          aria-label="Remove file"
+                                          disabled={fileObj.status === 'uploading'}
+                                        >
+                                          <X className="h-4 w-4" />
+                                        </Button>
+                                      </div>
                                     </div>
                                   </div>
                                 ))}
