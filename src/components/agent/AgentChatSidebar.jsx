@@ -1019,23 +1019,18 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                             <div className="space-y-2">
                               <div className="flex items-center justify-between px-1">
                                 <span className="text-xs font-medium text-muted-foreground">
-                                  {uploadedFiles.length} file{uploadedFiles.length > 1 ? 's' : ''}{' '}
-                                  {uploadedFiles.every(
-                                    (f) => f.status === 'uploaded' || f.status === 'completed'
-                                  )
-                                    ? 'uploaded'
-                                    : 'uploading...'}
+                                  {uploadedFiles.length} file{uploadedFiles.length > 1 ? 's' : ''}
                                 </span>
                                 <div className="flex items-center gap-2">
                                   <Button
                                     variant="ghost"
                                     size="sm"
                                     onClick={() => setIsKBHModalOpen(true)}
-                                    className="h-6 text-[10px] flex items-center gap-1"
+                                    className="h-6 text-[9px] flex items-center gap-1"
                                     disabled={uploadedFiles.some((f) => f.status === 'uploading')}
                                   >
                                     <StorageIcon className="h-3 w-3" />
-                                    Add to KBH
+                                    Add to Knowledge Hub
                                   </Button>
                                   <Button
                                     variant="ghost"
@@ -1043,7 +1038,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     onClick={() => {
                                       dispatch(clearUploadedFiles({ agentId: agent.id }));
                                     }}
-                                    className="h-6 text-xs"
+                                    className="h-6 text-[9px]"
                                     disabled={uploadedFiles.some((f) => f.status === 'uploading')}
                                   >
                                     Clear all
