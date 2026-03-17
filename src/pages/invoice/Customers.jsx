@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Plus, Trash2, Edit, ChevronsUpDown } from 'lucide-react';
 import { useForm } from 'react-hook-form';
@@ -215,6 +215,51 @@ export default function Customers() {
     );
   }, [dispatch]);
 
+  // Create normalized CSV data from customers (don't touch original customers data)
+  const csvData = useMemo(() => {
+    return (customers || []).map((customer) => ({
+      'Customer Name': customer.name || '',
+      'Billing Book': customer.billing_book || '',
+      'Division': customer.division || '',
+      'Line of Business': customer.team_category || '',
+      'Credit Period (Days)': customer.credit_period_days || '',
+      'GST Applicable': customer.is_gst_applicable ? 'Yes' : 'No',
+      'GST Percentage': customer.gst_percentage || 0,
+      'Supported Currencies': (customer.supported_currencies || []).join(', ') || '',
+      'MSA Start Date': customer.msa_start_date
+        ? new Date(customer.msa_start_date).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+          })
+        : '',
+      'MSA End Date': customer.msa_end_date
+        ? new Date(customer.msa_end_date).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+          })
+        : '',
+      'Status': customer.status === 'active' ? 'Active' : 'Inactive',
+      'Created By': customer.created_by || '',
+      'Updated By': customer.updated_by || '',
+      'Created At': customer.created_at
+        ? new Date(customer.created_at).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+          })
+        : '',
+      'Updated At': customer.updated_at
+        ? new Date(customer.updated_at).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+          })
+        : '',
+    }));
+  }, [customers]);
+
   const handleCreate = () => {
     openCreate();
     form.reset(CUSTOMER_DEFAULT_VALUES);
@@ -402,7 +447,7 @@ export default function Customers() {
               <Plus className="mr-2 h-4 w-4" />
               Add Customer
             </Button>
-            <CsvExportButton data={customers} filename="customers.csv" />
+            <CsvExportButton data={csvData} filename="customers.csv" />
           </>
         }
       />
