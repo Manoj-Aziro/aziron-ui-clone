@@ -1,0 +1,318 @@
+import { useState, useMemo } from 'react';
+import PropTypes from 'prop-types';
+import { Search, Database, Loader2, FileText } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { useKnowledgeHub } from '@/hooks/useKnowledgeHub';
+import { cn } from '@/lib/utils';
+import apiClient from '@/lib/apiClient';
+import { StorageIcon } from '@/components/icons/sidebar-icons';
+import { toggleModal } from '@/redux/slices/kHubSlice';
+import { useDispatch } from 'react-redux';
+
+/**
+ * AddToKnowledgeHubModal Component
+ * Modal for adding uploaded files from agent chat to existing knowledge hubs
+ * or creating a new knowledge hub
+ */
+export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSuccess }) {
+  const dispatch = useDispatch();
+  const { knowledgeHub, isLoading, error } = useKnowledgeHub();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedKHubId, setSelectedKHubId] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
+
+  // Filter knowledge hubs based on search query
+  const filteredKnowledgeHubs = useMemo(() => {
+    if (!searchQuery.trim()) return knowledgeHub;
+
+    const query = searchQuery.toLowerCase();
+    return knowledgeHub.filter(
+      (hub) =>
+        hub.name?.toLowerCase().includes(query) || hub.description?.toLowerCase().includes(query)
+    );
+  }, [knowledgeHub, searchQuery]);
+
+  // Handle knowledge hub selection (single select)
+  const handleKHubSelect = (hubId) => {
+    setSelectedKHubId((prev) => (prev === hubId ? null : hubId));
+  };
+
+  // Handle creating a new knowledge hub
+  const handleCreateKnowledgeHub = () => {
+    // Close current modal and open the knowledge hub creation modal
+    onOpenChange(false);
+    dispatch(toggleModal(true));
+  };
+
+  // Handle uploading files to selected knowledge hub
+  const handleUpload = async () => {
+    if (!selectedKHubId) {
+      toast.error('Please select a knowledge hub');
+      return;
+    }
+
+    if (!uploadedFiles || uploadedFiles.length === 0) {
+      toast.error('No files to upload');
+      return;
+    }
+
+    setIsUploading(true);
+
+    try {
+      // Get the actual File objects from uploadedFiles
+      // Note: uploadedFiles from agent chat contain file metadata
+      // We need to handle file upload differently as files are already uploaded to agent
+      const fileMetadataIds = uploadedFiles
+        .filter((f) => f.fileMetadataId && (f.status === 'uploaded' || f.status === 'completed'))
+        .map((f) => f.fileMetadataId);
+
+      if (fileMetadataIds.length === 0) {
+        throw new Error('No valid file metadata found');
+      }
+
+      // Send file metadata IDs to the backend to copy files to knowledge hub
+      // This assumes backend API can handle copying files from agent to knowledge hub
+      await apiClient.post(`/api/v1/vectordb/${selectedKHubId}/add-from-agent`, {
+        fileMetadataIds,
+      });
+
+      toast.success(
+        `Successfully added ${uploadedFiles.length} file${uploadedFiles.length > 1 ? 's' : ''} to knowledge hub`
+      );
+
+      // Reset state
+      setSelectedKHubId(null);
+      setSearchQuery('');
+      onOpenChange(false);
+
+      // Notify parent component of success
+      if (onSuccess) {
+        onSuccess();
+      }
+    } catch (err) {
+      console.error('Failed to upload files to knowledge hub:', err);
+      toast.error(
+        err.response?.data?.message ||
+          err.message ||
+          'Failed to add files to knowledge hub. Please try again.'
+      );
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  // Format file size
+  const formatFileSize = (bytes) => {
+    if (!bytes) return '0 KB';
+    const kb = bytes / 1024;
+    return `${kb.toFixed(1)} KB`;
+  };
+
+  // Format date
+  const formatDate = (dateString) => {
+    if (!dateString) return 'N/A';
+    try {
+      const date = new Date(dateString);
+      return date.toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+    } catch {
+      return 'N/A';
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
+        <DialogHeader>
+          <DialogTitle>Add to Knowledge Hub</DialogTitle>
+          <DialogDescription>Index your files for AI retrieval</DialogDescription>
+        </DialogHeader>
+
+        <div className="flex-1 overflow-y-auto space-y-6">
+          {/* Selected Files Section */}
+          <div>
+            <h3 className="text-sm font-semibold mb-3">Selected Files</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {uploadedFiles && uploadedFiles.length > 0 ? (
+                uploadedFiles.map((file) => (
+                  <div
+                    key={file.id}
+                    className="flex items-center gap-2 rounded-lg border border-border bg-card p-3"
+                  >
+                    <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded bg-muted">
+                      <FileText className="h-4 w-4 text-muted-foreground" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{file.name}</p>
+                      <p className="text-xs text-muted-foreground">{formatFileSize(file.size)}</p>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="col-span-3 text-sm text-muted-foreground">No files selected</p>
+              )}
+            </div>
+          </div>
+
+          {/* Available Knowledge Hubs Section */}
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm font-semibold">Available Knowledge Hubs</h3>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleCreateKnowledgeHub}
+                className="h-8 gap-1"
+              >
+                <StorageIcon className="h-3.5 w-3.5" />
+                <span>Create knowledge hub</span>
+              </Button>
+            </div>
+
+            {/* Search Input */}
+            <div className="relative mb-3">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="text"
+                placeholder="Search Knowledge Hub"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+
+            {/* Knowledge Hubs List */}
+            <div className="space-y-2 max-h-64 overflow-y-auto border rounded-lg p-2">
+              {isLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : error ? (
+                <div className="flex items-center justify-center py-8 text-sm text-destructive">
+                  {error}
+                </div>
+              ) : filteredKnowledgeHubs.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-8 text-center">
+                  <Database className="h-10 w-10 text-muted-foreground/60 mb-2" />
+                  <p className="text-sm text-muted-foreground">
+                    {searchQuery
+                      ? 'No knowledge hubs found matching your search'
+                      : 'No knowledge hubs available. Create one to get started.'}
+                  </p>
+                </div>
+              ) : (
+                filteredKnowledgeHubs.map((hub) => {
+                  const isSelected = selectedKHubId === hub.id;
+                  const fileCount =
+                    hub.collections?.reduce((acc, col) => acc + (col.file_count || 0), 0) || 0;
+
+                  return (
+                    <button
+                      key={hub.id}
+                      type="button"
+                      onClick={() => handleKHubSelect(hub.id)}
+                      className={cn(
+                        'w-full flex items-start gap-3 p-3 rounded-lg border transition-colors text-left',
+                        isSelected
+                          ? 'border-primary bg-primary/5'
+                          : 'border-border hover:border-primary/50 hover:bg-accent'
+                      )}
+                    >
+                      <div className="flex-shrink-0 mt-0.5">
+                        <div
+                          className={cn(
+                            'h-5 w-5 rounded-full border-2 flex items-center justify-center transition-colors',
+                            isSelected ? 'border-primary bg-primary' : 'border-muted-foreground/30'
+                          )}
+                        >
+                          {isSelected && (
+                            <div className="h-2.5 w-2.5 rounded-full bg-primary-foreground" />
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <Database className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                          <h4 className="text-sm font-medium truncate">{hub.name}</h4>
+                        </div>
+                        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                          <span>{fileCount} Files</span>
+                          <span>•</span>
+                          <span>{hub.provider || 'Qdrant'}</span>
+                          <span>•</span>
+                          <span>Updated {formatDate(hub.updated_at)}</span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter className="flex flex-row justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={isUploading}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            onClick={handleUpload}
+            disabled={
+              isUploading || !selectedKHubId || !uploadedFiles || uploadedFiles.length === 0
+            }
+          >
+            {isUploading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                Uploading...
+              </>
+            ) : (
+              'Upload to knowledge Hub'
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+AddToKnowledgeHubModal.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onOpenChange: PropTypes.func.isRequired,
+  uploadedFiles: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.string.isRequired,
+      name: PropTypes.string.isRequired,
+      size: PropTypes.number,
+      status: PropTypes.string,
+      fileMetadataId: PropTypes.string,
+    })
+  ),
+  onSuccess: PropTypes.func,
+};
+
+AddToKnowledgeHubModal.defaultProps = {
+  uploadedFiles: [],
+  onSuccess: null,
+};

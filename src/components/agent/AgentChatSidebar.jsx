@@ -18,12 +18,14 @@ import { toast } from 'sonner';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
+import { AddToKnowledgeHubModal } from '@/components/agent/AddToKnowledgeHubModal';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
 import { useAgentSidebar } from '@/components/app-layout';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
+import { StorageIcon } from '@/components/icons/sidebar-icons';
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -206,6 +208,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   });
   const [historyLoadingId, setHistoryLoadingId] = useState(null);
   const [historyError, setHistoryError] = useState(null);
+  const [isKBHModalOpen, setIsKBHModalOpen] = useState(false);
   const dragCounterRef = useRef(0);
   const activeRequestRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
@@ -1023,17 +1026,29 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     ? 'uploaded'
                                     : 'uploading...'}
                                 </span>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => {
-                                    dispatch(clearUploadedFiles({ agentId: agent.id }));
-                                  }}
-                                  className="h-6 text-xs"
-                                  disabled={uploadedFiles.some((f) => f.status === 'uploading')}
-                                >
-                                  Clear all
-                                </Button>
+                                <div className="flex items-center gap-2">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setIsKBHModalOpen(true)}
+                                    className="h-6 text-[10px] flex items-center gap-1"
+                                    disabled={uploadedFiles.some((f) => f.status === 'uploading')}
+                                  >
+                                    <StorageIcon className="h-3 w-3" />
+                                    Add to KBH
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                      dispatch(clearUploadedFiles({ agentId: agent.id }));
+                                    }}
+                                    className="h-6 text-xs"
+                                    disabled={uploadedFiles.some((f) => f.status === 'uploading')}
+                                  >
+                                    Clear all
+                                  </Button>
+                                </div>
                               </div>
                               <div className="space-y-2 max-h-32 overflow-y-auto">
                                 {uploadedFiles.map((fileObj) => (
@@ -1223,6 +1238,18 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
           </SidebarRight>
         </Panel>
       )}
+
+      {/* Add to Knowledge Hub Modal */}
+      <AddToKnowledgeHubModal
+        open={isKBHModalOpen}
+        onOpenChange={setIsKBHModalOpen}
+        uploadedFiles={uploadedFiles}
+        onSuccess={() => {
+          // Optionally clear files after successful upload
+          // dispatch(clearUploadedFiles({ agentId: agent.id }));
+          toast.success('Files added to knowledge hub successfully');
+        }}
+      />
     </Group>
   );
 }
