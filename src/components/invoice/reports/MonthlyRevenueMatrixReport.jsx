@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { ChevronsUpDown, Download } from 'lucide-react';
+import { ChevronsUpDown, Download, Search } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { BILLING_BOOK_OPTIONS } from '@/constants';
@@ -11,6 +11,7 @@ import { fetchProjectTotalRevenueReport } from '@/redux/slices/reportSlice';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -44,6 +45,7 @@ const buildInitialFilters = () => ({
 });
 
 const toTrimmedText = (value) => String(value ?? '').trim();
+const normalizeSearchText = (value) => toTrimmedText(value).toLowerCase();
 
 const toFiniteNumber = (value) => {
   const parsed = Number(value);
@@ -141,6 +143,13 @@ const resolveCustomerIdsForPayload = (filters, customers) => {
     .filter(Boolean);
 };
 
+const resolveProjectCustomerId = (project) =>
+  normalizeEntityId(project?.customer_id) ||
+  normalizeEntityId(project?.customerId) ||
+  normalizeEntityId(project?.customer?.id) ||
+  normalizeEntityId(project?.customer?.customer_id) ||
+  null;
+
 const buildProjectTotalRevenuePayload = (currency, filters, customers, includeProjectFilter) => {
   const startBoundary = getMonthBoundaryDates(filters.start_month);
   const endBoundary = getMonthBoundaryDates(filters.end_month);
@@ -185,8 +194,10 @@ function MultiSelectFilter({
   selectedValues,
   onChange,
   emptyText = 'No options found',
+  searchPlaceholder = 'Search...',
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
 
   const selectedLabel =
     selectedValues.length > 0
@@ -196,6 +207,21 @@ function MultiSelectFilter({
           .join(', ')
       : placeholder;
 
+  const filteredOptions = useMemo(() => {
+    const normalizedQuery = normalizeSearchText(query);
+    if (!normalizedQuery) {
+      return options;
+    }
+
+    return options.filter((option) => {
+      const haystack = [option.label, option.value, ...(option.keywords || [])]
+        .map(normalizeSearchText)
+        .join(' ');
+
+      return haystack.includes(normalizedQuery);
+    });
+  }, [options, query]);
+
   const toggleValue = (value) => {
     const nextValues = selectedValues.includes(value)
       ? selectedValues.filter((item) => item !== value)
@@ -203,10 +229,18 @@ function MultiSelectFilter({
     onChange(nextValues);
   };
 
+  const handleOpenChange = (nextOpen) => {
+    setOpen(nextOpen);
+
+    if (!nextOpen) {
+      setQuery('');
+    }
+  };
+
   return (
     <div className="space-y-2">
       <label className="text-sm font-medium">{label}</label>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -214,29 +248,48 @@ function MultiSelectFilter({
             aria-expanded={open}
             className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
-            <span className="truncate text-left text-muted-foreground">{selectedLabel}</span>
+            <span
+              className={`truncate text-left ${
+                selectedValues.length > 0 ? 'text-foreground' : 'text-muted-foreground'
+              }`}
+            >
+              {selectedLabel}
+            </span>
             <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-2">
-          {options.length === 0 ? (
-            <div className="px-2 py-6 text-center text-sm text-muted-foreground">{emptyText}</div>
-          ) : (
-            <div className="space-y-2">
-              {options.map((option) => (
-                <label
-                  key={option.value}
-                  className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-muted"
-                >
-                  <Checkbox
-                    checked={selectedValues.includes(option.value)}
-                    onCheckedChange={() => toggleValue(option.value)}
-                  />
-                  <span className="text-sm">{option.label}</span>
-                </label>
-              ))}
+        <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
+          <div className="border-b p-2">
+            <div className="relative">
+              <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={searchPlaceholder}
+                className="h-9 pl-8"
+              />
             </div>
-          )}
+          </div>
+          <div className="max-h-64 overflow-y-auto p-2">
+            {filteredOptions.length === 0 ? (
+              <div className="px-2 py-6 text-center text-sm text-muted-foreground">{emptyText}</div>
+            ) : (
+              <div className="space-y-2">
+                {filteredOptions.map((option) => (
+                  <label
+                    key={option.value}
+                    className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-muted"
+                  >
+                    <Checkbox
+                      checked={selectedValues.includes(option.value)}
+                      onCheckedChange={() => toggleValue(option.value)}
+                    />
+                    <span className="text-sm">{option.label}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
         </PopoverContent>
       </Popover>
     </div>
@@ -250,15 +303,18 @@ MultiSelectFilter.propTypes = {
     PropTypes.shape({
       value: PropTypes.string.isRequired,
       label: PropTypes.string.isRequired,
+      keywords: PropTypes.arrayOf(PropTypes.string),
     })
   ).isRequired,
   selectedValues: PropTypes.arrayOf(PropTypes.string).isRequired,
   onChange: PropTypes.func.isRequired,
   emptyText: PropTypes.string,
+  searchPlaceholder: PropTypes.string,
 };
 
 MultiSelectFilter.defaultProps = {
   emptyText: 'No options found',
+  searchPlaceholder: 'Search...',
 };
 
 export function MonthlyRevenueMatrixReport({
@@ -330,7 +386,7 @@ export function MonthlyRevenueMatrixReport({
     const allowedProjectIds = new Set(
       projects
         .filter((project) => {
-          const customerId = normalizeEntityId(project?.customer_id);
+          const customerId = resolveProjectCustomerId(project);
           const customerBillingBook = customerBillingBookById.get(customerId);
 
           if (allowedBillingBooks && !allowedBillingBooks.has(customerBillingBook)) {
@@ -411,7 +467,7 @@ export function MonthlyRevenueMatrixReport({
 
     return projects
       .filter((project) => {
-        const customerId = normalizeEntityId(project?.customer_id);
+        const customerId = resolveProjectCustomerId(project);
         const customerBillingBook = customerBillingBookById.get(customerId);
 
         if (allowedBillingBooks && !allowedBillingBooks.has(customerBillingBook)) {
@@ -598,6 +654,7 @@ export function MonthlyRevenueMatrixReport({
             placeholder="Select billing books"
             options={billingBookOptions}
             selectedValues={filters.billingBooks}
+            searchPlaceholder="Search billing books..."
             onChange={(value) => {
               const nextCustomerIds = getAllowedCustomerIdsForBillingBooks(
                 value,
@@ -621,6 +678,7 @@ export function MonthlyRevenueMatrixReport({
             placeholder="Select customers"
             options={customerOptions}
             selectedValues={filters.customerIds}
+            searchPlaceholder="Search customers..."
             onChange={(value) => {
               const nextProjectIds = getAllowedProjectIds(
                 filters.billingBooks,
@@ -641,6 +699,7 @@ export function MonthlyRevenueMatrixReport({
               placeholder="Select projects"
               options={projectOptions}
               selectedValues={filters.projectIds}
+              searchPlaceholder="Search projects..."
               onChange={(value) => setFilter('projectIds', value)}
               emptyText="No projects found"
             />
