@@ -18,12 +18,14 @@ import { toast } from 'sonner';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
+import { AddToKnowledgeHubModal } from '@/components/agent/AddToKnowledgeHubModal';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
 import { useAgentSidebar } from '@/components/app-layout';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
+import { StorageIcon } from '@/components/icons/sidebar-icons';
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -206,6 +208,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   });
   const [historyLoadingId, setHistoryLoadingId] = useState(null);
   const [historyError, setHistoryError] = useState(null);
+  const [isKBHModalOpen, setIsKBHModalOpen] = useState(false);
   const dragCounterRef = useRef(0);
   const activeRequestRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
@@ -1015,21 +1018,34 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                           >
                             <div className="space-y-2">
                               <div className="flex items-center justify-between px-1">
-                                <span className="text-xs font-medium text-muted-foreground">
-                                  {uploadedFiles.length} file{uploadedFiles.length > 1 ? 's' : ''}{' '}
-                                  {uploadedFiles.every(
-                                    (f) => f.status === 'uploaded' || f.status === 'completed'
-                                  )
-                                    ? 'uploaded'
-                                    : 'uploading...'}
-                                </span>
+                                <div className="flex items-center gap-2">
+                                  <span className="text-xs font-medium text-muted-foreground">
+                                    {uploadedFiles.length} file{uploadedFiles.length > 1 ? 's' : ''}
+                                  </span>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => setIsKBHModalOpen(true)}
+                                    className={cn(
+                                      '!h-auto !py-0 !px-1 flex items-center gap-1',
+                                      '!text-xs !font-medium !leading-none'
+                                    )}
+                                    disabled={uploadedFiles.some((f) => f.status === 'uploading')}
+                                  >
+                                    <StorageIcon className="h-3 w-3" />
+                                    Add to Knowledge Hub
+                                  </Button>
+                                </div>
                                 <Button
                                   variant="ghost"
                                   size="sm"
                                   onClick={() => {
                                     dispatch(clearUploadedFiles({ agentId: agent.id }));
                                   }}
-                                  className="h-6 text-xs"
+                                  className={cn(
+                                    '!h-auto !py-0 !px-1',
+                                    '!text-xs !font-medium !leading-none'
+                                  )}
                                   disabled={uploadedFiles.some((f) => f.status === 'uploading')}
                                 >
                                   Clear all
@@ -1041,26 +1057,15 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     key={fileObj.id}
                                     className="flex flex-col gap-1 rounded-lg border border-border bg-card p-2"
                                   >
-                                    <div className="flex items-center gap-2">
-                                      <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded bg-muted">
-                                        <FileText className="h-5 w-5 text-muted-foreground" />
-                                      </div>
+                                    <div className="flex items-start gap-2">
+                                      <FileText
+                                        className="h-5 w-5 text-foreground flex-shrink-0 mt-0.5"
+                                        strokeWidth={1.5}
+                                      />
                                       <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-1.5">
-                                          {fileObj.status === 'uploading' && (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-500" />
-                                          )}
-                                          {(fileObj.status === 'uploaded' ||
-                                            fileObj.status === 'completed') && (
-                                            <Check className="h-3.5 w-3.5 text-green-500" />
-                                          )}
-                                          {fileObj.status === 'error' && (
-                                            <AlertCircle className="h-3.5 w-3.5 text-red-500" />
-                                          )}
-                                          <p className="text-sm font-medium truncate">
-                                            {fileObj.name}
-                                          </p>
-                                        </div>
+                                        <p className="text-sm font-medium truncate">
+                                          {fileObj.name}
+                                        </p>
                                         <p className="text-xs text-muted-foreground">
                                           {(fileObj.size / 1024).toFixed(1)} KB
                                           {fileObj.status === 'uploading' &&
@@ -1070,16 +1075,28 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                           )}
                                         </p>
                                       </div>
-                                      <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        className="h-6 w-6 flex-shrink-0"
-                                        onClick={() => handleFileRemove(fileObj.id)}
-                                        aria-label="Remove file"
-                                        disabled={fileObj.status === 'uploading'}
-                                      >
-                                        <X className="h-4 w-4" />
-                                      </Button>
+                                      <div className="flex items-center gap-1 flex-shrink-0">
+                                        {fileObj.status === 'uploading' && (
+                                          <Loader2 className="h-4 w-4 animate-spin text-blue-500" />
+                                        )}
+                                        {(fileObj.status === 'uploaded' ||
+                                          fileObj.status === 'completed') && (
+                                          <Check className="h-4 w-4 text-green-500" />
+                                        )}
+                                        {fileObj.status === 'error' && (
+                                          <AlertCircle className="h-4 w-4 text-red-500" />
+                                        )}
+                                        <Button
+                                          variant="ghost"
+                                          size="icon"
+                                          className="h-6 w-6"
+                                          onClick={() => handleFileRemove(fileObj.id)}
+                                          aria-label="Remove file"
+                                          disabled={fileObj.status === 'uploading'}
+                                        >
+                                          <X className="h-4 w-4" />
+                                        </Button>
+                                      </div>
                                     </div>
                                   </div>
                                 ))}
@@ -1223,6 +1240,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
           </SidebarRight>
         </Panel>
       )}
+
+      {/* Add to Knowledge Hub Modal */}
+      <AddToKnowledgeHubModal
+        open={isKBHModalOpen}
+        onOpenChange={setIsKBHModalOpen}
+        uploadedFiles={uploadedFiles}
+      />
     </Group>
   );
 }
