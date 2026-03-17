@@ -250,19 +250,19 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
         <div className="flex-1 overflow-y-auto space-y-6">
           {/* Selected Files Section */}
           <div>
-            <h3 className="text-sm font-semibold mb-3">Selected Files</h3>
+            <h3 className="text-base font-semibold mb-3">
+              Selected Files ({uploadedFiles?.length || 0})
+            </h3>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {uploadedFiles && uploadedFiles.length > 0 ? (
                 uploadedFiles.map((file) => (
                   <div
                     key={file.id}
-                    className="flex items-center gap-2 rounded-lg border border-border bg-card p-3"
+                    className="flex items-start gap-3 rounded-lg border border-border bg-card p-4"
                   >
-                    <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded bg-muted">
-                      <FileText className="h-4 w-4 text-muted-foreground" />
-                    </div>
+                    <FileText className="h-5 w-5 text-foreground flex-shrink-0" strokeWidth={1.5} />
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate">{file.name}</p>
+                      <p className="text-sm font-medium truncate mb-1">{file.name}</p>
                       <p className="text-xs text-muted-foreground">{formatFileSize(file.size)}</p>
                     </div>
                   </div>
@@ -276,14 +276,16 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
           {/* Available Knowledge Hubs Section */}
           <div>
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold">Available Knowledge Hubs</h3>
+              <h3 className="text-base font-semibold">
+                Available Knowledge Hubs ({filteredKnowledgeHubs.length})
+              </h3>
               <Button
-                variant="primary"
+                variant="outline"
                 size="sm"
                 onClick={handleCreateKnowledgeHub}
-                className="h-8 gap-1"
+                className="h-9 gap-2"
               >
-                <StorageIcon className="h-3.5 w-3.5" />
+                <StorageIcon className="h-4 w-4" />
                 <span>Create knowledge hub</span>
               </Button>
             </div>
@@ -301,7 +303,7 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
             </div>
 
             {/* Knowledge Hubs List */}
-            <div className="space-y-2 max-h-64 overflow-y-auto border rounded-lg p-2">
+            <div className="space-y-2 max-h-64 overflow-y-auto">
               {isLoading ? (
                 <div className="flex items-center justify-center py-8">
                   <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
