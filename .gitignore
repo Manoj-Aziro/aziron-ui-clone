@@ -54,3 +54,5 @@ playwright-report/
 Thumbs.db
 
 *.og*
+
+temps/
