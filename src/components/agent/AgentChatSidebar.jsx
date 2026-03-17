@@ -78,15 +78,21 @@ function showLeftPanel(isRpan, isMob) {
   }
 }
 
-// Group consecutive thinking events that appear before agent responses
+// Group events by their association with a user message and event type
 function groupImportantEvents(messages) {
   const result = [];
-  let eventGroup = [];
-  let previousEvent = '';
-  let currentEvent = '';
+  let currentUserMessageIndex = -1;
+  const eventGroupsByMessage = {}; // Structure: { messageIndex: { eventType: [events] } }
 
   for (let i = 0; i < messages.length; i++) {
     const msg = messages[i];
+
+    // Track the current user message index
+    if (msg.sender === 'user') {
+      currentUserMessageIndex = i;
+      result.push(msg);
+      continue;
+    }
 
     const isThinkingEvent =
       msg.sender === 'agent' &&
@@ -99,75 +105,72 @@ function groupImportantEvents(messages) {
       (msg.metadata?.eventType === 'tool_execution_start' ||
         msg.metadata?.eventType === 'tool_execution_complete');
 
+    let eventType;
     if (isThinkingEvent) {
-      currentEvent = VITAL_EVENTS_GROUPS.REASONING;
+      eventType = VITAL_EVENTS_GROUPS.REASONING;
     } else if (isToolExecutionEvent) {
-      currentEvent = VITAL_EVENTS_GROUPS.TOOL_CALL;
+      eventType = VITAL_EVENTS_GROUPS.TOOL_CALL;
     } else {
-      currentEvent = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
+      eventType = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
     }
 
-    if (!previousEvent) previousEvent = currentEvent;
+    // If this is an actual agent response (not an event), add it directly
+    if (eventType === VITAL_EVENTS_GROUPS.AGENT_ANSWER) {
+      result.push(msg);
+      continue;
+    }
 
-    if (currentEvent !== VITAL_EVENTS_GROUPS.AGENT_ANSWER) {
-      if (previousEvent === currentEvent) {
-        // Add to current event group
-        eventGroup.push(msg);
-      } else {
-        // Different event type - push previous group if exists, start new group
-        if (eventGroup.length > 0) {
-          result.push({
-            type: `${previousEvent}-group`,
-            eventType: previousEvent,
-            id: `${previousEvent}-group-${eventGroup[0].id}`,
-            eventGroupSteps: eventGroup.map((step) => ({
-              id: step.id,
-              content: step.data,
-              timestamp: step.metadata?.timestamp,
-            })),
-          });
-        }
+    // Group events by their associated user message and event type
+    if (!eventGroupsByMessage[currentUserMessageIndex]) {
+      eventGroupsByMessage[currentUserMessageIndex] = {};
+    }
+    if (!eventGroupsByMessage[currentUserMessageIndex][eventType]) {
+      eventGroupsByMessage[currentUserMessageIndex][eventType] = [];
+    }
+    eventGroupsByMessage[currentUserMessageIndex][eventType].push(msg);
+  }
 
-        eventGroup = [msg];
-        previousEvent = currentEvent;
-      }
-    } else {
-      // Current message is AGENT_ANSWER - push any pending event group first
-      if (eventGroup.length > 0) {
-        result.push({
-          type: `${previousEvent}-group`,
-          eventType: previousEvent,
-          id: `${previousEvent}-group-${eventGroup[0].id}`,
-          eventGroupSteps: eventGroup.map((step) => ({
+  // Create grouped event objects and insert them after their associated user message
+  const finalResult = [];
+  for (let i = 0; i < result.length; i++) {
+    finalResult.push(result[i]);
+
+    // If this is a user message and has associated events, add the grouped events
+    const messageIndex = messages.indexOf(result[i]);
+    if (result[i].sender === 'user' && eventGroupsByMessage[messageIndex]) {
+      // Add thinking events first (if any)
+      if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING]) {
+        const thinkingEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING];
+        finalResult.push({
+          type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
+          eventType: VITAL_EVENTS_GROUPS.REASONING,
+          id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${messageIndex}-${thinkingEvents[0].id}`,
+          eventGroupSteps: thinkingEvents.map((step) => ({
             id: step.id,
             content: step.data,
             timestamp: step.metadata?.timestamp,
           })),
         });
-        eventGroup = [];
       }
 
-      // Add the current message
-      result.push(msg);
-      previousEvent = currentEvent;
+      // Then add tool execution events (if any)
+      if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL]) {
+        const toolEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL];
+        finalResult.push({
+          type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
+          eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
+          id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${messageIndex}-${toolEvents[0].id}`,
+          eventGroupSteps: toolEvents.map((step) => ({
+            id: step.id,
+            content: step.data,
+            timestamp: step.metadata?.timestamp,
+          })),
+        });
+      }
     }
   }
 
-  // If the last event of an agent reply is not actual message rather thinking/tool event(s), include that in the result array.
-  if (eventGroup.length > 0) {
-    result.push({
-      type: `${previousEvent}-group`,
-      eventType: previousEvent,
-      id: `${previousEvent}-group-${eventGroup[0].id}`,
-      eventGroupSteps: eventGroup.map((step) => ({
-        id: step.id,
-        content: step.data,
-        timestamp: step.metadata?.timestamp,
-      })),
-    });
-  }
-
-  return result;
+  return finalResult;
 }
 
 export function AgentChatSidebar({ agent, onClose, ...props }) {
