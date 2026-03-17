@@ -79,6 +79,7 @@ import {
   toIsoDateStart,
   toInputDate,
 } from './shared/formValueTransforms';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
@@ -455,10 +456,13 @@ export default function Projects() {
         title="Projects"
         description="Manage projects for organizing invoices by customer"
         actions={
-          <Button variant="outline" onClick={handleCreate}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Project
-          </Button>
+          <>
+            <Button variant="outline" onClick={handleCreate}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Project
+            </Button>
+            <CsvExportButton data={projects} filename="projects.csv" />
+          </>
         }
       />
 

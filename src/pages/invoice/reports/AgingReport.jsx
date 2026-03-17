@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Download, Filter, RefreshCw } from 'lucide-react';
+import { Filter, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   createColumnHelper,
@@ -43,6 +43,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const columnHelper = createColumnHelper();
 
@@ -96,11 +97,6 @@ export default function AgingReport() {
     }
   };
 
-  const exportToExcel = () => {
-    toast.info('Export feature coming soon');
-    // TODO: Implement Excel export
-  };
-
   const handleApplyFilters = () => {
     dispatch(setAgingPage(1)); // Reset to first page on filter change
     fetchReportData();
@@ -123,14 +119,17 @@ export default function AgingReport() {
         </div>
         <div className="flex gap-2 items-center">
           <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
-          <Button onClick={fetchReportData} variant="outline" size="sm">
+          <Button onClick={fetchReportData} variant="outline" >
             <RefreshCw className="h-4 w-4 mr-2" />
             Refresh
           </Button>
-          <Button onClick={exportToExcel} variant="outline" size="sm">
-            <Download className="h-4 w-4 mr-2" />
-            Export
-          </Button>
+          <CsvExportButton 
+            data={reportData} 
+            filename="aging_report.csv"
+            headerMap={{
+              bucket: 'Aging Days',
+            }}
+          />
         </div>
       </header>
 

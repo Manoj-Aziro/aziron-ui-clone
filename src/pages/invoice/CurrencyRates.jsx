@@ -64,6 +64,7 @@ import {
   EmptyMedia,
 } from '@/components/ui/empty';
 import { getErrorMessage } from '@/lib/getErrorMessage';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const columnHelper = createColumnHelper();
 const RATE_INPUT_OPTIONS = { maxFractionDigits: 4 };
@@ -258,12 +259,15 @@ export default function CurrencyRates() {
             Manage monthly currency exchange rates for accurate invoice conversions
           </p>
         </div>
-        {userIsArAdmin && (
-          <Button variant="outline" onClick={handleCreate}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Rate
-          </Button>
-        )}
+        <div className="flex gap-2 items-center">
+          {userIsArAdmin && (
+            <Button variant="outline" onClick={handleCreate}>
+              <Plus className="h-4 w-4 mr-2" />
+              Add Rate
+            </Button>
+          )}
+          <CsvExportButton data={rates} filename="currency_rates.csv" />
+        </div>
       </header>
 
       {error && (

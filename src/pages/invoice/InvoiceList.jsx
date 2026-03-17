@@ -60,6 +60,7 @@ import {
   getInvoiceTotalAmount,
 } from './shared/invoicePresentation';
 import { BulkInvoiceUploadDialog } from '@/components/invoice/BulkInvoiceUploadDialog';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const columnHelper = createColumnHelper();
 const DEFAULT_INVOICE_LIST_SORT = '-created_at';
@@ -331,6 +332,8 @@ export default function InvoiceList() {
               <Plus className="h-4 w-4 mr-2" />
               Create Invoice
             </Button>
+
+            <CsvExportButton data={sortedInvoices} filename="invoices.csv" />
           </>
         }
       />
