@@ -253,12 +253,12 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
             <h3 className="text-base font-semibold mb-3">
               Selected Files ({uploadedFiles?.length || 0})
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="flex gap-3 overflow-x-auto pb-2">
               {uploadedFiles && uploadedFiles.length > 0 ? (
                 uploadedFiles.map((file) => (
                   <div
                     key={file.id}
-                    className="flex items-start gap-3 rounded-lg border border-border bg-card p-4"
+                    className="flex items-start gap-3 rounded-lg border border-border bg-card p-4 min-w-[200px] flex-shrink-0"
                   >
                     <FileText className="h-5 w-5 text-foreground flex-shrink-0" strokeWidth={1.5} />
                     <div className="flex-1 min-w-0">
@@ -268,7 +268,7 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
                   </div>
                 ))
               ) : (
-                <p className="col-span-3 text-sm text-muted-foreground">No files selected</p>
+                <p className="text-sm text-muted-foreground">No files selected</p>
               )}
             </div>
           </div>
