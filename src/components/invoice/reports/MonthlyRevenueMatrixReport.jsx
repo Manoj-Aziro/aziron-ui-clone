@@ -1,13 +1,13 @@
 import PropTypes from 'prop-types';
-import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { ChevronsUpDown, Download } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { BILLING_BOOK_OPTIONS } from '@/constants';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
-import { fetchInvoices } from '@/redux/slices/invoiceSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
+import { fetchTotalRevenueReport } from '@/redux/slices/reportSlice';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -27,6 +27,7 @@ import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { MonthSelect } from '@/components/invoice/MonthSelect';
 import { ReportMetricCards } from '@/components/invoice/reports/ReportMetricCards';
+import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 import { useFilterState } from '@/hooks/useFilterState';
 import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
 import { normalizeEntityId } from '@/pages/invoice/shared/invoiceIdentity';
@@ -37,8 +38,21 @@ import {
   getInvoiceTotalAmount,
 } from '@/pages/invoice/shared/invoicePresentation';
 
-const INCLUDED_STATUSES = new Set(['submitted', 'approved', 'finalized', 'paid']);
 const MONTH_VALUE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 
 const buildInitialFilters = () => ({
   billingBooks: [],
@@ -48,15 +62,7 @@ const buildInitialFilters = () => ({
   end_month: getCurrentMonthInputValue(),
 });
 
-const buildInvoiceQuery = () => ({
-  page: 1,
-  limit: 1000,
-  sort: '-created_at',
-});
-
 const toTrimmedText = (value) => String(value ?? '').trim();
-
-const toNormalizedStatus = (value) => toTrimmedText(value).toLowerCase();
 
 const toFiniteNumber = (value) => {
   const parsed = Number(value);
@@ -133,6 +139,24 @@ const resolveMonthRangeFilters = (nextFilters, defaultInvoiceMonth) => {
     ...nextFilters,
     start_month: range.start_month || defaultInvoiceMonth,
     end_month: range.end_month || defaultInvoiceMonth,
+  };
+};
+
+const buildTotalRevenuePayload = (currency, filters, includeProjectFilter) => {
+  const [fromYear = '', fromMonth = ''] = (filters.start_month || '').split('-');
+  const [toYear = '', toMonth = ''] = (filters.end_month || '').split('-');
+  const fromMonthIndex = Math.max(Number(fromMonth || 1) - 1, 0);
+  const toMonthIndex = Math.max(Number(toMonth || 1) - 1, 0);
+
+  return {
+    currency: currency || 'USD',
+    customers: Array.isArray(filters.customerIds) ? filters.customerIds : [],
+    projects: includeProjectFilter && Array.isArray(filters.projectIds) ? filters.projectIds : [],
+    billing_books: Array.isArray(filters.billingBooks) ? filters.billingBooks : [],
+    from_month: MONTH_NAMES[fromMonthIndex] || '',
+    from_year: fromYear ? Number(fromYear) : undefined,
+    to_month: MONTH_NAMES[toMonthIndex] || '',
+    to_year: toYear ? Number(toYear) : undefined,
   };
 };
 
@@ -248,17 +272,27 @@ export function MonthlyRevenueMatrixReport({ mode, title, description }) {
   const initialFilters = useMemo(() => buildInitialFilters(), []);
   const { filters, setFilter, replaceFilters } = useFilterState(initialFilters);
   const [appliedFilters, setAppliedFilters] = useState(initialFilters);
-  const hasAutoAlignedInitialMonth = useRef(false);
+  const [selectedCurrency] = useCurrencyPreference('USD');
 
-  const {
-    invoices,
-    loading: invoiceLoading,
-    error: invoiceError,
-  } = useSelector((state) => state.invoice);
   const { customers, loading: customerLoading } = useSelector((state) => state.customer);
   const { projects, loading: projectLoading } = useSelector((state) => state.project);
+  const {
+    totalRevenue: totalRevenueReport,
+    loading: reportLoading,
+    error: reportError,
+  } = useSelector((state) => state.report);
 
   const includeProjectFilter = mode === 'project';
+  const defaultInvoiceMonth = getCurrentMonthInputValue();
+  const activeFilters = useMemo(
+    () => resolveMonthRangeFilters(appliedFilters, defaultInvoiceMonth),
+    [appliedFilters, defaultInvoiceMonth]
+  );
+  const totalRevenuePayload = useMemo(
+    () => buildTotalRevenuePayload(selectedCurrency, activeFilters, includeProjectFilter),
+    [activeFilters, includeProjectFilter, selectedCurrency]
+  );
+
   const getAllowedCustomerIdsForBillingBooks = (billingBooks, customerIds) => {
     if (billingBooks.length === 0) {
       return customerIds;
@@ -313,64 +347,15 @@ export function MonthlyRevenueMatrixReport({ mode, title, description }) {
 
   useEffect(() => {
     dispatch(fetchCustomers({ page: 1, limit: 1000 }));
-    dispatch(fetchInvoices(buildInvoiceQuery()));
 
     if (includeProjectFilter) {
       dispatch(fetchProjects({ page: 1, limit: 1000 }));
     }
   }, [dispatch, includeProjectFilter]);
 
-  const availableInvoiceMonths = useMemo(
-    () =>
-      Array.from(
-        new Set(invoices.map((invoice) => getInvoiceMonthValue(invoice)).filter(Boolean))
-      ).sort((left, right) => right.localeCompare(left)),
-    [invoices]
-  );
-
-  const defaultInvoiceMonth = availableInvoiceMonths[0] || getCurrentMonthInputValue();
-
   useEffect(() => {
-    if (hasAutoAlignedInitialMonth.current || availableInvoiceMonths.length === 0) {
-      return;
-    }
-
-    const shouldAutoAlign =
-      filters.start_month === initialFilters.start_month &&
-      filters.end_month === initialFilters.end_month &&
-      appliedFilters.start_month === initialFilters.start_month &&
-      appliedFilters.end_month === initialFilters.end_month;
-
-    hasAutoAlignedInitialMonth.current = true;
-
-    if (!shouldAutoAlign) {
-      return;
-    }
-
-    const resolvedFilters = resolveMonthRangeFilters(initialFilters, defaultInvoiceMonth);
-
-    if (
-      resolvedFilters.start_month === initialFilters.start_month &&
-      resolvedFilters.end_month === initialFilters.end_month
-    ) {
-      return;
-    }
-
-    replaceFilters({ ...filters, ...resolvedFilters });
-    startTransition(() => {
-      setAppliedFilters((current) => ({ ...current, ...resolvedFilters }));
-    });
-  }, [
-    appliedFilters.end_month,
-    appliedFilters.start_month,
-    availableInvoiceMonths.length,
-    defaultInvoiceMonth,
-    filters,
-    initialFilters,
-    replaceFilters,
-  ]);
-
-  const activeFilters = resolveMonthRangeFilters(appliedFilters, defaultInvoiceMonth);
+    dispatch(fetchTotalRevenueReport(totalRevenuePayload));
+  }, [dispatch, totalRevenuePayload]);
 
   const billingBookOptions = useMemo(() => {
     const customerBillingBooks = customers
@@ -412,7 +397,6 @@ export function MonthlyRevenueMatrixReport({ mode, title, description }) {
     const allowedBillingBooks =
       filters.billingBooks.length > 0 ? new Set(filters.billingBooks) : null;
     const allowedCustomerIds = filters.customerIds.length > 0 ? new Set(filters.customerIds) : null;
-
     const customerBillingBookById = new Map(
       customers.map((customer) => [
         normalizeEntityId(customer?.id),
@@ -447,57 +431,13 @@ export function MonthlyRevenueMatrixReport({ mode, title, description }) {
     [activeFilters.end_month, activeFilters.start_month]
   );
 
-  const filteredInvoices = useMemo(() => {
-    const selectedBillingBooks =
-      activeFilters.billingBooks.length > 0 ? new Set(activeFilters.billingBooks) : null;
-    const selectedCustomerIds =
-      activeFilters.customerIds.length > 0 ? new Set(activeFilters.customerIds) : null;
-    const selectedProjectIds =
-      activeFilters.projectIds.length > 0 ? new Set(activeFilters.projectIds) : null;
-    const customerBillingBookById = new Map(
-      customers.map((customer) => [
-        normalizeEntityId(customer?.id),
-        toTrimmedText(customer?.billing_book),
-      ])
-    );
+  const reportInvoices = useMemo(() => {
+    if (Array.isArray(totalRevenueReport?.data)) {
+      return totalRevenueReport.data;
+    }
 
-    return invoices.filter((invoice) => {
-      if (!INCLUDED_STATUSES.has(toNormalizedStatus(invoice?.status))) {
-        return false;
-      }
-
-      const invoiceMonth = getInvoiceMonthValue(invoice);
-      if (!invoiceMonth) {
-        return false;
-      }
-
-      if (activeFilters.start_month && invoiceMonth.localeCompare(activeFilters.start_month) < 0) {
-        return false;
-      }
-
-      if (activeFilters.end_month && invoiceMonth.localeCompare(activeFilters.end_month) > 0) {
-        return false;
-      }
-
-      const customerId = normalizeEntityId(invoice?.customer_id);
-      const projectId = normalizeEntityId(invoice?.project_id);
-      const customerBillingBook = customerBillingBookById.get(customerId);
-
-      if (selectedBillingBooks && !selectedBillingBooks.has(customerBillingBook)) {
-        return false;
-      }
-
-      if (selectedCustomerIds && !selectedCustomerIds.has(customerId)) {
-        return false;
-      }
-
-      if (includeProjectFilter && selectedProjectIds && !selectedProjectIds.has(projectId)) {
-        return false;
-      }
-
-      return true;
-    });
-  }, [activeFilters, customers, includeProjectFilter, invoices]);
+    return Array.isArray(totalRevenueReport) ? totalRevenueReport : [];
+  }, [totalRevenueReport]);
 
   const rows = useMemo(() => {
     const buckets = new Map();
@@ -517,7 +457,7 @@ export function MonthlyRevenueMatrixReport({ mode, title, description }) {
       projects.map((project) => [normalizeEntityId(project?.id), toTrimmedText(project?.name)])
     );
 
-    filteredInvoices.forEach((invoice) => {
+    reportInvoices.forEach((invoice) => {
       const customerId = normalizeEntityId(invoice?.customer_id) || '__unknown_customer__';
       const projectId = normalizeEntityId(invoice?.project_id) || '__unknown_project__';
       const customerInfo = customerInfoById.get(customerId);
@@ -565,18 +505,23 @@ export function MonthlyRevenueMatrixReport({ mode, title, description }) {
 
       return left.projectName.localeCompare(right.projectName);
     });
-  }, [customers, filteredInvoices, mode, monthColumns, projects]);
+  }, [customers, mode, monthColumns, projects, reportInvoices]);
 
   const totalRevenue = rows.reduce((sum, row) => sum + row.totalRevenue, 0);
 
   const reportCurrency = useMemo(() => {
     const currencies = Array.from(
-      new Set(filteredInvoices.map((invoice) => toTrimmedText(invoice?.currency)).filter(Boolean))
+      new Set(reportInvoices.map((invoice) => toTrimmedText(invoice?.currency)).filter(Boolean))
     );
-    return currencies.length === 1 ? currencies[0] : '';
-  }, [filteredInvoices]);
 
-  const loading = invoiceLoading || customerLoading || (includeProjectFilter && projectLoading);
+    if (currencies.length === 1) {
+      return currencies[0];
+    }
+
+    return selectedCurrency || '';
+  }, [reportInvoices, selectedCurrency]);
+
+  const loading = reportLoading || customerLoading || (includeProjectFilter && projectLoading);
 
   const handleApplyFilters = () => {
     setAppliedFilters(resolveMonthRangeFilters(filters, defaultInvoiceMonth));
@@ -721,16 +666,15 @@ export function MonthlyRevenueMatrixReport({ mode, title, description }) {
       </InvoiceFilterCard>
 
       <div className="rounded-lg border border-dashed border-border/70 bg-card/60 p-4">
-        <p className="text-sm font-medium text-foreground">Endpoint-ready UI</p>
+        <p className="text-sm font-medium text-foreground">Live report endpoint</p>
         <p className="text-sm text-muted-foreground">
-          This report currently renders from loaded invoice data so the layout is ready for the
-          backend endpoint when you share it.
+          Results now load from `/api/v1/ar/reports/total_revenue` using the selected filters.
         </p>
       </div>
 
-      {invoiceError ? (
+      {reportError ? (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-          Failed to load invoice data for the report preview.
+          Failed to load total revenue report data.
         </div>
       ) : null}
 
@@ -744,7 +688,7 @@ export function MonthlyRevenueMatrixReport({ mode, title, description }) {
           {
             label: includeProjectFilter ? 'Projects Shown' : 'Customers Shown',
             value: rows.length,
-            helperText: `${filteredInvoices.length} invoice(s) included`,
+            helperText: `${reportInvoices.length} invoice(s) included`,
           },
           {
             label: 'Month Range',
@@ -775,7 +719,7 @@ export function MonthlyRevenueMatrixReport({ mode, title, description }) {
                   <TableHead>Billing Book</TableHead>
                   {includeProjectFilter ? <TableHead>{entityColumnLabel}</TableHead> : null}
                   {monthColumns.map((month) => (
-                    <TableHead key={month} className="text-right whitespace-nowrap">
+                    <TableHead key={month} className="whitespace-nowrap text-right">
                       {formatMonthLabel(month)}
                     </TableHead>
                   ))}

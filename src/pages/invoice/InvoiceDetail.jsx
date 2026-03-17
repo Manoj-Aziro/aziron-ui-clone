@@ -30,7 +30,11 @@ import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { isValidInvoiceId, resolveInvoiceId } from './shared/invoiceIdentity';
-import { getInvoiceMonthLabel } from './shared/invoicePresentation';
+import {
+  getInvoiceBillingBook,
+  getInvoiceMonthLabel,
+  getInvoiceTeamName,
+} from './shared/invoicePresentation';
 
 export default function InvoiceDetail() {
   const { invoiceId: routeInvoiceId } = useParams();
@@ -72,8 +76,10 @@ export default function InvoiceDetail() {
     dispatch(fetchProjects());
   }, [dispatch]);
 
-  const customer = customers.find((c) => c.id === invoice?.customer_id);
-  const project = projects.find((p) => p.id === invoice?.project_id);
+  const customer = customers.find((c) => c.id === invoice?.customer_id) ?? invoice?.customer ?? null;
+  const project = projects.find((p) => p.id === invoice?.project_id) ?? invoice?.project ?? null;
+  const billingBook = getInvoiceBillingBook(invoice, customers);
+  const teamName = getInvoiceTeamName(invoice, customers);
 
   // Get payment allocations for this invoice
   const fetchedInvoicePayments = payments.filter(
@@ -222,7 +228,7 @@ export default function InvoiceDetail() {
               Invoice {invoice.invoice_number}
             </h1>
             <p className="text-muted-foreground mt-1">
-              {customer?.name} • {project?.name}
+              {customer?.name || 'Unknown'} • {project?.name || 'Unknown'}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -343,12 +349,12 @@ export default function InvoiceDetail() {
                   <p className="font-medium">{project?.name || 'Unknown'}</p>
                 </div>
                 <div>
-                  <span className="text-muted-foreground">Division</span>
-                  <p className="font-medium">{project?.division || '-'}</p>
+                  <span className="text-muted-foreground">Billing Book</span>
+                  <p className="font-medium">{billingBook}</p>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Team</span>
-                  <p className="font-medium">{project?.team || '-'}</p>
+                  <p className="font-medium">{teamName}</p>
                 </div>
               </div>
             </div>

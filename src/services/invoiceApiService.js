@@ -343,6 +343,21 @@ export const getRevenueReport = async (params = {}) => {
   return response.data;
 };
 
+export const getTotalRevenueReport = async (params = {}) => {
+  const payload = {
+    currency: params.currency || 'USD',
+    customers: Array.isArray(params.customers) ? params.customers : [],
+    projects: Array.isArray(params.projects) ? params.projects : [],
+    billing_books: Array.isArray(params.billing_books) ? params.billing_books : [],
+    from_month: params.from_month,
+    from_year: params.from_year,
+    to_month: params.to_month,
+    to_year: params.to_year,
+  };
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.REPORTS_TOTAL_REVENUE, payload);
+  return response.data;
+};
+
 export const getOverdueReport = async (params = {}) => {
   const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_OVERDUE, {
     params: { ...params, currency: params.currency || 'USD' },
