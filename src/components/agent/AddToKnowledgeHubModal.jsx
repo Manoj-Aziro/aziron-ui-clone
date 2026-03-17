@@ -317,8 +317,8 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
               ) : (
                 filteredKnowledgeHubs.map((hub) => {
                   const isSelected = selectedKHubId === hub.id;
-                  const fileCount =
-                    hub.collections?.reduce((acc, col) => acc + (col.file_count || 0), 0) || 0;
+                  // Each collection typically represents a file/document in the knowledge hub
+                  const fileCount = hub.collections?.length || 0;
 
                   return (
                     <button

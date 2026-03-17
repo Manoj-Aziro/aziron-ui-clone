@@ -193,8 +193,10 @@ export function AppLayout({ children }) {
         <div ref={rightSidebarContainerRef} className={rightSidebarContainerClassName} />
       </SidebarProvider>
 
-      {/* Global Knowledge Hub Creation Modal */}
-      <KnowledgeHubInitial isTitleBtn={true} modalOnly={true} />
+      {/* Global Knowledge Hub Creation Modal - Only render on routes that don't already have KnowledgeHubInitial */}
+      {!pathname.startsWith('/knowledge-hub') && (
+        <KnowledgeHubInitial isTitleBtn={true} modalOnly={true} />
+      )}
     </AgentSidebarContext.Provider>
   );
 }
