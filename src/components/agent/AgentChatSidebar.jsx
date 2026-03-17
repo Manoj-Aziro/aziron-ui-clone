@@ -1026,7 +1026,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     variant="ghost"
                                     size="sm"
                                     onClick={() => setIsKBHModalOpen(true)}
-                                    className="h-6 text-[9px] flex items-center gap-1"
+                                    className="h-6 text-xs flex items-center gap-1"
                                     disabled={uploadedFiles.some((f) => f.status === 'uploading')}
                                   >
                                     <StorageIcon className="h-3 w-3" />
@@ -1038,7 +1038,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     onClick={() => {
                                       dispatch(clearUploadedFiles({ agentId: agent.id }));
                                     }}
-                                    className="h-6 text-[9px]"
+                                    className="h-6 text-xsf"
                                     disabled={uploadedFiles.some((f) => f.status === 'uploading')}
                                   >
                                     Clear all

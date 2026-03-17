@@ -19,6 +19,15 @@ import apiClient from '@/lib/apiClient';
 import { StorageIcon } from '@/components/icons/sidebar-icons';
 import { toggleModal } from '@/redux/slices/kHubSlice';
 import { useDispatch } from 'react-redux';
+import { queryClient } from '@/main';
+import { KHUB_RESOURCES } from '@/constants';
+import {
+  DEFAULT_CHUNK_OVERLAP,
+  DEFAULT_CHUNK_SIZE,
+  DEFAULT_EMBEDDING_MODEL,
+  DEFAULT_EMBEDDING_PROVIDER,
+} from '@/constants';
+import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 
 /**
  * AddToKnowledgeHubModal Component
@@ -70,26 +79,62 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
     setIsUploading(true);
 
     try {
-      // Get the actual File objects from uploadedFiles
-      // Note: uploadedFiles from agent chat contain file metadata
-      // We need to handle file upload differently as files are already uploaded to agent
-      const fileMetadataIds = uploadedFiles
-        .filter((f) => f.fileMetadataId && (f.status === 'uploaded' || f.status === 'completed'))
-        .map((f) => f.fileMetadataId);
+      // Get the File objects from file registry using fileRefId
+      const files = uploadedFiles
+        .filter((f) => f.fileRefId && (f.status === 'uploaded' || f.status === 'completed'))
+        .map((f) => {
+          const file = fileRegistry.get(f.fileRefId);
+          if (!file) {
+            console.warn(`File not found in registry: ${f.name}`);
+            return null;
+          }
+          return file;
+        })
+        .filter(Boolean);
 
-      if (fileMetadataIds.length === 0) {
-        throw new Error('No valid file metadata found');
+      if (files.length === 0) {
+        throw new Error('No valid files found to upload');
       }
 
-      // Send file metadata IDs to the backend to copy files to knowledge hub
-      // This assumes backend API can handle copying files from agent to knowledge hub
-      await apiClient.post(`/api/v1/vectordb/${selectedKHubId}/add-from-agent`, {
-        fileMetadataIds,
+      // Find the selected knowledge hub to get its collection name
+      const selectedHub = knowledgeHub.find((hub) => hub.id === selectedKHubId);
+      if (!selectedHub) {
+        throw new Error('Selected knowledge hub not found');
+      }
+
+      // Get the collection name from the hub
+      const collectionName =
+        selectedHub.collections?.[0]?.name || selectedHub.collection || 'default_collection';
+
+      // Prepare FormData for file upload
+      const formData = new FormData();
+      formData.append('collection_name', collectionName);
+      formData.append('embedding_provider', DEFAULT_EMBEDDING_PROVIDER);
+      formData.append('embedding_model', DEFAULT_EMBEDDING_MODEL);
+      formData.append('chunk_size', String(DEFAULT_CHUNK_SIZE));
+      formData.append('chunk_overlap', String(DEFAULT_CHUNK_OVERLAP));
+
+      // Append all files
+      files.forEach((file) => {
+        formData.append('files', file);
+      });
+
+      // Upload files to the knowledge hub
+      await apiClient.post(`/api/v1/vectordb/${selectedKHubId}/upload/multiple`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
       });
 
       toast.success(
-        `Successfully added ${uploadedFiles.length} file${uploadedFiles.length > 1 ? 's' : ''} to knowledge hub`
+        `Successfully added ${files.length} file${files.length > 1 ? 's' : ''} to knowledge hub`
       );
+
+      // Invalidate knowledge hub queries to refresh the data
+      queryClient.invalidateQueries({
+        queryKey: [KHUB_RESOURCES],
+        refetchType: 'all',
+      });
 
       // Reset state
       setSelectedKHubId(null);
