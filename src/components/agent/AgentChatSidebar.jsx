@@ -1245,11 +1245,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         open={isKBHModalOpen}
         onOpenChange={setIsKBHModalOpen}
         uploadedFiles={uploadedFiles}
-        onSuccess={() => {
-          // Optionally clear files after successful upload
-          // dispatch(clearUploadedFiles({ agentId: agent.id }));
-          toast.success('Files added to knowledge hub successfully');
-        }}
       />
     </Group>
   );
