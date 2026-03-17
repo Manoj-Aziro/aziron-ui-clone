@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { Search, Database, Loader2, FileText } from 'lucide-react';
+import { Search, Database, Loader2, FileText, Check } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -326,43 +326,33 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
                   const fileCount = hub.collections?.length || 0;
 
                   return (
-                    <button
+                    <div
                       key={hub.id}
-                      type="button"
                       onClick={() => handleKHubSelect(hub.id)}
                       className={cn(
-                        'w-full flex items-start gap-3 p-3 rounded-lg border transition-colors text-left',
+                        'relative flex items-start gap-3 p-4 rounded-lg border transition-all cursor-pointer overflow-hidden',
                         isSelected
-                          ? 'border-primary bg-primary/5'
+                          ? 'border-emerald-500/60 bg-emerald-500/5 hover:shadow-md'
                           : 'border-border hover:border-primary/50 hover:bg-accent'
                       )}
                     >
-                      <div className="flex-shrink-0 mt-0.5">
-                        <div
-                          className={cn(
-                            'h-5 w-5 rounded-full border-2 flex items-center justify-center transition-colors',
-                            isSelected ? 'border-primary bg-primary' : 'border-muted-foreground/30'
-                          )}
-                        >
-                          {isSelected && (
-                            <div className="h-2.5 w-2.5 rounded-full bg-primary-foreground" />
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
-                          <Database className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                          <h4 className="text-sm font-medium truncate">{hub.name}</h4>
-                        </div>
+                      {isSelected && (
+                        <span className="absolute left-0 top-0 flex h-7 w-7 items-center justify-center rounded-br-2xl bg-emerald-500 text-white">
+                          <Check className="h-4 w-4" />
+                        </span>
+                      )}
+                      <div className="flex-1 min-w-0 pl-2">
+                        <h4 className="text-sm font-medium mb-1">{hub.name}</h4>
+                        <p className="text-sm text-muted-foreground mb-2">
+                          Centralized collection of feedback from clients and customers.
+                        </p>
                         <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                          <span>{fileCount} Files</span>
-                          <span>•</span>
-                          <span>{hub.provider || 'Qdrant'}</span>
-                          <span>•</span>
-                          <span>Updated {formatDate(hub.updated_at)}</span>
+                          <span>Files: {fileCount}</span>
+                          <span>Updated: {formatDate(hub.updated_at)}</span>
+                          <span>Used By:</span>
                         </div>
                       </div>
-                    </button>
+                    </div>
                   );
                 })
               )}
