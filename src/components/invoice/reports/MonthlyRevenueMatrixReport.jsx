@@ -665,13 +665,6 @@ export function MonthlyRevenueMatrixReport({ mode, title, description }) {
         </div>
       </InvoiceFilterCard>
 
-      <div className="rounded-lg border border-dashed border-border/70 bg-card/60 p-4">
-        <p className="text-sm font-medium text-foreground">Live report endpoint</p>
-        <p className="text-sm text-muted-foreground">
-          Results now load from `/api/v1/ar/reports/total_revenue` using the selected filters.
-        </p>
-      </div>
-
       {reportError ? (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
           Failed to load total revenue report data.
