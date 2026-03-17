@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Copyright, Eye, EyeOff } from 'lucide-react';
-import { toast } from 'sonner';
 import azironGroupedLogo from '@/assets/svg/aziron-logo-animated.svg';
 
 import azironLabelWhite from '@/assets/svg/aziron-label-white.svg';

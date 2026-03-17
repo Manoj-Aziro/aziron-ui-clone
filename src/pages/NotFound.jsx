@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 
 export default function NotFound() {
   return (
-    <section className="mx-auto flex max-w-xl flex-col items-center justify-center gap-6 py-20 text-center w-full max-w-[1920px] mx-auto">
+    <section className="flex max-w-xl flex-col items-center justify-center gap-6 py-20 text-center w-full max-w-[1920px] mx-auto">
       <div className="space-y-3">
         <p className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">404</p>
         <h1 className="text-4xl font-bold text-foreground">Page not found</h1>

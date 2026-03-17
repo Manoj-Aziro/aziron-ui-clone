@@ -10,28 +10,12 @@ import {
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
-import {
-  User,
-  Palette,
-  Bell,
-  Shield,
-  Lock,
-  CreditCard,
-  Key,
-  Grid3x3,
-  HelpCircle,
-  KeySquare,
-} from 'lucide-react';
+import { User, Palette, Bell, Grid3x3, HelpCircle, KeySquare } from 'lucide-react';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
   'Design, deploy, and scale AI agents and workflows with enterprise-grade automation infrastructure.';
 export const APP_TITLE = 'Build Intelligent Automation';
-export const APP_FEATURES = [
-  'Connect AI agents and APIs',
-  'Build intelligent workflows',
-  'Build intelligent workflows',
-];
 
 export const API_ENDPOINTS = {
   AUTH: {

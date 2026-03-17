@@ -639,9 +639,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                             isError={quickPromptsTouched[index]?.prompt && !item.prompt?.trim()}
                           />
                           {quickPromptsTouched[index]?.prompt && !item.prompt?.trim() && (
-                            <p className="px-1 text-sm text-destructive mt-1">
-                              Prompt is required
-                            </p>
+                            <p className="px-1 text-sm text-destructive mt-1">Prompt is required</p>
                           )}
                         </div>
                         <Button
@@ -662,7 +660,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                               form.clearErrors('quickPrompts');
                             }
                           }}
-                          className="flex-shrink-0 w-full md:w-auto self-top"
+                          className="flex-shrink-0 w-full md:w-auto self-start"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>

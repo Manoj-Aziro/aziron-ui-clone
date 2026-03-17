@@ -19,7 +19,6 @@ import {
 } from '@/constants/theme-options';
 
 import { applyThemePreference } from '@/lib/theme';
-import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 
 /* -------------------------------- */

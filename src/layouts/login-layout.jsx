@@ -1,6 +1,5 @@
 import { Outlet } from 'react-router-dom';
 
-import { APP_DESCRIPTION, APP_FEATURES, APP_TITLE } from '@/constants';
 import NeuralBackground from '@/components/NeuralBackground';
 
 export default function LoginLayout() {

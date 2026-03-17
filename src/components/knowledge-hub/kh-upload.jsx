@@ -54,7 +54,7 @@ export function KHubUpload() {
                 key={service.alt}
                 variant="outline"
                 className={cn(
-                  'bg-transparent size-20 lg:size-50 md:flex-[0_0_calc(33.33%-0.833rem)]'
+                  'bg-transparent size-20 lg:size-52 md:flex-[0_0_calc(33.33%-0.833rem)]'
                 )}
               >
                 <img src={service.src} alt={service.alt} width={50} height={50} />

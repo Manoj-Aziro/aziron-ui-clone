@@ -37,7 +37,7 @@ function KhubHeader() {
         <div>
           <h1 className="text-3xl font-semibold text-foreground">Knowledge Hub</h1>
           <p className="text-muted-foreground">
-            Centralized oversight of all Knowledge Hub in your workspace.
+            Centralized oversight of all Knowledge Hubs in your workspace.
           </p>
         </div>
         <KnowledgeHubInitial />

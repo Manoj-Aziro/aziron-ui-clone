@@ -20,8 +20,8 @@ export function ApiKeySuccessDialog({ open, onOpenChange, apiKeyData }) {
 
   const handleGoToApiKeys = () => {
     onOpenChange(false);
-    // Navigate to Settings page, API Keys tab
-    navigate('/settings?tab=api-keys');
+    // Navigate directly to the API Keys section to ensure tab sync
+    navigate('/settings/api-keys');
   };
 
   return (

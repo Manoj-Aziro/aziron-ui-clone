@@ -20,7 +20,7 @@ TableHeader.displayName = 'TableHeader';
 const TableBody = React.forwardRef(({ className, ...props }, ref) => (
   <tbody
     ref={ref}
-    className={cn('[&_tr:last-child]:border-1 [&_tr:hover]:bg-secondary', className)}
+    className={cn('[&_tr:last-child]:border-b [&_tr:hover]:bg-secondary', className)}
     {...props}
   />
 ));
@@ -49,7 +49,7 @@ const TableHead = React.forwardRef(({ className, ...props }, ref) => (
     ref={ref}
     className={cn(
       'h-12 px-4 py-3 align-middle text-foreground bg-background whitespace-nowrap text-sm font-normal',
-      'first:text-left last:text-right last:justify-end' ,
+      'first:text-left last:text-right last:justify-end',
       className
     )}
     {...props}
