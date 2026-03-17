@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Plus, Trash2, Edit, Check, X } from 'lucide-react';
 import { useForm } from 'react-hook-form';
@@ -234,6 +234,32 @@ export default function Projects() {
     return customer?.name || '';
   };
 
+  const csvData = useMemo(() => {
+    return (projects || []).map((project) => ({
+      'Project Name': project.name || '',
+      'Customer': project.customer?.name || '',
+      'GST Applicable': project.gst_applicable ? 'Yes' : 'No',
+      'GST Percentage': project.gst_percentage || 0,
+      'Credit Period (Days)': project.credit_period_days || '',
+      'Status': project.status || 'active',
+      'Created By': project.created_by || '',
+      'Created At': project.created_at
+        ? new Date(project.created_at).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+          })
+        : '',
+      'Updated At': project.updated_at
+        ? new Date(project.updated_at).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+          })
+        : '',
+    }));
+  }, [projects]);
+
   const updateAutoProjectCode = (projectName, customerId) => {
     if (isProjectCodeManuallyEdited) return;
 
@@ -461,7 +487,7 @@ export default function Projects() {
               <Plus className="mr-2 h-4 w-4" />
               Add Project
             </Button>
-            <CsvExportButton data={projects} filename="projects.csv" />
+            <CsvExportButton data={csvData} filename="projects.csv" />
           </>
         }
       />
