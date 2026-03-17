@@ -64,9 +64,11 @@ export const SelectTrigger = React.forwardRef(function SelectTrigger(
   );
 });
 
-export function SelectValue({ placeholder }) {
+export function SelectValue({ placeholder, children }) {
   const ctx = React.useContext(SelectContext);
-  return <span className={cn('truncate text-left')}>{ctx.value || placeholder}</span>;
+  const hasChildrenValue = children !== undefined && children !== null && children !== '';
+  const resolvedValue = hasChildrenValue ? children : ctx.value || placeholder;
+  return <span className={cn('truncate text-left')}>{resolvedValue}</span>;
 }
 
 export function SelectContent({ children, sideOffset = 4, ...props }) {

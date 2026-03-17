@@ -29,6 +29,18 @@ const store = configureStore({
   reducer: rootReducer,
   devTools: DEV_ENV,
   preloadedState: getPreloadedState(),
+  middleware: (getDefaultMiddleware) =>
+    getDefaultMiddleware({
+      serializableCheck: {
+        // Ignore fileRefId in uploadedFiles - files are temporarily stored in registry
+        ignoredPaths: ['chat.agentChats'],
+        ignoredActions: [
+          'chat/uploadAgentFiles/pending',
+          'chat/uploadAgentFiles/fulfilled',
+          'chat/sendAgentMessage/pending',
+        ],
+      },
+    }),
 });
 
 if (typeof window !== 'undefined') {

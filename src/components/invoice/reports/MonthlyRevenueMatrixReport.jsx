@@ -1,0 +1,819 @@
+import PropTypes from 'prop-types';
+import { useEffect, useMemo, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { ChevronsUpDown, Download, Search } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { BILLING_BOOK_OPTIONS } from '@/constants';
+import { fetchCustomers } from '@/redux/slices/customerSlice';
+import { fetchProjects } from '@/redux/slices/projectSlice';
+import { fetchProjectTotalRevenueReport } from '@/redux/slices/reportSlice';
+
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
+import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
+import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
+import { MonthSelect } from '@/components/invoice/MonthSelect';
+import { ReportMetricCards } from '@/components/invoice/reports/ReportMetricCards';
+import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
+import { useFilterState } from '@/hooks/useFilterState';
+import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
+import { normalizeEntityId } from '@/pages/invoice/shared/invoiceIdentity';
+
+const MONTH_VALUE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MONTH_NAME_YEAR_PATTERN = /^([A-Za-z]+)-(\d{4})$/;
+
+const buildInitialFilters = () => ({
+  billingBooks: [],
+  customerIds: [],
+  projectIds: [],
+  start_month: getCurrentMonthInputValue(),
+  end_month: getCurrentMonthInputValue(),
+});
+
+const toTrimmedText = (value) => String(value ?? '').trim();
+const normalizeSearchText = (value) => toTrimmedText(value).toLowerCase();
+
+const toFiniteNumber = (value) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const normalizeMonthValue = (value) => {
+  const normalizedValue = toTrimmedText(value);
+  return MONTH_VALUE_PATTERN.test(normalizedValue) ? normalizedValue : '';
+};
+
+const resolveMonthRange = (startMonth = '', endMonth = '') => {
+  const normalizedStartMonth = normalizeMonthValue(startMonth);
+  const normalizedEndMonth = normalizeMonthValue(endMonth);
+
+  if (
+    normalizedStartMonth &&
+    normalizedEndMonth &&
+    normalizedStartMonth.localeCompare(normalizedEndMonth) > 0
+  ) {
+    return {
+      start_month: normalizedEndMonth,
+      end_month: normalizedStartMonth,
+    };
+  }
+
+  return {
+    start_month: normalizedStartMonth,
+    end_month: normalizedEndMonth,
+  };
+};
+
+const formatMonthLabel = (value) => {
+  const normalizedValue = normalizeMonthValue(value);
+  if (normalizedValue) {
+    const [year, month] = normalizedValue.split('-');
+    return new Date(Number(year), Number(month) - 1, 1).toLocaleDateString('en-US', {
+      month: 'short',
+      year: 'numeric',
+    });
+  }
+
+  const longMonthMatch = toTrimmedText(value).match(MONTH_NAME_YEAR_PATTERN);
+  if (longMonthMatch) {
+    const [, monthName, year] = longMonthMatch;
+    return new Date(`${monthName} 1, ${year}`).toLocaleDateString('en-US', {
+      month: 'short',
+      year: 'numeric',
+    });
+  }
+
+  return value || '-';
+};
+
+const createMonthTotals = (months) => Object.fromEntries(months.map((month) => [month, 0]));
+
+const resolveMonthRangeFilters = (nextFilters, defaultInvoiceMonth) => {
+  const range = resolveMonthRange(nextFilters.start_month, nextFilters.end_month);
+
+  return {
+    ...nextFilters,
+    start_month: range.start_month || defaultInvoiceMonth,
+    end_month: range.end_month || defaultInvoiceMonth,
+  };
+};
+
+const getMonthBoundaryDates = (monthValue) => {
+  const normalizedValue = normalizeMonthValue(monthValue);
+  if (!normalizedValue) {
+    return { startDate: '', endDate: '' };
+  }
+
+  const [year, month] = normalizedValue.split('-');
+  const lastDay = new Date(Number(year), Number(month), 0).getDate();
+
+  return {
+    startDate: `${year}-${month}-01`,
+    endDate: `${year}-${month}-${String(lastDay).padStart(2, '0')}`,
+  };
+};
+
+const resolveCustomerIdsForPayload = (filters, customers) => {
+  if (filters.customerIds.length > 0) {
+    return filters.customerIds;
+  }
+
+  if (filters.billingBooks.length === 0) {
+    return [];
+  }
+
+  const allowedBillingBooks = new Set(filters.billingBooks);
+  return customers
+    .filter((customer) => allowedBillingBooks.has(toTrimmedText(customer?.billing_book)))
+    .map((customer) => normalizeEntityId(customer?.id))
+    .filter(Boolean);
+};
+
+const resolveProjectCustomerId = (project) =>
+  normalizeEntityId(project?.customer_id) ||
+  normalizeEntityId(project?.customerId) ||
+  normalizeEntityId(project?.customer?.id) ||
+  normalizeEntityId(project?.customer?.customer_id) ||
+  null;
+
+const buildProjectTotalRevenuePayload = (currency, filters, customers, includeProjectFilter) => {
+  const startBoundary = getMonthBoundaryDates(filters.start_month);
+  const endBoundary = getMonthBoundaryDates(filters.end_month);
+
+  return {
+    currency: currency || 'USD',
+    customers: resolveCustomerIdsForPayload(filters, customers),
+    project_id: includeProjectFilter && Array.isArray(filters.projectIds) ? filters.projectIds : [],
+    start_date: startBoundary.startDate,
+    end_date: endBoundary.endDate,
+  };
+};
+
+function RevenueValue({ amount, currency }) {
+  if (currency) {
+    return <CurrencyDisplay amount={amount} currency={currency} />;
+  }
+
+  return (
+    <span className="font-medium">
+      {amount.toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}
+    </span>
+  );
+}
+
+RevenueValue.propTypes = {
+  amount: PropTypes.number.isRequired,
+  currency: PropTypes.string,
+};
+
+RevenueValue.defaultProps = {
+  currency: '',
+};
+
+function MultiSelectFilter({
+  label,
+  placeholder,
+  options,
+  selectedValues,
+  onChange,
+  emptyText = 'No options found',
+  searchPlaceholder = 'Search...',
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+
+  const selectedLabel =
+    selectedValues.length > 0
+      ? options
+          .filter((option) => selectedValues.includes(option.value))
+          .map((option) => option.label)
+          .join(', ')
+      : placeholder;
+
+  const filteredOptions = useMemo(() => {
+    const normalizedQuery = normalizeSearchText(query);
+    if (!normalizedQuery) {
+      return options;
+    }
+
+    return options.filter((option) => {
+      const haystack = [option.label, option.value, ...(option.keywords || [])]
+        .map(normalizeSearchText)
+        .join(' ');
+
+      return haystack.includes(normalizedQuery);
+    });
+  }, [options, query]);
+
+  const toggleValue = (value) => {
+    const nextValues = selectedValues.includes(value)
+      ? selectedValues.filter((item) => item !== value)
+      : [...selectedValues, value];
+    onChange(nextValues);
+  };
+
+  const handleOpenChange = (nextOpen) => {
+    setOpen(nextOpen);
+
+    if (!nextOpen) {
+      setQuery('');
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <label className="text-sm font-medium">{label}</label>
+      <Popover open={open} onOpenChange={handleOpenChange}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            role="combobox"
+            aria-expanded={open}
+            className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <span
+              className={`truncate text-left ${
+                selectedValues.length > 0 ? 'text-foreground' : 'text-muted-foreground'
+              }`}
+            >
+              {selectedLabel}
+            </span>
+            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
+          <div className="border-b p-2">
+            <div className="relative">
+              <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={searchPlaceholder}
+                className="h-9 pl-8"
+              />
+            </div>
+          </div>
+          <div className="max-h-64 overflow-y-auto p-2">
+            {filteredOptions.length === 0 ? (
+              <div className="px-2 py-6 text-center text-sm text-muted-foreground">{emptyText}</div>
+            ) : (
+              <div className="space-y-2">
+                {filteredOptions.map((option) => (
+                  <label
+                    key={option.value}
+                    className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-muted"
+                  >
+                    <Checkbox
+                      checked={selectedValues.includes(option.value)}
+                      onCheckedChange={() => toggleValue(option.value)}
+                    />
+                    <span className="text-sm">{option.label}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
+
+MultiSelectFilter.propTypes = {
+  label: PropTypes.string.isRequired,
+  placeholder: PropTypes.string.isRequired,
+  options: PropTypes.arrayOf(
+    PropTypes.shape({
+      value: PropTypes.string.isRequired,
+      label: PropTypes.string.isRequired,
+      keywords: PropTypes.arrayOf(PropTypes.string),
+    })
+  ).isRequired,
+  selectedValues: PropTypes.arrayOf(PropTypes.string).isRequired,
+  onChange: PropTypes.func.isRequired,
+  emptyText: PropTypes.string,
+  searchPlaceholder: PropTypes.string,
+};
+
+MultiSelectFilter.defaultProps = {
+  emptyText: 'No options found',
+  searchPlaceholder: 'Search...',
+};
+
+export function MonthlyRevenueMatrixReport({
+  mode,
+  title,
+  description,
+  reportVariant = 'project-total-revenue',
+}) {
+  const dispatch = useDispatch();
+  const initialFilters = useMemo(() => buildInitialFilters(), []);
+  const { filters, setFilter, replaceFilters } = useFilterState(initialFilters);
+  const [appliedFilters, setAppliedFilters] = useState(initialFilters);
+  const [selectedCurrency] = useCurrencyPreference('USD');
+
+  const { customers, loading: customerLoading } = useSelector((state) => state.customer);
+  const { projects, loading: projectLoading } = useSelector((state) => state.project);
+  const {
+    projectTotalRevenue,
+    loading: reportLoading,
+    error: reportError,
+  } = useSelector((state) => state.report);
+
+  const includeProjectFilter = mode === 'project';
+  const defaultInvoiceMonth = getCurrentMonthInputValue();
+  const activeFilters = useMemo(
+    () => resolveMonthRangeFilters(appliedFilters, defaultInvoiceMonth),
+    [appliedFilters, defaultInvoiceMonth]
+  );
+  const reportPayload = useMemo(
+    () =>
+      buildProjectTotalRevenuePayload(
+        selectedCurrency,
+        activeFilters,
+        customers,
+        includeProjectFilter
+      ),
+    [activeFilters, customers, includeProjectFilter, selectedCurrency]
+  );
+
+  const getAllowedCustomerIdsForBillingBooks = (billingBooks, customerIds) => {
+    if (billingBooks.length === 0) {
+      return customerIds;
+    }
+
+    const allowedBillingBooks = new Set(billingBooks);
+    const allowedCustomerIds = new Set(
+      customers
+        .filter((customer) => allowedBillingBooks.has(toTrimmedText(customer?.billing_book)))
+        .map((customer) => normalizeEntityId(customer?.id))
+        .filter(Boolean)
+    );
+
+    return customerIds.filter((customerId) => allowedCustomerIds.has(customerId));
+  };
+
+  const getAllowedProjectIds = (billingBooks, customerIds, projectIds) => {
+    if (!includeProjectFilter) {
+      return [];
+    }
+
+    const allowedBillingBooks = billingBooks.length > 0 ? new Set(billingBooks) : null;
+    const allowedCustomerIds = customerIds.length > 0 ? new Set(customerIds) : null;
+    const customerBillingBookById = new Map(
+      customers.map((customer) => [
+        normalizeEntityId(customer?.id),
+        toTrimmedText(customer?.billing_book),
+      ])
+    );
+    const allowedProjectIds = new Set(
+      projects
+        .filter((project) => {
+          const customerId = resolveProjectCustomerId(project);
+          const customerBillingBook = customerBillingBookById.get(customerId);
+
+          if (allowedBillingBooks && !allowedBillingBooks.has(customerBillingBook)) {
+            return false;
+          }
+
+          if (allowedCustomerIds && !allowedCustomerIds.has(customerId)) {
+            return false;
+          }
+
+          return true;
+        })
+        .map((project) => normalizeEntityId(project?.id))
+        .filter(Boolean)
+    );
+
+    return projectIds.filter((projectId) => allowedProjectIds.has(projectId));
+  };
+
+  useEffect(() => {
+    dispatch(fetchCustomers({ page: 1, limit: 1000 }));
+
+    if (includeProjectFilter) {
+      dispatch(fetchProjects({ page: 1, limit: 1000 }));
+    }
+  }, [dispatch, includeProjectFilter]);
+
+  useEffect(() => {
+    dispatch(fetchProjectTotalRevenueReport(reportPayload));
+  }, [dispatch, reportPayload, reportVariant]);
+
+  const billingBookOptions = useMemo(() => {
+    const customerBillingBooks = customers
+      .map((customer) => toTrimmedText(customer?.billing_book))
+      .filter(Boolean);
+
+    return Array.from(
+      new Set([...BILLING_BOOK_OPTIONS.map((option) => option.value), ...customerBillingBooks])
+    ).map((billingBook) => ({
+      value: billingBook,
+      label: billingBook,
+    }));
+  }, [customers]);
+
+  const customerOptions = useMemo(() => {
+    const allowedBillingBooks =
+      filters.billingBooks.length > 0 ? new Set(filters.billingBooks) : null;
+
+    return customers
+      .filter((customer) => {
+        if (!allowedBillingBooks) {
+          return true;
+        }
+
+        return allowedBillingBooks.has(toTrimmedText(customer?.billing_book));
+      })
+      .map((customer) => ({
+        value: normalizeEntityId(customer?.id),
+        label: toTrimmedText(customer?.name) || 'Unknown Customer',
+      }))
+      .filter((option) => option.value);
+  }, [customers, filters.billingBooks]);
+
+  const projectOptions = useMemo(() => {
+    if (!includeProjectFilter) {
+      return [];
+    }
+
+    const allowedBillingBooks =
+      filters.billingBooks.length > 0 ? new Set(filters.billingBooks) : null;
+    const allowedCustomerIds = filters.customerIds.length > 0 ? new Set(filters.customerIds) : null;
+    const customerBillingBookById = new Map(
+      customers.map((customer) => [
+        normalizeEntityId(customer?.id),
+        toTrimmedText(customer?.billing_book),
+      ])
+    );
+
+    return projects
+      .filter((project) => {
+        const customerId = resolveProjectCustomerId(project);
+        const customerBillingBook = customerBillingBookById.get(customerId);
+
+        if (allowedBillingBooks && !allowedBillingBooks.has(customerBillingBook)) {
+          return false;
+        }
+
+        if (allowedCustomerIds && !allowedCustomerIds.has(customerId)) {
+          return false;
+        }
+
+        return true;
+      })
+      .map((project) => ({
+        value: normalizeEntityId(project?.id),
+        label: toTrimmedText(project?.name) || 'Unknown Project',
+      }))
+      .filter((option) => option.value);
+  }, [customers, filters.billingBooks, filters.customerIds, includeProjectFilter, projects]);
+
+  const responsePayload = projectTotalRevenue;
+  const monthColumns = useMemo(
+    () => (Array.isArray(responsePayload?.months) ? responsePayload.months : []),
+    [responsePayload]
+  );
+  const reportRows = useMemo(
+    () => (Array.isArray(responsePayload?.rows) ? responsePayload.rows : []),
+    [responsePayload]
+  );
+
+  const rows = useMemo(() => {
+    if (mode === 'customer') {
+      const buckets = new Map();
+
+      reportRows.forEach((row) => {
+        const customerId = normalizeEntityId(row?.customer_id) || '__unknown_customer__';
+        const customerName = toTrimmedText(row?.customer) || 'Unknown Customer';
+        const billingBook = toTrimmedText(row?.billing_book) || '-';
+        const monthlyRevenue = row?.monthly_revenue || {};
+
+        if (!buckets.has(customerId)) {
+          buckets.set(customerId, {
+            id: customerId,
+            customerName,
+            billingBook,
+            totalRevenue: 0,
+            monthTotals: createMonthTotals(monthColumns),
+          });
+        }
+
+        const bucket = buckets.get(customerId);
+        bucket.totalRevenue += toFiniteNumber(row?.total_revenue);
+        monthColumns.forEach((month) => {
+          bucket.monthTotals[month] += toFiniteNumber(monthlyRevenue?.[month]);
+        });
+      });
+
+      return Array.from(buckets.values()).sort((left, right) => {
+        if (right.totalRevenue !== left.totalRevenue) {
+          return right.totalRevenue - left.totalRevenue;
+        }
+
+        return left.customerName.localeCompare(right.customerName);
+      });
+    }
+
+    return reportRows
+      .map((row, index) => {
+        const customerId = normalizeEntityId(row?.customer_id) || '__unknown_customer__';
+        const projectId = normalizeEntityId(row?.project_id) || `__unknown_project__${index}`;
+        const monthlyRevenue = row?.monthly_revenue || {};
+
+        return {
+          id: `${customerId}::${projectId}`,
+          customerName: toTrimmedText(row?.customer) || 'Unknown Customer',
+          billingBook: toTrimmedText(row?.billing_book) || '-',
+          projectName: toTrimmedText(row?.project) || 'Unknown Project',
+          totalRevenue: toFiniteNumber(row?.total_revenue),
+          monthTotals: Object.fromEntries(
+            monthColumns.map((month) => [month, toFiniteNumber(monthlyRevenue?.[month])])
+          ),
+        };
+      })
+      .sort((left, right) => {
+        if (right.totalRevenue !== left.totalRevenue) {
+          return right.totalRevenue - left.totalRevenue;
+        }
+
+        if (left.customerName !== right.customerName) {
+          return left.customerName.localeCompare(right.customerName);
+        }
+
+        return left.projectName.localeCompare(right.projectName);
+      });
+  }, [mode, monthColumns, reportRows]);
+
+  const totalRevenue = rows.reduce((sum, row) => sum + row.totalRevenue, 0);
+
+  const reportCurrency = useMemo(() => {
+    const dataCurrency = toTrimmedText(responsePayload?.currency);
+    if (dataCurrency) {
+      return dataCurrency;
+    }
+
+    const rowCurrencies = Array.from(
+      new Set(reportRows.map((row) => toTrimmedText(row?.display_currency)).filter(Boolean))
+    );
+    return rowCurrencies[0] || selectedCurrency || '';
+  }, [reportRows, responsePayload, selectedCurrency]);
+
+  const loading = reportLoading || customerLoading || (includeProjectFilter && projectLoading);
+
+  const handleApplyFilters = () => {
+    setAppliedFilters(resolveMonthRangeFilters(filters, defaultInvoiceMonth));
+  };
+
+  const handleClearFilters = () => {
+    const nextFilters = resolveMonthRangeFilters(
+      {
+        ...initialFilters,
+        projectIds: includeProjectFilter ? [] : initialFilters.projectIds,
+      },
+      defaultInvoiceMonth
+    );
+    replaceFilters(nextFilters);
+    setAppliedFilters(nextFilters);
+  };
+
+  const handleExport = () => {
+    toast.info('Export feature coming soon');
+  };
+
+  useEffect(() => {
+    if (!includeProjectFilter && filters.projectIds.length > 0) {
+      setFilter('projectIds', []);
+    }
+  }, [filters.projectIds.length, includeProjectFilter, setFilter]);
+
+  if (loading) {
+    return (
+      <section className="space-y-6 px-4 py-6 lg:px-8">
+        <Skeleton className="h-12 w-72" />
+        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-[28rem] w-full" />
+      </section>
+    );
+  }
+
+  const emptyDescription = includeProjectFilter
+    ? 'No project revenue was found for the selected filters.'
+    : 'No customer revenue was found for the selected filters.';
+
+  return (
+    <section className="space-y-6 px-4 py-6 lg:px-8">
+      <InvoicePageHeader
+        title={title}
+        description={description}
+        backHref="/invoice-reports"
+        backLabel="Back to Reports"
+        actions={
+          <Button variant="outline" onClick={handleExport}>
+            <Download className="mr-2 h-4 w-4" />
+            Export CSV
+          </Button>
+        }
+      />
+
+      <InvoiceFilterCard
+        actions={
+          <>
+            <Button onClick={handleApplyFilters}>Apply</Button>
+            <Button variant="outline" onClick={handleClearFilters}>
+              Clear
+            </Button>
+          </>
+        }
+      >
+        <div
+          className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${
+            includeProjectFilter ? 'xl:grid-cols-5' : 'xl:grid-cols-4'
+          }`}
+        >
+          <MultiSelectFilter
+            label="Billing Book"
+            placeholder="Select billing books"
+            options={billingBookOptions}
+            selectedValues={filters.billingBooks}
+            searchPlaceholder="Search billing books..."
+            onChange={(value) => {
+              const nextCustomerIds = getAllowedCustomerIdsForBillingBooks(
+                value,
+                filters.customerIds
+              );
+              const nextProjectIds = getAllowedProjectIds(
+                value,
+                nextCustomerIds,
+                filters.projectIds
+              );
+              setFilter('billingBooks', value);
+              setFilter('customerIds', nextCustomerIds);
+              if (includeProjectFilter) {
+                setFilter('projectIds', nextProjectIds);
+              }
+            }}
+          />
+
+          <MultiSelectFilter
+            label="Customer"
+            placeholder="Select customers"
+            options={customerOptions}
+            selectedValues={filters.customerIds}
+            searchPlaceholder="Search customers..."
+            onChange={(value) => {
+              const nextProjectIds = getAllowedProjectIds(
+                filters.billingBooks,
+                value,
+                filters.projectIds
+              );
+              setFilter('customerIds', value);
+              if (includeProjectFilter) {
+                setFilter('projectIds', nextProjectIds);
+              }
+            }}
+            emptyText="No customers found"
+          />
+
+          {includeProjectFilter ? (
+            <MultiSelectFilter
+              label="Project"
+              placeholder="Select projects"
+              options={projectOptions}
+              selectedValues={filters.projectIds}
+              searchPlaceholder="Search projects..."
+              onChange={(value) => setFilter('projectIds', value)}
+              emptyText="No projects found"
+            />
+          ) : null}
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">From Month</label>
+            <MonthSelect
+              value={filters.start_month}
+              onChange={(value) => setFilter('start_month', value)}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">To Month</label>
+            <MonthSelect
+              value={filters.end_month}
+              onChange={(value) => setFilter('end_month', value)}
+            />
+          </div>
+        </div>
+      </InvoiceFilterCard>
+
+      {reportError ? (
+        <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
+          Failed to load revenue report data.
+        </div>
+      ) : null}
+
+      <ReportMetricCards
+        items={[
+          {
+            label: 'Total Revenue',
+            value: <RevenueValue amount={totalRevenue} currency={reportCurrency} />,
+            helperText: reportCurrency ? `All amounts in ${reportCurrency}` : 'Mixed currencies',
+          },
+          {
+            label: includeProjectFilter ? 'Projects Shown' : 'Customers Shown',
+            value: rows.length,
+            helperText: `${reportRows.length} row(s) included`,
+          },
+          {
+            label: 'Month Range',
+            value:
+              monthColumns.length > 0
+                ? `${formatMonthLabel(monthColumns[0])} - ${formatMonthLabel(
+                    monthColumns[monthColumns.length - 1]
+                  )}`
+                : '-',
+          },
+        ]}
+      />
+
+      {rows.length === 0 ? (
+        <Empty className="border border-dashed border-border/70 bg-card/50">
+          <EmptyHeader>
+            <EmptyTitle>No revenue data</EmptyTitle>
+            <EmptyDescription>{emptyDescription}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <div className="overflow-hidden rounded-lg border bg-card">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Billing Book</TableHead>
+                  {includeProjectFilter ? <TableHead>Project</TableHead> : null}
+                  {monthColumns.map((month) => (
+                    <TableHead key={month} className="whitespace-nowrap text-right">
+                      {formatMonthLabel(month)}
+                    </TableHead>
+                  ))}
+                  <TableHead className="text-right">Total Revenue</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell className="font-medium">{row.customerName}</TableCell>
+                    <TableCell>{row.billingBook || '-'}</TableCell>
+                    {includeProjectFilter ? (
+                      <TableCell className="font-medium">{row.projectName}</TableCell>
+                    ) : null}
+                    {monthColumns.map((month) => (
+                      <TableCell key={`${row.id}-${month}`} className="text-right">
+                        <RevenueValue
+                          amount={row.monthTotals[month] || 0}
+                          currency={reportCurrency}
+                        />
+                      </TableCell>
+                    ))}
+                    <TableCell className="text-right">
+                      <RevenueValue amount={row.totalRevenue} currency={reportCurrency} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+MonthlyRevenueMatrixReport.propTypes = {
+  mode: PropTypes.oneOf(['customer', 'project']).isRequired,
+  title: PropTypes.string.isRequired,
+  description: PropTypes.string.isRequired,
+  reportVariant: PropTypes.oneOf(['project-total-revenue']),
+};
+
+MonthlyRevenueMatrixReport.defaultProps = {
+  reportVariant: 'project-total-revenue',
+};

@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/breadcrumb';
 
 import { SidebarLeft } from '@/components/sidebar-left';
+import KnowledgeHubInitial from '@/components/knowledge-hub/KnowledgeHub';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { useBreadcrumbs } from '@/hooks/useBreadcrumbs';
@@ -179,6 +180,11 @@ export function AppLayout({ children }) {
         </SidebarInset>
         <div ref={rightSidebarContainerRef} className={rightSidebarContainerClassName} />
       </SidebarProvider>
+
+      {/* Global Knowledge Hub Creation Modal - Only render on routes that don't already have KnowledgeHubInitial */}
+      {!pathname.startsWith('/knowledge-hub') && (
+        <KnowledgeHubInitial isTitleBtn={true} modalOnly={true} />
+      )}
     </AgentSidebarContext.Provider>
   );
 }
