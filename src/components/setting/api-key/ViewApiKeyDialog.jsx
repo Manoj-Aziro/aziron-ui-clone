@@ -262,13 +262,11 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
                 <div className="flex flex-col gap-2">
                   <div>
                     <span className="text-xs text-muted-foreground">Key Name</span>
-                    <div className="font-mono text-base">{apiKey?.key_name}</div>
+                    <div className="text-base">{apiKey?.key_name}</div>
                   </div>
                   <div>
                     <span className="text-xs text-muted-foreground">Description</span>
-                    <div className="font-mono text-base">
-                      {apiKey?.description || 'Integration Key'}
-                    </div>
+                    <div className="text-base">{apiKey?.description || 'Integration Key'}</div>
                   </div>
                   {/* no inline key error — using `apiKey` prop values from the table */}
                 </div>
@@ -288,7 +286,7 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
                   </div>
                   <div>
                     <span className="text-xs text-muted-foreground">Last Validated</span>
-                    <div className="font-mono text-base">
+                    <div className="text-base">
                       {apiKey?.updated_at ? formatDateTime(apiKey?.updated_at) : 'Never'}
                     </div>
                   </div>
@@ -303,7 +301,7 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
                 <div className="flex flex-col gap-2">
                   <div>
                     <span className="text-xs text-muted-foreground">Access Level</span>
-                    <div className="font-mono text-base">
+                    <div className="text-base">
                       {apiKey
                         ? apiKey.allow_all_models || apiKey.allow_all
                           ? 'All models'

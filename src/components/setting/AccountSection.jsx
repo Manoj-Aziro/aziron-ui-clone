@@ -69,7 +69,7 @@ export default function AccountSection({ user }) {
 
   return (
     <>
-      <Card className="border-secondary bg-card hover:bg-card max-w-5xl shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
+      <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
         <CardHeader className="py-4 border-b border-secondary space-y-0">
           <CardTitle className="text-lg text-foreground font-medium">Profile Information</CardTitle>
           <CardDescription className="text-secondary-foreground">

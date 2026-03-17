@@ -7,7 +7,7 @@ export const THEME_COLORS = [
   {
     id: 'default',
     name: 'Aurora',
-    swatch: '#4F46E5',
+    swatch: '#2563EB',
     modes: {
       light: 'light',
       dark: 'dark',
@@ -16,7 +16,7 @@ export const THEME_COLORS = [
   {
     id: 'graphite',
     name: 'Graphite',
-    swatch: '#475569',
+    swatch: '#606060',
     modes: {
       light: 'graphite',
       dark: 'graphite-dark',
@@ -25,7 +25,7 @@ export const THEME_COLORS = [
   {
     id: 'orange',
     name: 'Orange',
-    swatch: '#F97316',
+    swatch: '#F59E0B',
     modes: {
       light: 'orange',
       dark: 'orange-dark',
@@ -34,7 +34,7 @@ export const THEME_COLORS = [
   {
     id: 'amethyst',
     name: 'Amethyst',
-    swatch: '#A855F7',
+    swatch: '#8A79AB',
     modes: {
       light: 'amethyst',
       dark: 'amethyst-dark',
@@ -91,7 +91,7 @@ export const THEME_VARIANTS = THEME_COLORS.flatMap((color) =>
     const icon = isDark ? Moon : Sun;
     const label =
       color.id === DEFAULT_COLOR_ID
-        ? DEFAULT_LABELS[mode] ?? color.name
+        ? (DEFAULT_LABELS[mode] ?? color.name)
         : `${color.name}${isDark ? ' Dark' : ''}`;
 
     return {

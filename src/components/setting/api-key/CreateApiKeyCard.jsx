@@ -265,7 +265,7 @@ export function CreateApiKeyCard({
   };
 
   return (
-    <Card className="border-secondary bg-card hover:bg-card max-w-5xl shadow-none hover:shadow-none">
+    <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none">
       <form onSubmit={handleSubmit} className="flex flex-col h-full">
         <CardHeader className="py-4 border-b border-secondary space-y-0">
           <CardTitle className="text-lg text-foreground font-medium">
