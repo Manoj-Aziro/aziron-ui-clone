@@ -15,6 +15,7 @@ import { Plus } from 'lucide-react';
 
 import { SidebarLeft } from '@/components/sidebar-left';
 import { ThemeToggle } from '@/components/theme-toggle';
+import KnowledgeHubInitial from '@/components/knowledge-hub/KnowledgeHub';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 
@@ -191,6 +192,9 @@ export function AppLayout({ children }) {
         </SidebarInset>
         <div ref={rightSidebarContainerRef} className={rightSidebarContainerClassName} />
       </SidebarProvider>
+
+      {/* Global Knowledge Hub Creation Modal */}
+      <KnowledgeHubInitial isTitleBtn={true} modalOnly={true} />
     </AgentSidebarContext.Provider>
   );
 }

@@ -20,19 +20,13 @@ import PropTypes from 'prop-types';
 import { tabsList } from './comp/tabs-list';
 import { handleInput } from './utils/form-utils';
 
-export default function KnowledgeHubInitial({ isTitleBtn = true }) {
+export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = false }) {
   const dispatch = useDispatch();
   const { tableData, isModalOpen, tabValue } = useSelector((state) => state.kHub);
 
-  return (
-    <main className="flex gap-2.5 flex-col justify-center items-center h-full text-center transition-all duration-300 text-sm md:text-base">
-      {!isTitleBtn && <CreateNewIcon />}
-
-      {!isTitleBtn && (
-        <Text>Create your first Knowledge Hub to begin uploading and embedding documents.</Text>
-      )}
-
-      <Dialog open={isModalOpen} onOpenChange={(open) => dispatch(toggleModal(open))}>
+  const dialogContent = (
+    <Dialog open={isModalOpen} onOpenChange={(open) => dispatch(toggleModal(open))}>
+      {!modalOnly && (
         <DialogTrigger asChild>
           <Button data-obj="" data-edit="add" type="button" id={VIEW_KHUB} variant="primary">
             <span>+</span>
@@ -42,49 +36,68 @@ export default function KnowledgeHubInitial({ isTitleBtn = true }) {
             {isTitleBtn && <span>Create Knowledge Hub</span>}
           </Button>
         </DialogTrigger>
+      )}
 
-        <DialogContent className="overflow-auto lg:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>Create Knowledge Hub</DialogTitle>
+      <DialogContent className="overflow-auto lg:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>Create Knowledge Hub</DialogTitle>
 
-            <DialogDescription>
-              Store the files and knowledge your AI agents will use for answering questions,
-              reasoning, and workflows.
-            </DialogDescription>
+          <DialogDescription>
+            Store the files and knowledge your AI agents will use for answering questions,
+            reasoning, and workflows.
+          </DialogDescription>
 
-            <input
-              //? Reason: the file input wasn't reliably triggering onChange when re-selecting files with the same filenames.
-              //? Using a randomized key forces React to remount the input so selecting files with identical names still fires the handler.
-              //[[K_H_UPLOAD_INPUT| input element]]
-              // eslint-disable-next-line react-hooks/purity
-              key={Math.random()}
-              id={K_H_UPLOAD}
-              type="file"
-              accept=".csv,.txt,.pdf,.docx,.xlsx"
-              multiple
-              size={MAX_FILE_SIZE_MB * MB}
-              onChange={(e) => handleInput(e, tableData, dispatch)}
-              hidden
-            />
-          </DialogHeader>
+          <input
+            //? Reason: the file input wasn't reliably triggering onChange when re-selecting files with the same filenames.
+            //? Using a randomized key forces React to remount the input so selecting files with identical names still fires the handler.
+            //[[K_H_UPLOAD_INPUT| input element]]
+            // eslint-disable-next-line react-hooks/purity
+            key={Math.random()}
+            id={K_H_UPLOAD}
+            type="file"
+            accept=".csv,.txt,.pdf,.docx,.xlsx"
+            multiple
+            size={MAX_FILE_SIZE_MB * MB}
+            onChange={(e) => handleInput(e, tableData, dispatch)}
+            hidden
+          />
+        </DialogHeader>
 
-          <Tabs activationMode="manual" value={tabValue}>
-            {tabsList.map((tab) => (
-              <TabsContent
-                className="focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
-                key={tab.val}
-                value={tab.val}
-              >
-                {tab.comp}
-              </TabsContent>
-            ))}
-          </Tabs>
-        </DialogContent>
-      </Dialog>
+        <Tabs activationMode="manual" value={tabValue}>
+          {tabsList.map((tab) => (
+            <TabsContent
+              className="focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
+              key={tab.val}
+              value={tab.val}
+            >
+              {tab.comp}
+            </TabsContent>
+          ))}
+        </Tabs>
+      </DialogContent>
+    </Dialog>
+  );
+
+  // If modalOnly is true, just return the dialog without wrapper
+  if (modalOnly) {
+    return dialogContent;
+  }
+
+  // Otherwise, return the full page content
+  return (
+    <main className="flex gap-2.5 flex-col justify-center items-center h-full text-center transition-all duration-300 text-sm md:text-base">
+      {!isTitleBtn && <CreateNewIcon />}
+
+      {!isTitleBtn && (
+        <Text>Create your first Knowledge Hub to begin uploading and embedding documents.</Text>
+      )}
+
+      {dialogContent}
     </main>
   );
 }
 
 KnowledgeHubInitial.propTypes = {
   isTitleBtn: PropTypes.bool,
+  modalOnly: PropTypes.bool,
 };

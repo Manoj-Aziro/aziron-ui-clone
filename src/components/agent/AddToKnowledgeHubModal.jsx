@@ -17,7 +17,7 @@ import { useKnowledgeHub } from '@/hooks/useKnowledgeHub';
 import { cn } from '@/lib/utils';
 import apiClient from '@/lib/apiClient';
 import { StorageIcon } from '@/components/icons/sidebar-icons';
-import { toggleModal } from '@/redux/slices/kHubSlice';
+import { toggleModal, setTabValue, addFilesFromFolders } from '@/redux/slices/kHubSlice';
 import { useDispatch } from 'react-redux';
 import { queryClient } from '@/main';
 import { KHUB_RESOURCES } from '@/constants';
@@ -28,6 +28,9 @@ import {
   DEFAULT_EMBEDDING_PROVIDER,
 } from '@/constants';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
+import { tabsList } from '@/components/knowledge-hub/comp/tabs-list';
+import { initDB, storeFile } from '@/components/knowledge-hub/utils';
+import { DB_NAME } from '@/constants';
 
 /**
  * AddToKnowledgeHubModal Component
@@ -58,10 +61,62 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
   };
 
   // Handle creating a new knowledge hub
-  const handleCreateKnowledgeHub = () => {
-    // Close current modal and open the knowledge hub creation modal
-    onOpenChange(false);
-    dispatch(toggleModal(true));
+  const handleCreateKnowledgeHub = async () => {
+    try {
+      // Get the File objects from file registry
+      const files = uploadedFiles
+        .filter((f) => f.fileRefId && (f.status === 'uploaded' || f.status === 'completed'))
+        .map((f) => {
+          const file = fileRegistry.get(f.fileRefId);
+          if (!file) {
+            console.warn(`File not found in registry: ${f.name}`);
+            return null;
+          }
+          return file;
+        })
+        .filter(Boolean);
+
+      if (files.length === 0) {
+        toast.error('No valid files found to create knowledge hub');
+        return;
+      }
+
+      // Close current modal first
+      onOpenChange(false);
+
+      // Reset the knowledge hub state by closing and reopening
+      // This ensures a clean slate and prevents interference with existing modals
+      dispatch(toggleModal(false));
+
+      // Initialize IndexedDB for knowledge hub
+      const db = await initDB(DB_NAME);
+
+      // Store files in IndexedDB and prepare enriched file data
+      const enrichedFiles = await Promise.all(
+        files.map(async (file) => {
+          const id = await storeFile(db, file);
+          return {
+            id: id,
+            name: file.name,
+            size: file.size,
+            date: file.lastModified,
+            isChecked: false,
+          };
+        })
+      );
+
+      // Pre-populate the knowledge hub with files
+      dispatch(addFilesFromFolders(enrichedFiles));
+
+      // Set tab to files-list (skip upload step)
+      dispatch(setTabValue(tabsList[1].val));
+
+      // Open knowledge hub creation modal
+      dispatch(toggleModal(true));
+    } catch (error) {
+      console.error('Error preparing knowledge hub creation:', error);
+      toast.error('Failed to prepare files for knowledge hub creation');
+    }
   };
 
   // Handle uploading files to selected knowledge hub
