@@ -142,6 +142,19 @@ export const INVOICE_CURRENCY_OPTIONS = ['INR', 'USD', 'AUD'].map(buildCurrencyO
 
 export const CURRENCY_RATE_OPTIONS = ['INR', 'AUD', 'EURO', 'GBP'].map(buildCurrencyOption);
 
+export const BILLING_BOOK_OPTIONS = [
+  { value: 'Gophers India', label: 'Gophers India' },
+  { value: 'Aziro US', label: 'Aziro US' },
+  { value: 'Aziro AUS', label: 'Aziro AUS' },
+  { value: 'Aziro India', label: 'Aziro India' },
+];
+
+export const TEAM_CATEGORY_OPTIONS = [
+  { value: 'GB Staffing', label: 'GB Staffing' },
+  { value: 'Digital', label: 'Digital' },
+  { value: 'Infrastructure', label: 'Infrastructure' },
+];
+
 export const SIDEBAR_ITEMS = {
   BUILD: {
     GROUP_LABEL: 'BUILD',

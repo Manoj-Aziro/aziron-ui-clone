@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Download } from 'lucide-react';
+import { ArrowLeft, ChevronsUpDown, Download } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { fetchReceivablesReport } from '@/redux/slices/reportSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchInvoices } from '@/redux/slices/invoiceSlice';
 import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
+import { BILLING_BOOK_OPTIONS } from '@/constants';
 
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -29,10 +33,91 @@ import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from '@/components/u
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { CurrencySelector } from '@/components/invoice/CurrencySelector';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
-import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { resolveInvoiceId } from '@/pages/invoice/shared/invoiceIdentity';
 
 const normalizeInvoiceNumber = (value) => String(value ?? '').trim();
+const getTodayDateValue = () => new Date().toISOString().slice(0, 10);
+const createInitialFilters = () => ({
+  customerIds: [],
+  billingBooks: [],
+  asOnDate: getTodayDateValue(),
+});
+
+const buildReceivablesQueryParams = (currency, filters) => {
+  const params = {
+    currency,
+    as_of_date: filters.asOnDate,
+    customers: filters.customerIds,
+    billing_books: filters.billingBooks,
+  };
+
+  return params;
+};
+
+function MultiSelectFilter({
+  label,
+  placeholder,
+  options,
+  selectedValues,
+  onChange,
+  emptyText = 'No options found',
+}) {
+  const [open, setOpen] = useState(false);
+
+  const selectedLabel =
+    selectedValues.length > 0
+      ? options
+          .filter((option) => selectedValues.includes(option.value))
+          .map((option) => option.label)
+          .join(', ')
+      : placeholder;
+
+  const toggleValue = (value) => {
+    const nextValues = selectedValues.includes(value)
+      ? selectedValues.filter((item) => item !== value)
+      : [...selectedValues, value];
+    onChange(nextValues);
+  };
+
+  return (
+    <div className="space-y-2">
+      <label className="text-sm font-medium">{label}</label>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            role="combobox"
+            aria-expanded={open}
+            className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <span className="truncate text-left text-muted-foreground">{selectedLabel}</span>
+            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-2">
+          {options.length === 0 ? (
+            <div className="px-2 py-6 text-center text-sm text-muted-foreground">{emptyText}</div>
+          ) : (
+            <div className="space-y-2">
+              {options.map((option) => (
+                <label
+                  key={option.value}
+                  className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-muted"
+                >
+                  <Checkbox
+                    checked={selectedValues.includes(option.value)}
+                    onCheckedChange={() => toggleValue(option.value)}
+                  />
+                  <span className="text-sm">{option.label}</span>
+                </label>
+              ))}
+            </div>
+          )}
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
 
 const getReceivablesRows = (receivables, reportCurrency) => {
   const rawRows = Array.isArray(receivables?.data)
@@ -51,7 +136,12 @@ const getReceivablesRows = (receivables, reportCurrency) => {
 
       return !oldest || invoiceDate < oldest ? invoiceDate : oldest;
     }, '');
-    const totalOutstanding = Number(customer?.total_outstanding ?? customer?.total_revenue ?? 0);
+    const totalOutstanding = Number(
+      customer?.total_outstanding_amount ??
+        customer?.total_outstanding ??
+        customer?.total_revenue ??
+        0
+    );
     const totalRevenue = Number(customer?.total_revenue ?? 0);
     const currency = customer?.currency || invoices[0]?.currency || reportCurrency;
 
@@ -73,7 +163,8 @@ export default function ReceivablesReport() {
   const { receivables, loading } = useSelector((state) => state.report);
   const { customers } = useSelector((state) => state.customer);
   const { invoices } = useSelector((state) => state.invoice);
-  const [customerId, setCustomerId] = useState('');
+  const [draftFilters, setDraftFilters] = useState(createInitialFilters);
+  const [appliedFilters, setAppliedFilters] = useState(createInitialFilters);
   const [selectedCurrency, setSelectedCurrency] = useCurrencyPreference('USD');
 
   useEffect(() => {
@@ -82,26 +173,17 @@ export default function ReceivablesReport() {
   }, [dispatch]);
 
   useEffect(() => {
-    dispatch(fetchReceivablesReport({ currency: selectedCurrency }));
-  }, [dispatch, selectedCurrency]);
-
-  const fetchReportData = (overrides = {}) => {
-    const params = { currency: selectedCurrency, ...overrides };
-
-    if (!params.customer_id) {
-      delete params.customer_id;
-    }
-
-    dispatch(fetchReceivablesReport(params));
-  };
+    dispatch(fetchReceivablesReport(buildReceivablesQueryParams(selectedCurrency, appliedFilters)));
+  }, [appliedFilters, dispatch, selectedCurrency]);
 
   const handleApplyFilter = () => {
-    fetchReportData(customerId ? { customer_id: customerId } : {});
+    setAppliedFilters(draftFilters);
   };
 
   const handleClearFilter = () => {
-    setCustomerId('');
-    fetchReportData();
+    const nextFilters = createInitialFilters();
+    setDraftFilters(nextFilters);
+    setAppliedFilters(nextFilters);
   };
 
   const handleExport = () => {
@@ -130,25 +212,46 @@ export default function ReceivablesReport() {
     [receivablesData]
   );
   const customerOptions = useMemo(
-    () => [
-      { value: '', label: 'All Customers' },
-      ...customers.map((customer) => ({
+    () =>
+      customers.map((customer) => ({
         value: customer.id,
         label: customer.name,
+        billingBook: String(customer?.billing_book ?? '').trim(),
       })),
-    ],
     [customers]
   );
+  const filteredCustomerOptions = useMemo(() => {
+    if (draftFilters.billingBooks.length === 0) {
+      return customerOptions;
+    }
+
+    const allowedBillingBooks = new Set(draftFilters.billingBooks);
+    return customerOptions.filter((customer) => allowedBillingBooks.has(customer.billingBook));
+  }, [customerOptions, draftFilters.billingBooks]);
+  const billingBookOptions = useMemo(() => {
+    const customerBillingBooks = customers
+      .map((customer) => String(customer?.billing_book ?? '').trim())
+      .filter(Boolean);
+    const uniqueBillingBooks = Array.from(
+      new Set([...BILLING_BOOK_OPTIONS.map((option) => option.value), ...customerBillingBooks])
+    );
+
+    return uniqueBillingBooks.map((billingBook) => ({
+      value: billingBook,
+      label: billingBook,
+    }));
+  }, [customers]);
   const invoiceIdByNumber = useMemo(() => {
     const map = new Map();
 
     invoices.forEach((invoice) => {
       const invoiceId = resolveInvoiceId(invoice);
-      const invoiceNumber = normalizeInvoiceNumber(invoice?.invoice_number);
-
-      if (invoiceId && invoiceNumber) {
-        map.set(invoiceNumber, invoiceId);
-      }
+      [invoice?.invoice_number, invoice?.invoice_no].forEach((rawInvoiceNumber) => {
+        const invoiceNumber = normalizeInvoiceNumber(rawInvoiceNumber);
+        if (invoiceId && invoiceNumber) {
+          map.set(invoiceNumber, invoiceId);
+        }
+      });
     });
 
     return map;
@@ -193,16 +296,50 @@ export default function ReceivablesReport() {
 
       {/* Filter */}
       <div className="rounded-lg border bg-card p-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+          <MultiSelectFilter
+            label="Billing Book"
+            placeholder="All Billing Books"
+            options={billingBookOptions}
+            selectedValues={draftFilters.billingBooks}
+            onChange={(billingBooks) =>
+              setDraftFilters((current) => {
+                if (billingBooks.length === 0) {
+                  return { ...current, billingBooks };
+                }
+
+                const allowedBillingBooks = new Set(billingBooks);
+                const nextCustomerIds = current.customerIds.filter((customerId) => {
+                  const customer = customerOptions.find((option) => option.value === customerId);
+                  return customer ? allowedBillingBooks.has(customer.billingBook) : false;
+                });
+
+                return {
+                  ...current,
+                  billingBooks,
+                  customerIds: nextCustomerIds,
+                };
+              })
+            }
+          />
+
+          <MultiSelectFilter
+            label="Customer"
+            placeholder="All Customers"
+            options={filteredCustomerOptions}
+            selectedValues={draftFilters.customerIds}
+            onChange={(customerIds) => setDraftFilters((current) => ({ ...current, customerIds }))}
+            emptyText="No customers found"
+          />
+
           <div className="space-y-2">
-            <label className="text-sm font-medium">Filter by Customer</label>
-            <EntitySearchSelect
-              value={customerId}
-              onValueChange={setCustomerId}
-              placeholder="All Customers"
-              searchPlaceholder="Search customer..."
-              emptyText="No customers found"
-              options={customerOptions}
+            <label className="text-sm font-medium">As on Date</label>
+            <Input
+              type="date"
+              value={draftFilters.asOnDate}
+              onChange={(event) =>
+                setDraftFilters((current) => ({ ...current, asOnDate: event.target.value }))
+              }
             />
           </div>
 
@@ -248,8 +385,8 @@ export default function ReceivablesReport() {
           <EmptyHeader>
             <EmptyTitle>All invoices are fully paid!</EmptyTitle>
             <EmptyDescription>
-              {customerId
-                ? 'This customer has no outstanding invoices'
+              {appliedFilters.customerIds.length > 0
+                ? 'The selected customers have no outstanding invoices'
                 : 'There are no outstanding receivables at this time'}
             </EmptyDescription>
           </EmptyHeader>
@@ -313,7 +450,7 @@ export default function ReceivablesReport() {
                           <TableHead>Invoice Date</TableHead>
                           <TableHead>Due Date</TableHead>
                           <TableHead className="text-right">Total Amount</TableHead>
-                          <TableHead className="text-right">Outstanding</TableHead>
+                          <TableHead className="text-right">Outstanding Amount</TableHead>
                           <TableHead className="text-right">Days Overdue</TableHead>
                         </TableRow>
                       </TableHeader>
