@@ -1018,32 +1018,38 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                           >
                             <div className="space-y-2">
                               <div className="flex items-center justify-between px-1">
-                                <span className="text-xs font-medium text-muted-foreground">
-                                  {uploadedFiles.length} file{uploadedFiles.length > 1 ? 's' : ''}
-                                </span>
                                 <div className="flex items-center gap-2">
+                                  <span className="text-xs font-medium text-muted-foreground">
+                                    {uploadedFiles.length} file{uploadedFiles.length > 1 ? 's' : ''}
+                                  </span>
                                   <Button
                                     variant="ghost"
                                     size="sm"
                                     onClick={() => setIsKBHModalOpen(true)}
-                                    className="h-6 text-xs flex items-center gap-1"
+                                    className={cn(
+                                      '!h-auto !py-0 !px-1 flex items-center gap-1',
+                                      '!text-xs !font-medium !leading-none'
+                                    )}
                                     disabled={uploadedFiles.some((f) => f.status === 'uploading')}
                                   >
                                     <StorageIcon className="h-3 w-3" />
                                     Add to Knowledge Hub
                                   </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => {
-                                      dispatch(clearUploadedFiles({ agentId: agent.id }));
-                                    }}
-                                    className="h-6 text-xsf"
-                                    disabled={uploadedFiles.some((f) => f.status === 'uploading')}
-                                  >
-                                    Clear all
-                                  </Button>
                                 </div>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    dispatch(clearUploadedFiles({ agentId: agent.id }));
+                                  }}
+                                  className={cn(
+                                    '!h-auto !py-0 !px-1',
+                                    '!text-xs !font-medium !leading-none'
+                                  )}
+                                  disabled={uploadedFiles.some((f) => f.status === 'uploading')}
+                                >
+                                  Clear all
+                                </Button>
                               </div>
                               <div className="space-y-2 max-h-32 overflow-y-auto">
                                 {uploadedFiles.map((fileObj) => (
