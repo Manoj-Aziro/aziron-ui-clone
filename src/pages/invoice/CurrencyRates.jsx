@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Plus, Edit } from 'lucide-react';
 import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
@@ -108,6 +108,54 @@ export default function CurrencyRates() {
     dispatch(fetchCurrencyRates());
   }, [dispatch]);
 
+  const formatMonth = (month) => {
+    if (!month) return 'Unknown';
+    const normalized = toMonthInputValue(month);
+    if (!normalized) return 'Unknown';
+    const [year, monthNum] = normalized.split('-');
+    const date = new Date(Number(year), Number(monthNum) - 1);
+    return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long' });
+  };
+
+  const tableData = useMemo(() => {
+    return (rates || []).map((rate) => ({
+      month: rate.month,
+      currency_code: rate.currency_code || rate.currency || '-',
+      conversion_rate: rate.conversion_rate ?? rate.rate ?? 0,
+      status: rate.status || 'active',
+      created_at: rate.created_at || null,
+      updated_at: rate.updated_at || null,
+      updated_by: rate.updated_by || 'System',
+    }));
+  }, [rates]);
+
+  const csvData = useMemo(() => {
+    return (rates || []).map((rate) => ({
+      Month: formatMonth(rate.month),
+      Currency: rate.currency_code || rate.currency || '-',
+      'Exchange Rate (per 1 USD)': parseDecimalInputOrZero(
+        rate.conversion_rate ?? rate.rate ?? 0,
+        RATE_INPUT_OPTIONS
+      ).toFixed(2),
+      Status: rate.status || 'active',
+      'Created At': rate.created_at
+        ? new Date(rate.created_at).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+          })
+        : '-',
+      'Last Updated': rate.updated_at
+        ? new Date(rate.updated_at).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+          })
+        : '-',
+      'Updated By': rate.updated_by || 'System',
+    }));
+  }, [rates]);
+
   const showManageRatesUnauthorizedMessage = () => {
     toast.error('Only AR Admin users can manage currency rates');
   };
@@ -169,15 +217,6 @@ export default function CurrencyRates() {
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to save currency rate'));
     }
-  };
-
-  const formatMonth = (month) => {
-    if (!month) return 'Unknown';
-    const normalized = toMonthInputValue(month);
-    if (!normalized) return 'Unknown';
-    const [year, monthNum] = normalized.split('-');
-    const date = new Date(Number(year), Number(monthNum) - 1);
-    return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long' });
   };
 
   const columns = [
@@ -242,7 +281,7 @@ export default function CurrencyRates() {
   ];
 
   const table = useReactTable({
-    data: rates,
+    data: tableData,
     columns,
     state: { sorting },
     onSortingChange: setSorting,
@@ -266,7 +305,7 @@ export default function CurrencyRates() {
               Add Rate
             </Button>
           )}
-          <CsvExportButton data={rates} filename="currency_rates.csv" />
+          <CsvExportButton data={csvData} filename="currency_rates.csv" />
         </div>
       </header>
 
@@ -285,7 +324,7 @@ export default function CurrencyRates() {
             <Skeleton key={i} className="h-12 w-full" />
           ))}
         </div>
-      ) : rates.length === 0 ? (
+      ) : tableData.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
             <EmptyMedia variant="icon">
