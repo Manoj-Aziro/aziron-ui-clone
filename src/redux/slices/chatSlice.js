@@ -289,7 +289,7 @@ const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) 
 
 export const resumeFlowExecution = createAsyncThunk(
   'chat/resumeFlowExecution',
-  async ({ agentId, executionId, nodeId, inputValue }, { getState, dispatch }) => {
+  async ({ agentId, executionId, nodeId, inputValue }, { getState, dispatch, signal }) => {
     const state = getState();
     const token = state.auth.token;
 
@@ -297,6 +297,7 @@ export const resumeFlowExecution = createAsyncThunk(
     const streamUrl = joinBackendUrl(`/api/v1/executions/${executionId}/stream`);
     const streamFetch = fetch(streamUrl, {
       headers: { Authorization: `Bearer ${token}` },
+      signal,
     });
 
     // Call the resume endpoint to submit user input and kick off flow continuation
@@ -307,6 +308,7 @@ export const resumeFlowExecution = createAsyncThunk(
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ node_id: nodeId, input_value: inputValue }),
+      signal,
     });
 
     if (!resumeResp.ok) {
@@ -316,6 +318,7 @@ export const resumeFlowExecution = createAsyncThunk(
     // Read continuation messages from the execution stream
     try {
       const streamResp = await streamFetch;
+      let awaitingApproval = null;
       if (streamResp.ok) {
         const reader = streamResp.body.getReader();
         const decoder = new TextDecoder();
@@ -336,15 +339,37 @@ export const resumeFlowExecution = createAsyncThunk(
               currentEvent = line.substring(6).trim();
             } else if (line.startsWith('data:')) {
               const data = line.substring(5).trim();
-              if (!data || data === '{}') { currentEvent = ''; continue; }
+              if (!data || data === '{}') {
+                currentEvent = '';
+                continue;
+              }
               try {
                 const parsed = JSON.parse(data);
                 if (currentEvent === 'message') {
                   // Skip pre-gate replayed messages (continuation stream replays all past messages on connect)
-                  const capturedAt = getState().chat?.agentChats?.[agentId]?.flowExecution?.awaitingApproval?.capturedAt;
-                  if (capturedAt && parsed.created_at && Date.parse(parsed.created_at) < capturedAt) {
+                  const capturedAt =
+                    getState().chat?.agentChats?.[agentId]?.flowExecution?.awaitingApproval
+                      ?.capturedAt;
+                  if (
+                    capturedAt &&
+                    parsed.created_at &&
+                    Date.parse(parsed.created_at) < capturedAt
+                  ) {
                     currentEvent = '';
                     continue;
+                  }
+                  const eventType = parsed.event_type || 'node_completed';
+                  if (eventType === 'input_required') {
+                    const parsedCapturedAt = Date.parse(parsed.created_at);
+                    awaitingApproval = {
+                      executionId: parsed.execution_id || executionId,
+                      nodeId: parsed.node_id || nodeId,
+                      inputRequest: {
+                        ...(parsed.metadata?.input_request || {}),
+                        prompt: parsed.message || parsed.metadata?.input_request?.prompt || '',
+                      },
+                      capturedAt: Number.isFinite(parsedCapturedAt) ? parsedCapturedAt : Date.now(),
+                    };
                   }
                   // Map ExecutionMessage → addFlowNotification format
                   dispatch(
@@ -355,7 +380,7 @@ export const resumeFlowExecution = createAsyncThunk(
                         flow_id: parsed.flow_id,
                         type: 'notification',
                         event: {
-                          type: parsed.event_type,
+                          type: eventType,
                           node_id: parsed.node_id,
                           node_name: parsed.node_name,
                           priority: parsed.priority,
@@ -376,7 +401,7 @@ export const resumeFlowExecution = createAsyncThunk(
                       recordFlowExecutionEvent({
                         agentId,
                         event: {
-                          type: 'node_completed',
+                          type: eventType,
                           node_id: parsed.node_id,
                           node_name: parsed.node_name || '',
                           execution_id: parsed.execution_id,
@@ -396,12 +421,15 @@ export const resumeFlowExecution = createAsyncThunk(
           }
         }
       }
+      return { agentId, awaitingApproval };
     } catch (streamError) {
+      if (signal.aborted || streamError?.name === 'AbortError') {
+        throw streamError;
+      }
       console.error('Continuation stream error:', streamError);
       // Non-fatal — flow was successfully resumed even if we can't stream the result
+      return { agentId };
     }
-
-    return { agentId };
   }
 );
 
@@ -534,7 +562,9 @@ export const sendAgentMessage = createAsyncThunk(
                   // Handle other notifications with priority
                   else if (parsed.type === 'notification') {
                     const priority = parsed.event?.priority || parsed.priority || '';
-                    const showInConversation = parsed.message?.show_in_conversation === true || parsed.event?.show_in_conversation === true;
+                    const showInConversation =
+                      parsed.message?.show_in_conversation === true ||
+                      parsed.event?.show_in_conversation === true;
                     if (priority === 'high' || priority === 'medium' || showInConversation) {
                       dispatch(addFlowNotification({ agentId, notification: parsed }));
                     }
@@ -678,12 +708,17 @@ export const sendAgentMessage = createAsyncThunk(
                     // Only show notifications with type === 'notification' and priority 'high' or 'medium'
                     else if (parsed.type === 'notification') {
                       const priority = parsed.event?.priority || parsed.priority || '';
-                      const showInConversation = parsed.message?.show_in_conversation === true || parsed.event?.show_in_conversation === true;
+                      const showInConversation =
+                        parsed.message?.show_in_conversation === true ||
+                        parsed.event?.show_in_conversation === true;
                       if (priority === 'high' || priority === 'medium' || showInConversation) {
                         dispatch(addFlowNotification({ agentId, notification: parsed }));
                       }
                       // Save input node config when an input node starts (prompt arrives here)
-                      if (parsed.event?.type === 'node_started' && parsed.event?.node_type === 'input') {
+                      if (
+                        parsed.event?.type === 'node_started' &&
+                        parsed.event?.node_type === 'input'
+                      ) {
                         pendingInputNodeConfig = {
                           nodeId: parsed.event.node_id,
                           config: parsed.event.node_input?.node_config,
@@ -696,29 +731,35 @@ export const sendAgentMessage = createAsyncThunk(
                         // Prefer rendered input_request from SSE event payload (backend already rendered templates)
                         // Fall back to node_started config only if missing
                         const inputReqFromEvent = parsed.event?.input_request;
-                        const nodeConfig = inputReqFromEvent || (pendingInputNodeConfig?.nodeId === nodeId
-                          ? pendingInputNodeConfig.config
-                          : null);
+                        const nodeConfig =
+                          inputReqFromEvent ||
+                          (pendingInputNodeConfig?.nodeId === nodeId
+                            ? pendingInputNodeConfig.config
+                            : null);
                         awaitingApprovalState = {
                           executionId: parsed.execution_id,
                           nodeId,
-                          inputRequest: nodeConfig ? {
-                            prompt: nodeConfig.prompt,
-                            input_type: nodeConfig.input_type,
-                            custom_fields: nodeConfig.custom_fields,
-                            default_value: nodeConfig.default_value,
-                          } : null,
+                          inputRequest: nodeConfig
+                            ? {
+                                prompt: nodeConfig.prompt,
+                                input_type: nodeConfig.input_type,
+                                custom_fields: nodeConfig.custom_fields,
+                                default_value: nodeConfig.default_value,
+                              }
+                            : null,
                           capturedAt: Date.now(),
                         };
                         if (nodeConfig?.prompt) {
-                          dispatch(addAgentMessage({
-                            agentId,
-                            response: {
-                              id: generateId(),
-                              content: nodeConfig.prompt,
-                              model: 'flow',
-                            },
-                          }));
+                          dispatch(
+                            addAgentMessage({
+                              agentId,
+                              response: {
+                                id: generateId(),
+                                content: nodeConfig.prompt,
+                                model: 'flow',
+                              },
+                            })
+                          );
                         }
                       }
                     } else if (parsed.type === 'complete' || parsed.status === 'completed') {
@@ -1735,21 +1776,26 @@ const chatSlice = createSlice({
         agentState.error = null;
       })
       .addCase(resumeFlowExecution.fulfilled, (state, action) => {
-        const { agentId } = action.payload;
+        const { agentId, awaitingApproval = null } = action.payload;
         const { nodeId } = action.meta.arg;
         const agentState = ensureAgentState(state, agentId);
         if (agentState.flowExecution) {
-          agentState.flowExecution.awaitingApproval = null;
+          agentState.flowExecution.awaitingApproval = awaitingApproval;
           if (nodeId) {
             agentState.flowExecution.nodeStatuses[nodeId] = 'Completed';
             agentState.flowExecution.flowStatus = 'running';
           }
         }
-        agentState.status = 'succeeded';
+        agentState.status = awaitingApproval ? 'idle' : 'succeeded';
       })
       .addCase(resumeFlowExecution.rejected, (state, action) => {
         const { agentId } = action.meta.arg;
+        const { aborted } = action.meta;
         const agentState = ensureAgentState(state, agentId);
+        if (aborted) {
+          agentState.status = 'idle';
+          return;
+        }
         agentState.status = 'failed';
         agentState.messages.push({
           id: generateId(),
