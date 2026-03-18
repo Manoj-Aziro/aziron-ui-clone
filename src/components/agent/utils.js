@@ -1,3 +1,5 @@
+import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
+
 /**
  * Utility functions for Agent Chat Sidebar
  */
@@ -104,7 +106,11 @@ export function normalizeConversationMessages(conversationData) {
  * @returns {number} Total size in bytes
  */
 export function calculateTotalFileSize(selectedFiles) {
-  return selectedFiles.reduce((sum, fileObj) => sum + fileObj.file.size, 0);
+  return selectedFiles.reduce((sum, fileObj) => {
+    // Support both old format (fileObj.file.size) and new format (fileObj.size)
+    const fileSize = fileObj.file?.size ?? fileObj.size ?? 0;
+    return sum + fileSize;
+  }, 0);
 }
 
 /**
@@ -337,8 +343,42 @@ export async function lazyLoadFileData(fileRef, fileInfo = {}) {
  * @returns {Promise<Object>} Preview data or error
  */
 export async function handleFilePreview(fileAttachment, isDev = false) {
+  let fileData = fileAttachment.data;
+
+  // If no base64 data, try to get from registry using fileRefId
+  if (!fileData) {
+    let fileRef = null;
+    if (fileAttachment.fileRefId) {
+      fileRef = fileRegistry.get(fileAttachment.fileRefId);
+    } else if (fileAttachment.fileRef) {
+      // Fallback to direct fileRef for backward compatibility
+      fileRef = fileAttachment.fileRef;
+    }
+
+    // Convert File to base64 if we have a fileRef
+    if (fileRef) {
+      try {
+        fileData = await lazyLoadFileData(fileRef, {
+          name: fileAttachment.name,
+          type: fileAttachment.type,
+        });
+      } catch (error) {
+        if (isDev) {
+          console.error('File preview lazy load failed:', error);
+        }
+        return {
+          success: false,
+          error: {
+            title: `Failed to load preview for "${fileAttachment.name}". The file may be corrupted or inaccessible.`,
+            description: 'Try re-uploading the file or contact support if the issue persists.',
+          },
+        };
+      }
+    }
+  }
+
   // Check if we have any data source available
-  if (!fileAttachment.fileRef && !fileAttachment.data) {
+  if (!fileData) {
     return {
       success: false,
       error: {
@@ -346,29 +386,6 @@ export async function handleFilePreview(fileAttachment, isDev = false) {
         description: 'File previews require file data or a file reference.',
       },
     };
-  }
-
-  let fileData = fileAttachment.data;
-
-  // Lazy load: convert File reference to base64 only when needed
-  if (!fileData && fileAttachment.fileRef) {
-    try {
-      fileData = await lazyLoadFileData(fileAttachment.fileRef, {
-        name: fileAttachment.name,
-        type: fileAttachment.type,
-      });
-    } catch (error) {
-      if (isDev) {
-        console.error('File preview lazy load failed:', error);
-      }
-      return {
-        success: false,
-        error: {
-          title: `Failed to load preview for "${fileAttachment.name}". The file may be corrupted or inaccessible.`,
-          description: 'Try re-uploading the file or contact support if the issue persists.',
-        },
-      };
-    }
   }
 
   return {

@@ -326,9 +326,13 @@ export const getAgingReport = async (params = {}) => {
 };
 
 export const getReceivablesReport = async (params = {}) => {
-  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_RECEIVABLES, {
-    params: { ...params, currency: params.currency || 'USD' },
-  });
+  const payload = {
+    currency: params.currency || 'USD',
+    customers: Array.isArray(params.customers) ? params.customers : [],
+    billing_books: Array.isArray(params.billing_books) ? params.billing_books : [],
+    as_of_date: params.as_of_date,
+  };
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.REPORTS_RECEIVABLES, payload);
   return response.data;
 };
 
@@ -336,6 +340,21 @@ export const getRevenueReport = async (params = {}) => {
   const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_REVENUE, {
     params: { ...params, currency: params.currency || 'USD' },
   });
+  return response.data;
+};
+
+export const getProjectTotalRevenueReport = async (params = {}) => {
+  const payload = {
+    currency: params.currency || 'USD',
+    customers: Array.isArray(params.customers) ? params.customers : [],
+    project_id: Array.isArray(params.project_id) ? params.project_id : [],
+    start_date: params.start_date,
+    end_date: params.end_date,
+  };
+  const response = await apiClient.post(
+    API_ENDPOINTS.INVOICE.REPORTS_PROJECT_TOTAL_REVENUE,
+    payload
+  );
   return response.data;
 };
 

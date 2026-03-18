@@ -24,6 +24,9 @@ export const API_ENDPOINTS = {
     GET_ALL: '/api/v1/agents', // GET all agents
     GET_ONE: (agentId) => `/api/v1/agents/${agentId}`, // GET single agent
     UPDATE: (agentId) => `/api/v1/agents/${agentId}`, // PUT/PATCH update agent
+    UPLOAD_FILES: (agentId) => `/api/v1/agents/${agentId}/files/upload`, // POST upload files
+    FILE_STATUS: (agentId, fileMetadataId) =>
+      `/api/v1/agents/${agentId}/files/${fileMetadataId}/status`, // GET file status
   },
   FLOWS: {
     GET_ALL: '/api/v1/flows', // GET all flows
@@ -109,6 +112,7 @@ export const API_ENDPOINTS = {
     REPORTS_AGING: '/api/v1/ar/reports/aging',
     REPORTS_RECEIVABLES: '/api/v1/ar/reports/receivables',
     REPORTS_REVENUE: '/api/v1/ar/reports/revenue',
+    REPORTS_PROJECT_TOTAL_REVENUE: '/api/v1/ar/reports/project_total_revenue',
     REPORTS_OVERDUE: '/api/v1/ar/reports/overdue',
     REPORTS_PAYMENT_TRENDS: '/api/v1/ar/reports/payment-trends',
   },
@@ -141,6 +145,19 @@ const buildCurrencyOption = (code) => ({
 export const INVOICE_CURRENCY_OPTIONS = ['INR', 'USD', 'AUD'].map(buildCurrencyOption);
 
 export const CURRENCY_RATE_OPTIONS = ['INR', 'AUD', 'EURO', 'GBP'].map(buildCurrencyOption);
+
+export const BILLING_BOOK_OPTIONS = [
+  { value: 'Gophers India', label: 'Gophers India' },
+  { value: 'Aziro US', label: 'Aziro US' },
+  { value: 'Aziro AUS', label: 'Aziro AUS' },
+  { value: 'Aziro India', label: 'Aziro India' },
+];
+
+export const TEAM_CATEGORY_OPTIONS = [
+  { value: 'GB Staffing', label: 'GB Staffing' },
+  { value: 'Digital', label: 'Digital' },
+  { value: 'Infrastructure', label: 'Infrastructure' },
+];
 
 export const SIDEBAR_ITEMS = {
   BUILD: {

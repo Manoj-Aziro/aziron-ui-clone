@@ -35,19 +35,57 @@ export const getDivisionRevenueInvoiceMonth = (invoice) => {
   return MONTH_VALUE_PATTERN.test(normalizedMonth) ? normalizedMonth : '';
 };
 
-export const isDivisionRevenueInvoiceIncluded = (
-  invoice,
-  { invoice_month: invoiceMonth = '', division = '' } = {}
-) => {
+const normalizeMonthValue = (value) => {
+  const normalizedValue = toNormalizedText(value);
+  return MONTH_VALUE_PATTERN.test(normalizedValue) ? normalizedValue : '';
+};
+
+export const resolveDivisionRevenueMonthRange = ({
+  invoice_month: invoiceMonth = '',
+  start_month: startMonth = '',
+  end_month: endMonth = '',
+} = {}) => {
+  const singleMonth = normalizeMonthValue(invoiceMonth);
+  if (singleMonth) {
+    return {
+      startMonth: singleMonth,
+      endMonth: singleMonth,
+    };
+  }
+
+  const normalizedStartMonth = normalizeMonthValue(startMonth);
+  const normalizedEndMonth = normalizeMonthValue(endMonth);
+
+  if (
+    normalizedStartMonth &&
+    normalizedEndMonth &&
+    normalizedStartMonth.localeCompare(normalizedEndMonth) > 0
+  ) {
+    return {
+      startMonth: normalizedEndMonth,
+      endMonth: normalizedStartMonth,
+    };
+  }
+
+  return {
+    startMonth: normalizedStartMonth,
+    endMonth: normalizedEndMonth,
+  };
+};
+
+export const isDivisionRevenueInvoiceIncluded = (invoice, filters = {}) => {
   if (!DIVISION_REVENUE_INCLUDED_STATUSES.has(toNormalizedStatus(invoice?.status))) {
     return false;
   }
 
-  if (invoiceMonth && getDivisionRevenueInvoiceMonth(invoice) !== invoiceMonth) {
+  const { startMonth, endMonth } = resolveDivisionRevenueMonthRange(filters);
+  const invoiceMonth = getDivisionRevenueInvoiceMonth(invoice);
+
+  if (startMonth && (!invoiceMonth || invoiceMonth.localeCompare(startMonth) < 0)) {
     return false;
   }
 
-  if (division && toNormalizedText(invoice?.division) !== division) {
+  if (endMonth && (!invoiceMonth || invoiceMonth.localeCompare(endMonth) > 0)) {
     return false;
   }
 

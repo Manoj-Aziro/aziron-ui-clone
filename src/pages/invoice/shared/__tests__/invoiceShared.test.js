@@ -10,11 +10,13 @@ import {
 import { findEntityNameById, buildOptionList } from '../entityLookup';
 import { normalizeEntityId, isValidInvoiceId, resolveInvoiceId } from '../invoiceIdentity';
 import {
+  getInvoiceBillingBook,
   getInvoiceCustomerName,
   getInvoiceMonthLabel,
   getInvoiceMonthValue,
   getInvoiceOutstandingAmount,
   getInvoiceProjectName,
+  getInvoiceTeamName,
   getInvoiceTotalAmount,
 } from '../invoicePresentation';
 import {
@@ -132,7 +134,14 @@ describe('invoice shared helpers', () => {
   });
 
   describe('invoicePresentation', () => {
-    const customers = [{ id: 'cust-1', name: 'Acme Corp' }];
+    const customers = [
+      {
+        id: 'cust-1',
+        name: 'Acme Corp',
+        billing_book: 'India Billing',
+        team_category: 'Digital',
+      },
+    ];
     const projects = [{ id: 'proj-1', name: 'Platform Revamp' }];
 
     it('prefers nested customer and project names from invoice payloads', () => {
@@ -154,6 +163,32 @@ describe('invoice shared helpers', () => {
           projects
         )
       ).toBe('Nested Project');
+    });
+
+    it('reads billing book and team from invoice payload fields used by the detail page', () => {
+      const invoice = {
+        customer_id: 'cust-1',
+        billing_book: 'Aziro India',
+        team_category: 'Digital',
+      };
+
+      expect(getInvoiceBillingBook(invoice, customers)).toBe('Aziro India');
+      expect(getInvoiceTeamName(invoice, customers)).toBe('Digital');
+    });
+
+    it('falls back to nested and matched customer metadata for billing book and team', () => {
+      const invoice = {
+        customer_id: 'cust-1',
+        customer: {
+          billing_book: 'Nested Billing',
+          team_category: 'Nested Team',
+        },
+      };
+
+      expect(getInvoiceBillingBook(invoice, customers)).toBe('Nested Billing');
+      expect(getInvoiceTeamName(invoice, customers)).toBe('Nested Team');
+      expect(getInvoiceBillingBook({ customer_id: 'cust-1' }, customers)).toBe('India Billing');
+      expect(getInvoiceTeamName({ customer_id: 'cust-1' }, customers)).toBe('Digital');
     });
 
     it('normalizes month and year payloads for report filters and display', () => {
