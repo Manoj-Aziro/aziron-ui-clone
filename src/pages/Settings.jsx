@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
@@ -35,7 +35,7 @@ export default function Settings() {
         }
         setProfile(data);
       })
-      .catch((fetchError) => {
+      .catch(() => {
         if (!isActive) {
           return;
         }
@@ -47,32 +47,19 @@ export default function Settings() {
   }, [userId]);
 
   const displayUser = profile ?? authUser ?? {};
-  const location = useLocation();
 
-  // Parse pathname: /settings, /settings/account, /settings/api-keys, /settings/api-keys/create, etc.
-  const pathParts = location.pathname.split('/').filter(Boolean);
-  const currentTab = pathParts[1] || 'account'; // default to 'account'
-  const routeAction = pathParts[2] || null; // e.g., 'create' or keyName
-
-  const [activeTab, setActiveTab] = useState(currentTab);
-
-  useEffect(() => {
-    if (currentTab !== activeTab) {
-      setActiveTab(currentTab);
-    }
-  }, [currentTab, activeTab]);
+  const { tabName } = useParams();
+  // const [activeTab, setActiveTab] = useState(tabName || 'account');
+  const activeTab = tabName || 'account';
 
   const handleTabChange = (newTab) => {
-    setActiveTab(newTab);
     navigate(`/settings/${newTab}`, { replace: true });
   };
 
   // Redirect /settings to /settings/account
   useEffect(() => {
-    if (location.pathname === '/settings') {
-      navigate('/settings/account', { replace: true });
-    }
-  }, [location.pathname, navigate]);
+    if (!tabName) navigate('/settings/account', { replace: true });
+  }, [tabName, navigate]);
 
   return (
     <div className="flex flex-col gap-4 p-4 w-full items-center overflow-x-hidden w-full max-w-[1920px] mx-auto">
@@ -90,7 +77,7 @@ export default function Settings() {
             </TabsContent>
 
             <TabsContent value="api-keys" className="mt-0">
-              <KeySection routeAction={routeAction} routeKeyName={routeAction} />
+              <KeySection />
             </TabsContent>
 
             <TabsContent value="support" className="mt-0">

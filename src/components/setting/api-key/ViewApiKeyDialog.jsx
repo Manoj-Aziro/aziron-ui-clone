@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { ActivityLogsTab } from './ActivityLogsTab';
 import { UsersGroupsTab } from './UsersGroupsTab';
+import { getProviderKey } from '@/services/apiService';
 
 // Mock user data - same as CreateApiKeyDialog
 const MOCK_USERS = [
@@ -154,7 +155,7 @@ const MOCK_ACTIVITY_LOGS = [
   },
 ];
 
-export function ViewApiKeyCard({ apiKey, onBack }) {
+export function ViewApiKeyCard({ apiKey: initialApiKey, apiKeyName, onBack }) {
   const [activeTab, setActiveTab] = useState('overview');
   const [assignedUsers, setAssignedUsers] = useState([]);
   const [isAddingUser, setIsAddingUser] = useState(false);
@@ -167,6 +168,29 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
     key: 'dateTime',
     direction: 'desc',
   });
+  const [apiKeyDetails, setApiKeyDetails] = useState(initialApiKey ?? null);
+  const [isLoadingKey, setIsLoadingKey] = useState(false);
+  const [fetchError, setFetchError] = useState(null);
+  const keyName = initialApiKey?.key_name ?? initialApiKey?.name ?? apiKeyName;
+
+  useEffect(() => {
+    if (initialApiKey) return;
+    const fetchApiKey = async () => {
+      setIsLoadingKey(true);
+      setFetchError(null);
+      try {
+        const response = await getProviderKey(keyName);
+        setApiKeyDetails(response.data?.data ?? response.data);
+      } catch (error) {
+        setFetchError(error);
+      } finally {
+        setIsLoadingKey(false);
+      }
+    };
+    fetchApiKey();
+  }, [keyName, initialApiKey]);
+
+  const currentApiKey = apiKeyDetails ?? {};
 
   const formatDate = (dateString) => {
     const date = new Date(dateString);
@@ -200,10 +224,6 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
     }));
   };
 
-  if (!apiKey) return null;
-
-  // Using provided `apiKey` prop (from the table) instead of fetching remotely.
-
   return (
     <Card className="w-full mx-auto border-border/60 bg-card hover:bg-card p-2 flex flex-col">
       <CardHeader className="pb-4">
@@ -219,8 +239,12 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
 
         <CardDescription className="text-sm">
           Connect your Adobe account to enable seamless content integration.
-          {apiKey.description || 'Integration Key'}
+          {currentApiKey.description || 'Integration Key'}
         </CardDescription>
+
+        {isLoadingKey && !fetchError && (
+          <p className="text-xs text-muted-foreground">Loading latest key details…</p>
+        )}
         {/* Status and Info Row */}
       </CardHeader>
       <div className="" />
@@ -262,13 +286,16 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
                 <div className="flex flex-col gap-2">
                   <div>
                     <span className="text-xs text-muted-foreground">Key Name</span>
-                    <div className="text-base">{apiKey?.key_name}</div>
+                    <div className="text-base">
+                      {currentApiKey?.key_name || currentApiKey?.name || '—'}
+                    </div>
                   </div>
                   <div>
                     <span className="text-xs text-muted-foreground">Description</span>
-                    <div className="text-base">{apiKey?.description || 'Integration Key'}</div>
+                    <div className="text-base">
+                      {currentApiKey?.description || 'Integration Key'}
+                    </div>
                   </div>
-                  {/* no inline key error — using `apiKey` prop values from the table */}
                 </div>
               </section>
 
@@ -281,13 +308,15 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
                   <div>
                     <span className="text-xs text-muted-foreground">API Key</span>
                     <div className="font-mono text-base">
-                      {apiKey?.masked_api_key || '••••••••••••••'}
+                      {currentApiKey?.masked_api_key || '••••••••••••••'}
                     </div>
                   </div>
                   <div>
                     <span className="text-xs text-muted-foreground">Last Validated</span>
                     <div className="text-base">
-                      {apiKey?.updated_at ? formatDateTime(apiKey?.updated_at) : 'Never'}
+                      {currentApiKey?.updated_at
+                        ? formatDateTime(currentApiKey?.updated_at)
+                        : 'Never'}
                     </div>
                   </div>
                 </div>
@@ -302,11 +331,9 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
                   <div>
                     <span className="text-xs text-muted-foreground">Access Level</span>
                     <div className="text-base">
-                      {apiKey
-                        ? apiKey.allow_all_models || apiKey.allow_all
-                          ? 'All models'
-                          : `Restricted to ${Array.isArray(apiKey.allowed_models) ? apiKey.allowed_models.length : 'selected'} models`
-                        : 'Restricted to selected models'}
+                      {currentApiKey && (currentApiKey.allow_all_models || currentApiKey.allow_all)
+                        ? 'All models'
+                        : `Restricted to ${Array.isArray(currentApiKey?.allowed_models) ? currentApiKey.allowed_models.length : 'selected'} models`}
                     </div>
                   </div>
                 </div>
@@ -331,7 +358,7 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
               setSortConfig={setSortConfig}
               availableUsers={availableUsers}
               formatDate={formatDate}
-              apiKeyName={apiKey?.key_name || apiKey?.name}
+              apiKeyName={currentApiKey?.key_name || currentApiKey?.name}
             />
           </TabsContent>
 
@@ -344,7 +371,7 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
               activitySortConfig={activitySortConfig}
               handleActivitySort={handleActivitySort}
               formatDateTime={formatDateTime}
-              apiKeyName={apiKey.name}
+              apiKeyName={currentApiKey?.key_name || currentApiKey?.name}
             />
           </TabsContent>
         </Tabs>
@@ -355,13 +382,19 @@ export function ViewApiKeyCard({ apiKey, onBack }) {
 
 ViewApiKeyCard.propTypes = {
   apiKey: PropTypes.shape({
-    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
-    name: PropTypes.string.isRequired,
+    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+    name: PropTypes.string,
+    key_name: PropTypes.string,
     description: PropTypes.string,
-    category: PropTypes.string.isRequired,
-    access: PropTypes.string.isRequired,
-    lastUsed: PropTypes.string.isRequired,
-    status: PropTypes.string.isRequired,
+    category: PropTypes.string,
+    access: PropTypes.string,
+    lastUsed: PropTypes.string,
+    status: PropTypes.string,
+    masked_api_key: PropTypes.string,
+    updated_at: PropTypes.string,
+    allow_all_models: PropTypes.bool,
+    allow_all: PropTypes.bool,
+    allowed_models: PropTypes.arrayOf(PropTypes.string),
   }),
   onBack: PropTypes.func,
 };

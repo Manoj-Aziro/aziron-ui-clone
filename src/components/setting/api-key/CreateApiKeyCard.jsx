@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Check, ChevronRight, Eye, EyeOff, Loader2, X } from 'lucide-react';
+import { Check, Eye, EyeOff, Loader2, X } from 'lucide-react';
+import { useParams } from 'react-router-dom';
 
 import {
   Card,
@@ -26,6 +27,7 @@ import aiVoiceIcon from '@/assets/svg/ai-voice.svg';
 import {
   getAllowedProviders,
   validateProviderKey as validateProviderKeyService,
+  getProviderKey,
 } from '@/services/apiService';
 
 const PROVIDER_LABELS = {
@@ -54,6 +56,7 @@ export function CreateApiKeyCard({
   onCreate,
   mode = 'create',
 }) {
+  const { tabSubAction } = useParams();
   const [isApiKeyVisible, setIsApiKeyVisible] = useState(false);
   const [validationStatus, setValidationStatus] = useState('idle'); // idle | validating | success
   const [apiKeyError, setApiKeyError] = useState('');
@@ -169,6 +172,54 @@ export function CreateApiKeyCard({
     }
   };
 
+  // When editing and parent did not supply apiKeyName (e.g. page refresh),
+  // fetch the key using the route param and prefill via onChange.
+  useEffect(() => {
+    if (mode !== 'edit') return;
+    if (apiKeyName && apiKeyName.trim()) return; // already have data
+    if (!tabSubAction) return;
+
+    let cancelled = false;
+    let decodedKey = tabSubAction;
+    try {
+      decodedKey = decodeURIComponent(tabSubAction);
+    } catch {
+      // ignore decode errors, use raw value
+    }
+
+    const fetchForEdit = async () => {
+      try {
+        const res = await getProviderKey(decodedKey);
+        const data = res?.data?.data ?? res?.data;
+        if (!data || cancelled) return;
+
+        handleFieldChange('apiKeyName', data.key_name || data.name || '');
+        handleFieldChange('description', data.description || data.display_name || '');
+        handleFieldChange('provider', data.provider || '');
+        // never prefill the secret
+        handleFieldChange('providerApiKey', '');
+
+        const models = Array.isArray(data.allowed_models) ? data.allowed_models : [];
+        if (models.length > 0) {
+          setSelectedModels(models);
+          setAvailableProviderModels(models);
+          handleFieldChange('providerModels', models);
+          setValidationStatus('success');
+        } else {
+          handleFieldChange('providerModels', []);
+        }
+      } catch (error) {
+        console.error('Failed to load API key for edit:', error);
+      }
+    };
+
+    fetchForEdit();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, apiKeyName, tabSubAction]);
+
   // Reset validation state when provider changes
   useEffect(() => {
     setValidationStatus('idle');
@@ -276,7 +327,6 @@ export function CreateApiKeyCard({
     // Block everything else (typing)
     e.preventDefault();
   };
-
   return (
     <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none">
       <form onSubmit={handleSubmit} className="flex flex-col h-full" autoComplete="off">

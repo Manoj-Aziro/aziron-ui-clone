@@ -39,11 +39,19 @@ export const ROUTE_BREADCRUMBS = [
     ],
   },
   {
-    path: '/settings/api-keys/:keyName',
+    path: '/settings/api-keys/view/:keyName',
     breadcrumbs: [
       { title: 'Settings', href: '/settings' },
       { title: 'API Keys', href: '/settings/api-keys' },
-      { title: 'API Key', paramKey: 'keyName' },
+      { title: 'View', paramKey: 'keyName' },
+    ],
+  },
+  {
+    path: '/settings/api-keys/edit/:keyName',
+    breadcrumbs: [
+      { title: 'Settings', href: '/settings' },
+      { title: 'API Keys', href: '/settings/api-keys' },
+      { title: 'Edit', paramKey: 'keyName' },
     ],
   },
 

@@ -74,6 +74,8 @@ export const API_ENDPOINTS = {
   SETTINGS: {
     PROVIDERS: {
       KEYS: '/api/v1/admin/settings/providers/keys',
+      KEY_DETAIL: (keyName) =>
+        `/api/v1/admin/settings/providers/keys/${encodeURIComponent(keyName)}`,
     },
   },
   INVOICE: {

@@ -96,8 +96,8 @@ export const deleteProviderKey = (keyName) =>
   apiClient.delete(`/api/v1/admin/settings/providers/keys/${encodeURIComponent(keyName)}`);
 
 // Get provider key details by key name
-export const getProviderKey = (keyName) =>
-  apiClient.get(`/api/v1/admin/settings/providers/keys/${encodeURIComponent(keyName)}`);
+export const getProviderKey = (keyName, config = {}) =>
+  apiClient.get(API_ENDPOINTS.SETTINGS.PROVIDERS.KEY_DETAIL(keyName), config);
 
 // Grant provider permission to a user for a specific API key
 export const grantProviderPermission = (data) =>

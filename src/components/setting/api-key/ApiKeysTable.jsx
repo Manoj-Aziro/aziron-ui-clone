@@ -170,38 +170,9 @@ function ApiKeysTable({
   const [rowSelection, setRowSelection] = useState({});
   const tableContainerRef = useRef(null);
 
-  // Local dummy data used for development/testing when no `apiKeys` are provided.
-  const dummyData = useMemo(() => {
-    const now = new Date();
-    return [
-      {
-        id: 'local-1',
-        key_name: 'Default key',
-        masked_api_key: 'sk-••••••••••••1',
-        provider: 'openai',
-        created_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 30).toISOString(),
-        updated_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 1).toISOString(),
-      },
-      {
-        id: 'local-2',
-        key_name: 'Integration key',
-        masked_api_key: 'sk-••••••••••••2',
-        provider: 'anthropic',
-        created_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 60).toISOString(),
-        updated_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 10).toISOString(),
-      },
-      {
-        id: 'local-3',
-        key_name: 'Staging key',
-        masked_api_key: 'sk-••••••••••••3',
-        provider: 'openai',
-        created_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 7).toISOString(),
-        updated_at: new Date(now.getTime() - 1000 * 60 * 60 * 24 * 2).toISOString(),
-      },
-    ];
-  }, []);
-
-  const tableData = apiKeys && apiKeys.length > 0 ? apiKeys : dummyData;
+  // Use dummy data only when apiKeys is undefined/null (development fallback),
+  // but respect an empty array so search/filter can show "no results".
+  const tableData = Array.isArray(apiKeys) && apiKeys;
 
   const columns = useMemo(
     () => [
@@ -303,7 +274,9 @@ function ApiKeysTable({
     if (!onSelectionChange) return;
     const selectedRows = rows.filter((row) => rowSelection[row.id]).map((row) => row.original);
     onSelectionChange(selectedRows);
-  }, [rowSelection, rows, onSelectionChange]);
+    // Depend only on rowSelection so we don't re-trigger on every
+    // parent render where `rows` gets a new identity.
+  }, [rowSelection, onSelectionChange]);
 
   useEffect(() => {
     if (selectionResetKey === 0) return;
@@ -322,8 +295,8 @@ function ApiKeysTable({
     overscan: 5,
   });
 
-  // Show empty state only when there is truly no data,
-  // not when falling back to local dummy rows.
+  // Show empty state when there is truly no data
+  // (including after filtering/search).
   if (!loading && tableData.length === 0) {
     return (
       <div

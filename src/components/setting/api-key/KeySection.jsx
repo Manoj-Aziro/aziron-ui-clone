@@ -17,7 +17,7 @@ import {
 } from '@/services/apiService';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 
-function KeySection({ routeAction = null }) {
+function KeySection({ routeAction: _routeAction = null }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter] = useState('all');
   const [showCreateCard, setShowCreateCard] = useState(false);
@@ -30,6 +30,7 @@ function KeySection({ routeAction = null }) {
     description: '',
     provider: '',
     providerApiKey: '',
+    providerModels: [],
   });
   const [editingKey, setEditingKey] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -39,7 +40,16 @@ function KeySection({ routeAction = null }) {
   const [selectionResetKey, setSelectionResetKey] = useState(0);
   const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
-  const path = useParams();
+  const { tabName, tabAction, tabSubAction } = useParams();
+  const [activeKeyName, setActiveKeyName] = useState(null);
+
+  const resolveKeyIdentifier = useCallback((key) => {
+    if (!key) return null;
+    if (key.key_name) return key.key_name;
+    if (key.name) return key.name;
+    if (key.id !== undefined && key.id !== null) return String(key.id);
+    return null;
+  }, []);
 
   const fetchApiKeys = useCallback(async () => {
     try {
@@ -61,35 +71,84 @@ function KeySection({ routeAction = null }) {
 
   // React to route-driven actions (create/view) when page is loaded via route
   useEffect(() => {
-    if (routeAction === 'create') {
+    // CREATE mode
+    if (tabAction === 'create') {
       resetCreateForm();
       setEditingKey(null);
       setShowCreateCard(true);
+      setViewMode('table');
+      setSelectedApiKey(null);
+      setActiveKeyName(null);
       return;
     }
 
-    if (path?.tabAction) {
-      return;
-    }
+    // EDIT mode
+    if (tabAction === 'edit') {
+      setShowCreateCard(true);
+      setViewMode('table');
+      setSelectedApiKey(null);
+      setActiveKeyName(null);
 
-    // if routeAction is present and not 'create', treat it as a key identifier to view
-    if (routeAction && routeAction !== 'create' && apiKeys.length > 0) {
-      const decoded = decodeURIComponent(routeAction);
-      const found = apiKeys.find(
-        (k) => k.key_name === decoded || String(k.id) === decoded || k.name === decoded
-      );
-      if (found) {
-        setSelectedApiKey(found);
-        setViewMode('view');
+      // If page is loaded directly via /edit route, derive form data from apiKeys
+      if (!editingKey && tabSubAction && apiKeys.length > 0) {
+        let decodedKey = tabSubAction;
+        try {
+          decodedKey = decodeURIComponent(tabSubAction);
+        } catch {
+          // leave encoded value if decoding fails
+        }
+
+        const matchedKey = apiKeys.find((key) => resolveKeyIdentifier(key) === decodedKey) ?? null;
+
+        if (matchedKey) {
+          setEditingKey(matchedKey);
+          setCreateForm({
+            apiKeyName: matchedKey.key_name || matchedKey.name || '',
+            description: matchedKey.description || matchedKey.display_name || '',
+            provider: matchedKey.provider || '',
+            providerApiKey: '', // never prefill secret
+            providerModels: Array.isArray(matchedKey.allowed_models)
+              ? matchedKey.allowed_models
+              : [],
+          });
+        } else {
+          resetCreateForm();
+        }
       }
+
       return;
     }
 
-    // When no route action is present, ensure we return to the default table view
+    // VIEW mode
+    if (tabAction === 'view') {
+      setShowCreateCard(false);
+      setViewMode('view');
+
+      if (tabSubAction) {
+        let decodedKey = tabSubAction;
+        try {
+          decodedKey = decodeURIComponent(tabSubAction);
+        } catch {
+          // leave encoded value if decoding fails
+        }
+        setActiveKeyName(decodedKey);
+
+        const matchedKey = apiKeys.find((key) => resolveKeyIdentifier(key) === decodedKey) ?? null;
+        setSelectedApiKey(matchedKey ?? null);
+      } else {
+        setSelectedApiKey(null);
+        setActiveKeyName(null);
+      }
+
+      return;
+    }
+
+    // DEFAULT
     setShowCreateCard(false);
     setViewMode('table');
     setSelectedApiKey(null);
-  }, [routeAction, apiKeys]);
+    setActiveKeyName(null);
+  }, [tabName, tabAction, tabSubAction, apiKeys, resolveKeyIdentifier, editingKey]);
 
   const navigate = useNavigate();
 
@@ -110,6 +169,7 @@ function KeySection({ routeAction = null }) {
       description: '',
       provider: '',
       providerApiKey: '',
+      providerModels: [],
     });
   };
 
@@ -226,9 +286,13 @@ function KeySection({ routeAction = null }) {
   };
 
   const handleView = (apiKey) => {
-    const keyId = encodeURIComponent(apiKey.key_name || apiKey.id || apiKey.name || '');
-    navigate(`/settings/api-keys/${keyId}`, { replace: true });
+    const identifier = resolveKeyIdentifier(apiKey);
+    if (identifier) {
+      navigate(`/settings/api-keys/view/${encodeURIComponent(identifier)}`, { replace: true });
+      setActiveKeyName(identifier);
+    }
     setSelectedApiKey(apiKey);
+    setShowCreateCard(false);
     setViewMode('view');
   };
 
@@ -236,6 +300,7 @@ function KeySection({ routeAction = null }) {
     navigate('/settings/api-keys', { replace: true });
     setViewMode('table');
     setSelectedApiKey(null);
+    setActiveKeyName(null);
   };
 
   const handleAssignUser = () => {
@@ -249,7 +314,9 @@ function KeySection({ routeAction = null }) {
       description: apiKey.description || apiKey.display_name || '',
       provider: apiKey.provider || '',
       providerApiKey: '', // do not populate secret from table
+      providerModels: Array.isArray(apiKey.allowed_models) ? apiKey.allowed_models : [],
     };
+    navigate(`/settings/api-keys/edit/${apiKey.key_name}`, { replace: true });
     setCreateForm(prefill);
     setEditingKey(apiKey);
     setShowCreateCard(true);
@@ -312,19 +379,15 @@ function KeySection({ routeAction = null }) {
           onChange={handleCreateCardChange}
           onCancel={handleCreateCancel}
           onCreate={handleCreateSubmit}
-          mode={editingKey ? 'edit' : 'create'}
+          mode={tabAction}
         />
-      ) : viewMode === 'view' && selectedApiKey ? (
-        <ViewApiKeyCard apiKey={selectedApiKey} onBack={handleBackToTable} />
+      ) : viewMode === 'view' ? (
+        <ViewApiKeyCard
+          apiKey={selectedApiKey}
+          apiKeyName={activeKeyName}
+          onBack={handleBackToTable}
+        />
       ) : (
-        // <Card className="w-full border-border/60 bg-card hover:bg-card">
-        //   <CardHeader className="pb-4">
-        //     <CardTitle className="text-lg font-medium">API Keys</CardTitle>
-        //     <CardDescription className="text-sm text-muted-foreground">
-        //       Manage your API keys and integration tokens
-        //     </CardDescription>
-        //   </CardHeader>
-        // <div className="space-y-6">
         <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
           <CardHeader className="py-4 border-b border-secondary space-y-0">
             <CardTitle className="text-lg text-foreground font-medium">API Keys</CardTitle>
