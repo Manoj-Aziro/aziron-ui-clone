@@ -246,6 +246,7 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
               placeholder="Customer Support KB"
               value={form.name}
               onChange={(event) => handleFieldChange('name', event.target.value)}
+              isError={errors.name}
             />
             {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
           </div>
@@ -268,6 +269,7 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
               accept=".pdf,.txt,.csv,.xls,.xlsx,.doc,.docx"
               multiple
               onChange={(event) => handleFilesChange(event.target.files)}
+              isError={errors.files}
             />
             <p className="text-xs text-muted-foreground">
               Attach one or more documents (optional). Allowed: PDF, TXT, CSV, Excel, DOC/DOCX. Max
@@ -291,7 +293,7 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
         <DialogFooter>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             onClick={() => handleDialogOpenChange(false)}
             disabled={isCreating}
           >

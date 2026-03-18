@@ -16,6 +16,7 @@ import PaymentTrends from '../reports/PaymentTrends';
 
 const mockDispatch = vi.fn();
 const mockNavigate = vi.fn();
+const INVOICE_CURRENCY_PREFERENCE_KEY = 'invoice_currency_preference';
 
 let mockState;
 
@@ -200,6 +201,7 @@ describe('invoice route smoke tests', () => {
     mockDispatch.mockClear();
     mockNavigate.mockClear();
     mockState = createBaseState();
+    window.localStorage.setItem(INVOICE_CURRENCY_PREFERENCE_KEY, 'USD');
   });
 
   it('renders customers page and opens the create dialog', async () => {
@@ -245,6 +247,25 @@ describe('invoice route smoke tests', () => {
     expect(screen.getByRole('button', { name: /create invoice/i })).toBeInTheDocument();
   });
 
+  it('clears a persisted division filter before invoice list refetches', () => {
+    mockState.invoice.filters = {
+      ...mockState.invoice.filters,
+      division: 'Aziro India',
+    };
+
+    renderWithRouter(<InvoiceList />, '/invoices/list');
+
+    expect(mockDispatch).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        type: 'invoice/setFilters',
+        payload: expect.objectContaining({
+          division: '',
+        }),
+      })
+    );
+  });
+
   it('renders payments page and reveals filters', async () => {
     const user = userEvent.setup();
 
@@ -257,6 +278,38 @@ describe('invoice route smoke tests', () => {
 
     expect(screen.getByText('All Methods')).toBeInTheDocument();
     expect(screen.getByText('All Customers')).toBeInTheDocument();
+  });
+
+  it('renders nested customer and invoice values on the payments page', () => {
+    mockState.customer.customers = [];
+    mockState.invoice.invoices = [];
+    mockState.payment.payments = [
+      {
+        id: 'pay-nested-1',
+        payment_date: '2026-02-28T00:00:00Z',
+        reference_number: 'REF-NESTED-1',
+        customer_id: 'cust-nested-1',
+        invoice_id: 'inv-nested-1',
+        payment_amount: 177725,
+        payment_method: 'Wire Transfer',
+        customer: {
+          id: 'cust-nested-1',
+          name: 'Bakkt',
+        },
+        invoice: {
+          id: 'inv-nested-1',
+          invoice_number: 'US260148',
+          currency: 'USD',
+        },
+      },
+    ];
+
+    renderWithRouter(<Payments />, '/payments');
+
+    expect(screen.getByText('Bakkt')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'US260148' })).toBeInTheDocument();
+    expect(screen.getByText('$177,725.00')).toBeInTheDocument();
+    expect(screen.queryByText('Unknown')).not.toBeInTheDocument();
   });
 
   it('renders invoice detail with clear invoice, payment, and credit note breakdowns', async () => {
@@ -387,6 +440,7 @@ describe('invoice route smoke tests', () => {
       'href',
       '/invoice-reports'
     );
+    expect(screen.getAllByText('USD').length).toBeGreaterThan(0);
     expect(screen.getByText('Customers Shown')).toBeInTheDocument();
     expect(screen.getByText('Month Range')).toBeInTheDocument();
   });
@@ -399,6 +453,7 @@ describe('invoice route smoke tests', () => {
       'href',
       '/invoice-reports'
     );
+    expect(screen.getAllByText('USD').length).toBeGreaterThan(0);
     expect(screen.getByText('Projects Shown')).toBeInTheDocument();
     expect(screen.getByText('Month Range')).toBeInTheDocument();
   });

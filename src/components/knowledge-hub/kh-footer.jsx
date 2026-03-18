@@ -12,10 +12,10 @@ export default function KhFooter({
   isNextBtnHidden = false,
 }) {
   return (
-    <div className="w-full">
-      <DialogFooter className="flex flex-col md:flex-row justify-end">
+    <div className="w-full py-5 border-t">
+      <DialogFooter className="flex flex-col md:flex-row justify-end px-6">
         <DialogClose asChild>
-          <Button variant="outline">Cancel</Button>
+          <Button variant="secondary">Cancel</Button>
         </DialogClose>
 
         {!isNextBtnHidden && (

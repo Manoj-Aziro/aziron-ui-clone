@@ -6,7 +6,7 @@ import PropTypes from 'prop-types';
 
 export function ToolsList({ activeTile, handleActiveFormSchema, removeActiveFormSchema }) {
   return (
-    <div className=" overflow-y-auto h-[72cqh] lg:pr-4">
+    <div className=" overflow-y-auto lg:pr-4 max-h-[50vh]">
       <div className="rounded-xl border border-border/60 bg-muted/5">
         {activeTile?.tools?.map((tool, index) => {
           return (

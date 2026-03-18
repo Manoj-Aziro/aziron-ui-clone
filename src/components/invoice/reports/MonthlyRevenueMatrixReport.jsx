@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/table';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
+import { CurrencySelector } from '@/components/invoice/CurrencySelector';
 import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { MonthSelect } from '@/components/invoice/MonthSelect';
@@ -342,7 +343,7 @@ export function MonthlyRevenueMatrixReport({
   const initialFilters = useMemo(() => buildInitialFilters(), []);
   const { filters, setFilter, replaceFilters } = useFilterState(initialFilters);
   const [appliedFilters, setAppliedFilters] = useState(initialFilters);
-  const [selectedCurrency] = useCurrencyPreference('USD');
+  const [selectedCurrency, setSelectedCurrency] = useCurrencyPreference('USD');
 
   const { customers, loading: customerLoading } = useSelector((state) => state.customer);
   const { projects, loading: projectLoading } = useSelector((state) => state.project);
@@ -672,7 +673,13 @@ export function MonthlyRevenueMatrixReport({
         backHref="/invoice-reports"
         backLabel="Back to Reports"
         actions={
-          <CsvExportButton data={csvData} filename={`${mode}_monthly_revenue_matrix_report.csv`} />
+          <div className="flex flex-wrap items-center gap-3">
+            <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
+            <CsvExportButton
+              data={csvData}
+              filename={`${mode}_monthly_revenue_matrix_report.csv`}
+            />
+          </div>
         }
       />
 

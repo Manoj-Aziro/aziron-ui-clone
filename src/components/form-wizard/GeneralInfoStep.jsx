@@ -14,6 +14,7 @@ export function GeneralInfoStep({ values, errors, showValidation, onFieldChange 
           onChange={(event) => onFieldChange('name', event.target.value)}
           placeholder="Acme Support Concierge"
           aria-invalid={Boolean(showValidation && errors.name)}
+          isError={errors.name}
         />
         <StepFieldHint
           message={errors.name}
@@ -30,6 +31,7 @@ export function GeneralInfoStep({ values, errors, showValidation, onFieldChange 
           onChange={(event) => onFieldChange('tagline', event.target.value)}
           placeholder="Answers product questions instantly"
           aria-invalid={Boolean(showValidation && errors.tagline)}
+          isError={errors.tagline}
         />
         <StepFieldHint
           message={errors.tagline}
@@ -47,6 +49,7 @@ export function GeneralInfoStep({ values, errors, showValidation, onFieldChange 
           placeholder="Describe key responsibilities, workflows, and anything unique about this agent."
           rows={6}
           aria-invalid={Boolean(showValidation && errors.description)}
+          isError={errors.description}
         />
         <StepFieldHint
           message={errors.description}

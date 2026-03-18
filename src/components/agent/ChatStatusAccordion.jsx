@@ -8,7 +8,7 @@ import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
 
 // Local imports
-import { EVENT_CONFIG, VITAL_EVENTS_GROUPS } from './constants';
+import { EVENT_CONFIG, VITAL_EVENTS_GROUPS } from '../../constants';
 
 export function ChatStatusAccordion({
   steps,

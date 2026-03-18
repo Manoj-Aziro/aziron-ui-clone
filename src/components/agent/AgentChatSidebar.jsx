@@ -21,7 +21,6 @@ import { AgentIcon } from '@/components/agent-icon';
 import { AddToKnowledgeHubModal } from '@/components/agent/AddToKnowledgeHubModal';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
-import { useAgentSidebar } from '@/components/app-layout';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
@@ -51,7 +50,6 @@ import {
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
-import { getLoadingMessage } from '@/utils/chat-loading';
 import { downloadPdf } from '@/utils/download-util';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import {
@@ -59,13 +57,17 @@ import {
   handleFileDrop,
   handleFilePreview,
   MAX_FILE_SIZE_MB,
-  normalizeConversationMessages,
-  processConversationHistory,
   revokeBlobUrls,
   revokeMessageBlobUrls,
   validateFileSize,
 } from './utils';
-import { VITAL_EVENTS_GROUPS } from './constants';
+import {
+  normalizeConversationMessages,
+  processConversationHistory,
+} from '@/utils/conversation-util';
+import { VITAL_EVENTS_GROUPS } from '../../constants';
+import LoadingMessage from '../LoadingMessage';
+import { useAgentSidebar } from '../app-layout';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -79,15 +81,79 @@ function showLeftPanel(isRpan, isMob) {
   }
 }
 
-// Group consecutive thinking events that appear before agent responses
+// Helper function to extract reasoning from thinking event content
+function extractReasoning(content) {
+  if (!content || typeof content !== 'string') {
+    return content;
+  }
+
+  try {
+    // Try to find JSON block in the content
+    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (jsonMatch && jsonMatch[1]) {
+      const parsed = JSON.parse(jsonMatch[1].trim());
+      if (parsed.reasoning) {
+        return parsed.reasoning;
+      }
+    }
+
+    // Try to find JSON object directly
+    const objectMatch = content.match(/\{[\s\S]*\}/);
+    if (objectMatch) {
+      const parsed = JSON.parse(objectMatch[0]);
+      if (parsed.reasoning) {
+        return parsed.reasoning;
+      }
+    }
+  } catch (error) {
+    // If parsing fails, return original content
+    console.debug('Failed to extract reasoning from content:', error);
+  }
+
+  return content;
+}
+
+// Helper function to format tool event title from streaming events
+function formatStreamingToolTitle(eventType, metadata) {
+  const toolName = metadata?.tool_name || 'tool';
+
+  if (eventType === 'tool_execution_start') {
+    return `Executing ${toolName}`;
+  }
+
+  if (eventType === 'tool_execution_complete') {
+    return `Completed ${toolName}`;
+  }
+
+  return `Tool: ${toolName}`;
+}
+
+// Helper function to format tool content from streaming events
+function formatStreamingToolContent(eventType, content) {
+  // For tool_execution_start, content is just "Executing tool_name: ", skip it
+  if (eventType === 'tool_execution_start') {
+    return ''; // Empty content for start events
+  }
+
+  // For tool_execution_complete, content already has the result formatted
+  return content;
+}
+
+// Group events by their association with a user message and event type
 function groupImportantEvents(messages) {
   const result = [];
-  let eventGroup = [];
-  let previousEvent = '';
-  let currentEvent = '';
+  let currentUserMessageIndex = -1;
+  const eventGroupsByMessage = {}; // Structure: { messageIndex: { eventType: [events] } }
 
   for (let i = 0; i < messages.length; i++) {
     const msg = messages[i];
+
+    // Track the current user message index
+    if (msg.sender === 'user') {
+      currentUserMessageIndex = i;
+      result.push({ ...msg, originalIndex: i });
+      continue;
+    }
 
     const isThinkingEvent =
       msg.sender === 'agent' &&
@@ -100,75 +166,90 @@ function groupImportantEvents(messages) {
       (msg.metadata?.eventType === 'tool_execution_start' ||
         msg.metadata?.eventType === 'tool_execution_complete');
 
+    let eventType;
     if (isThinkingEvent) {
-      currentEvent = VITAL_EVENTS_GROUPS.REASONING;
+      eventType = VITAL_EVENTS_GROUPS.REASONING;
     } else if (isToolExecutionEvent) {
-      currentEvent = VITAL_EVENTS_GROUPS.TOOL_CALL;
+      eventType = VITAL_EVENTS_GROUPS.TOOL_CALL;
     } else {
-      currentEvent = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
+      eventType = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
     }
 
-    if (!previousEvent) previousEvent = currentEvent;
+    // If this is an actual agent response (not an event), add it directly
+    if (eventType === VITAL_EVENTS_GROUPS.AGENT_ANSWER) {
+      result.push(msg);
+      continue;
+    }
 
-    if (currentEvent !== VITAL_EVENTS_GROUPS.AGENT_ANSWER) {
-      if (previousEvent === currentEvent) {
-        // Add to current event group
-        eventGroup.push(msg);
-      } else {
-        // Different event type - push previous group if exists, start new group
-        if (eventGroup.length > 0) {
-          result.push({
-            type: `${previousEvent}-group`,
-            eventType: previousEvent,
-            id: `${previousEvent}-group-${eventGroup[0].id}`,
-            eventGroupSteps: eventGroup.map((step) => ({
-              id: step.id,
-              content: step.data,
-              timestamp: step.metadata?.timestamp,
-            })),
-          });
-        }
+    // Group events by their associated user message and event type
+    if (!eventGroupsByMessage[currentUserMessageIndex]) {
+      eventGroupsByMessage[currentUserMessageIndex] = {};
+    }
+    if (!eventGroupsByMessage[currentUserMessageIndex][eventType]) {
+      eventGroupsByMessage[currentUserMessageIndex][eventType] = [];
+    }
+    eventGroupsByMessage[currentUserMessageIndex][eventType].push(msg);
+  }
 
-        eventGroup = [msg];
-        previousEvent = currentEvent;
-      }
-    } else {
-      // Current message is AGENT_ANSWER - push any pending event group first
-      if (eventGroup.length > 0) {
-        result.push({
-          type: `${previousEvent}-group`,
-          eventType: previousEvent,
-          id: `${previousEvent}-group-${eventGroup[0].id}`,
-          eventGroupSteps: eventGroup.map((step) => ({
+  // Create grouped event objects and insert them after their associated user message
+  const finalResult = [];
+  for (let i = 0; i < result.length; i++) {
+    const currentMsg = result[i];
+
+    // Extract original index and remove it from the message
+    const { originalIndex, ...msgWithoutIndex } = currentMsg;
+    const messageIndex = originalIndex;
+
+    finalResult.push(msgWithoutIndex);
+
+    // If this is a user message and has associated events, add the grouped events
+    if (currentMsg.sender === 'user' && eventGroupsByMessage[messageIndex]) {
+      // Add thinking events first (if any)
+      if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING]) {
+        const thinkingEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING];
+        finalResult.push({
+          type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
+          eventType: VITAL_EVENTS_GROUPS.REASONING,
+          id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${messageIndex}-${thinkingEvents[0].id}`,
+          eventGroupSteps: thinkingEvents.map((step) => ({
             id: step.id,
-            content: step.data,
+            content: extractReasoning(step.data),
             timestamp: step.metadata?.timestamp,
           })),
         });
-        eventGroup = [];
       }
 
-      // Add the current message
-      result.push(msg);
-      previousEvent = currentEvent;
+      // Then add tool execution events (if any)
+      if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL]) {
+        const toolEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL];
+        finalResult.push({
+          type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
+          eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
+          id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${messageIndex}-${toolEvents[0].id}`,
+          eventGroupSteps: toolEvents
+            .map((step) => {
+              const eventType = step.metadata?.eventType;
+              const content = formatStreamingToolContent(eventType, step.data);
+
+              // Skip empty content (tool_execution_start events)
+              if (!content) {
+                return null;
+              }
+
+              return {
+                id: step.id,
+                title: formatStreamingToolTitle(eventType, step.metadata),
+                content: content,
+                timestamp: step.metadata?.timestamp,
+              };
+            })
+            .filter(Boolean), // Remove null entries
+        });
+      }
     }
   }
 
-  // If the last event of an agent reply is not actual message rather thinking/tool event(s), include that in the result array.
-  if (eventGroup.length > 0) {
-    result.push({
-      type: `${previousEvent}-group`,
-      eventType: previousEvent,
-      id: `${previousEvent}-group-${eventGroup[0].id}`,
-      eventGroupSteps: eventGroup.map((step) => ({
-        id: step.id,
-        content: step.data,
-        timestamp: step.metadata?.timestamp,
-      })),
-    });
-  }
-
-  return result;
+  return finalResult;
 }
 
 export function AgentChatSidebar({ agent, onClose, ...props }) {
@@ -214,7 +295,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const dragCounterRef = useRef(0);
   const activeRequestRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
-  const loadingMessage = getLoadingMessage(userMessageCount);
   const { setLeftSidebarOpen } = useAgentSidebar();
   const isFlowContext = agent?.isFlow === true;
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
@@ -566,7 +646,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     if (!trimmed && !hasUploadedFiles && !awaitingApproval) return;
 
     dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
-    
+
     // Handle flow execution approval response
     if (awaitingApproval) {
       const request = dispatch(
@@ -816,7 +896,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     <>
       <AgentIcon avatar={avatar} />
       <div className="flex min-w-0 flex-col">
-        <span className="text-xs font-medium uppercase text-muted-foreground">Selected Agent</span>
+        {/* <span className="text-xs font-medium uppercase text-muted-foreground">Selected Agent</span> */}
         <span className="text-sm font-semibold text-foreground max-w-[180px] truncate">
           {agentName}
         </span>
@@ -979,7 +1059,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               className="flex w-full justify-start"
                               role="status"
                               aria-live="polite"
-                              aria-label={loadingMessage}
                             >
                               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                                 <img
@@ -988,7 +1067,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   className="h-6 w-6"
                                   aria-hidden="true"
                                 />
-                                <span className="font-medium">{loadingMessage}</span>
+                                <span className="font-medium text-muted-foreground">
+                                  <LoadingMessage userMessageCount={userMessageCount} />
+                                </span>
                               </div>
                             </div>
                           )}
@@ -1000,7 +1081,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         <div className={cn('px-4 pb-2 w-full', isExpanded ? 'lg:px-8' : undefined)}>
                           <div
                             className={cn(
-                              'mx-auto w-full max-w-5xl',
+                              'mx-auto w-full max-w-3xl',
                               previewData ? 'lg:mx-0' : undefined
                             )}
                           >
@@ -1028,7 +1109,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         <div className={cn('px-4 pb-2 w-full', isExpanded ? 'lg:px-8' : undefined)}>
                           <div
                             className={cn(
-                              'mx-auto w-full max-w-5xl',
+                              'mx-auto w-full max-w-3xl',
                               previewData ? 'lg:mx-0' : undefined
                             )}
                           >
@@ -1139,10 +1220,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         </div>
                       )}
                     </Panel>
-                    <Panel minSize="25%" maxSize="50%" defaultSize="25%" className="pb-4">
+                    <Panel minSize="25%" maxSize="50%" defaultSize="25%" className="pb-4 px-2">
                       {/* Upload error message */}
                       <SidebarFooter
-                        className={cn(classes.footer, 'h-full relative')}
+                        className={cn(
+                          classes.footer,
+                          'h-full relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto border-secondary lg:border-secondary'
+                        )}
                         onDragEnter={handleDragEnter}
                         onDragLeave={handleDragLeave}
                         onDragOver={handleDragOver}
@@ -1160,16 +1244,20 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 );
                               }}
                               onKeyDown={handleKeyDown}
-                              placeholder={awaitingApproval ? "Respond to the approval request above..." : `Message ${agentName}...`}
+                              placeholder={
+                                awaitingApproval
+                                  ? 'Respond to the approval request above...'
+                                  : `Ask anything, or describe your task…`
+                              }
                               mentionData={mentionData}
                               menuHeader={'Vault Variables'}
-                              mentionTrigger={'/'}
+                              mentionTrigger={'{{'}
                               className={cn('border-0 focus-visible:ring-0')}
                               onVaultCreated={handleVaultCreated}
                             />
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 border-t border-border/40">
+                          <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2">
                             <div>
                               <Button
                                 size="icon"
@@ -1223,7 +1311,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   uploadedFiles.length === 0
                                 }
                                 size="icon"
-                                className="h-8 w-8"
+                                className="h-8 w-8 rounded-full"
                                 aria-label={
                                   isSending || isUploading ? 'Stop message' : 'Send message'
                                 }
@@ -1318,7 +1406,7 @@ function HistoryPopover({
                   disabled={historyLoadingId === historyItem.id}
                   className="flex w-full items-center justify-between rounded-md border border-transparent p-2 text-left text-sm transition hover:border-border hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <span className="line-clamp-2">{historyItem.text}</span>
+                  <span className="line-clamp-1">{historyItem.text}</span>
                   {historyLoadingId === historyItem.id && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
                   )}

@@ -1,31 +1,47 @@
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useTheme } from 'next-themes';
+import { useNavigate } from 'react-router-dom';
+
 import azironLabelDark from '@/assets/svg/aziron-label-dark.svg';
 import azironLabelWhite from '@/assets/svg/aziron-label-white.svg';
 import azironGroupedLogo from '@/assets/svg/aziron-logo-animated.svg';
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from './ui/sidebar';
+import { cn } from '@/lib/utils';
+import { SidebarMenu, SidebarMenuItem, useSidebar } from './ui/sidebar';
 
-// import azironGroupedLogoDark from '@/assets/svg/azironGroupedLogoDark.svg';
-
-export function TeamSwitcher() {
-  // DO NOT DELETE THE COMMENTED OUT CODE BELOW. We will be using it in the future when we have a dark mode logo ready.
+export function TeamSwitcher({ azironName }) {
   const { theme } = useTheme();
-  const logo = theme?.includes('dark') ? azironLabelWhite : azironLabelDark;
+  const navigate = useNavigate();
+  const sidebar = useSidebar();
+  const isCollapsed = sidebar?.state === 'collapsed';
+  let logoLabel;
+  if (azironName) {
+    logoLabel = azironName;
+  } else {
+    logoLabel = theme?.includes('dark') ? azironLabelWhite : azironLabelDark;
+  }
+
+  const handleNavigateHome = () => {
+    navigate('/dashboard');
+  };
 
   return (
     <SidebarMenu>
-      <SidebarMenuItem>
-        <Avatar
-          // className="min-w-[80px] md:w-[102px] md:h-[23px] rounded-none"
-          className="w-full h-auto rounded-none"
+      <SidebarMenuItem className="mx-auto">
+        <button
+          type="button"
+          onClick={handleNavigateHome}
+          className={cn(
+            'flex w-full items-center gap-4 rounded-none border-0 bg-transparent px-0 text-left text-base font-semibold text-foreground outline-none transition-all duration-300 hover:bg-transparent focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 cursor-pointer',
+            isCollapsed ? 'justify-center' : 'py-2 justify-start w-[100%] mx-auto'
+          )}
+          aria-label="Go to dashboard"
         >
-          <SidebarMenuButton className="hover:bg-transparent data-[state=open]:bg-transparent h-auto py-2 cursor-default">
-            <AvatarImage src={azironGroupedLogo} alt="Aziron logo" className="size-6" />
-
-            <AvatarImage src={logo} alt="Aziron label" className="h-8 w-24" />
-            <AvatarFallback>AZ</AvatarFallback>
-          </SidebarMenuButton>
-        </Avatar>
+          <img
+            src={azironGroupedLogo}
+            alt="Aziron logo"
+            className={cn('h-10 w-10 transition-all duration-300', isCollapsed && 'h-12 w-12')}
+          />
+          {!isCollapsed && <img src={logoLabel} alt="Aziron label" className="h-8 w-2/4" />}
+        </button>
       </SidebarMenuItem>
     </SidebarMenu>
   );
