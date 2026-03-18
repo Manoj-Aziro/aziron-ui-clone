@@ -1,3 +1,12 @@
+const CSV_FORMULA_PREFIX_PATTERN = /^[=+\-@]/;
+
+const sanitizeCsvString = (value) => {
+  if (typeof value !== 'string') return value;
+  return CSV_FORMULA_PREFIX_PATTERN.test(value) ? `'${value}` : value;
+};
+
+const escapeCsvQuotes = (value) => String(value).replace(/"/g, '""');
+
 export const generateCsv = (data, headerMap = {}) => {
   if (!data) return '';
 
@@ -14,17 +23,25 @@ export const generateCsv = (data, headerMap = {}) => {
   // Function to safely format a value for CSV
   const formatValue = (value) => {
     if (value === null || value === undefined) return '';
+    if (value instanceof Date) {
+      return `"${value.toISOString()}"`;
+    }
+    if (value instanceof String || value instanceof Number || value instanceof Boolean) {
+      return formatValue(value.valueOf());
+    }
+    if (typeof value === 'string') {
+      const sanitized = sanitizeCsvString(value);
+      return `"${escapeCsvQuotes(sanitized)}"`;
+    }
     if (typeof value === 'object') {
-      // JSON stringify objects/arrays and escape quotes
       return `"${JSON.stringify(value).replace(/"/g, '""')}"`;
     }
-    // Escape quotes in strings
-    return `"${String(value).replace(/"/g, '""')}"`;
+    return `"${escapeCsvQuotes(value)}"`;
   };
 
   // Build CSV rows
   const csvRows = [
-    headers.join(','), // header row
+    headers.map((header) => formatValue(header)).join(','),
     ...dataArray.map((row) => keys.map((k) => formatValue(row[k])).join(',')),
   ];
 
@@ -41,4 +58,5 @@ export const downloadCsv = (csv, filename = 'data.csv') => {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 };
