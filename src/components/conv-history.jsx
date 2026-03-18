@@ -22,6 +22,7 @@ import {
   useSidebar,
 } from './ui/sidebar';
 import { ChevronRight, History } from 'lucide-react';
+import { toast } from 'sonner';
 
 async function handleHistorySelect(historyItem, dispatch, selectAgent, navigate, currentPath) {
   if (!historyItem?.id) {
@@ -47,13 +48,17 @@ async function handleHistorySelect(historyItem, dispatch, selectAgent, navigate,
 
     const cachedAgent = cachedAgents?.find((agent) => agent.id === historyItem.agent_id);
 
+    if (!cachedAgent) {
+      return toast.error('Agent associated with this conversation is not available.');
+    }
+
     selectAgent(cachedAgent);
 
     const conversationData = response?.data ?? response;
     const isAgentMatch = conversationData?.agent_id === historyItem.agent_id;
 
     if (!conversationData || !isAgentMatch) {
-      throw new Error('Conversation not available for this agent.');
+      return toast.error('Conversation not available for this agent.');
     }
     const normalizedMessages = normalizeConversationMessages(conversationData);
 
@@ -66,6 +71,7 @@ async function handleHistorySelect(historyItem, dispatch, selectAgent, navigate,
     );
   } catch (error) {
     console.error('Failed to load conversation history', error);
+    toast.error('Failed to load conversation history.');
   }
 }
 
