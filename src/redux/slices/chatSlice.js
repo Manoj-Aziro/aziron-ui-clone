@@ -31,6 +31,7 @@ const createInitialFlowExecutionState = () => ({
   events: [],
   lastEventType: null,
   updatedAt: null,
+  awaitingApproval: null,
 });
 
 const ensureAgentState = (state, agentId) => {
@@ -390,6 +391,152 @@ export const checkFilesStatus = createAsyncThunk(
   }
 );
 
+export const resumeFlowExecution = createAsyncThunk(
+  'chat/resumeFlowExecution',
+  async ({ agentId, executionId, nodeId, inputValue }, { getState, dispatch, signal }) => {
+    const state = getState();
+    const token = state.auth.token;
+
+    // Open the continuation-stream connection BEFORE calling resume so we don't miss events
+    const streamUrl = joinBackendUrl(`/api/v1/executions/${executionId}/stream`);
+    const streamFetch = fetch(streamUrl, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    });
+
+    // Call the resume endpoint to submit user input and kick off flow continuation
+    const resumeResp = await fetch(joinBackendUrl(`/api/v1/executions/${executionId}/resume`), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ node_id: nodeId, input_value: inputValue }),
+      signal,
+    });
+
+    if (!resumeResp.ok) {
+      throw new Error(`Failed to resume execution: ${resumeResp.statusText}`);
+    }
+
+    // Read continuation messages from the execution stream
+    try {
+      const streamResp = await streamFetch;
+      let awaitingApproval = null;
+      if (streamResp.ok) {
+        const reader = streamResp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let currentEvent = '';
+
+        outerLoop: while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            if (line.startsWith('event:')) {
+              currentEvent = line.substring(6).trim();
+            } else if (line.startsWith('data:')) {
+              const data = line.substring(5).trim();
+              if (!data || data === '{}') {
+                currentEvent = '';
+                continue;
+              }
+              try {
+                const parsed = JSON.parse(data);
+                if (currentEvent === 'message') {
+                  // Skip pre-gate replayed messages (continuation stream replays all past messages on connect)
+                  const capturedAt =
+                    getState().chat?.agentChats?.[agentId]?.flowExecution?.awaitingApproval
+                      ?.capturedAt;
+                  if (
+                    capturedAt &&
+                    parsed.created_at &&
+                    Date.parse(parsed.created_at) < capturedAt
+                  ) {
+                    currentEvent = '';
+                    continue;
+                  }
+                  const eventType = parsed.event_type || 'node_completed';
+                  if (eventType === 'input_required') {
+                    const parsedCapturedAt = Date.parse(parsed.created_at);
+                    awaitingApproval = {
+                      executionId: parsed.execution_id || executionId,
+                      nodeId: parsed.node_id || nodeId,
+                      inputRequest: {
+                        ...(parsed.metadata?.input_request || {}),
+                        prompt: parsed.message || parsed.metadata?.input_request?.prompt || '',
+                      },
+                      capturedAt: Number.isFinite(parsedCapturedAt) ? parsedCapturedAt : Date.now(),
+                    };
+                  }
+                  // Map ExecutionMessage → addFlowNotification format
+                  dispatch(
+                    addFlowNotification({
+                      agentId,
+                      notification: {
+                        execution_id: parsed.execution_id,
+                        flow_id: parsed.flow_id,
+                        type: 'notification',
+                        event: {
+                          type: eventType,
+                          node_id: parsed.node_id,
+                          node_name: parsed.node_name,
+                          priority: parsed.priority,
+                        },
+                        message: {
+                          content: parsed.message,
+                          show_in_conversation: true,
+                          role: 'assistant',
+                        },
+                        timestamp: parsed.created_at,
+                        event_id: parsed.id || parsed.execution_id,
+                      },
+                    })
+                  );
+                  // Update flow diagram: a notification with node_id means that node has completed
+                  if (parsed.node_id) {
+                    dispatch(
+                      recordFlowExecutionEvent({
+                        agentId,
+                        event: {
+                          type: eventType,
+                          node_id: parsed.node_id,
+                          node_name: parsed.node_name || '',
+                          execution_id: parsed.execution_id,
+                        },
+                      })
+                    );
+                  }
+                } else if (currentEvent === 'done') {
+                  reader.cancel();
+                  break outerLoop;
+                }
+              } catch {
+                // ignore parse errors
+              }
+              currentEvent = '';
+            }
+          }
+        }
+      }
+      return { agentId, awaitingApproval };
+    } catch (streamError) {
+      if (signal.aborted || streamError?.name === 'AbortError') {
+        throw streamError;
+      }
+      console.error('Continuation stream error:', streamError);
+      // Non-fatal — flow was successfully resumed even if we can't stream the result
+      return { agentId };
+    }
+  }
+);
+
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
   async (
@@ -506,7 +653,10 @@ export const sendAgentMessage = createAsyncThunk(
                   // Handle other notifications with priority
                   else if (parsed.type === 'notification') {
                     const priority = parsed.event?.priority || parsed.priority || '';
-                    if (priority === 'high' || priority === 'medium') {
+                    const showInConversation =
+                      parsed.message?.show_in_conversation === true ||
+                      parsed.event?.show_in_conversation === true;
+                    if (priority === 'high' || priority === 'medium' || showInConversation) {
                       dispatch(addFlowNotification({ agentId, notification: parsed }));
                     }
                   }
@@ -611,6 +761,8 @@ export const sendAgentMessage = createAsyncThunk(
 
         const processStream = async () => {
           try {
+            let awaitingApprovalState = null;
+            let pendingInputNodeConfig = null; // saved from node_started when node_type === 'input'
             while (true) {
               const { done, value } = await reader.read();
 
@@ -647,8 +799,59 @@ export const sendAgentMessage = createAsyncThunk(
                     // Only show notifications with type === 'notification' and priority 'high' or 'medium'
                     else if (parsed.type === 'notification') {
                       const priority = parsed.event?.priority || parsed.priority || '';
-                      if (priority === 'high' || priority === 'medium') {
+                      const showInConversation =
+                        parsed.message?.show_in_conversation === true ||
+                        parsed.event?.show_in_conversation === true;
+                      if (priority === 'high' || priority === 'medium' || showInConversation) {
                         dispatch(addFlowNotification({ agentId, notification: parsed }));
+                      }
+                      // Save input node config when an input node starts (prompt arrives here)
+                      if (
+                        parsed.event?.type === 'node_started' &&
+                        parsed.event?.node_type === 'input'
+                      ) {
+                        pendingInputNodeConfig = {
+                          nodeId: parsed.event.node_id,
+                          config: parsed.event.node_input?.node_config,
+                        };
+                      }
+                    } else if (parsed.type === 'event') {
+                      // Detect input_required — the flow is now paused waiting for user input
+                      if (parsed.event?.type === 'input_required') {
+                        const nodeId = parsed.event.node_id;
+                        // Prefer rendered input_request from SSE event payload (backend already rendered templates)
+                        // Fall back to node_started config only if missing
+                        const inputReqFromEvent = parsed.event?.input_request;
+                        const nodeConfig =
+                          inputReqFromEvent ||
+                          (pendingInputNodeConfig?.nodeId === nodeId
+                            ? pendingInputNodeConfig.config
+                            : null);
+                        awaitingApprovalState = {
+                          executionId: parsed.execution_id,
+                          nodeId,
+                          inputRequest: nodeConfig
+                            ? {
+                                prompt: nodeConfig.prompt,
+                                input_type: nodeConfig.input_type,
+                                custom_fields: nodeConfig.custom_fields,
+                                default_value: nodeConfig.default_value,
+                              }
+                            : null,
+                          capturedAt: Date.now(),
+                        };
+                        if (nodeConfig?.prompt) {
+                          dispatch(
+                            addAgentMessage({
+                              agentId,
+                              response: {
+                                id: generateId(),
+                                content: nodeConfig.prompt,
+                                model: 'flow',
+                              },
+                            })
+                          );
+                        }
                       }
                     } else if (parsed.type === 'complete' || parsed.status === 'completed') {
                       // Flow completed
@@ -673,6 +876,17 @@ export const sendAgentMessage = createAsyncThunk(
             }
 
             // Stream ended
+            if (awaitingApprovalState) {
+              return {
+                agentId,
+                response: {
+                  content: null,
+                  awaitingApproval: awaitingApprovalState,
+                  model: 'flow-pending',
+                },
+                conversationId: existingConversationId,
+              };
+            }
             return {
               agentId,
               response: {
@@ -1528,15 +1742,23 @@ const chatSlice = createSlice({
           return;
         }
 
-        agentState.messages.push({
-          id: response?.id ?? generateId(),
-          sender: 'agent',
-          data: response?.content ?? '',
-          model: response?.model ?? undefined,
-          error: false,
-        });
-        agentState.status = 'succeeded';
-        agentState.error = null;
+        if (response?.awaitingApproval) {
+          // Flow is paused awaiting human approval — activate input without pushing a message
+          agentState.flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
+          agentState.flowExecution.awaitingApproval = response.awaitingApproval;
+          agentState.status = 'idle';
+          agentState.error = null;
+        } else {
+          agentState.messages.push({
+            id: response?.id ?? generateId(),
+            sender: 'agent',
+            data: response?.content ?? '',
+            model: response?.model ?? undefined,
+            error: false,
+          });
+          agentState.status = 'succeeded';
+          agentState.error = null;
+        }
 
         // Update conversationId when present to enable successive requests
         if (targetConversationId !== null) {
@@ -1601,6 +1823,49 @@ const chatSlice = createSlice({
         });
         agentState.status = 'failed';
         agentState.error = errorMessage;
+      })
+      .addCase(resumeFlowExecution.pending, (state, action) => {
+        const { agentId, inputValue } = action.meta.arg;
+        const agentState = ensureAgentState(state, agentId);
+        agentState.messages.push({
+          id: generateId(),
+          sender: 'user',
+          data: inputValue || '',
+          model: null,
+          error: false,
+        });
+        agentState.status = 'loading';
+        agentState.error = null;
+      })
+      .addCase(resumeFlowExecution.fulfilled, (state, action) => {
+        const { agentId, awaitingApproval = null } = action.payload;
+        const { nodeId } = action.meta.arg;
+        const agentState = ensureAgentState(state, agentId);
+        if (agentState.flowExecution) {
+          agentState.flowExecution.awaitingApproval = awaitingApproval;
+          if (nodeId) {
+            agentState.flowExecution.nodeStatuses[nodeId] = 'Completed';
+            agentState.flowExecution.flowStatus = 'running';
+          }
+        }
+        agentState.status = awaitingApproval ? 'idle' : 'succeeded';
+      })
+      .addCase(resumeFlowExecution.rejected, (state, action) => {
+        const { agentId } = action.meta.arg;
+        const { aborted } = action.meta;
+        const agentState = ensureAgentState(state, agentId);
+        if (aborted) {
+          agentState.status = 'idle';
+          return;
+        }
+        agentState.status = 'failed';
+        agentState.messages.push({
+          id: generateId(),
+          sender: 'agent',
+          data: '⚠️ Failed to submit response. Please try again.',
+          model: 'flow',
+          error: true,
+        });
       })
       .addCase(uploadAgentFiles.pending, (state, action) => {
         const { agentId, files } = action.meta.arg;
