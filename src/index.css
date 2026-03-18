@@ -788,18 +788,18 @@ body,
     content: '';
     position: absolute;
     inset: 0;
-    padding: 2px;
+    padding: 1px;
     border-radius: inherit;
 
     /* Gradient angle is animated, not the element */
     background: conic-gradient(
       from var(--gradient-angle),
-      transparent 0%,
-      transparent 70%,
+      var(--border) 0%,
+      var(--border) 70%,
       var(--primary) 85%,
       var(--primary) 92%,
       var(--primary) 97%,
-      transparent 100%
+      var(--border) 100%
     );
 
     -webkit-mask:
@@ -816,8 +816,8 @@ body,
   }
 
   .gradient-border-ring:has(:focus, :focus-visible, :focus-within)::before {
+    /* Stop spinning while keeping the border visible */
     animation-play-state: paused;
-    opacity: 0;
   }
 
   @keyframes rotateGradient {

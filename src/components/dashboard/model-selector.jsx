@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading }) {
   const hasOptions = modelSections.some((section) => section.models.length > 0);
@@ -25,19 +26,24 @@ function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading 
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          className="flex h-10 flex-shrink-0 items-center gap-1 rounded-lg border border-border bg-background px-3 py-1 text-sm font-normal shadow-none hover:bg-background focus-visible:ring-0 focus-visible:ring-offset-0 max-w-32 lg:max-w-none"
-          disabled={isLoading && !hasOptions}
-          title={buttonTitle}
-        >
-          <Sparkles className="h-3 w-3" />
-          <span className="truncate max-w-[8rem]">{displayLabel}</span>
-          <ChevronDown className="h-3 w-3" />
-        </Button>
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              className="flex h-10 flex-shrink-0 items-center gap-1 rounded-lg border border-border bg-background px-3 py-1 text-sm font-normal shadow-none hover:bg-background focus-visible:ring-0 focus-visible:ring-offset-0 max-w-32 lg:max-w-none"
+              disabled={isLoading && !hasOptions}
+              aria-label={buttonTitle}
+            >
+              <Sparkles className="h-3 w-3" />
+              <span className="truncate max-w-[8rem]">{displayLabel}</span>
+              <ChevronDown className="h-3 w-3" />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{buttonTitle}</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent align="start" className="w-56 max-h-56 sm:w-64 sm:max-h-64">
         {isLoading ? (
           <div className="px-3 py-2 text-sm text-muted-foreground">Loading models...</div>

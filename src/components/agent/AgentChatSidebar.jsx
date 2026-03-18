@@ -28,6 +28,7 @@ import { StorageIcon } from '@/components/icons/sidebar-icons';
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -1170,7 +1171,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               }
                               mentionData={mentionData}
                               menuHeader={'Vault Variables'}
-                              mentionTrigger={'{{'}
+                              mentionTriggers={['/', '{{']}
                               className={cn('border-0 focus-visible:ring-0')}
                               onVaultCreated={handleVaultCreated}
                             />
@@ -1178,16 +1179,22 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
                           <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2">
                             <div>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                onClick={handleNewConversation}
-                                aria-label="Start new conversation"
-                              >
-                                <Plus className="h-4 w-4" />
-                              </Button>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    onClick={handleNewConversation}
+                                    aria-label="Start new conversation"
+                                    className="h-8 w-8"
+                                  >
+                                    <Plus className="h-4 w-4" />
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent side="top">Start new conversation</TooltipContent>
+                              </Tooltip>
 
-                              {!isFlowContext ? (
+                              {!isFlowContext && conversationHistory?.items?.length ? (
                                 <HistoryPopover
                                   isHistoryOpen={isHistoryOpen}
                                   setIsHistoryOpen={setIsHistoryOpen}
@@ -1208,16 +1215,21 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 hidePreview={true}
                               >
                                 {({ onClick, disabled }) => (
-                                  <Button
-                                    onClick={onClick}
-                                    disabled={disabled || isSending}
-                                    size="icon"
-                                    variant="ghost"
-                                    className="h-8 w-8"
-                                    aria-label="Attach file"
-                                  >
-                                    <Paperclip className="h-4 w-4" />
-                                  </Button>
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        onClick={onClick}
+                                        disabled={disabled || isSending}
+                                        size="icon"
+                                        variant="ghost"
+                                        className="h-8 w-8"
+                                        aria-label="Attach file"
+                                      >
+                                        <Paperclip className="h-4 w-4" />
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="top">Attach file</TooltipContent>
+                                  </Tooltip>
                                 )}
                               </FileUploadPreview>
 
@@ -1297,11 +1309,16 @@ function HistoryPopover({
 }) {
   return (
     <Popover open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
-      <PopoverTrigger asChild>
-        <Button size="icon" variant="ghost" aria-label="Show history">
-          <History className="h-4 w-4" />
-        </Button>
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button size="icon" variant="ghost" aria-label="Show history" className="h-8 w-8">
+              <History className="h-4 w-4" />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top">Show conversation history</TooltipContent>
+      </Tooltip>
 
       <PopoverContent
         align="start"
