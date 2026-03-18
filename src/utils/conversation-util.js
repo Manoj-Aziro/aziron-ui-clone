@@ -83,7 +83,7 @@ function formatToolResult(content) {
 function groupConversationEvents(messages) {
   const result = [];
   let currentUserMessageIndex = -1;
-  const eventGroupsByMessage = {}; // Structure: { messageIndex: { eventType: [events] } }
+  const eventGroupsByMessage = {}; // Structure: { messageIndex: { eventType: [events], finalResponse: msg } }
 
   for (let i = 0; i < messages.length; i++) {
     const msg = messages[i];
@@ -95,6 +95,10 @@ function groupConversationEvents(messages) {
       continue;
     }
 
+    // Check if this is a final response event (role === 'assistant' && metadata.event_type === 'final_response')
+    const isFinalResponseEvent =
+      msg.role === 'assistant' && msg.metadata?.event_type === 'final_response';
+
     // Check if this is a thinking event (metadata.event_type === 'thinking' or metadata.eventType === 'thinking'/'agent_thinking')
     const isThinkingEvent =
       msg.sender === 'agent' &&
@@ -105,12 +109,22 @@ function groupConversationEvents(messages) {
     // Check if this is a tool event (role === 'tool')
     const isToolEvent = msg.role === 'tool';
 
+    // If this is a final response, associate it with the current user message
+    if (isFinalResponseEvent) {
+      if (!eventGroupsByMessage[currentUserMessageIndex]) {
+        eventGroupsByMessage[currentUserMessageIndex] = {};
+      }
+      eventGroupsByMessage[currentUserMessageIndex].finalResponse = msg;
+      continue;
+    }
+
     let eventType;
     if (isThinkingEvent) {
       eventType = VITAL_EVENTS_GROUPS.REASONING;
     } else if (isToolEvent) {
       eventType = VITAL_EVENTS_GROUPS.TOOL_CALL;
     } else {
+      // Regular agent answer (not thinking, not tool, not final_response)
       eventType = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
     }
 
@@ -167,6 +181,11 @@ function groupConversationEvents(messages) {
             timestamp: step.metadata?.timestamp,
           })),
         });
+      }
+
+      // Finally, add the final response (if any) - this should appear after thinking and tool events
+      if (eventGroupsByMessage[messageIndex].finalResponse) {
+        finalResult.push(eventGroupsByMessage[messageIndex].finalResponse);
       }
     }
   }
