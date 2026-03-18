@@ -235,7 +235,9 @@ function filterFinalResponseMessages(messages) {
     if (
       msg.sender === 'agent' &&
       msg.role === 'assistant' &&
-      msg.metadata?.event_type === 'final_response'
+      msg.metadata?.event_type === 'final_response' &&
+      currentUserMessageId &&
+      userMessagesWithFinalResponse.has(currentUserMessageId)
     ) {
       return true;
     }
@@ -335,9 +337,14 @@ export function normalizeConversationMessages(conversationData) {
     return acc;
   }, []);
 
-  // TEMPORARY PATCH: Filter to show only user messages and final_response assistant messages
-  // Comment out the grouping logic and use simple filtering instead
-  // return groupConversationEvents(deduplicated);
+  // TODO(PR-239): Remove USE_GROUPED_CONVERSATION_EVENTS and the
+  // alternate code path once the grouping behavior is validated and the
+  // temporary filtering behavior is no longer needed.
+  const USE_GROUPED_CONVERSATION_EVENTS = false;
+  if (USE_GROUPED_CONVERSATION_EVENTS) {
+    return groupConversationEvents(deduplicated);
+  }
+
   return filterFinalResponseMessages(deduplicated);
 }
 
