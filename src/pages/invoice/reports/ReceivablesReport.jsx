@@ -212,17 +212,22 @@ const getReceivablesRows = (receivables, reportCurrency) => {
   });
 };
 
-const csvData = (receivables) => {
-  const rows = getReceivablesRows(receivables);
-  return rows.map((row) => {
-    return {
-      Customer: row.customer_name || 'N/A',
-      'Invoice Count': row.total_invoices || 0,
-      'Oldest Invoice': row.oldest_invoice_date || 'N/A',
-      Outstanding: row.total_outstanding.toFixed(2),
-      Revenue: row.total_revenue.toFixed(2),
-    };
-  });
+const formatAmountForCsv = (value) => {
+  const numericValue = typeof value === 'number' ? value : Number(value);
+  const safeValue = Number.isFinite(numericValue) ? numericValue : 0;
+  return safeValue.toFixed(2);
+};
+
+const csvData = (receivablesRows) => {
+  const rows = Array.isArray(receivablesRows) ? receivablesRows : [];
+
+  return rows.map((row) => ({
+    Customer: row.customer_name || 'N/A',
+    'Invoice Count': row.total_invoices || 0,
+    'Oldest Invoice': row.oldest_invoice_date || 'N/A',
+    Outstanding: formatAmountForCsv(row.total_outstanding),
+    Revenue: formatAmountForCsv(row.total_revenue),
+  }));
 };
 
 export default function ReceivablesReport() {
@@ -262,6 +267,7 @@ export default function ReceivablesReport() {
     () => getReceivablesRows(receivables, reportCurrency),
     [receivables, reportCurrency]
   );
+  const csvRows = useMemo(() => csvData(receivablesData), [receivablesData]);
   const totalOutstanding = useMemo(
     () => receivablesData.reduce((sum, row) => sum + row.total_outstanding, 0),
     [receivablesData]
@@ -350,7 +356,7 @@ export default function ReceivablesReport() {
           <div className="flex items-center gap-2">
             <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
             <CsvExportButton
-              data={csvData(receivablesData)}
+              data={csvRows}
               filename={`receivables_${reportCurrency}.csv`}
             />
           </div>
