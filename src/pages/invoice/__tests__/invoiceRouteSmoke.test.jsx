@@ -16,6 +16,7 @@ import PaymentTrends from '../reports/PaymentTrends';
 
 const mockDispatch = vi.fn();
 const mockNavigate = vi.fn();
+const INVOICE_CURRENCY_PREFERENCE_KEY = 'invoice_currency_preference';
 
 let mockState;
 
@@ -200,6 +201,7 @@ describe('invoice route smoke tests', () => {
     mockDispatch.mockClear();
     mockNavigate.mockClear();
     mockState = createBaseState();
+    window.localStorage.setItem(INVOICE_CURRENCY_PREFERENCE_KEY, 'USD');
   });
 
   it('renders customers page and opens the create dialog', async () => {
@@ -243,6 +245,25 @@ describe('invoice route smoke tests', () => {
     expect(screen.getByText('All Statuses')).toBeInTheDocument();
     expect(screen.getByText('All Customers')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /create invoice/i })).toBeInTheDocument();
+  });
+
+  it('clears a persisted division filter before invoice list refetches', () => {
+    mockState.invoice.filters = {
+      ...mockState.invoice.filters,
+      division: 'Aziro India',
+    };
+
+    renderWithRouter(<InvoiceList />, '/invoices/list');
+
+    expect(mockDispatch).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        type: 'invoice/setFilters',
+        payload: expect.objectContaining({
+          division: '',
+        }),
+      })
+    );
   });
 
   it('renders payments page and reveals filters', async () => {
@@ -419,6 +440,7 @@ describe('invoice route smoke tests', () => {
       'href',
       '/invoice-reports'
     );
+    expect(screen.getAllByText('USD').length).toBeGreaterThan(0);
     expect(screen.getByText('Customers Shown')).toBeInTheDocument();
     expect(screen.getByText('Month Range')).toBeInTheDocument();
   });
@@ -431,6 +453,7 @@ describe('invoice route smoke tests', () => {
       'href',
       '/invoice-reports'
     );
+    expect(screen.getAllByText('USD').length).toBeGreaterThan(0);
     expect(screen.getByText('Projects Shown')).toBeInTheDocument();
     expect(screen.getByText('Month Range')).toBeInTheDocument();
   });
