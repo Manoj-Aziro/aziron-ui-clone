@@ -274,7 +274,7 @@ ErrorFallback.propTypes = {
 };
 
 export default function Agents() {
-  const { selectedAgent, clearAgentSelection } = useAgentSidebar();
+  const { selectedAgent, clearAgentSelection, openCreateAgentDialog } = useAgentSidebar();
 
   const isSidebarOpen = Boolean(selectedAgent);
 
