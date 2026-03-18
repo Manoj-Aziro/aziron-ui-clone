@@ -222,15 +222,16 @@ function AgentsGrid() {
     <>
       {!!agents.length && (
         <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
-          {agents?.filter((agent) => agent.isFlow === false)
-          .map((agent) => (
-            <AgentCard
-              key={agent.id}
-              agent={agent}
-              isSelected={selectedAgent?.id === agent.id}
-              onSelect={() => selectAgent(agent)}
-            />
-          ))}
+          {agents
+            ?.filter((agent) => agent.isFlow === false)
+            .map((agent) => (
+              <AgentCard
+                key={agent.id}
+                agent={agent}
+                isSelected={selectedAgent?.id === agent.id}
+                onSelect={() => selectAgent(agent)}
+              />
+            ))}
         </div>
       )}
 
