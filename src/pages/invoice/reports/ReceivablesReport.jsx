@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronsUpDown, Download, Search } from 'lucide-react';
-import { toast } from 'sonner';
+import { ArrowLeft, ChevronsUpDown, Search } from 'lucide-react';
 
 import { fetchReceivablesReport } from '@/redux/slices/reportSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
@@ -34,6 +33,7 @@ import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { CurrencySelector } from '@/components/invoice/CurrencySelector';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { resolveInvoiceId } from '@/pages/invoice/shared/invoiceIdentity';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const normalizeInvoiceNumber = (value) => String(value ?? '').trim();
 const normalizeSearchText = (value) =>
@@ -212,6 +212,19 @@ const getReceivablesRows = (receivables, reportCurrency) => {
   });
 };
 
+const csvData = (receivables) => {
+  const rows = getReceivablesRows(receivables);
+  return rows.map((row) => {
+    return {
+      Customer: row.customer_name || 'N/A',
+      'Invoice Count': row.total_invoices || 0,
+      'Oldest Invoice': row.oldest_invoice_date || 'N/A',
+      Outstanding: row.total_outstanding.toFixed(2),
+      Revenue: row.total_revenue.toFixed(2),
+    };
+  });
+};
+
 export default function ReceivablesReport() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -239,11 +252,6 @@ export default function ReceivablesReport() {
     const nextFilters = createInitialFilters();
     setDraftFilters(nextFilters);
     setAppliedFilters(nextFilters);
-  };
-
-  const handleExport = () => {
-    // TODO: Implement CSV export
-    toast.info('Export feature coming soon');
   };
 
   const reportCurrency = useMemo(
@@ -341,10 +349,10 @@ export default function ReceivablesReport() {
           </div>
           <div className="flex items-center gap-2">
             <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
-            <Button variant="outline" onClick={handleExport}>
-              <Download className="h-4 w-4 mr-2" />
-              Export CSV
-            </Button>
+            <CsvExportButton
+              data={csvData(receivablesData)}
+              filename={`receivables_${reportCurrency}.csv`}
+            />
           </div>
         </div>
       </header>
