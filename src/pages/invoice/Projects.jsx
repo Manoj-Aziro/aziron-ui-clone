@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Plus, Trash2, Edit, Check, X } from 'lucide-react';
 import { useForm } from 'react-hook-form';
@@ -79,6 +79,7 @@ import {
   toIsoDateStart,
   toInputDate,
 } from './shared/formValueTransforms';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
@@ -232,6 +233,25 @@ export default function Projects() {
     const customer = customers.find((c) => c.id === customerId);
     return customer?.name || '';
   };
+
+  const csvData = useMemo(() => {
+    return (projects || []).map((project) => {
+      const customerName = project.customer?.name || getCustomerNameById(project.customer_id);
+      const billingType =
+        project.billing_type === 'time_and_material' ? 'Time & Material' : 'Fixed Price';
+      const gstDisplay = project.gst_applicable ? `Yes (${project.gst_percentage || 0}%)` : 'No';
+
+      return {
+        ProjectName: project.name || '',
+        Code: project.project_code || '',
+        Customer: customerName,
+        BillingType: billingType,
+        GST: gstDisplay,
+        CreditPeriodDays: project.credit_period_days || '',
+        Status: normalizeProjectStatus(project),
+      };
+    });
+  }, [projects, customers]);
 
   const updateAutoProjectCode = (projectName, customerId) => {
     if (isProjectCodeManuallyEdited) return;
@@ -455,10 +475,13 @@ export default function Projects() {
         title="Projects"
         description="Manage projects for organizing invoices by customer"
         actions={
-          <Button variant="outline" onClick={handleCreate}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Project
-          </Button>
+          <>
+            <Button variant="outline" onClick={handleCreate}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Project
+            </Button>
+            <CsvExportButton data={csvData} filename="projects.csv" />
+          </>
         }
       />
 
