@@ -38,6 +38,7 @@ import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import {
   resetChat,
+  resumeFlowExecution,
   sendAgentMessage,
   setAgentConversationHistory,
   setCurrentQuery,
@@ -187,6 +188,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
   const conversationId = chatState?.conversationId ?? null;
+  const awaitingApproval = chatState?.flowExecution?.awaitingApproval ?? null;
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
   const isUploading = useMemo(
@@ -560,8 +562,24 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       return;
     }
 
-    // Must have either message or files
-    if (!trimmed && !hasUploadedFiles) return;
+    // Must have either message or files (or awaiting approval response)
+    if (!trimmed && !hasUploadedFiles && !awaitingApproval) return;
+
+    dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
+    
+    // Handle flow execution approval response
+    if (awaitingApproval) {
+      const request = dispatch(
+        resumeFlowExecution({
+          agentId: agent.id,
+          executionId: awaitingApproval.executionId,
+          nodeId: awaitingApproval.nodeId,
+          inputValue: trimmed,
+        })
+      );
+      activeRequestRef.current = request;
+      return;
+    }
 
     // Check file status before sending (verify with API)
     if (hasUploadedFiles) {
@@ -594,7 +612,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         const convertedFileAttachments = conversionResult.convertedFiles;
 
         // Send message with converted file attachments
-        dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
         const request = dispatch(
           sendAgentMessage({
             agentId: agent.id,
@@ -616,7 +633,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       }
     } else {
       // No files - simple text message
-      dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
       const request = dispatch(
         sendAgentMessage({
           agentId: agent.id,
@@ -1144,7 +1160,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 );
                               }}
                               onKeyDown={handleKeyDown}
-                              placeholder={`Message ${agentName}...`}
+                              placeholder={awaitingApproval ? "Respond to the approval request above..." : `Message ${agentName}...`}
                               mentionData={mentionData}
                               menuHeader={'Vault Variables'}
                               mentionTrigger={'/'}
