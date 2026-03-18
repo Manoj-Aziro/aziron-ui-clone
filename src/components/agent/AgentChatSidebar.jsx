@@ -78,6 +78,38 @@ function showLeftPanel(isRpan, isMob) {
   }
 }
 
+// Helper function to extract reasoning from thinking event content
+function extractReasoning(content) {
+  if (!content || typeof content !== 'string') {
+    return content;
+  }
+
+  try {
+    // Try to find JSON block in the content
+    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (jsonMatch && jsonMatch[1]) {
+      const parsed = JSON.parse(jsonMatch[1].trim());
+      if (parsed.reasoning) {
+        return parsed.reasoning;
+      }
+    }
+
+    // Try to find JSON object directly
+    const objectMatch = content.match(/\{[\s\S]*\}/);
+    if (objectMatch) {
+      const parsed = JSON.parse(objectMatch[0]);
+      if (parsed.reasoning) {
+        return parsed.reasoning;
+      }
+    }
+  } catch (error) {
+    // If parsing fails, return original content
+    console.debug('Failed to extract reasoning from content:', error);
+  }
+
+  return content;
+}
+
 // Group events by their association with a user message and event type
 function groupImportantEvents(messages) {
   const result = [];
@@ -147,7 +179,7 @@ function groupImportantEvents(messages) {
           id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${messageIndex}-${thinkingEvents[0].id}`,
           eventGroupSteps: thinkingEvents.map((step) => ({
             id: step.id,
-            content: step.data,
+            content: extractReasoning(step.data),
             timestamp: step.metadata?.timestamp,
           })),
         });
