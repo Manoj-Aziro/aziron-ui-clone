@@ -58,13 +58,15 @@ import {
   handleFileDrop,
   handleFilePreview,
   MAX_FILE_SIZE_MB,
-  normalizeConversationMessages,
-  processConversationHistory,
   revokeBlobUrls,
   revokeMessageBlobUrls,
   validateFileSize,
 } from './utils';
-import { VITAL_EVENTS_GROUPS } from './constants';
+import {
+  normalizeConversationMessages,
+  processConversationHistory,
+} from '@/utils/conversation-util';
+import { VITAL_EVENTS_GROUPS } from '../../constants';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -107,6 +109,30 @@ function extractReasoning(content) {
     console.debug('Failed to extract reasoning from content:', error);
   }
 
+  return content;
+}
+
+// Helper function to format tool event title from streaming events
+function formatStreamingToolTitle(eventType, metadata) {
+  const toolName = metadata?.tool_name || 'tool';
+
+  if (eventType === 'tool_execution_start') {
+    return `Executing ${toolName}`;
+  }
+
+  if (eventType === 'tool_execution_complete') {
+    return `Completed ${toolName}`;
+  }
+
+  return `Tool: ${toolName}`;
+} // Helper function to format tool content from streaming events
+function formatStreamingToolContent(eventType, content) {
+  // For tool_execution_start, content is just "Executing tool_name: ", skip it
+  if (eventType === 'tool_execution_start') {
+    return ''; // Empty content for start events
+  }
+
+  // For tool_execution_complete, content already has the result formatted
   return content;
 }
 
@@ -192,11 +218,24 @@ function groupImportantEvents(messages) {
           type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
           eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
           id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${messageIndex}-${toolEvents[0].id}`,
-          eventGroupSteps: toolEvents.map((step) => ({
-            id: step.id,
-            content: step.data,
-            timestamp: step.metadata?.timestamp,
-          })),
+          eventGroupSteps: toolEvents
+            .map((step) => {
+              const eventType = step.metadata?.eventType;
+              const content = formatStreamingToolContent(eventType, step.data);
+
+              // Skip empty content (tool_execution_start events)
+              if (!content) {
+                return null;
+              }
+
+              return {
+                id: step.id,
+                title: formatStreamingToolTitle(eventType, step.metadata),
+                content: content,
+                timestamp: step.metadata?.timestamp,
+              };
+            })
+            .filter(Boolean), // Remove null entries
         });
       }
     }

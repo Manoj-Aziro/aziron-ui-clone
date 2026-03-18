@@ -9,6 +9,8 @@ import {
   UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
+import { Brain, Wrench } from 'lucide-react';
+
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
 
 export const APP_NAME = 'Aziron';
@@ -383,3 +385,22 @@ export const ADD_COLLECTIONS = 'add-collections';
 export const K_H_UPLOAD = 'k-h-upload';
 
 export const K_H_ERR = 'k-h-err';
+
+export const VITAL_EVENTS_GROUPS = {
+  REASONING: 'REASONING',
+  TOOL_CALL: 'TOOL_CALL',
+  AGENT_ANSWER: 'AGENT_ANSWER',
+};
+
+export const EVENT_CONFIG = {
+  REASONING: {
+    icon: Brain,
+    label: 'Thinking',
+    iconColor: 'text-red-400 dark:text-red-300',
+  },
+  TOOL_CALL: {
+    icon: Wrench,
+    label: 'Tool execution(s)',
+    iconColor: 'text-blue-600 dark:text-blue-400',
+  },
+};
