@@ -29,7 +29,7 @@ function ConfirmDeleteApiKeyDialog({ open, onClose, onConfirm, apiKeyName }) {
             Confirmation
           </DialogTitle>
         </DialogHeader>
-        <div className="border-b border-border my-2" />
+        <div className="border-b border-border" />
         <div className="px-6 py-4">
           <div className="mb-2 text-lg font-semibold">Delete Provider API Key?</div>
           <div className="mb-2 text-sm text-foreground">

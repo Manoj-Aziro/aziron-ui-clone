@@ -264,9 +264,22 @@ export function CreateApiKeyCard({
     });
   };
 
+  const handleKeyDown = (e) => {
+    const allowedKeys = ['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab'];
+
+    // Allow Ctrl/Cmd shortcuts (paste, copy, select all)
+    if (e.ctrlKey || e.metaKey) return;
+
+    // Allow navigation + delete keys
+    if (allowedKeys.includes(e.key)) return;
+
+    // Block everything else (typing)
+    e.preventDefault();
+  };
+
   return (
     <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none">
-      <form onSubmit={handleSubmit} className="flex flex-col h-full">
+      <form onSubmit={handleSubmit} className="flex flex-col h-full" autoComplete="off">
         <CardHeader className="py-4 border-b border-secondary space-y-0">
           <CardTitle className="text-lg text-foreground font-medium">
             {mode === 'edit' ? 'Update API Key' : 'Create API Key'}
@@ -385,6 +398,7 @@ export function CreateApiKeyCard({
                       if (apiKeyError) setApiKeyError('');
                     }}
                     onPaste={handlePasteApiKey}
+                    onKeyDown={handleKeyDown}
                     // validation triggered only on paste
                     placeholder="Paste secret key"
                     className="font-mono tracking-tight pr-16"
