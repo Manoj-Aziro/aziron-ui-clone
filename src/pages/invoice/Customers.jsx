@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Plus, Trash2, Edit, ChevronsUpDown } from 'lucide-react';
 import { useForm } from 'react-hook-form';
@@ -72,6 +72,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { useCrudDialogState } from '@/hooks/useCrudDialogState';
 import { toTrimmedString, toIsoDateStart, toInputDate } from './shared/formValueTransforms';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const columnHelper = createColumnHelper();
 const CUSTOMER_CURRENCY_OPTIONS = INVOICE_CURRENCY_OPTIONS.map((currency) => ({
@@ -216,6 +217,23 @@ export default function Customers() {
       })
     );
   }, [dispatch]);
+
+  // Create normalized CSV data from customers (don't touch original customers data)
+  const csvData = useMemo(() => {
+    return (customers || []).map((customer) => {
+      const currencies = getCustomerCurrencies(customer);
+
+      return {
+        Name: customer.name || '',
+        BillingBook: customer.billing_book || '',
+        Division: customer.division || '',
+        TeamCategory: customer.team_category || '',
+        Currencies: currencies.length ? currencies.join(', ') : '',
+        Email: customer.primary_contact_email || customer.email || '',
+        Status: customer.status === 'active' ? 'Active' : 'Inactive',
+      };
+    });
+  }, [customers]);
 
   const handleCreate = () => {
     openCreate();
@@ -399,10 +417,13 @@ export default function Customers() {
         title="Customers"
         description="Manage your customer database for invoicing"
         actions={
-          <Button variant="outline" onClick={handleCreate}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Customer
-          </Button>
+          <>
+            <Button variant="outline" onClick={handleCreate}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Customer
+            </Button>
+            <CsvExportButton data={csvData} filename="customers.csv" />
+          </>
         }
       />
 

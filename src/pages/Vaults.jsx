@@ -107,7 +107,7 @@ function Vaults() {
   const hasSecrets = secrets.length > 0;
 
   return (
-    <section className="space-y-6 px-4 py-6 lg:px-8">
+    <section className="space-y-6 px-4 pt-6 lg:px-8 w-full max-w-[1920px] mx-auto">
       <header className="space-y-2 flex justify-between">
         <div>
           <h1 className="text-3xl font-semibold text-foreground">Vault</h1>
@@ -116,7 +116,7 @@ function Vaults() {
           </p>
         </div>
         <div>
-          <Button variant="outline" onClick={() => openCreateVaultDialog()}>
+          <Button variant="primary" onClick={() => openCreateVaultDialog()}>
             <Plus className="h-4 w-4" />
             Add Secret
           </Button>
@@ -172,8 +172,10 @@ function Vaults() {
         onConfirm={handleConfirmDelete}
         title="Delete Secret"
         description={
-          <div className="h-[120px] px-6 flex items-center justify-center">
-            You are about to permanently delete the secret: {deleteDialog.key}
+          <div className="flex flex-col items-start space-y-1">
+            <p className="font-medium text-sm">Are you sure you want to delete this secret?</p>
+            <p className="font-normal text-sm">This action cannot be undone.</p>
+            <p className="text-foreground">Secret Key: {deleteDialog.key}</p>
           </div>
         }
         confirmText="Delete"

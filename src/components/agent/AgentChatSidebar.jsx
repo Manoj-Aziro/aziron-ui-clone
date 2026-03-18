@@ -21,7 +21,6 @@ import { AgentIcon } from '@/components/agent-icon';
 import { AddToKnowledgeHubModal } from '@/components/agent/AddToKnowledgeHubModal';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
-import { useAgentSidebar } from '@/components/app-layout';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
@@ -38,6 +37,7 @@ import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import {
   resetChat,
+  resumeFlowExecution,
   sendAgentMessage,
   setAgentConversationHistory,
   setCurrentQuery,
@@ -50,7 +50,6 @@ import {
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
-import { getLoadingMessage } from '@/utils/chat-loading';
 import { downloadPdf } from '@/utils/download-util';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import {
@@ -67,6 +66,8 @@ import {
   processConversationHistory,
 } from '@/utils/conversation-util';
 import { VITAL_EVENTS_GROUPS } from '../../constants';
+import LoadingMessage from '../LoadingMessage';
+import { useAgentSidebar } from '../app-layout';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -268,6 +269,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
   const conversationId = chatState?.conversationId ?? null;
+  const awaitingApproval = chatState?.flowExecution?.awaitingApproval ?? null;
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
   const isUploading = useMemo(
@@ -293,7 +295,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const dragCounterRef = useRef(0);
   const activeRequestRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
-  const loadingMessage = getLoadingMessage(userMessageCount);
   const { setLeftSidebarOpen } = useAgentSidebar();
   const isFlowContext = agent?.isFlow === true;
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
@@ -641,8 +642,24 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       return;
     }
 
-    // Must have either message or files
-    if (!trimmed && !hasUploadedFiles) return;
+    // Must have either message or files (or awaiting approval response)
+    if (!trimmed && !hasUploadedFiles && !awaitingApproval) return;
+
+    dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
+
+    // Handle flow execution approval response
+    if (awaitingApproval) {
+      const request = dispatch(
+        resumeFlowExecution({
+          agentId: agent.id,
+          executionId: awaitingApproval.executionId,
+          nodeId: awaitingApproval.nodeId,
+          inputValue: trimmed,
+        })
+      );
+      activeRequestRef.current = request;
+      return;
+    }
 
     // Check file status before sending (verify with API)
     if (hasUploadedFiles) {
@@ -675,7 +692,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         const convertedFileAttachments = conversionResult.convertedFiles;
 
         // Send message with converted file attachments
-        dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
         const request = dispatch(
           sendAgentMessage({
             agentId: agent.id,
@@ -697,7 +713,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       }
     } else {
       // No files - simple text message
-      dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
       const request = dispatch(
         sendAgentMessage({
           agentId: agent.id,
@@ -881,7 +896,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     <>
       <AgentIcon avatar={avatar} />
       <div className="flex min-w-0 flex-col">
-        <span className="text-xs font-medium uppercase text-muted-foreground">Selected Agent</span>
+        {/* <span className="text-xs font-medium uppercase text-muted-foreground">Selected Agent</span> */}
         <span className="text-sm font-semibold text-foreground max-w-[180px] truncate">
           {agentName}
         </span>
@@ -1044,7 +1059,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               className="flex w-full justify-start"
                               role="status"
                               aria-live="polite"
-                              aria-label={loadingMessage}
                             >
                               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                                 <img
@@ -1053,7 +1067,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   className="h-6 w-6"
                                   aria-hidden="true"
                                 />
-                                <span className="font-medium">{loadingMessage}</span>
+                                <span className="font-medium text-muted-foreground">
+                                  <LoadingMessage userMessageCount={userMessageCount} />
+                                </span>
                               </div>
                             </div>
                           )}
@@ -1065,7 +1081,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         <div className={cn('px-4 pb-2 w-full', isExpanded ? 'lg:px-8' : undefined)}>
                           <div
                             className={cn(
-                              'mx-auto w-full max-w-5xl',
+                              'mx-auto w-full max-w-3xl',
                               previewData ? 'lg:mx-0' : undefined
                             )}
                           >
@@ -1093,7 +1109,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         <div className={cn('px-4 pb-2 w-full', isExpanded ? 'lg:px-8' : undefined)}>
                           <div
                             className={cn(
-                              'mx-auto w-full max-w-5xl',
+                              'mx-auto w-full max-w-3xl',
                               previewData ? 'lg:mx-0' : undefined
                             )}
                           >
@@ -1204,10 +1220,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         </div>
                       )}
                     </Panel>
-                    <Panel minSize="25%" maxSize="50%" defaultSize="25%" className="pb-4">
+                    <Panel minSize="25%" maxSize="50%" defaultSize="25%" className="pb-4 px-2">
                       {/* Upload error message */}
                       <SidebarFooter
-                        className={cn(classes.footer, 'h-full relative')}
+                        className={cn(
+                          classes.footer,
+                          'h-full relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto border-secondary lg:border-secondary'
+                        )}
                         onDragEnter={handleDragEnter}
                         onDragLeave={handleDragLeave}
                         onDragOver={handleDragOver}
@@ -1225,16 +1244,20 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 );
                               }}
                               onKeyDown={handleKeyDown}
-                              placeholder={`Message ${agentName}...`}
+                              placeholder={
+                                awaitingApproval
+                                  ? 'Respond to the approval request above...'
+                                  : `Ask anything, or describe your task…`
+                              }
                               mentionData={mentionData}
                               menuHeader={'Vault Variables'}
-                              mentionTrigger={'/'}
+                              mentionTrigger={'{{'}
                               className={cn('border-0 focus-visible:ring-0')}
                               onVaultCreated={handleVaultCreated}
                             />
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 border-t border-border/40">
+                          <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2">
                             <div>
                               <Button
                                 size="icon"
@@ -1288,7 +1311,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   uploadedFiles.length === 0
                                 }
                                 size="icon"
-                                className="h-8 w-8"
+                                className="h-8 w-8 rounded-full"
                                 aria-label={
                                   isSending || isUploading ? 'Stop message' : 'Send message'
                                 }
@@ -1383,7 +1406,7 @@ function HistoryPopover({
                   disabled={historyLoadingId === historyItem.id}
                   className="flex w-full items-center justify-between rounded-md border border-transparent p-2 text-left text-sm transition hover:border-border hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  <span className="line-clamp-2">{historyItem.text}</span>
+                  <span className="line-clamp-1">{historyItem.text}</span>
                   {historyLoadingId === historyItem.id && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
                   )}

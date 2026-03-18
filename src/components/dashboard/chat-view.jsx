@@ -11,7 +11,7 @@ import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
-import { getLoadingMessage } from '@/utils/chat-loading';
+import LoadingMessage from '../LoadingMessage';
 
 function ChatView({
   conversation,
@@ -54,7 +54,6 @@ function ChatView({
   const userMessageCount = conversation.messages.filter(
     (message) => message.role === 'user'
   ).length;
-  const loadingMessage = getLoadingMessage(userMessageCount);
 
   useEffect(() => {
     if (conversation.status === 'loading') {
@@ -99,15 +98,12 @@ function ChatView({
             />
           ))}
           {conversation.status === 'loading' && (
-            <div
-              className="flex w-full justify-start"
-              role="status"
-              aria-live="polite"
-              aria-label={loadingMessage}
-            >
+            <div className="flex w-full justify-start" role="status" aria-live="polite">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
-                <span className="font-medium">{loadingMessage}</span>
+                <span className="font-medium text-muted-foreground">
+                  <LoadingMessage userMessageCount={userMessageCount} />
+                </span>
               </div>
             </div>
           )}
@@ -115,7 +111,7 @@ function ChatView({
         </div>
       </div>
 
-      <div className="sticky bottom-0 border-t bg-background/95 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <div className="sticky bottom-0 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="mx-auto w-full max-w-5xl">
           <form onSubmit={onSubmit}>
             <div className="relative rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm">
@@ -127,7 +123,7 @@ function ChatView({
                   placeholder="Type your next message..."
                   className="border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
                   mentionData={mentionData}
-                  mentionTrigger="/"
+                  mentionTrigger="{{"
                   menuHeader="Vault Variables"
                   onVaultCreated={onVaultCreated}
                 />

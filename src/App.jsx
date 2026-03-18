@@ -23,6 +23,7 @@ const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
 const TemplatesPage = lazy(() => import('@/pages/Templates'));
 const UsagePage = lazy(() => import('@/pages/Usage'));
 const ResourcesPage = lazy(() => import('@/pages/Resources'));
+const SettingsPage = lazy(() => import('@/pages/Settings'));
 const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
 
@@ -178,7 +179,7 @@ function App() {
                 <Route path="create-agent" element={<CreateAgentPage />} />
                 <Route path="agents/:agentId/edit" element={<EditAgentPage />} />
                 <Route path="flows" element={<FlowsPage />} />
-                <Route path="flows/create" element={<FlowsPage />} />
+                <Route path="create-flow" element={<FlowsPage />} />
                 <Route path="flows/:flowId/edit" element={<FlowsPage />} />
                 <Route path="logs" element={<LogsPage />} />
                 <Route path="vaults" element={<VaultsPage />} />
@@ -187,6 +188,13 @@ function App() {
                 <Route path="usage" element={<UsagePage />} />
                 <Route path="resources" element={<ResourcesPage />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
+                <Route path="settings" element={<Navigate to="/settings/account" replace />} />
+                <Route path="settings/:tabName" element={<SettingsPage />} />
+                <Route path="settings/:tabName/:tabAction" element={<SettingsPage />} />
+                <Route
+                  path="settings/:tabName/:tabAction/:tabSubAction"
+                  element={<SettingsPage />}
+                />
                 <Route path="workspace" element={<WorkspacePage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Route>

@@ -1,28 +1,11 @@
 import apiClient from '@/lib/apiClient';
 import { API_ENDPOINTS } from '@/constants';
 
-export const mockGetAgents = async () => {
-  if (!import.meta.env.DEV) {
-    console.warn('[mockGetAgents] Mock agents are only available in development builds.');
-    return { data: [] };
-  }
-
-  const { MOCK_AGENTS } = await import('./mockAgents');
-
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      resolve({ data: MOCK_AGENTS });
-    }, 600);
-  });
-};
-
 export const login = (data) => {
   return apiClient.post(API_ENDPOINTS.AUTH.LOGIN, data, { skipAuth: true });
 };
 
 export const getAgents = () => {
-  // Temporarily use mock data
-  // return mockGetAgents();
   return apiClient.get(API_ENDPOINTS.AGENTS.GET_ALL);
 };
 
@@ -90,3 +73,45 @@ export const getVaultValue = (key) => apiClient.get(API_ENDPOINTS.VAULTS.GET_VAL
 export const createVault = (data) => apiClient.post(API_ENDPOINTS.VAULTS.CREATE, data);
 export const updateVault = (key, data) => apiClient.put(API_ENDPOINTS.VAULTS.UPDATE(key), data);
 export const deleteVault = (key) => apiClient.delete(API_ENDPOINTS.VAULTS.DELETE(key));
+
+// Admin Settings API
+export const getProviderKeys = () => apiClient.get(API_ENDPOINTS.SETTINGS.API_KEY.KEYS);
+
+// Fetch AI Providers List
+export const getProviders = () => apiClient.get(API_ENDPOINTS.SETTINGS.API_KEY.PROVIDERS);
+
+// Get allowed providers for current user
+export const getAllowedProviders = () =>
+  apiClient.get(API_ENDPOINTS.SETTINGS.API_KEY.ALLOWED_PROVIDERS);
+
+// Create Provider API Key
+export const createProviderKey = (data) =>
+  apiClient.post(API_ENDPOINTS.SETTINGS.API_KEY.CREATE_KEY, data);
+
+// validate provider key
+export const validateProviderKey = (data) =>
+  apiClient.post(API_ENDPOINTS.SETTINGS.API_KEY.VALIDATE_PROVIDER_KEY, data);
+
+// Delete provider key by name
+export const deleteProviderKey = (keyName) =>
+  apiClient.delete(API_ENDPOINTS.SETTINGS.API_KEY.DELETE_KEY(keyName));
+
+// Get provider key details by key name
+export const getProviderKey = (keyName, config = {}) =>
+  apiClient.get(API_ENDPOINTS.SETTINGS.API_KEY.KEY_DETAIL(keyName), config);
+
+// Grant provider permission to a user for a specific API key
+export const grantProviderPermission = (data) =>
+  apiClient.post(API_ENDPOINTS.SETTINGS.API_KEY.GRANT_USER_PERMISSION, data);
+
+// Delete provider permission for a specific api_key_name and username
+export const deleteProviderPermission = (apiKeyName, username) =>
+  apiClient.delete(API_ENDPOINTS.SETTINGS.API_KEY.REVOKE_USER_PERMISSION(apiKeyName, username));
+
+// Get allowed models for a specific API key
+export const getAllowedApiKeyModels = (keyName) =>
+  apiClient.get(API_ENDPOINTS.SETTINGS.API_KEY.KEY_ALLOWED_MODELS(keyName));
+
+// Update provider key metadata (display name, description, allowed models, etc.)
+export const updateProviderKey = (data) =>
+  apiClient.put(API_ENDPOINTS.SETTINGS.API_KEY.CREATE_KEY, data);

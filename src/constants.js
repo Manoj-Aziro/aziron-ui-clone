@@ -12,14 +12,19 @@ import {
 import { Brain, Wrench } from 'lucide-react';
 
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
+import { User, Palette, Bell, Grid3x3, HelpCircle, KeySquare } from 'lucide-react';
 
 export const APP_NAME = 'Aziron';
 export const APP_DESCRIPTION =
-  'Automate complex tasks by connecting agents, APIs, and services in one place. Build powerful workflows with drag-and-drop simplicity and AI-driven intelligence.';
+  'Design, deploy, and scale AI agents and workflows with enterprise-grade automation infrastructure.';
+export const APP_TITLE = 'Build Intelligent Automation';
 
 export const API_ENDPOINTS = {
   AUTH: {
     LOGIN: '/api/v1/auth/login',
+  },
+  USERS: {
+    GET_ONE: (userId) => `/api/v1/users/${userId}`,
   },
   AGENTS: {
     CREATE: '/api/v1/agents',
@@ -68,6 +73,26 @@ export const API_ENDPOINTS = {
     UPDATE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
     DELETE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
   },
+  SETTINGS: {
+    API_KEY: {
+      KEYS: '/api/v1/admin/settings/providers/keys',
+      KEY_DETAIL: (keyName) =>
+        `/api/v1/admin/settings/providers/keys/${encodeURIComponent(keyName)}`,
+      PROVIDERS: '/api/v1/admin/settings/providers',
+      ALLOWED_PROVIDERS: '/api/v1/users/allowed-providers',
+      CREATE_KEY: '/api/v1/admin/settings/providers/key',
+      VALIDATE_PROVIDER_KEY: '/api/v1/admin/settings/providers/key/validate',
+      DELETE_KEY: (keyName) =>
+        `/api/v1/admin/settings/providers/keys/${encodeURIComponent(keyName)}`,
+      GRANT_USER_PERMISSION: '/api/v1/admin/settings/user/provider-permissions',
+      REVOKE_USER_PERMISSION: (keyName, userName) =>
+        `/api/v1/admin/settings/user/provider-permissions/${encodeURIComponent(keyName)}?username=${encodeURIComponent(
+          userName
+        )}`,
+      KEY_ALLOWED_MODELS: (keyName) =>
+        `/api/v1/users/allowed-apikeys/${encodeURIComponent(keyName)}/models`,
+    },
+  },
   INVOICE: {
     // Customers
     CUSTOMERS: '/api/v1/ar/customers',
@@ -114,7 +139,7 @@ export const API_ENDPOINTS = {
     REPORTS_AGING: '/api/v1/ar/reports/aging',
     REPORTS_RECEIVABLES: '/api/v1/ar/reports/receivables',
     REPORTS_REVENUE: '/api/v1/ar/reports/revenue',
-    REPORTS_TOTAL_REVENUE: '/api/v1/ar/reports/total_revenue',
+    REPORTS_PROJECT_TOTAL_REVENUE: '/api/v1/ar/reports/project_total_revenue',
     REPORTS_OVERDUE: '/api/v1/ar/reports/overdue',
     REPORTS_PAYMENT_TRENDS: '/api/v1/ar/reports/payment-trends',
   },
@@ -404,3 +429,17 @@ export const EVENT_CONFIG = {
     iconColor: 'text-blue-600 dark:text-blue-400',
   },
 };
+export const PROFILE_TABS = [
+  { value: 'account', label: 'Account', icon: User },
+  { value: 'appearance', label: 'Appearance', icon: Palette },
+  { value: 'notification', label: 'Notification', icon: Bell },
+  // { value: 'security', label: 'Security', icon: Shield },
+  // { value: 'data-privacy', label: 'Data & Privacy', icon: Lock },
+  // { value: 'billing', label: 'Billing & Usage', icon: CreditCard },
+  { value: 'api-keys', label: 'API Keys', icon: KeySquare },
+  { value: 'integration', label: 'Integration', icon: Grid3x3 },
+  { value: 'support', label: 'Support', icon: HelpCircle },
+];
+
+export const VS_CODE_REDIRECT_DELAY_MS = 800;
+export const MS_OAUTH_STATE_STORAGE_KEY = 'ms_oauth_state';

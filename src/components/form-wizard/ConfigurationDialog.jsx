@@ -1,10 +1,12 @@
 import PropTypes from 'prop-types';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { ToolCategoryModalContent } from './ToolCategoryModalContent';
 import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import { useMemo } from 'react';
+import { Button } from '../ui/button';
 
 export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
+  const formId = 'tools-form';
   const memoizedActiveTile = useMemo(() => {
     const labelsCounter = {};
     const memoizedTools = activeTile?.tools?.map((tool) => {
@@ -38,17 +40,27 @@ export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
 
   return (
     <Dialog open={activeTile} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl max-h-[85vh] h-full [container-type:size] overflow-auto lg:overflow-hidden">
+      <DialogContent className="max-w-4xl px-6" bodyClassName="p-0">
+        {/* <DialogContent className="max-w-4xl [container-type:size] overflow-auto lg:overflow-hidden"> */}
         <DialogHeader>
           <DialogTitle>{formatLabel(activeTile?.category_name)}</DialogTitle>
         </DialogHeader>
-
-        <ToolCategoryModalContent
-          activeTile={memoizedActiveTile}
-          onCancel={onClose}
-          onFieldChange={onFieldChange}
-          onClose={onClose}
-        />
+        <div className="py-4 overflow-y-auto max-h-[65vh] space-y-4">
+          <ToolCategoryModalContent
+            activeTile={memoizedActiveTile}
+            onFieldChange={onFieldChange}
+            onClose={onClose}
+            formId={formId}
+          />
+        </div>
+        <DialogFooter className="pt-6">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId}>
+            Save configuration
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

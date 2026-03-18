@@ -8,7 +8,7 @@ import { Code2, Loader2 } from 'lucide-react';
 /**
  * Workspace Page
  * Main page for managing and accessing Pulse IDE workspaces
- * 
+ *
  * TODO: Add pod listing, provisioning, and management features
  * For now, this is a minimal implementation that embeds the IDE for a pulse ID
  */
@@ -33,7 +33,7 @@ export default function Workspace() {
   const displayPulseId = activePulseId || 'f1a8c99c-e024-4877-9375-0268ab025f22';
 
   return (
-    <div className="flex h-screen">
+    <div className="flex h-screen w-full max-w-[1920px] mx-auto">
       {/* TODO: Add sidebar with pod list */}
       {/* <aside className="w-64 border-r bg-background p-4">
         <h2 className="text-lg font-semibold mb-4">Workspaces</h2>
@@ -66,16 +66,18 @@ export default function Workspace() {
         {/* IDE iframe */}
         <div className="flex-1 overflow-hidden">
           {displayPulseId ? (
-            <PulseIDE 
+            <PulseIDE
               pulseId={displayPulseId}
               onFileOpened={handleFileOpened}
               onError={handleError}
             />
           ) : (
-            <EmptyWorkspaceState onCreateWorkspace={() => {
-              // TODO: Implement workspace provisioning
-              console.log('Create workspace clicked');
-            }} />
+            <EmptyWorkspaceState
+              onCreateWorkspace={() => {
+                // TODO: Implement workspace provisioning
+                console.log('Create workspace clicked');
+              }}
+            />
           )}
         </div>
       </main>

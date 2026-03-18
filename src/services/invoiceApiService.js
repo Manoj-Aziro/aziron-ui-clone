@@ -343,18 +343,18 @@ export const getRevenueReport = async (params = {}) => {
   return response.data;
 };
 
-export const getTotalRevenueReport = async (params = {}) => {
+export const getProjectTotalRevenueReport = async (params = {}) => {
   const payload = {
     currency: params.currency || 'USD',
     customers: Array.isArray(params.customers) ? params.customers : [],
-    projects: Array.isArray(params.projects) ? params.projects : [],
-    billing_books: Array.isArray(params.billing_books) ? params.billing_books : [],
-    from_month: params.from_month,
-    from_year: params.from_year,
-    to_month: params.to_month,
-    to_year: params.to_year,
+    project_id: Array.isArray(params.project_id) ? params.project_id : [],
+    start_date: params.start_date,
+    end_date: params.end_date,
   };
-  const response = await apiClient.post(API_ENDPOINTS.INVOICE.REPORTS_TOTAL_REVENUE, payload);
+  const response = await apiClient.post(
+    API_ENDPOINTS.INVOICE.REPORTS_PROJECT_TOTAL_REVENUE,
+    payload
+  );
   return response.data;
 };
 

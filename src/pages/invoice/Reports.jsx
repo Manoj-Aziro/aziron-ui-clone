@@ -30,15 +30,6 @@ const REPORTS = [
     bgColor: 'bg-green-500/10',
   },
   {
-    id: 'revenue',
-    title: 'Revenue Analysis',
-    description: 'Analyze revenue by month, division, or team with trend visualizations',
-    icon: TrendingUp,
-    path: '/invoice-reports/revenue',
-    color: 'text-purple-500',
-    bgColor: 'bg-purple-500/10',
-  },
-  {
     id: 'division-revenue',
     title: 'Month on Month Revenue Report',
     description:
@@ -67,24 +58,7 @@ const REPORTS = [
     color: 'text-rose-600',
     bgColor: 'bg-rose-500/10',
   },
-  {
-    id: 'overdue',
-    title: 'Overdue Invoices',
-    description: 'Track invoices past their due date and identify collection priorities',
-    icon: AlertCircle,
-    path: '/invoice-reports/overdue',
-    color: 'text-orange-500',
-    bgColor: 'bg-orange-500/10',
-  },
-  {
-    id: 'payment-trends',
-    title: 'Payment Trends',
-    description: 'Visualize payment collection trends over time with monthly breakdown',
-    icon: CreditCard,
-    path: '/invoice-reports/payment-trends',
-    color: 'text-indigo-500',
-    bgColor: 'bg-indigo-500/10',
-  },
+
 ];
 
 export default function Reports() {

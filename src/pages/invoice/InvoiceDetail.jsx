@@ -36,6 +36,8 @@ import {
   getInvoiceTeamName,
 } from './shared/invoicePresentation';
 
+const roundCurrencyAmount = (value) => Math.round(value * 100) / 100;
+
 export default function InvoiceDetail() {
   const { invoiceId: routeInvoiceId } = useParams();
   const id = isValidInvoiceId(routeInvoiceId) ? String(routeInvoiceId).trim() : null;
@@ -76,7 +78,8 @@ export default function InvoiceDetail() {
     dispatch(fetchProjects());
   }, [dispatch]);
 
-  const customer = customers.find((c) => c.id === invoice?.customer_id) ?? invoice?.customer ?? null;
+  const customer =
+    customers.find((c) => c.id === invoice?.customer_id) ?? invoice?.customer ?? null;
   const project = projects.find((p) => p.id === invoice?.project_id) ?? invoice?.project ?? null;
   const billingBook = getInvoiceBillingBook(invoice, customers);
   const teamName = getInvoiceTeamName(invoice, customers);
@@ -125,6 +128,8 @@ export default function InvoiceDetail() {
   // Derive GST rate from stored amounts (e.g. 0.18)
   const gstRate = originalSaleValue > 0 && originalGst > 0 ? originalGst / originalSaleValue : 0;
   const gstPct = Math.round(gstRate * 100);
+  const gstMultiplier =
+    originalSaleValue > 0 && totalInvoiceAmount > 0 ? totalInvoiceAmount / originalSaleValue : 1;
 
   // Credit notes total (exclude cancelled)
   const totalCreditedAmount = invoiceCreditNotes.reduce((sum, note) => {
@@ -132,12 +137,12 @@ export default function InvoiceDetail() {
     return status === 'cancelled' ? sum : sum + toNumber(note.amount);
   }, 0);
 
-  // Credit notes reduce Gross Revenue; GST is recalculated on the effective sale value
   const hasCreditNotes = totalCreditedAmount > 0;
-  const effectiveGrossRevenue = Math.max(originalGrossRevenue - totalCreditedAmount, 0);
-  const effectiveSaleValue = effectiveGrossRevenue + reimbursementAmount;
-  const effectiveGst = originalGst > 0 ? Math.round(gstRate * effectiveSaleValue * 100) / 100 : 0;
-  const effectiveTotal = Math.round((effectiveSaleValue + effectiveGst) * 100) / 100;
+  const backendOutstandingAmount = toNumber(invoice?.outstanding_amount ?? invoice?.outstanding);
+  const settledAmountFromInvoice =
+    invoice?.received_amount != null
+      ? toNumber(invoice.received_amount)
+      : Math.max(totalInvoiceAmount - backendOutstandingAmount, 0);
 
   // Payments
   const totalReceivedFromPayments = invoicePayments.reduce((sum, payment) => {
@@ -146,13 +151,47 @@ export default function InvoiceDetail() {
   }, 0);
   const totalReceived = invoicePayments.length > 0 ? Math.max(totalReceivedFromPayments, 0) : 0;
 
-  // Outstanding = effectiveTotal - paid, cannot go below zero
-  const outstandingAmount = Math.max(effectiveTotal - totalReceived, 0);
+  const creditAdjustmentFromSettlement = Math.max(settledAmountFromInvoice - totalReceived, 0);
+  const creditAdjustmentFromRate = hasCreditNotes
+    ? roundCurrencyAmount(totalCreditedAmount * gstMultiplier)
+    : 0;
+  const totalCreditImpact =
+    hasCreditNotes && creditAdjustmentFromSettlement > 0
+      ? roundCurrencyAmount(creditAdjustmentFromSettlement)
+      : creditAdjustmentFromRate;
+  const creditGstImpact = Math.max(roundCurrencyAmount(totalCreditImpact - totalCreditedAmount), 0);
+  const revisedGrossRevenue = Math.max(originalGrossRevenue - totalCreditedAmount, 0);
+  const revisedTaxableValue = Math.max(originalSaleValue - totalCreditedAmount, 0);
+  const revisedGst = Math.max(roundCurrencyAmount(originalGst - creditGstImpact), 0);
+  const revisedInvoiceTotal = Math.max(
+    roundCurrencyAmount(totalInvoiceAmount - totalCreditImpact),
+    0
+  );
+
+  // Prefer the backend-calculated outstanding when present so the UI matches BE settlement logic.
+  const outstandingAmount =
+    invoice?.outstanding_amount != null || invoice?.outstanding != null
+      ? backendOutstandingAmount
+      : Math.max(revisedInvoiceTotal - totalReceived, 0);
 
   const canEdit = invoice?.status === 'draft';
   const normalizedInvoiceStatus = String(invoice?.status || '').toLowerCase();
   const isVoided = normalizedInvoiceStatus === 'void' || normalizedInvoiceStatus === 'voided';
   const canCreateCreditNote = outstandingAmount > 0 && !isVoided;
+
+  const getCreditNoteFinancials = (creditNote) => {
+    const normalizedStatus = String(creditNote?.status || '').toLowerCase();
+    const isCancelled = normalizedStatus === 'cancelled';
+    const baseAmount = toNumber(creditNote?.amount);
+    const totalImpact = isCancelled ? 0 : roundCurrencyAmount(baseAmount * gstMultiplier);
+    const gstImpact = isCancelled ? 0 : Math.max(roundCurrencyAmount(totalImpact - baseAmount), 0);
+
+    return {
+      baseAmount,
+      gstImpact,
+      totalImpact,
+    };
+  };
 
   const handleDeletePayment = async () => {
     if (!deletingPayment) return;
@@ -423,74 +462,80 @@ export default function InvoiceDetail() {
             {/* Financial Details */}
             <div className="rounded-lg border bg-card p-6 space-y-4">
               <h2 className="text-lg font-semibold">Financial Details</h2>
-              <div className="space-y-3 text-sm">
+              <div className="space-y-4 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Currency</span>
                   <span className="font-medium">{invoice.currency}</span>
                 </div>
 
-                {/* Gross Revenue — show effective with original struck-through when credits apply */}
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Gross Revenue</span>
-                  <span className="flex flex-col items-end gap-0.5">
-                    <CurrencyDisplay amount={effectiveGrossRevenue} currency={invoice.currency} />
-                    {hasCreditNotes && (
-                      <span className="text-xs text-muted-foreground line-through">
-                        <CurrencyDisplay
-                          amount={originalGrossRevenue}
-                          currency={invoice.currency}
-                        />
-                      </span>
-                    )}
-                  </span>
+                <div className="rounded-md border bg-muted/30 p-4 space-y-3">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Original Invoice
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Gross Revenue</span>
+                    <CurrencyDisplay amount={originalGrossRevenue} currency={invoice.currency} />
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Reimbursement</span>
+                    <CurrencyDisplay amount={reimbursementAmount} currency={invoice.currency} />
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Subtotal Before GST</span>
+                    <CurrencyDisplay amount={originalSaleValue} currency={invoice.currency} />
+                  </div>
+                  {originalGst > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">GST ({gstPct}%)</span>
+                      <CurrencyDisplay amount={originalGst} currency={invoice.currency} />
+                    </div>
+                  )}
+                  <div className="flex justify-between pt-3 border-t font-semibold">
+                    <span>Original Invoice Total</span>
+                    <CurrencyDisplay amount={totalInvoiceAmount} currency={invoice.currency} />
+                  </div>
                 </div>
 
                 {hasCreditNotes && (
-                  <div className="flex justify-between text-amber-700">
-                    <span>Credit Notes Applied</span>
-                    <span>
-                      −<CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} />
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Reimbursement</span>
-                  <CurrencyDisplay amount={reimbursementAmount} currency={invoice.currency} />
-                </div>
-
-                {originalGst > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground flex items-center gap-1">
-                      GST ({gstPct}%)
-                      {hasCreditNotes && (
-                        <span className="text-xs text-amber-600 font-medium">
-                          (on {invoice.currency} {effectiveSaleValue.toFixed(2)})
-                        </span>
-                      )}
-                    </span>
-                    <span className="flex flex-col items-end gap-0.5">
-                      <CurrencyDisplay amount={effectiveGst} currency={invoice.currency} />
-                      {hasCreditNotes && (
-                        <span className="text-xs text-muted-foreground line-through">
-                          <CurrencyDisplay amount={originalGst} currency={invoice.currency} />
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex justify-between pt-3 border-t font-semibold">
-                  <span>{hasCreditNotes ? 'Effective Total' : 'Total Amount'}</span>
-                  <span className="flex flex-col items-end gap-0.5">
-                    <CurrencyDisplay amount={effectiveTotal} currency={invoice.currency} />
-                    {hasCreditNotes && (
-                      <span className="text-xs text-muted-foreground font-normal line-through">
-                        <CurrencyDisplay amount={totalInvoiceAmount} currency={invoice.currency} />
+                  <div className="rounded-md border border-amber-200 bg-amber-50/60 p-4 space-y-3">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-amber-800">
+                      Credit Note Impact
+                    </div>
+                    <div className="flex justify-between text-amber-800">
+                      <span>Credit Note Base Amount</span>
+                      <span>
+                        -
+                        <CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} />
                       </span>
+                    </div>
+                    {creditGstImpact > 0 && (
+                      <div className="flex justify-between text-amber-800">
+                        <span>GST Reversal on Credit Notes</span>
+                        <span>
+                          -<CurrencyDisplay amount={creditGstImpact} currency={invoice.currency} />
+                        </span>
+                      </div>
                     )}
-                  </span>
-                </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Revised Gross Revenue</span>
+                      <CurrencyDisplay amount={revisedGrossRevenue} currency={invoice.currency} />
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Revised Subtotal Before GST</span>
+                      <CurrencyDisplay amount={revisedTaxableValue} currency={invoice.currency} />
+                    </div>
+                    {originalGst > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Revised GST ({gstPct}%)</span>
+                        <CurrencyDisplay amount={revisedGst} currency={invoice.currency} />
+                      </div>
+                    )}
+                    <div className="flex justify-between pt-3 border-t border-amber-200 font-semibold">
+                      <span>Revised Invoice Total</span>
+                      <CurrencyDisplay amount={revisedInvoiceTotal} currency={invoice.currency} />
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -499,31 +544,49 @@ export default function InvoiceDetail() {
               <h2 className="text-lg font-semibold">Payment Status</h2>
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Invoice Amount</span>
+                  <span className="text-muted-foreground">Original Invoice Total</span>
                   <CurrencyDisplay amount={totalInvoiceAmount} currency={invoice.currency} />
                 </div>
                 {hasCreditNotes && (
                   <div className="flex justify-between text-amber-700">
-                    <span>Total Credited</span>
+                    <span>Credit Notes Applied (Base)</span>
                     <span>
                       −<CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} />
                     </span>
                   </div>
                 )}
                 {hasCreditNotes && (
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>Effective Total (incl. revised GST)</span>
-                    <CurrencyDisplay amount={effectiveTotal} currency={invoice.currency} />
+                  <div className="flex justify-between text-amber-700">
+                    <span>GST Reversal on Credit Notes</span>
+                    <span>
+                      −<CurrencyDisplay amount={creditGstImpact} currency={invoice.currency} />
+                    </span>
                   </div>
                 )}
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Amount Paid</span>
+                  <span className="text-muted-foreground">
+                    {hasCreditNotes ? 'Net Collectible After Credits' : 'Invoice Amount Due'}
+                  </span>
+                  <CurrencyDisplay
+                    amount={hasCreditNotes ? revisedInvoiceTotal : totalInvoiceAmount}
+                    currency={invoice.currency}
+                  />
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Payments Received</span>
                   <CurrencyDisplay amount={totalReceived} currency={invoice.currency} />
                 </div>
                 <div className="flex justify-between pt-3 border-t font-medium text-base">
                   <span>Outstanding</span>
                   <CurrencyDisplay amount={outstandingAmount} currency={invoice.currency} />
                 </div>
+                {(invoicePayments.length > 0 || invoiceCreditNotes.length > 0) && (
+                  <p className="text-xs text-muted-foreground pt-2">
+                    {invoicePayments.length} payment record{invoicePayments.length === 1 ? '' : 's'}{' '}
+                    and {invoiceCreditNotes.length} credit note
+                    {invoiceCreditNotes.length === 1 ? '' : 's'} linked to this invoice.
+                  </p>
+                )}
                 {invoice.status === 'paid' && (
                   <div className="pt-2">
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-500 text-white">
@@ -542,23 +605,29 @@ export default function InvoiceDetail() {
             {/* Payment Summary Card */}
             <div className="rounded-lg border bg-card p-6">
               <h3 className="text-lg font-semibold mb-4">Payment Summary</h3>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
                 <div>
-                  <span className="text-sm text-muted-foreground">Total Invoice Value</span>
+                  <span className="text-sm text-muted-foreground">Original Invoice Total</span>
                   <p className="text-2xl font-semibold mt-1">
                     <CurrencyDisplay amount={totalInvoiceAmount} currency={invoice.currency} />
                   </p>
                 </div>
                 <div>
-                  <span className="text-sm text-muted-foreground">Total Received</span>
+                  <span className="text-sm text-muted-foreground">Payments Received</span>
                   <p className="text-2xl font-semibold text-green-600 mt-1">
                     <CurrencyDisplay amount={totalReceived} currency={invoice.currency} />
                   </p>
                 </div>
                 <div>
-                  <span className="text-sm text-muted-foreground">Total Credited</span>
+                  <span className="text-sm text-muted-foreground">Credit Note Impact</span>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Base {invoice.currency} {totalCreditedAmount.toFixed(2)}
+                    {creditGstImpact > 0
+                      ? ` + GST ${invoice.currency} ${creditGstImpact.toFixed(2)}`
+                      : ''}
+                  </p>
                   <p className="text-2xl font-semibold text-blue-600 mt-1">
-                    <CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} />
+                    <CurrencyDisplay amount={totalCreditImpact} currency={invoice.currency} />
                   </p>
                 </div>
                 <div>
@@ -687,32 +756,29 @@ export default function InvoiceDetail() {
           <div className="space-y-4">
             <div className="rounded-lg border bg-card p-6">
               <h3 className="text-lg font-semibold mb-4">Credit Note Summary</h3>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
                 <div>
-                  <span className="text-sm text-muted-foreground">Invoice Amount</span>
+                  <span className="text-sm text-muted-foreground">Credit Note Base Total</span>
                   <p className="text-2xl font-semibold mt-1">
-                    <CurrencyDisplay amount={totalInvoiceAmount} currency={invoice.currency} />
-                  </p>
-                </div>
-                <div>
-                  <span className="text-sm text-muted-foreground">Total Credited</span>
-                  <p className="text-2xl font-semibold text-blue-600 mt-1">
                     <CurrencyDisplay amount={totalCreditedAmount} currency={invoice.currency} />
                   </p>
                 </div>
                 <div>
-                  <span className="text-sm text-muted-foreground">Effective Total</span>
-                  <p className="text-sm text-muted-foreground mt-0.5">
-                    (incl. revised {gstPct > 0 ? `GST ${gstPct}%` : 'taxes'})
-                  </p>
-                  <p className="text-2xl font-semibold mt-1">
-                    <CurrencyDisplay amount={effectiveTotal} currency={invoice.currency} />
+                  <span className="text-sm text-muted-foreground">GST Reversal</span>
+                  <p className="text-2xl font-semibold text-blue-600 mt-1">
+                    <CurrencyDisplay amount={creditGstImpact} currency={invoice.currency} />
                   </p>
                 </div>
                 <div>
-                  <span className="text-sm text-muted-foreground">Outstanding</span>
+                  <span className="text-sm text-muted-foreground">Total Invoice Reduction</span>
+                  <p className="text-2xl font-semibold mt-1">
+                    <CurrencyDisplay amount={totalCreditImpact} currency={invoice.currency} />
+                  </p>
+                </div>
+                <div>
+                  <span className="text-sm text-muted-foreground">Revised Invoice Total</span>
                   <p className="text-2xl font-semibold text-orange-600 mt-1">
-                    <CurrencyDisplay amount={outstandingAmount} currency={invoice.currency} />
+                    <CurrencyDisplay amount={revisedInvoiceTotal} currency={invoice.currency} />
                   </p>
                 </div>
               </div>
@@ -749,7 +815,9 @@ export default function InvoiceDetail() {
                     <TableRow>
                       <TableHead>Credit Note #</TableHead>
                       <TableHead>Credit Date</TableHead>
-                      <TableHead>Amount</TableHead>
+                      <TableHead>Base Amount</TableHead>
+                      <TableHead>GST Reversal</TableHead>
+                      <TableHead>Total Impact</TableHead>
                       <TableHead>Type</TableHead>
                       <TableHead>Reason</TableHead>
                       <TableHead>Status</TableHead>
@@ -757,62 +825,81 @@ export default function InvoiceDetail() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {invoiceCreditNotes.map((creditNote) => (
-                      <TableRow key={creditNote.id}>
-                        <TableCell className="font-medium">
-                          {creditNote.credit_note_number || '-'}
-                        </TableCell>
-                        <TableCell>
-                          <DateDisplay date={creditNote.credit_date} />
-                        </TableCell>
-                        <TableCell className="font-medium">
-                          <CurrencyDisplay amount={creditNote.amount} currency={invoice.currency} />
-                        </TableCell>
-                        <TableCell className="capitalize">
-                          {creditNote.credit_type || 'partial'}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground max-w-xs truncate">
-                          {creditNote.reason || '-'}
-                        </TableCell>
-                        <TableCell>
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getCreditNoteStatusClass(
-                              creditNote.status
-                            )}`}
-                          >
-                            {creditNote.status || 'draft'}
-                          </span>
-                        </TableCell>
-                        {userIsArAdmin && (
-                          <TableCell>
-                            <div className="flex items-center gap-1">
-                              {creditNote.status !== 'cancelled' && (
-                                <>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-7 w-7"
-                                    onClick={() => setEditingCreditNote(creditNote)}
-                                    title="Edit credit note"
-                                  >
-                                    <Pencil className="h-3.5 w-3.5" />
-                                  </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-7 w-7 text-destructive hover:text-destructive"
-                                    onClick={() => setDeletingCreditNote(creditNote)}
-                                    title="Cancel credit note"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </Button>
-                                </>
-                              )}
-                            </div>
+                    {invoiceCreditNotes.map((creditNote) => {
+                      const noteFinancials = getCreditNoteFinancials(creditNote);
+
+                      return (
+                        <TableRow key={creditNote.id}>
+                          <TableCell className="font-medium">
+                            {creditNote.credit_note_number || '-'}
                           </TableCell>
-                        )}
-                      </TableRow>
-                    ))}
+                          <TableCell>
+                            <DateDisplay date={creditNote.credit_date} />
+                          </TableCell>
+                          <TableCell className="font-medium">
+                            <CurrencyDisplay
+                              amount={noteFinancials.baseAmount}
+                              currency={invoice.currency}
+                            />
+                          </TableCell>
+                          <TableCell className="font-medium">
+                            <CurrencyDisplay
+                              amount={noteFinancials.gstImpact}
+                              currency={invoice.currency}
+                            />
+                          </TableCell>
+                          <TableCell className="font-medium">
+                            <CurrencyDisplay
+                              amount={noteFinancials.totalImpact}
+                              currency={invoice.currency}
+                            />
+                          </TableCell>
+                          <TableCell className="capitalize">
+                            {creditNote.credit_type || 'partial'}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground max-w-xs truncate">
+                            {creditNote.reason || '-'}
+                          </TableCell>
+                          <TableCell>
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getCreditNoteStatusClass(
+                                creditNote.status
+                              )}`}
+                            >
+                              {creditNote.status || 'draft'}
+                            </span>
+                          </TableCell>
+                          {userIsArAdmin && (
+                            <TableCell>
+                              <div className="flex items-center gap-1">
+                                {creditNote.status !== 'cancelled' && (
+                                  <>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-7 w-7"
+                                      onClick={() => setEditingCreditNote(creditNote)}
+                                      title="Edit credit note"
+                                    >
+                                      <Pencil className="h-3.5 w-3.5" />
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-7 w-7 text-destructive hover:text-destructive"
+                                      onClick={() => setDeletingCreditNote(creditNote)}
+                                      title="Cancel credit note"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                  </>
+                                )}
+                              </div>
+                            </TableCell>
+                          )}
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               )}
