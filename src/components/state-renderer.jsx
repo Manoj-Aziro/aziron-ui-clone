@@ -26,7 +26,7 @@ export default function StateRenderer({
   error,
   children,
   loadingComponent,
-  errorComponent = <DefaultError />,
+  errorComponent,
   emptyComponent,
   onRetry,
 }) {
@@ -35,22 +35,15 @@ export default function StateRenderer({
   }
 
   if (error) {
-    if (errorComponent) return errorComponent;
+    const message =
+      typeof error === 'string' ? error : error?.message ?? 'Something went wrong';
+
+    if (errorComponent) {
+      return errorComponent;
+    }
 
     // default error UI
-    const message = typeof error === 'string' ? error : (error?.message ?? 'Something went wrong');
-    return (
-      <div className="p-4 text-center">
-        <div className="mb-2 text-sm font-medium text-destructive">{message}</div>
-        {onRetry ? (
-          <div>
-            <Button variant="ghost" size="sm" onClick={onRetry}>
-              Retry
-            </Button>
-          </div>
-        ) : null}
-      </div>
-    );
+    return <DefaultError message={message} onRetry={onRetry} />;
   }
 
   // children might be falsy (null/undefined/empty)
@@ -77,7 +70,7 @@ StateRenderer.defaultProps = {
   error: false,
   children: null,
   loadingComponent: null,
-  errorComponent: null,
+  errorComponent: undefined,
   emptyComponent: null,
   onRetry: undefined,
 };
