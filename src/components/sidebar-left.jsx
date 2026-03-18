@@ -12,6 +12,7 @@ import {
   LogOut,
   Vault,
   Bot,
+  BookText,
 } from 'lucide-react';
 
 import {
