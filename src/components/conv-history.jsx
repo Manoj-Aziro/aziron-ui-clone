@@ -24,7 +24,7 @@ import {
 import { ChevronRight, History } from 'lucide-react';
 import { toast } from 'sonner';
 
-async function handleHistorySelect(historyItem, dispatch, selectAgent, navigate, currentPath) {
+export async function handleHistorySelect(historyItem, dispatch, selectAgent, navigate, currentPath) {
   if (!historyItem?.id) {
     return;
   }
@@ -75,7 +75,7 @@ async function handleHistorySelect(historyItem, dispatch, selectAgent, navigate,
   }
 }
 
-async function getAndProcessConvHistory() {
+export async function getAndProcessConvHistory() {
   const response = await getConversationHistory();
   const payload = response?.data ?? response;
   const conversationsData = Array.isArray(payload?.conversations)

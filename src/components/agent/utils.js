@@ -298,11 +298,21 @@ export function processConversationHistory(conversations, agentId, userId = null
     }));
 }
 
+function getSafeTimestamp(dateLike) {
+  if (!dateLike) return 0;
+  const time = new Date(dateLike).getTime();
+  return Number.isFinite(time) ? time : 0;
+}
+
 export function sortTopFiveConversations(conversations) {
-  return conversations
+  if (!Array.isArray(conversations)) {
+    return [];
+  }
+
+  return [...conversations]
     .sort((a, b) => {
-      const aTime = new Date(a?.last_message_at).getTime();
-      const bTime = new Date(b?.last_message_at).getTime();
+      const aTime = getSafeTimestamp(a?.last_message_at);
+      const bTime = getSafeTimestamp(b?.last_message_at);
       return bTime - aTime;
     })
     .slice(0, 5);
