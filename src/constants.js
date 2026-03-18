@@ -72,10 +72,23 @@ export const API_ENDPOINTS = {
     DELETE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
   },
   SETTINGS: {
-    PROVIDERS: {
+    API_KEY: {
       KEYS: '/api/v1/admin/settings/providers/keys',
       KEY_DETAIL: (keyName) =>
         `/api/v1/admin/settings/providers/keys/${encodeURIComponent(keyName)}`,
+      PROVIDERS: '/api/v1/admin/settings/providers',
+      ALLOWED_PROVIDERS: '/api/v1/users/allowed-providers',
+      CREATE_KEY: '/api/v1/admin/settings/providers/key',
+      VALIDATE_PROVIDER_KEY: '/api/v1/admin/settings/providers/key/validate',
+      DELETE_KEY: (keyName) =>
+        `/api/v1/admin/settings/providers/keys/${encodeURIComponent(keyName)}`,
+      GRANT_USER_PERMISSION: '/api/v1/admin/settings/user/provider-permissions',
+      REVOKE_USER_PERMISSION: (keyName, userName) =>
+        `/api/v1/admin/settings/user/provider-permissions/${encodeURIComponent(keyName)}?username=${encodeURIComponent(
+          userName
+        )}`,
+      KEY_ALLOWED_MODELS: (keyName) =>
+        `/api/v1/users/allowed-apikeys/${encodeURIComponent(keyName)}/models`,
     },
   },
   INVOICE: {

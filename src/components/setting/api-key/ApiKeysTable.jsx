@@ -172,7 +172,7 @@ function ApiKeysTable({
 
   // Use dummy data only when apiKeys is undefined/null (development fallback),
   // but respect an empty array so search/filter can show "no results".
-  const tableData = Array.isArray(apiKeys) && apiKeys;
+  const tableData = Array.isArray(apiKeys) ? apiKeys : [];
 
   const columns = useMemo(
     () => [

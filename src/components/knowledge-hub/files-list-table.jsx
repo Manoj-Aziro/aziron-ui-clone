@@ -229,7 +229,7 @@ export default function FilesListTable() {
   });
 
   if (isLoading) {
-    return <LoadingScreen className="min-h-[calc(100vh-40vh)] bg-transparents" />;
+    return <LoadingScreen className="min-h-[calc(100vh-40vh)] bg-transparent" />;
   }
 
   if (isError) {
