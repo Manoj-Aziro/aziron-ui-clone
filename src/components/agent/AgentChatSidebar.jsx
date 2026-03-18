@@ -125,7 +125,9 @@ function formatStreamingToolTitle(eventType, metadata) {
   }
 
   return `Tool: ${toolName}`;
-} // Helper function to format tool content from streaming events
+}
+
+// Helper function to format tool content from streaming events
 function formatStreamingToolContent(eventType, content) {
   // For tool_execution_start, content is just "Executing tool_name: ", skip it
   if (eventType === 'tool_execution_start') {
@@ -148,7 +150,7 @@ function groupImportantEvents(messages) {
     // Track the current user message index
     if (msg.sender === 'user') {
       currentUserMessageIndex = i;
-      result.push(msg);
+      result.push({ ...msg, originalIndex: i });
       continue;
     }
 
@@ -191,11 +193,16 @@ function groupImportantEvents(messages) {
   // Create grouped event objects and insert them after their associated user message
   const finalResult = [];
   for (let i = 0; i < result.length; i++) {
-    finalResult.push(result[i]);
+    const currentMsg = result[i];
+
+    // Extract original index and remove it from the message
+    const { originalIndex, ...msgWithoutIndex } = currentMsg;
+    const messageIndex = originalIndex;
+
+    finalResult.push(msgWithoutIndex);
 
     // If this is a user message and has associated events, add the grouped events
-    const messageIndex = messages.indexOf(result[i]);
-    if (result[i].sender === 'user' && eventGroupsByMessage[messageIndex]) {
+    if (currentMsg.sender === 'user' && eventGroupsByMessage[messageIndex]) {
       // Add thinking events first (if any)
       if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING]) {
         const thinkingEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING];
