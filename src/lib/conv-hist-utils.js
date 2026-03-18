@@ -1,8 +1,9 @@
-import { getAgents, getConversationDetail, getConversationHistory } from "@/services/apiService";
-import { queryClient } from "./queryUtils";
-import { toast } from "sonner";
-import { normalizeConversationMessages, sortTopFiveConversations } from "@/components/agent/utils";
-import { setAgentConversationHistory } from "@/redux/slices/chatSlice";
+import { getAgents, getConversationDetail, getConversationHistory } from '@/services/apiService';
+import { queryClient } from './queryUtils';
+import { toast } from 'sonner';
+import { sortTopFiveConversations } from '@/components/agent/utils';
+import { setAgentConversationHistory } from '@/redux/slices/chatSlice';
+import { normalizeConversationMessages } from '@/utils/conversation-util';
 
 export async function handleHistorySelect(
   historyItem,
