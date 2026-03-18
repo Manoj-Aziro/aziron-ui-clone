@@ -25,19 +25,19 @@ const FINANCE_ACCESS_KEYS = new Set([
   'aziron_eng_stakeholders_gb_staffing',
 ]);
 
-const getUserAccessKeys = (user) => {
+const getUserGroupAccessKeys = (user) => {
   const groups = Array.isArray(user?.groups) ? user.groups : [];
-  const groupKeys = groups
-    .map((group) => {
-      if (typeof group === 'string') return normalizeAccessKey(group);
-      if (typeof group?.name === 'string') return normalizeAccessKey(group.name);
-      if (typeof group?.code === 'string') return normalizeAccessKey(group.code);
-      if (typeof group?.slug === 'string') return normalizeAccessKey(group.slug);
-      return '';
-    })
-    .filter(Boolean);
-
-  return new Set([normalizeAccessKey(user?.role), ...groupKeys].filter(Boolean));
+  return new Set(
+    groups
+      .map((group) => {
+        if (typeof group === 'string') return normalizeAccessKey(group);
+        if (typeof group?.name === 'string') return normalizeAccessKey(group.name);
+        if (typeof group?.code === 'string') return normalizeAccessKey(group.code);
+        if (typeof group?.slug === 'string') return normalizeAccessKey(group.slug);
+        return '';
+      })
+      .filter(Boolean)
+  );
 };
 
 export function isAdminUser(user) {
@@ -47,13 +47,12 @@ export function isAdminUser(user) {
 }
 
 export function isArAdmin(user) {
-  return isAdminUser(user) || getUserAccessKeys(user).has('ar_admin');
+  return getUserGroupAccessKeys(user).has('ar_admin');
 }
 
 export function isFinanceUser(user) {
-  if (isAdminUser(user)) return true;
-  const accessKeys = getUserAccessKeys(user);
-  return [...accessKeys].some((accessKey) => FINANCE_ACCESS_KEYS.has(accessKey));
+  const groupAccessKeys = getUserGroupAccessKeys(user);
+  return [...groupAccessKeys].some((accessKey) => FINANCE_ACCESS_KEYS.has(accessKey));
 }
 
 export function useAuth() {
