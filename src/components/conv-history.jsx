@@ -5,6 +5,7 @@ import { setAgentConversationHistory } from '@/redux/slices/chatSlice';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { useQuery } from '@tanstack/react-query';
 import { useDispatch } from 'react-redux';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { normalizeConversationMessages, sortTopFiveConversations } from './agent/utils';
 import { useAgentSidebar } from './app-layout';
 import StateRenderer from './state-renderer';
@@ -14,18 +15,25 @@ import {
   SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuItem,
-  SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   useSidebar,
 } from './ui/sidebar';
+import { HistoryIcon } from 'lucide-react';
 
-async function handleHistorySelect(historyItem, dispatch, selectAgent) {
+async function handleHistorySelect(historyItem, dispatch, selectAgent, navigate, currentPath) {
   if (!historyItem?.id) {
     return;
   }
 
   try {
+    // If we're not on the Agents page, navigate there so the agent sidebar and chat are visible
+    if (typeof currentPath === 'string' && !currentPath.startsWith('/agents')) {
+      navigate('/agents');
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
     const response = await getConversationDetail(historyItem.id);
 
     const cachedAgents = queryClient.getQueryData(['agents']);
@@ -74,6 +82,8 @@ export default function ConvHistory() {
   const { selectAgent } = useAgentSidebar();
 
   const { state } = useSidebar();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   const {
     data: agntHist,
@@ -89,7 +99,12 @@ export default function ConvHistory() {
 
   return (
     <SidebarGroup className={cn('p-0')}>
-      <SidebarGroupLabel>RECENT</SidebarGroupLabel>
+      <SidebarGroupLabel>
+        <span>
+          <HistoryIcon />
+        </span>
+        RECENT
+      </SidebarGroupLabel>
 
       <StateRenderer isLoading={isLoading} error={error}>
         <SidebarMenu className="max-h-48 overflow-y-auto">
@@ -100,7 +115,9 @@ export default function ConvHistory() {
                   <Button
                     variant="outline"
                     className="w-full text-left border-none"
-                    onClick={() => handleHistorySelect(hist, dispatch, selectAgent)}
+                    onClick={() =>
+                      handleHistorySelect(hist, dispatch, selectAgent, navigate, pathname)
+                    }
                   >
                     <span className="truncate text-sm">{hist.title}</span>
                   </Button>
