@@ -61,7 +61,7 @@ function formatToolResult(content) {
     // Extract the result property
     const result = parsed.result;
 
-    if (!result) {
+    if (!Object.prototype.hasOwnProperty.call(parsed, 'result')) {
       return content;
     }
 
@@ -95,8 +95,12 @@ function groupConversationEvents(messages) {
       continue;
     }
 
-    // Check if this is a thinking event (metadata.event_type === 'thinking')
-    const isThinkingEvent = msg.sender === 'agent' && msg.metadata?.event_type === 'thinking';
+    // Check if this is a thinking event (metadata.event_type === 'thinking' or metadata.eventType === 'thinking'/'agent_thinking')
+    const isThinkingEvent =
+      msg.sender === 'agent' &&
+      (msg.metadata?.event_type === 'thinking' ||
+        msg.metadata?.eventType === 'thinking' ||
+        msg.metadata?.eventType === 'agent_thinking');
 
     // Check if this is a tool event (role === 'tool')
     const isToolEvent = msg.role === 'tool';
