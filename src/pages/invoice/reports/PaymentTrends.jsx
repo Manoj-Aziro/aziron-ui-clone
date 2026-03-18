@@ -72,8 +72,8 @@ export default function PaymentTrends() {
     toast.info('Export feature coming soon');
   };
 
-  const trendsData = Array.isArray(paymentTrends?.trends)
-    ? paymentTrends.trends
+  const trendsData = Array.isArray(paymentTrends?.data)
+    ? paymentTrends.data
     : Array.isArray(paymentTrends)
       ? paymentTrends
       : [];

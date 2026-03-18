@@ -8,6 +8,8 @@ import Projects from '../Projects';
 import InvoiceList from '../InvoiceList';
 import Payments from '../Payments';
 import RevenueReport from '../reports/RevenueReport';
+import CustomerRevenueReport from '../reports/CustomerRevenueReport';
+import ProjectRevenueReport from '../reports/ProjectRevenueReport';
 import DivisionRevenueReport from '../reports/DivisionRevenueReport';
 import PaymentTrends from '../reports/PaymentTrends';
 
@@ -149,12 +151,12 @@ const createBaseState = () => ({
   report: {
     revenue: {
       data: [
-        { group: 'March 2026', revenue: 5000, invoice_count: 3 },
-        { group: 'April 2026', revenue: 2500, invoice_count: 2 },
+        { period: 'March 2026', total_revenue: 5000, total_invoices: 3 },
+        { period: 'April 2026', total_revenue: 2500, total_invoices: 2 },
       ],
     },
     paymentTrends: {
-      trends: [
+      data: [
         { period: 'Mar 2026', total_payments: 3, total_amount: 3000 },
         { period: 'Apr 2026', total_payments: 2, total_amount: 1800 },
       ],
@@ -263,6 +265,30 @@ describe('invoice route smoke tests', () => {
       '/invoice-reports'
     );
     expect(screen.getByText('Grand Total Revenue')).toBeInTheDocument();
+  });
+
+  it('renders customer revenue report route shell and summary cards', () => {
+    renderWithRouter(<CustomerRevenueReport />, '/invoice-reports/customer-revenue');
+
+    expect(screen.getByRole('heading', { name: 'Customer Revenue Report' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /back to reports/i })).toHaveAttribute(
+      'href',
+      '/invoice-reports'
+    );
+    expect(screen.getByText('Customers Shown')).toBeInTheDocument();
+    expect(screen.getByText('Month Range')).toBeInTheDocument();
+  });
+
+  it('renders project revenue report route shell and summary cards', () => {
+    renderWithRouter(<ProjectRevenueReport />, '/invoice-reports/project-revenue');
+
+    expect(screen.getByRole('heading', { name: 'Project Revenue Report' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /back to reports/i })).toHaveAttribute(
+      'href',
+      '/invoice-reports'
+    );
+    expect(screen.getByText('Projects Shown')).toBeInTheDocument();
+    expect(screen.getByText('Month Range')).toBeInTheDocument();
   });
 
   it('renders payment trends route shell and summary cards', () => {
