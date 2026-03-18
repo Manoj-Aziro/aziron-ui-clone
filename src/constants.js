@@ -9,6 +9,8 @@ import {
   UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
+import { Brain, Wrench } from 'lucide-react';
+
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
 import { User, Palette, Bell, Grid3x3, HelpCircle, KeySquare } from 'lucide-react';
 
@@ -409,7 +411,27 @@ export const K_H_UPLOAD = 'k-h-upload';
 
 export const K_H_ERR = 'k-h-err';
 
+
 export const CONV_HISTORY = 'conv-history';
+
+export const VITAL_EVENTS_GROUPS = {
+  REASONING: 'REASONING',
+  TOOL_CALL: 'TOOL_CALL',
+  AGENT_ANSWER: 'AGENT_ANSWER',
+};
+
+export const EVENT_CONFIG = {
+  REASONING: {
+    icon: Brain,
+    label: 'Thinking',
+    iconColor: 'text-red-400 dark:text-red-300',
+  },
+  TOOL_CALL: {
+    icon: Wrench,
+    label: 'Tool execution(s)',
+    iconColor: 'text-blue-600 dark:text-blue-400',
+  },
+};
 
 export const PROFILE_TABS = [
   { value: 'account', label: 'Account', icon: User },
