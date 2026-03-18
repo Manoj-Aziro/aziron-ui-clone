@@ -4,12 +4,7 @@ import { DB_NAME, K_HUB_ACTIONS_FILES, KHUB_RESOURCES, STORE_NAME } from '@/cons
 import apiClient from '@/lib/apiClient';
 import { cn } from '@/lib/utils';
 import { queryClient } from '@/main';
-import {
-  addFilesFromFolders,
-  clearData,
-  removeTableDataById,
-  toggleCheckbox,
-} from '@/redux/slices/kHubSlice';
+import { addFilesFromFolders, removeTableDataById, toggleCheckbox } from '@/redux/slices/kHubSlice';
 import { useQuery } from '@tanstack/react-query';
 import {
   createColumnHelper,
@@ -18,15 +13,15 @@ import {
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
-import { ArrowUpDown, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { LoadingScreen } from '../LoadingScreen';
 import Text from '../ui/text';
-import { sortObj } from './comp/const';
 import { convertBytesToMB, formatToDDMMYYYY, initDB } from './utils';
 import { getMode } from './utils/edit-modal';
 import { delCollnsNdInvalQry } from './utils/form-utils';
+import { TableBody, TableCell, TableRow } from '../ui/table';
 
 const columnHelper = createColumnHelper();
 
@@ -185,7 +180,7 @@ export default function FilesListTable() {
       }),
       columnHelper.accessor('', {
         enableSorting: false,
-        header: '',
+        header: 'Action',
         id: 'action',
         cell: (info) => {
           const mode = getMode();
@@ -234,7 +229,7 @@ export default function FilesListTable() {
   });
 
   if (isLoading) {
-    return <LoadingScreen className="min-h-96 bg-transparent" />;
+    return <LoadingScreen className="min-h-[calc(100vh-40vh)] bg-transparent" />;
   }
 
   if (isError) {
@@ -242,43 +237,47 @@ export default function FilesListTable() {
   }
 
   return (
-    <div className="[container-type:size] [container-name:filelist] h-[25rem]" key={Math.random()}>
-      <div className="p-2 mb-2 max-w-full max-h-[20rem] md:max-h-[25rem] overflow-auto h-[100cqh] w-[100cqw]">
-        <table className="w-full text-center border border-border overflow-auto">
-          <thead className="border sticky -top-3 border-border text-center z-20 bg-background">
-            {table.getHeaderGroups().map((headerGroup) => (
-              <tr key={headerGroup.id}>
-                {headerGroup.headers.map((header, idx) => {
-                  return (
-                    <th
-                      className={cn(
-                        'truncate bg-clip-padding bg-background',
-                        idx === 1 && 'max-w-20'
-                      )}
-                      key={header.id}
-                      colSpan={header.colSpan}
-                    >
-                      {header.isPlaceholder ? null : (
-                        <div
-                          className={cn(
-                            header.column.getCanSort() && 'cursor-pointer select-none',
-                            'py-2 flex w-full justify-center items-center gap-2'
-                          )}
-                          onClick={header.column.getToggleSortingHandler()}
-                          title={
-                            header.column.getCanSort()
-                              ? header.column.getNextSortingOrder() === 'asc'
-                                ? 'Sort ascending'
-                                : header.column.getNextSortingOrder() === 'desc'
-                                  ? 'Sort descending'
-                                  : 'Clear sort'
-                              : undefined
-                          }
-                        >
-                          <span>
-                            {flexRender(header.column.columnDef.header, header.getContext())}
-                          </span>
-                          {header.column.getCanSort() && (
+    <div className="space-y-6 px-6 py-2">
+      <div
+        className="rounded-xl border border-border/50 bg-transparent"
+        style={{ maxHeight: 'calc(100vh - 42vh)', position: 'relative', overflow: 'hidden' }}
+      >
+        <div style={{ maxHeight: 'calc(100vh - 42vh)', overflowY: 'auto', overflowX: 'auto' }}>
+          <table className="w-full border border-border">
+            <thead className="border sticky -top-1 border-border z-10 bg-background">
+              {table.getHeaderGroups().map((headerGroup) => (
+                <tr key={headerGroup.id}>
+                  {headerGroup.headers.map((header, idx) => {
+                    return (
+                      <th
+                        className={cn(
+                          'truncate bg-clip-padding bg-background px-2',
+                          idx === 1 && 'max-w-20'
+                        )}
+                        key={header.id}
+                        colSpan={header.colSpan}
+                      >
+                        {header.isPlaceholder ? null : (
+                          <div
+                            className={cn(
+                              header.column.getCanSort() && 'cursor-pointer select-none',
+                              'py-2 flex w-full items-center gap-2'
+                            )}
+                            onClick={header.column.getToggleSortingHandler()}
+                            title={
+                              header.column.getCanSort()
+                                ? header.column.getNextSortingOrder() === 'asc'
+                                  ? 'Sort ascending'
+                                  : header.column.getNextSortingOrder() === 'desc'
+                                    ? 'Sort descending'
+                                    : 'Clear sort'
+                                : undefined
+                            }
+                          >
+                            <span>
+                              {flexRender(header.column.columnDef.header, header.getContext())}
+                            </span>
+                            {/* {header.column.getCanSort() && (
                             <span>
                               {header.column.getIsSorted() ? (
                                 sortObj[header.column.getIsSorted()]
@@ -286,29 +285,34 @@ export default function FilesListTable() {
                                 <ArrowUpDown />
                               )}
                             </span>
-                          )}
-                        </div>
-                      )}
-                    </th>
-                  );
-                })}
-              </tr>
-            ))}
-          </thead>
+                          )} */}
+                          </div>
+                        )}
+                      </th>
+                    );
+                  })}
+                </tr>
+              ))}
+            </thead>
 
-          <tbody className="p-2">
-            {table.getRowModel().rows.map((row) => (
-              <tr key={row.id} className="border border-border p-4">
-                {row.getVisibleCells().map((cell) => (
-                  <td className={cn('p-2 max-w-32 truncate')} title={cell.getValue()} key={cell.id}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="h-4" />
+            <TableBody className="p-2">
+              {table.getRowModel().rows.map((row) => (
+                <TableRow key={row.id} className="border border-border p-4">
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell
+                      className={cn('p-2 max-w-32 truncate')}
+                      title={cell.getValue()}
+                      key={cell.id}
+                    >
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </table>
+        </div>
+        {/* <div className="h-4" /> */}
       </div>
       {fileValidationError && (
         <Text className="text-destructive md:text-xs mt-2">{fileValidationError}</Text>

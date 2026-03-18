@@ -31,28 +31,28 @@ export default function ConfirmDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onClose}>
+    <Dialog open={open} onOpenChange={onClose} className="p-6">
       <DialogContent className={`${maxWidthMap[size]} p-0`}>
-        <DialogHeader className="border-b py-3">
-          <DialogTitle>
-            <div className="flex items-center gap-4 px-6">
-              {Icon && (
-                <span className="bg-destructive/20 p-2 rounded-md">
-                  <Icon className="h-5 w-5 text-destructive" />
+        <DialogHeader className="py-6">
+                        {Icon && (
+                <span className="p-2 bg-[#FFEAEA] h-20 w-20 mx-auto rounded-full items-center flex">
+                  <Icon className="h-10 w-10 text-destructive m-auto" />
                 </span>
               )}
+          <DialogTitle>
+            <div className="flex flex-col items-start gap-4 px-6 mt-4 text-xl">
               {title}
             </div>
           </DialogTitle>
         </DialogHeader>
         <DialogDescription asChild>
-          <div className="px-6 py-8 text-sm text-muted-foreground text-center">
+          <div className="px-6 pb-6 text-sm text-muted-foreground text-left">
             {children || description}
           </div>
         </DialogDescription>
-        <DialogFooter className="border-t px-6 py-3 flex gap-3">
+        <DialogFooter className="border-t px-6 py-5 flex gap-3">
           <Button
-            variant="outline"
+            variant="secondary"
             onClick={() => onClose(false)}
             disabled={loading}
             className="flex-1"

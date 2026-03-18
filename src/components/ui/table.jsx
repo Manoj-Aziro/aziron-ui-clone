@@ -1,105 +1,78 @@
+import * as React from 'react';
 import { cn } from '@/lib/utils';
 
-function Table({ ref, className, ...props }) {
-  return (
-    <div className="relative w-full overflow-auto">
-      <table
-        ref={ref}
-        className={cn('w-full caption-bottom text-sm', className)}
-        {...props}
-      />
-    </div>
-  );
-}
+const Table = React.forwardRef(({ className, ...props }, ref) => (
+  <div className="relative w-full">
+    <table ref={ref} className={cn('w-full caption-bottom text-sm', className)} {...props} />
+  </div>
+));
 Table.displayName = 'Table';
 
-function TableHeader({ ref, className, ...props }) {
-  return <thead ref={ref} className={cn('[&_tr]:border-b', className)} {...props} />;
-}
+const TableHeader = React.forwardRef(({ className, ...props }, ref) => (
+  <thead
+    ref={ref}
+    className={cn('sticky top-0 z-20 bg-background [&_tr]:border-b', className)}
+    {...props}
+  />
+));
 TableHeader.displayName = 'TableHeader';
 
-function TableBody({ ref, className, ...props }) {
-  return (
-    <tbody
-      ref={ref}
-      className={cn('[&_tr:last-child]:border-0', className)}
-      {...props}
-    />
-  );
-}
+const TableBody = React.forwardRef(({ className, ...props }, ref) => (
+  <tbody
+    ref={ref}
+    className={cn('[&_tr:last-child]:border-b [&_tr:hover]:bg-secondary', className)}
+    {...props}
+  />
+));
 TableBody.displayName = 'TableBody';
 
-function TableFooter({ ref, className, ...props }) {
-  return (
-    <tfoot
-      ref={ref}
-      className={cn(
-        'border-t bg-muted/50 font-medium [&>tr]:last:border-b-0',
-        className
-      )}
-      {...props}
-    />
-  );
-}
+const TableFooter = React.forwardRef(({ className, ...props }, ref) => (
+  <tfoot
+    ref={ref}
+    className={cn('border-t bg-muted/50 font-medium [&>tr]:last:border-b-0', className)}
+    {...props}
+  />
+));
 TableFooter.displayName = 'TableFooter';
 
-function TableRow({ ref, className, ...props }) {
-  return (
-    <tr
-      ref={ref}
-      className={cn(
-        'border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted',
-        className
-      )}
-      {...props}
-    />
-  );
-}
+const TableRow = React.forwardRef(({ className, ...props }, ref) => (
+  <tr
+    ref={ref}
+    className={cn('border-b transition-colors data-[state=selected]:bg-muted', className)}
+    {...props}
+  />
+));
 TableRow.displayName = 'TableRow';
 
-function TableHead({ ref, className, ...props }) {
-  return (
-    <th
-      ref={ref}
-      className={cn(
-        'h-12 px-4 text-left align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pr-0',
-        className
-      )}
-      {...props}
-    />
-  );
-}
+const TableHead = React.forwardRef(({ className, ...props }, ref) => (
+  <th
+    ref={ref}
+    className={cn(
+      'h-12 px-4 py-3 align-middle text-foreground bg-background whitespace-nowrap text-sm font-normal',
+      'first:text-left last:text-right last:justify-end',
+      className
+    )}
+    {...props}
+  />
+));
 TableHead.displayName = 'TableHead';
 
-function TableCell({ ref, className, ...props }) {
-  return (
-    <td
-      ref={ref}
-      className={cn('p-4 align-middle [&:has([role=checkbox])]:pr-0', className)}
-      {...props}
-    />
-  );
-}
+const TableCell = React.forwardRef(({ className, ...props }, ref) => (
+  <td
+    ref={ref}
+    className={cn(
+      'p-4 align-middle px-4 py-3 font-light',
+      'first:justify-start last:justify-end',
+      className
+    )}
+    {...props}
+  />
+));
 TableCell.displayName = 'TableCell';
 
-function TableCaption({ ref, className, ...props }) {
-  return (
-    <caption
-      ref={ref}
-      className={cn('mt-4 text-sm text-muted-foreground', className)}
-      {...props}
-    />
-  );
-}
+const TableCaption = React.forwardRef(({ className, ...props }, ref) => (
+  <caption ref={ref} className={cn('mt-4 text-sm text-foreground', className)} {...props} />
+));
 TableCaption.displayName = 'TableCaption';
 
-export {
-  Table,
-  TableHeader,
-  TableBody,
-  TableFooter,
-  TableHead,
-  TableRow,
-  TableCell,
-  TableCaption,
-};
+export { Table, TableHeader, TableBody, TableFooter, TableHead, TableRow, TableCell, TableCaption };
