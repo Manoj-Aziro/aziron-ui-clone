@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { IconDotsVertical, IconFolderCode } from '@tabler/icons-react';
 
@@ -19,7 +19,10 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip';
 import { ResizableLayout } from '@/layouts/resize-layout';
+import { useAppDispatch } from '@/hooks/useRedux';
+import { resolveHistorySelection } from '@/lib/conv-hist-utils';
 import { cn } from '@/lib/utils';
+import { setAgentConversationHistory } from '@/redux/slices/chatSlice';
 import { getAgents } from '@/services/apiService';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { useSuspenseQuery } from '@tanstack/react-query';
@@ -28,6 +31,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Edit, Plus } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ProviderIcon } from '@/components/icons/provider-icon';
+import { toast } from 'sonner';
 
 function formatCreatedDate(value) {
   if (!value) {
@@ -275,9 +279,68 @@ ErrorFallback.propTypes = {
 };
 
 export default function Agents() {
-  const { selectedAgent, clearAgentSelection, openCreateAgentDialog } = useAgentSidebar();
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { selectedAgent, clearAgentSelection, openCreateAgentDialog, selectAgent } =
+    useAgentSidebar();
+  const pendingHistorySelection = location.state?.pendingHistorySelection;
 
   const isSidebarOpen = Boolean(selectedAgent);
+
+  useEffect(() => {
+    if (!pendingHistorySelection?.id) {
+      return;
+    }
+
+    let isCancelled = false;
+
+    navigate(
+      {
+        pathname: location.pathname,
+        search: location.search,
+      },
+      {
+        replace: true,
+        state: null,
+      }
+    );
+
+    const openPendingConversation = async () => {
+      try {
+        const selection = await resolveHistorySelection(pendingHistorySelection);
+
+        if (!selection || isCancelled) {
+          return;
+        }
+
+        selectAgent(selection.agent);
+        dispatch(
+          setAgentConversationHistory({
+            agentId: selection.agent.id,
+            messages: selection.normalizedMessages,
+            conversationId: selection.conversationData.id,
+          })
+        );
+      } catch (error) {
+        console.error('Failed to open pending conversation history', error);
+        toast.error(error?.message || 'Failed to load conversation history.');
+      }
+    };
+
+    openPendingConversation();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [
+    dispatch,
+    location.pathname,
+    location.search,
+    navigate,
+    pendingHistorySelection,
+    selectAgent,
+  ]);
 
   return (
     <ResizableLayout>

@@ -5,6 +5,43 @@ import { sortTopFiveConversations } from '@/components/agent/utils';
 import { setAgentConversationHistory } from '@/redux/slices/chatSlice';
 import { normalizeConversationMessages } from '@/utils/conversation-util';
 
+export async function resolveHistorySelection(historyItem) {
+  if (!historyItem?.id) {
+    return null;
+  }
+
+  const response = await getConversationDetail(historyItem.id);
+  const conversationData = response?.data ?? response;
+  const isAgentMatch = conversationData?.agent_id === historyItem.agent_id;
+
+  if (!conversationData || !isAgentMatch) {
+    throw new Error('Conversation not available for this agent.');
+  }
+
+  let cachedAgents = queryClient.getQueryData(['agents']);
+
+  if (!cachedAgents) {
+    const { data } = await getAgents();
+
+    cachedAgents = Array.isArray(data) ? data : [];
+    queryClient.setQueryData(['agents'], cachedAgents);
+  }
+
+  const cachedAgent = cachedAgents.find((agent) => agent.id === historyItem.agent_id);
+
+  if (!cachedAgent) {
+    throw new Error('Agent associated with this conversation is not available.');
+  }
+
+  const normalizedMessages = normalizeConversationMessages(conversationData);
+
+  return {
+    agent: cachedAgent,
+    conversationData,
+    normalizedMessages,
+  };
+}
+
 export async function handleHistorySelect(
   historyItem,
   dispatch,
@@ -17,48 +54,36 @@ export async function handleHistorySelect(
   }
 
   try {
-    // If we're not on the Agents page, navigate there so the agent sidebar and chat are visible
     if (typeof currentPath === 'string' && !currentPath.startsWith('/agents')) {
-      navigate('/agents');
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      navigate('/agents', {
+        state: {
+          pendingHistorySelection: {
+            id: historyItem.id,
+            agent_id: historyItem.agent_id,
+          },
+        },
+      });
+      return;
     }
 
-    const response = await getConversationDetail(historyItem.id);
+    const selection = await resolveHistorySelection(historyItem);
 
-    let cachedAgents = queryClient.getQueryData(['agents']);
-
-    if (!cachedAgents) {
-      const { data } = await getAgents();
-
-      cachedAgents = Array.isArray(data) ? data : [];
+    if (!selection) {
+      return;
     }
 
-    const cachedAgent = cachedAgents?.find((agent) => agent.id === historyItem.agent_id);
-
-    if (!cachedAgent) {
-      return toast.error('Agent associated with this conversation is not available.');
-    }
-
-    selectAgent(cachedAgent);
-
-    const conversationData = response?.data ?? response;
-    const isAgentMatch = conversationData?.agent_id === historyItem.agent_id;
-
-    if (!conversationData || !isAgentMatch) {
-      return toast.error('Conversation not available for this agent.');
-    }
-    const normalizedMessages = normalizeConversationMessages(conversationData);
+    selectAgent(selection.agent);
 
     dispatch(
       setAgentConversationHistory({
         agentId: historyItem.agent_id,
-        messages: normalizedMessages,
-        conversationId: conversationData.id,
+        messages: selection.normalizedMessages,
+        conversationId: selection.conversationData.id,
       })
     );
   } catch (error) {
     console.error('Failed to load conversation history', error);
-    toast.error('Failed to load conversation history.');
+    toast.error(error?.message || 'Failed to load conversation history.');
   }
 }
 
