@@ -117,18 +117,6 @@ export default function CurrencyRates() {
     return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long' });
   };
 
-  const tableData = useMemo(() => {
-    return (rates || []).map((rate) => ({
-      month: rate.month,
-      currency_code: rate.currency_code || rate.currency || '-',
-      conversion_rate: rate.conversion_rate ?? rate.rate ?? 0,
-      status: rate.status || 'active',
-      created_at: rate.created_at || null,
-      updated_at: rate.updated_at || null,
-      updated_by: rate.updated_by || 'System',
-    }));
-  }, [rates]);
-
   const csvData = useMemo(() => {
     return (rates || []).map((rate) => ({
       Month: formatMonth(rate.month),
@@ -137,7 +125,6 @@ export default function CurrencyRates() {
         rate.conversion_rate ?? rate.rate ?? 0,
         RATE_INPUT_OPTIONS
       ).toFixed(2),
-      Status: rate.status || 'active',
       'Created At': rate.created_at
         ? new Date(rate.created_at).toLocaleDateString('en-US', {
             year: 'numeric',
@@ -281,7 +268,7 @@ export default function CurrencyRates() {
   ];
 
   const table = useReactTable({
-    data: tableData,
+    data: rates,
     columns,
     state: { sorting },
     onSortingChange: setSorting,
@@ -324,7 +311,7 @@ export default function CurrencyRates() {
             <Skeleton key={i} className="h-12 w-full" />
           ))}
         </div>
-      ) : tableData.length === 0 ? (
+      ) : rates.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
             <EmptyMedia variant="icon">

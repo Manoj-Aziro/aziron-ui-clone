@@ -211,93 +211,25 @@ export default function InvoiceList() {
 
   const csvData = useMemo(() => {
     return (sortedInvoices || []).map((invoice) => ({
-      'Invoice Number': invoice.invoice_number || '',
-      'Invoice Date': invoice.invoice_date
+      'Invoice #': invoice.invoice_number || '',
+      Date: invoice.invoice_date
         ? new Date(invoice.invoice_date).toLocaleDateString('en-US', {
             year: 'numeric',
             month: 'short',
             day: 'numeric',
           })
         : '',
-      Customer: invoice.customer?.name || '',
-      Project: invoice.project?.name || '',
-      Month: invoice.month || '',
-      'Invoiced Until': invoice.invoiced_until
-        ? new Date(invoice.invoiced_until).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })
-        : '',
-      'PO Number': invoice.po_number || '',
-      'Number of Resources': invoice.num_resources || '',
-      Currency: invoice.currency || '',
-      'Gross Revenue': parseDecimalInputOrZero(
-        invoice.gross_revenue ?? 0,
-        MONEY_INPUT_OPTIONS
-      ).toFixed(2),
-      'Reimbursement Amount': parseDecimalInputOrZero(
-        invoice.reimbursement_amount ?? 0,
-        MONEY_INPUT_OPTIONS
-      ).toFixed(2),
-      'GST Amount': parseDecimalInputOrZero(invoice.gst_amount ?? 0, MONEY_INPUT_OPTIONS).toFixed(
-        2
-      ),
-      'Total Invoice Value': parseDecimalInputOrZero(
-        invoice.total_invoice_value ?? 0,
-        MONEY_INPUT_OPTIONS
-      ).toFixed(2),
-      'Credit Period (Days)': invoice.credit_period_days || '',
-      'Revenue (USD)': parseDecimalInputOrZero(
-        invoice.revenue_usd ?? 0,
-        MONEY_INPUT_OPTIONS
-      ).toFixed(2),
-      'Team Category': invoice.team_category || '',
-      'Billing Book': invoice.billing_book || '',
-      Division: invoice.division || '',
-      Status: invoice.status || '',
-      Remarks: invoice.remarks || '',
-      'Sale Value': parseDecimalInputOrZero(invoice.sale_value ?? 0, MONEY_INPUT_OPTIONS).toFixed(
-        2
-      ),
-      'Aging Bracket': invoice.aging_bracket || '',
-      'Due Date': invoice.due_date
-        ? new Date(invoice.due_date).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })
-        : '',
-      'Received Amount': parseDecimalInputOrZero(
-        invoice.received_amount ?? 0,
-        MONEY_INPUT_OPTIONS
-      ).toFixed(2),
-      'Total Amount': parseDecimalInputOrZero(
-        invoice.total_amount ?? 0,
-        MONEY_INPUT_OPTIONS
-      ).toFixed(2),
-      'Outstanding Amount': parseDecimalInputOrZero(
+      Customer: getInvoiceCustomerName(invoice, customers),
+      Project: getInvoiceProjectName(invoice, projects),
+      Amount: parseDecimalInputOrZero(invoice.total_amount ?? 0, MONEY_INPUT_OPTIONS).toFixed(2),
+      Outstanding: parseDecimalInputOrZero(
         invoice.outstanding_amount ?? 0,
         MONEY_INPUT_OPTIONS
       ).toFixed(2),
-      'Created By': invoice.created_by || '',
-      'Updated By': invoice.updated_by || '',
-      'Created At': invoice.created_at
-        ? new Date(invoice.created_at).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })
-        : '',
-      'Updated At': invoice.updated_at
-        ? new Date(invoice.updated_at).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })
-        : '',
+      Aging: getInvoiceAgeDays(invoice) || 0,
+      Status: invoice.status || '',
     }));
-  }, [sortedInvoices]);
+  }, [sortedInvoices, customers, projects]);
 
   const columns = [
     columnHelper.accessor('invoice_number', {

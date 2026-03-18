@@ -235,30 +235,23 @@ export default function Projects() {
   };
 
   const csvData = useMemo(() => {
-    return (projects || []).map((project) => ({
-      'Project Name': project.name || '',
-      'Customer': project.customer?.name || '',
-      'GST Applicable': project.gst_applicable ? 'Yes' : 'No',
-      'GST Percentage': project.gst_percentage || 0,
-      'Credit Period (Days)': project.credit_period_days || '',
-      'Status': project.status || 'active',
-      'Created By': project.created_by || '',
-      'Created At': project.created_at
-        ? new Date(project.created_at).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })
-        : '',
-      'Updated At': project.updated_at
-        ? new Date(project.updated_at).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })
-        : '',
-    }));
-  }, [projects]);
+    return (projects || []).map((project) => {
+      const customerName = project.customer?.name || getCustomerNameById(project.customer_id);
+      const billingType =
+        project.billing_type === 'time_and_material' ? 'Time & Material' : 'Fixed Price';
+      const gstDisplay = project.gst_applicable ? `Yes (${project.gst_percentage || 0}%)` : 'No';
+
+      return {
+        ProjectName: project.name || '',
+        Code: project.project_code || '',
+        Customer: customerName,
+        BillingType: billingType,
+        GST: gstDisplay,
+        CreditPeriodDays: project.credit_period_days || '',
+        Status: normalizeProjectStatus(project),
+      };
+    });
+  }, [projects, customers]);
 
   const updateAutoProjectCode = (projectName, customerId) => {
     if (isProjectCodeManuallyEdited) return;

@@ -220,47 +220,19 @@ export default function Customers() {
 
   // Create normalized CSV data from customers (don't touch original customers data)
   const csvData = useMemo(() => {
-    return (customers || []).map((customer) => ({
-      'Customer Name': customer.name || '',
-      'Billing Book': customer.billing_book || '',
-      'Division': customer.division || '',
-      'Line of Business': customer.team_category || '',
-      'Credit Period (Days)': customer.credit_period_days || '',
-      'GST Applicable': customer.is_gst_applicable ? 'Yes' : 'No',
-      'GST Percentage': customer.gst_percentage || 0,
-      'Supported Currencies': (customer.supported_currencies || []).join(', ') || '',
-      'MSA Start Date': customer.msa_start_date
-        ? new Date(customer.msa_start_date).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })
-        : '',
-      'MSA End Date': customer.msa_end_date
-        ? new Date(customer.msa_end_date).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })
-        : '',
-      'Status': customer.status === 'active' ? 'Active' : 'Inactive',
-      'Created By': customer.created_by || '',
-      'Updated By': customer.updated_by || '',
-      'Created At': customer.created_at
-        ? new Date(customer.created_at).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })
-        : '',
-      'Updated At': customer.updated_at
-        ? new Date(customer.updated_at).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })
-        : '',
-    }));
+    return (customers || []).map((customer) => {
+      const currencies = getCustomerCurrencies(customer);
+
+      return {
+        Name: customer.name || '',
+        BillingBook: customer.billing_book || '',
+        Division: customer.division || '',
+        TeamCategory: customer.team_category || '',
+        Currencies: currencies.length ? currencies.join(', ') : '',
+        Email: customer.primary_contact_email || customer.email || '',
+        Status: customer.status === 'active' ? 'Active' : 'Inactive',
+      };
+    });
   }, [customers]);
 
   const handleCreate = () => {
