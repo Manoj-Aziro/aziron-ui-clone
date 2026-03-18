@@ -324,7 +324,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     return () => {
       isMounted = false;
     };
-  }, [agent?.id, authenticatedUserId, isFlowContext]);
+  }, [agent?.id, authenticatedUserId, isFlowContext, conversationId]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -1194,16 +1194,17 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 <TooltipContent side="top">Start new conversation</TooltipContent>
                               </Tooltip>
 
-                              {!isFlowContext && conversationHistory?.items?.length ? (
-                                <HistoryPopover
-                                  isHistoryOpen={isHistoryOpen}
-                                  setIsHistoryOpen={setIsHistoryOpen}
-                                  conversationHistory={conversationHistory}
-                                  handleHistorySelect={handleHistorySelect}
-                                  historyLoadingId={historyLoadingId}
-                                  historyError={historyError}
-                                />
-                              ) : null}
+                              {!isFlowContext &&
+                                (conversationHistory.items.length > 0 || conversationId) && (
+                                  <HistoryPopover
+                                    isHistoryOpen={isHistoryOpen}
+                                    setIsHistoryOpen={setIsHistoryOpen}
+                                    conversationHistory={conversationHistory}
+                                    handleHistorySelect={handleHistorySelect}
+                                    historyLoadingId={historyLoadingId}
+                                    historyError={historyError}
+                                  />
+                                )}
                             </div>
 
                             <div className="flex gap-2">
