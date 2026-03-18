@@ -2,7 +2,7 @@ import { CONV_HISTORY } from '@/constants';
 import { queryClient } from '@/lib/queryUtils';
 import { cn } from '@/lib/utils';
 import { setAgentConversationHistory } from '@/redux/slices/chatSlice';
-import { getConversationDetail, getConversationHistory } from '@/services/apiService';
+import { getAgents, getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { useQuery } from '@tanstack/react-query';
 import { useDispatch } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -32,13 +32,18 @@ async function handleHistorySelect(historyItem, dispatch, selectAgent, navigate,
     // If we're not on the Agents page, navigate there so the agent sidebar and chat are visible
     if (typeof currentPath === 'string' && !currentPath.startsWith('/agents')) {
       navigate('/agents');
+      await new Promise((resolve) => setTimeout(resolve, 300));
     }
-
-    await new Promise((resolve) => setTimeout(resolve, 300));
 
     const response = await getConversationDetail(historyItem.id);
 
-    const cachedAgents = queryClient.getQueryData(['agents']);
+    let cachedAgents = queryClient.getQueryData(['agents']);
+
+    if (!cachedAgents) {
+      const { data } = await getAgents();
+
+      cachedAgents = Array.isArray(data) ? data : [];
+    }
 
     const cachedAgent = cachedAgents?.find((agent) => agent.id === historyItem.agent_id);
 

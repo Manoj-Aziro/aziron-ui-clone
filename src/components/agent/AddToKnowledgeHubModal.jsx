@@ -19,7 +19,6 @@ import apiClient from '@/lib/apiClient';
 import { StorageIcon } from '@/components/icons/sidebar-icons';
 import { toggleModal, setTabValue, addFilesFromFolders } from '@/redux/slices/kHubSlice';
 import { useDispatch } from 'react-redux';
-import { queryClient } from '@/main';
 import { KHUB_RESOURCES } from '@/constants';
 import {
   DEFAULT_CHUNK_OVERLAP,
@@ -31,6 +30,7 @@ import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { tabsList } from '@/components/knowledge-hub/comp/tabs-list';
 import { initDB, storeFile } from '@/components/knowledge-hub/utils';
 import { DB_NAME } from '@/constants';
+import { queryClient } from '@/lib/queryUtils';
 
 /**
  * AddToKnowledgeHubModal Component
