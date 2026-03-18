@@ -1,11 +1,10 @@
-import * as React from 'react';
 import { Calendar } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
 const isPickerInputType = (type) => type === 'date' || type === 'month';
 
-function Input({ ref, className, type, onClick, ...props }) {
+function Input({ ref, className, type, onClick, isError = false, ...props }) {
   const handleClick = (event) => {
     onClick?.(event);
     if (event.defaultPrevented || !isPickerInputType(type)) return;
@@ -27,6 +26,8 @@ function Input({ ref, className, type, onClick, ...props }) {
         'flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
         isPickerInputType(type) &&
           'peer cursor-pointer pr-10 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0',
+        isError &&
+          'border-destructive focus-visible:ring-0 focus-visible:ring-destructive text-destructive placeholder:text-destructive',
         className
       )}
       ref={ref}

@@ -1,7 +1,8 @@
-import { tabsList } from '@/components/knowledge-hub/comp/tabs-list';
 import { removeDb } from '@/components/knowledge-hub/utils';
 import { DB_NAME } from '@/constants';
 import { createSlice } from '@reduxjs/toolkit';
+
+const DEFAULT_TAB = 'upload';
 
 const initialState = {
   /**
@@ -12,10 +13,12 @@ const initialState = {
   isModalOpen: false,
   isInitialPage: false,
   resourcesData: [],
-  tabValue: tabsList[0].val,
+  tabValue: DEFAULT_TAB,
   resource: null,
   fileValidationError: null,
   isLoading: false,
+  selectedHubs: [],
+  selectionResetToken: 0,
 };
 
 const kHubSlice = createSlice({
@@ -29,7 +32,7 @@ const kHubSlice = createSlice({
       const tableData = state.tableData.filter((obj) => action.payload !== obj.id);
 
       if (tableData.length === 0) {
-        state.tabValue = tabsList[0].val;
+        state.tabValue = DEFAULT_TAB;
       }
 
       state.tableData = tableData;
@@ -46,7 +49,7 @@ const kHubSlice = createSlice({
         state.tableData = [];
         removeDb(DB_NAME);
         state.resource = null;
-        state.tabValue = tabsList[0].val;
+        state.tabValue = DEFAULT_TAB;
         state.fileValidationError = null;
       }
       state.isModalOpen = action.payload;
@@ -69,6 +72,12 @@ const kHubSlice = createSlice({
     setIsLoading(state, action) {
       state.isLoading = action.payload;
     },
+    setSelectedHubs(state, action) {
+      state.selectedHubs = action.payload || [];
+    },
+    incrementSelectionResetToken(state) {
+      state.selectionResetToken += 1;
+    },
   },
 });
 
@@ -84,6 +93,8 @@ export const {
   setResource,
   setFileValidationError,
   setIsLoading,
+  setSelectedHubs,
+  incrementSelectionResetToken,
 } = kHubSlice.actions;
 
 export default kHubSlice.reducer;

@@ -169,7 +169,7 @@ export default function EditAgent() {
   return (
     <EditAgentWizardContext.Provider value={providerValue}>
       <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
-        <StepHeader steps={WIZARD_STEPS} currentStepIndex={currentStepIndex} title="Edit Agent" />
+        <StepHeader steps={WIZARD_STEPS} currentStepIndex={currentStepIndex} title="Update Agent" />
 
         <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
           <div
@@ -192,7 +192,7 @@ export default function EditAgent() {
         <StepNavigator
           isFirstStep={currentStepIndex === 0}
           isFinalStep={isFinalStep}
-          finalLabel="Edit Agent"
+          finalLabel="Update Agent"
           onNext={handleNext}
           onBack={handleBack}
           isNextDisabled={isNextDisabled}

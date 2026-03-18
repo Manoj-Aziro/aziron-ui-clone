@@ -14,12 +14,7 @@ import { Button } from '@/components/ui/button';
 import { getFlows, createFlow, updateFlow } from '@/services/apiService';
 import { toast } from 'sonner';
 import { ResizableLayout } from '@/layouts/resize-layout';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 const unwrapFlowPayload = (payload) => {
   if (!payload || typeof payload !== 'object') {
@@ -39,15 +34,15 @@ function FlowsSkeleton() {
       {Array.from({ length: 10 }).map((_, index) => (
         <Card
           key={index}
-          className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border"
+          className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary"
         >
           <CardHeader className="flex flex-row items-start gap-3 p-2">
             <div className="flex-1 space-y-2 min-w-0">
-              <Skeleton className="h-5 w-2/3" />
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-4/5" />
+              <Skeleton className="h-5 w-2/3 bg-secondary" />
+              <Skeleton className="h-4 w-full bg-secondary" />
+              <Skeleton className="h-4 w-4/5 bg-secondary" />
             </div>
-            <Skeleton className="h-6 w-6 rounded-md" />
+            <Skeleton className="h-6 w-6 rounded-md bg-secondary" />
           </CardHeader>
 
           <CardFooter className="flex items-center justify-between border-t border-border p-2">
@@ -78,7 +73,7 @@ function Flows() {
   const [selectedFlowVersion, setSelectedFlowVersion] = useState(null);
   const autoOpenedFlowChatRef = useRef(null);
 
-  const isCreatePage = location.pathname === '/flows/create';
+  const isCreatePage = location.pathname === '/create-flow';
   const isEditPage = location.pathname.includes('/edit');
   const isBuilderView = isCreatePage || isEditPage;
   const preloadedFlowData = isEditPage ? location.state?.flowData : null;
@@ -190,7 +185,7 @@ function Flows() {
   }, [flowId, preloadedFlowData?.latest_version, preloadedFlowData?.latestVersion]);
 
   const handleCreateFlow = useCallback(() => {
-    navigate('/flows/create');
+    navigate('/create-flow');
   }, [navigate]);
 
   const handleOpenFlow = useCallback(
@@ -273,12 +268,12 @@ function Flows() {
 
   const isFlowSidebarOpen = Boolean(
     isBuilderView &&
-      flowId &&
-      isAgentSidebarOpen &&
-      selectedAgent &&
-      selectedAgent.isFlow &&
-      String(selectedAgent.id) === String(flowId) &&
-      rightSidebarContainerRef?.current
+    flowId &&
+    isAgentSidebarOpen &&
+    selectedAgent &&
+    selectedAgent.isFlow &&
+    String(selectedAgent.id) === String(flowId) &&
+    rightSidebarContainerRef?.current
   );
 
   const hasFlows = flows.length > 0;
@@ -326,7 +321,7 @@ function Flows() {
         </div>
         {hasFlows && (
           <div className="flex gap-2">
-            <Button variant="outline" onClick={handleCreateFlow}>
+            <Button variant="primary" onClick={handleCreateFlow}>
               <Plus className="h-4 w-4" />
               Create Flow
             </Button>
@@ -360,105 +355,110 @@ function Flows() {
       {!loading && hasFlows && (
         <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
           {flows.map((flow) => (
-            <Card
-              key={flow.id}
-              className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border cursor-pointer transition-colors hover:bg-accent/20"
-              role="button"
-              tabIndex={0}
-              onClick={() => handleOpenFlow(flow)}
-              onKeyDown={(event) => {
-                if (event.currentTarget !== event.target) {
-                  return;
-                }
-
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  handleOpenFlow(flow);
-                }
-              }}
-            >
-              <CardHeader className="flex flex-col gap-3 p-2">
-                <div className="flex flex-row items-start justify-between gap-2">
-                  <CardTitle className="text-lg font-semibold flex-1">
-                    {flow.name || 'Untitled Flow'}
-                  </CardTitle>
-
-                  {/* VERSION AND OPTIONS MENU */}
-                  <div className="flex items-start gap-2">
-                    <span className="text-xs px-2 py-1 rounded-xl border border-border text-muted-foreground">
-                      {flow.version
-                        ? flow.version.startsWith('v')
-                          ? flow.version
-                          : `v${flow.version}`
-                        : 'v1.0.0'}
-                    </span>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label="More options"
-                          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50"
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          <IconDotsVertical className="h-4 w-4" />
-                        </button>
-                      </DropdownMenuTrigger>
-
-                      <DropdownMenuContent
-                        align="end"
-                        className="rounded-md bg-neutral-900 border border-neutral-800 text-center"
-                      >
-                        <DropdownMenuItem
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            handleOpenFlow(flow);
-                          }}
-                          className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
-                        >
-                          Execute
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            // TODO: Add delete functionality
-                          }}
-                          className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
-                        >
-                          Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </div>
-
-                <CardDescription className="line-clamp-3 leading-5 break-words w-full">
-                  {flow.description || 'No description available'}
-                </CardDescription>
-              </CardHeader>
-
-              <CardFooter className="flex items-center justify-between border-t border-border p-2 min-w-0">
-                <span className="text-xs text-muted-foreground truncate">
-                  Start node:{' '}
-                  <span className="text-foreground font-medium">
-                    {flow.start_node || flow.startNode || 'Not set'}
-                  </span>
-                </span>
-                <span className="text-xs text-muted-foreground truncate">
-                  {flow.nodes?.length || 0} steps • Updated{' '}
-                  {flow.updated_at || flow.updatedAt
-                    ? new Date(flow.updated_at || flow.updatedAt).toLocaleDateString('en-GB', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                      })
-                    : 'N/A'}
-                </span>
-              </CardFooter>
-            </Card>
+            <FlowCard key={flow.id} flow={flow} handleOpenFlow={handleOpenFlow} />
           ))}
         </div>
       )}
     </section>
+  );
+}
+
+function FlowCard({ flow, handleOpenFlow }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card
+      key={flow.id}
+      className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary cursor-pointer transition-colors hover:bg-accent/20"
+      role="button"
+      tabIndex={0}
+      onClick={() => handleOpenFlow(flow)}
+      onKeyDown={(event) => {
+        if (event.currentTarget !== event.target) {
+          return;
+        }
+
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          handleOpenFlow(flow);
+        }
+      }}
+    >
+      <CardHeader className="flex flex-col gap-3 p-2">
+        <div className="flex flex-row items-start justify-between gap-2">
+          <CardTitle className="text-lg font-semibold flex-1">
+            {flow.name || 'Untitled Flow'}
+          </CardTitle>
+
+          {/* VERSION AND OPTIONS MENU */}
+          <div className="flex items-start gap-2">
+            <span className="text-xs px-2 py-1 rounded-xl border border-border text-muted-foreground">
+              {flow.version
+                ? flow.version.startsWith('v')
+                  ? flow.version
+                  : `v${flow.version}`
+                : 'v1.0.0'}
+            </span>
+            <Popover open={open} onOpenChange={setOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="More options"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground hover:opacity-80"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <IconDotsVertical className="h-4 w-4" />
+                </button>
+              </PopoverTrigger>
+
+              <PopoverContent align="end" className="w-36 p-1" style={{ zIndex: 200 }}>
+                <button
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    handleOpenFlow(flow);
+                  }}
+                  className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+                >
+                  Execute
+                </button>
+
+                <button
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    // TODO: Add delete functionality
+                  }}
+                  className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+                >
+                  Delete
+                </button>
+              </PopoverContent>
+            </Popover>
+          </div>
+        </div>
+
+        <CardDescription className="line-clamp-3 leading-5 break-words w-full">
+          {flow.description || 'No description available'}
+        </CardDescription>
+      </CardHeader>
+
+      <CardFooter className="flex items-center justify-between border-t border-border p-2 min-w-0">
+        <span className="text-xs text-muted-foreground truncate">
+          Start node:{' '}
+          <span className="text-foreground font-medium">
+            {flow.start_node || flow.startNode || 'Not set'}
+          </span>
+        </span>
+        <span className="text-xs text-muted-foreground truncate">
+          {flow.nodes?.length || 0} steps • Updated{' '}
+          {flow.updated_at || flow.updatedAt
+            ? new Date(flow.updated_at || flow.updatedAt).toLocaleDateString('en-GB', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              })
+            : 'N/A'}
+        </span>
+      </CardFooter>
+    </Card>
   );
 }
 

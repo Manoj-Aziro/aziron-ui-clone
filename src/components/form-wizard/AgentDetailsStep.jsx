@@ -209,6 +209,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                     updateState('name', event.target.value);
                   }}
                   aria-invalid={Boolean(formErrors.name)}
+                  isError={formErrors.name}
                 />
               </FormControl>
               <StepFieldHint
@@ -240,6 +241,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                     updateState('description', event.target.value);
                   }}
                   aria-invalid={Boolean(formErrors.description)}
+                  isError={formErrors.description}
                 />
               </FormControl>
               <StepFieldHint
@@ -271,6 +273,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                     updateState('systemPrompt', event.target.value);
                   }}
                   aria-invalid={Boolean(formErrors.systemPrompt)}
+                  isError={formErrors.systemPrompt}
                 />
               </FormControl>
               <StepFieldHint
@@ -294,7 +297,11 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                 <FormLabel htmlFor="llm-provider">LLM provider</FormLabel>
                 <FormControl>
                   <Select value={field.value || ''} onValueChange={handleProviderChange}>
-                    <SelectTrigger id="llm-provider" className="w-full">
+                    <SelectTrigger
+                      id="llm-provider"
+                      className="w-full"
+                      isError={formErrors.llmProvider}
+                    >
                       <SelectValue placeholder="Select provider" />
                     </SelectTrigger>
                     <SelectContent>
@@ -327,32 +334,32 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
             render={({ field }) => (
               <FormItem className="flex-1 space-y-2">
                 <FormLabel htmlFor="llm-model">LLM model</FormLabel>
-                <FormControl>
-                  <Select
-                    value={field.value || ''}
-                    onValueChange={(value) => {
-                      field.onChange(value);
-                      updateState('llmModel', value);
-                    }}
-                    disabled={!provider}
-                  >
-                    <SelectTrigger id="llm-model" className="w-full">
-                      <SelectValue
-                        placeholder={provider ? 'Select model' : 'Select provider first'}
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectLabel>Models</SelectLabel>
-                        {models.map((model) => (
-                          <SelectItem key={model} value={model}>
-                            {model}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </FormControl>
+                {/* <FormControl> */}
+                <Select
+                  value={field.value || ''}
+                  onValueChange={(value) => {
+                    field.onChange(value);
+                    updateState('llmModel', value);
+                  }}
+                  disabled={!provider}
+                >
+                  <SelectTrigger id="llm-model" className="w-full" isError={formErrors.llmModel}>
+                    <SelectValue
+                      placeholder={provider ? 'Select model' : 'Select provider first'}
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectLabel>Models</SelectLabel>
+                      {models.map((model) => (
+                        <SelectItem key={model} value={model}>
+                          {model}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                {/* </FormControl> */}
                 <StepFieldHint
                   message={formErrors.llmModel?.message}
                   showValidation={shouldShowValidation('llmModel')}
@@ -387,7 +394,11 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                         updateState('llmApiToken', value);
                       }}
                     >
-                      <SelectTrigger id="llm-api-token" className="w-full">
+                      <SelectTrigger
+                        id="llm-api-token"
+                        className="w-full"
+                        isError={formErrors.llmApiToken}
+                      >
                         <SelectValue placeholder="Select token" />
                       </SelectTrigger>
                       <SelectContent>
@@ -551,11 +562,11 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               </div>
 
               {(form.getValues('quickPrompts') || []).length > 0 && (
-                <div className="border rounded-lg pb-6 pt-2">
+                <div className="border rounded-lg pb-6 pt-2 space-y-4">
                   {(form.getValues('quickPrompts') || []).map((item, index) => (
-                    <div key={index} className="px-3 py-3">
+                    <div key={index} className="px-3">
                       <div className="flex flex-col md:flex-row items-start gap-2 relative">
-                        <div className="w-full md:w-40 relative min-h-[60px]">
+                        <div className="w-full md:w-40 relative">
                           <Input
                             placeholder="Label"
                             value={item.label}
@@ -586,6 +597,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                               setQuickPromptsTouched(newTouched);
                               form.trigger('quickPrompts');
                             }}
+                            isError={quickPromptsTouched[index]?.label && !item.label?.trim()}
                           />
                           {quickPromptsTouched[index]?.label && !item.label?.trim() && (
                             <p className="absolute px-1 text-sm text-destructive mt-1">
@@ -593,7 +605,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                             </p>
                           )}
                         </div>
-                        <div className="flex-1 w-full relative min-h-[60px]">
+                        <div className="flex-1 w-full relative">
                           <Input
                             placeholder="Prompt text"
                             value={item.prompt}
@@ -624,11 +636,10 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                               setQuickPromptsTouched(newTouched);
                               form.trigger('quickPrompts');
                             }}
+                            isError={quickPromptsTouched[index]?.prompt && !item.prompt?.trim()}
                           />
                           {quickPromptsTouched[index]?.prompt && !item.prompt?.trim() && (
-                            <p className="absolute px-1 text-sm text-destructive mt-1">
-                              Prompt is required
-                            </p>
+                            <p className="px-1 text-sm text-destructive mt-1">Prompt is required</p>
                           )}
                         </div>
                         <Button
@@ -649,7 +660,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                               form.clearErrors('quickPrompts');
                             }
                           }}
-                          className="flex-shrink-0 w-full md:w-auto self-center"
+                          className="flex-shrink-0 w-full md:w-auto self-start"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>

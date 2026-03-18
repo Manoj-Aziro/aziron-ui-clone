@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Download, Filter } from 'lucide-react';
+import { Filter } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   createColumnHelper,
@@ -16,6 +16,7 @@ import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 import { CurrencySelector } from '@/components/invoice/CurrencySelector';
 import { formatCurrency } from '@/services/invoiceApiService';
+import { parseDecimalInputOrZero } from '@/lib/decimalInput';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -32,8 +33,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const columnHelper = createColumnHelper();
+const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 export default function AgingReport() {
   const dispatch = useDispatch();
@@ -93,17 +96,70 @@ export default function AgingReport() {
     fetchReportData(filters, viewMode, agingPagination);
   }, [agingPagination, fetchReportData, filters, viewMode]);
 
-  const exportToExcel = () => {
-    toast.info('Export feature coming soon');
-    // TODO: Implement Excel export
-  };
-
   const handleApplyFilters = () => {
     const nextPagination =
       viewMode === 'detail' ? { ...agingPagination, page: 1 } : agingPagination;
     dispatch(setAgingPage(1)); // Reset to first page on filter change
     fetchReportData(filters, viewMode, nextPagination);
   };
+
+  const csvData = useMemo(() => {
+    if (!reportData) return [];
+
+    // Export based on current view mode
+    if (viewMode === 'summary' && reportData.buckets && reportData.buckets.length > 0) {
+      return reportData.buckets.map((bucket) => ({
+        'Aging Bucket': bucket.bucket || '',
+        'Invoice Count': bucket.count || 0,
+        'Total Amount': parseDecimalInputOrZero(
+          bucket.total_amount ?? 0,
+          MONEY_INPUT_OPTIONS
+        ).toFixed(2),
+        Currency: reportData.currency || 'USD',
+        'As Of Date': reportData.as_of_date
+          ? new Date(reportData.as_of_date).toLocaleDateString('en-US', {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            })
+          : '',
+      }));
+    }
+
+    if (viewMode === 'detail' && reportData.invoices && reportData.invoices.length > 0) {
+      return reportData.invoices.map((invoice) => ({
+        'Invoice Number': invoice.invoice_number || '',
+        Customer: invoice.customer_name || '',
+        'Invoice Date': invoice.invoice_date
+          ? new Date(invoice.invoice_date).toLocaleDateString('en-US', {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            })
+          : '',
+        'Due Date': invoice.due_date
+          ? new Date(invoice.due_date).toLocaleDateString('en-US', {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            })
+          : '',
+        'Total Amount': parseDecimalInputOrZero(
+          invoice.total_amount ?? 0,
+          MONEY_INPUT_OPTIONS
+        ).toFixed(2),
+        'Outstanding Amount': parseDecimalInputOrZero(
+          invoice.outstanding ?? 0,
+          MONEY_INPUT_OPTIONS
+        ).toFixed(2),
+        'Overdue Days': invoice.overdue_days || 0,
+        'Aging Bucket': invoice.aging_bucket || '',
+        Currency: reportData.currency || 'USD',
+      }));
+    }
+
+    return [];
+  }, [reportData, viewMode]);
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
@@ -124,10 +180,7 @@ export default function AgingReport() {
               fetchReportData(nextFilters, viewMode, agingPagination);
             }}
           />
-          <Button onClick={exportToExcel} variant="outline" size="sm">
-            <Download className="h-4 w-4 mr-2" />
-            Export
-          </Button>
+          <CsvExportButton data={csvData} filename="aging_report.csv" />
         </div>
       </header>
 

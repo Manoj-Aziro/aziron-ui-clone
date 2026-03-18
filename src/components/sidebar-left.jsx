@@ -1,18 +1,21 @@
+import { useState } from 'react';
+
 import {
-  BookText,
-  ChevronUp,
-  Code2,
   Command,
   LifeBuoy,
   Settings2,
   Sparkles,
   User2,
+  ChevronUp,
+  Code2,
+  Settings,
+  LogOut,
+  Vault,
+  Bot,
 } from 'lucide-react';
 
 import {
-  ComputerIcon,
   ConnectorsIcon,
-  KeyIcon,
   StorageIcon,
   TextFileIcon,
   WorkflowIcon,
@@ -25,6 +28,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import {
   Sidebar,
@@ -35,12 +39,17 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  useSidebar,
 } from '@/components/ui/sidebar';
+
 import { APP_NAME } from '@/constants';
 import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
 import { isAdminUser, isFinanceUser, useAuthActions, useAuthUser } from '@/hooks/use-auth';
 import { useNavigate } from 'react-router-dom';
 import ConvHistory from './conv-history';
+import { cn } from '@/lib/utils';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { toast } from 'sonner';
 
 const DEFAULT_DATA = {
   teams: [
@@ -68,7 +77,7 @@ const DEFAULT_DATA = {
         {
           title: 'Agents',
           url: `/agents?${AGNT_CHAT_PAN_STAT}=${encodeURIComponent(ZERO)}`,
-          icon: ComputerIcon,
+          icon: Bot,
           description: 'Create and oversee your team of virtual professionals.',
         },
         {
@@ -101,7 +110,7 @@ const DEFAULT_DATA = {
         {
           title: 'Vaults',
           url: '/vaults',
-          icon: KeyIcon,
+          icon: Vault,
         },
         {
           title: 'Connectors',
@@ -184,12 +193,15 @@ const DEFAULT_DATA = {
 };
 
 export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const authUser = useAuthUser();
   // Use authenticated user if available, otherwise fall back to default
   const user = authUser ?? data.user ?? DEFAULT_DATA.user;
   const navigate = useNavigate();
   const { logout } = useAuthActions();
   const isAdmin = isAdminUser(user);
+  const sidebar = useSidebar();
+  const isCollapsed = sidebar?.state === 'collapsed';
   const isFinance = isFinanceUser(user);
 
   const getUserLogo = (user) => {
@@ -201,12 +213,21 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
 
   const userName = getUserLogo(user);
 
-  const handleLogout = (event) => {
+  const handleLogoutClick = (event) => {
     event.preventDefault();
+    setShowLogoutConfirm(true);
+  };
+
+  const handleLogout = () => {
+    setShowLogoutConfirm(false);
     logout();
+    toast.success('Signed out successfully.');
     navigate('/login', { replace: true });
   };
 
+  const handleOpenSettings = () => {
+    navigate('/settings');
+  };
   // Filter navigation items based on admin-only / finance-only flags
   const filteredNavMain = data.navMain
     .filter((section) => {
@@ -225,45 +246,66 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
     .filter((section) => section.items.length > 0);
 
   return (
-    <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar" {...props}>
-      <SidebarHeader className="px-0">
-        <TeamSwitcher />
-      </SidebarHeader>
+    <>
+      <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar" {...props}>
+        <SidebarHeader className="px-0 pt-0">
+          <TeamSwitcher />
+        </SidebarHeader>
 
-      <SidebarContent style={{ scrollbarGutter: 'stable' }}>
-        <NavMain items={filteredNavMain} />
+        <SidebarContent style={{ scrollbarGutter: 'stable' }}>
+          <NavMain items={filteredNavMain} />
 
         <ConvHistory />
-      </SidebarContent>
+        </SidebarContent>
 
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton className="h-auto py-2 -ml-2">
-                  <User2 />
+        <SidebarFooter>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <SidebarMenuButton className="h-auto py-2 -ml-2">
+                    <User2 />
 
-                  <div className="grid flex-1 text-left leading-tight">
-                    <span className="truncate text-sm font-medium">{userName}</span>
-                    <span className="truncate text-xs text-sidebar-foreground/70">
-                      {user.email}
-                    </span>
-                  </div>
-                  <ChevronUp className="ml-auto" />
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-
-              <DropdownMenuContent side="top" className="w-[--radix-popper-anchor-width]">
-                <DropdownMenuItem onSelect={handleLogout}>
-                  <span>Log out</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
-      <SidebarRail />
-    </Sidebar>
+                    <div className="grid flex-1 text-left leading-tight">
+                      <span className="truncate text-sm font-medium">{userName}</span>
+                      <span className="truncate text-xs text-sidebar-foreground/70">
+                        {user.email}
+                      </span>
+                    </div>
+                    <ChevronUp className="ml-auto" />
+                  </SidebarMenuButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  side="top"
+                  align="end"
+                  sideOffset={8}
+                  className={cn('min-w-[10rem]', isCollapsed && 'translate-x-4')}
+                >
+                  <DropdownMenuItem onSelect={handleOpenSettings}>
+                    <Settings className="h-4 w-4" />
+                    <span>Settings</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={handleLogoutClick}>
+                    <LogOut className="h-4 w-4" />
+                    <span>Sign out</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+        <SidebarRail />
+      </Sidebar>
+      <ConfirmDialog
+        open={showLogoutConfirm}
+        onClose={setShowLogoutConfirm}
+        onConfirm={handleLogout}
+        title="Sign out?"
+        confirmText="Sign out"
+        description="You will need to sign back in to continue using Aziron."
+        icon={LogOut}
+      />
+    </>
   );
 }

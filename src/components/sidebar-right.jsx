@@ -28,7 +28,8 @@ export function SidebarRight({
     <Sidebar
       collapsible="none"
       className={cn(
-        'fixed inset-0 z-40 flex h-full w-full flex-col overflow-hidden bg-background text-sidebar-foreground shadow-lg lg:relative lg:top-0 lg:z-auto lg:border-l lg:bg-sidebar lg:shadow-none',
+        'fixed inset-0 z-40 flex h-full w-full flex-col overflow-hidden bg-background text-sidebar-foreground shadow-lg lg:relative lg:top-0 lg:z-auto lg:border-l lg:shadow-none',
+        isExpanded ? 'bg-background' : 'lg:bg-sidebar',
         className
       )}
       {...props}
@@ -38,7 +39,7 @@ export function SidebarRight({
           <div className="flex h-full items-center justify-between">
             <div className="flex items-center gap-3">{headerContent}</div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 border-l pl-2">
               {headerActions}
 
               {showExpandToggle && typeof onToggleExpand === 'function' && (
@@ -48,7 +49,7 @@ export function SidebarRight({
                   type="button"
                   onClick={onToggleExpand}
                   aria-label={toggleLabel}
-                  className="h-8 w-8 hidden lg:inline-flex"
+                  className="h-8 w-8 hidden lg:inline-flex border-0 bg-transparent shadow-none hover:bg-background"
                 >
                   <ToggleIcon className="h-4 w-4" />
                 </Button>
@@ -61,7 +62,7 @@ export function SidebarRight({
                   type="button"
                   onClick={onClose}
                   aria-label="Close panel"
-                  className="gap-2"
+                  className="h-8 w-8 hidden lg:inline-flex border-0 bg-transparent shadow-none hover:bg-background"
                 >
                   <X className="h-4 w-4" />
                 </Button>

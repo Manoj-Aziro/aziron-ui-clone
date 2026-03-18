@@ -63,14 +63,14 @@ function FileListHeader() {
   }, [tableData]);
 
   return (
-    <Flex className="justify-between items-center">
+    <Flex className="justify-between mt-4 px-6">
       <Text>
         <span>Total Files: {tableData.length} | Total Size:</span>
 
         <span>{totSize === null ? '-' : totSize}</span>
       </Text>
 
-      <Flex className="gap-2">
+      <Flex className="gap-1">
         {isChecked && (
           <Button
             onClick={async () => {

@@ -52,6 +52,7 @@ import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { useFilterState } from '@/hooks/useFilterState';
 import { getErrorMessage } from '@/lib/getErrorMessage';
+import { parseDecimalInputOrZero } from '@/lib/decimalInput';
 import { resolveInvoiceId } from './shared/invoiceIdentity';
 import {
   getInvoiceCustomerName,
@@ -60,8 +61,10 @@ import {
   getInvoiceTotalAmount,
 } from './shared/invoicePresentation';
 import { BulkInvoiceUploadDialog } from '@/components/invoice/BulkInvoiceUploadDialog';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const columnHelper = createColumnHelper();
+const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 const DEFAULT_INVOICE_LIST_SORT = '-created_at';
 const INITIAL_INVOICE_FILTERS = {
   status: '',
@@ -206,6 +209,28 @@ export default function InvoiceList() {
     [invoices]
   );
 
+  const csvData = useMemo(() => {
+    return (sortedInvoices || []).map((invoice) => ({
+      'Invoice #': invoice.invoice_number || '',
+      Date: invoice.invoice_date
+        ? new Date(invoice.invoice_date).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+          })
+        : '',
+      Customer: getInvoiceCustomerName(invoice, customers),
+      Project: getInvoiceProjectName(invoice, projects),
+      Amount: parseDecimalInputOrZero(invoice.total_amount ?? 0, MONEY_INPUT_OPTIONS).toFixed(2),
+      Outstanding: parseDecimalInputOrZero(
+        invoice.outstanding_amount ?? 0,
+        MONEY_INPUT_OPTIONS
+      ).toFixed(2),
+      Aging: getInvoiceAgeDays(invoice) || 0,
+      Status: invoice.status || '',
+    }));
+  }, [sortedInvoices, customers, projects]);
+
   const columns = [
     columnHelper.accessor('invoice_number', {
       header: 'Invoice #',
@@ -331,6 +356,8 @@ export default function InvoiceList() {
               <Plus className="h-4 w-4 mr-2" />
               Create Invoice
             </Button>
+
+            <CsvExportButton data={csvData} filename="invoices.csv" />
           </>
         }
       />
