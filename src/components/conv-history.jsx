@@ -9,17 +9,19 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { normalizeConversationMessages, sortTopFiveConversations } from './agent/utils';
 import { useAgentSidebar } from './app-layout';
 import StateRenderer from './state-renderer';
-import { Button } from './ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
   SidebarGroup,
   SidebarGroupLabel,
   SidebarMenu,
+  SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   useSidebar,
 } from './ui/sidebar';
-import { HistoryIcon } from 'lucide-react';
+import { ChevronRight, History } from 'lucide-react';
 
 async function handleHistorySelect(historyItem, dispatch, selectAgent, navigate, currentPath) {
   if (!historyItem?.id) {
@@ -81,7 +83,7 @@ export default function ConvHistory() {
 
   const { selectAgent } = useAgentSidebar();
 
-  const { state } = useSidebar();
+  const sidebar = useSidebar();
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
@@ -95,38 +97,56 @@ export default function ConvHistory() {
     refetchInterval: 2 * 60 * 1000,
   });
 
-  if (state === 'collapsed') return null;
+  // Handler to open sidebar when collapsed (same pattern as nav-main)
+  const handleCollapsedClick = (e) => {
+    if (sidebar?.state === 'collapsed' && !sidebar?.isMobile) {
+      e.preventDefault();
+      if (e.nativeEvent && typeof e.nativeEvent.stopImmediatePropagation === 'function') {
+        e.nativeEvent.stopImmediatePropagation();
+      }
+      sidebar.setOpen(true);
+    }
+  };
 
   return (
     <SidebarGroup className={cn('p-0')}>
-      <SidebarGroupLabel>
-        <span>
-          <HistoryIcon />
-        </span>
-        RECENT
-      </SidebarGroupLabel>
+      <SidebarGroupLabel>HISTORY</SidebarGroupLabel>
 
-      <StateRenderer isLoading={isLoading} error={error}>
-        <SidebarMenu className="max-h-48 overflow-y-auto">
+      <SidebarMenu>
+        <Collapsible asChild defaultOpen={true} className="group/collapsible">
           <SidebarMenuItem>
-            {agntHist?.map((hist) => (
-              <SidebarMenuSubItem key={hist.id}>
-                <SidebarMenuSubButton asChild className={cn('justify-start bg-transparent')}>
-                  <Button
-                    variant="outline"
-                    className="w-full text-left border-none"
-                    onClick={() =>
-                      handleHistorySelect(hist, dispatch, selectAgent, navigate, pathname)
-                    }
-                  >
-                    <span className="truncate text-sm">{hist.title}</span>
-                  </Button>
-                </SidebarMenuSubButton>
-              </SidebarMenuSubItem>
-            ))}
+            <CollapsibleTrigger asChild>
+              <SidebarMenuButton tooltip="Recent Conversations" onClick={handleCollapsedClick}>
+                <History />
+                <span>Recent Conversations</span>
+                <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+              </SidebarMenuButton>
+            </CollapsibleTrigger>
+
+            <CollapsibleContent>
+              <StateRenderer
+                isLoading={sidebar?.state !== 'collapsed' && isLoading}
+                error={sidebar?.state !== 'collapsed' && error}
+              >
+                <SidebarMenuSub className="max-h-48 overflow-y-auto">
+                  {agntHist?.map((hist) => (
+                    <SidebarMenuSubItem key={hist.id}>
+                      <SidebarMenuSubButton
+                        className={cn('justify-start cursor-pointer')}
+                        onClick={() =>
+                          handleHistorySelect(hist, dispatch, selectAgent, navigate, pathname)
+                        }
+                      >
+                        <span className="truncate text-sm">{hist.title}</span>
+                      </SidebarMenuSubButton>
+                    </SidebarMenuSubItem>
+                  ))}
+                </SidebarMenuSub>
+              </StateRenderer>
+            </CollapsibleContent>
           </SidebarMenuItem>
-        </SidebarMenu>
-      </StateRenderer>
+        </Collapsible>
+      </SidebarMenu>
     </SidebarGroup>
   );
 }
