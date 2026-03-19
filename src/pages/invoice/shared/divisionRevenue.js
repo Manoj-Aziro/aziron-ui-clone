@@ -23,6 +23,31 @@ const toRevenueNumber = (value) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
+export const formatDivisionRevenueContributionPercentage = (numerator, denominator) => {
+  if (!denominator) {
+    return '-';
+  }
+
+  return `${((toRevenueNumber(numerator) / denominator) * 100).toFixed(1)}%`;
+};
+
+export const buildDivisionRevenueCsvData = ({
+  customerRows = [],
+  grandTotalRevenue = 0,
+  formatRevenue = (amount) =>
+    toRevenueNumber(amount).toLocaleString(undefined, { maximumFractionDigits: 2 }),
+} = {}) =>
+  customerRows.map((customer) => ({
+    Customer: customer?.customerName || 'Unknown Customer',
+    'Project Count': toRevenueNumber(customer?.projectCount),
+    'Invoice Count': toRevenueNumber(customer?.invoiceCount),
+    'Contribution %': formatDivisionRevenueContributionPercentage(
+      customer?.totalRevenue,
+      grandTotalRevenue
+    ),
+    'Total Revenue': formatRevenue(toRevenueNumber(customer?.totalRevenue)),
+  }));
+
 const buildEntityNameMap = (entities = []) =>
   new Map(
     entities

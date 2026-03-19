@@ -1456,6 +1456,7 @@ const chatSlice = createSlice({
     setCurrentQuery(state, action) {
       const { agentId, query } = action.payload;
       const agentState = ensureAgentState(state, agentId);
+
       agentState.currentQuery = query;
     },
     setUploadingFiles(state, action) {

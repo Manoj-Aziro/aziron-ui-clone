@@ -164,6 +164,31 @@ export function revokeMessageBlobUrls(messages) {
   });
 }
 
+function getSafeTimestamp(dateLike) {
+  if (!dateLike) return 0;
+  const time = new Date(dateLike).getTime();
+  return Number.isFinite(time) ? time : 0;
+}
+
+export function sortTopFiveConversations(conversations) {
+  if (!Array.isArray(conversations)) {
+    return [];
+  }
+
+  return [...conversations]
+    .sort((a, b) => {
+      const aTime = getSafeTimestamp(a?.last_message_at);
+      const bTime = getSafeTimestamp(b?.last_message_at);
+      return bTime - aTime;
+    })
+    .slice(0, 5);
+
+  // .map((conversation) => ({
+  //   id: conversation.id,
+  //   text: conversation.title || 'New Chat',
+  // }));
+}
+
 /**
  * Lazy load file data as base64
  * @param {File} fileRef - File reference

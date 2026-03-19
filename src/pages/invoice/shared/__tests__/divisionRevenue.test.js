@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   aggregateDivisionRevenue,
+  buildDivisionRevenueCsvData,
+  formatDivisionRevenueContributionPercentage,
   isDivisionRevenueInvoiceIncluded,
   resolveDivisionRevenueMonthRange,
 } from '../divisionRevenue';
@@ -178,5 +180,41 @@ describe('divisionRevenue helpers', () => {
       startMonth: '2026-03',
       endMonth: '2026-05',
     });
+  });
+
+  it('builds csv rows that match the customer summary table', () => {
+    const customerRows = aggregateDivisionRevenue({
+      invoices,
+      customers,
+      projects,
+      filters: { start_month: '2026-03', end_month: '2026-03' },
+    });
+
+    expect(
+      buildDivisionRevenueCsvData({
+        customerRows,
+        grandTotalRevenue: 1500.5,
+        formatRevenue: (amount) => `revenue:${amount}`,
+      })
+    ).toEqual([
+      {
+        Customer: 'Acme Corp',
+        'Project Count': 2,
+        'Invoice Count': 2,
+        'Contribution %': '100.0%',
+        'Total Revenue': 'revenue:1500.5',
+      },
+      {
+        Customer: 'Unknown Customer',
+        'Project Count': 1,
+        'Invoice Count': 1,
+        'Contribution %': '0.0%',
+        'Total Revenue': 'revenue:0',
+      },
+    ]);
+  });
+
+  it('returns a placeholder contribution when the total is zero', () => {
+    expect(formatDivisionRevenueContributionPercentage(100, 0)).toBe('-');
   });
 });

@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 
 import {
   SidebarGroup,
@@ -14,10 +13,9 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from '@/components/ui/sidebar';
-
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-
 import { cn } from '@/lib/utils';
+import { ChevronRight } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
 
 export function NavMain({ items }) {
   const hasGroupedStructure = Array.isArray(items) && Array.isArray(items[0]?.items);

@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { fetchInvoices } from '@/redux/slices/invoiceSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
+import { formatCurrency } from '@/services/invoiceApiService';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -26,12 +27,15 @@ import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { MonthSelect } from '@/components/invoice/MonthSelect';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 import { useFilterState } from '@/hooks/useFilterState';
 import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { compactQueryParams } from '@/pages/invoice/shared/queryParams';
 import {
   aggregateDivisionRevenue,
+  buildDivisionRevenueCsvData,
+  formatDivisionRevenueContributionPercentage,
   isDivisionRevenueInvoiceIncluded,
   resolveDivisionRevenueMonthRange,
 } from '@/pages/invoice/shared/divisionRevenue';
@@ -77,14 +81,6 @@ const resolveMonthRangeFilters = (filters, availableInvoiceMonths, defaultInvoic
     start_month: startMonth || defaultInvoiceMonth,
     end_month: endMonth || defaultInvoiceMonth,
   };
-};
-
-const formatContributionPercentage = (numerator, denominator) => {
-  if (!denominator) {
-    return '-';
-  }
-
-  return `${((numerator / denominator) * 100).toFixed(1)}%`;
 };
 
 function RevenueValue({ amount, currency }) {
@@ -223,6 +219,18 @@ export default function DivisionRevenueReport() {
     );
     return currencies.length === 1 ? currencies[0] : '';
   }, [filteredInvoices]);
+  const csvData = useMemo(
+    () =>
+      buildDivisionRevenueCsvData({
+        customerRows,
+        grandTotalRevenue,
+        formatRevenue: (amount) =>
+          reportCurrency
+            ? formatCurrency(amount, reportCurrency)
+            : amount.toLocaleString(undefined, { maximumFractionDigits: 2 }),
+      }),
+    [customerRows, grandTotalRevenue, reportCurrency]
+  );
 
   if (loading) {
     return (
@@ -241,6 +249,7 @@ export default function DivisionRevenueReport() {
         description="Revenue grouped by customer with project-wise breakdown across the selected month range"
         backHref="/invoice-reports"
         backLabel="Back to Reports"
+        actions={<CsvExportButton data={csvData} filename="month_on_month_revenue_report.csv" />}
       />
 
       <InvoiceFilterCard
@@ -321,7 +330,10 @@ export default function DivisionRevenueReport() {
                       <div>{customer.projectCount}</div>
                       <div>{customer.invoiceCount}</div>
                       <div className="text-right text-muted-foreground">
-                        {formatContributionPercentage(customer.totalRevenue, grandTotalRevenue)}
+                        {formatDivisionRevenueContributionPercentage(
+                          customer.totalRevenue,
+                          grandTotalRevenue
+                        )}
                       </div>
                       <div className="text-right">
                         <RevenueValue amount={customer.totalRevenue} currency={reportCurrency} />
@@ -346,7 +358,7 @@ export default function DivisionRevenueReport() {
                               <TableCell className="font-medium">{project.projectName}</TableCell>
                               <TableCell>{project.invoiceCount}</TableCell>
                               <TableCell className="text-right text-muted-foreground">
-                                {formatContributionPercentage(
+                                {formatDivisionRevenueContributionPercentage(
                                   project.revenue,
                                   customer.totalRevenue
                                 )}

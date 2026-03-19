@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronsUpDown, Download, Search } from 'lucide-react';
-import { toast } from 'sonner';
+import { ArrowLeft, ChevronsUpDown, Search } from 'lucide-react';
 
 import { fetchReceivablesReport } from '@/redux/slices/reportSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
@@ -34,6 +33,7 @@ import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { CurrencySelector } from '@/components/invoice/CurrencySelector';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { resolveInvoiceId } from '@/pages/invoice/shared/invoiceIdentity';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const normalizeInvoiceNumber = (value) => String(value ?? '').trim();
 const normalizeSearchText = (value) =>
@@ -212,6 +212,24 @@ const getReceivablesRows = (receivables, reportCurrency) => {
   });
 };
 
+const formatAmountForCsv = (value) => {
+  const numericValue = typeof value === 'number' ? value : Number(value);
+  const safeValue = Number.isFinite(numericValue) ? numericValue : 0;
+  return safeValue.toFixed(2);
+};
+
+const csvData = (receivablesRows) => {
+  const rows = Array.isArray(receivablesRows) ? receivablesRows : [];
+
+  return rows.map((row) => ({
+    Customer: row.customer_name || 'N/A',
+    'Invoice Count': row.total_invoices || 0,
+    'Oldest Invoice': row.oldest_invoice_date || 'N/A',
+    Outstanding: formatAmountForCsv(row.total_outstanding),
+    Revenue: formatAmountForCsv(row.total_revenue),
+  }));
+};
+
 export default function ReceivablesReport() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -241,11 +259,6 @@ export default function ReceivablesReport() {
     setAppliedFilters(nextFilters);
   };
 
-  const handleExport = () => {
-    // TODO: Implement CSV export
-    toast.info('Export feature coming soon');
-  };
-
   const reportCurrency = useMemo(
     () => receivables?.currency || selectedCurrency,
     [receivables?.currency, selectedCurrency]
@@ -254,6 +267,7 @@ export default function ReceivablesReport() {
     () => getReceivablesRows(receivables, reportCurrency),
     [receivables, reportCurrency]
   );
+  const csvRows = useMemo(() => csvData(receivablesData), [receivablesData]);
   const totalOutstanding = useMemo(
     () => receivablesData.reduce((sum, row) => sum + row.total_outstanding, 0),
     [receivablesData]
@@ -341,10 +355,10 @@ export default function ReceivablesReport() {
           </div>
           <div className="flex items-center gap-2">
             <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
-            <Button variant="outline" onClick={handleExport}>
-              <Download className="h-4 w-4 mr-2" />
-              Export CSV
-            </Button>
+            <CsvExportButton
+              data={csvRows}
+              filename={`receivables_${reportCurrency}.csv`}
+            />
           </div>
         </div>
       </header>
