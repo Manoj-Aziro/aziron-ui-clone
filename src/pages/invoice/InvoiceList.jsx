@@ -66,12 +66,19 @@ import CsvExportButton from '@/components/ui/CSVExportButton';
 const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 const DEFAULT_INVOICE_LIST_SORT = '-created_at';
+const STATUS_FILTER_OPTIONS = [
+  { value: '', label: 'All Statuses' },
+  { value: 'submitted', label: 'Submitted' },
+  { value: 'paid', label: 'Paid' },
+];
+const ALLOWED_STATUS_FILTER_VALUES = new Set(
+  STATUS_FILTER_OPTIONS.map((option) => option.value).filter(Boolean)
+);
 const INITIAL_INVOICE_FILTERS = {
   status: '',
   customer_id: '',
   project_id: '',
   division: '',
-  team: '',
   date_from: '',
   date_to: '',
 };
@@ -92,10 +99,25 @@ const withInvoiceListSort = (params = {}) => ({
   sort: normalizeInvoiceListSort(params.sort),
 });
 
-const withoutDivisionFilter = (params = {}) => ({
-  ...params,
-  division: '',
-});
+const sanitizeInvoiceFilters = (params = {}) => {
+  const sanitized = { ...params };
+
+  if ('division' in sanitized) {
+    sanitized.division = '';
+  }
+
+  if ('team' in sanitized) {
+    delete sanitized.team;
+  }
+
+  const normalizedStatus = typeof sanitized.status === 'string' ? sanitized.status : '';
+  sanitized.status =
+    normalizedStatus && !ALLOWED_STATUS_FILTER_VALUES.has(normalizedStatus)
+      ? ''
+      : normalizedStatus;
+
+  return sanitized;
+};
 
 const parseInvoiceDate = (value) => {
   if (!value) return null;
@@ -158,10 +180,35 @@ export default function InvoiceList() {
     setFilter,
     replaceFilters,
   } = useFilterState(INITIAL_INVOICE_FILTERS);
-  const sanitizedReduxFilters = withoutDivisionFilter(filters);
+  const sanitizedReduxFilters = sanitizeInvoiceFilters(filters);
+  const projectOptions = useMemo(() => {
+    if (!localFilters.customer_id) {
+      return [
+        { value: '', label: 'All Projects' },
+        ...projects.map((project) => ({ value: project.id, label: project.name })),
+      ];
+    }
+
+    const normalizedCustomerId = String(localFilters.customer_id);
+    return [
+      { value: '', label: 'All Projects' },
+      ...projects
+        .filter((project) => String(project.customer_id) === normalizedCustomerId)
+        .map((project) => ({
+          value: project.id,
+          label: project.name,
+        })),
+    ];
+  }, [localFilters.customer_id, projects]);
 
   useEffect(() => {
-    if (filters.division) {
+    const needsSanitizing =
+      filters.division ||
+      filters.team ||
+      (filters.status && !ALLOWED_STATUS_FILTER_VALUES.has(filters.status)) ||
+      (!filters.customer_id && filters.project_id);
+
+    if (needsSanitizing) {
       dispatch(setFilters(sanitizedReduxFilters));
     }
 
@@ -174,8 +221,25 @@ export default function InvoiceList() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
 
+  useEffect(() => {
+    if (!localFilters.project_id || !localFilters.customer_id) {
+      return;
+    }
+
+    const normalizedCustomerId = String(localFilters.customer_id);
+    const projectMatchesCustomer = projects.some(
+      (project) =>
+        String(project.id) === String(localFilters.project_id) &&
+        String(project.customer_id) === normalizedCustomerId
+    );
+
+    if (!projectMatchesCustomer) {
+      setFilter('project_id', '');
+    }
+  }, [localFilters.customer_id, localFilters.project_id, projects, setFilter]);
+
   const handleApplyFilters = () => {
-    const nextFilters = withoutDivisionFilter(localFilters);
+    const nextFilters = sanitizeInvoiceFilters(localFilters);
     dispatch(setFilters(nextFilters));
     dispatch(
       fetchInvoices(withInvoiceListSort({ ...nextFilters, page: 1, limit: pagination.limit }))
@@ -183,8 +247,9 @@ export default function InvoiceList() {
   };
 
   const handleClearFilters = () => {
-    replaceFilters(INITIAL_INVOICE_FILTERS);
-    dispatch(setFilters(INITIAL_INVOICE_FILTERS));
+    const resetFilters = sanitizeInvoiceFilters(INITIAL_INVOICE_FILTERS);
+    replaceFilters(resetFilters);
+    dispatch(setFilters(resetFilters));
     dispatch(fetchInvoices(withInvoiceListSort({ page: 1, limit: pagination.limit })));
   };
 
@@ -389,7 +454,7 @@ export default function InvoiceList() {
           </>
         }
       >
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
           <div className="space-y-2">
             <label className="text-sm font-medium">Status</label>
             <Select
@@ -400,14 +465,11 @@ export default function InvoiceList() {
                 <SelectValue placeholder="All Statuses" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Statuses</SelectItem>
-                <SelectItem value="draft">Draft</SelectItem>
-                <SelectItem value="submitted">Submitted</SelectItem>
-                <SelectItem value="approved">Approved</SelectItem>
-                <SelectItem value="finalized">Finalized</SelectItem>
-                <SelectItem value="paid">Paid</SelectItem>
-                <SelectItem value="voided">Voided</SelectItem>
-                <SelectItem value="overdue">Overdue</SelectItem>
+                {STATUS_FILTER_OPTIONS.map((option) => (
+                  <SelectItem key={option.value || 'all'} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -438,22 +500,7 @@ export default function InvoiceList() {
               placeholder="All Projects"
               searchPlaceholder="Search project..."
               emptyText="No projects found"
-              options={[
-                { value: '', label: 'All Projects' },
-                ...projects.map((project) => ({
-                  value: project.id,
-                  label: project.name,
-                })),
-              ]}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Team</label>
-            <Input
-              placeholder="Team name"
-              value={localFilters.team}
-              onChange={(e) => setFilter('team', e.target.value)}
+              options={projectOptions}
             />
           </div>
 
