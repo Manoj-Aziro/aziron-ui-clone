@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Plus, Edit, Check, X } from 'lucide-react';
+import { Plus, Edit, Check, X, Search } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -198,6 +198,7 @@ export default function Projects() {
   const [isGstApplicable, setIsGstApplicable] = useState(PROJECT_DEFAULT_VALUES.gst_applicable);
   const [isProjectCodeManuallyEdited, setIsProjectCodeManuallyEdited] = useState(false);
   const [projectCodeSuffix, setProjectCodeSuffix] = useState(() => createRandomCodeToken(4));
+  const [projectSearch, setProjectSearch] = useState('');
   const {
     isDialogOpen,
     isEditMode,
@@ -245,6 +246,20 @@ export default function Projects() {
       };
     });
   }, [projects, customers]);
+
+  const filteredProjects = useMemo(() => {
+    const source = projects || [];
+    const query = projectSearch.trim().toLowerCase();
+    if (!query) {
+      return source;
+    }
+
+    return source.filter((project) =>
+      project?.name ? project.name.toLowerCase().includes(query) : false
+    );
+  }, [projects, projectSearch]);
+
+  const hasProjectSearch = Boolean(projectSearch.trim());
 
   const updateAutoProjectCode = (projectName, customerId) => {
     if (isProjectCodeManuallyEdited) return;
@@ -406,7 +421,7 @@ export default function Projects() {
   ];
 
   const table = useReactTable({
-    data: projects,
+    data: filteredProjects,
     columns,
     state: {
       sorting,
@@ -454,6 +469,16 @@ export default function Projects() {
           </>
         }
       />
+      <div className="relative mt-2">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id="project-search"
+          placeholder="Search by project name"
+          value={projectSearch}
+          onChange={(event) => setProjectSearch(event.target.value)}
+          className="pl-9"
+        />
+      </div>
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
@@ -470,17 +495,27 @@ export default function Projects() {
             <Skeleton key={i} className="h-12 w-full" />
           ))}
         </div>
-      ) : projects.length === 0 ? (
+      ) : filteredProjects.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Plus className="h-10 w-10 text-muted-foreground" />
             </EmptyMedia>
             <EmptyTitle>No projects yet</EmptyTitle>
-            <EmptyDescription>Create a project to link invoices to customers</EmptyDescription>
+            <EmptyDescription>
+              {hasProjectSearch
+                ? 'No projects match your search. Try a different keyword.'
+                : 'Create a project to link invoices to customers'}
+            </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button onClick={handleCreate}>Add Project</Button>
+            {hasProjectSearch ? (
+              <Button variant="outline" onClick={() => setProjectSearch('')}>
+                Clear search
+              </Button>
+            ) : (
+              <Button onClick={handleCreate}>Add Project</Button>
+            )}
           </EmptyContent>
         </Empty>
       ) : (

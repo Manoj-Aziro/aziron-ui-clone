@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Plus, Edit, ChevronsUpDown } from 'lucide-react';
+import { Plus, Edit, ChevronsUpDown, Search } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -188,6 +188,7 @@ export default function Customers() {
   const { customers, loading, error, pagination } = useSelector((state) => state.customer);
   const [sorting, setSorting] = useState([]);
   const [currencyPopoverOpen, setCurrencyPopoverOpen] = useState(false);
+  const [customerSearch, setCustomerSearch] = useState('');
   const {
     isDialogOpen,
     isEditMode,
@@ -227,6 +228,20 @@ export default function Customers() {
       };
     });
   }, [customers]);
+
+  const filteredCustomers = useMemo(() => {
+    const source = customers || [];
+    const query = customerSearch.trim().toLowerCase();
+    if (!query) {
+      return source;
+    }
+
+    return source.filter((customer) =>
+      customer?.name ? customer.name.toLowerCase().includes(query) : false
+    );
+  }, [customers, customerSearch]);
+
+  const hasCustomerSearch = Boolean(customerSearch.trim());
 
   const handleCreate = () => {
     openCreate();
@@ -338,7 +353,7 @@ export default function Customers() {
   ];
 
   const table = useReactTable({
-    data: customers,
+    data: filteredCustomers,
     columns,
     state: {
       sorting,
@@ -396,6 +411,16 @@ export default function Customers() {
           </>
         }
       />
+      <div className="relative mt-2">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id="customer-search"
+          placeholder="Search by customer name"
+          value={customerSearch}
+          onChange={(event) => setCustomerSearch(event.target.value)}
+          className="pl-9"
+        />
+      </div>
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
@@ -412,17 +437,27 @@ export default function Customers() {
             <Skeleton key={i} className="h-12 w-full" />
           ))}
         </div>
-      ) : customers.length === 0 ? (
+      ) : filteredCustomers.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Plus className="h-10 w-10 text-muted-foreground" />
             </EmptyMedia>
             <EmptyTitle>No customers yet</EmptyTitle>
-            <EmptyDescription>Add your first customer to start creating invoices</EmptyDescription>
+            <EmptyDescription>
+              {hasCustomerSearch
+                ? 'No customers match your search. Try a different keyword.'
+                : 'Add your first customer to start creating invoices'}
+            </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button onClick={handleCreate}>Add Customer</Button>
+            {hasCustomerSearch ? (
+              <Button variant="outline" onClick={() => setCustomerSearch('')}>
+                Clear search
+              </Button>
+            ) : (
+              <Button onClick={handleCreate}>Add Customer</Button>
+            )}
           </EmptyContent>
         </Empty>
       ) : (
