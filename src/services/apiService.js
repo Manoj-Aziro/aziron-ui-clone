@@ -5,8 +5,10 @@ export const login = (data) => {
   return apiClient.post(API_ENDPOINTS.AUTH.LOGIN, data, { skipAuth: true });
 };
 
-export const getAgents = () => {
-  return apiClient.get(API_ENDPOINTS.AGENTS.GET_ALL);
+export const getAgents = (signal) => {
+  // Temporarily use mock data
+  // return mockGetAgents();
+  return apiClient.get(API_ENDPOINTS.AGENTS.GET_ALL, { signal });
 };
 
 export const getAgent = (agentId) => {

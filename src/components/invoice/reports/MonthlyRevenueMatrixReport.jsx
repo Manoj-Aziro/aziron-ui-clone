@@ -1,8 +1,7 @@
 import PropTypes from 'prop-types';
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { ChevronsUpDown, Download, Search } from 'lucide-react';
-import { toast } from 'sonner';
+import { ChevronsUpDown, Search } from 'lucide-react';
 
 import { BILLING_BOOK_OPTIONS } from '@/constants';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
@@ -33,6 +32,7 @@ import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 import { useFilterState } from '@/hooks/useFilterState';
 import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
 import { normalizeEntityId } from '@/pages/invoice/shared/invoiceIdentity';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const MONTH_VALUE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const MONTH_NAME_YEAR_PATTERN = /^([A-Za-z]+)-(\d{4})$/;
@@ -617,15 +617,45 @@ export function MonthlyRevenueMatrixReport({
     setAppliedFilters(nextFilters);
   };
 
-  const handleExport = () => {
-    toast.info('Export feature coming soon');
-  };
-
   useEffect(() => {
     if (!includeProjectFilter && filters.projectIds.length > 0) {
       setFilter('projectIds', []);
     }
   }, [filters.projectIds.length, includeProjectFilter, setFilter]);
+
+  const csvData = useMemo(() => {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return [];
+    }
+
+    const monthLabels = monthColumns.map((month) => formatMonthLabel(month));
+    const formatCsvAmount = (value) => {
+      const amount = Number.isFinite(value) ? value : 0;
+      const formatted = amount.toFixed(2);
+      return formatted;
+    };
+
+    return rows.map((row) => {
+      const record = {
+        Customer: row.customerName,
+        'Billing Book': row.billingBook || '-',
+      };
+
+      if (includeProjectFilter && row.projectName) {
+        record.Project = row.projectName;
+      }
+
+      monthColumns.forEach((month, index) => {
+        const label = monthLabels[index] || month;
+        const amount = row.monthTotals?.[month] ?? 0;
+        record[label] = formatCsvAmount(amount);
+      });
+
+      record['Total Revenue'] = formatCsvAmount(row.totalRevenue);
+
+      return record;
+    });
+  }, [rows, monthColumns, includeProjectFilter]);
 
   if (loading) {
     return (
@@ -651,10 +681,10 @@ export function MonthlyRevenueMatrixReport({
         actions={
           <div className="flex flex-wrap items-center gap-3">
             <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
-            <Button variant="outline" onClick={handleExport}>
-              <Download className="mr-2 h-4 w-4" />
-              Export CSV
-            </Button>
+            <CsvExportButton
+              data={csvData}
+              filename={`${mode}_monthly_revenue_matrix_report.csv`}
+            />
           </div>
         }
       />
