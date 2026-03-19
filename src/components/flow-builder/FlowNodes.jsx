@@ -46,6 +46,7 @@ export function BaseNode({ data, selected }) {
 
   // Special rendering for agent node
   const isAgent = data.nodeType === 'agent';
+  const isIfElse = data.nodeType === 'if_else';
   const renderTargetHandles = data.showTargetHandle;
   const renderSourceHandles = data.showSourceHandle;
 
@@ -103,30 +104,49 @@ export function BaseNode({ data, selected }) {
       </div>
       {renderSourceHandles ? (
         <>
-          <Handle
-            type="source"
-            id="source"
-            position={Position.Right}
-            className="flow-node__handle flow-node__handle--right"
-          />
-          <Handle
-            type="source"
-            id="source-left"
-            position={Position.Left}
-            className="flow-node__handle flow-node__handle--left"
-          />
-          <Handle
-            type="source"
-            id="source-top"
-            position={Position.Top}
-            className="flow-node__handle flow-node__handle--top"
-          />
-          <Handle
-            type="source"
-            id="source-bottom"
-            position={Position.Bottom}
-            className="flow-node__handle flow-node__handle--bottom"
-          />
+          {isIfElse ? (
+            <>
+              <Handle
+                type="source"
+                id="true"
+                position={Position.Right}
+                className="flow-node__handle flow-node__handle--right"
+              />
+              <Handle
+                type="source"
+                id="false"
+                position={Position.Bottom}
+                className="flow-node__handle flow-node__handle--bottom"
+              />
+            </>
+          ) : (
+            <>
+              <Handle
+                type="source"
+                id="source"
+                position={Position.Right}
+                className="flow-node__handle flow-node__handle--right"
+              />
+              <Handle
+                type="source"
+                id="source-left"
+                position={Position.Left}
+                className="flow-node__handle flow-node__handle--left"
+              />
+              <Handle
+                type="source"
+                id="source-top"
+                position={Position.Top}
+                className="flow-node__handle flow-node__handle--top"
+              />
+              <Handle
+                type="source"
+                id="source-bottom"
+                position={Position.Bottom}
+                className="flow-node__handle flow-node__handle--bottom"
+              />
+            </>
+          )}
         </>
       ) : null}
       {!data.isStarter && (

@@ -46,6 +46,13 @@ export const NODE_LIBRARY = [
     description: 'Kick off the automation by invoking the public trigger endpoint.',
   },
   {
+    type: 'if_else',
+    label: 'If / Else',
+    icon: IconAdjustmentsAlt,
+    category: 'Flow',
+    description: 'Branch execution based on a condition with true and false outputs.',
+  },
+  {
     type: 'jira-details',
     label: 'Get Jira Issue Details',
     icon: IconAdjustmentsAlt,
