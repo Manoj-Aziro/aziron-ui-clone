@@ -40,16 +40,14 @@ import { CreateVaultDialog } from '@/components/vault/CreateVaultDialog';
 import { useVaultValue } from '@/hooks/use-vault-value';
 import { debounce } from './utils';
 
-function escapeRegExp(string) {
-  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 /**
  * Custom Mention Component with hover tooltip showing vault value
  */
 function CustomVaultMentionComponent({ ref, value, children, ...other }) {
   const [isOpen, setIsOpen] = useState(false);
   const { value: vaultValue, loading, error } = useVaultValue(value, isOpen);
+
+  const childText = Array.isArray(children) ? children.join('') : children;
 
   return (
     <Tooltip open={isOpen} onOpenChange={setIsOpen}>
@@ -60,7 +58,7 @@ function CustomVaultMentionComponent({ ref, value, children, ...other }) {
           className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400"
         >
           {children}
-          {'}}'}
+          {typeof childText === 'string' && childText.startsWith('{{') ? '}}' : null}
         </span>
       </TooltipTrigger>
       <TooltipContent
@@ -220,9 +218,9 @@ SelectionActionPlugin.propTypes = {
   onAddToVault: PropTypes.func.isRequired,
 };
 /**
- * Plugin to track mention trigger character and trigger dropdown on click
+ * Plugin to track mention trigger characters and trigger dropdown on click
  */
-function CustomTriggerTrackerPlugin({ hasTriggerRef, mentionTrigger }) {
+function CustomTriggerTrackerPlugin({ hasTriggerRef, mentionTriggers = [] }) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
@@ -231,7 +229,9 @@ function CustomTriggerTrackerPlugin({ hasTriggerRef, mentionTrigger }) {
       editorState.read(() => {
         const root = $getRoot();
         const textContent = root.getTextContent();
-        hasTriggerRef.current = textContent.includes(mentionTrigger);
+        hasTriggerRef.current = Array.isArray(mentionTriggers)
+          ? mentionTriggers.some((trigger) => textContent.includes(trigger))
+          : false;
       });
     });
 
@@ -246,10 +246,15 @@ function CustomTriggerTrackerPlugin({ hasTriggerRef, mentionTrigger }) {
 
             // Find all trigger positions
             const triggerPositions = [];
-            let pos = textContent.indexOf(mentionTrigger);
-            while (pos !== -1) {
-              triggerPositions.push(pos);
-              pos = textContent.indexOf(mentionTrigger, pos + 1);
+            if (Array.isArray(mentionTriggers)) {
+              for (const trigger of mentionTriggers) {
+                if (!trigger) continue;
+                let pos = textContent.indexOf(trigger);
+                while (pos !== -1) {
+                  triggerPositions.push(pos);
+                  pos = textContent.indexOf(trigger, pos + trigger.length);
+                }
+              }
             }
 
             if (triggerPositions.length > 0) {
@@ -332,14 +337,14 @@ function CustomTriggerTrackerPlugin({ hasTriggerRef, mentionTrigger }) {
       removeClickListener();
       removeFocusListener();
     };
-  }, [editor, hasTriggerRef, mentionTrigger]);
+  }, [editor, hasTriggerRef, mentionTriggers]);
 
   return null;
 }
 
 CustomTriggerTrackerPlugin.propTypes = {
   hasTriggerRef: PropTypes.object,
-  mentionTrigger: PropTypes.string,
+  mentionTriggers: PropTypes.arrayOf(PropTypes.string),
 };
 
 /**
@@ -379,7 +384,7 @@ CustomEditorRefPlugin.propTypes = {
  * Plugin to sync external value changes to the editor
  */
 
-function CustomValueSyncPlugin({ value, mentionData, mentionTrigger }) {
+function CustomValueSyncPlugin({ value, mentionData }) {
   const [editor] = useLexicalComposerContext();
 
   useEffect(() => {
@@ -398,51 +403,74 @@ function CustomValueSyncPlugin({ value, mentionData, mentionTrigger }) {
         const paragraph = $createParagraphNode();
 
         if (normalizedValue.length > 0) {
-          // Parse the text for mentions and create appropriate nodes
+          // Parse the text for mentions (both "{{KEY}}" and "/KEY") and create appropriate nodes
 
-          const escapedTrigger = escapeRegExp(mentionTrigger);
-          const mentionRegex =
-            mentionTrigger === '{{'
-              ? new RegExp('\\{\\{([A-Z_][A-Z0-9_]*)\\}\\}', 'g')
-              : new RegExp(escapedTrigger + '([A-Z_][A-Z0-9_]*)', 'g');
+          const braceRegex = /\{\{([A-Z_][A-Z0-9_]*)\}\}/g;
+          const slashRegex = /\/([A-Z_][A-Z0-9_]*)/g;
 
           // Create a map of valid mention keys for quick lookup
           const validMentionKeys = new Set(mentionData?.map((item) => item.value) || []);
 
-          let lastIndex = 0;
-          let match;
+          let index = 0;
 
-          while ((match = mentionRegex.exec(normalizedValue)) !== null) {
-            const mentionKey = match[1];
-            const fullMention = match[0]; // e.g., "/POSTGRESQL_PASS"
-            const matchStart = match.index;
+          while (index < normalizedValue.length) {
+            braceRegex.lastIndex = index;
+            slashRegex.lastIndex = index;
+
+            const braceMatch = braceRegex.exec(normalizedValue);
+            const slashMatch = slashRegex.exec(normalizedValue);
+
+            let nextMatch = null;
+            let matchType = null; // 'brace' or 'slash'
+
+            if (braceMatch && slashMatch) {
+              if (braceMatch.index <= slashMatch.index) {
+                nextMatch = braceMatch;
+                matchType = 'brace';
+              } else {
+                nextMatch = slashMatch;
+                matchType = 'slash';
+              }
+            } else if (braceMatch) {
+              nextMatch = braceMatch;
+              matchType = 'brace';
+            } else if (slashMatch) {
+              nextMatch = slashMatch;
+              matchType = 'slash';
+            }
+
+            if (!nextMatch) {
+              // No more mentions - append the rest as plain text
+              const remaining = normalizedValue.substring(index);
+              if (remaining) {
+                paragraph.append($createTextNode(remaining));
+              }
+              break;
+            }
+
+            const fullMention = nextMatch[0];
+            const mentionKey = nextMatch[1];
+            const matchStart = nextMatch.index;
 
             // Add text before the mention
-            if (matchStart > lastIndex) {
-              const textBefore = normalizedValue.substring(lastIndex, matchStart);
+            if (matchStart > index) {
+              const textBefore = normalizedValue.substring(index, matchStart);
               paragraph.append($createTextNode(textBefore));
             }
 
-            // Only create mention node if the key exists in mentionData
             if (validMentionKeys.has(mentionKey)) {
-              const mentionNode = $createBeautifulMentionNode(mentionTrigger, mentionKey, {
+              const trigger = matchType === 'brace' ? '{{' : '/';
+              const mentionNode = $createBeautifulMentionNode(trigger, mentionKey, {
                 id: mentionKey,
                 display: mentionKey,
               });
-              // Add closing braces after the node (to ensure the full syntax)
               paragraph.append(mentionNode);
             } else {
-              // If not a valid mention, treat as plain text
+              // Not a valid mention key, treat as plain text
               paragraph.append($createTextNode(fullMention));
             }
 
-            lastIndex = matchStart + fullMention.length;
-          }
-
-          // Add any remaining text after the last mention
-          if (lastIndex < normalizedValue.length) {
-            const textAfter = normalizedValue.substring(lastIndex);
-            paragraph.append($createTextNode(textAfter));
+            index = matchStart + fullMention.length;
           }
         }
 
@@ -454,7 +482,7 @@ function CustomValueSyncPlugin({ value, mentionData, mentionTrigger }) {
     return () => {
       clearTimeout(timeoutId);
     };
-  }, [editor, value, mentionData, mentionTrigger]);
+  }, [editor, value, mentionData]);
 
   return null;
 }
@@ -462,7 +490,6 @@ function CustomValueSyncPlugin({ value, mentionData, mentionTrigger }) {
 CustomValueSyncPlugin.propTypes = {
   value: PropTypes.string,
   mentionData: PropTypes.array,
-  mentionTrigger: PropTypes.string,
 };
 
 /**
@@ -550,7 +577,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     placeholder,
     className,
     mentionData = [],
-    mentionTrigger = '/',
+    mentionTriggers,
     menuHeader = 'List',
     onVaultCreated,
   },
@@ -559,6 +586,14 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
   const isMentionMenuOpen = useRef(false);
   const hasTriggerRef = useRef(false);
   const editorInstanceRef = useRef(null);
+
+  const triggers = useMemo(() => {
+    if (Array.isArray(mentionTriggers) && mentionTriggers.length > 0) {
+      return mentionTriggers;
+    }
+    // Default vault triggers: support both "/" and "{{"
+    return ['/', '{{'];
+  }, [mentionTriggers]);
 
   // Vault dialog state
   const [vaultDialogOpen, setVaultDialogOpen] = useState(false);
@@ -600,7 +635,8 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
               const afterText = textContent.substring(endOffset);
 
               // Create the mention node using vaultData directly
-              const mentionNode = $createBeautifulMentionNode(mentionTrigger, vaultData.key, {
+              const primaryTrigger = triggers.includes('{{') ? '{{' : triggers[0] || '/';
+              const mentionNode = $createBeautifulMentionNode(primaryTrigger, vaultData.key, {
                 id: vaultData.key,
                 display: vaultData.key,
               });
@@ -648,7 +684,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
       setSelectedTextForVault('');
       setSelectionInfo(null);
     },
-    [onVaultCreated, selectionInfo, mentionTrigger]
+    [onVaultCreated, selectionInfo, triggers]
   );
 
   // Initial editor configuration with custom mention node
@@ -760,12 +796,16 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     []
   );
 
-  const mentionItems = useMemo(
-    () => ({
-      [mentionTrigger]: mentionData,
-    }),
-    [mentionTrigger, mentionData]
-  );
+  const mentionItems = useMemo(() => {
+    if (!mentionData || mentionData.length === 0) {
+      return {};
+    }
+
+    return triggers.reduce((acc, trigger) => {
+      acc[trigger] = mentionData;
+      return acc;
+    }, {});
+  }, [mentionData, triggers]);
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -793,17 +833,10 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
           <OnChangePlugin onChange={handleChange} />
           <CustomKeyboardPlugin onKeyDown={onKeyDown} isMentionMenuOpen={isMentionMenuOpen} />
           {mentionData.length > 0 && (
-            <CustomTriggerTrackerPlugin
-              hasTriggerRef={hasTriggerRef}
-              mentionTrigger={mentionTrigger}
-            />
+            <CustomTriggerTrackerPlugin hasTriggerRef={hasTriggerRef} mentionTriggers={triggers} />
           )}
           <CustomEditorRefPlugin editorRef={ref} editorInstanceRef={editorInstanceRef} />
-          <CustomValueSyncPlugin
-            value={value}
-            mentionData={mentionData}
-            mentionTrigger={mentionTrigger}
-          />
+          <CustomValueSyncPlugin value={value} mentionData={mentionData} />
           <SelectionActionPlugin onAddToVault={handleAddToVault} />
 
           {/* Beautiful Mentions Plugin for slash commands - always render to support dynamic updates */}
@@ -844,7 +877,7 @@ CustomMentionsEditor.propTypes = {
       value: PropTypes.string,
     })
   ),
-  mentionTrigger: PropTypes.string,
+  mentionTriggers: PropTypes.arrayOf(PropTypes.string),
   menuHeader: PropTypes.string,
   onVaultCreated: PropTypes.func,
 };
