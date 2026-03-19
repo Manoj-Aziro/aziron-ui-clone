@@ -36,8 +36,11 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
   const hasOutputFields = Object.keys(nodeOutputs).length > 0;
   const shouldShowConfigSection = hasInputFields || hasOutputFields;
   const nodeExecutionDetails = node.data?.executionDetails || null;
+  const nodeStatus = String(node.data?.status || '').toLowerCase();
+  const isFailedStatus = ['failed', 'error'].includes(nodeStatus);
   const hasStreamInput = nodeExecutionDetails?.nodeInput !== undefined;
-  const hasStreamOutput = nodeExecutionDetails?.nodeOutput !== undefined;
+  const hasStreamOutput =
+    nodeExecutionDetails?.nodeOutput !== undefined || (isFailedStatus && !!nodeExecutionDetails);
   const hasExecutionPayload = hasStreamInput || hasStreamOutput;
   const nodeInputConfigCode =
     nodeExecutionDetails?.nodeInput &&
@@ -211,7 +214,14 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
                         }}
                         shikiTheme={shikiTheme}
                       >
-                        {toPayloadMarkdown(nodeExecutionDetails.nodeOutput)}
+                        {toPayloadMarkdown(
+                          nodeExecutionDetails?.nodeOutput !== undefined
+                            ? nodeExecutionDetails.nodeOutput
+                            : {
+                                error: 'Execution failed',
+                                details: nodeExecutionDetails,
+                              }
+                        )}
                       </Streamdown>
                     </div>
                   </div>

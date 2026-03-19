@@ -7,7 +7,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardFooter } from '@/comp
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import noDataFound from '@/assets/svg/noDataFound.svg';
-import { Plus } from 'lucide-react';
+import { ArrowLeft, Plus } from 'lucide-react';
 import { IconDotsVertical } from '@tabler/icons-react';
 
 import { Button } from '@/components/ui/button';
@@ -283,7 +283,16 @@ function Flows() {
     return (
       <ResizableLayout>
         <ResizableLayout.LeftPanel>
-          <section className="h-full px-2 py-2 lg:px-3">
+          <section className="h-full px-2 py-2 lg:px-3 space-y-3">
+            <header className="flex items-center justify-between pb-1">
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" size="sm" type="button" onClick={() => navigate('/flows')}>
+                  <ArrowLeft className="h-4 w-4 mr-2" />
+                  Back to Flows
+                </Button>
+              </div>
+            </header>
+
             <Card className="h-full overflow-hidden border border-border bg-card shadow-sm">
               <FlowBuilder
                 flowId={flowId}
