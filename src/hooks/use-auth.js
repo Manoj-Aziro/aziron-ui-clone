@@ -10,26 +10,49 @@ export const selectAuthRefreshToken = (state) => state.auth.refreshToken;
 export const selectAuthExpiry = (state) => state.auth.expiresAt;
 export const selectIsAuthenticated = (state) => state.auth.isAuthenticated;
 
-export function isAdminUser(user) {
-  const normalizedRole = String(user?.role || '')
+const normalizeAccessKey = (value) =>
+  String(value || '')
     .trim()
     .toLowerCase();
+
+const FINANCE_ACCESS_KEYS = new Set([
+  'ar_admin',
+  'ar_user',
+  'aziron_eng_stakeholders_infra_engg',
+  'aziron_eng_stakeholders_infra_engg_gs',
+  'aziron_eng_stakeholders_digital',
+  'aziron_eng_stakeholders_digital_gs',
+  'aziron_eng_stakeholders_gb_staffing',
+]);
+
+const getUserGroupAccessKeys = (user) => {
+  const groups = Array.isArray(user?.groups) ? user.groups : [];
+  return new Set(
+    groups
+      .map((group) => {
+        if (typeof group === 'string') return normalizeAccessKey(group);
+        if (typeof group?.name === 'string') return normalizeAccessKey(group.name);
+        if (typeof group?.code === 'string') return normalizeAccessKey(group.code);
+        if (typeof group?.slug === 'string') return normalizeAccessKey(group.slug);
+        return '';
+      })
+      .filter(Boolean)
+  );
+};
+
+export function isAdminUser(user) {
+  const normalizedRole = normalizeAccessKey(user?.role);
 
   return normalizedRole === 'admin' || user?.super_user === true;
 }
 
 export function isArAdmin(user) {
-  const normalizedRole = String(user?.role || '')
-    .trim()
-    .toLowerCase();
-
-  return normalizedRole === 'ar_admin' || isAdminUser(user);
+  return getUserGroupAccessKeys(user).has('ar_admin');
 }
 
 export function isFinanceUser(user) {
-  if (isAdminUser(user)) return true;
-  const groups = Array.isArray(user?.groups) ? user.groups : [];
-  return groups.some((g) => g === 'ar_admin' || g === 'ar_user');
+  const groupAccessKeys = getUserGroupAccessKeys(user);
+  return [...groupAccessKeys].some((accessKey) => FINANCE_ACCESS_KEYS.has(accessKey));
 }
 
 export function useAuth() {

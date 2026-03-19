@@ -30,7 +30,7 @@ export function MentionText({ text, trigger = '/', className, vaultKeys = [] }) 
             return (
               <span
                 key={index}
-                className="px-1 mx-px align-baseline inline-block rounded bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300 font-medium"
+                className="px-1 mx-px align-baseline inline-block rounded font-medium"
               >
                 {part}
               </span>

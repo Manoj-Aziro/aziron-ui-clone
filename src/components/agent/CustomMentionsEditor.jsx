@@ -1,4 +1,3 @@
-// Libraries
 import {
   forwardRef,
   useImperativeHandle,
@@ -41,6 +40,10 @@ import { CreateVaultDialog } from '@/components/vault/CreateVaultDialog';
 import { useVaultValue } from '@/hooks/use-vault-value';
 import { debounce } from './utils';
 
+function escapeRegExp(string) {
+  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /**
  * Custom Mention Component with hover tooltip showing vault value
  */
@@ -57,6 +60,7 @@ function CustomVaultMentionComponent({ ref, value, children, ...other }) {
           className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400"
         >
           {children}
+          {'}}'}
         </span>
       </TooltipTrigger>
       <TooltipContent
@@ -395,10 +399,12 @@ function CustomValueSyncPlugin({ value, mentionData, mentionTrigger }) {
 
         if (normalizedValue.length > 0) {
           // Parse the text for mentions and create appropriate nodes
-          const mentionRegex = new RegExp(
-            `${mentionTrigger.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([A-Z_][A-Z0-9_]{1,})`,
-            'g'
-          );
+
+          const escapedTrigger = escapeRegExp(mentionTrigger);
+          const mentionRegex =
+            mentionTrigger === '{{'
+              ? new RegExp('\\{\\{([A-Z_][A-Z0-9_]*)\\}\\}', 'g')
+              : new RegExp(escapedTrigger + '([A-Z_][A-Z0-9_]*)', 'g');
 
           // Create a map of valid mention keys for quick lookup
           const validMentionKeys = new Set(mentionData?.map((item) => item.value) || []);
@@ -423,6 +429,7 @@ function CustomValueSyncPlugin({ value, mentionData, mentionTrigger }) {
                 id: mentionKey,
                 display: mentionKey,
               });
+              // Add closing braces after the node (to ensure the full syntax)
               paragraph.append(mentionNode);
             } else {
               // If not a valid mention, treat as plain text
@@ -649,6 +656,15 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     const [CustomMentionNode, replacement] = createBeautifulMentionNode(
       CustomVaultMentionComponent
     );
+
+    // Ensure serialized mention text preserves closing braces for "{{" triggers
+    CustomMentionNode.prototype.getTextContent = function getTextContentWithClosingBraces() {
+      const trigger = this.getTrigger();
+      const value = this.getValue();
+      const baseText = `${trigger}${value}`;
+      const closing = trigger === '{{' ? '}}' : '';
+      return `${baseText}${closing}`;
+    };
 
     return {
       namespace: 'CustomMentionsEditor',

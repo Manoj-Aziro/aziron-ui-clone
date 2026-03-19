@@ -124,7 +124,7 @@ export function SummaryStep({ wizardState = {} }) {
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <SummaryCard title="Agent Details">
+        <SummaryCard title="Agent Details" className="max-h-[calc(100vh-56vh)] overflow-y-auto">
           <SummaryField
             label="Agent Name"
             value={agentDetails.name}
@@ -149,7 +149,10 @@ export function SummaryStep({ wizardState = {} }) {
           />
         </SummaryCard>
 
-        <SummaryCard title="Knowledge & Vectors">
+        <SummaryCard
+          title="Knowledge & Vectors"
+          className="max-h-[calc(100vh-56vh)] overflow-y-auto"
+        >
           <SummaryField
             label="Knowledge Access"
             value={
@@ -180,7 +183,10 @@ export function SummaryStep({ wizardState = {} }) {
           />
         </SummaryCard>
 
-        <SummaryCard title="Tool Configurations" className="lg:col-span-2">
+        <SummaryCard
+          title="Tool Configurations"
+          className="lg:col-span-2 max-h-[calc(100vh-56vh)] overflow-y-auto"
+        >
           {toolEntries.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No tool categories configured. Add tools to unlock agent actions.

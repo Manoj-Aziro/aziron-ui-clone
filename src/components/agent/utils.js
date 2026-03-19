@@ -1,3 +1,5 @@
+import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
+
 /**
  * Utility functions for Agent Chat Sidebar
  */
@@ -10,101 +12,16 @@ export const MAX_TOTAL_FILE_SIZE = 5 * 1024 * 1024; // 5MB in bytes
 export const MAX_FILE_SIZE_MB = 5;
 
 /**
- * Normalize conversation messages from API response
- * @param {Object} conversationData - Raw conversation data from API
- * @returns {Array} Normalized messages array
- */
-export function normalizeConversationMessages(conversationData) {
-  if (!conversationData || !Array.isArray(conversationData.messages)) {
-    return [];
-  }
-
-  const normalized = [...conversationData.messages]
-    .sort((a, b) => {
-      if (typeof a.sequence === 'number' && typeof b.sequence === 'number') {
-        return a.sequence - b.sequence;
-      }
-      const aTime = new Date(a?.created_at ?? 0).getTime();
-      const bTime = new Date(b?.created_at ?? 0).getTime();
-      return aTime - bTime;
-    })
-    .flatMap((messageItem) => {
-      const isAssistant = messageItem.role === 'assistant';
-      const rawContent = isAssistant
-        ? (messageItem.content ?? '')
-        : (messageItem.message ?? messageItem.content ?? '');
-      const contentPieces = Array.isArray(rawContent) ? rawContent : [rawContent];
-
-      return contentPieces
-        .map((contentPiece, index) => {
-          let text = contentPiece;
-
-          if (typeof text === 'object' && text !== null) {
-            try {
-              text = JSON.stringify(text);
-            } catch (error) {
-              console.error('Failed to stringify conversation message content', error);
-              text = '';
-            }
-          } else if (typeof text !== 'string') {
-            text = text == null ? '' : String(text);
-          }
-
-          if (!text) {
-            return null;
-          }
-
-          // Convert API format {{variable}} to display format /variable for user messages
-          const displayText = !isAssistant
-            ? text.replace(/\{\{([a-zA-Z0-9_-]+)\}\}/g, '/$1')
-            : text;
-
-          return {
-            id:
-              (contentPieces.length === 1
-                ? messageItem.id
-                : `${messageItem.id || conversationData.id}-${index}`) ||
-              `${conversationData.id}-${messageItem.sequence ?? messageItem.created_at ?? Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            sender: isAssistant ? 'agent' : 'user',
-            data: displayText,
-            model: messageItem.metadata?.model,
-            error: false,
-          };
-        })
-        .filter(Boolean);
-    });
-
-  // Remove consecutive duplicate user messages
-  const deduplicated = normalized.reduce((acc, current, index) => {
-    if (index === 0) {
-      acc.push(current);
-      return acc;
-    }
-
-    const previous = acc[acc.length - 1];
-
-    // Skip if current message is a duplicate of the previous one
-    // (both are user messages with the same content)
-    const isDuplicate =
-      current.sender === 'user' && previous.sender === 'user' && current.data === previous.data;
-
-    if (!isDuplicate) {
-      acc.push(current);
-    }
-
-    return acc;
-  }, []);
-
-  return deduplicated;
-}
-
-/**
  * Calculate total size of selected files
  * @param {Array} selectedFiles - Array of file objects
  * @returns {number} Total size in bytes
  */
 export function calculateTotalFileSize(selectedFiles) {
-  return selectedFiles.reduce((sum, fileObj) => sum + fileObj.file.size, 0);
+  return selectedFiles.reduce((sum, fileObj) => {
+    // Support both old format (fileObj.file.size) and new format (fileObj.size)
+    const fileSize = fileObj.file?.size ?? fileObj.size ?? 0;
+    return sum + fileSize;
+  }, 0);
 }
 
 /**
@@ -247,49 +164,29 @@ export function revokeMessageBlobUrls(messages) {
   });
 }
 
-/**
- * Generate active conversation label
- * @param {string} conversationId - Conversation ID
- * @param {Array} conversationHistory - Conversation history items
- * @returns {string|null} Formatted label or null
- */
-export function getActiveConversationLabel(conversationId, conversationHistory) {
-  if (!conversationId) return null;
-
-  const matchedHistory = conversationHistory.find((item) => item.id === conversationId);
-  if (matchedHistory?.text) {
-    return matchedHistory.text;
-  }
-
-  const idLabel = String(conversationId);
-  return `Conversation ${idLabel.slice(0, 6)}...`;
+function getSafeTimestamp(dateLike) {
+  if (!dateLike) return 0;
+  const time = new Date(dateLike).getTime();
+  return Number.isFinite(time) ? time : 0;
 }
 
-/**
- * Sort and filter conversation history
- * @param {Array} conversations - Raw conversations data
- * @param {string} agentId - Agent ID to filter by
- * @param {string} userId - User ID to filter by (optional)
- * @param {number} limit - Maximum number of items to return
- * @returns {Array} Sorted and filtered conversation history
- */
-export function processConversationHistory(conversations, agentId, userId = null, limit = 3) {
-  return conversations
-    .filter((conversation) => {
-      const matchesAgent = conversation?.agent_id === agentId;
-      const matchesUser = userId ? conversation?.user_id === userId : true;
-      return matchesAgent && matchesUser;
-    })
+export function sortTopFiveConversations(conversations) {
+  if (!Array.isArray(conversations)) {
+    return [];
+  }
+
+  return [...conversations]
     .sort((a, b) => {
-      const aTime = new Date(a?.updated_at ?? a?.created_at ?? 0).getTime();
-      const bTime = new Date(b?.updated_at ?? b?.created_at ?? 0).getTime();
+      const aTime = getSafeTimestamp(a?.last_message_at);
+      const bTime = getSafeTimestamp(b?.last_message_at);
       return bTime - aTime;
     })
-    .slice(0, limit)
-    .map((conversation) => ({
-      id: conversation.id,
-      text: conversation.title || 'New Chat',
-    }));
+    .slice(0, 5);
+
+  // .map((conversation) => ({
+  //   id: conversation.id,
+  //   text: conversation.title || 'New Chat',
+  // }));
 }
 
 /**
@@ -322,8 +219,42 @@ export async function lazyLoadFileData(fileRef, fileInfo = {}) {
  * @returns {Promise<Object>} Preview data or error
  */
 export async function handleFilePreview(fileAttachment, isDev = false) {
+  let fileData = fileAttachment.data;
+
+  // If no base64 data, try to get from registry using fileRefId
+  if (!fileData) {
+    let fileRef = null;
+    if (fileAttachment.fileRefId) {
+      fileRef = fileRegistry.get(fileAttachment.fileRefId);
+    } else if (fileAttachment.fileRef) {
+      // Fallback to direct fileRef for backward compatibility
+      fileRef = fileAttachment.fileRef;
+    }
+
+    // Convert File to base64 if we have a fileRef
+    if (fileRef) {
+      try {
+        fileData = await lazyLoadFileData(fileRef, {
+          name: fileAttachment.name,
+          type: fileAttachment.type,
+        });
+      } catch (error) {
+        if (isDev) {
+          console.error('File preview lazy load failed:', error);
+        }
+        return {
+          success: false,
+          error: {
+            title: `Failed to load preview for "${fileAttachment.name}". The file may be corrupted or inaccessible.`,
+            description: 'Try re-uploading the file or contact support if the issue persists.',
+          },
+        };
+      }
+    }
+  }
+
   // Check if we have any data source available
-  if (!fileAttachment.fileRef && !fileAttachment.data) {
+  if (!fileData) {
     return {
       success: false,
       error: {
@@ -331,29 +262,6 @@ export async function handleFilePreview(fileAttachment, isDev = false) {
         description: 'File previews require file data or a file reference.',
       },
     };
-  }
-
-  let fileData = fileAttachment.data;
-
-  // Lazy load: convert File reference to base64 only when needed
-  if (!fileData && fileAttachment.fileRef) {
-    try {
-      fileData = await lazyLoadFileData(fileAttachment.fileRef, {
-        name: fileAttachment.name,
-        type: fileAttachment.type,
-      });
-    } catch (error) {
-      if (isDev) {
-        console.error('File preview lazy load failed:', error);
-      }
-      return {
-        success: false,
-        error: {
-          title: `Failed to load preview for "${fileAttachment.name}". The file may be corrupted or inaccessible.`,
-          description: 'Try re-uploading the file or contact support if the issue persists.',
-        },
-      };
-    }
   }
 
   return {
@@ -421,7 +329,7 @@ export function handleFileDrop(droppedFiles, selectedFiles, validateFileFn, vali
 export function getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn) {
   return {
     contentContainer: cn(
-      'flex flex-1 flex-col gap-4 mx-auto w-full max-w-5xl',
+      'flex flex-1 flex-col gap-4 mx-auto w-full max-w-3xl px-2',
       shouldShowPreviewPanel ? 'lg:mx-0 lg:flex-none lg:w-auto' : undefined
     ),
     contentWrapper: cn(
@@ -438,8 +346,9 @@ export function getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn) {
     ),
     quickPromptsOuter: cn('px-4 py-3 lg:border-sidebar-border', isExpanded ? 'lg:px-8' : undefined),
     quickPromptsInner: cn(
-      'space-y-2 mx-auto w-full max-w-5xl',
-      shouldShowPreviewPanel ? 'lg:mx-0' : undefined
+      'space-y-2 mx-auto w-full max-w-3xl',
+      shouldShowPreviewPanel ? 'lg:mx-0' : undefined,
+      isExpanded && 'px-2'
     ),
     footer: cn(
       'border-t border-b border-l border-r border-border/60 rounded-lg lg:border-sidebar-border m-2'

@@ -4,6 +4,8 @@ import { joinBackendUrl } from '@/lib/backendUrl';
 import { sanitizeFileName } from '@/utils';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 
+import { fileRegistry } from './chat/fileRegistry';
+
 const generateId = () =>
   typeof globalThis !== 'undefined' &&
   globalThis.crypto &&
@@ -29,6 +31,7 @@ const createInitialFlowExecutionState = () => ({
   events: [],
   lastEventType: null,
   updatedAt: null,
+  awaitingApproval: null,
 });
 
 const ensureAgentState = (state, agentId) => {
@@ -42,10 +45,19 @@ const ensureAgentState = (state, agentId) => {
       currentUploadMessageId: null,
       activeRequestId: null, // Track active request to prevent stale responses
       flowExecution: createInitialFlowExecutionState(),
+      uploadedFiles: [], // Track uploaded files with metadata IDs
+      fileUploadError: null,
+      lastUploadedFilesSnapshot: [], // Snapshot for abort recovery
     };
   }
   if (!state.agentChats[agentId].flowExecution) {
     state.agentChats[agentId].flowExecution = createInitialFlowExecutionState();
+  }
+  if (!state.agentChats[agentId].uploadedFiles) {
+    state.agentChats[agentId].uploadedFiles = [];
+  }
+  if (!state.agentChats[agentId].lastUploadedFilesSnapshot) {
+    state.agentChats[agentId].lastUploadedFilesSnapshot = [];
   }
   return state.agentChats[agentId];
 };
@@ -212,79 +224,318 @@ export const buildFlowExecuteStreamUrl = (flowId, flowVersion) => {
   return joinBackendUrl(`/api/v1/flows/${flowId}/execute/stream${query}`);
 };
 
-const parseSseLikeEvents = (rawBody) => {
-  if (typeof rawBody !== 'string' || !rawBody.includes('data:')) return [];
-  const events = [];
-  rawBody.split('\n').forEach((line) => {
-    const trimmedLine = line.trim();
-    if (trimmedLine.startsWith('data:')) {
-      const dataStr = trimmedLine.substring(5).trim();
-      if (!dataStr) return;
-      try {
-        events.push(JSON.parse(dataStr));
-      } catch (eventParseError) {
-        console.error('Failed to parse SSE data line:', eventParseError, dataStr);
-      }
-    }
+// Helper function to convert File to base64
+const fileToBase64 = (file) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
   });
-  return events;
 };
 
-const selectContentFromEvents = (events, normalizeFn = normalizePreviewContent) => {
-  const result = {
-    content: '',
-    model: undefined,
-    conversationId: undefined,
-    usage: undefined,
-    metadata: undefined,
-  };
-  if (!Array.isArray(events) || events.length === 0) return result;
+// Convert uploaded files to base64 for storage in messages
+export const convertFilesToBase64 = createAsyncThunk(
+  'chat/convertFilesToBase64',
+  async ({ agentId, fileMetadataIds }, { getState }) => {
+    const state = getState();
+    const agentState = state.chat?.agentChats?.[agentId];
 
-  const contentEvents = events.filter((ev) => typeof ev?.content === 'string' && ev.content.trim());
+    if (!agentState) {
+      return { agentId, convertedFiles: [] };
+    }
 
-  // Prefer preview-bearing event content
-  for (const ev of contentEvents) {
-    const { documentData } = normalizeFn(ev.content);
-    if (documentData?.metadata?.viewType === 'preview') {
-      result.content = ev.content;
-      result.model = ev.model || result.model;
-      result.metadata = ev.metadata || result.metadata;
-      break;
+    const filesToConvert = agentState.uploadedFiles.filter((f) =>
+      fileMetadataIds.includes(f.fileMetadataId)
+    );
+
+    const convertedFiles = await Promise.all(
+      filesToConvert.map(async (f) => {
+        const file = fileRegistry.get(f.fileRefId);
+        if (!file) {
+          return {
+            ...f,
+            data: null,
+            error: 'File not found in registry',
+          };
+        }
+
+        try {
+          const base64Data = await fileToBase64(file);
+          return {
+            name: f.name,
+            size: f.size,
+            type: f.type,
+            fileMetadataId: f.fileMetadataId,
+            data: base64Data,
+            uploadStatus: 'completed',
+            uploadProgress: 100,
+          };
+        } catch {
+          return {
+            ...f,
+            data: null,
+            error: 'Failed to convert file',
+          };
+        }
+      })
+    );
+
+    return { agentId, convertedFiles };
+  }
+);
+
+// File upload thunk - uploads files immediately when selected
+export const uploadAgentFiles = createAsyncThunk(
+  'chat/uploadAgentFiles',
+  async ({ agentId, files, onProgress }, { rejectWithValue, getState, dispatch }) => {
+    try {
+      const state = getState();
+      const agentState = state.chat?.agentChats?.[agentId];
+
+      if (!agentState) {
+        return rejectWithValue({ agentId, error: 'Agent not found' });
+      }
+
+      // Import file upload service dynamically
+      const fileUploadService = await import('@/services/fileUploadService');
+
+      // Create simple file info for result mapping (files already registered in pending reducer)
+      const fileEntries = files.map((file, index) => ({
+        name: file.name,
+        size: file.size,
+        type: file.type,
+        index,
+      }));
+
+      // Real-time upload progress tracking using axios onUploadProgress
+      const progressCallback = (loaded, total) => {
+        // Guard against invalid total (undefined/0) when Content-Length is not computable
+        if (!Number.isFinite(total) || total <= 0) {
+          return; // Skip update for indeterminate progress
+        }
+        const percentage = Math.round((loaded / total) * 100);
+        // Dispatch progress update for all files being uploaded together
+        dispatch(
+          updateFilesUploadProgress({
+            agentId,
+            fileIds: fileEntries.map((f) => f.id),
+            progress: percentage,
+          })
+        );
+      };
+
+      const response = await fileUploadService.uploadFiles(
+        agentId,
+        files,
+        onProgress || progressCallback
+      );
+
+      // Response structure: { files: [{ file_metadata_id, job_id, file_name, status }] }
+      // Extract the files array from response
+      const uploadResults = response?.files
+        ? response.files
+        : Array.isArray(response)
+          ? response
+          : [response];
+
+      // Map results to file entries - mark as 'uploaded' initially
+      const uploadedFiles = fileEntries.map((entry, index) => {
+        const result =
+          uploadResults[index] || uploadResults.find((r) => r.file_name === entry.name);
+
+        if (!result || !result.file_metadata_id) {
+          return {
+            ...entry,
+            status: 'error',
+            fileMetadataId: null,
+            progress: 100,
+            error: 'Upload failed - no metadata returned',
+          };
+        }
+
+        return {
+          ...entry,
+          status: result?.status === 'uploaded' ? 'uploaded' : 'error',
+          fileMetadataId: result.file_metadata_id,
+          progress: 100,
+          error: result?.status !== 'uploaded' ? 'Upload failed' : null,
+        };
+      });
+
+      return { agentId, files: uploadedFiles };
+    } catch (error) {
+      const errorMessage = error?.response?.data?.message ?? error?.message ?? 'File upload failed';
+      return rejectWithValue({ agentId, error: errorMessage });
     }
   }
+);
 
-  if (!result.content && contentEvents.length > 0) {
-    const nonCompleteEvents = contentEvents.filter((ev) => ev.event_type !== 'stream_complete');
-    const chosenEvent =
-      nonCompleteEvents[nonCompleteEvents.length - 1] || contentEvents[contentEvents.length - 1];
-    result.content = chosenEvent?.content || result.content;
-    result.model = chosenEvent?.model || result.model;
-    result.metadata = chosenEvent?.metadata || result.metadata;
+// Check status of uploaded files
+export const checkFilesStatus = createAsyncThunk(
+  'chat/checkFilesStatus',
+  async ({ agentId, fileMetadataIds }, { rejectWithValue }) => {
+    try {
+      const fileUploadService = await import('@/services/fileUploadService');
+      const statusResults = await fileUploadService.checkMultipleFileStatus(
+        agentId,
+        fileMetadataIds
+      );
+
+      return { agentId, statusResults };
+    } catch (error) {
+      const errorMessage =
+        error?.response?.data?.message ?? error?.message ?? 'Status check failed';
+      return rejectWithValue({ agentId, error: errorMessage });
+    }
   }
+);
 
-  const convEvent = events.find((ev) => ev?.conversation_id);
-  if (convEvent?.conversation_id) {
-    result.conversationId = convEvent.conversation_id;
+export const resumeFlowExecution = createAsyncThunk(
+  'chat/resumeFlowExecution',
+  async ({ agentId, executionId, nodeId, inputValue }, { getState, dispatch, signal }) => {
+    const state = getState();
+    const token = state.auth.token;
+
+    // Open the continuation-stream connection BEFORE calling resume so we don't miss events
+    const streamUrl = joinBackendUrl(`/api/v1/executions/${executionId}/stream`);
+    const streamFetch = fetch(streamUrl, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal,
+    });
+
+    // Call the resume endpoint to submit user input and kick off flow continuation
+    const resumeResp = await fetch(joinBackendUrl(`/api/v1/executions/${executionId}/resume`), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ node_id: nodeId, input_value: inputValue }),
+      signal,
+    });
+
+    if (!resumeResp.ok) {
+      throw new Error(`Failed to resume execution: ${resumeResp.statusText}`);
+    }
+
+    // Read continuation messages from the execution stream
+    try {
+      const streamResp = await streamFetch;
+      let awaitingApproval = null;
+      if (streamResp.ok) {
+        const reader = streamResp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let currentEvent = '';
+
+        outerLoop: while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            if (line.startsWith('event:')) {
+              currentEvent = line.substring(6).trim();
+            } else if (line.startsWith('data:')) {
+              const data = line.substring(5).trim();
+              if (!data || data === '{}') {
+                currentEvent = '';
+                continue;
+              }
+              try {
+                const parsed = JSON.parse(data);
+                if (currentEvent === 'message') {
+                  // Skip pre-gate replayed messages (continuation stream replays all past messages on connect)
+                  const capturedAt =
+                    getState().chat?.agentChats?.[agentId]?.flowExecution?.awaitingApproval
+                      ?.capturedAt;
+                  if (
+                    capturedAt &&
+                    parsed.created_at &&
+                    Date.parse(parsed.created_at) < capturedAt
+                  ) {
+                    currentEvent = '';
+                    continue;
+                  }
+                  const eventType = parsed.event_type || 'node_completed';
+                  if (eventType === 'input_required') {
+                    const parsedCapturedAt = Date.parse(parsed.created_at);
+                    awaitingApproval = {
+                      executionId: parsed.execution_id || executionId,
+                      nodeId: parsed.node_id || nodeId,
+                      inputRequest: {
+                        ...(parsed.metadata?.input_request || {}),
+                        prompt: parsed.message || parsed.metadata?.input_request?.prompt || '',
+                      },
+                      capturedAt: Number.isFinite(parsedCapturedAt) ? parsedCapturedAt : Date.now(),
+                    };
+                  }
+                  // Map ExecutionMessage → addFlowNotification format
+                  dispatch(
+                    addFlowNotification({
+                      agentId,
+                      notification: {
+                        execution_id: parsed.execution_id,
+                        flow_id: parsed.flow_id,
+                        type: 'notification',
+                        event: {
+                          type: eventType,
+                          node_id: parsed.node_id,
+                          node_name: parsed.node_name,
+                          priority: parsed.priority,
+                        },
+                        message: {
+                          content: parsed.message,
+                          show_in_conversation: true,
+                          role: 'assistant',
+                        },
+                        timestamp: parsed.created_at,
+                        event_id: parsed.id || parsed.execution_id,
+                      },
+                    })
+                  );
+                  // Update flow diagram: a notification with node_id means that node has completed
+                  if (parsed.node_id) {
+                    dispatch(
+                      recordFlowExecutionEvent({
+                        agentId,
+                        event: {
+                          type: eventType,
+                          node_id: parsed.node_id,
+                          node_name: parsed.node_name || '',
+                          execution_id: parsed.execution_id,
+                        },
+                      })
+                    );
+                  }
+                } else if (currentEvent === 'done') {
+                  reader.cancel();
+                  break outerLoop;
+                }
+              } catch {
+                // ignore parse errors
+              }
+              currentEvent = '';
+            }
+          }
+        }
+      }
+      return { agentId, awaitingApproval };
+    } catch (streamError) {
+      if (signal.aborted || streamError?.name === 'AbortError') {
+        throw streamError;
+      }
+      console.error('Continuation stream error:', streamError);
+      // Non-fatal — flow was successfully resumed even if we can't stream the result
+      return { agentId };
+    }
   }
-
-  const usageEvent = events.find((ev) => ev?.usage);
-  if (usageEvent?.usage) {
-    result.usage = usageEvent.usage;
-  }
-
-  // Merge metadata from stream_complete event (contains files_metadata)
-  const streamCompleteEvent = events.find(
-    (ev) => ev?.metadata && ev.event_type === 'stream_complete'
-  );
-  if (streamCompleteEvent?.metadata) {
-    result.metadata = {
-      ...result.metadata,
-      ...streamCompleteEvent.metadata,
-    };
-  }
-
-  return result;
-};
+);
 
 export const sendAgentMessage = createAsyncThunk(
   'chat/sendAgentMessage',
@@ -292,11 +543,10 @@ export const sendAgentMessage = createAsyncThunk(
     {
       agentId,
       message,
-      orchestration_mode = 'buffer',
       agent,
       files = null,
       fileAttachments = null,
-      onUploadProgress = null,
+      fileMetadataIds = null,
       vaultKeys = null,
     },
     { rejectWithValue, dispatch, getState, signal }
@@ -343,18 +593,6 @@ export const sendAgentMessage = createAsyncThunk(
             if (signal) {
               signal.addEventListener('abort', () => {
                 xhr.abort();
-              });
-            }
-
-            // Track upload progress for all files combined
-            if (onUploadProgress) {
-              xhr.upload.addEventListener('progress', (event) => {
-                if (event.lengthComputable) {
-                  onUploadProgress({
-                    loaded: event.loaded,
-                    total: event.total,
-                  });
-                }
               });
             }
 
@@ -415,7 +653,10 @@ export const sendAgentMessage = createAsyncThunk(
                   // Handle other notifications with priority
                   else if (parsed.type === 'notification') {
                     const priority = parsed.event?.priority || parsed.priority || '';
-                    if (priority === 'high' || priority === 'medium') {
+                    const showInConversation =
+                      parsed.message?.show_in_conversation === true ||
+                      parsed.event?.show_in_conversation === true;
+                    if (priority === 'high' || priority === 'medium' || showInConversation) {
                       dispatch(addFlowNotification({ agentId, notification: parsed }));
                     }
                   }
@@ -520,6 +761,8 @@ export const sendAgentMessage = createAsyncThunk(
 
         const processStream = async () => {
           try {
+            let awaitingApprovalState = null;
+            let pendingInputNodeConfig = null; // saved from node_started when node_type === 'input'
             while (true) {
               const { done, value } = await reader.read();
 
@@ -556,8 +799,59 @@ export const sendAgentMessage = createAsyncThunk(
                     // Only show notifications with type === 'notification' and priority 'high' or 'medium'
                     else if (parsed.type === 'notification') {
                       const priority = parsed.event?.priority || parsed.priority || '';
-                      if (priority === 'high' || priority === 'medium') {
+                      const showInConversation =
+                        parsed.message?.show_in_conversation === true ||
+                        parsed.event?.show_in_conversation === true;
+                      if (priority === 'high' || priority === 'medium' || showInConversation) {
                         dispatch(addFlowNotification({ agentId, notification: parsed }));
+                      }
+                      // Save input node config when an input node starts (prompt arrives here)
+                      if (
+                        parsed.event?.type === 'node_started' &&
+                        parsed.event?.node_type === 'input'
+                      ) {
+                        pendingInputNodeConfig = {
+                          nodeId: parsed.event.node_id,
+                          config: parsed.event.node_input?.node_config,
+                        };
+                      }
+                    } else if (parsed.type === 'event') {
+                      // Detect input_required — the flow is now paused waiting for user input
+                      if (parsed.event?.type === 'input_required') {
+                        const nodeId = parsed.event.node_id;
+                        // Prefer rendered input_request from SSE event payload (backend already rendered templates)
+                        // Fall back to node_started config only if missing
+                        const inputReqFromEvent = parsed.event?.input_request;
+                        const nodeConfig =
+                          inputReqFromEvent ||
+                          (pendingInputNodeConfig?.nodeId === nodeId
+                            ? pendingInputNodeConfig.config
+                            : null);
+                        awaitingApprovalState = {
+                          executionId: parsed.execution_id,
+                          nodeId,
+                          inputRequest: nodeConfig
+                            ? {
+                                prompt: nodeConfig.prompt,
+                                input_type: nodeConfig.input_type,
+                                custom_fields: nodeConfig.custom_fields,
+                                default_value: nodeConfig.default_value,
+                              }
+                            : null,
+                          capturedAt: Date.now(),
+                        };
+                        if (nodeConfig?.prompt) {
+                          dispatch(
+                            addAgentMessage({
+                              agentId,
+                              response: {
+                                id: generateId(),
+                                content: nodeConfig.prompt,
+                                model: 'flow',
+                              },
+                            })
+                          );
+                        }
                       }
                     } else if (parsed.type === 'complete' || parsed.status === 'completed') {
                       // Flow completed
@@ -582,6 +876,17 @@ export const sendAgentMessage = createAsyncThunk(
             }
 
             // Stream ended
+            if (awaitingApprovalState) {
+              return {
+                agentId,
+                response: {
+                  content: null,
+                  awaitingApproval: awaitingApprovalState,
+                  model: 'flow-pending',
+                },
+                conversationId: existingConversationId,
+              };
+            }
             return {
               agentId,
               response: {
@@ -614,35 +919,22 @@ export const sendAgentMessage = createAsyncThunk(
           ? joinBackendUrl(`${baseStreamPath}/${existingConversationId}`)
           : joinBackendUrl(baseStreamPath);
 
-        const hasFileUpload = Boolean(files && files.length > 0);
-        let requestBody;
+        // Build request payload with file_metadata_ids if provided
+        const hasFileMetadata = Boolean(fileMetadataIds && fileMetadataIds.length > 0);
+
         const headers = {
+          'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         };
 
-        if (hasFileUpload) {
-          const formData = new FormData();
-          if (apiMessage) {
-            formData.append('message', apiMessage);
-          }
-          formData.append('orchestration_mode', orchestration_mode);
+        const requestBody = JSON.stringify({
+          message: apiMessage,
+          ...(hasFileMetadata && { file_metadata_ids: fileMetadataIds }),
+          stream: true,
+        });
 
-          // Loop through each file and append individually
-          files.forEach((fileItem) => {
-            formData.append('files', fileItem, sanitizeFileName(fileItem.name));
-          });
-
-          requestBody = formData;
-        } else {
-          headers['Content-Type'] = 'application/json';
-          requestBody = JSON.stringify({
-            message: apiMessage,
-            orchestration_mode,
-          });
-        }
-
-        // Streamed responses for text-only requests, regular POST (stream endpoint) for file uploads
-        if (!hasFileUpload) {
+        // Use fetch for streaming responses (supports SSE)
+        {
           const response = await fetch(streamEndpoint, {
             method: 'POST',
             headers,
@@ -745,19 +1037,6 @@ export const sendAgentMessage = createAsyncThunk(
                       fullResponse += chunkContent;
                     }
 
-                    // Update the last message in the chat with streaming content for agent_response_chunk events
-                    // if (eventType === 'agent_response_chunk' && parsed.content) {
-                    //   dispatch(
-                    //     updateAgentStreamingMessage({
-                    //       agentId,
-                    //       requestId: activeRequestId,
-                    //       content: fullResponse,
-                    //       id: lastMessageId,
-                    //       model: lastModel,
-                    //     })
-                    //   );
-                    // }
-
                     if (
                       eventType === 'agent_response_complete' ||
                       eventType === 'final_response' ||
@@ -854,127 +1133,6 @@ export const sendAgentMessage = createAsyncThunk(
 
           return await processAgentStream();
         }
-
-        // File upload using XHR (to support progress tracking if callback provided)
-        const { rawBody, status, statusText } = await new Promise((resolve, reject) => {
-          const xhr = new XMLHttpRequest();
-
-          // Track upload progress if callback is provided
-          if (onUploadProgress) {
-            xhr.upload.addEventListener('progress', (event) => {
-              if (event.lengthComputable) {
-                onUploadProgress({
-                  loaded: event.loaded,
-                  total: event.total,
-                });
-              }
-            });
-          }
-
-          // Handle completion and return response with status
-          xhr.addEventListener('load', () => {
-            if (xhr.status >= 200 && xhr.status < 300) {
-              resolve({
-                rawBody: xhr.responseText,
-                status: xhr.status,
-                statusText: xhr.statusText,
-              });
-            } else {
-              reject(new Error(`Upload failed with status ${xhr.status}`));
-            }
-          });
-
-          xhr.addEventListener('error', () => reject(new Error('Network error during upload')));
-          xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
-
-          xhr.open('POST', streamEndpoint);
-          Object.entries(headers).forEach(([key, value]) => {
-            xhr.setRequestHeader(key, value);
-          });
-          xhr.send(requestBody);
-        });
-
-        let parsedBody = null;
-        if (rawBody) {
-          try {
-            parsedBody = JSON.parse(rawBody);
-          } catch (parseError) {
-            const events = parseSseLikeEvents(rawBody);
-            if (events.length > 0) {
-              parsedBody = { events };
-            } else {
-              console.error('Failed to parse agent response JSON:', parseError, rawBody);
-            }
-          }
-        }
-
-        // Check if response indicates an error (status will be 2xx if successful)
-        if (status < 200 || status >= 300) {
-          const errorMessage =
-            parsedBody?.message || parsedBody?.error || `Agent message failed: ${statusText}`;
-          throw new Error(errorMessage);
-        }
-
-        let content =
-          typeof parsedBody?.content === 'string'
-            ? parsedBody.content
-            : parsedBody?.content
-              ? JSON.stringify(parsedBody.content)
-              : '';
-
-        let newConversationId = parsedBody?.conversation_id ?? existingConversationId ?? null;
-        let usage = parsedBody?.usage;
-        let model = parsedBody?.model;
-
-        // Handle parsed SSE-style events for file uploads
-        if (parsedBody?.events && Array.isArray(parsedBody.events)) {
-          const selected = selectContentFromEvents(parsedBody.events);
-          content = selected.content || content;
-          model = selected.model || model;
-          newConversationId = selected.conversationId ?? newConversationId;
-          usage = selected.usage || usage;
-        }
-
-        const { documentData } = normalizePreviewContent(content);
-
-        if (documentData?.metadata?.viewType === 'preview') {
-          const metadata = documentData?.metadata || {};
-          const firstFile = files && files.length > 0 ? files[0] : null;
-          const fileName = metadata?.title || firstFile?.name || 'document.pdf';
-          const fileSize = metadata?.size || 0;
-          const fileType =
-            metadata?.type === 'resume' ? 'application/pdf' : firstFile?.type || 'application/pdf';
-          const previewPayload = buildDocumentPreviewPayload({
-            documentData,
-            metadata,
-            fileName,
-            fileSize,
-            fileType,
-          });
-
-          return {
-            agentId,
-            response: {
-              id: parsedBody?.id ?? generateId(),
-              content: JSON.stringify(previewPayload),
-              model: model || 'document-processor',
-              usage,
-            },
-            conversationId: newConversationId,
-          };
-        }
-
-        // Default case - return regular agent response
-        return {
-          agentId,
-          response: {
-            id: parsedBody?.id ?? generateId(),
-            content: content || EMPTY_RESPONSE_FALLBACK,
-            model,
-            usage,
-          },
-          conversationId: newConversationId,
-        };
       }
     } catch (error) {
       const messageText =
@@ -1298,7 +1456,56 @@ const chatSlice = createSlice({
     setCurrentQuery(state, action) {
       const { agentId, query } = action.payload;
       const agentState = ensureAgentState(state, agentId);
+
       agentState.currentQuery = query;
+    },
+    setUploadingFiles(state, action) {
+      const { agentId, files } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+      // Append new files instead of replacing
+      agentState.uploadedFiles = [...agentState.uploadedFiles, ...files];
+    },
+    updateFilesUploadProgress(state, action) {
+      const { agentId, fileIds, progress } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+      // Update progress for specific files by ID
+      agentState.uploadedFiles = agentState.uploadedFiles.map((file) =>
+        fileIds.includes(file.id) ? { ...file, progress } : file
+      );
+    },
+    clearUploadedFiles(state, action) {
+      const { agentId, preserveRegistry = false } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+
+      // Only clean up registry if explicitly requested (not preserving for abort recovery)
+      if (!preserveRegistry) {
+        agentState.uploadedFiles.forEach((file) => {
+          if (file.fileRefId) {
+            fileRegistry.remove(file.fileRefId);
+          }
+        });
+      }
+
+      agentState.uploadedFiles = [];
+      agentState.fileUploadError = null;
+    },
+    removeUploadedFile(state, action) {
+      const { agentId, fileId } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+
+      // Find the file to get its fileRefId before removing
+      const fileToRemove = agentState.uploadedFiles.find((f) => f.id === fileId);
+      if (fileToRemove?.fileRefId) {
+        // Clean up from file registry (safe to do here - file hasn't been sent in a message yet)
+        fileRegistry.remove(fileToRemove.fileRefId);
+      }
+
+      agentState.uploadedFiles = agentState.uploadedFiles.filter((f) => f.id !== fileId);
+    },
+    setFileUploadError(state, action) {
+      const { agentId, error } = action.payload;
+      const agentState = ensureAgentState(state, agentId);
+      agentState.fileUploadError = error;
     },
     setAgentConversationHistory(state, action) {
       const { agentId, messages = [], conversationId = null } = action.payload ?? {};
@@ -1396,6 +1603,24 @@ const chatSlice = createSlice({
     },
     resetChat(state, action) {
       const { agentId } = action.payload;
+      const agentState = state.agentChats[agentId];
+
+      // Clean up files from registry (including snapshot)
+      if (agentState?.uploadedFiles) {
+        agentState.uploadedFiles.forEach((file) => {
+          if (file.fileRefId) {
+            fileRegistry.remove(file.fileRefId);
+          }
+        });
+      }
+      if (agentState?.lastUploadedFilesSnapshot) {
+        agentState.lastUploadedFilesSnapshot.forEach((file) => {
+          if (file.fileRefId) {
+            fileRegistry.remove(file.fileRefId);
+          }
+        });
+      }
+
       state.agentChats[agentId] = {
         messages: [],
         currentQuery: '',
@@ -1405,6 +1630,9 @@ const chatSlice = createSlice({
         currentUploadMessageId: null,
         activeRequestId: null, // Clear active request to reject pending responses
         flowExecution: createInitialFlowExecutionState(),
+        uploadedFiles: [],
+        fileUploadError: null,
+        lastUploadedFilesSnapshot: [],
       };
     },
     stopMessage(state, action) {
@@ -1421,7 +1649,7 @@ const chatSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(sendAgentMessage.pending, (state, action) => {
-        const { agentId, message, fileAttachments, agent } = action.meta.arg;
+        const { agentId, message, fileAttachments, fileMetadataIds, agent } = action.meta.arg;
         const agentState = ensureAgentState(state, agentId);
         const isFlowAgent = agent?.isFlow === true;
         // Set active request ID to track this specific request
@@ -1431,7 +1659,31 @@ const chatSlice = createSlice({
           agentState.flowExecution = createInitialFlowExecutionState();
         }
 
-        if (message?.trim() || fileAttachments) {
+        // Store a snapshot of uploadedFiles before clearing (for abort recovery)
+        // This preserves fileRefIds so files can still be previewed after abort
+        agentState.lastUploadedFilesSnapshot = [...agentState.uploadedFiles];
+
+        // Create file attachments from uploaded files if using new strategy
+        // If fileAttachments are already provided (with base64 data), use them directly
+        let messageFileAttachments = fileAttachments;
+
+        // Only build from uploadedFiles if fileAttachments not provided (backward compatibility)
+        if (!messageFileAttachments && fileMetadataIds && fileMetadataIds.length > 0) {
+          // Fallback: Get file info from uploadedFiles state
+          messageFileAttachments = agentState.uploadedFiles
+            .filter((f) => fileMetadataIds.includes(f.fileMetadataId))
+            .map((f) => ({
+              name: f.name,
+              size: f.size,
+              type: f.type,
+              fileMetadataId: f.fileMetadataId,
+              uploadStatus: 'completed',
+              uploadProgress: 100,
+              fileRefId: f.fileRefId, // Keep fileRefId for lazy loading
+            }));
+        }
+
+        if (message?.trim() || messageFileAttachments) {
           const messageId = generateId();
           agentState.messages.push({
             id: messageId,
@@ -1439,7 +1691,7 @@ const chatSlice = createSlice({
             data: message || '',
             model: null,
             error: false,
-            fileAttachments: fileAttachments || undefined,
+            fileAttachments: messageFileAttachments || undefined,
           });
           // Track the current message ID for file upload progress updates
           agentState.currentUploadMessageId = messageId;
@@ -1456,6 +1708,21 @@ const chatSlice = createSlice({
 
         // Clear the upload message ID tracking
         agentState.currentUploadMessageId = null;
+
+        // Clean up file registry now that message was successfully sent
+        if (
+          agentState.lastUploadedFilesSnapshot &&
+          agentState.lastUploadedFilesSnapshot.length > 0
+        ) {
+          agentState.lastUploadedFilesSnapshot.forEach((file) => {
+            if (file.fileRefId) {
+              fileRegistry.remove(file.fileRefId);
+            }
+          });
+        }
+
+        // Clear the snapshot since message was successful
+        agentState.lastUploadedFilesSnapshot = [];
 
         // Reject response if this request was cancelled/superseded by a new chat
         if (action.meta.requestId !== agentState.activeRequestId) {
@@ -1476,15 +1743,23 @@ const chatSlice = createSlice({
           return;
         }
 
-        agentState.messages.push({
-          id: response?.id ?? generateId(),
-          sender: 'agent',
-          data: response?.content ?? '',
-          model: response?.model ?? undefined,
-          error: false,
-        });
-        agentState.status = 'succeeded';
-        agentState.error = null;
+        if (response?.awaitingApproval) {
+          // Flow is paused awaiting human approval — activate input without pushing a message
+          agentState.flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
+          agentState.flowExecution.awaitingApproval = response.awaitingApproval;
+          agentState.status = 'idle';
+          agentState.error = null;
+        } else {
+          agentState.messages.push({
+            id: response?.id ?? generateId(),
+            sender: 'agent',
+            data: response?.content ?? '',
+            model: response?.model ?? undefined,
+            error: false,
+          });
+          agentState.status = 'succeeded';
+          agentState.error = null;
+        }
 
         // Update conversationId when present to enable successive requests
         if (targetConversationId !== null) {
@@ -1516,6 +1791,16 @@ const chatSlice = createSlice({
           agentState.status = 'idle';
           agentState.currentQuery = message || '';
           agentState.currentUploadMessageId = null; // Clear upload tracking
+
+          // Restore uploaded files from snapshot (preserves fileRefIds for preview)
+          if (
+            agentState.lastUploadedFilesSnapshot &&
+            agentState.lastUploadedFilesSnapshot.length > 0
+          ) {
+            agentState.uploadedFiles = agentState.lastUploadedFilesSnapshot;
+            agentState.lastUploadedFilesSnapshot = []; // Clear snapshot after restoration
+          }
+
           // Mark the last user message as aborted
           if (agentState.messages.length > 0) {
             const lastMessage = agentState.messages[agentState.messages.length - 1];
@@ -1539,6 +1824,126 @@ const chatSlice = createSlice({
         });
         agentState.status = 'failed';
         agentState.error = errorMessage;
+      })
+      .addCase(resumeFlowExecution.pending, (state, action) => {
+        const { agentId, inputValue } = action.meta.arg;
+        const agentState = ensureAgentState(state, agentId);
+        agentState.messages.push({
+          id: generateId(),
+          sender: 'user',
+          data: inputValue || '',
+          model: null,
+          error: false,
+        });
+        agentState.status = 'loading';
+        agentState.error = null;
+      })
+      .addCase(resumeFlowExecution.fulfilled, (state, action) => {
+        const { agentId, awaitingApproval = null } = action.payload;
+        const { nodeId } = action.meta.arg;
+        const agentState = ensureAgentState(state, agentId);
+        if (agentState.flowExecution) {
+          agentState.flowExecution.awaitingApproval = awaitingApproval;
+          if (nodeId) {
+            agentState.flowExecution.nodeStatuses[nodeId] = 'Completed';
+            agentState.flowExecution.flowStatus = 'running';
+          }
+        }
+        agentState.status = awaitingApproval ? 'idle' : 'succeeded';
+      })
+      .addCase(resumeFlowExecution.rejected, (state, action) => {
+        const { agentId } = action.meta.arg;
+        const { aborted } = action.meta;
+        const agentState = ensureAgentState(state, agentId);
+        if (aborted) {
+          agentState.status = 'idle';
+          return;
+        }
+        agentState.status = 'failed';
+        agentState.messages.push({
+          id: generateId(),
+          sender: 'agent',
+          data: '⚠️ Failed to submit response. Please try again.',
+          model: 'flow',
+          error: true,
+        });
+      })
+      .addCase(uploadAgentFiles.pending, (state, action) => {
+        const { agentId, files } = action.meta.arg;
+        const agentState = ensureAgentState(state, agentId);
+        agentState.fileUploadError = null;
+
+        // Add files with uploading status (register files in registry)
+        const fileEntries = files.map((file, index) => {
+          const fileId = `${Date.now()}-${index}-${file.name}`;
+          const fileRefId = fileRegistry.register(file, fileId);
+          return {
+            id: fileId,
+            name: file.name,
+            size: file.size,
+            type: file.type,
+            status: 'uploading',
+            progress: 0,
+            fileMetadataId: null,
+            error: null,
+            fileRefId, // Store file registry ID instead of File object
+          };
+        });
+
+        agentState.uploadedFiles = [...agentState.uploadedFiles, ...fileEntries];
+      })
+      .addCase(uploadAgentFiles.fulfilled, (state, action) => {
+        const { agentId, files } = action.payload;
+        const agentState = ensureAgentState(state, agentId);
+
+        // Update files that were just uploaded (match by name, size, and uploading status)
+        files.forEach((uploadedFile) => {
+          const index = agentState.uploadedFiles.findIndex(
+            (f) =>
+              f.name === uploadedFile.name &&
+              f.size === uploadedFile.size &&
+              f.status === 'uploading'
+          );
+          if (index !== -1) {
+            // Update the existing file entry with upload results (preserve fileRefId)
+            agentState.uploadedFiles[index] = {
+              ...agentState.uploadedFiles[index],
+              status: uploadedFile.status,
+              fileMetadataId: uploadedFile.fileMetadataId,
+              progress: 100,
+              error: uploadedFile.error,
+              // fileRefId is already set from pending reducer
+            };
+          }
+        });
+        agentState.fileUploadError = null;
+      })
+      .addCase(uploadAgentFiles.rejected, (state, action) => {
+        const { agentId, error } = action.payload || {};
+        const agentState = ensureAgentState(state, agentId);
+        agentState.fileUploadError = error || 'File upload failed';
+        // Mark all uploading files as error
+        agentState.uploadedFiles = agentState.uploadedFiles.map((f) => ({
+          ...f,
+          status: f.status === 'uploading' ? 'error' : f.status,
+          error: error || 'Upload failed',
+        }));
+      })
+      .addCase(checkFilesStatus.fulfilled, (state, action) => {
+        const { agentId, statusResults } = action.payload;
+        const agentState = ensureAgentState(state, agentId);
+        // Update file statuses based on API response
+        agentState.uploadedFiles = agentState.uploadedFiles.map((file) => {
+          const statusInfo = statusResults.find((s) => s.file_metadata_id === file.fileMetadataId);
+          if (statusInfo) {
+            return {
+              ...file,
+              status: statusInfo.status === 'completed' ? 'completed' : 'processing',
+              error: statusInfo.error_message || null,
+            };
+          }
+          return file;
+        });
       });
   },
 });
@@ -1553,6 +1958,11 @@ export const {
   updateFileUploadProgress,
   addErrorMessage,
   setCurrentQuery,
+  setUploadingFiles,
+  updateFilesUploadProgress,
+  clearUploadedFiles,
+  removeUploadedFile,
+  setFileUploadError,
   setAgentConversationHistory,
   setFlowExecutionSnapshot,
   resetChat,

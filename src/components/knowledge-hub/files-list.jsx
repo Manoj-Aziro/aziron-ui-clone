@@ -1,5 +1,5 @@
 import { DB_NAME, KHUB_RESOURCES, STORE_NAME } from '@/constants';
-import { queryClient } from '@/main';
+import { queryClient } from '@/lib/queryUtils';
 import { clearData, removeTableDataById, setTabValue } from '@/redux/slices/kHubSlice';
 import { Upload } from 'lucide-react';
 import PropTypes from 'prop-types';
@@ -63,14 +63,14 @@ function FileListHeader() {
   }, [tableData]);
 
   return (
-    <Flex className="justify-between items-center">
+    <Flex className="justify-between mt-4 px-6">
       <Text>
         <span>Total Files: {tableData.length} | Total Size:</span>
 
         <span>{totSize === null ? '-' : totSize}</span>
       </Text>
 
-      <Flex className="gap-2">
+      <Flex className="gap-1">
         {isChecked && (
           <Button
             onClick={async () => {

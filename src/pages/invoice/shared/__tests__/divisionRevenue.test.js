@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { aggregateDivisionRevenue, isDivisionRevenueInvoiceIncluded } from '../divisionRevenue';
+import {
+  aggregateDivisionRevenue,
+  buildDivisionRevenueCsvData,
+  formatDivisionRevenueContributionPercentage,
+  isDivisionRevenueInvoiceIncluded,
+  resolveDivisionRevenueMonthRange,
+} from '../divisionRevenue';
 
 const customers = [
   { id: 'cust-1', name: 'Acme Corp' },
@@ -78,12 +84,12 @@ const invoices = [
 ];
 
 describe('divisionRevenue helpers', () => {
-  it('filters invoices by month, division, and supported statuses', () => {
+  it('filters invoices by month range and supported statuses', () => {
     expect(
       invoices.filter((invoice) =>
         isDivisionRevenueInvoiceIncluded(invoice, {
-          invoice_month: '2026-03',
-          division: 'Aziro India',
+          start_month: '2026-03',
+          end_month: '2026-03',
         })
       )
     ).toHaveLength(3);
@@ -95,7 +101,7 @@ describe('divisionRevenue helpers', () => {
         invoices,
         customers,
         projects,
-        filters: { invoice_month: '2026-03', division: 'Aziro India' },
+        filters: { start_month: '2026-03', end_month: '2026-03' },
       })
     ).toEqual([
       {
@@ -137,13 +143,13 @@ describe('divisionRevenue helpers', () => {
     ]);
   });
 
-  it('returns other matching periods when division is not provided', () => {
+  it('returns other matching periods when month range changes', () => {
     expect(
       aggregateDivisionRevenue({
         invoices,
         customers,
         projects,
-        filters: { invoice_month: '2026-04', division: '' },
+        filters: { start_month: '2026-04', end_month: '2026-04' },
       })
     ).toEqual([
       {
@@ -162,5 +168,53 @@ describe('divisionRevenue helpers', () => {
         ],
       },
     ]);
+  });
+
+  it('normalizes reversed month ranges', () => {
+    expect(
+      resolveDivisionRevenueMonthRange({
+        start_month: '2026-05',
+        end_month: '2026-03',
+      })
+    ).toEqual({
+      startMonth: '2026-03',
+      endMonth: '2026-05',
+    });
+  });
+
+  it('builds csv rows that match the customer summary table', () => {
+    const customerRows = aggregateDivisionRevenue({
+      invoices,
+      customers,
+      projects,
+      filters: { start_month: '2026-03', end_month: '2026-03' },
+    });
+
+    expect(
+      buildDivisionRevenueCsvData({
+        customerRows,
+        grandTotalRevenue: 1500.5,
+        formatRevenue: (amount) => `revenue:${amount}`,
+      })
+    ).toEqual([
+      {
+        Customer: 'Acme Corp',
+        'Project Count': 2,
+        'Invoice Count': 2,
+        'Contribution %': '100.0%',
+        'Total Revenue': 'revenue:1500.5',
+      },
+      {
+        Customer: 'Unknown Customer',
+        'Project Count': 1,
+        'Invoice Count': 1,
+        'Contribution %': '0.0%',
+        'Total Revenue': 'revenue:0',
+      },
+    ]);
+  });
+
+  it('returns a placeholder contribution when the total is zero', () => {
+    expect(formatDivisionRevenueContributionPercentage(100, 0)).toBe('-');
   });
 });

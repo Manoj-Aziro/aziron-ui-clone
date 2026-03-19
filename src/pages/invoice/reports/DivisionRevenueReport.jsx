@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { fetchInvoices } from '@/redux/slices/invoiceSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
+import { formatCurrency } from '@/services/invoiceApiService';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -16,13 +17,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
   Accordion,
   AccordionContent,
   AccordionItem,
@@ -33,35 +27,61 @@ import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { MonthSelect } from '@/components/invoice/MonthSelect';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 import { useFilterState } from '@/hooks/useFilterState';
 import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { compactQueryParams } from '@/pages/invoice/shared/queryParams';
 import {
   aggregateDivisionRevenue,
+  buildDivisionRevenueCsvData,
+  formatDivisionRevenueContributionPercentage,
   isDivisionRevenueInvoiceIncluded,
+  resolveDivisionRevenueMonthRange,
 } from '@/pages/invoice/shared/divisionRevenue';
 import { getInvoiceMonthValue } from '@/pages/invoice/shared/invoicePresentation';
 
-const DEFAULT_DIVISION_OPTIONS = ['Aziro India', 'Aziro US'];
-
 const buildInitialFilters = () => ({
-  invoice_month: getCurrentMonthInputValue(),
-  division: '',
+  start_month: getCurrentMonthInputValue(),
+  end_month: getCurrentMonthInputValue(),
 });
 
-const buildInvoiceQuery = (filters) =>
+const buildInvoiceQuery = () =>
   compactQueryParams({
-    division: filters.division,
     page: 1,
     limit: 1000,
     sort: '-created_at',
   });
 
-const resolveInvoiceMonthFilter = (invoiceMonth, availableInvoiceMonths, defaultInvoiceMonth) =>
-  availableInvoiceMonths.length > 0 && !availableInvoiceMonths.includes(invoiceMonth)
+const resolveInvoiceMonthFilter = (invoiceMonth, availableInvoiceMonths, defaultInvoiceMonth) => {
+  if (!invoiceMonth) {
+    return defaultInvoiceMonth;
+  }
+
+  return availableInvoiceMonths.length > 0 && !availableInvoiceMonths.includes(invoiceMonth)
     ? defaultInvoiceMonth
-    : invoiceMonth || defaultInvoiceMonth;
+    : invoiceMonth;
+};
+
+const resolveMonthRangeFilters = (filters, availableInvoiceMonths, defaultInvoiceMonth) => {
+  const { startMonth, endMonth } = resolveDivisionRevenueMonthRange({
+    start_month: resolveInvoiceMonthFilter(
+      filters.start_month,
+      availableInvoiceMonths,
+      defaultInvoiceMonth
+    ),
+    end_month: resolveInvoiceMonthFilter(
+      filters.end_month,
+      availableInvoiceMonths,
+      defaultInvoiceMonth
+    ),
+  });
+
+  return {
+    start_month: startMonth || defaultInvoiceMonth,
+    end_month: endMonth || defaultInvoiceMonth,
+  };
+};
 
 function RevenueValue({ amount, currency }) {
   if (currency) {
@@ -86,10 +106,10 @@ export default function DivisionRevenueReport() {
   const { projects } = useSelector((state) => state.project);
 
   useEffect(() => {
-    dispatch(fetchCustomers({ page: 1, limit: 1000 }));
-    dispatch(fetchProjects({ page: 1, limit: 1000 }));
-    dispatch(fetchInvoices(buildInvoiceQuery(initialFilters)));
-  }, [dispatch, initialFilters]);
+    dispatch(fetchCustomers());
+    dispatch(fetchProjects());
+    dispatch(fetchInvoices(buildInvoiceQuery()));
+  }, [dispatch]);
 
   const availableInvoiceMonths = useMemo(
     () =>
@@ -107,8 +127,10 @@ export default function DivisionRevenueReport() {
     }
 
     const shouldAutoAlign =
-      filters.invoice_month === initialFilters.invoice_month &&
-      appliedFilters.invoice_month === initialFilters.invoice_month;
+      filters.start_month === initialFilters.start_month &&
+      filters.end_month === initialFilters.end_month &&
+      appliedFilters.start_month === initialFilters.start_month &&
+      appliedFilters.end_month === initialFilters.end_month;
 
     hasAutoAlignedInitialMonth.current = true;
 
@@ -116,37 +138,39 @@ export default function DivisionRevenueReport() {
       return;
     }
 
-    const resolvedMonth = resolveInvoiceMonthFilter(
-      initialFilters.invoice_month,
+    const resolvedFilters = resolveMonthRangeFilters(
+      initialFilters,
       availableInvoiceMonths,
       defaultInvoiceMonth
     );
 
-    if (resolvedMonth === initialFilters.invoice_month) {
+    if (
+      resolvedFilters.start_month === initialFilters.start_month &&
+      resolvedFilters.end_month === initialFilters.end_month
+    ) {
       return;
     }
 
-    replaceFilters({ ...filters, invoice_month: resolvedMonth });
+    replaceFilters({ ...filters, ...resolvedFilters });
     startTransition(() => {
-      setAppliedFilters((current) => ({ ...current, invoice_month: resolvedMonth }));
+      setAppliedFilters((current) => ({ ...current, ...resolvedFilters }));
     });
   }, [
-    appliedFilters.invoice_month,
+    appliedFilters.end_month,
+    appliedFilters.start_month,
     availableInvoiceMonths,
     defaultInvoiceMonth,
     filters,
-    initialFilters.invoice_month,
+    initialFilters,
+    initialFilters.end_month,
+    initialFilters.start_month,
     replaceFilters,
   ]);
 
   const activeFilters = useMemo(
     () => ({
       ...appliedFilters,
-      invoice_month: resolveInvoiceMonthFilter(
-        appliedFilters.invoice_month,
-        availableInvoiceMonths,
-        defaultInvoiceMonth
-      ),
+      ...resolveMonthRangeFilters(appliedFilters, availableInvoiceMonths, defaultInvoiceMonth),
     }),
     [appliedFilters, availableInvoiceMonths, defaultInvoiceMonth]
   );
@@ -154,28 +178,19 @@ export default function DivisionRevenueReport() {
   const handleApplyFilters = () => {
     const nextAppliedFilters = {
       ...filters,
-      invoice_month: resolveInvoiceMonthFilter(
-        filters.invoice_month,
-        availableInvoiceMonths,
-        defaultInvoiceMonth
-      ),
+      ...resolveMonthRangeFilters(filters, availableInvoiceMonths, defaultInvoiceMonth),
     };
-
     setAppliedFilters(nextAppliedFilters);
-
-    if (nextAppliedFilters.division !== appliedFilters.division) {
-      dispatch(fetchInvoices(buildInvoiceQuery(nextAppliedFilters)));
-    }
   };
 
   const handleClearFilters = () => {
-    const nextFilters = {
-      invoice_month: defaultInvoiceMonth,
-      division: '',
-    };
+    const nextFilters = resolveMonthRangeFilters(
+      initialFilters,
+      availableInvoiceMonths,
+      defaultInvoiceMonth
+    );
     replaceFilters(nextFilters);
     setAppliedFilters(nextFilters);
-    dispatch(fetchInvoices(buildInvoiceQuery(nextFilters)));
   };
 
   const filteredInvoices = useMemo(
@@ -204,16 +219,17 @@ export default function DivisionRevenueReport() {
     );
     return currencies.length === 1 ? currencies[0] : '';
   }, [filteredInvoices]);
-
-  const divisionOptions = useMemo(
+  const csvData = useMemo(
     () =>
-      Array.from(
-        new Set([
-          ...DEFAULT_DIVISION_OPTIONS,
-          ...invoices.map((invoice) => String(invoice?.division ?? '').trim()).filter(Boolean),
-        ])
-      ),
-    [invoices]
+      buildDivisionRevenueCsvData({
+        customerRows,
+        grandTotalRevenue,
+        formatRevenue: (amount) =>
+          reportCurrency
+            ? formatCurrency(amount, reportCurrency)
+            : amount.toLocaleString(undefined, { maximumFractionDigits: 2 }),
+      }),
+    [customerRows, grandTotalRevenue, reportCurrency]
   );
 
   if (loading) {
@@ -229,10 +245,11 @@ export default function DivisionRevenueReport() {
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <InvoicePageHeader
-        title="Division Revenue"
-        description="Revenue grouped by customer with project-wise breakdown"
+        title="Month on Month Revenue Report"
+        description="Revenue grouped by customer with project-wise breakdown across the selected month range"
         backHref="/invoice-reports"
         backLabel="Back to Reports"
+        actions={<CsvExportButton data={csvData} filename="month_on_month_revenue_report.csv" />}
       />
 
       <InvoiceFilterCard
@@ -245,40 +262,28 @@ export default function DivisionRevenueReport() {
           </>
         }
       >
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <label className="text-sm font-medium">Month / Year</label>
+            <label className="text-sm font-medium">From Month</label>
             <MonthSelect
-              value={filters.invoice_month}
-              onChange={(value) => setFilter('invoice_month', value)}
+              value={filters.start_month}
+              onChange={(value) => setFilter('start_month', value)}
             />
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">Division</label>
-            <Select
-              value={filters.division}
-              onValueChange={(value) => setFilter('division', value)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="All Divisions" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="">All Divisions</SelectItem>
-                {divisionOptions.map((division) => (
-                  <SelectItem key={division} value={division}>
-                    {division}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <label className="text-sm font-medium">To Month</label>
+            <MonthSelect
+              value={filters.end_month}
+              onChange={(value) => setFilter('end_month', value)}
+            />
           </div>
         </div>
       </InvoiceFilterCard>
 
       {error ? (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
-          <p className="font-medium">Error loading division revenue</p>
+          <p className="font-medium">Error loading month on month revenue</p>
           <p className="text-sm text-destructive/80">
             {getErrorMessage(error, 'Failed to load invoice data')}
           </p>
@@ -290,17 +295,18 @@ export default function DivisionRevenueReport() {
           <EmptyHeader>
             <EmptyTitle>No revenue data</EmptyTitle>
             <EmptyDescription>
-              No customer revenue was found for the selected month and division.
+              No customer revenue was found for the selected month range.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
         <>
           <div className="overflow-hidden rounded-lg border bg-card">
-            <div className="grid grid-cols-[minmax(0,1.8fr)_140px_140px_180px] gap-4 border-b bg-muted/40 px-4 py-3 text-sm font-medium text-muted-foreground">
+            <div className="grid grid-cols-[minmax(0,1.8fr)_140px_140px_140px_180px] gap-4 border-b bg-muted/40 px-4 py-3 text-sm font-medium text-muted-foreground">
               <div>Customer</div>
               <div>Project Count</div>
               <div>Invoice Count</div>
+              <div className="text-right">Contribution %</div>
               <div className="text-right">Total Revenue</div>
             </div>
 
@@ -312,7 +318,7 @@ export default function DivisionRevenueReport() {
                   className="border-b last:border-b-0"
                 >
                   <AccordionTrigger className="px-4 py-0 hover:no-underline">
-                    <div className="grid flex-1 grid-cols-[minmax(0,1.8fr)_140px_140px_180px] items-center gap-4 py-4 text-left text-sm">
+                    <div className="grid flex-1 grid-cols-[minmax(0,1.8fr)_140px_140px_140px_180px] items-center gap-4 py-4 text-left text-sm">
                       <div className="min-w-0">
                         <p className="truncate font-medium text-foreground">
                           {customer.customerName}
@@ -323,6 +329,12 @@ export default function DivisionRevenueReport() {
                       </div>
                       <div>{customer.projectCount}</div>
                       <div>{customer.invoiceCount}</div>
+                      <div className="text-right text-muted-foreground">
+                        {formatDivisionRevenueContributionPercentage(
+                          customer.totalRevenue,
+                          grandTotalRevenue
+                        )}
+                      </div>
                       <div className="text-right">
                         <RevenueValue amount={customer.totalRevenue} currency={reportCurrency} />
                       </div>
@@ -336,6 +348,7 @@ export default function DivisionRevenueReport() {
                           <TableRow>
                             <TableHead>Project</TableHead>
                             <TableHead>Invoice Count</TableHead>
+                            <TableHead className="text-right">Contribution %</TableHead>
                             <TableHead className="text-right">Revenue</TableHead>
                           </TableRow>
                         </TableHeader>
@@ -344,6 +357,12 @@ export default function DivisionRevenueReport() {
                             <TableRow key={`${customer.customerId}-${project.projectId}`}>
                               <TableCell className="font-medium">{project.projectName}</TableCell>
                               <TableCell>{project.invoiceCount}</TableCell>
+                              <TableCell className="text-right text-muted-foreground">
+                                {formatDivisionRevenueContributionPercentage(
+                                  project.revenue,
+                                  customer.totalRevenue
+                                )}
+                              </TableCell>
                               <TableCell className="text-right">
                                 <RevenueValue amount={project.revenue} currency={reportCurrency} />
                               </TableCell>

@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { IconFolderCode } from '@tabler/icons-react';
+import { IconDotsVertical, IconFolderCode } from '@tabler/icons-react';
 
 import { AgentIcon } from '@/components/agent-icon';
-import { AgentChatSidebar } from '@/components/agent/AgentChatSidebar';
+import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
 import { useAgentSidebar } from '@/components/app-layout';
+import SuspenseWithErrBry from '@/components/suspense-with-err-bry';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import {
   Empty,
   EmptyContent,
@@ -19,11 +19,19 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip';
 import { ResizableLayout } from '@/layouts/resize-layout';
+import { useAppDispatch } from '@/hooks/useRedux';
+import { resolveHistorySelection } from '@/lib/conv-hist-utils';
 import { cn } from '@/lib/utils';
+import { setAgentConversationHistory } from '@/redux/slices/chatSlice';
 import { getAgents } from '@/services/apiService';
 import { getAgentAvatar } from '@/utils/agent-assets';
+import { useSuspenseQuery } from '@tanstack/react-query';
 import PropTypes from 'prop-types';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { Edit, Plus } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { ProviderIcon } from '@/components/icons/provider-icon';
+import { toast } from 'sonner';
 
 function formatCreatedDate(value) {
   if (!value) {
@@ -47,9 +55,9 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
   const agentName = agent.name || 'Untitled agent';
   const agentDescription = agent.description || 'No description available for this agent yet.';
   const providerLabel = agent.provider;
-  const modelLabel = agent.model;
+  const modelLabel = agent.model?.replace(/-\d{8}$/, '');
   const agentId = agent.id;
-
+  const [open, setOpen] = useState(false);
   const avatar = getAgentAvatar(agent);
   const createdDate = formatCreatedDate(agent.created_at);
 
@@ -85,7 +93,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
       className={cn(
         // ensure a consistent minimum width so cards don't collapse when sidebars shrink
         // include a transparent border by default so hover/selected borders don't shift layout
-        'min-w-[20rem] w-full flex h-full flex-col justify-between border border-border',
+        'min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary',
         onSelect &&
           'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         isSelected && 'shadow-lg ring-1 ring-ring bg-sidebar'
@@ -112,9 +120,8 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
 
         {/* RIGHT SIDE OPTIONS MENU */}
         <div className="ml-auto flex items-start">
-          <DropdownMenu>
-            {/* DO NOT DELETE as this will be implemented with RBAC*/}
-            {/* <DropdownMenuTrigger asChild>
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
               <button
                 type="button"
                 aria-label="More options"
@@ -123,13 +130,11 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
               >
                 <IconDotsVertical className="h-4 w-4" />
               </button>
-            </DropdownMenuTrigger>*/}
+            </PopoverTrigger>
 
-            <DropdownMenuContent
-              align="end"
-              className="rounded-md bg-neutral-900 border border-neutral-800 text-center"
-            >
-              <DropdownMenuItem
+            <PopoverContent align="end" className="w-36 p-0" style={{ zIndex: 200 }}>
+              <button
+                className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
                 onClick={(e) => {
                   e.stopPropagation();
                   navigate({
@@ -137,12 +142,12 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
                     search: `?back=${loc.pathname}`,
                   });
                 }}
-                className="rounded-sm text-white hover:bg-neutral-800 focus:bg-neutral-800 border-0 hover:border-0"
               >
+                <Edit className="h-4 w-4" />
                 Edit
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </button>
+            </PopoverContent>
+          </Popover>
         </div>
       </CardHeader>
       <CardFooter className="flex items-center justify-between border-t border-border p-2 min-w-0">
@@ -151,11 +156,17 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
             <span className="text-xs text-muted-foreground">{createdDate}</span>
           ) : null}
         </span>
-        <span className="text-xs text-muted-foreground truncate">
+        <span className="text-xs text-muted-foreground truncate flex">
           {providerLabel || modelLabel ? (
             <>
-              {providerLabel && <b>{providerLabel}</b>}
-              {providerLabel && modelLabel && <span className="mx-1">-</span>}
+              {providerLabel && (
+                <ProviderIcon
+                  className="h-4 w-4 inline-block"
+                  provider={providerLabel.toLowerCase()}
+                />
+              )}
+
+              {providerLabel && modelLabel && <span className="mx-1"></span>}
               {modelLabel}
             </>
           ) : null}
@@ -165,26 +176,32 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
   );
 }
 
+AgentCard.propTypes = {
+  agent: PropTypes.object.isRequired,
+  isSelected: PropTypes.bool,
+  onSelect: PropTypes.func,
+};
+
 function AgentsSkeleton() {
   return (
     <div className="grid items-stretch gap-6 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
-      {Array.from({ length: 10 }).map((_, index) => (
+      {Array.from({ length: 12 }).map((_, index) => (
         <Card
           key={index}
-          className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-border"
+          className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary"
         >
           <CardHeader className="flex flex-row items-start gap-3 p-2">
-            <Skeleton className="h-10 w-10 rounded-xl" />
+            <Skeleton className="h-10 w-10 rounded-xl bg-secondary" />
             <div className="flex-1 space-y-2 min-w-0">
-              <Skeleton className="h-4 w-1/2" />
-              <Skeleton className="h-3 w-full" />
-              <Skeleton className="h-3 w-4/5" />
+              <Skeleton className="h-4 w-1/2 bg-secondary" />
+              <Skeleton className="h-3 w-full bg-secondary" />
+              <Skeleton className="h-3 w-4/5 bg-secondary" />
             </div>
           </CardHeader>
 
           <CardFooter className="flex items-center justify-between border-t border-border/50 p-2">
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-3 w-16" />
+            <Skeleton className="h-3 w-24 bg-secondary" />
+            <Skeleton className="h-3 w-16 bg-secondary" />
           </CardFooter>
         </Card>
       ))}
@@ -192,134 +209,169 @@ function AgentsSkeleton() {
   );
 }
 
-function Agents() {
-  const [agents, setAgents] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const {
-    selectedAgent,
-    selectAgent,
-    clearAgentSelection,
-    openCreateAgentDialog,
-    isAgentSidebarOpen,
-    rightSidebarContainerRef,
-  } = useAgentSidebar();
+function AgentsGrid() {
+  const { selectedAgent, openCreateAgentDialog, selectAgent } = useAgentSidebar();
+
+  const { data: agents } = useSuspenseQuery({
+    queryKey: ['agents'],
+    queryFn: async ({ signal }) => {
+      const { data } = await getAgents(signal);
+
+      return Array.isArray(data) ? data : [];
+    },
+    staleTime: 10 * 60 * 1000, // 10 minutes
+  });
+
+  return (
+    <>
+      {!!agents.length && (
+        <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
+          {agents
+            ?.filter((agent) => agent.isFlow === false)
+            .map((agent) => (
+              <AgentCard
+                key={agent.id}
+                agent={agent}
+                isSelected={selectedAgent?.id === agent.id}
+                onSelect={() => selectAgent(agent)}
+              />
+            ))}
+        </div>
+      )}
+
+      {!agents.length && (
+        <Empty className="border border-dashed border-border/70 bg-card/50">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <IconFolderCode className="h-10 w-10 text-muted-foreground" />
+            </EmptyMedia>
+            <EmptyTitle>No agents yet</EmptyTitle>
+            <EmptyDescription>
+              Create your first agent to start building conversational and workflow experiences.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button type="button" variant="primary" onClick={openCreateAgentDialog}>
+              Create Agent
+            </Button>
+          </EmptyContent>
+        </Empty>
+      )}
+    </>
+  );
+}
+
+function ErrorFallback({ error }) {
+  return (
+    <Card className="text-destructive">
+      <CardHeader className="pb-2">
+        <CardTitle>Unable to load agents</CardTitle>
+        <CardDescription className="text-destructive">
+          {error?.message ?? error ?? 'An unknown error occurred while fetching agents.'}
+        </CardDescription>
+      </CardHeader>
+    </Card>
+  );
+}
+
+ErrorFallback.propTypes = {
+  error: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
+};
+
+export default function Agents() {
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { selectedAgent, clearAgentSelection, openCreateAgentDialog, selectAgent } =
+    useAgentSidebar();
+  const pendingHistorySelection = location.state?.pendingHistorySelection;
+
+  const isSidebarOpen = Boolean(selectedAgent);
 
   useEffect(() => {
-    let isMounted = true;
-
-    const fetchAgents = async () => {
-      setIsLoading(true);
-      setError(null);
-
-      try {
-        const response = await getAgents();
-        const data = Array.isArray(response?.data) ? response.data : [];
-
-        if (isMounted) {
-          setAgents(data);
-        }
-      } catch (fetchError) {
-        if (isMounted) {
-          const message =
-            fetchError instanceof Error ? fetchError.message : 'Unable to load agents right now.';
-          setError(message);
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    fetchAgents();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const hasAgents = agents.length > 0;
-
-  useEffect(() => {
-    if (!selectedAgent) {
+    if (!pendingHistorySelection?.id) {
       return;
     }
 
-    const isStillPresent = agents.some((agent) => agent.id === selectedAgent.id);
+    let isCancelled = false;
 
-    if (!isStillPresent) {
-      clearAgentSelection();
-    }
-  }, [agents, selectedAgent, clearAgentSelection]);
-
-  const handleAgentSelect = useCallback(
-    (agent) => {
-      if (agent) {
-        selectAgent(agent);
+    navigate(
+      {
+        pathname: location.pathname,
+        search: location.search,
+      },
+      {
+        replace: true,
+        state: null,
       }
-    },
-    [selectAgent]
-  );
+    );
 
-  const isSidebarOpen = Boolean(
-    isAgentSidebarOpen && selectedAgent && rightSidebarContainerRef?.current
-  );
+    const openPendingConversation = async () => {
+      try {
+        const selection = await resolveHistorySelection(pendingHistorySelection);
+
+        if (!selection || isCancelled) {
+          return;
+        }
+
+        selectAgent(selection.agent);
+        dispatch(
+          setAgentConversationHistory({
+            agentId: selection.agent.id,
+            messages: selection.normalizedMessages,
+            conversationId: selection.conversationData.id,
+          })
+        );
+      } catch (error) {
+        console.error('Failed to open pending conversation history', error);
+        toast.error(error?.message || 'Failed to load conversation history.');
+      }
+    };
+
+    openPendingConversation();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [
+    dispatch,
+    location.pathname,
+    location.search,
+    navigate,
+    pendingHistorySelection,
+    selectAgent,
+  ]);
 
   return (
     <ResizableLayout>
       <ResizableLayout.LeftPanel>
         <section className="space-y-6 px-4 py-6 lg:px-8">
-          <header className="space-y-2">
-            <h1 className="text-3xl font-semibold text-foreground">Agents</h1>
-            <p className="text-muted-foreground">
-              Manage your roster of AI agents and review their configurations in one place.
-            </p>
+          <header className="space-y-2 flex justify-between">
+            <div>
+              <h1 className="text-3xl font-semibold text-foreground">Agents</h1>
+              <p className="text-muted-foreground">
+                Manage your roster of AI agents and review their configurations in one place.
+              </p>
+            </div>
+            <div>
+              <Button variant="primary" onClick={() => openCreateAgentDialog()}>
+                <Plus className="h-4 w-4" />
+                Create Agent
+              </Button>
+            </div>
           </header>
 
-          {isLoading ? (
-            <AgentsSkeleton />
-          ) : error ? (
-            <Card className="border-destructive/40 bg-destructive/5 text-destructive">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">Unable to load agents</CardTitle>
-                <CardDescription className="text-destructive/80">{error}</CardDescription>
-              </CardHeader>
-            </Card>
-          ) : hasAgents ? (
-            <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
-              {agents.map((agent) => (
-                <AgentCard
-                  key={agent.id}
-                  agent={agent}
-                  isSelected={selectedAgent?.id === agent.id}
-                  onSelect={handleAgentSelect}
-                />
-              ))}
-            </div>
-          ) : (
-            <Empty className="border border-dashed border-border/70 bg-card/50">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <IconFolderCode className="h-10 w-10 text-muted-foreground" />
-                </EmptyMedia>
-                <EmptyTitle>No agents yet</EmptyTitle>
-                <EmptyDescription>
-                  Create your first agent to start building conversational and workflow experiences.
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button type="button" variant="primary" onClick={openCreateAgentDialog}>
-                  Create Agent
-                </Button>
-              </EmptyContent>
-            </Empty>
-          )}
+          <SuspenseWithErrBry
+            fallback={<AgentsSkeleton />}
+            errorFallback={({ error }) => <ErrorFallback error={error} />}
+          >
+            <AgentsGrid />
+          </SuspenseWithErrBry>
         </section>
       </ResizableLayout.LeftPanel>
 
       {isSidebarOpen && (
-        <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)} className="flex">
+        <ResizableLayout.RightPanel isSelectedAgent={isSidebarOpen} className="flex">
           <AgentChatSidebar
             key={selectedAgent.id}
             agent={selectedAgent}
@@ -331,11 +383,3 @@ function Agents() {
     </ResizableLayout>
   );
 }
-
-export default Agents;
-
-AgentCard.propTypes = {
-  agent: PropTypes.object.isRequired,
-  isSelected: PropTypes.bool,
-  onSelect: PropTypes.func,
-};

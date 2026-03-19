@@ -52,6 +52,7 @@ import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { useFilterState } from '@/hooks/useFilterState';
 import { getErrorMessage } from '@/lib/getErrorMessage';
+import { parseDecimalInputOrZero } from '@/lib/decimalInput';
 import { resolveInvoiceId } from './shared/invoiceIdentity';
 import {
   getInvoiceCustomerName,
@@ -60,8 +61,10 @@ import {
   getInvoiceTotalAmount,
 } from './shared/invoicePresentation';
 import { BulkInvoiceUploadDialog } from '@/components/invoice/BulkInvoiceUploadDialog';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const columnHelper = createColumnHelper();
+const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 const DEFAULT_INVOICE_LIST_SORT = '-created_at';
 const INITIAL_INVOICE_FILTERS = {
   status: '',
@@ -87,6 +90,11 @@ const normalizeInvoiceListSort = (sort) => {
 const withInvoiceListSort = (params = {}) => ({
   ...params,
   sort: normalizeInvoiceListSort(params.sort),
+});
+
+const withoutDivisionFilter = (params = {}) => ({
+  ...params,
+  division: '',
 });
 
 const parseInvoiceDate = (value) => {
@@ -150,9 +158,16 @@ export default function InvoiceList() {
     setFilter,
     replaceFilters,
   } = useFilterState(INITIAL_INVOICE_FILTERS);
+  const sanitizedReduxFilters = withoutDivisionFilter(filters);
 
   useEffect(() => {
-    dispatch(fetchInvoices(withInvoiceListSort({ ...filters, page: 1, limit: 25 })));
+    if (filters.division) {
+      dispatch(setFilters(sanitizedReduxFilters));
+    }
+
+    dispatch(
+      fetchInvoices(withInvoiceListSort({ ...sanitizedReduxFilters, page: 1, limit: 25 }))
+    );
     dispatch(fetchCustomers());
     dispatch(fetchProjects());
     // Initial list load intentionally reuses the persisted Redux filters only once on mount.
@@ -160,9 +175,10 @@ export default function InvoiceList() {
   }, [dispatch]);
 
   const handleApplyFilters = () => {
-    dispatch(setFilters(localFilters));
+    const nextFilters = withoutDivisionFilter(localFilters);
+    dispatch(setFilters(nextFilters));
     dispatch(
-      fetchInvoices(withInvoiceListSort({ ...localFilters, page: 1, limit: pagination.limit }))
+      fetchInvoices(withInvoiceListSort({ ...nextFilters, page: 1, limit: pagination.limit }))
     );
   };
 
@@ -205,6 +221,28 @@ export default function InvoiceList() {
       }),
     [invoices]
   );
+
+  const csvData = useMemo(() => {
+    return (sortedInvoices || []).map((invoice) => ({
+      'Invoice #': invoice.invoice_number || '',
+      Date: invoice.invoice_date
+        ? new Date(invoice.invoice_date).toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+          })
+        : '',
+      Customer: getInvoiceCustomerName(invoice, customers),
+      Project: getInvoiceProjectName(invoice, projects),
+      Amount: parseDecimalInputOrZero(invoice.total_amount ?? 0, MONEY_INPUT_OPTIONS).toFixed(2),
+      Outstanding: parseDecimalInputOrZero(
+        invoice.outstanding_amount ?? 0,
+        MONEY_INPUT_OPTIONS
+      ).toFixed(2),
+      Aging: getInvoiceAgeDays(invoice) || 0,
+      Status: invoice.status || '',
+    }));
+  }, [sortedInvoices, customers, projects]);
 
   const columns = [
     columnHelper.accessor('invoice_number', {
@@ -302,7 +340,9 @@ export default function InvoiceList() {
       );
 
       // Fetch invoices with new pagination
-      dispatch(fetchInvoices(withInvoiceListSort({ ...filters, page: newPage, limit: newLimit })));
+      dispatch(
+        fetchInvoices(withInvoiceListSort({ ...sanitizedReduxFilters, page: newPage, limit: newLimit }))
+      );
     },
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -331,6 +371,8 @@ export default function InvoiceList() {
               <Plus className="h-4 w-4 mr-2" />
               Create Invoice
             </Button>
+
+            <CsvExportButton data={csvData} filename="invoices.csv" />
           </>
         }
       />
@@ -347,7 +389,7 @@ export default function InvoiceList() {
           </>
         }
       >
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-2">
             <label className="text-sm font-medium">Status</label>
             <Select
@@ -404,23 +446,6 @@ export default function InvoiceList() {
                 })),
               ]}
             />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium">Division</label>
-            <Select
-              value={localFilters.division}
-              onValueChange={(value) => setFilter('division', value)}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="All Divisions" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="">All Divisions</SelectItem>
-                <SelectItem value="Aziro India">Aziro India</SelectItem>
-                <SelectItem value="Aziro US">Aziro US</SelectItem>
-              </SelectContent>
-            </Select>
           </div>
 
           <div className="space-y-2">
@@ -528,7 +553,7 @@ export default function InvoiceList() {
         onOpenChange={setBulkUploadOpen}
         onSuccess={() =>
           dispatch(
-            fetchInvoices(withInvoiceListSort({ ...filters, page: 1, limit: pagination.limit }))
+            fetchInvoices(withInvoiceListSort({ ...sanitizedReduxFilters, page: 1, limit: pagination.limit }))
           )
         }
       />

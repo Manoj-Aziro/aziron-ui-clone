@@ -6,13 +6,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Customers from '../Customers';
 import Projects from '../Projects';
 import InvoiceList from '../InvoiceList';
+import InvoiceDetail from '../InvoiceDetail';
 import Payments from '../Payments';
 import RevenueReport from '../reports/RevenueReport';
+import CustomerRevenueReport from '../reports/CustomerRevenueReport';
+import ProjectRevenueReport from '../reports/ProjectRevenueReport';
 import DivisionRevenueReport from '../reports/DivisionRevenueReport';
 import PaymentTrends from '../reports/PaymentTrends';
 
 const mockDispatch = vi.fn();
 const mockNavigate = vi.fn();
+const INVOICE_CURRENCY_PREFERENCE_KEY = 'invoice_currency_preference';
 
 let mockState;
 
@@ -36,6 +40,11 @@ vi.mock('sonner', () => ({
     error: vi.fn(),
     info: vi.fn(),
   },
+}));
+
+vi.mock('@/hooks/use-auth', () => ({
+  useAuthUser: () => ({ role: 'ar_admin' }),
+  isArAdmin: () => true,
 }));
 
 const createBaseState = () => ({
@@ -146,15 +155,26 @@ const createBaseState = () => ({
       totalPages: 1,
     },
   },
+  creditNote: {
+    creditNotes: [],
+    loading: false,
+    error: null,
+    pagination: {
+      page: 1,
+      limit: 50,
+      total: 0,
+      totalPages: 0,
+    },
+  },
   report: {
     revenue: {
       data: [
-        { group: 'March 2026', revenue: 5000, invoice_count: 3 },
-        { group: 'April 2026', revenue: 2500, invoice_count: 2 },
+        { period: 'March 2026', total_revenue: 5000, total_invoices: 3 },
+        { period: 'April 2026', total_revenue: 2500, total_invoices: 2 },
       ],
     },
     paymentTrends: {
-      trends: [
+      data: [
         { period: 'Mar 2026', total_payments: 3, total_amount: 3000 },
         { period: 'Apr 2026', total_payments: 2, total_amount: 1800 },
       ],
@@ -181,6 +201,7 @@ describe('invoice route smoke tests', () => {
     mockDispatch.mockClear();
     mockNavigate.mockClear();
     mockState = createBaseState();
+    window.localStorage.setItem(INVOICE_CURRENCY_PREFERENCE_KEY, 'USD');
   });
 
   it('renders customers page and opens the create dialog', async () => {
@@ -226,6 +247,25 @@ describe('invoice route smoke tests', () => {
     expect(screen.getByRole('button', { name: /create invoice/i })).toBeInTheDocument();
   });
 
+  it('clears a persisted division filter before invoice list refetches', () => {
+    mockState.invoice.filters = {
+      ...mockState.invoice.filters,
+      division: 'Aziro India',
+    };
+
+    renderWithRouter(<InvoiceList />, '/invoices/list');
+
+    expect(mockDispatch).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        type: 'invoice/setFilters',
+        payload: expect.objectContaining({
+          division: '',
+        }),
+      })
+    );
+  });
+
   it('renders payments page and reveals filters', async () => {
     const user = userEvent.setup();
 
@@ -238,6 +278,133 @@ describe('invoice route smoke tests', () => {
 
     expect(screen.getByText('All Methods')).toBeInTheDocument();
     expect(screen.getByText('All Customers')).toBeInTheDocument();
+  });
+
+  it('renders nested customer and invoice values on the payments page', () => {
+    mockState.customer.customers = [];
+    mockState.invoice.invoices = [];
+    mockState.payment.payments = [
+      {
+        id: 'pay-nested-1',
+        payment_date: '2026-02-28T00:00:00Z',
+        reference_number: 'REF-NESTED-1',
+        customer_id: 'cust-nested-1',
+        invoice_id: 'inv-nested-1',
+        payment_amount: 177725,
+        payment_method: 'Wire Transfer',
+        customer: {
+          id: 'cust-nested-1',
+          name: 'Bakkt',
+        },
+        invoice: {
+          id: 'inv-nested-1',
+          invoice_number: 'US260148',
+          currency: 'USD',
+        },
+      },
+    ];
+
+    renderWithRouter(<Payments />, '/payments');
+
+    expect(screen.getByText('Bakkt')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'US260148' })).toBeInTheDocument();
+    expect(screen.getByText('$177,725.00')).toBeInTheDocument();
+    expect(screen.queryByText('Unknown')).not.toBeInTheDocument();
+  });
+
+  it('renders invoice detail with clear invoice, payment, and credit note breakdowns', async () => {
+    const user = userEvent.setup();
+
+    mockState.invoice.currentInvoice = {
+      id: 'd7db3c53-26b7-402c-a736-e0119b4ff6e3',
+      invoice_number: 'Sat001',
+      invoice_date: '2026-03-12T00:00:00Z',
+      due_date: '2026-04-11',
+      customer_id: 'cust-1',
+      project_id: 'proj-1',
+      month: '2026-02',
+      credit_period_days: 30,
+      currency: 'INR',
+      gross_revenue: 250000,
+      reimbursement_amount: 2000,
+      gst_amount: 45360,
+      total_amount: 297360,
+      total_invoice_value: 297360,
+      received_amount: 297360,
+      outstanding_amount: 0,
+      status: 'paid',
+      customer: { id: 'cust-1', name: 'Acme Corp' },
+      project: { id: 'proj-1', name: 'Platform Revamp' },
+      payments: [
+        {
+          id: 'pay-1',
+          invoice_id: 'd7db3c53-26b7-402c-a736-e0119b4ff6e3',
+          payment_date: '2026-03-12T00:00:00Z',
+          payment_amount: 100000,
+          payment_method: 'Wire Transfer',
+          recorded_by: 'admin',
+        },
+        {
+          id: 'pay-2',
+          invoice_id: 'd7db3c53-26b7-402c-a736-e0119b4ff6e3',
+          payment_date: '2026-03-12T00:00:00Z',
+          payment_amount: 108860,
+          payment_method: 'Wire Transfer',
+          recorded_by: 'admin',
+        },
+      ],
+      credit_notes: [
+        {
+          id: 'cn-1',
+          credit_note_number: 'CNAnix01',
+          invoice_id: 'd7db3c53-26b7-402c-a736-e0119b4ff6e3',
+          credit_date: '2026-03-12T00:00:00Z',
+          amount: 50000,
+          reason: 'CN',
+          credit_type: 'partial',
+          status: 'submitted',
+        },
+        {
+          id: 'cn-2',
+          credit_note_number: 'CN002',
+          invoice_id: 'd7db3c53-26b7-402c-a736-e0119b4ff6e3',
+          credit_date: '2026-03-12T00:00:00Z',
+          amount: 25000,
+          reason: 'CN',
+          credit_type: 'partial',
+          status: 'submitted',
+        },
+      ],
+    };
+    mockState.payment.payments = mockState.invoice.currentInvoice.payments;
+    mockState.creditNote.creditNotes = mockState.invoice.currentInvoice.credit_notes;
+
+    render(
+      <MemoryRouter initialEntries={['/invoices/d7db3c53-26b7-402c-a736-e0119b4ff6e3']}>
+        <Routes>
+          <Route path="/invoices/:invoiceId" element={<InvoiceDetail />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getAllByText('Original Invoice Total').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('GST Reversal on Credit Notes').length).toBeGreaterThan(0);
+    expect(screen.getByText('Net Collectible After Credits')).toBeInTheDocument();
+    expect(screen.getByText('Payments Received')).toBeInTheDocument();
+    expect(screen.getAllByText('₹13,500.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('₹2,08,860.00').length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('tab', { name: /payments \(2\)/i }));
+
+    expect(screen.getByText('Credit Note Impact')).toBeInTheDocument();
+    expect(screen.getAllByText('₹2,08,860.00').length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('tab', { name: /credit notes \(2\)/i }));
+
+    expect(screen.getByText('Credit Note Base Total')).toBeInTheDocument();
+    expect(screen.getByText('Total Invoice Reduction')).toBeInTheDocument();
+    expect(screen.getByText('Revised Invoice Total')).toBeInTheDocument();
+    expect(screen.getAllByText('₹88,500.00').length).toBeGreaterThan(0);
   });
 
   it('renders revenue report route shell and summary cards', () => {
@@ -255,12 +422,40 @@ describe('invoice route smoke tests', () => {
   it('renders division revenue report route shell and total section', () => {
     renderWithRouter(<DivisionRevenueReport />, '/invoice-reports/division-revenue');
 
-    expect(screen.getByRole('heading', { name: 'Division Revenue' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Month on Month Revenue Report' })
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /back to reports/i })).toHaveAttribute(
       'href',
       '/invoice-reports'
     );
     expect(screen.getByText('Grand Total Revenue')).toBeInTheDocument();
+  });
+
+  it('renders customer revenue report route shell and summary cards', () => {
+    renderWithRouter(<CustomerRevenueReport />, '/invoice-reports/customer-revenue');
+
+    expect(screen.getByRole('heading', { name: 'Customer Revenue Report' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /back to reports/i })).toHaveAttribute(
+      'href',
+      '/invoice-reports'
+    );
+    expect(screen.getAllByText('USD').length).toBeGreaterThan(0);
+    expect(screen.getByText('Customers Shown')).toBeInTheDocument();
+    expect(screen.getByText('Month Range')).toBeInTheDocument();
+  });
+
+  it('renders project revenue report route shell and summary cards', () => {
+    renderWithRouter(<ProjectRevenueReport />, '/invoice-reports/project-revenue');
+
+    expect(screen.getByRole('heading', { name: 'Project Revenue Report' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /back to reports/i })).toHaveAttribute(
+      'href',
+      '/invoice-reports'
+    );
+    expect(screen.getAllByText('USD').length).toBeGreaterThan(0);
+    expect(screen.getByText('Projects Shown')).toBeInTheDocument();
+    expect(screen.getByText('Month Range')).toBeInTheDocument();
   });
 
   it('renders payment trends route shell and summary cards', () => {

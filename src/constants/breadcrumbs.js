@@ -1,0 +1,107 @@
+export const ROUTE_BREADCRUMBS = [
+  // Agents
+  {
+    path: '/create-agent',
+    breadcrumbs: [{ title: 'Agents', href: '/agents' }, { title: 'Create Agent' }],
+  },
+  {
+    path: '/agents/:agentId/update',
+    breadcrumbs: [{ title: 'Agents', href: '/agents' }, { title: 'Update Agent' }],
+  },
+
+  // Flows
+  {
+    path: '/create-flow',
+    breadcrumbs: [{ title: 'Flows', href: '/flows' }, { title: 'Create Flow' }],
+  },
+  {
+    path: '/flows/:flowId/edit',
+    breadcrumbs: [{ title: 'Flows', href: '/flows' }, { title: 'Edit Flow' }],
+  },
+
+  // Dashboard conversation
+  // {
+  //   path: '/dashboard/:conversationId',
+  //   breadcrumbs: [{ title: 'Dashboard', href: '/dashboard' }, { title: 'Conversation' }],
+  // },
+
+  // Settings nested pages
+  {
+    path: '/settings/:section',
+    breadcrumbs: [{ title: 'Settings', href: '/settings' }, { title: 'Section' }],
+  },
+  {
+    path: '/settings/api-keys/create',
+    breadcrumbs: [
+      { title: 'Settings', href: '/settings' },
+      { title: 'API Keys', href: '/settings/api-keys' },
+      { title: 'Create Key' },
+    ],
+  },
+  {
+    path: '/settings/api-keys/view/:keyName',
+    breadcrumbs: [
+      { title: 'Settings', href: '/settings' },
+      { title: 'API Keys', href: '/settings/api-keys' },
+      { title: 'View', paramKey: 'keyName' },
+    ],
+  },
+  {
+    path: '/settings/api-keys/edit/:keyName',
+    breadcrumbs: [
+      { title: 'Settings', href: '/settings' },
+      { title: 'API Keys', href: '/settings/api-keys' },
+      { title: 'Edit', paramKey: 'keyName' },
+    ],
+  },
+
+  // Invoice module
+  {
+    path: '/invoices/dashboard',
+    breadcrumbs: [{ title: 'Invoices', href: '/invoices/dashboard' }, { title: 'Dashboard' }],
+  },
+  {
+    path: '/invoices/list',
+    breadcrumbs: [{ title: 'Invoices', href: '/invoices/dashboard' }, { title: 'List' }],
+  },
+  {
+    path: '/invoices/create',
+    breadcrumbs: [{ title: 'Invoices', href: '/invoices/dashboard' }, { title: 'Create Invoice' }],
+  },
+  {
+    path: '/invoices/:invoiceId',
+    breadcrumbs: [{ title: 'Invoices', href: '/invoices/list' }, { title: 'Invoice Details' }],
+  },
+  {
+    path: '/invoices/:invoiceId/edit',
+    breadcrumbs: [{ title: 'Invoices', href: '/invoices/list' }, { title: 'Edit Invoice' }],
+  },
+
+  // Payments
+  {
+    path: '/payments/advance',
+    breadcrumbs: [{ title: 'Payments', href: '/payments' }, { title: 'Advance Payments' }],
+  },
+
+  // Reports
+  {
+    path: '/invoice-reports/aging',
+    breadcrumbs: [{ title: 'Reports', href: '/invoice-reports' }, { title: 'Aging Report' }],
+  },
+  {
+    path: '/invoice-reports/receivables',
+    breadcrumbs: [{ title: 'Reports', href: '/invoice-reports' }, { title: 'Receivables Report' }],
+  },
+  {
+    path: '/invoice-reports/revenue',
+    breadcrumbs: [{ title: 'Reports', href: '/invoice-reports' }, { title: 'Revenue Report' }],
+  },
+  {
+    path: '/invoice-reports/overdue',
+    breadcrumbs: [{ title: 'Reports', href: '/invoice-reports' }, { title: 'Overdue Report' }],
+  },
+  {
+    path: '/invoice-reports/payment-trends',
+    breadcrumbs: [{ title: 'Reports', href: '/invoice-reports' }, { title: 'Payment Trends' }],
+  },
+];
