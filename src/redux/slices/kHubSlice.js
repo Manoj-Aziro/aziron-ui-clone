@@ -31,7 +31,7 @@ const initialState = {
  */
 export const fetchKHubFiles = createAsyncThunk(
   'kHub/fetchFiles',
-  async ({ resourceId, mode }, { _, rejectWithValue }) => {
+  async ({ resourceId, mode }, { rejectWithValue }) => {
     try {
       // Skip if in ADD mode
       if (mode === FILE_UPLOAD_MODE.ADD) {

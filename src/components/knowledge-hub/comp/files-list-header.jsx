@@ -14,7 +14,12 @@ import { queryClient } from '@/lib/queryUtils';
 
 export default function FileListHeader() {
   const dispatch = useDispatch();
-  const { tableData, resource, isModalOpen: mode } = useSelector((state) => state.kHub);
+  const {
+    tableData,
+    resource,
+    isModalOpen: mode,
+    isFetchingFiles,
+  } = useSelector((state) => state.kHub);
   const [isDelMany, setIsDelMany] = useState(false);
 
   const { isChecked, totSize } = useMemo(() => {
@@ -126,7 +131,13 @@ export default function FileListHeader() {
                   handleInput(e, tableData, dispatch, mode);
                 }}
               >
-                <Button type="button" variant="primary" onClick={handleFileUpload} size="sm">
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={handleFileUpload}
+                  size="sm"
+                  disabled={isFetchingFiles}
+                >
                   <Upload />
 
                   <span>Upload files</span>

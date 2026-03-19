@@ -69,7 +69,7 @@ export default function FilesListTable() {
     if (hasFetched.current && resource?.id) return; // Prevent duplicate fetches
 
     // Handle edge case: no collections and no data
-    if (!resource.collections && tableData.length === 0) {
+    if (!resource?.collections.length && tableData.length === 0) {
       dispatch(setTabValue(tabsList[0].val));
       return;
     }
