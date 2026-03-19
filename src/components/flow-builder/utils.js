@@ -56,6 +56,25 @@ const getResolvedNodePosition = (node, sourceNode) => ({
           : 0,
 });
 
+const SOURCE_HANDLE_LABELS = {
+  true: 'True',
+  false: 'False',
+  approved: 'Approve',
+  rejected: 'Reject',
+};
+
+const getConnectionLabel = (connection) => {
+  const explicitLabel =
+    typeof connection?.label === 'string' && connection.label.trim() ? connection.label.trim() : '';
+
+  if (explicitLabel) {
+    return explicitLabel;
+  }
+
+  const sourceHandle = String(connection?.sourceHandle || '').trim().toLowerCase();
+  return SOURCE_HANDLE_LABELS[sourceHandle] || '';
+};
+
 const getNodeDependencies = (nodeId, edges) =>
   edges
     .filter((edge) => String(edge?.target) === String(nodeId))
@@ -696,7 +715,7 @@ export function convertBackendFlowToReactFlow(backendFlow) {
       type: 'addable-edge',
       animated: false,
       data: {
-        label: connection.label || '',
+        label: getConnectionLabel(connection),
         mappings: connection.data?.mappings || connection.mappings || [],
         status: connection.data?.status || 'idle',
       },

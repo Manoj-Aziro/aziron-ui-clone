@@ -48,4 +48,65 @@ describe('BaseNode if_else handles', () => {
 
     expect(container.querySelector('[data-handleid="false"]')).not.toBeNull();
   });
+
+  it('renders approved and rejected branch handles for human approval nodes', () => {
+    const backendFlow = {
+      id: 'flow-approval',
+      name: 'Approval Flow',
+      start_node: 'approval',
+      nodes: [
+        {
+          id: 'approval',
+          type: 'human_approval',
+          name: 'Approval',
+          config: {
+            message: 'Approve or reject',
+          },
+          position: { x: 100, y: 100 },
+        },
+        {
+          id: 'restart',
+          type: 'agent_call',
+          name: 'Restart',
+          position: { x: 340, y: 100 },
+        },
+        {
+          id: 'reject_notice',
+          type: 'notification',
+          name: 'Rejected',
+          position: { x: 340, y: 240 },
+        },
+      ],
+      connections: [
+        {
+          id: 'conn-approved',
+          source_node: 'approval',
+          source_port: 'approved',
+          target_node: 'restart',
+        },
+        {
+          id: 'conn-rejected',
+          source_node: 'approval',
+          source_port: 'rejected',
+          target_node: 'reject_notice',
+        },
+      ],
+    };
+
+    const convertedFlow = convertBackendFlowToReactFlow(backendFlow);
+    expect(convertedFlow.edges.map((edge) => edge.sourceHandle)).toEqual(['approved', 'rejected']);
+    expect(convertedFlow.edges.map((edge) => edge.data.label)).toEqual(['Approve', 'Reject']);
+
+    const approvalNode = convertedFlow.nodes.find((node) => node.id === 'approval');
+    const { container } = render(
+      <ReactFlowProvider>
+        <BaseNode data={approvalNode.data} selected={false} />
+      </ReactFlowProvider>
+    );
+
+    expect(container.querySelector('[data-handleid="approved"]')).not.toBeNull();
+    expect(container.querySelector('[data-handleid="rejected"]')).not.toBeNull();
+    expect(container.textContent).toContain('Approve');
+    expect(container.textContent).toContain('Reject');
+  });
 });

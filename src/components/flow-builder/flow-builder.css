@@ -515,6 +515,62 @@
   bottom: 0px !important;
 }
 
+.flow-node__branch-handle {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.flow-node__branch-handle .react-flow__handle {
+  pointer-events: auto;
+}
+
+.flow-node__branch-handle--right {
+  right: -44px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flow-node__branch-handle--bottom {
+  bottom: -28px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 6px;
+}
+
+.flow-node__branch-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 56px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--flow-border-color);
+  background: var(--flow-surface);
+  color: var(--flow-text-muted);
+  font-size: 11px;
+  line-height: 1.2;
+  box-shadow: 0 2px 8px rgba(15, 18, 26, 0.08);
+}
+
+.flow-builder__edge-label {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--flow-border-color);
+  background: var(--flow-surface);
+  color: var(--flow-text);
+  font-size: 11px;
+  line-height: 1.2;
+  box-shadow: 0 4px 12px rgba(15, 18, 26, 0.12);
+  white-space: nowrap;
+}
+
 .flow-builder__add-node-button {
   position: absolute;
   background: var(--flow-surface);

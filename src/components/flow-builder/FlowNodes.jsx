@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { BaseEdge, Handle, Position, getBezierPath } from '@xyflow/react';
+import { BaseEdge, EdgeLabelRenderer, Handle, Position, getBezierPath } from '@xyflow/react';
 import {
   IconBook2,
   IconPlus,
@@ -47,8 +47,30 @@ export function BaseNode({ data, selected }) {
   // Special rendering for agent node
   const isAgent = data.nodeType === 'agent';
   const isIfElse = data.nodeType === 'if_else';
+  const isHumanApproval = data.nodeType === 'human_approval';
   const renderTargetHandles = data.showTargetHandle;
   const renderSourceHandles = data.showSourceHandle;
+  const branchSourceHandles = isIfElse
+    ? [
+        { id: 'true', label: 'True', position: Position.Right, className: 'flow-node__handle--right' },
+        { id: 'false', label: 'False', position: Position.Bottom, className: 'flow-node__handle--bottom' },
+      ]
+    : isHumanApproval
+      ? [
+          {
+            id: 'approved',
+            label: 'Approve',
+            position: Position.Right,
+            className: 'flow-node__handle--right',
+          },
+          {
+            id: 'rejected',
+            label: 'Reject',
+            position: Position.Bottom,
+            className: 'flow-node__handle--bottom',
+          },
+        ]
+      : [];
 
   return (
     <div className={cn('flow-node', selected && 'flow-node--selected')} data-status={data.status}>
@@ -104,20 +126,26 @@ export function BaseNode({ data, selected }) {
       </div>
       {renderSourceHandles ? (
         <>
-          {isIfElse ? (
+          {branchSourceHandles.length > 0 ? (
             <>
-              <Handle
-                type="source"
-                id="true"
-                position={Position.Right}
-                className="flow-node__handle flow-node__handle--right"
-              />
-              <Handle
-                type="source"
-                id="false"
-                position={Position.Bottom}
-                className="flow-node__handle flow-node__handle--bottom"
-              />
+              {branchSourceHandles.map((handle) => (
+                <div
+                  key={handle.id}
+                  className={cn(
+                    'flow-node__branch-handle',
+                    handle.position === Position.Right && 'flow-node__branch-handle--right',
+                    handle.position === Position.Bottom && 'flow-node__branch-handle--bottom'
+                  )}
+                >
+                  <span className="flow-node__branch-label">{handle.label}</span>
+                  <Handle
+                    type="source"
+                    id={handle.id}
+                    position={handle.position}
+                    className={cn('flow-node__handle', handle.className)}
+                  />
+                </div>
+              ))}
             </>
           ) : (
             <>
@@ -234,7 +262,7 @@ export function AddableEdge({
   style,
   data,
 }) {
-  const [edgePath] = getBezierPath({
+  const [edgePath, labelX, labelY] = getBezierPath({
     sourceX,
     sourceY,
     targetX,
@@ -271,6 +299,7 @@ export function AddableEdge({
   // Create a unique marker ID based on edge status
   const markerId = `arrow-${edgeStatus}-${id}`;
   const customMarkerEnd = `url(#${markerId})`;
+  const edgeLabel = typeof data?.label === 'string' ? data.label.trim() : '';
 
   return (
     <g
@@ -294,6 +323,19 @@ export function AddableEdge({
         </marker>
       </defs>
       <BaseEdge id={id} path={edgePath} markerEnd={customMarkerEnd} style={customStyle} />
+      {edgeLabel ? (
+        <EdgeLabelRenderer>
+          <div
+            className="flow-builder__edge-label nodrag nopan"
+            style={{
+              position: 'absolute',
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            }}
+          >
+            {edgeLabel}
+          </div>
+        </EdgeLabelRenderer>
+      ) : null}
     </g>
   );
 }
@@ -309,6 +351,7 @@ AddableEdge.propTypes = {
   style: PropTypes.object,
   data: PropTypes.shape({
     status: PropTypes.string,
+    label: PropTypes.string,
     onRequestInsert: PropTypes.func,
   }),
 };
