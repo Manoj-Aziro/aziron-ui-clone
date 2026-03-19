@@ -9,7 +9,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { tabsList } from './comp/tabs-list';
 import { setTabValue } from '@/redux/slices/kHubSlice';
 
-export default function KhFooter({ disabledNext = false, onNextClick, loading = false }) {
+export default function KhFooter({ disabledNext = false, loading = false }) {
   const { isModalOpen: mode } = useSelector((state) => state.kHub);
   const dispatch = useDispatch();
   return (
@@ -55,5 +55,4 @@ export default function KhFooter({ disabledNext = false, onNextClick, loading = 
 KhFooter.propTypes = {
   value: PropTypes.oneOf(['files-list', 'form']).isRequired,
   disabledNext: PropTypes.bool,
-  onNextClick: PropTypes.func,
 };
