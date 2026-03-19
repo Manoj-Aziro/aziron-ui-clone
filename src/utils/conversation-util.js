@@ -198,6 +198,56 @@ function groupConversationEvents(messages) {
 }
 
 /**
+ * TEMPORARY PATCH: Filter messages to show only user messages that have corresponding
+ * final_response assistant messages, and the final_response assistant messages themselves
+ * @param {Array} messages - Normalized messages array
+ * @returns {Array} Filtered messages
+ */
+function filterFinalResponseMessages(messages) {
+  // First pass: identify which user messages have final_response replies
+  const userMessagesWithFinalResponse = new Set();
+  let currentUserMessageId = null;
+
+  for (const msg of messages) {
+    if (msg.sender === 'user') {
+      currentUserMessageId = msg.id;
+    } else if (
+      msg.sender === 'agent' &&
+      msg.role === 'assistant' &&
+      msg.metadata?.event_type === 'final_response' &&
+      currentUserMessageId
+    ) {
+      userMessagesWithFinalResponse.add(currentUserMessageId);
+    }
+  }
+
+  // Second pass: filter messages
+  currentUserMessageId = null;
+
+  return messages.filter((msg) => {
+    if (msg.sender === 'user') {
+      currentUserMessageId = msg.id;
+      // Only keep user messages that have a final_response reply
+      return userMessagesWithFinalResponse.has(msg.id);
+    }
+
+    // Keep assistant messages with final_response event type
+    if (
+      msg.sender === 'agent' &&
+      msg.role === 'assistant' &&
+      msg.metadata?.event_type === 'final_response' &&
+      currentUserMessageId &&
+      userMessagesWithFinalResponse.has(currentUserMessageId)
+    ) {
+      return true;
+    }
+
+    // Filter out everything else (thinking events, tool events, etc.)
+    return false;
+  });
+}
+
+/**
  * Normalize conversation messages from API response
  * @param {Object} conversationData - Raw conversation data from API
  * @returns {Array} Normalized messages array
@@ -287,8 +337,15 @@ export function normalizeConversationMessages(conversationData) {
     return acc;
   }, []);
 
-  // Group events by their association with user messages
-  return groupConversationEvents(deduplicated);
+  // TODO(PR-239): Remove USE_GROUPED_CONVERSATION_EVENTS and the
+  // alternate code path once the grouping behavior is validated and the
+  // temporary filtering behavior is no longer needed.
+  const USE_GROUPED_CONVERSATION_EVENTS = false;
+  if (USE_GROUPED_CONVERSATION_EVENTS) {
+    return groupConversationEvents(deduplicated);
+  }
+
+  return filterFinalResponseMessages(deduplicated);
 }
 
 /**

@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 
 import {
   SidebarGroup,
   SidebarGroupLabel,
+  SidebarMenuAction,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -30,6 +32,11 @@ export function NavMain({ items }) {
 
   const isPathActive = (item) => {
     if (typeof item.isActive === 'boolean') return item.isActive;
+
+    if (Array.isArray(item.items) && item.items.some(isPathActive)) {
+      return true;
+    }
+
     if (typeof item.url !== 'string') return false;
 
     const itemPath = item.url.split('?')[0].replace(/\/$/, '');
@@ -37,6 +44,8 @@ export function NavMain({ items }) {
 
     return itemPath && (currentPath === itemPath || currentPath.startsWith(`${itemPath}/`));
   };
+
+  const [openItems, setOpenItems] = useState({});
 
   return (
     <div className="flex flex-col gap-1">
@@ -55,6 +64,10 @@ export function NavMain({ items }) {
               const isExternal = Boolean(item.external);
               const isActive = !isExternal && isPathActive(item);
               const hasSubItems = item.items && item.items.length > 0;
+              const itemKey = item.url || item.title;
+              const isOpen = Object.prototype.hasOwnProperty.call(openItems, itemKey)
+                ? openItems[itemKey]
+                : isActive;
 
               const icon = item.icon ? (
                 typeof item.icon === 'string' ? (
@@ -69,26 +82,50 @@ export function NavMain({ items }) {
                   <Collapsible
                     key={item.title}
                     asChild
-                    defaultOpen={isActive}
+                    open={isOpen}
+                    onOpenChange={(nextOpen) =>
+                      setOpenItems((current) => ({ ...current, [itemKey]: nextOpen }))
+                    }
                     className="group/collapsible"
                   >
                     <SidebarMenuItem className="z-10">
-                      <CollapsibleTrigger asChild>
+                      {isCollapsed ? (
                         <SidebarMenuButton
-                          tooltip={isCollapsed ? item.title : undefined}
+                          type="button"
+                          tooltip={item.title}
+                          aria-label={item.title}
                           isActive={isActive}
-                          asChild
-                          className={cn(isCollapsed && 'justify-center')}
+                          onClick={() => {
+                            sidebar.setOpen?.(true);
+                            setOpenItems((current) => ({ ...current, [itemKey]: true }));
+                          }}
+                          className="justify-center"
                         >
-                          <Link to={item.url}>
-                            {icon}
-                            {showLabels && <span>{item.title}</span>}
-                            {showLabels && (
-                              <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
-                            )}
-                          </Link>
+                          {icon}
                         </SidebarMenuButton>
-                      </CollapsibleTrigger>
+                      ) : (
+                        <>
+                          <SidebarMenuButton asChild isActive={isActive}>
+                            <Link
+                              to={item.url}
+                              onClick={() =>
+                                setOpenItems((current) => ({ ...current, [itemKey]: true }))
+                              }
+                            >
+                              {icon}
+                              <span>{item.title}</span>
+                            </Link>
+                          </SidebarMenuButton>
+                          <CollapsibleTrigger asChild>
+                            <SidebarMenuAction
+                              aria-label={`Toggle ${item.title}`}
+                              className="data-[state=open]:rotate-90"
+                            >
+                              <ChevronRight />
+                            </SidebarMenuAction>
+                          </CollapsibleTrigger>
+                        </>
+                      )}
 
                       {showLabels && (
                         <CollapsibleContent>
