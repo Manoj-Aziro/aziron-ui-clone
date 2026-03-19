@@ -51,6 +51,18 @@ export default {
           DEFAULT: 'var(--accent)',
           foreground: 'var(--accent-foreground)',
         },
+        success: {
+          DEFAULT: 'var(--success)',
+          foreground: 'var(--success-foreground)',
+        },
+        info: {
+          DEFAULT: 'var(--info)',
+          foreground: 'var(--info-foreground)',
+        },
+        warning: {
+          DEFAULT: 'var(--warning)',
+          foreground: 'var(--warning-foreground)',
+        },
         destructive: {
           DEFAULT: 'var(--destructive)',
           foreground: 'var(--destructive-foreground)',
@@ -79,6 +91,8 @@ export default {
         'tooltip-foreground': '#0A0A0A',
         //semantic colors
         'az-accent': 'var(--az-accent, #0D1117)',
+        'az-dialog': '#161B22',
+        'tab-hover': 'rgba(69, 123, 229, 0.1)',
         //typography
         'tx-az-primary': 'var(--tx-az-primary, #F0F6FC)',
         'tx-az-primary-10': 'var(--tx-az-primary-10, #E0E6FF)',

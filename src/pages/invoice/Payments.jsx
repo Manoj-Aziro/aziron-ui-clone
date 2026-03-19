@@ -99,37 +99,66 @@ export default function Payments() {
     dispatch(fetchPayments());
   };
 
-  const getCustomerName = (customerId) => {
-    return findEntityNameById(customers, customerId);
+  const getPaymentCustomerName = (payment) => {
+    return payment?.customer?.name || findEntityNameById(customers, payment?.customer_id);
   };
 
-  const getInvoiceNumber = (invoiceId) => {
-    if (!invoiceId) return 'Advance Payment';
-    const invoice = invoices.find((i) => i.id === invoiceId);
-    return invoice?.invoice_number || 'Unknown';
+  const getPaymentInvoiceNumber = (payment) => {
+    if (!payment?.invoice_id && !payment?.invoice?.invoice_number) return 'Advance Payment';
+
+    const nestedInvoiceNumber = payment?.invoice?.invoice_number;
+    if (nestedInvoiceNumber) return nestedInvoiceNumber;
+
+    const invoice = invoices.find((entry) => entry.id === payment?.invoice_id);
+    if (invoice?.invoice_number) return invoice.invoice_number;
+
+    const allocatedInvoiceNumber = payment?.allocations?.find(
+      (allocation) => allocation?.invoice?.invoice_number
+    )?.invoice?.invoice_number;
+
+    return allocatedInvoiceNumber || 'Unknown';
+  };
+
+  const getPaymentInvoiceId = (payment) =>
+    normalizeEntityId(
+      payment?.invoice?.id ||
+        payment?.invoice_id ||
+        payment?.allocations?.find((allocation) => allocation?.invoice_id)?.invoice_id
+    );
+
+  const getPaymentCurrency = (payment) => {
+    return (
+      payment?.currency ||
+      payment?.invoice?.currency ||
+      payment?.allocations?.find((allocation) => allocation?.invoice?.currency)?.invoice?.currency
+    );
   };
 
   const columns = [
     columnHelper.accessor('payment_date', {
-      header: 'Date',
+      header: () => <div className="w-[120px]">Date</div>,
       cell: (info) => <DateDisplay date={info.getValue()} />,
     }),
     columnHelper.accessor('reference_number', {
-      header: 'Reference #',
+      header: () => <div className="w-[140px]">Reference #</div>,
       cell: (info) => <span className="font-medium">{info.getValue() || '-'}</span>,
     }),
-    columnHelper.accessor('customer_id', {
-      header: 'Customer',
+    columnHelper.display({
+      id: 'customer',
+      header: () => <div className="w-[260px]">Customer</div>,
       cell: (info) => (
-        <span className="text-muted-foreground">{getCustomerName(info.getValue())}</span>
+        <span className="block truncate text-muted-foreground">
+          {getPaymentCustomerName(info.row.original)}
+        </span>
       ),
     }),
-    columnHelper.accessor('invoice_id', {
-      header: 'Invoice #',
+    columnHelper.display({
+      id: 'invoice_number',
+      header: () => <div className="w-[140px]">Invoice #</div>,
       cell: (info) => {
-        const invoiceId = info.getValue();
-        const normalizedInvoiceId = normalizeEntityId(invoiceId);
-        const invoiceNumber = getInvoiceNumber(invoiceId);
+        const payment = info.row.original;
+        const normalizedInvoiceId = getPaymentInvoiceId(payment);
+        const invoiceNumber = getPaymentInvoiceNumber(payment);
 
         if (normalizedInvoiceId) {
           return (
@@ -145,22 +174,33 @@ export default function Payments() {
       },
     }),
     columnHelper.accessor('payment_amount', {
-      header: 'Amount',
+      header: () => <div className="w-[140px] text-right">Amount</div>,
       cell: (info) => (
-        <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
+        <div className="text-right">
+          <CurrencyDisplay
+            amount={info.getValue()}
+            currency={getPaymentCurrency(info.row.original)}
+          />
+        </div>
       ),
     }),
     columnHelper.accessor('payment_method', {
-      header: 'Method',
-      cell: (info) => <PaymentMethodBadge method={info.getValue()} />,
+      header: () => <div className="w-[150px] text-center">Method</div>,
+      cell: (info) => (
+        <div className="flex justify-center">
+          <PaymentMethodBadge method={info.getValue()} />
+        </div>
+      ),
     }),
     columnHelper.display({
       id: 'status',
-      header: 'Status',
+      header: () => <div className="w-[120px] text-center">Status</div>,
       cell: () => (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-500 text-white">
-          Received
-        </span>
+        <div className="flex justify-center">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-500 text-white">
+            Received
+          </span>
+        </div>
       ),
     }),
   ];
@@ -321,12 +361,15 @@ export default function Payments() {
         </Empty>
       ) : (
         <div className="rounded-md border">
-          <Table>
+          <Table className="table-fixed">
             <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow key={headerGroup.id}>
                   {headerGroup.headers.map((header) => (
-                    <TableHead key={header.id}>
+                    <TableHead
+                      key={header.id}
+                      className={header.column.id === 'payment_amount' ? 'text-right' : ''}
+                    >
                       {header.isPlaceholder
                         ? null
                         : flexRender(header.column.columnDef.header, header.getContext())}
@@ -339,7 +382,10 @@ export default function Payments() {
               {table.getRowModel().rows.map((row) => (
                 <TableRow key={row.id}>
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
+                    <TableCell
+                      key={cell.id}
+                      className={cell.column.id === 'payment_amount' ? 'text-right' : ''}
+                    >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   ))}

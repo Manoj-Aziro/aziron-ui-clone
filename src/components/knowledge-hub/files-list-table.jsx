@@ -8,6 +8,9 @@ import {
   setTabValue,
   toggleCheckbox,
 } from '@/redux/slices/kHubSlice';
+import { queryClient } from '@/lib/queryUtils';
+import { addFilesFromFolders, removeTableDataById, toggleCheckbox } from '@/redux/slices/kHubSlice';
+import { useQuery } from '@tanstack/react-query';
 import {
   createColumnHelper,
   flexRender,
@@ -16,7 +19,7 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 import {
-  ArrowUpDown,
+ 
   CircleAlert,
   CircleCheck,
   LoaderCircle,
@@ -29,10 +32,10 @@ import { useDispatch, useSelector } from 'react-redux';
 import { LoadingScreen } from '../LoadingScreen';
 import { Button } from '../ui/button';
 import Text from '../ui/text';
-import { sortObj } from './comp/const';
 import { tabsList } from './comp/tabs-list';
 import { convertBytesToMB, formatToDDMMYYYY, initDB } from './utils';
 import { delCollnsNdInvalQry } from './utils/form-utils';
+import { TableBody, TableCell, TableRow } from '../ui/table';
 
 const FILE_STATUS = {
   completed: <CircleCheck className="text-green-500" size={18} />,
@@ -175,7 +178,7 @@ export default function FilesListTable() {
       }),
       columnHelper.accessor('', {
         enableSorting: false,
-        header: '',
+        header: 'Action',
         id: 'action',
         cell: (info) => DelOrCancelCell({ info, handleToggleExpand, expandedRowId }),
       }),
@@ -253,46 +256,34 @@ export default function FilesListTable() {
                                 <ArrowUpDown />
                               )}
                             </span>
-                          )}
-                        </div>
-                      )}
-                    </th>
-                  );
-                })}
-              </tr>
-            ))}
-          </thead>
+                          )} */}
+                          </div>
+                        )}
+                      </th>
+                    );
+                  })}
+                </tr>
+              ))}
+            </thead>
 
-          <tbody className="p-2">
-            {table.getRowModel().rows.map((row) => (
-              <>
-                <tr key={row.id} className="border border-border p-4">
+            <TableBody className="p-2">
+              {table.getRowModel().rows.map((row) => (
+                <TableRow key={row.id} className="border border-border p-4">
                   {row.getVisibleCells().map((cell) => (
-                    <td
-                      className={cn('p-2 max-w-32 break-words')}
+                    <TableCell
+                      className={cn('p-2 max-w-32 truncate')}
                       title={cell.getValue()}
                       key={cell.id}
                     >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
+                    </TableCell>
                   ))}
-                </tr>
-
-                {/* Expanded Row */}
-                {expandedRowId === row.original.id && (
-                  <ExpandedContent
-                    row={row}
-                    handleDelete={handleDelete}
-                    isDeleting={isDeleting}
-                    columns={columns}
-                    setExpandedRowId={setExpandedRowId}
-                  />
-                )}
-              </>
-            ))}
-          </tbody>
-        </table>
-        <div className="h-4" />
+                </TableRow>
+              ))}
+            </TableBody>
+          </table>
+        </div>
+        {/* <div className="h-4" /> */}
       </div>
       {fileValidationError && (
         <Text className="text-destructive md:text-xs mt-2">{fileValidationError}</Text>

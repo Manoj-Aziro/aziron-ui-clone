@@ -1,12 +1,12 @@
 import { KHUB_RESOURCES } from '@/constants';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import apiClient from '@/lib/apiClient';
-import { queryClient } from '@/main';
 import { setResource, setTabValue, toggleModal } from '@/redux/slices/kHubSlice';
 import { logIfNotProd } from '@/utils';
-import { ArrowDown, ArrowUp, Command, Delete } from 'lucide-react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { tabsList } from './tabs-list';
+import { queryClient } from '@/lib/queryUtils';
 
 export const sortObj = {
   asc: <ArrowDown className="h-4" />,
@@ -20,7 +20,7 @@ function handleViewOrEdit(info, dispatch, mode) {
   dispatch(toggleModal(mode));
 }
 
-async function handleDel(id) {
+export async function deleteKnowledgeHub(id) {
   try {
     await apiClient.delete(`/api/v1/vectordb/${id}`);
 
@@ -29,6 +29,7 @@ async function handleDel(id) {
     queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES], refetchType: 'all' });
   } catch (err) {
     const msg = 'Failed to delete the knowledge hub';
+    toast.error(msg);
     logIfNotProd(msg, err.message);
   }
 }

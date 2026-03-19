@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'rea
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
-import { useAuth, isAdminUser, isFinanceUser } from '@/hooks/use-auth';
+import { useAuth, isFinanceUser } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 
 const AppLayout = lazy(() =>
@@ -23,6 +23,7 @@ const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
 const TemplatesPage = lazy(() => import('@/pages/Templates'));
 const UsagePage = lazy(() => import('@/pages/Usage'));
 const ResourcesPage = lazy(() => import('@/pages/Resources'));
+const SettingsPage = lazy(() => import('@/pages/Settings'));
 const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
 
@@ -41,6 +42,10 @@ const ReportsPage = lazy(() => import('@/pages/invoice/Reports'));
 const AgingReportPage = lazy(() => import('@/pages/invoice/reports/AgingReport'));
 const ReceivablesReportPage = lazy(() => import('@/pages/invoice/reports/ReceivablesReport'));
 const RevenueReportPage = lazy(() => import('@/pages/invoice/reports/RevenueReport'));
+const CustomerRevenueReportPage = lazy(
+  () => import('@/pages/invoice/reports/CustomerRevenueReport')
+);
+const ProjectRevenueReportPage = lazy(() => import('@/pages/invoice/reports/ProjectRevenueReport'));
 const DivisionRevenueReportPage = lazy(
   () => import('@/pages/invoice/reports/DivisionRevenueReport')
 );
@@ -79,21 +84,6 @@ function RequireAuth() {
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location }} />;
-  }
-
-  return <Outlet />;
-}
-
-function RequireAdmin() {
-  const { isAuthenticated, user } = useAuth();
-  const location = useLocation();
-
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
-  }
-
-  if (!isAdminUser(user)) {
-    return <Navigate to="/dashboard" replace />;
   }
 
   return <Outlet />;
@@ -189,7 +179,7 @@ function App() {
                 <Route path="create-agent" element={<CreateAgentPage />} />
                 <Route path="agents/:agentId/edit" element={<EditAgentPage />} />
                 <Route path="flows" element={<FlowsPage />} />
-                <Route path="flows/create" element={<FlowsPage />} />
+                <Route path="create-flow" element={<FlowsPage />} />
                 <Route path="flows/:flowId/edit" element={<FlowsPage />} />
                 <Route path="logs" element={<LogsPage />} />
                 <Route path="vaults" element={<VaultsPage />} />
@@ -198,6 +188,13 @@ function App() {
                 <Route path="usage" element={<UsagePage />} />
                 <Route path="resources" element={<ResourcesPage />} />
                 <Route path="knowledge-hub" element={<KnowledgeHub />} />
+                <Route path="settings" element={<Navigate to="/settings/account" replace />} />
+                <Route path="settings/:tabName" element={<SettingsPage />} />
+                <Route path="settings/:tabName/:tabAction" element={<SettingsPage />} />
+                <Route
+                  path="settings/:tabName/:tabAction/:tabSubAction"
+                  element={<SettingsPage />}
+                />
                 <Route path="workspace" element={<WorkspacePage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
@@ -226,6 +223,8 @@ function App() {
                   <Route path="aging" element={<AgingReportPage />} />
                   <Route path="receivables" element={<ReceivablesReportPage />} />
                   <Route path="revenue" element={<RevenueReportPage />} />
+                  <Route path="customer-revenue" element={<CustomerRevenueReportPage />} />
+                  <Route path="project-revenue" element={<ProjectRevenueReportPage />} />
                   <Route path="division-revenue" element={<DivisionRevenueReportPage />} />
                   <Route path="overdue" element={<OverdueReportPage />} />
                   <Route path="payment-trends" element={<PaymentTrendsPage />} />

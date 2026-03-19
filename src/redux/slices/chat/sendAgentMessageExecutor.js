@@ -153,7 +153,8 @@ export async function executeSendAgentMessage(
               // Handle other notifications with priority
               else if (parsed.type === 'notification') {
                 const priority = parsed.event?.priority || parsed.priority || '';
-                if (priority === 'high' || priority === 'medium') {
+                const showInConversation = parsed.message?.show_in_conversation === true || parsed.event?.show_in_conversation === true;
+                if (priority === 'high' || priority === 'medium' || showInConversation) {
                   notifyFlowNotification?.({ agentId, notification: parsed });
                 }
               }
@@ -293,7 +294,8 @@ export async function executeSendAgentMessage(
                 // Only show notifications with type === 'notification' and priority 'high' or 'medium'
                 else if (parsed.type === 'notification') {
                   const priority = parsed.event?.priority || parsed.priority || '';
-                  if (priority === 'high' || priority === 'medium') {
+                  const showInConversation = parsed.message?.show_in_conversation === true || parsed.event?.show_in_conversation === true;
+                  if (priority === 'high' || priority === 'medium' || showInConversation) {
                     notifyFlowNotification?.({ agentId, notification: parsed });
                   }
                 } else if (parsed.type === 'complete' || parsed.status === 'completed') {

@@ -13,7 +13,7 @@ import {
   STORE_NAME,
 } from '@/constants';
 import apiClient from '@/lib/apiClient';
-import { queryClient } from '@/main';
+import { queryClient } from '@/lib/queryUtils';
 import {
   addFilesFromFolders,
   setFileValidationError,

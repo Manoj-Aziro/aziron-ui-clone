@@ -1,9 +1,10 @@
-import { tabsList } from '@/components/knowledge-hub/comp/tabs-list';
 import { removeDb, formatToDDMMYYYY, initDB } from '@/components/knowledge-hub/utils';
 import { DB_NAME, STORE_NAME } from '@/constants';
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import apiClient from '@/lib/apiClient';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
+
+const DEFAULT_TAB = 'upload';
 
 const initialState = {
   /**
@@ -14,10 +15,12 @@ const initialState = {
   isModalOpen: null,
   isInitialPage: false,
   resourcesData: [],
-  tabValue: tabsList[0].val,
+  tabValue: DEFAULT_TAB,
   resource: null,
   fileValidationError: null,
   isLoading: false,
+  selectedHubs: [],
+  selectionResetToken: 0,
   isFetchingFiles: false,
   fetchFilesError: null,
 };
@@ -84,7 +87,7 @@ const kHubSlice = createSlice({
       const tableData = state.tableData.filter((obj) => action.payload !== obj.id);
 
       if (tableData.length === 0) {
-        state.tabValue = tabsList[0].val;
+        state.tabValue = DEFAULT_TAB;
       }
 
       state.tableData = tableData;
@@ -123,6 +126,31 @@ const kHubSlice = createSlice({
     setIsLoading(state, action) {
       state.isLoading = action.payload;
     },
+    setSelectedHubs(state, action) {
+      state.selectedHubs = action.payload || [];
+    },
+    incrementSelectionResetToken(state) {
+      state.selectionResetToken += 1;
+    },
+  extraReducers: (builder) => {
+    builder
+      // Handle fetchKHubFiles pending
+      .addCase(fetchKHubFiles.pending, (state) => {
+        state.isFetchingFiles = true;
+        state.fetchFilesError = null;
+      })
+      // Handle fetchKHubFiles fulfilled
+      .addCase(fetchKHubFiles.fulfilled, (state, action) => {
+        state.isFetchingFiles = false;
+        state.tableData = action.payload;
+        state.fetchFilesError = null;
+      })
+      // Handle fetchKHubFiles rejected
+      .addCase(fetchKHubFiles.rejected, (state, action) => {
+        state.isFetchingFiles = false;
+        state.fetchFilesError = action.payload;
+        state.tableData = [];
+      });
   },
   extraReducers: (builder) => {
     builder
@@ -158,6 +186,8 @@ export const {
   setResource,
   setFileValidationError,
   setIsLoading,
+  setSelectedHubs,
+  incrementSelectionResetToken,
 } = kHubSlice.actions;
 
 export default kHubSlice.reducer;

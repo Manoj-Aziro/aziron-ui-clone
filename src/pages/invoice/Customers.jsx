@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Plus, Trash2, Edit, ChevronsUpDown } from 'lucide-react';
 import { useForm } from 'react-hook-form';
@@ -66,12 +66,13 @@ import {
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
-import { INVOICE_CURRENCY_OPTIONS } from '@/constants';
+import { BILLING_BOOK_OPTIONS, INVOICE_CURRENCY_OPTIONS, TEAM_CATEGORY_OPTIONS } from '@/constants';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Checkbox } from '@/components/ui/checkbox';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { useCrudDialogState } from '@/hooks/useCrudDialogState';
 import { toTrimmedString, toIsoDateStart, toInputDate } from './shared/formValueTransforms';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const columnHelper = createColumnHelper();
 const CUSTOMER_CURRENCY_OPTIONS = INVOICE_CURRENCY_OPTIONS.map((currency) => ({
@@ -79,10 +80,13 @@ const CUSTOMER_CURRENCY_OPTIONS = INVOICE_CURRENCY_OPTIONS.map((currency) => ({
   label: currency.shortLabel,
 }));
 const CUSTOMER_DEFAULT_DIVISION = 'Aziro India';
+const CUSTOMER_DEFAULT_BILLING_BOOK =
+  BILLING_BOOK_OPTIONS.find((option) => option.value === CUSTOMER_DEFAULT_DIVISION)?.value ||
+  BILLING_BOOK_OPTIONS[0].value;
 
 const CUSTOMER_DEFAULT_VALUES = {
   name: '',
-  billing_book: 'India Billing',
+  billing_book: CUSTOMER_DEFAULT_BILLING_BOOK,
   currencies: [],
   team_category: 'Digital',
   status: 'active',
@@ -214,6 +218,23 @@ export default function Customers() {
     );
   }, [dispatch]);
 
+  // Create normalized CSV data from customers (don't touch original customers data)
+  const csvData = useMemo(() => {
+    return (customers || []).map((customer) => {
+      const currencies = getCustomerCurrencies(customer);
+
+      return {
+        Name: customer.name || '',
+        BillingBook: customer.billing_book || '',
+        Division: customer.division || '',
+        TeamCategory: customer.team_category || '',
+        Currencies: currencies.length ? currencies.join(', ') : '',
+        Email: customer.primary_contact_email || customer.email || '',
+        Status: customer.status === 'active' ? 'Active' : 'Inactive',
+      };
+    });
+  }, [customers]);
+
   const handleCreate = () => {
     openCreate();
     form.reset(CUSTOMER_DEFAULT_VALUES);
@@ -224,7 +245,7 @@ export default function Customers() {
     openEdit(customer);
     form.reset({
       name: customer.name || '',
-      billing_book: customer.billing_book || 'India Billing',
+      billing_book: customer.billing_book || CUSTOMER_DEFAULT_BILLING_BOOK,
       currencies: getCustomerCurrencies(customer),
       team_category: customer.team_category || 'Digital',
       status: customer.status || 'active',
@@ -295,7 +316,7 @@ export default function Customers() {
       cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
     }),
     columnHelper.accessor('team_category', {
-      header: 'Line of Business',
+      header: 'Team Category',
       cell: (info) => <span className="text-muted-foreground">{info.getValue() || '-'}</span>,
     }),
     columnHelper.accessor('supported_currencies', {
@@ -396,10 +417,13 @@ export default function Customers() {
         title="Customers"
         description="Manage your customer database for invoicing"
         actions={
-          <Button variant="outline" onClick={handleCreate}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Customer
-          </Button>
+          <>
+            <Button variant="outline" onClick={handleCreate}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Customer
+            </Button>
+            <CsvExportButton data={csvData} filename="customers.csv" />
+          </>
         }
       />
 
@@ -509,10 +533,11 @@ export default function Customers() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="Aziro India">Aziro India</SelectItem>
-                          <SelectItem value="Aziro India - Export">Aziro India - Export</SelectItem>
-                          <SelectItem value="India Billing">India Billing</SelectItem>
-                          <SelectItem value="US Billing">US Billing</SelectItem>
+                          {BILLING_BOOK_OPTIONS.map((billingBook) => (
+                            <SelectItem key={billingBook.value} value={billingBook.value}>
+                              {billingBook.label}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                       <FormMessage />
@@ -585,22 +610,22 @@ export default function Customers() {
                 <FormField
                   control={form.control}
                   name="team_category"
-                  rules={{ required: 'Line of Business is required' }}
+                  rules={{ required: 'Team category is required' }}
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Line of Business *</FormLabel>
+                      <FormLabel>Team Category *</FormLabel>
                       <Select onValueChange={field.onChange} value={field.value}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Select line of business" />
+                            <SelectValue placeholder="Select team category" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          <SelectItem value="Digital">Digital</SelectItem>
-                          <SelectItem value="GS Staffing">GS Staffing</SelectItem>
-                          <SelectItem value="India Flexi - GS">India Flexi - GS</SelectItem>
-                          <SelectItem value="Digital - GS">Digital - GS</SelectItem>
-                          <SelectItem value="Enterprise">Enterprise</SelectItem>
+                          {TEAM_CATEGORY_OPTIONS.map((teamCategory) => (
+                            <SelectItem key={teamCategory.value} value={teamCategory.value}>
+                              {teamCategory.label}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                       <FormMessage />

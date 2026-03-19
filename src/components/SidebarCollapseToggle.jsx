@@ -19,7 +19,7 @@ export function SidebarCollapseToggle({ customState, onCustomToggle }) {
     <Button
       variant="ghost"
       size="icon"
-      className="h-9 w-9 rounded-lg border border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
+      className="h-9 w-9 rounded-lg bg-background text-muted-foreground hover:bg-accent hover:text-foreground"
       onClick={toggleSidebar}
       aria-label={label}
     >

@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Download, Filter, RefreshCw } from 'lucide-react';
+import { Filter } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   createColumnHelper,
@@ -11,15 +11,12 @@ import {
   useReactTable,
 } from '@tanstack/react-table';
 
-import {
-  fetchAgingReport,
-  setAgingPagination,
-  setAgingPage,
-} from '@/redux/slices/reportSlice';
+import { fetchAgingReport, setAgingPagination, setAgingPage } from '@/redux/slices/reportSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 import { CurrencySelector } from '@/components/invoice/CurrencySelector';
-import { formatCurrency, getCurrencySymbol } from '@/services/invoiceApiService';
+import { formatCurrency } from '@/services/invoiceApiService';
+import { parseDecimalInputOrZero } from '@/lib/decimalInput';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -32,30 +29,26 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
+import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const columnHelper = createColumnHelper();
+const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 export default function AgingReport() {
   const dispatch = useDispatch();
+  const hasLoadedInitialReport = useRef(false);
   const [viewMode, setViewMode] = useState('summary');
   const [reportData, setReportData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [sorting, setSorting] = useState([]);
   const [selectedCurrency, setSelectedCurrency] = useCurrencyPreference('USD');
   const [filters, setFilters] = useState({
+    currency: selectedCurrency,
     customer_id: '',
-    division: '',
     date_from: '',
     date_to: '',
     include_details: false,
@@ -68,49 +61,105 @@ export default function AgingReport() {
     dispatch(fetchCustomers());
   }, [dispatch]);
 
-  useEffect(() => {
-    fetchReportData();
-  }, [selectedCurrency]);
+  const fetchReportData = useCallback(
+    async (activeFilters, activeViewMode, activePagination) => {
+      setLoading(true);
+      try {
+        const params = { currency: activeFilters.currency || selectedCurrency || 'USD' };
+        if (activeFilters.customer_id) params.customer_id = activeFilters.customer_id;
+        if (activeFilters.date_from) params.date_from = activeFilters.date_from;
+        if (activeFilters.date_to) params.date_to = activeFilters.date_to;
+        if (activeViewMode === 'detail') {
+          params.include_details = 'true';
+          params.page = activePagination.page;
+          params.limit = activePagination.limit;
+        }
 
-  const fetchReportData = async () => {
-    setLoading(true);
-    try {
-      const params = { currency: selectedCurrency };
-      if (filters.customer_id) params.customer_id = filters.customer_id;
-      if (filters.division) params.division = filters.division;
-      if (filters.date_from) params.date_from = filters.date_from;
-      if (filters.date_to) params.date_to = filters.date_to;
-      if (viewMode === 'detail') {
-        params.include_details = 'true';
-        params.page = agingPagination.page;
-        params.limit = agingPagination.limit;
+        const response = await dispatch(fetchAgingReport(params)).unwrap();
+        setReportData(response.data);
+      } catch (err) {
+        toast.error('Failed to fetch aging report');
+        console.error(err);
+      } finally {
+        setLoading(false);
       }
+    },
+    [dispatch, selectedCurrency]
+  );
 
-      const response = await dispatch(fetchAgingReport(params)).unwrap();
-      setReportData(response.data);
-    } catch (err) {
-      toast.error('Failed to fetch aging report');
-      console.error(err);
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    if (hasLoadedInitialReport.current) {
+      return;
     }
-  };
 
-  const exportToExcel = () => {
-    toast.info('Export feature coming soon');
-    // TODO: Implement Excel export
-  };
+    hasLoadedInitialReport.current = true;
+    fetchReportData(filters, viewMode, agingPagination);
+  }, [agingPagination, fetchReportData, filters, viewMode]);
 
   const handleApplyFilters = () => {
+    const nextPagination =
+      viewMode === 'detail' ? { ...agingPagination, page: 1 } : agingPagination;
     dispatch(setAgingPage(1)); // Reset to first page on filter change
-    fetchReportData();
+    fetchReportData(filters, viewMode, nextPagination);
   };
 
-  useEffect(() => {
-    if (viewMode === 'detail') {
-      fetchReportData();
+  const csvData = useMemo(() => {
+    if (!reportData) return [];
+
+    // Export based on current view mode
+    if (viewMode === 'summary' && reportData.buckets && reportData.buckets.length > 0) {
+      return reportData.buckets.map((bucket) => ({
+        'Aging Bucket': bucket.bucket || '',
+        'Invoice Count': bucket.count || 0,
+        'Total Amount': parseDecimalInputOrZero(
+          bucket.total_amount ?? 0,
+          MONEY_INPUT_OPTIONS
+        ).toFixed(2),
+        Currency: reportData.currency || 'USD',
+        'As Of Date': reportData.as_of_date
+          ? new Date(reportData.as_of_date).toLocaleDateString('en-US', {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            })
+          : '',
+      }));
     }
-  }, [agingPagination.page, agingPagination.limit]);
+
+    if (viewMode === 'detail' && reportData.invoices && reportData.invoices.length > 0) {
+      return reportData.invoices.map((invoice) => ({
+        'Invoice Number': invoice.invoice_number || '',
+        Customer: invoice.customer_name || '',
+        'Invoice Date': invoice.invoice_date
+          ? new Date(invoice.invoice_date).toLocaleDateString('en-US', {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            })
+          : '',
+        'Due Date': invoice.due_date
+          ? new Date(invoice.due_date).toLocaleDateString('en-US', {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            })
+          : '',
+        'Total Amount': parseDecimalInputOrZero(
+          invoice.total_amount ?? 0,
+          MONEY_INPUT_OPTIONS
+        ).toFixed(2),
+        'Outstanding Amount': parseDecimalInputOrZero(
+          invoice.outstanding ?? 0,
+          MONEY_INPUT_OPTIONS
+        ).toFixed(2),
+        'Overdue Days': invoice.overdue_days || 0,
+        'Aging Bucket': invoice.aging_bucket || '',
+        Currency: reportData.currency || 'USD',
+      }));
+    }
+
+    return [];
+  }, [reportData, viewMode]);
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
@@ -122,15 +171,16 @@ export default function AgingReport() {
           </p>
         </div>
         <div className="flex gap-2 items-center">
-          <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
-          <Button onClick={fetchReportData} variant="outline" size="sm">
-            <RefreshCw className="h-4 w-4 mr-2" />
-            Refresh
-          </Button>
-          <Button onClick={exportToExcel} variant="outline" size="sm">
-            <Download className="h-4 w-4 mr-2" />
-            Export
-          </Button>
+          <CurrencySelector
+            value={filters.currency}
+            onChange={(value) => {
+              setSelectedCurrency(value);
+              const nextFilters = { ...filters, currency: value };
+              setFilters(nextFilters);
+              fetchReportData(nextFilters, viewMode, agingPagination);
+            }}
+          />
+          <CsvExportButton data={csvData} filename="aging_report.csv" />
         </div>
       </header>
 
@@ -138,15 +188,17 @@ export default function AgingReport() {
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">Filters</CardTitle>
-          <CardDescription>Filter the aging report by customer or division</CardDescription>
+          <CardDescription>Filter the aging report by customer and date range</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="space-y-2">
               <label className="text-sm font-medium">Customer</label>
               <EntitySearchSelect
                 value={filters.customer_id}
-                onValueChange={(value) => setFilters({ ...filters, customer_id: value })}
+                onValueChange={(value) =>
+                  setFilters((current) => ({ ...current, customer_id: value }))
+                }
                 placeholder="All Customers"
                 searchPlaceholder="Search customer..."
                 emptyText="No customers found"
@@ -161,28 +213,13 @@ export default function AgingReport() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">Division</label>
-              <Select
-                value={filters.division}
-                onValueChange={(value) => setFilters({ ...filters, division: value })}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="All Divisions" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">All Divisions</SelectItem>
-                  <SelectItem value="Aziro India">Aziro India</SelectItem>
-                  <SelectItem value="Aziro US">Aziro US</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
               <label className="text-sm font-medium">From Date</label>
               <Input
                 type="date"
                 value={filters.date_from}
-                onChange={(e) => setFilters({ ...filters, date_from: e.target.value })}
+                onChange={(e) =>
+                  setFilters((current) => ({ ...current, date_from: e.target.value }))
+                }
               />
             </div>
 
@@ -191,7 +228,7 @@ export default function AgingReport() {
               <Input
                 type="date"
                 value={filters.date_to}
-                onChange={(e) => setFilters({ ...filters, date_to: e.target.value })}
+                onChange={(e) => setFilters((current) => ({ ...current, date_to: e.target.value }))}
               />
             </div>
           </div>
@@ -204,8 +241,18 @@ export default function AgingReport() {
             <Button
               variant="outline"
               onClick={() => {
-                setFilters({ customer_id: '', division: '', date_from: '', date_to: '', include_details: false });
-                fetchReportData();
+                const nextFilters = {
+                  currency: selectedCurrency,
+                  customer_id: '',
+                  date_from: '',
+                  date_to: '',
+                  include_details: false,
+                };
+                const nextPagination =
+                  viewMode === 'detail' ? { ...agingPagination, page: 1 } : agingPagination;
+                dispatch(setAgingPage(1));
+                setFilters(nextFilters);
+                fetchReportData(nextFilters, viewMode, nextPagination);
               }}
             >
               Clear Filters
@@ -215,7 +262,13 @@ export default function AgingReport() {
       </Card>
 
       {/* Report Views */}
-      <Tabs value={viewMode} onValueChange={(value) => { setViewMode(value); fetchReportData(); }}>
+      <Tabs
+        value={viewMode}
+        onValueChange={(value) => {
+          setViewMode(value);
+          fetchReportData(filters, value, agingPagination);
+        }}
+      >
         <TabsList>
           <TabsTrigger value="summary">Summary View</TabsTrigger>
           <TabsTrigger value="detail">Invoice Details</TabsTrigger>
@@ -236,17 +289,21 @@ export default function AgingReport() {
             setSorting={setSorting}
             pagination={agingPagination}
             setPagination={(updater) => {
-              const newPagination = typeof updater === 'function'
-                ? updater({
-                    pageIndex: agingPagination.page - 1,
-                    pageSize: agingPagination.limit
-                  })
-                : updater;
+              const newPagination =
+                typeof updater === 'function'
+                  ? updater({
+                      pageIndex: agingPagination.page - 1,
+                      pageSize: agingPagination.limit,
+                    })
+                  : updater;
 
-              dispatch(setAgingPagination({
+              const nextPagination = {
                 page: newPagination.pageIndex + 1,
-                limit: newPagination.pageSize
-              }));
+                limit: newPagination.pageSize,
+              };
+
+              dispatch(setAgingPagination(nextPagination));
+              fetchReportData(filters, 'detail', nextPagination);
             }}
           />
         </TabsContent>
@@ -294,7 +351,9 @@ function SummaryView({ data, loading, currency = 'USD' }) {
       <Card>
         <CardHeader>
           <CardTitle>Aging Analysis</CardTitle>
-          <CardDescription>Outstanding amounts grouped by aging period in {reportCurrency}</CardDescription>
+          <CardDescription>
+            Outstanding amounts grouped by aging period in {reportCurrency}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="rounded-lg border">
@@ -310,10 +369,11 @@ function SummaryView({ data, loading, currency = 'USD' }) {
               <TableBody>
                 {data.buckets && data.buckets.length > 0 ? (
                   data.buckets.map((bucket, index) => {
-                    const percentage = data.total_outstanding > 0
-                      ? (((bucket.total_amount || 0) / data.total_outstanding) * 100).toFixed(1)
-                      : 0;
-                    
+                    const percentage =
+                      data.total_outstanding > 0
+                        ? (((bucket.total_amount || 0) / data.total_outstanding) * 100).toFixed(1)
+                        : 0;
+
                     return (
                       <TableRow key={index}>
                         <TableCell className="font-medium">{bucket.bucket}</TableCell>
@@ -342,7 +402,15 @@ function SummaryView({ data, loading, currency = 'USD' }) {
 }
 
 // Detail View Component
-function DetailView({ data, loading, currency = 'USD', sorting, setSorting, pagination, setPagination }) {
+function DetailView({
+  data,
+  loading,
+  currency = 'USD',
+  sorting,
+  setSorting,
+  pagination,
+  setPagination,
+}) {
   const reportCurrency = data?.currency || currency;
 
   const columns = [
@@ -394,12 +462,17 @@ function DetailView({ data, loading, currency = 'USD', sorting, setSorting, pagi
       cell: (info) => {
         const bucket = info.getValue();
         return (
-          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-            bucket.includes('90+') ? 'bg-red-100 text-red-800' :
-            bucket.includes('61-90') ? 'bg-orange-100 text-orange-800' :
-            bucket.includes('31-60') ? 'bg-yellow-100 text-yellow-800' :
-            'bg-green-100 text-green-800'
-          }`}>
+          <span
+            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+              bucket.includes('90+')
+                ? 'bg-red-100 text-red-800'
+                : bucket.includes('61-90')
+                  ? 'bg-orange-100 text-orange-800'
+                  : bucket.includes('31-60')
+                    ? 'bg-yellow-100 text-yellow-800'
+                    : 'bg-green-100 text-green-800'
+            }`}
+          >
             {bucket}
           </span>
         );

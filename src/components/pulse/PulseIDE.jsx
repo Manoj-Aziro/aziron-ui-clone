@@ -11,10 +11,10 @@ import { AlertCircle, RefreshCw, Info } from 'lucide-react';
 /**
  * PulseIDE Component
  * Embeds VS Code (code-server) in an iframe with bidirectional communication
- * 
+ *
  * Authentication: Uses JWT token as code-server password
  * The JWT token is passed to the pod during provisioning and set as PASSWORD env var
- * 
+ *
  * @param {Object} props
  * @param {string} props.pulseId - Unique pulse/pod identifier
  * @param {Function} props.onFileOpened - Callback when file is opened in VS Code
@@ -26,7 +26,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
   const [activeFile, setActiveFile] = useState(null);
   const [diagnosticCount, setDiagnosticCount] = useState({ errors: 0, warnings: 0 });
   const [showPasswordInfo, setShowPasswordInfo] = useState(true);
-  
+
   const iframeRef = useRef(null);
   const messengerRef = useRef(null);
   const unsubscribersRef = useRef([]);
@@ -34,7 +34,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
 
   // Build iframe URL through aziron-pulse proxy with JWT token
   const pulseBaseUrl = import.meta.env.VITE_PULSE_BASE_URL || 'http://localhost:8081';
-  const iframeUrl = token 
+  const iframeUrl = token
     ? `${pulseBaseUrl}/pulse/${pulseId}/?token=${encodeURIComponent(token)}`
     : `${pulseBaseUrl}/pulse/${pulseId}/`;
   const pulseOrigin = (() => {
@@ -72,7 +72,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
     // Initialize messenger when iframe loads
     const handleIframeLoad = () => {
       clearTimeout(iframeLoadTimeout);
-      
+
       try {
         // Get messenger instance
         const messenger = getPulseMessenger();
@@ -89,7 +89,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
           messenger.on(MESSAGE_TYPES.FILE_OPENED, (payload) => {
             console.log('[PulseIDE] File opened:', payload);
             setActiveFile(payload.filePath);
-            
+
             if (onFileOpened) {
               onFileOpened(payload.filePath);
             }
@@ -133,7 +133,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
         unsubscribers.push(
           messenger.on(MESSAGE_TYPES.ERROR, (payload) => {
             console.error('[PulseIDE] VS Code error:', payload);
-            
+
             if (onError) {
               onError(payload.message);
             }
@@ -171,13 +171,13 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
     // Cleanup
     return () => {
       clearTimeout(iframeLoadTimeout);
-      
+
       if (iframe) {
         iframe.removeEventListener('load', handleIframeLoad);
       }
 
       // Unsubscribe from all events
-      unsubscribersRef.current.forEach(unsubscribe => unsubscribe());
+      unsubscribersRef.current.forEach((unsubscribe) => unsubscribe());
       unsubscribersRef.current = [];
 
       // Note: We don't destroy the messenger singleton here
@@ -189,7 +189,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
   const handleRetry = () => {
     setError(null);
     setLoading(true);
-    
+
     // Force iframe reload
     if (iframeRef.current) {
       iframeRef.current.src = iframeUrl;
@@ -237,16 +237,17 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
       {/* Password info banner */}
       {showPasswordInfo && (
         <Alert className="absolute top-4 left-4 right-4 z-20 bg-blue-50 border-blue-200">
-          <Info className="h-4 w-4 text-blue-600" />
+          <Info className="h-4 w-4 text-info" />
           <AlertDescription className="ml-2 flex items-center justify-between">
-            <div className="text-sm text-blue-900">
-              <strong>Code-Server Password:</strong> Your JWT token is used as the password. It will be auto-filled on first load.
+            <div className="text-sm text-info">
+              <strong>Code-Server Password:</strong> Your JWT token is used as the password. It will
+              be auto-filled on first load.
             </div>
-            <Button 
-              variant="ghost" 
-              size="sm" 
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => setShowPasswordInfo(false)}
-              className="text-blue-600 hover:text-blue-800"
+              className="text-info hover:text-info hover:opacity-80"
             >
               Dismiss
             </Button>
@@ -271,7 +272,7 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
               </span>
             )}
             {diagnosticCount.warnings > 0 && (
-              <span className="text-yellow-600">
+              <span className="text-warning">
                 {diagnosticCount.warnings} warning{diagnosticCount.warnings !== 1 ? 's' : ''}
               </span>
             )}
@@ -288,7 +289,8 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
         allow="clipboard-read; clipboard-write"
         sandbox="allow-same-origin allow-scripts allow-forms allow-modals allow-downloads allow-popups allow-popups-to-escape-sandbox"
         style={{
-          marginTop: activeFile || diagnosticCount.errors > 0 || diagnosticCount.warnings > 0 ? '40px' : '0',
+          marginTop:
+            activeFile || diagnosticCount.errors > 0 || diagnosticCount.warnings > 0 ? '40px' : '0',
         }}
       />
     </div>

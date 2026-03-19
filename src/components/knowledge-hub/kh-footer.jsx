@@ -13,8 +13,8 @@ export default function KhFooter({ disabledNext = false, onNextClick, loading = 
   const { isModalOpen: mode } = useSelector((state) => state.kHub);
   const dispatch = useDispatch();
   return (
-    <div className="w-full">
-      <DialogFooter className="flex flex-col md:flex-row justify-end">
+    <div className="w-full py-5 border-t">
+      <DialogFooter className="flex flex-col md:flex-row justify-end px-6">
         <DialogClose asChild>
           <Button type="button" variant="outline">
             Cancel

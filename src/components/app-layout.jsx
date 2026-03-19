@@ -1,7 +1,15 @@
-import { Fragment, createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Fragment,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
-import { Button } from '@/components/ui/button';
 import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import {
@@ -11,27 +19,12 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
-import { Plus } from 'lucide-react';
 
 import { SidebarLeft } from '@/components/sidebar-left';
-import { ThemeToggle } from '@/components/theme-toggle';
+import KnowledgeHubInitial from '@/components/knowledge-hub/KnowledgeHub';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
-
-const ROUTE_BREADCRUMBS = {
-  '/dashboard': [{ title: 'Home', href: '/dashboard' }, { title: 'Dashboard' }],
-  '/agents': [{ title: 'Home', href: '/agents' }, { title: 'Agents' }],
-  '/flows': [{ title: 'Home', href: '/agents' }, { title: 'Flows' }],
-  '/workspace': [{ title: 'Platform', href: '/workspace' }, { title: 'Workspace' }],
-  '/logs': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Logs' }],
-  '/vaults': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Vaults' }],
-  '/connectors': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Connectors' }],
-  '/templates': [{ title: 'Platform', href: '/knowledge-hub' }, { title: 'Templates' }],
-  '/usage': [{ title: 'Manage', href: '/usage' }, { title: 'Usage' }],
-  '/resources': [{ title: 'Manage', href: '/usage' }, { title: 'Resources' }],
-  '/create-agent': [{ title: 'Agents', href: '/agents' }, { title: 'Create Agent' }],
-  '/knowledge-hub': [{ title: 'Knowledge Hub', href: '/knowledge-hub' }],
-};
+import { useBreadcrumbs } from '@/hooks/useBreadcrumbs';
 
 const AgentSidebarContext = createContext(null);
 
@@ -58,20 +51,12 @@ export function useAgentSidebar() {
   return context;
 }
 
-function normalizePath(pathname) {
-  return pathname.replace(/\/+$/, '') || '/dashboard';
-}
-
-function getBreadcrumbItems(pathname) {
-  const normalizedPath = normalizePath(pathname);
-
-  return ROUTE_BREADCRUMBS[normalizedPath] ?? ROUTE_BREADCRUMBS['/dashboard'];
-}
-
 export function AppLayout({ children }) {
   const location = useLocation();
   const pathname = location.pathname;
-  const breadcrumbItems = getBreadcrumbItems(pathname);
+  // const breadcrumbItems = getBreadcrumbItems(pathname);
+  const breadcrumbItems = useBreadcrumbs();
+
   const navigate = useNavigate();
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [isAgentSidebarOpen, setIsAgentSidebarOpen] = useState(false);
@@ -103,6 +88,13 @@ export function AppLayout({ children }) {
   const canKeepSidebarOpen = pathname.startsWith('/agents') || pathname.startsWith('/flows');
   const effectiveSelectedAgent = canKeepSidebarOpen ? selectedAgent : null;
   const effectiveIsAgentSidebarOpen = canKeepSidebarOpen ? isAgentSidebarOpen : false;
+
+  // Close left sidebar automatically when navigating to settings routes
+  useEffect(() => {
+    if (pathname?.startsWith('/settings')) {
+      setLeftSidebarOpen(false);
+    }
+  }, [pathname]);
 
   const agentSidebarContextValue = useMemo(
     () => ({
@@ -150,7 +142,7 @@ export function AppLayout({ children }) {
                 <div className="flex flex-1 flex-col gap-1">
                   <Breadcrumb>
                     <BreadcrumbList>
-                      {breadcrumbItems.map((item, index) => {
+                      {breadcrumbItems?.map((item, index) => {
                         const key = `${item.title}-${index}`;
                         const isLast = index === breadcrumbItems.length - 1;
 
@@ -159,11 +151,19 @@ export function AppLayout({ children }) {
                             <BreadcrumbItem>
                               {isLast ? (
                                 <BreadcrumbPage>{item.title}</BreadcrumbPage>
+                              ) : item.href ? (
+                                <Link
+                                  to={item.href}
+                                  className="text-muted-foreground hover:underline"
+                                >
+                                  {item.title}
+                                </Link>
                               ) : (
                                 <span className="text-muted-foreground">{item.title}</span>
                               )}
                             </BreadcrumbItem>
-                            {!isLast ? <BreadcrumbSeparator /> : null}
+
+                            {!isLast && <BreadcrumbSeparator />}
                           </Fragment>
                         );
                       })}
@@ -171,18 +171,7 @@ export function AppLayout({ children }) {
                   </Breadcrumb>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="primary"
-                  className="gap-2"
-                  onClick={openCreateAgentDialog}
-                  size="sm"
-                >
-                  <Plus className="h-4 w-4" />
-                  Create Agent
-                </Button>
-                <ThemeToggle />
-              </div>
+              <div className="flex items-center gap-2">{/* <ThemeToggle /> */}</div>
             </header>
             <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
               <div className="flex-1 overflow-y-auto">{content}</div>
@@ -191,6 +180,11 @@ export function AppLayout({ children }) {
         </SidebarInset>
         <div ref={rightSidebarContainerRef} className={rightSidebarContainerClassName} />
       </SidebarProvider>
+
+      {/* Global Knowledge Hub Creation Modal - Only render on routes that don't already have KnowledgeHubInitial */}
+      {!pathname.startsWith('/knowledge-hub') && (
+        <KnowledgeHubInitial isTitleBtn={true} modalOnly={true} />
+      )}
     </AgentSidebarContext.Provider>
   );
 }

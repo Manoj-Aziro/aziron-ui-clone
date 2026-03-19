@@ -1,5 +1,14 @@
 import { useNavigate } from 'react-router-dom';
-import { Clock, DollarSign, TrendingUp, AlertCircle, CreditCard, Building2 } from 'lucide-react';
+import {
+  Clock,
+  DollarSign,
+  TrendingUp,
+  AlertCircle,
+  CreditCard,
+  Building2,
+  BriefcaseBusiness,
+  Users,
+} from 'lucide-react';
 
 const REPORTS = [
   {
@@ -21,15 +30,6 @@ const REPORTS = [
     bgColor: 'bg-green-500/10',
   },
   {
-    id: 'revenue',
-    title: 'Revenue Analysis',
-    description: 'Analyze revenue by month, division, or team with trend visualizations',
-    icon: TrendingUp,
-    path: '/invoice-reports/revenue',
-    color: 'text-purple-500',
-    bgColor: 'bg-purple-500/10',
-  },
-  {
     id: 'division-revenue',
     title: 'Month on Month Revenue Report',
     description:
@@ -40,23 +40,25 @@ const REPORTS = [
     bgColor: 'bg-cyan-500/10',
   },
   {
-    id: 'overdue',
-    title: 'Overdue Invoices',
-    description: 'Track invoices past their due date and identify collection priorities',
-    icon: AlertCircle,
-    path: '/invoice-reports/overdue',
-    color: 'text-orange-500',
-    bgColor: 'bg-orange-500/10',
+    id: 'customer-revenue',
+    title: 'Customer Revenue Report',
+    description: 'Review customer-wise revenue by billing book across a selected month range',
+    icon: Users,
+    path: '/invoice-reports/customer-revenue',
+    color: 'text-emerald-600',
+    bgColor: 'bg-emerald-500/10',
   },
   {
-    id: 'payment-trends',
-    title: 'Payment Trends',
-    description: 'Visualize payment collection trends over time with monthly breakdown',
-    icon: CreditCard,
-    path: '/invoice-reports/payment-trends',
-    color: 'text-indigo-500',
-    bgColor: 'bg-indigo-500/10',
+    id: 'project-revenue',
+    title: 'Project Revenue Report',
+    description:
+      'Review project-wise revenue by customer and billing book across a selected month range',
+    icon: BriefcaseBusiness,
+    path: '/invoice-reports/project-revenue',
+    color: 'text-rose-600',
+    bgColor: 'bg-rose-500/10',
   },
+
 ];
 
 export default function Reports() {
