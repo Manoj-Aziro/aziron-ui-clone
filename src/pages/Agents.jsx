@@ -32,6 +32,7 @@ import { Edit, Plus } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ProviderIcon } from '@/components/icons/provider-icon';
 import { toast } from 'sonner';
+import { AGNTS_KEY } from '@/constants/agents-constants';
 
 function formatCreatedDate(value) {
   if (!value) {
@@ -213,7 +214,7 @@ function AgentsGrid() {
   const { selectedAgent, openCreateAgentDialog, selectAgent } = useAgentSidebar();
 
   const { data: agents } = useSuspenseQuery({
-    queryKey: ['agents'],
+    queryKey: [AGNTS_KEY],
     queryFn: async ({ signal }) => {
       const { data } = await getAgents(signal);
 

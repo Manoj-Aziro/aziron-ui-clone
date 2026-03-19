@@ -1,11 +1,13 @@
-/* eslint-disable react-hooks/incompatible-library */
-import tickMark from '@/assets/svg/tick-mark.svg';
-import { DB_NAME, K_HUB_ACTIONS_FILES, KHUB_RESOURCES, STORE_NAME } from '@/constants';
-import apiClient from '@/lib/apiClient';
-import { cn } from '@/lib/utils';
+import { DB_NAME, KHUB_RESOURCES, STORE_NAME } from '@/constants';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import { queryClient } from '@/lib/queryUtils';
-import { addFilesFromFolders, removeTableDataById, toggleCheckbox } from '@/redux/slices/kHubSlice';
-import { useQuery } from '@tanstack/react-query';
+import { cn } from '@/lib/utils';
+import {
+  fetchKHubFiles,
+  removeTableDataById,
+  setTabValue,
+  toggleCheckbox,
+} from '@/redux/slices/kHubSlice';
 import {
   createColumnHelper,
   flexRender,
@@ -13,114 +15,135 @@ import {
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table';
-import { Trash2 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import {
+  ArrowUpDown,
+  CircleAlert,
+  CircleCheck,
+  LoaderCircle,
+  Trash2,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { LoadingScreen } from '../LoadingScreen';
-import Text from '../ui/text';
-import { convertBytesToMB, formatToDDMMYYYY, initDB } from './utils';
-import { getMode } from './utils/edit-modal';
-import { delCollnsNdInvalQry } from './utils/form-utils';
+import { Button } from '../ui/button';
 import { TableBody, TableCell, TableRow } from '../ui/table';
+import Text from '../ui/text';
+import { sortObj } from './comp/const';
+import { tabsList } from './comp/tabs-list';
+import { convertBytesToMB, formatToDDMMYYYY, initDB } from './utils';
+import { delCollnsNdInvalQry } from './utils/form-utils';
+
+const FILE_STATUS = {
+  completed: <CircleCheck className="text-green-500" size={18} />,
+  queued_for_extraction: <LoaderCircle className="animate-spin" size={18} />,
+  processing: <LoaderCircle className="animate-spin" size={18} />,
+  failed: <CircleAlert className="text-destructive" size={18} />,
+};
 
 const columnHelper = createColumnHelper();
 
 export default function FilesListTable() {
-  // Disabling memoization as tanstack table has some issues with it
-  'use no memo';
-
   const dispatch = useDispatch();
-  const { tableData, resource, fileValidationError } = useSelector((state) => state.kHub);
+  const {
+    tableData,
+    resource,
+    fileValidationError,
+    isModalOpen: mode,
+    isFetchingFiles,
+    fetchFilesError,
+  } = useSelector((state) => state.kHub);
 
   const [sorting, setSorting] = useState([]);
+  const [expandedRowId, setExpandedRowId] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const isAllFilesChecked = useRef(false);
+  const scrollContainerRef = useRef(null);
+  const hasFetched = useRef(false);
 
-  const { isLoading, isError } = useQuery({
-    queryKey: [K_HUB_ACTIONS_FILES],
-    staleTime: 0,
-    gcTime: 0,
-    queryFn: async () => {
-      const mode = getMode();
+  useEffect(() => {
+    // Early return conditions
+    if (mode === FILE_UPLOAD_MODE.ADD) return;
+    if (!resource?.id) return;
+    if (hasFetched.current && resource?.id) return; // Prevent duplicate fetches
 
-      const id = resource?.id;
+    // Handle edge case: no collections and no data
+    if (!resource?.collections.length && tableData.length === 0) {
+      dispatch(setTabValue(tabsList[0].val));
+      return;
+    }
 
-      if (mode === 'add') return null;
+    // Dispatch the thunk to fetch files
+    dispatch(
+      fetchKHubFiles({
+        resourceId: resource.id,
+        mode,
+      })
+    );
 
-      if (tableData.length > 0) return null;
+    hasFetched.current = true;
 
-      try {
-        const { data } = await apiClient.get(`/api/v1/vectordb/${id}/collections`);
+    // Reset fetch flag when resource changes
+    return () => {
+      hasFetched.current = false;
+    };
+  }, [dispatch, resource?.id, mode]);
 
-        const formattedData = data.data.collections.map((e) => ({
-          name: e?.name || 'N/A',
-          size: e?.metadata?.file_size || null,
-          date: formatToDDMMYYYY(e?.created_at) || 'N/A',
-          id: e?.id,
-        }));
+  const handleDelete = async (rowData) => {
+    setIsDeleting(true);
+    try {
+      const db = await initDB(DB_NAME);
+      const tx = db.transaction(STORE_NAME, 'readwrite');
 
-        const db = await initDB(DB_NAME);
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        const dataFromStore = await tx.objectStore(STORE_NAME).getAll();
+      if (typeof rowData.id === 'number') {
+        tx.objectStore(STORE_NAME).delete(rowData.id);
         await tx.done;
-
-        const serializedData = dataFromStore.map((e) => ({
-          name: e?.name || 'N/A',
-          size: e?.size || null,
-          date: formatToDDMMYYYY(e?.date) || 'N/A',
-          id: e?.id,
-        }));
-
-        dispatch(addFilesFromFolders([...formattedData, ...serializedData]));
-        return formattedData;
-      } catch {
-        return null;
+        dispatch(removeTableDataById(rowData.id));
+      } else {
+        dispatch(removeTableDataById(rowData.id));
+        await delCollnsNdInvalQry(resource.id, [rowData.id]);
+        queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES] });
       }
-    },
-  });
+      setExpandedRowId(null);
+    } catch (error) {
+      console.error('Failed to delete file:', error);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleToggleExpand = (rowId) => {
+    // Preserve scroll position
+    const currentScrollTop = scrollContainerRef.current?.scrollTop || 0;
+
+    if (expandedRowId === rowId) {
+      setExpandedRowId(null);
+    } else {
+      setExpandedRowId(rowId);
+    }
+
+    // Restore scroll position after state update
+    window.requestAnimationFrame(() => {
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = currentScrollTop;
+      }
+    });
+  };
 
   const columns = useMemo(() => {
     return [
       columnHelper.accessor('', {
         id: 'select',
         enableSorting: false,
-        cell: (info) => {
-          const mode = getMode();
-
-          if (mode === 'view') {
-            return null;
-          }
-
-          return (
-            <input
-              type="checkbox"
-              className="mx-auto"
-              checked={info.row.original.isChecked}
-              onChange={() => {
-                const updatedTable = tableData.map((obj) => {
-                  if (obj.id === info.row.original.id) {
-                    return { ...obj, isChecked: obj.isChecked ? false : true };
-                  }
-                  return obj;
-                });
-
-                dispatch(toggleCheckbox(updatedTable));
-              }}
-            />
-          );
-        },
+        cell: (info) => <InputCell info={info} />,
         header: () => {
-          const mode = getMode();
-
-          if (mode === 'view') {
-            return null;
-          }
-
           return (
             <input
               type="checkbox"
-              className="mx-auto"
+              className="mx-auto cursor-pointer"
               id="file-list-header-input"
-              checked={tableData.every((obj) => obj.isChecked)}
+              checked={tableData.length > 0 && tableData.every((obj) => obj.isChecked)}
               onChange={() => {
                 const data = tableData.map((obj) => ({
                   ...obj,
@@ -136,39 +159,13 @@ export default function FilesListTable() {
         },
       }),
       columnHelper.accessor('name', {
-        cell: (info) => (
-          <div className="text-start flex gap-2 truncate">
-            <span>
-              <img
-                className="inline min-w-[18px] min-h-[18px]"
-                src={tickMark}
-                alt="Tick mark icon"
-                width={18}
-                height={18}
-              />
-            </span>
-
-            <Text className="truncate">{info.getValue()}</Text>
-          </div>
-        ),
+        cell: (info) => <NameCell info={info} />,
         header: () => <Text>File Name</Text>,
         id: 'fileName',
       }),
       columnHelper.accessor('size', {
         enableSorting: false,
-        cell: (info) => {
-          const size = convertBytesToMB(info.getValue());
-
-          let mb;
-
-          if (size) {
-            mb = size;
-          } else {
-            mb = '-';
-          }
-
-          return <Text>{mb}</Text>;
-        },
+        cell: (info) => <SizeCell info={info} />,
         header: () => <Text>File Size</Text>,
         id: 'size',
       }),
@@ -182,40 +179,10 @@ export default function FilesListTable() {
         enableSorting: false,
         header: 'Action',
         id: 'action',
-        cell: (info) => {
-          const mode = getMode();
-
-          if (mode === 'view') {
-            return null;
-          }
-
-          return (
-            <button
-              className="cursor-pointer"
-              onClick={async () => {
-                const db = await initDB(DB_NAME);
-                const tx = db.transaction(STORE_NAME, 'readwrite');
-
-                if (typeof info.row.original.id === 'number') {
-                  tx.objectStore(STORE_NAME).delete(info.row.original.id);
-                  await tx.done;
-                  return dispatch(removeTableDataById(info.row.original.id));
-                }
-
-                dispatch(removeTableDataById(info.row.original.id));
-
-                await delCollnsNdInvalQry(resource.id, [info.row.original.id]);
-
-                queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES] });
-              }}
-            >
-              <Trash2 className="text-destructive" size={18} />
-            </button>
-          );
-        },
+        cell: (info) => DelOrCancelCell({ info, handleToggleExpand, expandedRowId }),
       }),
     ];
-  }, [dispatch, tableData, resource]);
+  }, [dispatch, tableData, expandedRowId]);
 
   const table = useReactTable({
     data: tableData,
@@ -228,76 +195,79 @@ export default function FilesListTable() {
     getSortedRowModel: getSortedRowModel(),
   });
 
-  if (isLoading) {
-    return <LoadingScreen className="min-h-[calc(100vh-40vh)] bg-transparent" />;
+  if (isFetchingFiles) {
+    return <LoadingScreen className="min-h-96 bg-transparent" />;
   }
 
-  if (isError) {
-    return <div>Error loading data.</div>;
+  if (fetchFilesError) {
+    return (
+      <div className="min-h-96 bg-transparent flex items-center justify-center">
+        Error loading data.
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-6 px-6 py-2">
+    <div className="[container-type:size] [container-name:filelist] h-[25rem]">
       <div
-        className="rounded-xl border border-border/50 bg-transparent"
-        style={{ maxHeight: 'calc(100vh - 42vh)', position: 'relative', overflow: 'hidden' }}
+        ref={scrollContainerRef}
+        className="mb-2 max-w-full max-h-[20rem] md:max-h-[25rem] overflow-auto h-[100cqh] w-[100cqw]"
       >
-        <div style={{ maxHeight: 'calc(100vh - 42vh)', overflowY: 'auto', overflowX: 'auto' }}>
-          <table className="w-full border border-border">
-            <thead className="border sticky -top-1 border-border z-10 bg-background">
-              {table.getHeaderGroups().map((headerGroup) => (
-                <tr key={headerGroup.id}>
-                  {headerGroup.headers.map((header, idx) => {
-                    return (
-                      <th
+        <table className="w-full text-center border border-border overflow-auto">
+          <thead className="border sticky border-border text-center z-20 bg-background -top-1">
+            {table.getHeaderGroups().map((headerGroup) => (
+              <tr key={headerGroup.id}>
+                {headerGroup.headers.map((header, idx) => (
+                  <th
+                    className={cn(
+                      'truncate bg-clip-padding bg-background',
+                      idx === 1 && 'max-w-20'
+                    )}
+                    key={header.id}
+                    colSpan={header.colSpan}
+                  >
+                    {header.isPlaceholder ? null : (
+                      <div
                         className={cn(
-                          'truncate bg-clip-padding bg-background px-2',
-                          idx === 1 && 'max-w-20'
+                          header.column.getCanSort() && 'cursor-pointer select-none',
+                          'py-2 flex w-full justify-center items-center gap-2'
                         )}
-                        key={header.id}
-                        colSpan={header.colSpan}
+                        onClick={header.column.getToggleSortingHandler()}
+                        title={
+                          header.column.getCanSort()
+                            ? header.column.getNextSortingOrder() === 'asc'
+                              ? 'Sort ascending'
+                              : header.column.getNextSortingOrder() === 'desc'
+                                ? 'Sort descending'
+                                : 'Clear sort'
+                            : undefined
+                        }
                       >
-                        {header.isPlaceholder ? null : (
-                          <div
-                            className={cn(
-                              header.column.getCanSort() && 'cursor-pointer select-none',
-                              'py-2 flex w-full items-center gap-2'
-                            )}
-                            onClick={header.column.getToggleSortingHandler()}
-                            title={
-                              header.column.getCanSort()
-                                ? header.column.getNextSortingOrder() === 'asc'
-                                  ? 'Sort ascending'
-                                  : header.column.getNextSortingOrder() === 'desc'
-                                    ? 'Sort descending'
-                                    : 'Clear sort'
-                                : undefined
-                            }
-                          >
-                            <span>
-                              {flexRender(header.column.columnDef.header, header.getContext())}
-                            </span>
-                            {/* {header.column.getCanSort() && (
-                            <span>
-                              {header.column.getIsSorted() ? (
-                                sortObj[header.column.getIsSorted()]
-                              ) : (
-                                <ArrowUpDown />
-                              )}
-                            </span>
-                          )} */}
-                          </div>
-                        )}
-                      </th>
-                    );
-                  })}
-                </tr>
-              ))}
-            </thead>
+                        <span>
+                          {flexRender(header.column.columnDef.header, header.getContext())}
+                        </span>
 
-            <TableBody className="p-2">
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id} className="border border-border p-4">
+                        {header.column.getCanSort() && (
+                          <span>
+                            {header.column.getIsSorted() ? (
+                              sortObj[header.column.getIsSorted()]
+                            ) : (
+                              <ArrowUpDown />
+                            )}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </th>
+                ))}
+              </tr>
+            ))}
+          </thead>
+
+          <TableBody className="p-2">
+            {table.getRowModel().rows.map((row) => (
+              <React.Fragment key={row.id}>
+                <TableRow className="border border-border p-4">
                   {row.getVisibleCells().map((cell) => (
                     <TableCell
                       className={cn('p-2 max-w-32 truncate')}
@@ -308,15 +278,127 @@ export default function FilesListTable() {
                     </TableCell>
                   ))}
                 </TableRow>
-              ))}
-            </TableBody>
-          </table>
-        </div>
-        {/* <div className="h-4" /> */}
+
+                {expandedRowId === row.original.id && (
+                  <ExpandedContent
+                    row={row}
+                    handleDelete={handleDelete}
+                    isDeleting={isDeleting}
+                    columns={columns}
+                    setExpandedRowId={setExpandedRowId}
+                  />
+                )}
+              </React.Fragment>
+            ))}
+          </TableBody>
+        </table>
       </div>
+
       {fileValidationError && (
         <Text className="text-destructive md:text-xs mt-2">{fileValidationError}</Text>
       )}
     </div>
+  );
+}
+
+function ExpandedContent({ row, handleDelete, isDeleting, columns, setExpandedRowId }) {
+  return (
+    <tr key={`${row.id}-expanded`} className="border-x border-b border-border">
+      <td colSpan={columns.length} className="p-2 bg-muted/30">
+        <div className="flex gap-3 justify-end">
+          <div className="flex items-center justify-between">
+            <TriangleAlert className="text-destructive mr-2" size={16} />
+
+            <Text className="font-semibold text-sm">Delete this file?</Text>
+          </div>
+
+          <div className="flex gap-2 justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setExpandedRowId(null)}
+              disabled={isDeleting}
+            >
+              Cancel
+            </Button>
+
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => handleDelete(row.original)}
+              disabled={isDeleting}
+              className={cn('py-1 px-3 h-8', isDeleting && 'cursor-not-allowed')}
+            >
+              {isDeleting ? 'Deleting...' : 'Delete'}
+            </Button>
+          </div>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+function DelOrCancelCell({ info, handleToggleExpand, expandedRowId }) {
+  const isExpanded = expandedRowId === info.row.original.id;
+  return (
+    <button
+      className="cursor-pointer"
+      type="button"
+      onClick={() => handleToggleExpand(info.row.original.id)}
+    >
+      {isExpanded ? (
+        <X className="text-muted-foreground" size={18} />
+      ) : (
+        <Trash2 className="text-destructive" size={18} />
+      )}
+    </button>
+  );
+}
+
+function SizeCell({ info }) {
+  const size = convertBytesToMB(info.getValue());
+
+  let mb;
+
+  if (size) {
+    mb = size;
+  } else {
+    mb = '-';
+  }
+
+  return <Text>{mb}</Text>;
+}
+
+function NameCell({ info }) {
+  const { status } = info.row.original;
+  return (
+    <div className="text-start flex gap-2 items-center">
+      <span className="flex-shrink-0">{FILE_STATUS[status]}</span>
+
+      <Text className="break-all">{info.getValue()}</Text>
+    </div>
+  );
+}
+
+function InputCell({ info }) {
+  const dispatch = useDispatch();
+  const { tableData } = useSelector((state) => state.kHub);
+  return (
+    <input
+      type="checkbox"
+      className="mx-auto"
+      checked={info.row.original.isChecked}
+      onChange={() => {
+        const updatedTable = tableData.map((obj) => {
+          if (obj.id === info.row.original.id) {
+            return { ...obj, isChecked: obj.isChecked ? false : true };
+          }
+          return obj;
+        });
+
+        dispatch(toggleCheckbox(updatedTable));
+      }}
+    />
   );
 }

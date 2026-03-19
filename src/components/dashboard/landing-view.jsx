@@ -73,7 +73,7 @@ function LandingView({
         </div>
 
         <form onSubmit={onSubmit} className="w-full max-w-2xl">
-          <div className="relative rounded-2xl gradient-border-ring bg-background/50 p-4 backdrop-blur-sm focus-within:ring-1 focus-within:ring-ring border border-secondary">
+          <div className="relative rounded-2xl gradient-border-ring bg-background/50 p-4 backdrop-blur-sm focus-within:ring-1 focus-within:ring-ring">
             <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
               <CustomMentionsEditor
                 value={inputValue}
@@ -82,7 +82,7 @@ function LandingView({
                 placeholder="Hi there! I'm your internal AI assistant. How can I make your day easier?"
                 className="border-0 bg-transparent text-base text-left placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
                 mentionData={mentionData}
-                mentionTrigger="{{"
+                mentionTriggers={['/', '{{']}
                 menuHeader="Vault Variables"
                 onVaultCreated={onVaultCreated}
               />

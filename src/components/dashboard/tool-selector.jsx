@@ -12,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 import { cn } from '@/lib/utils';
 
@@ -43,9 +44,7 @@ function ToolSelector({ selectedTool, onSelectTool, categories, isLoading }) {
       : hasOptions
         ? 'Select a tool'
         : 'No tools';
-  const buttonTitle = selectedToolEntry?.description
-    ? `${selectedToolEntry.label} — ${selectedToolEntry.description}`
-    : displayLabel;
+  const buttonTitle = selectedToolEntry?.description ? selectedToolEntry.label : displayLabel;
 
   return (
     <DropdownMenu
@@ -55,26 +54,30 @@ function ToolSelector({ selectedTool, onSelectTool, categories, isLoading }) {
         }
       }}
     >
-      <DropdownMenuTrigger asChild>
-        <Button
-          ref={triggerRef}
-          type="button"
-          variant="outline"
-          size="icon"
-          className={cn(
-            'relative flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-background text-foreground shadow-none transition-colors hover:bg-muted/40 sm:w-auto sm:justify-start sm:gap-2 sm:rounded-lg sm:px-3 sm:py-1 sm:text-sm sm:hover:bg-background ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 focus:ring-0 focus:ring-offset-0 outline-none',
-            selectedToolEntry
-              ? 'border-transparent bg-[#4468AE] text-white shadow-sm ring-0 sm:border-transparent'
-              : null
-          )}
-          disabled={isLoading && !hasOptions}
-          title={buttonTitle}
-          aria-label={buttonTitle}
-        >
-          <Wrench className="h-4 w-4" />
-          <span className="sr-only">{displayLabel}</span>
-        </Button>
-      </DropdownMenuTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              ref={triggerRef}
+              type="button"
+              variant="outline"
+              size="icon"
+              className={cn(
+                'relative flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-background text-foreground shadow-none transition-colors hover:bg-muted/40 sm:w-auto sm:justify-start sm:gap-2 sm:rounded-lg sm:px-3 sm:py-1 sm:text-sm sm:hover:bg-background ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 focus:ring-0 focus:ring-offset-0 outline-none',
+                selectedToolEntry
+                  ? 'border-transparent bg-[#4468AE] text-white shadow-sm ring-0 sm:border-transparent'
+                  : null
+              )}
+              disabled={isLoading && !hasOptions}
+              aria-label={buttonTitle}
+            >
+              <Wrench className="h-4 w-4" />
+              <span className="sr-only">{displayLabel}</span>
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{buttonTitle}</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent
         align="start"
         className="w-56 max-h-56 overflow-y-auto sm:w-72 sm:max-h-64"

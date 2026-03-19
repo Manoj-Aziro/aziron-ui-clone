@@ -27,6 +27,7 @@ import { toast } from 'sonner';
 import { maxLength, minLength, object, parse, pipe, string } from 'valibot';
 import { checkFileExtensionsAndSize, initDB, storeFile } from './index';
 import { tabsList } from '../comp/tabs-list';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 
 export async function uploadFiles(formData, dbId) {
   await apiClient.post(`/api/v1/vectordb/${dbId}/upload/multiple`, formData, {
@@ -154,15 +155,11 @@ export async function handleSubmit(e, tableData, dispatch, setFormErrors, resour
     dispatch(setIsLoading(false));
   }
 }
+
 export async function delCollnsNdInvalQry(resourceId, collectionIds) {
   try {
     await apiClient.delete(`/api/v1/vectordb/${resourceId}/collections/batch`, {
       data: { collection_ids: collectionIds },
-    });
-
-    queryClient.invalidateQueries({
-      queryKey: [K_HUB_ACTIONS_FILES],
-      refetchType: 'all',
     });
   } catch (error) {
     logIfNotProd('Error deleting collections:', error);
@@ -203,8 +200,9 @@ export async function handleInput(e, tableData, dispatch) {
       });
     }
 
-    dispatch(addFilesFromFolders(enrichedFiles));
-    dispatch(setTabValue(tabsList[1].val));
+    dispatch(addFilesFromFolders([...tableData, ...enrichedFiles]));
+
+    dispatch(setTabValue(tabsList[3].val));
   } catch (err) {
     dispatch(setFileValidationError(err.message));
   }
