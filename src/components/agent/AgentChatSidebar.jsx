@@ -252,6 +252,9 @@ function groupImportantEvents(messages) {
   return finalResult;
 }
 
+const AUTO_SCROLL_BOTTOM_THRESHOLD_PX = 48;
+const AUTO_SCROLL_GUARD_MS = 400;
+
 export function AgentChatSidebar({ agent, onClose, ...props }) {
   const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
   const isMob = useIsMobile(1024);
@@ -294,6 +297,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const [isKBHModalOpen, setIsKBHModalOpen] = useState(false);
   const dragCounterRef = useRef(0);
   const activeRequestRef = useRef(null);
+  const autoScrollPausedRef = useRef(false);
+  const autoScrollingRef = useRef(false);
+  const autoScrollTimeoutRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const { setLeftSidebarOpen } = useAgentSidebar();
   const isFlowContext = agent?.isFlow === true;
@@ -407,8 +413,53 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   }, [agent?.id, authenticatedUserId, isFlowContext]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length]);
+    autoScrollPausedRef.current = false;
+    autoScrollingRef.current = false;
+
+    if (autoScrollTimeoutRef.current) {
+      clearTimeout(autoScrollTimeoutRef.current);
+      autoScrollTimeoutRef.current = null;
+    }
+  }, [agent?.id]);
+
+  const resumeAutoScroll = useCallback(() => {
+    autoScrollPausedRef.current = false;
+  }, []);
+
+  const scrollToBottom = useCallback(() => {
+    if (!endRef.current) {
+      return;
+    }
+
+    autoScrollingRef.current = true;
+
+    if (autoScrollTimeoutRef.current) {
+      clearTimeout(autoScrollTimeoutRef.current);
+    }
+
+    endRef.current.scrollIntoView({ behavior: 'auto', block: 'end' });
+
+    autoScrollTimeoutRef.current = setTimeout(() => {
+      autoScrollingRef.current = false;
+      autoScrollTimeoutRef.current = null;
+    }, AUTO_SCROLL_GUARD_MS);
+  }, []);
+
+  useEffect(() => {
+    if (autoScrollPausedRef.current) {
+      return;
+    }
+
+    scrollToBottom();
+  }, [messages.length, scrollToBottom]);
+
+  useEffect(() => {
+    return () => {
+      if (autoScrollTimeoutRef.current) {
+        clearTimeout(autoScrollTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // Cleanup preview URLs when component unmounts
   useEffect(() => {
@@ -422,6 +473,20 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const handleValidationError = (errorMessage) => {
     setUploadError(errorMessage);
   };
+
+  const handleMessagesScroll = useCallback((event) => {
+    if (autoScrollingRef.current) {
+      return;
+    }
+
+    const container = event.currentTarget;
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+
+    if (distanceFromBottom > AUTO_SCROLL_BOTTOM_THRESHOLD_PX) {
+      autoScrollPausedRef.current = true;
+    }
+  }, []);
 
   // Drag and drop handlers
   const handleDragEnter = (e) => {
@@ -560,6 +625,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         }
 
         if (userMessage) {
+          resumeAutoScroll();
+
           const content = userMessage.data || userMessage.content || '';
           const fileAttachments = userMessage.fileAttachments || [];
           const hasFiles = Array.isArray(fileAttachments) && fileAttachments.length > 0;
@@ -604,7 +671,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         }
       }
     },
-    [agent, messages, dispatch, allVaults, conversationId]
+    [agent, messages, dispatch, allVaults, conversationId, resumeAutoScroll]
   );
 
   const handleShareMessage = useCallback(() => {
@@ -649,6 +716,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
     // Handle flow execution approval response
     if (awaitingApproval) {
+      resumeAutoScroll();
       const request = dispatch(
         resumeFlowExecution({
           agentId: agent.id,
@@ -692,6 +760,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         const convertedFileAttachments = conversionResult.convertedFiles;
 
         // Send message with converted file attachments
+        resumeAutoScroll();
         const request = dispatch(
           sendAgentMessage({
             agentId: agent.id,
@@ -713,6 +782,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       }
     } else {
       // No files - simple text message
+      resumeAutoScroll();
       const request = dispatch(
         sendAgentMessage({
           agentId: agent.id,
@@ -772,6 +842,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
           conversationId: conversationData.id,
         })
       );
+      resumeAutoScroll();
       setIsHistoryOpen(false);
       textareaRef.current?.focus();
     } catch (error) {
@@ -786,6 +857,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     if (!agent) {
       return;
     }
+    resumeAutoScroll();
     dispatch(resetChat({ agentId: agent.id }));
     revokeBlobUrls(selectedFiles);
     setSelectedFiles([]);
@@ -1000,8 +1072,12 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                       defaultSize="75%"
                       className="flex justify-center items-center flex-col w-full"
                     >
-                      <SidebarContent className={cn(classes.sidebarContent, 'w-full')}>
-                        <div ref={messagesContainerRef} className={classes.contentContainer}>
+                      <SidebarContent
+                        ref={messagesContainerRef}
+                        className={cn(classes.sidebarContent, 'w-full')}
+                        onScroll={handleMessagesScroll}
+                      >
+                        <div className={classes.contentContainer}>
                           {messages.length === 0 ? (
                             <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
                               <MessageSquare
