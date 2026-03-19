@@ -411,6 +411,9 @@ export const K_H_UPLOAD = 'k-h-upload';
 
 export const K_H_ERR = 'k-h-err';
 
+
+export const CONV_HISTORY = 'conv-history';
+
 export const VITAL_EVENTS_GROUPS = {
   REASONING: 'REASONING',
   TOOL_CALL: 'TOOL_CALL',
@@ -429,6 +432,7 @@ export const EVENT_CONFIG = {
     iconColor: 'text-blue-600 dark:text-blue-400',
   },
 };
+
 export const PROFILE_TABS = [
   { value: 'account', label: 'Account', icon: User },
   { value: 'appearance', label: 'Appearance', icon: Palette },

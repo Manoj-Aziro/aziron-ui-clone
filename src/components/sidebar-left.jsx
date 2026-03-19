@@ -12,11 +12,11 @@ import {
   LogOut,
   Vault,
   Bot,
+  BookText,
 } from 'lucide-react';
 
 import {
   ConnectorsIcon,
-  InvoiceIcon,
   StorageIcon,
   TextFileIcon,
   WorkflowIcon,
@@ -47,6 +47,7 @@ import { APP_NAME } from '@/constants';
 import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
 import { isAdminUser, isFinanceUser, useAuthActions, useAuthUser } from '@/hooks/use-auth';
 import { useNavigate } from 'react-router-dom';
+import ConvHistory from './conv-history';
 import { cn } from '@/lib/utils';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { toast } from 'sonner';
@@ -126,7 +127,7 @@ const DEFAULT_DATA = {
         {
           title: 'Invoice Management',
           url: '/invoices/dashboard',
-          icon: InvoiceIcon,
+          icon: BookText,
           description: 'Manage invoices, payments, and financial reports',
           financeOnly: true,
           items: [
@@ -254,6 +255,8 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
 
         <SidebarContent style={{ scrollbarGutter: 'stable' }}>
           <NavMain items={filteredNavMain} />
+
+        <ConvHistory />
         </SidebarContent>
 
         <SidebarFooter>

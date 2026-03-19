@@ -3,7 +3,7 @@ import tickMark from '@/assets/svg/tick-mark.svg';
 import { DB_NAME, K_HUB_ACTIONS_FILES, KHUB_RESOURCES, STORE_NAME } from '@/constants';
 import apiClient from '@/lib/apiClient';
 import { cn } from '@/lib/utils';
-import { queryClient } from '@/main';
+import { queryClient } from '@/lib/queryUtils';
 import { addFilesFromFolders, removeTableDataById, toggleCheckbox } from '@/redux/slices/kHubSlice';
 import { useQuery } from '@tanstack/react-query';
 import {

@@ -1,5 +1,5 @@
 import { DB_NAME, KHUB_RESOURCES, STORE_NAME } from '@/constants';
-import { queryClient } from '@/main';
+import { queryClient } from '@/lib/queryUtils';
 import { clearData, removeTableDataById, setTabValue } from '@/redux/slices/kHubSlice';
 import { Upload } from 'lucide-react';
 import PropTypes from 'prop-types';
