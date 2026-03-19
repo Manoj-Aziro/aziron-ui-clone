@@ -3,15 +3,19 @@ import { describe, expect, it } from 'vitest';
 import { isAdminUser, isArAdmin, isFinanceUser } from '../use-auth';
 
 describe('use-auth access helpers', () => {
-  it('treats admins as finance users', () => {
+  it('still detects admin users separately from finance access', () => {
     expect(isAdminUser({ role: 'admin' })).toBe(true);
-    expect(isFinanceUser({ role: 'admin' })).toBe(true);
+    expect(isAdminUser({ super_user: true })).toBe(true);
+    expect(isFinanceUser({ role: 'admin' })).toBe(false);
+    expect(isFinanceUser({ super_user: true })).toBe(false);
   });
 
-  it('accepts finance access from the user role', () => {
-    expect(isArAdmin({ role: 'ar_admin' })).toBe(true);
-    expect(isFinanceUser({ role: 'ar_admin' })).toBe(true);
-    expect(isFinanceUser({ role: 'ar_user' })).toBe(true);
+  it('accepts finance access only from allowed groups', () => {
+    expect(isArAdmin({ groups: ['ar_admin'] })).toBe(true);
+    expect(isFinanceUser({ groups: ['ar_admin'] })).toBe(true);
+    expect(isFinanceUser({ groups: ['ar_user'] })).toBe(true);
+    expect(isFinanceUser({ role: 'ar_admin' })).toBe(false);
+    expect(isFinanceUser({ role: 'ar_user' })).toBe(false);
   });
 
   it('accepts finance access from normalized group strings', () => {
@@ -36,5 +40,9 @@ describe('use-auth access helpers', () => {
   it('rejects non-finance users', () => {
     expect(isArAdmin({ role: 'member', groups: ['engineering'] })).toBe(false);
     expect(isFinanceUser({ role: 'member', groups: ['engineering'] })).toBe(false);
+    expect(isArAdmin({ role: 'admin', super_user: true, groups: ['engineering'] })).toBe(false);
+    expect(isFinanceUser({ role: 'admin', super_user: true, groups: ['engineering'] })).toBe(
+      false
+    );
   });
 });
