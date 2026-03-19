@@ -22,12 +22,8 @@ import { useDiscoveryTools } from '@/hooks/useDiscoveryTools';
 import { useVaults } from '@/hooks/useVaults';
 import { useKnowledgeHub } from '@/hooks/useKnowledgeHub';
 import { AddNodeDialog } from './AddNodeDialog';
-import {
-  FlowBuilderTopBar,
-  FlowExecutionHistoryBar,
-  FlowExecutionSidebar,
-  FlowNodeDetailsSidebar,
-} from './FlowBuilderPanels';
+import { FlowExecutionSidebar, FlowNodeDetailsSidebar } from './FlowBuilderPanels';
+import { FlowExecutionDock } from './FlowExecutionDock';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { defaultEdgeOptions } from './edge-config';
 import { LOCAL_STORAGE_KEY, SNAP_GRID } from './storage';
@@ -94,6 +90,7 @@ function FlowBuilderCanvas({
   onSubmit,
   onExecute,
   onSelectedVersionChange,
+  onHeaderConfigChange,
 }) {
   // Debug refs to avoid stale closure
   const debugNodesRef = useRef([]);
@@ -301,14 +298,15 @@ function FlowBuilderCanvas({
   }, [flowId]);
 
   // Version management hook
-  const { availableVersions, isVersionLoading, handleVersionChange } = useFlowVersions({
-    flowId,
-    selectedVersion,
-    setSelectedVersion,
-    hydrateFlowData,
-    loadedFlowRawRef,
-    onSelectedVersionChange,
-  });
+  const { availableVersions, isVersionLoading, handleVersionChange, refreshVersions } =
+    useFlowVersions({
+      flowId,
+      selectedVersion,
+      setSelectedVersion,
+      hydrateFlowData,
+      loadedFlowRawRef,
+      onSelectedVersionChange,
+    });
 
   // Execution history + conversation hook
   const {
@@ -317,13 +315,22 @@ function FlowBuilderCanvas({
     executionHistoryError,
     selectedExecutionId,
     isExecutionConversationLoading,
-    fetchExecutionHistory,
     handleExecutionSelect,
-  } = useFlowExecutionHistory({ flowId, nodes, edges });
+  } = useFlowExecutionHistory({ flowId, nodes, edges, flowExecution });
 
   // Node status sync hook
   const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
     useFlowNodeSync({ flowExecution, setNodes, setSelectedNode });
+
+  const flowVersionLabel = useMemo(
+    () =>
+      flowId
+        ? selectedVersion
+          ? `v${selectedVersion}`
+          : `v${flowMetadata.version || '1.0.0'}`
+        : 'Draft',
+    [flowId, selectedVersion, flowMetadata.version]
+  );
 
   // Step-by-step debug execution handler
   const handleDebugStep = useCallback(async () => {
@@ -1236,6 +1243,15 @@ function FlowBuilderCanvas({
             saveAsNewVersion,
             selectedVersion,
           });
+
+          // After saving a new version, refresh the available versions list
+          // so the dropdown includes the newly created version and select it.
+          if (saveAsNewVersion && flowId) {
+            // Clear current selection so the hook prefers the latest version
+            setSelectedVersion(null);
+            refreshVersions();
+          }
+
           return;
         }
 
@@ -1246,7 +1262,16 @@ function FlowBuilderCanvas({
         toast.error(error.response?.data?.message || error.message || 'Failed to submit flow');
       }
     },
-    [edges, flowMetadata, nodes, onSubmit, selectedVersion]
+    [
+      edges,
+      flowMetadata,
+      nodes,
+      onSubmit,
+      selectedVersion,
+      flowId,
+      refreshVersions,
+      setSelectedVersion,
+    ]
   );
 
   const handleUpdate = useCallback(() => {
@@ -1288,6 +1313,55 @@ function FlowBuilderCanvas({
   );
 
   useEffect(() => {
+    if (typeof onHeaderConfigChange !== 'function') {
+      return;
+    }
+
+    onHeaderConfigChange({
+      flowName: flowMetadata.name,
+      isEditMode: Boolean(flowId),
+      flowVersionLabel,
+      versions: availableVersions,
+      selectedVersion,
+      onVersionChange: handleVersionChange,
+      isVersionLoading,
+      isExecuting,
+      isExecuteDisabled: !onExecute && isExecuting,
+      onExecuteFlow: handleExecuteFlow,
+      onSubmit: handleUpdate,
+      onSaveVersion: handleSaveVersion,
+      isSaveVersionDisabled: !flowId,
+      isEditingFlowName,
+      editingFlowName,
+      onEditingFlowNameChange: setEditingFlowName,
+      onFlowNameKeyDown: handleFlowNameKeyDown,
+      onFlowNameSave: handleFlowNameSave,
+      onFlowNameCancel: handleFlowNameCancel,
+      onFlowNameEdit: handleFlowNameEdit,
+    });
+  }, [
+    onHeaderConfigChange,
+    flowMetadata.name,
+    flowId,
+    flowVersionLabel,
+    availableVersions,
+    selectedVersion,
+    handleVersionChange,
+    isVersionLoading,
+    isExecuting,
+    onExecute,
+    handleExecuteFlow,
+    handleUpdate,
+    handleSaveVersion,
+    isEditingFlowName,
+    editingFlowName,
+    handleFlowNameKeyDown,
+    handleFlowNameSave,
+    handleFlowNameCancel,
+    handleFlowNameEdit,
+  ]);
+
+  useEffect(() => {
     if (executedSidebarRef.current) {
       setTimeout(() => {
         executedSidebarRef.current.scrollTo({
@@ -1300,34 +1374,6 @@ function FlowBuilderCanvas({
 
   return (
     <div className="flow-builder-shell">
-      <FlowBuilderTopBar
-        flowName={flowMetadata.name}
-        flowVersionLabel={
-          flowId
-            ? selectedVersion
-              ? `v${selectedVersion}`
-              : `v${flowMetadata.version || '1.0.0'}`
-            : 'Draft'
-        }
-        isEditingFlowName={isEditingFlowName}
-        editingFlowName={editingFlowName}
-        onEditingFlowNameChange={setEditingFlowName}
-        onFlowNameKeyDown={handleFlowNameKeyDown}
-        onFlowNameSave={handleFlowNameSave}
-        onFlowNameCancel={handleFlowNameCancel}
-        onFlowNameEdit={handleFlowNameEdit}
-        onExecuteFlow={handleExecuteFlow}
-        isEditMode={Boolean(flowId)}
-        onSubmit={handleUpdate}
-        onSaveVersion={handleSaveVersion}
-        isSaveVersionDisabled={!flowId}
-        versions={availableVersions}
-        selectedVersion={selectedVersion}
-        onVersionChange={handleVersionChange}
-        isVersionLoading={isVersionLoading}
-        isExecuting={isExecuting}
-        isExecuteDisabled={!onExecute && isExecuting}
-      />
       <div className="flow-builder">
         <FlowExecutionSidebar
           isOpen={isExecutingSidebarOpen}
@@ -1410,13 +1456,12 @@ function FlowBuilderCanvas({
         </section>
       </div>
       {flowId ? (
-        <FlowExecutionHistoryBar
+        <FlowExecutionDock
           executions={executionHistory}
           selectedExecutionId={selectedExecutionId}
           isLoading={isExecutionHistoryLoading}
           isConversationLoading={isExecutionConversationLoading}
           error={executionHistoryError}
-          onRefresh={fetchExecutionHistory}
           onSelectExecution={handleExecutionSelect}
         />
       ) : null}
@@ -1455,6 +1500,7 @@ export default function FlowBuilder({
   onSubmit,
   onExecute,
   onSelectedVersionChange,
+  onHeaderConfigChange,
 }) {
   return (
     <ReactFlowProvider>
@@ -1466,9 +1512,11 @@ export default function FlowBuilder({
         onSubmit={onSubmit}
         onExecute={onExecute}
         onSelectedVersionChange={onSelectedVersionChange}
+        onHeaderConfigChange={onHeaderConfigChange}
       />
     </ReactFlowProvider>
   );
 }
 
-export { serializeFlow, loadFlow, convertBackendFlowToReactFlow } from './utils';
+// Re-export utility helpers from a separate barrel file to keep this file
+// focused on React components and compatible with fast refresh.

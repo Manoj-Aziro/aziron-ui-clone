@@ -22,7 +22,7 @@ import {
  * @param {Array} params.nodes  - current canvas nodes (for backfill)
  * @param {Array} params.edges  - current canvas edges (for backfill)
  */
-export function useFlowExecutionHistory({ flowId, nodes, edges }) {
+export function useFlowExecutionHistory({ flowId, nodes, edges, flowExecution }) {
   const dispatch = useAppDispatch();
 
   const [executionHistory, setExecutionHistory] = useState([]);
@@ -33,6 +33,8 @@ export function useFlowExecutionHistory({ flowId, nodes, edges }) {
 
   const executionHistoryRequestIdRef = useRef(0);
   const executionConversationRequestIdRef = useRef(0);
+  const lastExecutionIdRef = useRef(null);
+  const lastFlowStatusRef = useRef(null);
 
   const fetchExecutionHistory = useCallback(async () => {
     if (!flowId) {
@@ -100,6 +102,43 @@ export function useFlowExecutionHistory({ flowId, nodes, edges }) {
 
     fetchExecutionHistory();
   }, [fetchExecutionHistory, flowId]);
+
+  // Dynamically refresh execution history when a new execution starts or
+  // when the current execution transitions into a terminal state.
+  useEffect(() => {
+    if (!flowId || !flowExecution) {
+      return;
+    }
+
+    const executionId = flowExecution.executionId || null;
+    const flowStatus = flowExecution.flowStatus || null;
+
+    if (!executionId && !flowStatus) {
+      return;
+    }
+
+    const previousExecutionId = lastExecutionIdRef.current;
+    const previousFlowStatus = lastFlowStatusRef.current;
+
+    lastExecutionIdRef.current = executionId;
+    lastFlowStatusRef.current = flowStatus;
+
+    const normalizeStatus = (value) =>
+      String(value || '')
+        .trim()
+        .toLowerCase();
+    const currentStatus = normalizeStatus(flowStatus);
+    const prevStatus = normalizeStatus(previousFlowStatus);
+
+    const isTerminalStatus = ['completed', 'failed', 'error', 'cancelled'].includes(currentStatus);
+    const wasTerminalStatus = ['completed', 'failed', 'error', 'cancelled'].includes(prevStatus);
+
+    const isNewExecution = executionId && executionId !== previousExecutionId;
+
+    if (isNewExecution || (isTerminalStatus && !wasTerminalStatus)) {
+      fetchExecutionHistory();
+    }
+  }, [flowExecution, flowId, fetchExecutionHistory]);
 
   const handleExecutionSelect = useCallback(
     async (execution) => {
