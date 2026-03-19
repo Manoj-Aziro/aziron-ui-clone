@@ -3,6 +3,14 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
+import { Controller } from 'react-hook-form';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 export function DynamicForm({ label, valObj, required, form }) {
   const {
@@ -22,12 +30,19 @@ export function DynamicForm({ label, valObj, required, form }) {
   const isRequired = required?.includes(label);
 
   let registrationObj = {};
+  let rules = {};
   if (isRequired) {
-    registrationObj = form?.register(label, {
+    rules = {
       required: `${formatLabel(label)} is required`,
-    });
-  } else {
-    registrationObj = form?.register(label);
+    };
+  }
+
+  if (enumArr?.length === 0 || !enumArr) {
+    if (isRequired) {
+      registrationObj = form?.register(label, rules);
+    } else {
+      registrationObj = form?.register(label);
+    }
   }
 
   if (!xPreconfigured) {
@@ -35,7 +50,7 @@ export function DynamicForm({ label, valObj, required, form }) {
   }
 
   return (
-    <section className={cn('flex flex-col gap-2', !xPreconfigured && 'hidden')}>
+    <section className={cn('flex flex-col gap-2')}>
       <Label>
         <span>{formatLabel(label)}</span>
 
@@ -49,6 +64,8 @@ export function DynamicForm({ label, valObj, required, form }) {
         defaultValue={defaultValue}
         {...registrationObj}
         formState={form?.formState}
+        control={form?.control}
+        rules={rules}
       />
 
       {description && <p className="text-xs text-muted-foreground">{description}</p>}
@@ -83,25 +100,36 @@ const fieldObj = {
   boolean: SwitchComp,
 };
 
-/*
-  Note on `_defaultValue`:
-  We destructure and rename `defaultValue` to `_defaultValue` to intentionally ignore it here.
-*/
-function SelComp({ enumArr, formState, defaultValue: _defaultValue, ...props }) {
+function SelComp({ enumArr, formState, control, name, defaultValue }) {
+  if (!control) {
+    return null;
+  }
+
   return (
     <>
-      <style>{SELCOMP_STYLES}</style>
-      <select
-        {...props}
-        className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm shadow-sm"
-      >
-        {enumArr?.map((e) => (
-          <option key={e}>{e}</option>
-        ))}
-      </select>
+      <Controller
+        name={name}
+        control={control}
+        defaultValue={defaultValue ?? ''}
+        render={({ field }) => (
+          <Select onValueChange={field.onChange} value={field.value}>
+            <SelectTrigger className="w-full data-[state=open]:ring-1 data-[state=open]:ring-primary">
+              <SelectValue placeholder="Select an option" />
+            </SelectTrigger>
 
-      {formState?.errors && formState?.errors[props.name] && (
-        <p className="text-xs text-destructive mt-1">{formState.errors[props.name].message}</p>
+            <SelectContent>
+              {enumArr?.map((option) => (
+                <SelectItem key={option} value={option} className="w-full">
+                  {option}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      />
+
+      {formState?.errors?.[name] && (
+        <p className="text-xs text-destructive mt-1">{formState.errors[name].message}</p>
       )}
     </>
   );
@@ -146,73 +174,23 @@ function SwitchComp({ enumArr: _enumArr, formState, defaultValue: _dv, ...props 
   );
 }
 
-const SELCOMP_STYLES = `
-        select,
-        ::picker(select) {
-          appearance: base-select;
-        }
+SelComp.propTypes = {
+  enumArr: PropTypes.array,
+  formState: PropTypes.object,
+  control: PropTypes.object.isRequired,
+  name: PropTypes.string.isRequired,
+  defaultValue: PropTypes.any,
+};
 
-        select::picker-icon {
-          color: #999999;
-          transition: 0.3s rotate;
-        }
+InputComp.propTypes = {
+  enumArr: PropTypes.array,
+  formState: PropTypes.object,
+  name: PropTypes.string,
+};
 
-        select:open::picker-icon {
-          rotate: 180deg;
-        }
-
-        select {
-          display: flex;
-          justify-content: center;
-          align-items: center;
-        }
-
-        option {
-          padding: 8px;
-        }
-
-        option:first-of-type {
-          border-radius: 8px 8px 0 0;
-        }
-
-        option:last-of-type {
-          border-radius: 0 0 8px 8px;
-        }
-
-        ::picker(select) {
-          border-radius: 8px;
-        }
-
-        option:not(option:last-of-type) {
-          border-bottom: none;
-        }
-
-        option:checked {
-          font-weight: bold;
-        }
-
-        option::checkmark {
-          order: 1;
-          margin-left: auto;
-        }
-
-        ::picker(select) {
-          opacity: 0;
-          transition: all 0.1s allow-discrete;
-        }
-
-        ::picker(select):popover-open {
-          opacity: 1;
-        }
-
-        @starting-style {
-          ::picker(select):popover-open {
-            opacity: 0;
-          }
-        }
-        ::picker(select) {
-          top: calc(anchor(bottom) + 5px);
-          left: anchor(0%);
-        }
-
-        `;
+SwitchComp.propTypes = {
+  enumArr: PropTypes.array,
+  formState: PropTypes.object,
+  defaultValue: PropTypes.any,
+  name: PropTypes.string,
+};
