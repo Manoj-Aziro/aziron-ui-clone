@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Plus, Trash2, Edit, ChevronsUpDown } from 'lucide-react';
+import { Plus, Edit, ChevronsUpDown } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -16,7 +16,6 @@ import {
   fetchCustomers,
   createCustomer,
   updateCustomer,
-  deleteCustomer,
   setPagination,
 } from '@/redux/slices/customerSlice';
 
@@ -63,7 +62,6 @@ import {
   EmptyContent,
   EmptyMedia,
 } from '@/components/ui/empty';
-import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { BILLING_BOOK_OPTIONS, INVOICE_CURRENCY_OPTIONS, TEAM_CATEGORY_OPTIONS } from '@/constants';
@@ -194,15 +192,10 @@ export default function Customers() {
     isDialogOpen,
     isEditMode,
     selectedItem: selectedCustomer,
-    deleteDialogOpen,
-    itemToDelete: customerToDelete,
     openCreate,
     openEdit,
-    openDelete,
     closeDialog,
-    closeDelete,
     setIsDialogOpen,
-    setItemToDelete,
   } = useCrudDialogState();
 
   const form = useForm({
@@ -264,21 +257,6 @@ export default function Customers() {
       notes: customer.notes || '',
     });
     setCurrencyPopoverOpen(false);
-  };
-
-  const handleDeleteClick = (customer) => {
-    openDelete(customer);
-  };
-
-  const handleDeleteConfirm = async () => {
-    try {
-      await dispatch(deleteCustomer(customerToDelete.id)).unwrap();
-      toast.success('Customer deleted successfully');
-      closeDelete();
-      setItemToDelete(null);
-    } catch (err) {
-      toast.error(err?.message || 'Failed to delete customer');
-    }
   };
 
   const onSubmit = async (data) => {
@@ -353,14 +331,6 @@ export default function Customers() {
         <div className="flex gap-2">
           <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
             <Edit className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => handleDeleteClick(props.row.original)}
-            className="text-destructive hover:text-destructive"
-          >
-            <Trash2 className="h-4 w-4" />
           </Button>
         </div>
       ),
@@ -853,16 +823,6 @@ export default function Customers() {
           </Form>
         </DialogContent>
       </Dialog>
-
-      <ConfirmDialog
-        open={deleteDialogOpen}
-        onClose={closeDelete}
-        onConfirm={handleDeleteConfirm}
-        title="Delete Customer"
-        description={`Are you sure you want to delete "${customerToDelete?.name}"? This action cannot be undone.`}
-        confirmText="Delete"
-        variant="destructive"
-      />
     </section>
   );
 }

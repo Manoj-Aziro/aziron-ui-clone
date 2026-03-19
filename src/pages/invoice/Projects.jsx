@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Plus, Trash2, Edit, Check, X } from 'lucide-react';
+import { Plus, Edit, Check, X } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -16,7 +16,6 @@ import {
   fetchProjects,
   createProject,
   updateProject,
-  deleteProject,
   setPagination,
 } from '@/redux/slices/projectSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
@@ -65,7 +64,6 @@ import {
   EmptyContent,
   EmptyMedia,
 } from '@/components/ui/empty';
-import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { DataTablePagination } from '@/components/ui/pagination';
@@ -204,15 +202,10 @@ export default function Projects() {
     isDialogOpen,
     isEditMode,
     selectedItem: selectedProject,
-    deleteDialogOpen,
-    itemToDelete: projectToDelete,
     openCreate,
     openEdit,
-    openDelete,
     closeDialog,
-    closeDelete,
     setIsDialogOpen,
-    setItemToDelete,
   } = useCrudDialogState();
 
   const form = useForm({
@@ -307,21 +300,6 @@ export default function Projects() {
     setIsGstApplicable(projectIsGstApplicable);
     setIsProjectCodeManuallyEdited(Boolean(project.project_code));
     setProjectCodeSuffix(createRandomCodeToken(4));
-  };
-
-  const handleDeleteClick = (project) => {
-    openDelete(project);
-  };
-
-  const handleDeleteConfirm = async () => {
-    try {
-      await dispatch(deleteProject(projectToDelete.id)).unwrap();
-      toast.success('Project deleted successfully');
-      closeDelete();
-      setItemToDelete(null);
-    } catch (err) {
-      toast.error(err?.message || 'Failed to delete project');
-    }
   };
 
   const onSubmit = async (data) => {
@@ -421,14 +399,6 @@ export default function Projects() {
         <div className="flex gap-2">
           <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
             <Edit className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => handleDeleteClick(props.row.original)}
-            className="text-destructive hover:text-destructive"
-          >
-            <Trash2 className="h-4 w-4" />
           </Button>
         </div>
       ),
@@ -886,16 +856,6 @@ export default function Projects() {
           </Form>
         </DialogContent>
       </Dialog>
-
-      <ConfirmDialog
-        open={deleteDialogOpen}
-        onClose={closeDelete}
-        onConfirm={handleDeleteConfirm}
-        title="Delete Project"
-        description={`Are you sure you want to delete "${projectToDelete?.name}"? This action cannot be undone.`}
-        confirmText="Delete"
-        variant="destructive"
-      />
     </section>
   );
 }
