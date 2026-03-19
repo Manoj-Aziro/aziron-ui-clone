@@ -1,15 +1,3 @@
-import { useDispatch, useSelector } from 'react-redux';
-import { useForm, FormProvider } from 'react-hook-form';
-import { useMemo, useState } from 'react';
-import Flex from '../ui/flex';
-import FileListHeader from './comp/files-list-header';
-import FilesListTable from './files-list-table';
-import { DialogClose, DialogDescription, DialogFooter, DialogTitle } from '../ui/dialog';
-import { Button } from '../ui/button';
-import EditableInput from './comp/editable-input';
-import EditableTextarea from './comp/editable-textarea';
-import apiClient from '@/lib/apiClient';
-import { initDB } from './utils';
 import {
   DB_NAME,
   DEFAULT_CHUNK_OVERLAP,
@@ -19,11 +7,22 @@ import {
   KHUB_RESOURCES,
   STORE_NAME,
 } from '@/constants';
-import { uploadFiles } from './utils/form-utils';
-import { queryClient } from '@/main';
-import { toggleModal } from '@/redux/slices/kHubSlice';
-import KhFooter from './kh-footer';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
+import apiClient from '@/lib/apiClient';
+import { toggleModal } from '@/redux/slices/kHubSlice';
+import { useMemo, useState } from 'react';
+import { FormProvider, useForm } from 'react-hook-form';
+import { useDispatch, useSelector } from 'react-redux';
+import { DialogDescription, DialogTitle } from '../ui/dialog';
+import Flex from '../ui/flex';
+import EditableInput from './comp/editable-input';
+import EditableTextarea from './comp/editable-textarea';
+import FileListHeader from './comp/files-list-header';
+import FilesListTable from './files-list-table';
+import KhFooter from './kh-footer';
+import { initDB } from './utils';
+import { uploadFiles } from './utils/form-utils';
+import { queryClient } from '@/lib/queryUtils';
 
 export default function EditList() {
   const dispatch = useDispatch();

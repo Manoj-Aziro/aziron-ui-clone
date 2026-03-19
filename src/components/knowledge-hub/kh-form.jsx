@@ -62,7 +62,7 @@ export default function KhubForm() {
             type="button"
             className="flex items-center justify-center gap-1"
             onClick={() => {
-              dispatch(setTabValue(tabsList[1].val));
+              dispatch(setTabValue(tabsList[2].val));
             }}
           >
             <ArrowLeft size={16} strokeWidth={3} className="mt-0.5" />

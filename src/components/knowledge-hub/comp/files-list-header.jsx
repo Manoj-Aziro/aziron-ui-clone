@@ -1,17 +1,16 @@
+import DropZone from '@/components/drop-zone';
 import { Button } from '@/components/ui/button';
 import Flex from '@/components/ui/flex';
+import { DB_NAME, KHUB_RESOURCES, STORE_NAME } from '@/constants';
+import { removeTableDataById } from '@/redux/slices/kHubSlice';
+import { TriangleAlert, Upload } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { convertBytesToMB, handleFileUpload, initDB } from '../utils';
-import { DB_NAME, KHUB_RESOURCES, STORE_NAME } from '@/constants';
-import { clearData, removeTableDataById } from '@/redux/slices/kHubSlice';
 import { delCollnsNdInvalQry, handleInput } from '../utils/form-utils';
-import { queryClient } from '@/main';
-import DropZone from '@/components/drop-zone';
-import { TriangleAlert, Upload } from 'lucide-react';
 // import { getMode } from '../utils/edit-modal';
-import { useMemo } from 'react';
 import Text from '@/components/ui/text';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { queryClient } from '@/lib/queryUtils';
 
 export default function FileListHeader() {
   const dispatch = useDispatch();

@@ -26,8 +26,8 @@ export default function EditableTextarea({
   } = register(name, {
     required: 'Description is required',
     minLength: {
-      value: 10,
-      message: 'Description must be at least 10 characters',
+      value: 1,
+      message: 'Description must be at least 1 character',
     },
   });
 
@@ -79,7 +79,7 @@ export default function EditableTextarea({
           if (typeof props.onChange === 'function') props.onChange(e);
         }}
         className={cn(
-          'w-full rounded-md focus:outline-none disabled:cursor-pointer min-h-fit disabled:opacity-100',
+          'w-full rounded-md focus:outline-none disabled:cursor-pointer min-h-fit disabled:opacity-100 max-h-10',
           isEditing
             ? 'cursor-text mb-2'
             : 'cursor-pointer border-none ring-0 p-0 focus:ring-0 focus:outline-none resize-none opacity-50',

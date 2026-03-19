@@ -1,38 +1,37 @@
-import { useState } from 'react';
 import { CreateNewIcon } from '@/components/icons/CreateNewIcon';
 import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTrigger } from '@/components/ui/dialog';
 import Text from '@/components/ui/text';
+import { useState } from 'react';
 
 import { Tabs } from '@/components/ui/tabs';
-import { setTabValue,
-  toggleModal,
-  setSelectedHubs,
+import {
   incrementSelectionResetToken,
+  setSelectedHubs,
+  setTabValue,
+  toggleModal,
 } from '@/redux/slices/kHubSlice';
 import { TabsContent } from '@radix-ui/react-tabs';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { K_H_UPLOAD, K_HUB_ACTIONS_FILES, MAX_FILE_SIZE_MB, MB } from '@/constants';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
+import { queryClient } from '@/lib/queryUtils';
+import { Plus, Trash2 } from 'lucide-react';
 import PropTypes from 'prop-types';
+import { deleteKnowledgeHub } from './comp/const';
 import { tabsList } from './comp/tabs-list';
 import { handleInput } from './utils/form-utils';
-import { queryClient } from '@/main';
-import { Plus, Trash2 } from 'lucide-react';
-import { deleteKnowledgeHub } from './comp/const';
 
 export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = false }) {
   const dispatch = useDispatch();
-  const { tableData, isModalOpen: mode, tabValue, selectedHubs } = useSelector((state) => state.kHub);
+  const {
+    tableData,
+    isModalOpen: mode,
+    tabValue,
+    selectedHubs,
+  } = useSelector((state) => state.kHub);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
@@ -43,7 +42,8 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
       setConfirmOpen(true);
       return;
     }
-    dispatch(toggleModal(true));
+    dispatch(toggleModal(FILE_UPLOAD_MODE.ADD));
+    dispatch(setTabValue(tabsList[0].val));
   };
 
   const handleBulkDelete = async () => {
@@ -66,15 +66,14 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
 
   const dialogContent = (
     <Dialog
-        open={Boolean(mode)}
-        onOpenChange={(open) => {
-          if (open) return;
+      open={Boolean(mode)}
+      onOpenChange={(open) => {
+        if (open) return;
 
-          dispatch(toggleModal(null));
-          queryClient.invalidateQueries({ queryKey: [K_HUB_ACTIONS_FILES] });
-          // dispatch(stat)
-        }}
-      >
+        dispatch(toggleModal(null));
+        queryClient.invalidateQueries({ queryKey: [K_HUB_ACTIONS_FILES] });
+      }}
+    >
       {!modalOnly && (
         <DialogTrigger asChild>
           <Button
@@ -95,23 +94,22 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
         </DialogTrigger>
       )}
 
-        <DialogContent className="overflow-auto lg:max-w-3xl">
-          <DialogHeader>
-            <input
-              //? Reason: the file input wasn't reliably triggering onChange when re-selecting files with the same filenames.
-              //? Using a randomized key forces React to remount the input so selecting files with identical names still fires the handler.
-              //[[K_H_UPLOAD_INPUT| input element]]
-              // eslint-disable-next-line react-hooks/purity
-              key={Math.random()}
-              id={K_H_UPLOAD}
-              type="file"
-              accept=".csv,.txt,.pdf,.docx,.xlsx"
-              multiple
-              size={MAX_FILE_SIZE_MB * MB}
-              onChange={(e) => handleInput(e, tableData, dispatch)}
-              hidden
-            />
-          </DialogHeader>
+      <DialogContent className="overflow-auto lg:max-w-3xl">
+        <DialogHeader>
+          <input
+            //? Reason: the file input wasn't reliably triggering onChange when re-selecting files with the same filenames.
+            //? Using a randomized key forces React to remount the input so selecting files with identical names still fires the handler.
+            //[[K_H_UPLOAD_INPUT| input element]]
+            key={Math.random()}
+            id={K_H_UPLOAD}
+            type="file"
+            accept=".csv,.txt,.pdf,.docx,.xlsx"
+            multiple
+            size={MAX_FILE_SIZE_MB * MB}
+            onChange={(e) => handleInput(e, tableData, dispatch)}
+            hidden
+          />
+        </DialogHeader>
 
         <Tabs activationMode="manual" value={tabValue}>
           {tabsList.map((tab) => (
@@ -143,9 +141,7 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
 
       <Button
         data-obj=""
-        data-edit="add"
         type="button"
-        id={VIEW_KHUB}
         variant={selectedCount > 0 ? 'destructive' : 'primary'}
         className="gap-2"
         onClick={handlePrimaryAction}
@@ -156,20 +152,9 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
         </span>
       </Button>
 
-      <Dialog
-        open={isModalOpen}
-        onOpenChange={(open) => dispatch(toggleModal(open))}
-        className="py-3"
-      >
+      <Dialog open={mode} onOpenChange={(open) => dispatch(toggleModal(open))} className="py-3">
         <DialogContent className="lg:max-w-3xl pt-5">
           <DialogHeader className="px-6">
-            <DialogTitle>Create Knowledge Hub</DialogTitle>
-
-            <DialogDescription>
-              Store the files and knowledge your AI agents will use for answering questions,
-              reasoning, and workflows.
-            </DialogDescription>
-
             <input
               //? Reason: the file input wasn't reliably triggering onChange when re-selecting files with the same filenames.
               //? Using a randomized key forces React to remount the input so selecting files with identical names still fires the handler.

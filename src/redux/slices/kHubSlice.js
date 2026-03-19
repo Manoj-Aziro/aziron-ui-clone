@@ -31,7 +31,7 @@ const initialState = {
  */
 export const fetchKHubFiles = createAsyncThunk(
   'kHub/fetchFiles',
-  async ({ resourceId, mode }, { dispatch, rejectWithValue }) => {
+  async ({ resourceId, mode }, { _, rejectWithValue }) => {
     try {
       // Skip if in ADD mode
       if (mode === FILE_UPLOAD_MODE.ADD) {
@@ -57,6 +57,7 @@ export const fetchKHubFiles = createAsyncThunk(
       // Get IndexedDB data (readonly transaction for better performance)
       const tx = db.transaction(STORE_NAME, 'readonly');
       const dataFromStore = await tx.objectStore(STORE_NAME).getAll();
+      await tx.done;
 
       // Format IndexedDB data
       const serializedData = dataFromStore.map((e) => ({
@@ -132,27 +133,8 @@ const kHubSlice = createSlice({
     incrementSelectionResetToken(state) {
       state.selectionResetToken += 1;
     },
-  extraReducers: (builder) => {
-    builder
-      // Handle fetchKHubFiles pending
-      .addCase(fetchKHubFiles.pending, (state) => {
-        state.isFetchingFiles = true;
-        state.fetchFilesError = null;
-      })
-      // Handle fetchKHubFiles fulfilled
-      .addCase(fetchKHubFiles.fulfilled, (state, action) => {
-        state.isFetchingFiles = false;
-        state.tableData = action.payload;
-        state.fetchFilesError = null;
-      })
-      // Handle fetchKHubFiles rejected
-      .addCase(fetchKHubFiles.rejected, (state, action) => {
-        state.isFetchingFiles = false;
-        state.fetchFilesError = action.payload;
-        state.tableData = [];
-      });
   },
-  extraReducers: (builder) => {
+  extraReducers: (builder) => {  // ✅ CORRECT - at same level as reducers
     builder
       // Handle fetchKHubFiles pending
       .addCase(fetchKHubFiles.pending, (state) => {

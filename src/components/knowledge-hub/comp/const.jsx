@@ -3,7 +3,7 @@ import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import apiClient from '@/lib/apiClient';
 import { setResource, setTabValue, toggleModal } from '@/redux/slices/kHubSlice';
 import { logIfNotProd } from '@/utils';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, Command, Delete } from 'lucide-react';
 import { toast } from 'sonner';
 import { tabsList } from './tabs-list';
 import { queryClient } from '@/lib/queryUtils';
@@ -13,7 +13,7 @@ export const sortObj = {
   desc: <ArrowUp className="h-4" />,
 };
 
-function handleViewOrEdit(info, dispatch, mode) {
+export function handleViewOrEdit(info, dispatch, mode) {
   dispatch(setResource(info.row.original));
   dispatch(setTabValue(tabsList[3].val));
 
@@ -53,7 +53,7 @@ export const POPOVER_BTNS = [
         </span>
       </>
     ),
-    onClick: async (info) => await handleDel(info.row.original.id),
+    onClick: async (info) => await deleteKnowledgeHub(info.row.original.id),
     className: 'flex justify-between w-full border-0 rounded-none py-0',
   },
 ];
