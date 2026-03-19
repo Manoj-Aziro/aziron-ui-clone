@@ -30,12 +30,19 @@ export function DynamicForm({ label, valObj, required, form }) {
   const isRequired = required?.includes(label);
 
   let registrationObj = {};
+  let rules = {};
   if (isRequired) {
-    registrationObj = form?.register(label, {
+    rules = {
       required: `${formatLabel(label)} is required`,
-    });
-  } else {
-    registrationObj = form?.register(label);
+    };
+  }
+
+  if (enumArr?.length === 0 || !enumArr) {
+    if (isRequired) {
+      registrationObj = form?.register(label, rules);
+    } else {
+      registrationObj = form?.register(label);
+    }
   }
 
   if (!xPreconfigured) {
@@ -58,6 +65,7 @@ export function DynamicForm({ label, valObj, required, form }) {
         {...registrationObj}
         formState={form?.formState}
         control={form?.control}
+        rules={rules}
       />
 
       {description && <p className="text-xs text-muted-foreground">{description}</p>}
@@ -102,13 +110,9 @@ function SelComp({ enumArr, formState, control, name, defaultValue }) {
       <Controller
         name={name}
         control={control}
-        defaultValue={defaultValue || ''}
+        defaultValue={defaultValue ?? ''}
         render={({ field }) => (
-          <Select
-            onValueChange={field.onChange}
-            value={field.value}
-            className="w-full border-primary"
-          >
+          <Select onValueChange={field.onChange} value={field.value}>
             <SelectTrigger className="w-full data-[state=open]:ring-1 data-[state=open]:ring-primary">
               <SelectValue placeholder="Select an option" />
             </SelectTrigger>

@@ -106,12 +106,6 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
 
                   <Flex className="flex-col gap-4">
                     {Object.entries(schema?.schema?.properties || {}).map(([label, valObj]) => {
-                      console.log(
-                        'Rendering DynamicForm for label:',
-                        label,
-                        'with valObj:',
-                        valObj
-                      );
                       return (
                         <DynamicForm
                           key={label}
