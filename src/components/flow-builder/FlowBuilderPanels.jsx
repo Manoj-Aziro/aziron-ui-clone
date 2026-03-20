@@ -10,7 +10,6 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 
@@ -48,6 +47,10 @@ export const FlowBuilderTopBar = memo(function FlowBuilderTopBar({
 }) {
   const canSelectVersion =
     Array.isArray(versions) && versions.length > 0 && typeof onVersionChange === 'function';
+  const selectedVersionOption = canSelectVersion
+    ? versions.find((version) => String(version.value) === String(selectedVersion))
+    : null;
+  const selectedVersionLabel = selectedVersionOption?.shortLabel || flowVersionLabel;
 
   return (
     <div className="flex justify-between p-3 border-b border-border">
@@ -101,17 +104,26 @@ export const FlowBuilderTopBar = memo(function FlowBuilderTopBar({
               onValueChange={onVersionChange}
               disabled={isVersionLoading}
             >
-              <SelectTrigger className="h-8 px-2 text-xs">
-                <SelectValue placeholder={isVersionLoading ? 'Loading...' : 'Select'} />
+              <SelectTrigger className="h-8 min-w-[150px] max-w-[220px] px-2 text-xs">
+                <span className="truncate">
+                  {selectedVersionLabel || (isVersionLoading ? 'Loading...' : 'Select')}
+                </span>
               </SelectTrigger>
               <SelectContent>
                 {versions.map((version) => (
                   <SelectItem
                     key={String(version.value)}
                     value={String(version.value)}
-                    className="text-xs"
+                    className="py-2 text-xs"
                   >
-                    {version.label}
+                    <div className="flex w-full items-center justify-between gap-3">
+                      <span className="truncate">{version.shortLabel || version.label}</span>
+                      {version.createdAtLabel ? (
+                        <span className="shrink-0 text-[10px] text-muted-foreground">
+                          {version.createdAtLabel}
+                        </span>
+                      ) : null}
+                    </div>
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -175,6 +187,8 @@ FlowBuilderTopBar.propTypes = {
     PropTypes.shape({
       value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
       label: PropTypes.string.isRequired,
+      shortLabel: PropTypes.string,
+      createdAtLabel: PropTypes.string,
     })
   ),
   selectedVersion: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),

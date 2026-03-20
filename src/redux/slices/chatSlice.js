@@ -1530,7 +1530,13 @@ const chatSlice = createSlice({
         agentId,
         executionId = null,
         flowStatus = 'idle',
+        currentNode = '',
+        progress = null,
+        nodeStatuses = {},
+        nodeDetails = {},
         events = [],
+        lastEventType = null,
+        updatedAt = null,
       } = action.payload ?? {};
       if (!agentId) {
         return;
@@ -1538,73 +1544,20 @@ const chatSlice = createSlice({
 
       const agentState = ensureAgentState(state, agentId);
       const nowIso = new Date().toISOString();
-      const safeEvents = Array.isArray(events) ? events : [];
-      const nodeStatuses = {};
-      const nodeDetails = {};
-      let currentNode = '';
-      let lastEventType = null;
-      let updatedAt = nowIso;
-
-      const normalizedEvents = safeEvents.map((event, index) => {
-        const eventType = event?.eventType || event?.event_type || '';
-        const nodeId = event?.nodeId || event?.node_id || '';
-        const nodeName = event?.nodeName || event?.node_name || '';
-        const nodeType = event?.nodeType || event?.node_type || '';
-        const priority = event?.priority || 'low';
-        const timestamp = event?.timestamp || nowIso;
-        const eventId = event?.id || `${timestamp}-${eventType || 'event'}-${nodeId || index}`;
-        const nodeInput = event?.nodeInput;
-        const nodeOutput = event?.nodeOutput;
-        const nodeStatus =
-          event?.nodeStatus || mapFlowNodeStatusFromEventType(eventType, nodeStatuses[nodeId]);
-
-        if (nodeId && nodeStatus) {
-          nodeStatuses[nodeId] = nodeStatus;
-          nodeDetails[nodeId] = {
-            ...nodeDetails[nodeId],
-            eventId,
-            executionId: executionId || null,
-            eventType,
-            nodeId,
-            nodeName,
-            nodeType,
-            priority,
-            flowStatus,
-            timestamp,
-            ...(nodeInput !== undefined ? { nodeInput } : {}),
-            ...(nodeOutput !== undefined ? { nodeOutput } : {}),
-          };
-          currentNode = nodeId;
-        }
-
-        lastEventType = eventType || lastEventType;
-        updatedAt = timestamp || updatedAt;
-
-        return {
-          id: eventId,
-          executionId: executionId || null,
-          eventType,
-          nodeId,
-          nodeName,
-          nodeType,
-          priority,
-          flowStatus,
-          timestamp,
-          ...(nodeInput !== undefined ? { nodeInput } : {}),
-          ...(nodeOutput !== undefined ? { nodeOutput } : {}),
-        };
-      });
+      const safeEvents = Array.isArray(events) ? events.slice(-150) : [];
 
       agentState.flowExecution = {
+        ...createInitialFlowExecutionState(),
         executionId,
         flowStatus,
-        currentNode,
-        progress: null,
-        nodeStatuses,
-        nodeDetails,
-        events: normalizedEvents.slice(-150),
-        lastEventType,
-        updatedAt,
+        currentNode: currentNode ? String(currentNode) : '',
+        progress: progress && typeof progress === 'object' ? progress : null,
+        nodeStatuses: nodeStatuses && typeof nodeStatuses === 'object' ? nodeStatuses : {},
+        nodeDetails: nodeDetails && typeof nodeDetails === 'object' ? nodeDetails : {},
+        events: safeEvents,
+        lastEventType: lastEventType || safeEvents.at(-1)?.eventType || null,
+        updatedAt: updatedAt || nowIso,
+        awaitingApproval: null,
       };
     },
     resetChat(state, action) {

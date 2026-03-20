@@ -304,20 +304,20 @@ function Flows() {
                 {/* <p>version</p> */}
                 <Button
                   variant="outline"
-                  size="icon"
-                  className="h-9 w-9 px-6 text-sm font-normal"
+                  size="sm"
+                  className="h-auto min-h-9 min-w-[150px] max-w-[220px] px-3 py-1.5 text-left text-xs font-normal leading-tight"
                   type="button"
                   aria-label="Select version"
                   disabled={flowHeaderConfig.isVersionLoading}
                 >
-                  {
-                    flowHeaderConfig.versions.find(
+                  <span className="block truncate">
+                    {flowHeaderConfig.versions.find(
                       (v) => String(v.value) === String(flowHeaderConfig.selectedVersion)
-                    )?.label
-                  }
+                    )?.shortLabel ?? flowHeaderConfig.flowVersionLabel}
+                  </span>
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="start" className="p-0 w-24 max-h-52 overflow-y-auto">
+              <PopoverContent align="start" className="p-0 w-[220px] max-h-60 overflow-y-auto">
                 <div className="">
                   {flowHeaderConfig.versions.map((version) => {
                     const isActive =
@@ -327,10 +327,19 @@ function Flows() {
                       <Button
                         variant={isActive ? 'secondary' : 'ghost'}
                         key={String(version.value)}
-                        className={`w-full text-sm rounded text-left px-3 py-1.5 ${isActive ? 'bg-primary text-primary-foreground font-semibold' : 'hover:bg-muted hover:text-foreground'}`}
+                        className={`h-auto w-full justify-start rounded px-3 py-2 text-left text-xs leading-tight ${isActive ? 'bg-accent font-semibold text-accent-foreground' : 'text-foreground hover:bg-accent hover:text-accent-foreground'}`}
                         onClick={() => flowHeaderConfig.onVersionChange(String(version.value))}
                       >
-                        {version.label}
+                        <span className="flex w-full items-center justify-between gap-3">
+                          <span className="truncate">{version.shortLabel || version.label}</span>
+                          {version.createdAtLabel ? (
+                            <span
+                              className={`shrink-0 text-[10px] ${isActive ? 'text-accent-foreground/70' : 'text-muted-foreground'}`}
+                            >
+                              {version.createdAtLabel}
+                            </span>
+                          ) : null}
+                        </span>
                       </Button>
                     );
                   })}
