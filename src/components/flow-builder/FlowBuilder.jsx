@@ -40,7 +40,6 @@ import {
   analyzeDependencies,
   evaluateFormulaExpression,
   buildNodeDataFromSelection,
-  resolveConnectionHandles,
   MIN_HORIZONTAL_NODE_GAP,
   WRAP_ROW_GAP,
   WRAP_AFTER_COLUMNS,
@@ -1137,6 +1136,7 @@ function FlowBuilderCanvas({
     const nodeById = new Map(nodes.map((node) => [node.id, node]));
     const autoSourceHandles = new Set(['source', 'source-left', 'source-top', 'source-bottom']);
     const autoTargetHandles = new Set(['target', 'target-right', 'target-top', 'target-bottom']);
+    const semanticSourceHandles = new Set(['true', 'false', 'approved', 'rejected']);
     const rowBreakThreshold = Math.max(72, Math.round(WRAP_ROW_GAP * 0.48));
 
     const getNodeCenter = (node) => {
@@ -1161,9 +1161,12 @@ function FlowBuilderCanvas({
         edgeStatus = 'failed';
       }
 
-      const resolvedHandles = resolveConnectionHandles(edge, nodeById);
-      let sourceHandle = resolvedHandles.sourceHandle || 'source';
-      let targetHandle = resolvedHandles.targetHandle || 'target';
+      let sourceHandle = edge.sourceHandle || 'source';
+      let targetHandle = edge.targetHandle || 'target';
+
+      if (semanticSourceHandles.has(sourceHandle) && autoTargetHandles.has(targetHandle)) {
+        sourceHandle = 'source';
+      }
 
       const isSourceAutoHandle = autoSourceHandles.has(sourceHandle);
       const isTargetAutoHandle = autoTargetHandles.has(targetHandle);
@@ -1211,7 +1214,7 @@ function FlowBuilderCanvas({
     () => {
       const connectedSourceHandlesByNode = new Map();
 
-      decoratedEdges.forEach((edge) => {
+      edges.forEach((edge) => {
         const sourceNodeId = String(edge?.source || '');
         const sourceHandle = String(edge?.sourceHandle || '').trim();
 
@@ -1242,7 +1245,7 @@ function FlowBuilderCanvas({
       }));
     },
     [
-      decoratedEdges,
+      edges,
       nodes,
       handleDeleteNode,
       handleCopyNode,
