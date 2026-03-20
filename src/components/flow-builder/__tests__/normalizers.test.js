@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildFlowEdgeStatusMap,
+  getFlowEdgeStatus,
   normalizeExecutionConversationPayload,
   normalizeExecutionDetailToFlowSnapshot,
   normalizeFlowExecutionHistory,
@@ -236,6 +238,70 @@ describe('flow normalizers', () => {
       restart_pod: 'Idle',
     });
     expect(normalized.events).toEqual([]);
+  });
+
+  it('keeps edges idle until the target node becomes active in the resumed stream', () => {
+    expect(getFlowEdgeStatus('Idle')).toBe('idle');
+    expect(getFlowEdgeStatus(undefined)).toBe('idle');
+    expect(getFlowEdgeStatus('Executing')).toBe('executing');
+    expect(getFlowEdgeStatus('Completed')).toBe('completed');
+    expect(getFlowEdgeStatus('Failed')).toBe('failed');
+  });
+
+  it('tracks only the traversed incoming edge for resumed multi-input targets', () => {
+    const edgeStatusMap = buildFlowEdgeStatusMap({
+      edges: [
+        { source: 'check_auto_remediable', target: 'restart_pod' },
+        { source: 'request_approval', target: 'restart_pod' },
+      ],
+      events: [
+        {
+          eventType: 'node_completed',
+          nodeId: 'request_approval',
+        },
+        {
+          eventType: 'execution_resumed',
+          prevNodeId: 'request_approval',
+          nodeId: 'restart_pod',
+        },
+        {
+          eventType: 'node_started',
+          nodeId: 'restart_pod',
+        },
+      ],
+    });
+
+    expect(edgeStatusMap).toEqual({
+      'request_approval::restart_pod': 'executing',
+    });
+  });
+
+  it('marks the traversed incoming edge completed when the resumed node completes', () => {
+    const edgeStatusMap = buildFlowEdgeStatusMap({
+      edges: [
+        { source: 'check_auto_remediable', target: 'restart_pod' },
+        { source: 'request_approval', target: 'restart_pod' },
+      ],
+      events: [
+        {
+          eventType: 'execution_resumed',
+          prevNodeId: 'request_approval',
+          nodeId: 'restart_pod',
+        },
+        {
+          eventType: 'node_started',
+          nodeId: 'restart_pod',
+        },
+        {
+          eventType: 'node_completed',
+          nodeId: 'restart_pod',
+        },
+      ],
+    });
+
+    expect(edgeStatusMap).toEqual({
+      'request_approval::restart_pod': 'completed',
+    });
   });
 });
 

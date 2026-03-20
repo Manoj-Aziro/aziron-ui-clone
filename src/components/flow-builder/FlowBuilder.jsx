@@ -48,6 +48,7 @@ import { nodeTypes, edgeTypes } from './FlowNodes';
 import { useFlowVersions } from './useFlowVersions';
 import { useFlowExecutionHistory } from './useFlowExecutionHistory';
 import { useFlowNodeSync } from './useFlowNodeSync';
+import { buildFlowEdgeStatusMap, getFlowEdgeStatus } from './normalizers';
 
 import './flow-builder.css';
 
@@ -322,23 +323,20 @@ function FlowBuilderCanvas({
   const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
     useFlowNodeSync({ flowExecution, setNodes, setSelectedNode });
 
-  const flowVersionLabel = useMemo(
-    () => {
-      if (!flowId) {
-        return 'Draft';
-      }
+  const flowVersionLabel = useMemo(() => {
+    if (!flowId) {
+      return 'Draft';
+    }
 
-      const selectedVersionOption = availableVersions.find(
-        (versionOption) => versionOption.value === String(selectedVersion)
-      );
-      if (selectedVersionOption?.label) {
-        return selectedVersionOption.label;
-      }
+    const selectedVersionOption = availableVersions.find(
+      (versionOption) => versionOption.value === String(selectedVersion)
+    );
+    if (selectedVersionOption?.label) {
+      return selectedVersionOption.label;
+    }
 
-      return selectedVersion ? `v${selectedVersion}` : `v${flowMetadata.version || '1.0.0'}`;
-    },
-    [availableVersions, flowId, selectedVersion, flowMetadata.version]
-  );
+    return selectedVersion ? `v${selectedVersion}` : `v${flowMetadata.version || '1.0.0'}`;
+  }, [availableVersions, flowId, selectedVersion, flowMetadata.version]);
 
   // Step-by-step debug execution handler
   const handleDebugStep = useCallback(async () => {
@@ -1142,10 +1140,32 @@ function FlowBuilderCanvas({
 
   const decoratedEdges = useMemo(() => {
     const nodeById = new Map(nodes.map((node) => [node.id, node]));
+    const edgeStatusByPath = buildFlowEdgeStatusMap({
+      edges,
+      events: flowExecution?.events,
+    });
+    const incomingEdgeCountByTarget = new Map();
+    const targetsWithTrackedPath = new Set(
+      Object.keys(edgeStatusByPath)
+        .map((edgePathKey) => edgePathKey.split('::')[1] || '')
+        .filter(Boolean)
+    );
     const autoSourceHandles = new Set(['source', 'source-left', 'source-top', 'source-bottom']);
     const autoTargetHandles = new Set(['target', 'target-right', 'target-top', 'target-bottom']);
     const semanticSourceHandles = new Set(['true', 'false', 'approved', 'rejected']);
     const rowBreakThreshold = Math.max(72, Math.round(WRAP_ROW_GAP * 0.48));
+
+    edges.forEach((edge) => {
+      const targetNodeId = String(edge?.target || '').trim();
+      if (!targetNodeId) {
+        return;
+      }
+
+      incomingEdgeCountByTarget.set(
+        targetNodeId,
+        (incomingEdgeCountByTarget.get(targetNodeId) || 0) + 1
+      );
+    });
 
     const getNodeCenter = (node) => {
       const width = node?.measured?.width || node?.width || 220;
@@ -1159,15 +1179,15 @@ function FlowBuilderCanvas({
     return edges.map((edge) => {
       const sourceNode = nodeById.get(edge.source);
       const targetNode = nodes.find((n) => n.id === edge.target);
-
-      let edgeStatus = 'idle';
-      if (targetNode?.data?.status === 'Executing') {
-        edgeStatus = 'executing';
-      } else if (targetNode?.data?.status === 'Completed') {
-        edgeStatus = 'completed';
-      } else if (targetNode?.data?.status === 'Failed') {
-        edgeStatus = 'failed';
-      }
+      const edgePathKey = `${String(edge?.source || '').trim()}::${String(edge?.target || '').trim()}`;
+      const targetNodeId = String(edge?.target || '').trim();
+      const hasTrackedIncomingPath = targetsWithTrackedPath.has(targetNodeId);
+      const hasMultipleIncomingEdges = (incomingEdgeCountByTarget.get(targetNodeId) || 0) > 1;
+      const edgeStatus =
+        edgeStatusByPath[edgePathKey] ||
+        (hasTrackedIncomingPath && hasMultipleIncomingEdges
+          ? 'idle'
+          : getFlowEdgeStatus(targetNode?.data?.status));
 
       let sourceHandle = edge.sourceHandle || 'source';
       let targetHandle = edge.targetHandle || 'target';
@@ -1216,7 +1236,7 @@ function FlowBuilderCanvas({
         },
       };
     });
-  }, [edges, nodes, isExecuting, handleOpenAddNodeModal]);
+  }, [edges, nodes, isExecuting, handleOpenAddNodeModal, flowExecution?.events]);
 
   const decoratedNodes = useMemo(() => {
     const connectedSourceHandlesByNode = new Map();

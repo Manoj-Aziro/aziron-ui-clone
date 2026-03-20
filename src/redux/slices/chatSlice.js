@@ -76,6 +76,22 @@ const mapFlowNodeStatusFromEventType = (eventType, existingStatus) => {
   }
 };
 
+const isActiveFlowNodeEvent = (eventType) =>
+  ['node_started', 'input_required', 'execution_resumed'].includes(String(eventType || '').trim());
+
+const resolveCurrentFlowNode = ({ status, eventType, nodeId, existingCurrentNode }) => {
+  const currentNodeFromStatus = status?.current_node || status?.currentNode || '';
+  if (currentNodeFromStatus) {
+    return currentNodeFromStatus;
+  }
+
+  if (nodeId && isActiveFlowNodeEvent(eventType)) {
+    return nodeId;
+  }
+
+  return existingCurrentNode || '';
+};
+
 const tryParseJson = (value) => {
   if (typeof value !== 'string') return null;
   try {
@@ -482,12 +498,7 @@ export const resumeFlowExecution = createAsyncThunk(
                   dispatch(
                     recordFlowExecutionEvent({
                       agentId,
-                      event: {
-                        type: eventType,
-                        node_id: parsed.event.node_id,
-                        node_name: parsed.event.node_name || '',
-                        execution_id: parsed.execution_id,
-                      },
+                      event: parsed,
                     })
                   );
                 }
@@ -505,12 +516,7 @@ export const resumeFlowExecution = createAsyncThunk(
                   dispatch(
                     recordFlowExecutionEvent({
                       agentId,
-                      event: {
-                        type: parsed.event?.type || 'node_completed',
-                        node_id: parsed.event.node_id,
-                        node_name: parsed.event.node_name || '',
-                        execution_id: parsed.execution_id,
-                      },
+                      event: parsed,
                     })
                   );
                 }
@@ -1192,6 +1198,8 @@ const chatSlice = createSlice({
       const nodeId = event?.event?.node_id || event?.node_id || '';
       const nodeName = event?.event?.node_name || event?.node_name || '';
       const nodeType = event?.event?.node_type || event?.node_type || '';
+      const prevNodeId =
+        event?.event?.prev_node_id || event?.prev_node_id || event?.event?.prevNodeId || '';
       const priority = event?.event?.priority || event?.priority || 'low';
       const streamEventPayload = event?.event && typeof event.event === 'object' ? event.event : {};
       const hasNodeInput =
@@ -1216,8 +1224,12 @@ const chatSlice = createSlice({
 
       flowExecution.executionId = executionId || flowExecution.executionId;
       flowExecution.flowStatus = flowStatus;
-      flowExecution.currentNode =
-        status?.current_node || status?.currentNode || nodeId || flowExecution.currentNode || '';
+      flowExecution.currentNode = resolveCurrentFlowNode({
+        status,
+        eventType,
+        nodeId,
+        existingCurrentNode: flowExecution.currentNode,
+      });
       flowExecution.progress = status?.progress || flowExecution.progress;
       flowExecution.lastEventType = eventType;
       flowExecution.updatedAt = timestamp;
@@ -1235,6 +1247,7 @@ const chatSlice = createSlice({
         id: eventId,
         executionId: executionId || flowExecution.executionId || null,
         eventType,
+        prevNodeId,
         nodeId,
         nodeName,
         nodeType,
@@ -1256,6 +1269,7 @@ const chatSlice = createSlice({
           eventId,
           executionId: executionId || flowExecution.executionId || null,
           eventType,
+          prevNodeId,
           nodeId,
           nodeName: nodeName || existingNodeDetails.nodeName || '',
           nodeType: nodeType || existingNodeDetails.nodeType || '',
@@ -1792,9 +1806,8 @@ const chatSlice = createSlice({
         const agentState = ensureAgentState(state, agentId);
         if (agentState.flowExecution) {
           agentState.flowExecution.awaitingApproval = awaitingApproval;
-          if (nodeId) {
+          if (nodeId && agentState.flowExecution.nodeStatuses?.[nodeId] === 'Executing') {
             agentState.flowExecution.nodeStatuses[nodeId] = 'Completed';
-            agentState.flowExecution.flowStatus = 'running';
           }
         }
         agentState.status = awaitingApproval ? 'idle' : 'succeeded';

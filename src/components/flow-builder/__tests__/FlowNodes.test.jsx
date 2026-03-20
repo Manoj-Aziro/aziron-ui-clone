@@ -106,7 +106,84 @@ describe('BaseNode if_else handles', () => {
 
     expect(container.querySelector('[data-handleid="approved"]')).not.toBeNull();
     expect(container.querySelector('[data-handleid="rejected"]')).not.toBeNull();
+    expect(container.querySelector('[data-handleid="source"]')).not.toBeNull();
+    expect(container.querySelector('[data-handleid="source-left"]')).not.toBeNull();
+    expect(container.querySelector('[data-handleid="source-top"]')).not.toBeNull();
+    expect(container.querySelector('[data-handleid="source-bottom"]')).not.toBeNull();
     expect(container.textContent).toContain('Approve');
     expect(container.textContent).toContain('Reject');
+  });
+
+  it('maps a generic source port to the correct human approval branch using node positions', () => {
+    const backendFlow = {
+      id: 'flow-approval-fallback',
+      name: 'Approval Flow Fallback',
+      start_node: 'approval',
+      nodes: [
+        {
+          id: 'approval',
+          type: 'human_approval',
+          name: 'Approval',
+          config: {
+            message: 'Approve or reject',
+          },
+          position: { x: 100, y: 100 },
+        },
+        {
+          id: 'restart',
+          type: 'agent_call',
+          name: 'Restart',
+          position: { x: 360, y: 100 },
+        },
+        {
+          id: 'reject_notice',
+          type: 'notification',
+          name: 'Rejected',
+          position: { x: 120, y: 320 },
+        },
+      ],
+      connections: [
+        {
+          id: 'conn-approved-fallback',
+          source_node: 'approval',
+          source_port: 'source',
+          target_node: 'restart',
+        },
+        {
+          id: 'conn-rejected-fallback',
+          source_node: 'approval',
+          source_port: 'source',
+          target_node: 'reject_notice',
+        },
+      ],
+    };
+
+    const convertedFlow = convertBackendFlowToReactFlow(backendFlow);
+
+    expect(convertedFlow.edges.map((edge) => edge.sourceHandle)).toEqual(['approved', 'rejected']);
+    expect(convertedFlow.edges.map((edge) => edge.data.label)).toEqual(['Approve', 'Reject']);
+  });
+
+  it('hides node-side branch labels when the branch already has a linked edge', () => {
+    const { container } = render(
+      <ReactFlowProvider>
+        <BaseNode
+          data={{
+            label: 'Approval',
+            nodeType: 'human_approval',
+            status: 'Idle',
+            showSourceHandle: true,
+            showTargetHandle: true,
+            connectedSourceHandles: ['approved'],
+          }}
+          selected={false}
+        />
+      </ReactFlowProvider>
+    );
+
+    expect(container.textContent).not.toContain('Approve');
+    expect(container.textContent).toContain('Reject');
+    expect(container.querySelector('[data-handleid="approved"]')).not.toBeNull();
+    expect(container.querySelector('[data-handleid="rejected"]')).not.toBeNull();
   });
 });
