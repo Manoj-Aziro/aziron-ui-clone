@@ -70,7 +70,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   }, [flowEvents, hasLogs]);
 
   return (
-    <section className="flow-builder__execution-history-dock">
+    <section>
       <Accordion
         type="single"
         collapsible
@@ -84,10 +84,10 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
       >
         <AccordionItem
           value="execution-history"
-          className="flow-builder__execution-history-item flex flex-col flex-1"
+          className="flow-builder__execution-history-item flex flex-col flex-1 h-2"
         >
           {/* Entire header clickable */}
-          <AccordionTrigger className="flow-builder__execution-history-header flex items-center justify-between cursor-pointer px-2 py-2 hover:no-underline">
+          <AccordionTrigger className="flex items-center justify-between cursor-pointer px-2 py-0 hover:no-underline bg-card">
             <div className="flex items-center gap-4 text-[11px]">
               <span
                 type="button"
