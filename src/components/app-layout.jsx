@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
+import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import {
   Breadcrumb,
@@ -42,8 +43,6 @@ export function useHeaderActions() {
       setHeaderRightContent: () => {},
       breadcrumbOverride: null,
       setBreadcrumbOverride: () => {},
-      hideAppHeader: false,
-      setHideAppHeader: () => {},
     };
   }
 
@@ -86,7 +85,6 @@ export function AppLayout({ children }) {
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(false);
   const [headerRightContent, setHeaderRightContent] = useState(null);
   const [breadcrumbOverride, setBreadcrumbOverride] = useState(null);
-  const [hideAppHeader, setHideAppHeader] = useState(false);
 
   const openCreateAgentDialog = useCallback(() => {
     navigate({ pathname: '/create-agent', search: `?back=${location.pathname}` });
@@ -125,7 +123,6 @@ export function AppLayout({ children }) {
   useEffect(() => {
     setHeaderRightContent(null);
     setBreadcrumbOverride(null);
-    setHideAppHeader(false);
   }, [pathname]);
 
   const agentSidebarContextValue = useMemo(
@@ -166,8 +163,6 @@ export function AppLayout({ children }) {
           setHeaderRightContent,
           breadcrumbOverride,
           setBreadcrumbOverride,
-          hideAppHeader,
-          setHideAppHeader,
         }}
       >
         <SidebarProvider
@@ -177,64 +172,56 @@ export function AppLayout({ children }) {
         >
           <SidebarLeft />
           <SidebarInset className={cn('min-h-0 overflow-hidden')}>
-            <div
-              aria-hidden={hideAppHeader}
-              className={cn(
-                'flex h-full overflow-hidden transition-[max-height,opacity,transform] duration-200 ease-out motion-reduce:transform-none motion-reduce:transition-none',
-                hideAppHeader ? 'pointer-events-none max-h-0 -translate-y-2 opacity-0' : ''
-              )}
-            >
-              {breadcrumbItems && breadcrumbItems.length > 0 && (
-                <header className="flex items-center gap-2 border-b px-4 py-2">
-                  <div className="flex flex-1 items-center gap-3">
-                    <div className="flex flex-1 items-center justify-between gap-3">
-                      <div className="flex flex-col gap-1">
-                        <Breadcrumb>
-                          <BreadcrumbList>
-                            {breadcrumbItems?.map((item, index) => {
-                              const key = `${item.title}-${index}`;
-                              const isLast = index === breadcrumbItems.length - 1;
-                              const overrideNode = isLast ? breadcrumbOverride?.node : null;
-                              const effectiveTitle =
-                                isLast && breadcrumbOverride?.title
-                                  ? breadcrumbOverride.title
-                                  : item.title;
+            <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+              <header className="flex items-center gap-2 border-b px-4 py-2">
+                <div className="flex flex-1 items-center gap-3">
+                  <SidebarCollapseToggle />
+                  <div className="flex flex-1 items-center justify-between gap-3">
+                    <div className="flex flex-col gap-1">
+                      <Breadcrumb>
+                        <BreadcrumbList>
+                          {breadcrumbItems?.map((item, index) => {
+                            const key = `${item.title}-${index}`;
+                            const isLast = index === breadcrumbItems.length - 1;
+                            const overrideNode = isLast ? breadcrumbOverride?.node : null;
+                            const effectiveTitle =
+                              isLast && breadcrumbOverride?.title
+                                ? breadcrumbOverride.title
+                                : item.title;
 
-                              return (
-                                <Fragment key={key}>
-                                  <BreadcrumbItem>
-                                    {overrideNode ? (
-                                      overrideNode
-                                    ) : isLast ? (
-                                      <BreadcrumbPage>{effectiveTitle}</BreadcrumbPage>
-                                    ) : item.href ? (
-                                      <Link
-                                        to={item.href}
-                                        className="text-muted-foreground hover:underline"
-                                      >
-                                        {effectiveTitle}
-                                      </Link>
-                                    ) : (
-                                      <span className="text-muted-foreground">
-                                        {effectiveTitle}
-                                      </span>
-                                    )}
-                                  </BreadcrumbItem>
+                            return (
+                              <Fragment key={key}>
+                                <BreadcrumbItem>
+                                  {overrideNode ? (
+                                    overrideNode
+                                  ) : isLast ? (
+                                    <BreadcrumbPage>{effectiveTitle}</BreadcrumbPage>
+                                  ) : item.href ? (
+                                    <Link
+                                      to={item.href}
+                                      className="text-muted-foreground hover:underline"
+                                    >
+                                      {effectiveTitle}
+                                    </Link>
+                                  ) : (
+                                    <span className="text-muted-foreground">{effectiveTitle}</span>
+                                  )}
+                                </BreadcrumbItem>
 
-                                  {!isLast && <BreadcrumbSeparator />}
-                                </Fragment>
-                              );
-                            })}
-                          </BreadcrumbList>
-                        </Breadcrumb>
-                      </div>
-
-                      {/* Right-aligned slot for per-page header controls (e.g. flow header) */}
-                      <div className="flex items-center gap-2">{headerRightContent}</div>
+                                {!isLast && <BreadcrumbSeparator />}
+                              </Fragment>
+                            );
+                          })}
+                        </BreadcrumbList>
+                      </Breadcrumb>
                     </div>
+
+                    {/* Right-aligned slot for per-page header controls (e.g. flow header) */}
+                    <div className="flex items-center gap-2">{headerRightContent}</div>
                   </div>
-                </header>
-              )}
+                </div>
+                <div className="flex items-center gap-2">{/* <ThemeToggle /> */}</div>
+              </header>
               <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
                 <div className="flex-1 overflow-y-auto">{content}</div>
               </div>
