@@ -11,6 +11,7 @@ import {
   useEdgesState,
   useNodesState,
 } from '@xyflow/react';
+import { History } from 'lucide-react';
 import '@xyflow/react/dist/style.css';
 import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
@@ -123,6 +124,8 @@ function FlowBuilderCanvas({
   const [executedNodes, setExecutedNodes] = useState([]);
   const executedSidebarRef = useRef(null);
   const [isExecutingSidebarOpen, setIsExecutingSidebarOpen] = useState(false);
+  const [isExecutionHistoryOpen, setIsExecutionHistoryOpen] = useState(false);
+  const [executionDockView, setExecutionDockView] = useState('logs');
 
   const [flowMetadata, setFlowMetadata] = useState({
     name: DEFAULT_FLOW.name || 'Untitled Flow',
@@ -1477,7 +1480,18 @@ function FlowBuilderCanvas({
                 nodeStrokeWidth={1}
                 maskColor={isDarkFlowTheme ? 'rgba(10, 14, 28, 0.74)' : 'rgba(255, 255, 255, 0.82)'}
               />
-              <Controls className="flow-builder__controls" position="bottom-left" />
+              <Controls className="flow-builder__controls" position="bottom-left">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExecutionDockView('history');
+                    setIsExecutionHistoryOpen(true);
+                  }}
+                  aria-label="Show execution history"
+                >
+                  <History className="h-7 w-6 p-1 mx-auto" />
+                </button>
+              </Controls>
             </ReactFlow>
           </div>
         </section>
@@ -1491,6 +1505,15 @@ function FlowBuilderCanvas({
           isConversationLoading={isExecutionConversationLoading}
           error={executionHistoryError}
           onSelectExecution={handleExecutionSelect}
+          view={executionDockView}
+          open={isExecutionHistoryOpen}
+          onOpenChange={(nextOpen) => {
+            setIsExecutionHistoryOpen(nextOpen);
+            if (!nextOpen) {
+              setExecutionDockView('logs');
+            }
+          }}
+          onViewChange={setExecutionDockView}
         />
       ) : null}
 
