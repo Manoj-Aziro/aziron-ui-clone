@@ -64,6 +64,7 @@ const getExecutionStatusClassName = (status) => {
 
 export const FlowExecutionDock = memo(function FlowExecutionDock({
   executions,
+  flowEvents,
   selectedExecutionId,
   isLoading: _isLoading,
   isConversationLoading,
@@ -71,6 +72,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   onSelectExecution,
 }) {
   const hasExecutions = Array.isArray(executions) && executions.length > 0;
+  const hasLogs = Array.isArray(flowEvents) && flowEvents.length > 0;
 
   const [activeTab, setActiveTab] = useState('');
   const [openItem, setOpenItem] = useState('');
@@ -78,7 +80,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   const logsScrollRef = useRef(null);
 
   useEffect(() => {
-    if (!hasExecutions) {
+    if (!hasExecutions && !hasLogs) {
       return;
     }
 
@@ -88,7 +90,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
     }
 
     container.scrollTop = container.scrollHeight;
-  }, [activeTab, executions, hasExecutions]);
+  }, [activeTab, executions, flowEvents, hasExecutions, hasLogs]);
 
   return (
     <section className="flow-builder__execution-history-dock">
@@ -137,7 +139,10 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
             </div>
 
             <AccordionContent className="flow-builder__execution-history-content">
-              <TabsContent value="history" className="mt-1 min-h-[40vh] max-h-[40vh] overflow-y-auto">
+              <TabsContent
+                value="history"
+                className="mt-1 min-h-[40vh] max-h-[40vh] overflow-y-auto"
+              >
                 <div ref={historyScrollRef} className="overflow-y-auto pr-1 space-y-2">
                   {error ? <p className="flow-builder__execution-history-error">{error}</p> : null}
 
@@ -212,29 +217,50 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                 </div>
               </TabsContent>
 
-              <TabsContent value="logs" className="mt-1 min-h-[40vh] max-h-[40vh]">
+              <TabsContent value="logs" className="mt-1 min-h-[40vh] max-h-[40vh] overflow-y-auto">
                 <div ref={logsScrollRef} className="overflow-y-auto pr-1 text-xs space-y-1">
-                  {!hasExecutions && !error ? (
+                  {!hasLogs && !hasExecutions && !error ? (
                     <p className="flow-builder__execution-history-empty">No logs yet.</p>
                   ) : null}
 
-                  {hasExecutions
-                    ? executions.map((execution, index) => {
-                        const fallbackExecutionId = `execution-${index + 1}`;
-                        const executionIdLabel = execution.id || fallbackExecutionId;
-                        const statusLabel = formatExecutionStatus(execution.status);
-                        const createdAtLabel = formatExecutionTimestamp(execution.createdAt);
+                  {hasLogs
+                    ? flowEvents.map((logEvent, index) => {
+                        const createdAtLabel = formatExecutionTimestamp(logEvent.timestamp);
+                        const eventTypeLabel = logEvent.eventType || 'event';
+                        const nodeLabel = logEvent.nodeName || logEvent.nodeId || 'flow';
+                        const priorityLabel = (logEvent.priority || 'info').toLowerCase();
+                        const messageText =
+                          logEvent.message ||
+                          (logEvent.nodeOutput && logEvent.nodeOutput.message) ||
+                          '';
 
                         return (
                           <p
-                            key={execution.id || fallbackExecutionId}
+                            key={logEvent.id || `flow-log-${index}`}
                             className="font-mono text-[11px] text-muted-foreground"
                           >
-                            [{createdAtLabel}] execution {executionIdLabel} - {statusLabel}
+                            [{createdAtLabel}] ({priorityLabel}) {eventTypeLabel} @ {nodeLabel}
+                            {messageText ? ` - ${messageText}` : ''}
                           </p>
                         );
                       })
-                    : null}
+                    : hasExecutions
+                      ? executions.map((execution, index) => {
+                          const fallbackExecutionId = `execution-${index + 1}`;
+                          const executionIdLabel = execution.id || fallbackExecutionId;
+                          const statusLabel = formatExecutionStatus(execution.status);
+                          const createdAtLabel = formatExecutionTimestamp(execution.createdAt);
+
+                          return (
+                            <p
+                              key={execution.id || fallbackExecutionId}
+                              className="font-mono text-[11px] text-muted-foreground"
+                            >
+                              [{createdAtLabel}] execution {executionIdLabel} - {statusLabel}
+                            </p>
+                          );
+                        })
+                      : null}
                 </div>
               </TabsContent>
             </AccordionContent>
@@ -254,6 +280,17 @@ FlowExecutionDock.propTypes = {
       createdAt: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     })
   ),
+  flowEvents: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      eventType: PropTypes.string,
+      nodeId: PropTypes.string,
+      nodeName: PropTypes.string,
+      priority: PropTypes.string,
+      timestamp: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      message: PropTypes.string,
+    })
+  ),
   selectedExecutionId: PropTypes.string,
   isLoading: PropTypes.bool,
   isConversationLoading: PropTypes.bool,
@@ -263,6 +300,7 @@ FlowExecutionDock.propTypes = {
 
 FlowExecutionDock.defaultProps = {
   executions: [],
+  flowEvents: [],
   selectedExecutionId: null,
   isLoading: false,
   isConversationLoading: false,

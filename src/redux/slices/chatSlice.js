@@ -1193,6 +1193,15 @@ const chatSlice = createSlice({
       const nodeName = event?.event?.node_name || event?.node_name || '';
       const nodeType = event?.event?.node_type || event?.node_type || '';
       const priority = event?.event?.priority || event?.priority || 'low';
+      const rawMessage = event?.message;
+      let messageContent = '';
+      if (typeof rawMessage === 'string') {
+        messageContent = rawMessage;
+      } else if (rawMessage && typeof rawMessage === 'object') {
+        if (typeof rawMessage.content === 'string') {
+          messageContent = rawMessage.content;
+        }
+      }
       const streamEventPayload = event?.event && typeof event.event === 'object' ? event.event : {};
       const hasNodeInput =
         Object.prototype.hasOwnProperty.call(streamEventPayload, 'node_input') ||
@@ -1241,6 +1250,7 @@ const chatSlice = createSlice({
         priority,
         flowStatus,
         timestamp,
+        message: messageContent,
         nodeInput,
         nodeOutput,
       });
@@ -1262,6 +1272,7 @@ const chatSlice = createSlice({
           priority,
           flowStatus,
           timestamp,
+          message: messageContent || existingNodeDetails.message || '',
         };
 
         if (hasNodeInput) {

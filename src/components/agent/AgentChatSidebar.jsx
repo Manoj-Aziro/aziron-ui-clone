@@ -1106,6 +1106,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             headerContent={headerContent}
             headerActions={headerActions}
             showHeader={!isFlowContext}
+            floatingCloseIcon={isFlowContext}
             {...props}
           >
             <div className="flex h-full [container-type:size] [container-style:height]">

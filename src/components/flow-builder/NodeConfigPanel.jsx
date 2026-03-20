@@ -131,18 +131,15 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
     <div className="space-y-3 p-3">
       {/* Node Info */}
       <div>
-        <h3 className="text-lg font-semibold">{node.data?.label || 'Untitled Node'}</h3>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          {node.data?.description || 'No description'}
-        </p>
-        <div className="flex gap-2 mt-1.5">
-          <span className="px-2 py-1 text-xs rounded border bg-background">
-            {node.data?.nodeType || 'Unknown'}
-          </span>
-          <span className="px-2 py-1 text-xs rounded bg-secondary text-secondary-foreground">
+        <h3 className="text-lg font-semibold">
+          {node.data?.label || 'Untitled Node'}
+          <span className="px-2 py-1 text-xs rounded bg-secondary text-secondary-foreground ml-4">
             {node.data?.status || 'Idle'}
           </span>
-        </div>
+        </h3>
+        {node?.data?.description && (
+          <p className="text-sm text-muted-foreground mt-0.5">{node.data.description}</p>
+        )}
       </div>
 
       <Separator />
@@ -205,7 +202,11 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
 
                 {hasStreamOutput && (
                   <div>
-                    <Label className="text-xs">Node Output</Label>
+                    <Label
+                      className={`text-xs ${nodeExecutionDetails?.nodeOutput === undefined ? 'text-destructive' : ''}`}
+                    >
+                      Node Output
+                    </Label>
                     <div className="mt-1 max-h-56 overflow-auto rounded border border-border bg-muted/40 p-1.5 text-[11px] leading-relaxed">
                       <Streamdown
                         className={payloadStreamdownClass}

@@ -52,7 +52,7 @@ import { useFlowNodeSync } from './useFlowNodeSync';
 import './flow-builder.css';
 
 const FLOW_MIN_ZOOM = 0.42;
-const FLOW_INITIAL_FIT_MIN_ZOOM = 0.68;
+const FLOW_INITIAL_FIT_MIN_ZOOM = 0;
 const FLOW_WRAP_START_X = 100;
 const FLOW_WRAP_START_Y = 90;
 const FORMULA_FALLBACK_VALUE = 0;
@@ -1485,6 +1485,7 @@ function FlowBuilderCanvas({
       {flowId ? (
         <FlowExecutionDock
           executions={executionHistory}
+          flowEvents={flowExecution?.events || []}
           selectedExecutionId={selectedExecutionId}
           isLoading={isExecutionHistoryLoading}
           isConversationLoading={isExecutionConversationLoading}
