@@ -67,7 +67,7 @@ import {
 } from '@/utils/conversation-util';
 import { VITAL_EVENTS_GROUPS } from '../../constants';
 import LoadingMessage from '../LoadingMessage';
-import { useAgentSidebar } from '../app-layout';
+import { useAgentSidebar, useHeaderActions } from '../app-layout';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -254,6 +254,7 @@ function groupImportantEvents(messages) {
 
 const AUTO_SCROLL_BOTTOM_THRESHOLD_PX = 48;
 const AUTO_SCROLL_GUARD_MS = 400;
+const QUICK_PROMPTS_TRANSITION_MS = 180;
 
 export function AgentChatSidebar({ agent, onClose, ...props }) {
   const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
@@ -295,6 +296,14 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const [historyLoadingId, setHistoryLoadingId] = useState(null);
   const [historyError, setHistoryError] = useState(null);
   const [isKBHModalOpen, setIsKBHModalOpen] = useState(false);
+  const quickPrompts = useMemo(
+    () => (Array.isArray(agent?.quick_prompts) ? agent.quick_prompts : []),
+    [agent?.quick_prompts]
+  );
+  const shouldShowQuickPrompts =
+    quickPrompts.length > 0 && status !== 'loading' && status !== 'streaming';
+  const [isQuickPromptsMounted, setIsQuickPromptsMounted] = useState(shouldShowQuickPrompts);
+  const [isQuickPromptsVisible, setIsQuickPromptsVisible] = useState(shouldShowQuickPrompts);
   const dragCounterRef = useRef(0);
   const activeRequestRef = useRef(null);
   const autoScrollPausedRef = useRef(false);
@@ -302,6 +311,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const autoScrollTimeoutRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const { setLeftSidebarOpen } = useAgentSidebar();
+  const { setHideAppHeader } = useHeaderActions();
   const isFlowContext = agent?.isFlow === true;
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const [optimisticVaults, setOptimisticVaults] = useState([]);
@@ -318,6 +328,40 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
     return Array.from(vaultMap.values());
   }, [vaultVariables, optimisticVaults]);
+
+  useEffect(() => {
+    const shouldHideAppHeader = isExpanded && !isFlowContext;
+
+    setHideAppHeader(shouldHideAppHeader);
+
+    return () => {
+      setHideAppHeader(false);
+    };
+  }, [isExpanded, isFlowContext, setHideAppHeader]);
+
+  useEffect(() => {
+    if (shouldShowQuickPrompts) {
+      setIsQuickPromptsMounted(true);
+
+      const animationFrame = window.requestAnimationFrame(() => {
+        setIsQuickPromptsVisible(true);
+      });
+
+      return () => {
+        window.cancelAnimationFrame(animationFrame);
+      };
+    }
+
+    setIsQuickPromptsVisible(false);
+
+    const timeoutId = window.setTimeout(() => {
+      setIsQuickPromptsMounted(false);
+    }, QUICK_PROMPTS_TRANSITION_MS);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [shouldShowQuickPrompts]);
 
   // Prepare mention data for lexical-beautiful-mentions
   const mentionData = allVaults.map((vault) => ({
@@ -683,7 +727,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   }
 
   const agentName = agent.name || 'Untitled agent';
-  const quickPrompts = Array.isArray(agent?.quick_prompts) ? agent.quick_prompts : [];
   const avatar = getAgentAvatar(agent);
   const isSending = status === 'loading';
 
@@ -1278,19 +1321,34 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                           </div>
                         </div>
                       )}
-                      {quickPrompts.length > 0 && (
-                        <div className={cn(classes.quickPromptsOuter, 'w-full')}>
-                          <div className={classes.quickPromptsInner}>
-                            <div className="flex flex-wrap gap-2">
-                              {quickPrompts.map((prompt) => (
-                                <button
-                                  key={`${agent.id}-${prompt.label}`}
-                                  onClick={() => handleQuickPromptClick(prompt.prompt)}
-                                  className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
-                                >
-                                  {prompt.label}
-                                </button>
-                              ))}
+                      {isQuickPromptsMounted && (
+                        <div
+                          className={cn(
+                            'w-full overflow-hidden transition-[max-height,opacity] duration-200 ease-out motion-reduce:transition-none',
+                            isQuickPromptsVisible ? 'max-h-48 opacity-100' : 'max-h-0 opacity-0'
+                          )}
+                        >
+                          <div
+                            className={cn(
+                              classes.quickPromptsOuter,
+                              'w-full transform transition-[transform,opacity] duration-200 ease-out motion-reduce:transform-none motion-reduce:transition-none',
+                              isQuickPromptsVisible
+                                ? 'translate-y-0 opacity-100'
+                                : 'translate-y-3 opacity-0'
+                            )}
+                          >
+                            <div className={classes.quickPromptsInner}>
+                              <div className="flex flex-wrap gap-2">
+                                {quickPrompts.map((prompt) => (
+                                  <button
+                                    key={`${agent.id}-${prompt.label}`}
+                                    onClick={() => handleQuickPromptClick(prompt.prompt)}
+                                    className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
+                                  >
+                                    {prompt.label}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           </div>
                         </div>
