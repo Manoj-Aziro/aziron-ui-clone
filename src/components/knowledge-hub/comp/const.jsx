@@ -1,8 +1,9 @@
-import { DATA_EDIT, KHUB_RESOURCES, VIEW_KHUB } from '@/constants';
+import { KHUB_RESOURCES } from '@/constants';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import apiClient from '@/lib/apiClient';
-import { setResource, setTabValue } from '@/redux/slices/kHubSlice';
+import { setResource, setTabValue, toggleModal } from '@/redux/slices/kHubSlice';
 import { logIfNotProd } from '@/utils';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, Command, Delete } from 'lucide-react';
 import { toast } from 'sonner';
 import { tabsList } from './tabs-list';
 import { queryClient } from '@/lib/queryUtils';
@@ -13,14 +14,10 @@ export const sortObj = {
 };
 
 export function handleViewOrEdit(info, dispatch, mode) {
-  const btn = document.getElementById(VIEW_KHUB);
-
-  btn.attributes[DATA_EDIT].value = mode;
-
   dispatch(setResource(info.row.original));
-  dispatch(setTabValue(tabsList[1].val));
+  dispatch(setTabValue(tabsList[3].val));
 
-  btn.click();
+  dispatch(toggleModal(mode));
 }
 
 export async function deleteKnowledgeHub(id) {
@@ -34,6 +31,29 @@ export async function deleteKnowledgeHub(id) {
     const msg = 'Failed to delete the knowledge hub';
     toast.error(msg);
     logIfNotProd(msg, err.message);
-    throw err;
   }
 }
+
+export const POPOVER_BTNS = [
+  {
+    key: 'edit',
+    label: 'Edit',
+    onClick: (info, dispatch) => handleViewOrEdit(info, dispatch, FILE_UPLOAD_MODE.EDIT),
+    className:
+      'w-full justify-start gap-0 pb-2 text-start border-b border-border border-x-0 rounded-none border-t-0',
+  },
+  {
+    key: 'delete',
+    label: (
+      <>
+        <span className="text-destructive ">Delete</span>
+        <span className="flex gap-1">
+          <Command size={16} className="mt-0.5" />
+          <Delete size={16} className="mt-0.5" />
+        </span>
+      </>
+    ),
+    onClick: async (info) => await deleteKnowledgeHub(info.row.original.id),
+    className: 'flex justify-between w-full border-0 rounded-none py-0',
+  },
+];

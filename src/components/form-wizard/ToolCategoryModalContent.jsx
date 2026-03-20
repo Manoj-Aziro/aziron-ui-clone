@@ -6,6 +6,7 @@ import { ToolsList } from './ToolsList';
 import { useDispatch } from 'react-redux';
 import { setToolsCat } from '@/redux/slices/createAgentSlice';
 import { toast } from 'sonner';
+import Flex from '../ui/flex';
 
 function createDefVals(schemaArr) {
   const defVals = {};
@@ -101,18 +102,25 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
 
               return (
                 <div key={schema?.name} className="space-y-1">
-                  {Object.entries(properties).map(([label, valObj]) => (
-                    <DynamicForm
-                      key={label}
-                      label={label}
-                      valObj={valObj}
-                      required={schema?.schema?.required}
-                      form={form}
-                    />
-                  ))}
+                  {/* <p className="text-sm font-medium text-foreground">{formatLabel(schema?.name)}</p>*/}
+
+                  <Flex className="flex-col gap-4">
+                    {Object.entries(schema?.schema?.properties || {}).map(([label, valObj]) => {
+                      return (
+                        <DynamicForm
+                          key={label}
+                          label={label}
+                          valObj={valObj}
+                          required={schema?.schema?.required}
+                          form={form}
+                        />
+                      );
+                    })}
+                  </Flex>
                 </div>
               );
             })}
+
           </div>
         </div>
       </div>

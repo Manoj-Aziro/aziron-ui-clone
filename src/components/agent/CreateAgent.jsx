@@ -12,8 +12,10 @@ import { createAgent } from '@/services/apiService';
 import { createContext, useReducer, useState, useCallback, useMemo, useContext } from 'react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { clearToolsCat } from '@/redux/slices/createAgentSlice';
+import { queryClient } from '@/lib/queryUtils';
+import { AGNTS_KEY } from '@/constants/agents-constants';
 
 const CreateAgentWizardContext = createContext(null);
 
@@ -28,6 +30,7 @@ export function useCreateAgentWizard() {
 }
 
 export default function CreateAgent() {
+  const reduxdispatch = useDispatch();
   const { toolsCat } = useSelector((state) => state.createAgent);
   const navigate = useNavigate();
 
@@ -118,8 +121,9 @@ export default function CreateAgent() {
     setIsSubmitting(true);
     try {
       await createAgent(payload);
-      toast.success('Agent created successfully.');
+      queryClient.invalidateQueries({ queryKey: [AGNTS_KEY], refetchType: 'all' });
       navigate('/agents');
+      toast.success('Agent created successfully.');
     } catch (error) {
       const errorMessage =
         error?.response?.data?.message ||
@@ -129,7 +133,7 @@ export default function CreateAgent() {
       toast.error(errorMessage);
     } finally {
       setIsSubmitting(false);
-      dispatch(clearToolsCat());
+      reduxdispatch(clearToolsCat());
     }
   }, [isSubmitting, moveToStep, navigate, state, toolsCat]);
 

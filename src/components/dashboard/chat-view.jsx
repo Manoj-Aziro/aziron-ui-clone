@@ -123,7 +123,7 @@ function ChatView({
                   placeholder="Type your next message..."
                   className="border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
                   mentionData={mentionData}
-                  mentionTrigger="{{"
+                  mentionTriggers={['/', '{{']}
                   menuHeader="Vault Variables"
                   onVaultCreated={onVaultCreated}
                 />

@@ -10,10 +10,11 @@ import Text from '../ui/text';
 import { Textarea } from '../ui/textarea';
 import { tabsList } from './comp/tabs-list';
 import { handleSubmit } from './utils/form-utils';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 
 export default function KhubForm() {
   const dispatch = useDispatch();
-  const { tableData, resource, isLoading } = useSelector((state) => state.kHub);
+  const { tableData, resource, isLoading, isModalOpen: mode } = useSelector((state) => state.kHub);
 
   const [formErrors, setFormErrors] = useState({
     nameErr: '',
@@ -61,7 +62,7 @@ export default function KhubForm() {
             type="button"
             className="flex items-center justify-center gap-1"
             onClick={() => {
-              dispatch(setTabValue(tabsList[1].val));
+              dispatch(setTabValue(tabsList[2].val));
             }}
           >
             <ArrowLeft size={16} strokeWidth={3} className="mt-0.5" />
@@ -71,12 +72,16 @@ export default function KhubForm() {
 
           <Button disabled={isLoading} type="submit" variant="primary">
             {isLoading ? (
-              'Creating...'
+              <>
+                <Check size={16} strokeWidth={3} className="mt-0.5" />
+
+                <span>{mode === FILE_UPLOAD_MODE.ADD ? 'Creating...' : 'Updating...'}</span>
+              </>
             ) : (
               <>
                 <Check size={16} strokeWidth={3} className="mt-0.5" />
 
-                <span>Create</span>
+                <span>{mode === FILE_UPLOAD_MODE.ADD ? 'Create' : 'Update'}</span>
               </>
             )}
           </Button>
