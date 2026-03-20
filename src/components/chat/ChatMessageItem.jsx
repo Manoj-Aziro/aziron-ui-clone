@@ -7,6 +7,7 @@ import { extractDocumentData } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
 import FileMessageBubble from './FileMessageBubble';
+import formatJsonMarkdown from './formatJsonMarkdown';
 import MessageActionBar from './MessageActionBar';
 import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
@@ -60,6 +61,7 @@ export function ChatMessageItem({
   const sender = resolveSender(message);
   const content = resolveContent(message);
   const isAgentMessage = sender === 'agent';
+  const formattedContent = isAgentMessage ? formatJsonMarkdown(content) : content;
   const isError = isAgentMessage && Boolean(message?.error);
   const fileAttachments = Array.isArray(message?.fileAttachments) ? message.fileAttachments : [];
   const hasFileAttachments = !isAgentMessage && fileAttachments.length > 0;
@@ -139,7 +141,7 @@ export function ChatMessageItem({
                   }}
                   shikiTheme={shikiTheme}
                 >
-                  {content}
+                  {formattedContent}
                 </Streamdown>
               </div>
             )

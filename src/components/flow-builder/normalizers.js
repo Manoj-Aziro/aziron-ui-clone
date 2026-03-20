@@ -268,6 +268,102 @@ export const normalizeFlowStatusFromExecution = (statusValue) => {
   return 'idle';
 };
 
+export const getFlowEdgeStatus = (targetNodeStatus) => {
+  switch (String(targetNodeStatus || '').trim()) {
+    case 'Executing':
+      return 'executing';
+    case 'Completed':
+      return 'completed';
+    case 'Failed':
+      return 'failed';
+    default:
+      return 'idle';
+  }
+};
+
+const isTransitionIntoNodeEvent = (eventType) =>
+  ['node_started', 'input_required', 'execution_resumed'].includes(String(eventType || '').trim());
+
+const isTerminalNodeEvent = (eventType) =>
+  ['node_completed', 'node_failed', 'node_error'].includes(String(eventType || '').trim());
+
+const buildEdgeKey = (sourceNodeId, targetNodeId) =>
+  `${String(sourceNodeId || '').trim()}::${String(targetNodeId || '').trim()}`;
+
+const resolveFallbackSourceNodeId = ({ events, eventIndex, edgeKeys, targetNodeId }) => {
+  for (let index = eventIndex - 1; index >= 0; index -= 1) {
+    const candidateNodeId = String(events[index]?.nodeId || '').trim();
+    if (!candidateNodeId || candidateNodeId === targetNodeId) {
+      continue;
+    }
+
+    if (edgeKeys.has(buildEdgeKey(candidateNodeId, targetNodeId))) {
+      return candidateNodeId;
+    }
+  }
+
+  return '';
+};
+
+export const buildFlowEdgeStatusMap = ({ edges, events }) => {
+  const safeEdges = Array.isArray(edges) ? edges : [];
+  const safeEvents = Array.isArray(events) ? events : [];
+
+  if (!safeEdges.length || !safeEvents.length) {
+    return {};
+  }
+
+  const edgeKeys = new Set(
+    safeEdges
+      .map((edge) => buildEdgeKey(edge?.source, edge?.target))
+      .filter((edgeKey) => edgeKey !== '::')
+  );
+  const edgeStatuses = {};
+  const activeInboundEdgeByTarget = new Map();
+
+  safeEvents.forEach((event, eventIndex) => {
+    const targetNodeId = String(event?.nodeId || '').trim();
+    if (!targetNodeId) {
+      return;
+    }
+
+    const eventType = String(event?.eventType || '').trim();
+    const activeEdgeKey = activeInboundEdgeByTarget.get(targetNodeId) || '';
+    let sourceNodeId = String(event?.prevNodeId || '').trim();
+
+    if (!sourceNodeId || !edgeKeys.has(buildEdgeKey(sourceNodeId, targetNodeId))) {
+      sourceNodeId = resolveFallbackSourceNodeId({
+        events: safeEvents,
+        eventIndex,
+        edgeKeys,
+        targetNodeId,
+      });
+    }
+
+    if (!sourceNodeId && !activeEdgeKey) {
+      return;
+    }
+
+    const edgeKey = sourceNodeId ? buildEdgeKey(sourceNodeId, targetNodeId) : activeEdgeKey;
+    if (!edgeKey || !edgeKeys.has(edgeKey)) {
+      return;
+    }
+
+    if (isTransitionIntoNodeEvent(eventType)) {
+      edgeStatuses[edgeKey] = 'executing';
+      activeInboundEdgeByTarget.set(targetNodeId, edgeKey);
+      return;
+    }
+
+    if (isTerminalNodeEvent(eventType)) {
+      edgeStatuses[activeEdgeKey || edgeKey] =
+        eventType === 'node_failed' || eventType === 'node_error' ? 'failed' : 'completed';
+    }
+  });
+
+  return edgeStatuses;
+};
+
 const normalizeCanvasNodeStatus = (statusValue, { isCurrentNodeActive = false } = {}) => {
   const normalizedStatus = String(statusValue || '')
     .trim()

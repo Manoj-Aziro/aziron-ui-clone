@@ -575,6 +575,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     onChange,
     onKeyDown,
     placeholder,
+    disabled = false,
     className,
     mentionData = [],
     mentionTriggers,
@@ -816,9 +817,13 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
               <ContentEditable
                 className={cn(
                   'outline-none h-full max-h-full overflow-y-auto p-2 px-3 pb-2 text-sm',
+                  disabled && 'cursor-not-allowed opacity-60',
                   className
                 )}
                 aria-placeholder={placeholder}
+                aria-disabled={disabled}
+                contentEditable={!disabled}
+                tabIndex={disabled ? -1 : 0}
               />
             }
             placeholder={
@@ -869,6 +874,7 @@ CustomMentionsEditor.propTypes = {
   onChange: PropTypes.func.isRequired,
   onKeyDown: PropTypes.func,
   placeholder: PropTypes.string,
+  disabled: PropTypes.bool,
   className: PropTypes.string,
   mentionData: PropTypes.arrayOf(
     PropTypes.shape({

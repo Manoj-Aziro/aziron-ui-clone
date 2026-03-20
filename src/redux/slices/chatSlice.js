@@ -34,6 +34,28 @@ const createInitialFlowExecutionState = () => ({
   awaitingApproval: null,
 });
 
+const buildAwaitingApprovalState = ({
+  parsedEvent,
+  executionId,
+  fallbackNodeId = '',
+  inputRequest = null,
+}) => ({
+  executionId,
+  nodeId: parsedEvent?.node_id || fallbackNodeId,
+  nodeType: parsedEvent?.node_type || '',
+  nodeName: parsedEvent?.node_name || '',
+  inputRequest: inputRequest
+    ? {
+        prompt: inputRequest.prompt,
+        input_type: inputRequest.input_type,
+        custom_fields: inputRequest.custom_fields,
+        default_value: inputRequest.default_value,
+        options: inputRequest.options,
+      }
+    : null,
+  capturedAt: Date.now(),
+});
+
 const ensureAgentState = (state, agentId) => {
   if (!state.agentChats[agentId]) {
     state.agentChats[agentId] = {
@@ -74,6 +96,22 @@ const mapFlowNodeStatusFromEventType = (eventType, existingStatus) => {
     default:
       return existingStatus || 'Idle';
   }
+};
+
+const isActiveFlowNodeEvent = (eventType) =>
+  ['node_started', 'input_required', 'execution_resumed'].includes(String(eventType || '').trim());
+
+const resolveCurrentFlowNode = ({ status, eventType, nodeId, existingCurrentNode }) => {
+  const currentNodeFromStatus = status?.current_node || status?.currentNode || '';
+  if (currentNodeFromStatus) {
+    return currentNodeFromStatus;
+  }
+
+  if (nodeId && isActiveFlowNodeEvent(eventType)) {
+    return nodeId;
+  }
+
+  return existingCurrentNode || '';
 };
 
 const tryParseJson = (value) => {
@@ -453,20 +491,12 @@ export const resumeFlowExecution = createAsyncThunk(
                 // Detect next input gate — flow is paused again
                 if (eventType === 'input_required') {
                   const inputReq = parsed.event?.input_request;
-                  awaitingApproval = {
+                  awaitingApproval = buildAwaitingApprovalState({
+                    parsedEvent: parsed.event,
                     executionId: parsed.execution_id || executionId,
-                    nodeId: parsed.event?.node_id || nodeId,
-                    inputRequest: inputReq
-                      ? {
-                          prompt: inputReq.prompt,
-                          input_type: inputReq.input_type,
-                          custom_fields: inputReq.custom_fields,
-                          default_value: inputReq.default_value,
-                          options: inputReq.options,
-                        }
-                      : null,
-                    capturedAt: Date.now(),
-                  };
+                    fallbackNodeId: nodeId,
+                    inputRequest: inputReq,
+                  });
                   if (inputReq?.prompt) {
                     dispatch(
                       addAgentMessage({
@@ -482,12 +512,7 @@ export const resumeFlowExecution = createAsyncThunk(
                   dispatch(
                     recordFlowExecutionEvent({
                       agentId,
-                      event: {
-                        type: eventType,
-                        node_id: parsed.event.node_id,
-                        node_name: parsed.event.node_name || '',
-                        execution_id: parsed.execution_id,
-                      },
+                      event: parsed,
                     })
                   );
                 }
@@ -505,12 +530,7 @@ export const resumeFlowExecution = createAsyncThunk(
                   dispatch(
                     recordFlowExecutionEvent({
                       agentId,
-                      event: {
-                        type: parsed.event?.type || 'node_completed',
-                        node_id: parsed.event.node_id,
-                        node_name: parsed.event.node_name || '',
-                        execution_id: parsed.execution_id,
-                      },
+                      event: parsed,
                     })
                   );
                 }
@@ -822,19 +842,12 @@ export const sendAgentMessage = createAsyncThunk(
                           (pendingInputNodeConfig?.nodeId === nodeId
                             ? pendingInputNodeConfig.config
                             : null);
-                        awaitingApprovalState = {
+                        awaitingApprovalState = buildAwaitingApprovalState({
+                          parsedEvent: parsed.event,
                           executionId: parsed.execution_id,
-                          nodeId,
-                          inputRequest: nodeConfig
-                            ? {
-                                prompt: nodeConfig.prompt,
-                                input_type: nodeConfig.input_type,
-                                custom_fields: nodeConfig.custom_fields,
-                                default_value: nodeConfig.default_value,
-                              }
-                            : null,
-                          capturedAt: Date.now(),
-                        };
+                          fallbackNodeId: nodeId,
+                          inputRequest: nodeConfig,
+                        });
                         if (nodeConfig?.prompt) {
                           dispatch(
                             addAgentMessage({
@@ -1192,6 +1205,8 @@ const chatSlice = createSlice({
       const nodeId = event?.event?.node_id || event?.node_id || '';
       const nodeName = event?.event?.node_name || event?.node_name || '';
       const nodeType = event?.event?.node_type || event?.node_type || '';
+      const prevNodeId =
+        event?.event?.prev_node_id || event?.prev_node_id || event?.event?.prevNodeId || '';
       const priority = event?.event?.priority || event?.priority || 'low';
       const rawMessage = event?.message;
       let messageContent = '';
@@ -1225,8 +1240,12 @@ const chatSlice = createSlice({
 
       flowExecution.executionId = executionId || flowExecution.executionId;
       flowExecution.flowStatus = flowStatus;
-      flowExecution.currentNode =
-        status?.current_node || status?.currentNode || nodeId || flowExecution.currentNode || '';
+      flowExecution.currentNode = resolveCurrentFlowNode({
+        status,
+        eventType,
+        nodeId,
+        existingCurrentNode: flowExecution.currentNode,
+      });
       flowExecution.progress = status?.progress || flowExecution.progress;
       flowExecution.lastEventType = eventType;
       flowExecution.updatedAt = timestamp;
@@ -1244,6 +1263,7 @@ const chatSlice = createSlice({
         id: eventId,
         executionId: executionId || flowExecution.executionId || null,
         eventType,
+        prevNodeId,
         nodeId,
         nodeName,
         nodeType,
@@ -1266,6 +1286,7 @@ const chatSlice = createSlice({
           eventId,
           executionId: executionId || flowExecution.executionId || null,
           eventType,
+          prevNodeId,
           nodeId,
           nodeName: nodeName || existingNodeDetails.nodeName || '',
           nodeType: nodeType || existingNodeDetails.nodeType || '',
@@ -1803,9 +1824,8 @@ const chatSlice = createSlice({
         const agentState = ensureAgentState(state, agentId);
         if (agentState.flowExecution) {
           agentState.flowExecution.awaitingApproval = awaitingApproval;
-          if (nodeId) {
+          if (nodeId && agentState.flowExecution.nodeStatuses?.[nodeId] === 'Executing') {
             agentState.flowExecution.nodeStatuses[nodeId] = 'Completed';
-            agentState.flowExecution.flowStatus = 'running';
           }
         }
         agentState.status = awaitingApproval ? 'idle' : 'succeeded';
