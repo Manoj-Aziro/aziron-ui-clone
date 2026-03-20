@@ -316,7 +316,7 @@ function FlowBuilderCanvas({
     selectedExecutionId,
     isExecutionConversationLoading,
     handleExecutionSelect,
-  } = useFlowExecutionHistory({ flowId, nodes, edges, flowExecution });
+  } = useFlowExecutionHistory({ flowId, nodes, flowExecution });
 
   // Node status sync hook
   const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
@@ -1210,50 +1210,45 @@ function FlowBuilderCanvas({
     });
   }, [edges, nodes, isExecuting, handleOpenAddNodeModal]);
 
-  const decoratedNodes = useMemo(
-    () => {
-      const connectedSourceHandlesByNode = new Map();
+  const decoratedNodes = useMemo(() => {
+    const connectedSourceHandlesByNode = new Map();
 
-      edges.forEach((edge) => {
-        const sourceNodeId = String(edge?.source || '');
-        const sourceHandle = String(edge?.sourceHandle || '').trim();
+    edges.forEach((edge) => {
+      const sourceNodeId = String(edge?.source || '');
+      const sourceHandle = String(edge?.sourceHandle || '').trim();
 
-        if (!sourceNodeId || !sourceHandle) {
-          return;
-        }
+      if (!sourceNodeId || !sourceHandle) {
+        return;
+      }
 
-        if (!connectedSourceHandlesByNode.has(sourceNodeId)) {
-          connectedSourceHandlesByNode.set(sourceNodeId, new Set());
-        }
+      if (!connectedSourceHandlesByNode.has(sourceNodeId)) {
+        connectedSourceHandlesByNode.set(sourceNodeId, new Set());
+      }
 
-        connectedSourceHandlesByNode.get(sourceNodeId).add(sourceHandle);
-      });
+      connectedSourceHandlesByNode.get(sourceNodeId).add(sourceHandle);
+    });
 
-      return nodes.map((node) => ({
-        ...node,
-        data: {
-          ...node.data,
-          connectedSourceHandles: Array.from(
-            connectedSourceHandlesByNode.get(String(node.id)) || []
-          ),
-          onDelete: () => handleDeleteNode(node.id),
-          onCopy: () => handleCopyNode(node.id),
-          onPlay: () => handlePlayNode(node.id),
-          onAddBranchLeft: () => handleAddBranchLeft(node.id),
-          onAddBranchRight: () => handleAddBranchRight(node.id),
-        },
-      }));
-    },
-    [
-      edges,
-      nodes,
-      handleDeleteNode,
-      handleCopyNode,
-      handlePlayNode,
-      handleAddBranchLeft,
-      handleAddBranchRight,
-    ]
-  );
+    return nodes.map((node) => ({
+      ...node,
+      data: {
+        ...node.data,
+        connectedSourceHandles: Array.from(connectedSourceHandlesByNode.get(String(node.id)) || []),
+        onDelete: () => handleDeleteNode(node.id),
+        onCopy: () => handleCopyNode(node.id),
+        onPlay: () => handlePlayNode(node.id),
+        onAddBranchLeft: () => handleAddBranchLeft(node.id),
+        onAddBranchRight: () => handleAddBranchRight(node.id),
+      },
+    }));
+  }, [
+    edges,
+    nodes,
+    handleDeleteNode,
+    handleCopyNode,
+    handlePlayNode,
+    handleAddBranchLeft,
+    handleAddBranchRight,
+  ]);
 
   const submitFlow = useCallback(
     async (saveAsNewVersion = false) => {

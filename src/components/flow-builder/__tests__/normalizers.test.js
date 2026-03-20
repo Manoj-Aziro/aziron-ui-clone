@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   normalizeExecutionConversationPayload,
+  normalizeExecutionDetailToFlowSnapshot,
   normalizeFlowExecutionHistory,
   normalizeFlowVersionOptions,
 } from '../normalizers';
@@ -39,6 +40,11 @@ describe('flow normalizers', () => {
             started_at: '2026-01-01T00:00:00Z',
             name: 'First Run',
           },
+          {
+            execution_id: 'run-4',
+            status: 'pending',
+            started_at: '2026-01-03T00:00:00Z',
+          },
           'run-2',
           { runId: 'run-3', flow_status: 'running' },
           null,
@@ -48,6 +54,12 @@ describe('flow normalizers', () => {
 
     expect(normalizeFlowExecutionHistory(payload)).toEqual([
       {
+        id: 'run-4',
+        label: '',
+        status: 'pending',
+        createdAt: '2026-01-03T00:00:00Z',
+      },
+      {
         id: 'run-1',
         label: 'First Run',
         status: 'completed',
@@ -55,7 +67,7 @@ describe('flow normalizers', () => {
       },
       {
         id: 'run-2',
-        label: 'Execution 2',
+        label: 'Execution 3',
         status: '',
         createdAt: null,
       },
@@ -82,6 +94,130 @@ describe('flow normalizers', () => {
     const normalized = normalizeExecutionConversationPayload(payload);
     expect(normalized.executionId).toBe('exec-1');
     expect(normalized.messages.map((entry) => entry.id)).toEqual(['m1', 'm2']);
+  });
+
+  it('normalizes execution detail into a direct flow snapshot', () => {
+    const payload = {
+      data: {
+        execution_id: 'exec-42',
+        status: 'completed',
+        current_node: 'notify',
+        progress: {
+          completed_nodes: 3,
+          failed_nodes: 1,
+          total_nodes: 4,
+        },
+        node_statuses: {
+          webhook: 'completed',
+          diagnose: 'failed',
+          notify: 'completed',
+          approval: 'pending',
+        },
+        executed_nodes: [
+          {
+            node_id: 'webhook',
+            status: 'completed',
+            started_at: '2026-01-01T00:00:00Z',
+            completed_at: '2026-01-01T00:00:01Z',
+            input: {
+              node_type: 'webhook',
+              payload: { source: 'grafana' },
+            },
+            output: {
+              triggered_by: 'webhook',
+            },
+          },
+          {
+            node_id: 'diagnose',
+            status: 'failed',
+            started_at: '2026-01-01T00:00:02Z',
+            completed_at: '2026-01-01T00:00:03Z',
+            input: {
+              node_type: 'agent_call',
+            },
+            output: {
+              error: 'SSH timeout',
+            },
+          },
+        ],
+      },
+    };
+
+    const normalized = normalizeExecutionDetailToFlowSnapshot(payload, {
+      nodes: [
+        { id: 'webhook', data: { label: 'Webhook Receive', nodeType: 'webhook' } },
+        { id: 'diagnose', data: { label: 'Diagnose Pod', nodeType: 'agent_call' } },
+        { id: 'notify', data: { label: 'Notify Team', nodeType: 'notification' } },
+      ],
+    });
+
+    expect(normalized).toMatchObject({
+      executionId: 'exec-42',
+      flowStatus: 'completed',
+      currentNode: 'notify',
+      progress: {
+        completed_nodes: 3,
+        failed_nodes: 1,
+        total_nodes: 4,
+      },
+      nodeStatuses: {
+        webhook: 'Completed',
+        diagnose: 'Failed',
+        notify: 'Completed',
+        approval: 'Idle',
+      },
+    });
+
+    expect(normalized.nodeDetails.webhook).toMatchObject({
+      nodeId: 'webhook',
+      nodeName: 'Webhook Receive',
+      nodeType: 'webhook',
+      nodeInput: {
+        node_type: 'webhook',
+        payload: { source: 'grafana' },
+      },
+      nodeOutput: {
+        triggered_by: 'webhook',
+      },
+    });
+
+    expect(normalized.events.map((event) => event.eventType)).toEqual([
+      'node_completed',
+      'node_failed',
+    ]);
+  });
+
+  it('forces the current node into executing state for active execution detail payloads', () => {
+    const payload = {
+      data: {
+        execution_id: 'exec-live',
+        status: 'pending',
+        current_node: 'request_approval',
+        node_statuses: {
+          parse_input: 'completed',
+          request_approval: 'pending',
+          restart_pod: 'pending',
+        },
+      },
+    };
+
+    const normalized = normalizeExecutionDetailToFlowSnapshot(payload, {
+      nodes: [
+        {
+          id: 'request_approval',
+          data: { label: 'Request Approval', nodeType: 'human_approval' },
+        },
+      ],
+    });
+
+    expect(normalized.flowStatus).toBe('running');
+    expect(normalized.currentNode).toBe('request_approval');
+    expect(normalized.nodeStatuses).toEqual({
+      parse_input: 'Completed',
+      request_approval: 'Executing',
+      restart_pod: 'Idle',
+    });
+    expect(normalized.events).toEqual([]);
   });
 });
 

@@ -65,7 +65,7 @@ const getExecutionStatusClassName = (status) => {
 export const FlowExecutionDock = memo(function FlowExecutionDock({
   executions,
   selectedExecutionId,
-  isLoading: _isLoading,
+  isLoading,
   isConversationLoading,
   error,
   onSelectExecution,
@@ -137,11 +137,21 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
             </div>
 
             <AccordionContent className="flow-builder__execution-history-content">
-              <TabsContent value="history" className="mt-1 min-h-[40vh] max-h-[40vh] overflow-y-auto">
+              <TabsContent
+                value="history"
+                className="mt-1 min-h-[40vh] max-h-[40vh] overflow-y-auto"
+              >
                 <div ref={historyScrollRef} className="overflow-y-auto pr-1 space-y-2">
                   {error ? <p className="flow-builder__execution-history-error">{error}</p> : null}
 
-                  {!hasExecutions && !error ? (
+                  {isLoading ? (
+                    <p className="flow-builder__execution-history-loading">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Loading executions...
+                    </p>
+                  ) : null}
+
+                  {!isLoading && !hasExecutions && !error ? (
                     <p className="flow-builder__execution-history-empty">
                       No executions found for this flow.
                     </p>
@@ -206,7 +216,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                   {isConversationLoading ? (
                     <p className="flow-builder__execution-history-loading">
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Loading execution conversation...
+                      Loading execution details...
                     </p>
                   ) : null}
                 </div>
@@ -214,7 +224,14 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
 
               <TabsContent value="logs" className="mt-1 min-h-[40vh] max-h-[40vh]">
                 <div ref={logsScrollRef} className="overflow-y-auto pr-1 text-xs space-y-1">
-                  {!hasExecutions && !error ? (
+                  {isLoading ? (
+                    <p className="flow-builder__execution-history-loading">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Loading executions...
+                    </p>
+                  ) : null}
+
+                  {!isLoading && !hasExecutions && !error ? (
                     <p className="flow-builder__execution-history-empty">No logs yet.</p>
                   ) : null}
 

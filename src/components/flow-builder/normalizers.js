@@ -82,6 +82,7 @@ export const normalizeFlowExecutionHistory = (payload) => {
           label: `Execution ${index + 1}`,
           status: '',
           createdAt: null,
+          _sortIndex: index,
         };
       }
 
@@ -103,10 +104,12 @@ export const normalizeFlowExecutionHistory = (payload) => {
         executionEntry.state ??
         '';
       const createdAt =
-        executionEntry.created_at ??
-        executionEntry.createdAt ??
         executionEntry.started_at ??
         executionEntry.startedAt ??
+        executionEntry.created_at ??
+        executionEntry.createdAt ??
+        executionEntry.completed_at ??
+        executionEntry.completedAt ??
         executionEntry.timestamp ??
         null;
       const label =
@@ -121,9 +124,27 @@ export const normalizeFlowExecutionHistory = (payload) => {
         label: label ? String(label) : '',
         status: status ? String(status) : '',
         createdAt,
+        _sortIndex: index,
       };
     })
-    .filter(Boolean);
+    .filter(Boolean)
+    .sort((left, right) => {
+      const leftTime = new Date(left.createdAt ?? 0).getTime();
+      const rightTime = new Date(right.createdAt ?? 0).getTime();
+      const leftHasValidTime = Number.isFinite(leftTime) && leftTime > 0;
+      const rightHasValidTime = Number.isFinite(rightTime) && rightTime > 0;
+
+      if (leftHasValidTime && rightHasValidTime && leftTime !== rightTime) {
+        return rightTime - leftTime;
+      }
+
+      if (leftHasValidTime !== rightHasValidTime) {
+        return leftHasValidTime ? -1 : 1;
+      }
+
+      return (left._sortIndex ?? 0) - (right._sortIndex ?? 0);
+    })
+    .map(({ _sortIndex, ...execution }) => execution);
 };
 
 export const normalizeExecutionConversationPayload = (payload) => {
@@ -220,6 +241,237 @@ export const normalizeFlowStatusFromExecution = (statusValue) => {
   return 'idle';
 };
 
+const normalizeCanvasNodeStatus = (statusValue, { isCurrentNodeActive = false } = {}) => {
+  const normalizedStatus = String(statusValue || '')
+    .trim()
+    .toLowerCase();
+
+  if (isCurrentNodeActive) {
+    return 'Executing';
+  }
+
+  if (
+    normalizedStatus.includes('fail') ||
+    normalizedStatus.includes('error') ||
+    normalizedStatus.includes('exception') ||
+    normalizedStatus.includes('cancel')
+  ) {
+    return 'Failed';
+  }
+
+  if (
+    normalizedStatus.includes('running') ||
+    normalizedStatus.includes('progress') ||
+    normalizedStatus.includes('processing')
+  ) {
+    return 'Executing';
+  }
+
+  if (
+    normalizedStatus.includes('complete') ||
+    normalizedStatus.includes('success') ||
+    normalizedStatus.includes('succeeded') ||
+    normalizedStatus.includes('done')
+  ) {
+    return 'Completed';
+  }
+
+  return 'Idle';
+};
+
+const getExecutionEventTypeFromNodeStatus = (nodeStatus) => {
+  switch (nodeStatus) {
+    case 'Failed':
+      return 'node_failed';
+    case 'Executing':
+      return 'node_started';
+    case 'Completed':
+      return 'node_completed';
+    default:
+      return 'node_pending';
+  }
+};
+
+const resolveLatestTimestamp = (currentValue, nextValue) => {
+  const currentTime = new Date(currentValue ?? 0).getTime();
+  const nextTime = new Date(nextValue ?? 0).getTime();
+
+  if (!Number.isFinite(nextTime) || nextTime <= 0) {
+    return currentValue;
+  }
+
+  if (!Number.isFinite(currentTime) || currentTime <= 0) {
+    return nextValue;
+  }
+
+  return nextTime > currentTime ? nextValue : currentValue;
+};
+
+export const normalizeExecutionDetailToFlowSnapshot = (payload, { nodes = [] } = {}) => {
+  const responsePayload = payload?.data ?? payload;
+  const nowIso = new Date().toISOString();
+
+  if (!responsePayload || typeof responsePayload !== 'object') {
+    return {
+      executionId: null,
+      flowStatus: 'idle',
+      currentNode: '',
+      progress: null,
+      nodeStatuses: {},
+      nodeDetails: {},
+      events: [],
+      updatedAt: nowIso,
+      lastEventType: null,
+    };
+  }
+
+  const executionId =
+    responsePayload.execution_id ?? responsePayload.executionId ?? responsePayload.id ?? null;
+  const flowStatus = normalizeFlowStatusFromExecution(responsePayload.status);
+  const currentNode = String(
+    responsePayload.current_node ?? responsePayload.currentNode ?? ''
+  ).trim();
+  const isActiveExecution = flowStatus === 'running';
+  const progress =
+    responsePayload.progress && typeof responsePayload.progress === 'object'
+      ? responsePayload.progress
+      : null;
+
+  const nodeMetaById = new Map(
+    (Array.isArray(nodes) ? nodes : [])
+      .filter((node) => node?.id)
+      .map((node) => [
+        String(node.id),
+        {
+          nodeName: String(node.data?.label || node.id),
+          nodeType: String(node.data?.nodeType || ''),
+        },
+      ])
+  );
+
+  const rawNodeStatuses =
+    responsePayload.node_statuses && typeof responsePayload.node_statuses === 'object'
+      ? responsePayload.node_statuses
+      : responsePayload.nodeStatuses && typeof responsePayload.nodeStatuses === 'object'
+        ? responsePayload.nodeStatuses
+        : {};
+
+  const nodeStatuses = Object.entries(rawNodeStatuses).reduce(
+    (accumulator, [nodeId, statusValue]) => {
+      const normalizedNodeId = String(nodeId || '').trim();
+      if (!normalizedNodeId) {
+        return accumulator;
+      }
+
+      accumulator[normalizedNodeId] = normalizeCanvasNodeStatus(statusValue, {
+        isCurrentNodeActive: isActiveExecution && normalizedNodeId === currentNode,
+      });
+      return accumulator;
+    },
+    {}
+  );
+
+  const rawExecutedNodes = Array.isArray(responsePayload.executed_nodes)
+    ? responsePayload.executed_nodes
+    : Array.isArray(responsePayload.executedNodes)
+      ? responsePayload.executedNodes
+      : [];
+
+  const sortedExecutedNodes = [...rawExecutedNodes].sort((left, right) => {
+    const leftTime = new Date(left?.completed_at ?? left?.started_at ?? 0).getTime();
+    const rightTime = new Date(right?.completed_at ?? right?.started_at ?? 0).getTime();
+    return leftTime - rightTime;
+  });
+
+  const nodeDetails = {};
+  const events = [];
+  let latestTimestamp =
+    responsePayload.completed_at ??
+    responsePayload.completedAt ??
+    responsePayload.started_at ??
+    responsePayload.startedAt ??
+    nowIso;
+
+  sortedExecutedNodes.forEach((entry, index) => {
+    const nodeId = String(
+      entry?.node_id ?? entry?.nodeId ?? entry?.input?.node_id ?? entry?.input?.nodeId ?? ''
+    ).trim();
+
+    if (!nodeId) {
+      return;
+    }
+
+    const meta = nodeMetaById.get(nodeId);
+    const timestamp =
+      entry?.completed_at ?? entry?.completedAt ?? entry?.started_at ?? entry?.startedAt ?? nowIso;
+    const nodeType = String(
+      entry?.input?.node_type ??
+        entry?.input?.nodeType ??
+        entry?.node_type ??
+        entry?.nodeType ??
+        meta?.nodeType ??
+        ''
+    );
+    const nodeStatus = normalizeCanvasNodeStatus(entry?.status ?? rawNodeStatuses[nodeId], {
+      isCurrentNodeActive: isActiveExecution && nodeId === currentNode,
+    });
+    const eventType = getExecutionEventTypeFromNodeStatus(nodeStatus);
+    const eventId = `${executionId || 'execution'}-${nodeId}-${index + 1}`;
+
+    nodeStatuses[nodeId] = nodeStatus;
+    nodeDetails[nodeId] = {
+      eventId,
+      executionId: executionId ? String(executionId) : null,
+      eventType,
+      nodeId,
+      nodeName: meta?.nodeName || String(entry?.node_name ?? entry?.nodeName ?? nodeId),
+      nodeType,
+      priority: 'low',
+      flowStatus,
+      timestamp,
+      ...(Object.prototype.hasOwnProperty.call(entry, 'input') ? { nodeInput: entry.input } : {}),
+      ...(Object.prototype.hasOwnProperty.call(entry, 'output')
+        ? { nodeOutput: entry.output }
+        : {}),
+    };
+
+    events.push({
+      id: eventId,
+      executionId: executionId ? String(executionId) : null,
+      eventType,
+      nodeId,
+      nodeName: meta?.nodeName || String(entry?.node_name ?? entry?.nodeName ?? nodeId),
+      nodeType,
+      priority: 'low',
+      flowStatus,
+      timestamp,
+      nodeStatus,
+      ...(Object.prototype.hasOwnProperty.call(entry, 'input') ? { nodeInput: entry.input } : {}),
+      ...(Object.prototype.hasOwnProperty.call(entry, 'output')
+        ? { nodeOutput: entry.output }
+        : {}),
+    });
+
+    latestTimestamp = resolveLatestTimestamp(latestTimestamp, timestamp);
+  });
+
+  if (isActiveExecution && currentNode) {
+    nodeStatuses[currentNode] = 'Executing';
+  }
+
+  return {
+    executionId: executionId ? String(executionId) : null,
+    flowStatus,
+    currentNode,
+    progress,
+    nodeStatuses,
+    nodeDetails,
+    events: events.slice(-150),
+    updatedAt: latestTimestamp || nowIso,
+    lastEventType: events.at(-1)?.eventType || null,
+  };
+};
+
 export const inferNodeStatusFromConversationEvent = (eventType, flowStatus) => {
   const normalizedEventType = String(eventType || '')
     .trim()
@@ -287,7 +539,13 @@ export const buildFlowEventsFromExecutionConversation = (messages, { executionId
     },
   }));
 
-export const backfillCompletedAncestorEvents = ({ events, edges, nodes, executionId, flowStatus }) => {
+export const backfillCompletedAncestorEvents = ({
+  events,
+  edges,
+  nodes,
+  executionId,
+  flowStatus,
+}) => {
   const safeEvents = Array.isArray(events) ? events : [];
   const safeEdges = Array.isArray(edges) ? edges : [];
   const safeNodes = Array.isArray(nodes) ? nodes.filter((node) => node && node.id) : [];
