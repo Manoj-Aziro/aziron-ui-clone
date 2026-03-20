@@ -55,7 +55,7 @@ export function NavMain({ items }) {
           key={group.label ?? index}
           className={cn(
             'p-0',
-            showLabels && (group.label === 'PLATFORM' ? 'mt-6' : index > 0 ? 'mt-4' : null)
+            showLabels && (group.label === 'PLATFORM' ? 'mt-2' : index > 0 ? 'mt-2' : null)
           )}
         >
           {showLabels && group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}

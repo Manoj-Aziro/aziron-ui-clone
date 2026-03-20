@@ -74,12 +74,12 @@ export default function ConvHistory() {
   return (
     <SidebarGroup className={cn('p-0')}>
       <SidebarMenu>
-        <Collapsible asChild defaultOpen={true} className="group/collapsible">
+        <Collapsible asChild defaultOpen={false} className="group/collapsible">
           <SidebarMenuItem>
             <CollapsibleTrigger asChild>
               <SidebarMenuButton tooltip="Recent Conversations">
                 <History />
-                <span>Recent Conversations</span>
+                <span>Recent</span>
                 <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
               </SidebarMenuButton>
             </CollapsibleTrigger>
