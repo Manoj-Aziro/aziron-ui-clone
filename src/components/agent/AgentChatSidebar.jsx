@@ -205,7 +205,7 @@ function groupImportantEvents(messages) {
 
         toolEvents.forEach((step) => {
           const eventType = step.metadata?.eventType;
-          const toolName = step.metadata?.tool_name;
+          const toolName = step.metadata?.tool_name || 'tool';
 
           // Skip tool_execution_start events
           if (eventType === 'tool_execution_start') {
