@@ -7,7 +7,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardFooter } from '@/comp
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import noDataFound from '@/assets/svg/noDataFound.svg';
-import { ArrowLeft, Check, Plus, X as XIcon } from 'lucide-react';
+import { Check, PanelRight, Plus, X as XIcon } from 'lucide-react';
 import { IconDotsVertical } from '@tabler/icons-react';
 
 import { Button } from '@/components/ui/button';
@@ -74,6 +74,7 @@ function Flows() {
   const [error, setError] = useState(null);
   const [selectedFlowVersion, setSelectedFlowVersion] = useState(null);
   const [flowHeaderConfig, setFlowHeaderConfig] = useState(null);
+  const [executeMenuOpen, setExecuteMenuOpen] = useState(false);
   const { setHeaderRightContent, setBreadcrumbOverride } = useHeaderActions();
   const autoOpenedFlowChatRef = useRef(null);
 
@@ -305,7 +306,7 @@ function Flows() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-auto min-h-9 min-w-[150px] max-w-[220px] px-3 py-1.5 text-left text-xs font-normal leading-tight"
+                  className="h-auto min-h-9 min-w-[40px] max-w-[40px] px-2 py-1.5 text-left text-xs font-normal leading-tight"
                   type="button"
                   aria-label="Select version"
                   disabled={flowHeaderConfig.isVersionLoading}
@@ -317,7 +318,7 @@ function Flows() {
                   </span>
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="start" className="p-0 w-[220px] max-h-60 overflow-y-auto">
+              <PopoverContent align="start" className="p-0 w-[160px] max-h-60 overflow-y-auto">
                 <div className="">
                   {flowHeaderConfig.versions.map((version) => {
                     const isActive =
@@ -353,7 +354,7 @@ function Flows() {
           )}
         </div>
 
-        <Popover>
+        <Popover open={executeMenuOpen} onOpenChange={setExecuteMenuOpen}>
           <PopoverTrigger asChild>
             <Button variant="outline" size="icon" type="button" className="h-9 w-9">
               <IconDotsVertical className="h-4 w-4" />
@@ -363,7 +364,10 @@ function Flows() {
             <button
               type="button"
               className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
-              onClick={flowHeaderConfig.onExecuteFlow}
+              onClick={() => {
+                flowHeaderConfig.onExecuteFlow();
+                setExecuteMenuOpen(false);
+              }}
               disabled={flowHeaderConfig.isExecuteDisabled}
             >
               Execute
@@ -375,11 +379,26 @@ function Flows() {
                 onClick={flowHeaderConfig.onSaveVersion}
                 disabled={flowHeaderConfig.isSaveVersionDisabled}
               >
-                Save Version
+                Save
               </button>
             )}
           </PopoverContent>
         </Popover>
+        <Button
+          variant="outline"
+          size="icon"
+          type="button"
+          className={`h-9 w-9 ${isFlowSidebarOpen ? 'bg-primary text-primary-foreground' : ''}`}
+          onClick={() => {
+            if (isFlowSidebarOpen) {
+              clearAgentSelection();
+            } else {
+              flowHeaderConfig.onExecuteFlow();
+            }
+          }}
+        >
+          <PanelRight className="h-4 w-4" />
+        </Button>
       </div>
     );
 
@@ -433,7 +452,15 @@ function Flows() {
       setHeaderRightContent(null);
       setBreadcrumbOverride(null);
     };
-  }, [isBuilderView, flowHeaderConfig, setHeaderRightContent, setBreadcrumbOverride]);
+  }, [
+    isBuilderView,
+    flowHeaderConfig,
+    setHeaderRightContent,
+    setBreadcrumbOverride,
+    executeMenuOpen,
+    isFlowSidebarOpen,
+    clearAgentSelection,
+  ]);
 
   // Show builder view for create or edit
   if (isBuilderView) {

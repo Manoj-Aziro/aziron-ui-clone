@@ -95,7 +95,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   return (
     <section className="flow-builder__execution-history-dock">
       <Tabs
-        value={activeTab || undefined}
+        value={activeTab}
         onValueChange={(nextValue) => {
           setActiveTab(nextValue);
           if (!openItem) {
@@ -110,6 +110,12 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
           value={openItem}
           onValueChange={(nextValue) => {
             setOpenItem(nextValue);
+
+            if (nextValue === 'execution-history') {
+              setActiveTab('history');
+            } else {
+              setActiveTab('');
+            }
           }}
           className="flow-builder__execution-history-accordion h-full flex flex-col"
         >
@@ -165,8 +171,8 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                         <TableHeader>
                           <TableRow>
                             <TableHead>Date & Time</TableHead>
-                            <TableHead>Execution ID</TableHead>
-                            <TableHead>Status</TableHead>
+                            <TableHead className="text-left">Execution ID</TableHead>
+                            <th className="text-left pl-6">Status</th>
                           </TableRow>
                         </TableHeader>
                         <TableBody>

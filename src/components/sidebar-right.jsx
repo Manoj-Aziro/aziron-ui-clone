@@ -35,23 +35,6 @@ export function SidebarRight({
       )}
       {...props}
     >
-      {floatingCloseIcon && (
-        <>
-          <div className="relative">
-            <Button
-              variant="ghost"
-              size="icon"
-              type="button"
-              onClick={onClose}
-              aria-label="Close panel"
-              className="h-8 w-8 absolute top-2 right-4"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        </>
-      )}
-
       {showHeader && !floatingCloseIcon && (
         <SidebarHeader className="h-16 border-b border-border/60 px-4 lg:border-sidebar-border">
           <div className="flex h-full items-center justify-between">

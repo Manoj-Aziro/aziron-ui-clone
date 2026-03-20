@@ -52,7 +52,7 @@ import { useFlowNodeSync } from './useFlowNodeSync';
 import './flow-builder.css';
 
 const FLOW_MIN_ZOOM = 0.42;
-const FLOW_INITIAL_FIT_MIN_ZOOM = 0;
+const FLOW_INITIAL_FIT_MIN_ZOOM = 0.68;
 const FLOW_WRAP_START_X = 100;
 const FLOW_WRAP_START_Y = 90;
 const FORMULA_FALLBACK_VALUE = 0;
@@ -322,23 +322,20 @@ function FlowBuilderCanvas({
   const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
     useFlowNodeSync({ flowExecution, setNodes, setSelectedNode });
 
-  const flowVersionLabel = useMemo(
-    () => {
-      if (!flowId) {
-        return 'Draft';
-      }
+  const flowVersionLabel = useMemo(() => {
+    if (!flowId) {
+      return 'Draft';
+    }
 
-      const selectedVersionOption = availableVersions.find(
-        (versionOption) => versionOption.value === String(selectedVersion)
-      );
-      if (selectedVersionOption?.label) {
-        return selectedVersionOption.label;
-      }
+    const selectedVersionOption = availableVersions.find(
+      (versionOption) => versionOption.value === String(selectedVersion)
+    );
+    if (selectedVersionOption?.label) {
+      return selectedVersionOption.label;
+    }
 
-      return selectedVersion ? `v${selectedVersion}` : `v${flowMetadata.version || '1.0.0'}`;
-    },
-    [availableVersions, flowId, selectedVersion, flowMetadata.version]
-  );
+    return selectedVersion ? `v${selectedVersion}` : `v${flowMetadata.version || '1.0.0'}`;
+  }, [availableVersions, flowId, selectedVersion, flowMetadata.version]);
 
   // Step-by-step debug execution handler
   const handleDebugStep = useCallback(async () => {
