@@ -34,6 +34,28 @@ const createInitialFlowExecutionState = () => ({
   awaitingApproval: null,
 });
 
+const buildAwaitingApprovalState = ({
+  parsedEvent,
+  executionId,
+  fallbackNodeId = '',
+  inputRequest = null,
+}) => ({
+  executionId,
+  nodeId: parsedEvent?.node_id || fallbackNodeId,
+  nodeType: parsedEvent?.node_type || '',
+  nodeName: parsedEvent?.node_name || '',
+  inputRequest: inputRequest
+    ? {
+        prompt: inputRequest.prompt,
+        input_type: inputRequest.input_type,
+        custom_fields: inputRequest.custom_fields,
+        default_value: inputRequest.default_value,
+        options: inputRequest.options,
+      }
+    : null,
+  capturedAt: Date.now(),
+});
+
 const ensureAgentState = (state, agentId) => {
   if (!state.agentChats[agentId]) {
     state.agentChats[agentId] = {
@@ -469,20 +491,12 @@ export const resumeFlowExecution = createAsyncThunk(
                 // Detect next input gate — flow is paused again
                 if (eventType === 'input_required') {
                   const inputReq = parsed.event?.input_request;
-                  awaitingApproval = {
+                  awaitingApproval = buildAwaitingApprovalState({
+                    parsedEvent: parsed.event,
                     executionId: parsed.execution_id || executionId,
-                    nodeId: parsed.event?.node_id || nodeId,
-                    inputRequest: inputReq
-                      ? {
-                          prompt: inputReq.prompt,
-                          input_type: inputReq.input_type,
-                          custom_fields: inputReq.custom_fields,
-                          default_value: inputReq.default_value,
-                          options: inputReq.options,
-                        }
-                      : null,
-                    capturedAt: Date.now(),
-                  };
+                    fallbackNodeId: nodeId,
+                    inputRequest: inputReq,
+                  });
                   if (inputReq?.prompt) {
                     dispatch(
                       addAgentMessage({
@@ -828,19 +842,12 @@ export const sendAgentMessage = createAsyncThunk(
                           (pendingInputNodeConfig?.nodeId === nodeId
                             ? pendingInputNodeConfig.config
                             : null);
-                        awaitingApprovalState = {
+                        awaitingApprovalState = buildAwaitingApprovalState({
+                          parsedEvent: parsed.event,
                           executionId: parsed.execution_id,
-                          nodeId,
-                          inputRequest: nodeConfig
-                            ? {
-                                prompt: nodeConfig.prompt,
-                                input_type: nodeConfig.input_type,
-                                custom_fields: nodeConfig.custom_fields,
-                                default_value: nodeConfig.default_value,
-                              }
-                            : null,
-                          capturedAt: Date.now(),
-                        };
+                          fallbackNodeId: nodeId,
+                          inputRequest: nodeConfig,
+                        });
                         if (nodeConfig?.prompt) {
                           dispatch(
                             addAgentMessage({

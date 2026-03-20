@@ -21,6 +21,7 @@ import { AgentIcon } from '@/components/agent-icon';
 import { AddToKnowledgeHubModal } from '@/components/agent/AddToKnowledgeHubModal';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
+import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
@@ -275,6 +276,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const status = chatState?.status ?? 'idle';
   const conversationId = chatState?.conversationId ?? null;
   const awaitingApproval = chatState?.flowExecution?.awaitingApproval ?? null;
+  const awaitingApprovalNodeDetails =
+    (awaitingApproval?.nodeId &&
+      chatState?.flowExecution?.nodeDetails?.[awaitingApproval.nodeId]) ||
+    null;
+  const awaitingApprovalNodeType =
+    awaitingApproval?.nodeType || awaitingApprovalNodeDetails?.nodeType || '';
+  const isHumanApprovalPending = awaitingApprovalNodeType === 'human_approval';
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
   const isUploading = useMemo(
@@ -563,7 +571,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     setIsDragging(false);
     dragCounterRef.current = 0;
 
-    if (isSending) return;
+    if (isSending || awaitingApproval) return;
 
     const files = Array.from(e.dataTransfer.files);
     if (files.length === 0) return;
@@ -731,6 +739,25 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const avatar = getAgentAvatar(agent);
   const isSending = status === 'loading';
 
+  const submitAwaitingApproval = (inputValue) => {
+    if (!agent?.id || !awaitingApproval) {
+      return;
+    }
+
+    dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
+    resumeAutoScroll();
+
+    const request = dispatch(
+      resumeFlowExecution({
+        agentId: agent.id,
+        executionId: awaitingApproval.executionId,
+        nodeId: awaitingApproval.nodeId,
+        inputValue,
+      })
+    );
+    activeRequestRef.current = request;
+  };
+
   const handleSend = async () => {
     const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
 
@@ -756,20 +783,12 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     // Must have either message or files (or awaiting approval response)
     if (!trimmed && !hasUploadedFiles && !awaitingApproval) return;
 
-    dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
-
     // Handle flow execution approval response
     if (awaitingApproval) {
-      resumeAutoScroll();
-      const request = dispatch(
-        resumeFlowExecution({
-          agentId: agent.id,
-          executionId: awaitingApproval.executionId,
-          nodeId: awaitingApproval.nodeId,
-          inputValue: trimmed,
-        })
-      );
-      activeRequestRef.current = request;
+      if (!trimmed) {
+        return;
+      }
+      submitAwaitingApproval(trimmed);
       return;
     }
 
@@ -805,6 +824,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
         // Send message with converted file attachments
         resumeAutoScroll();
+        dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
         const request = dispatch(
           sendAgentMessage({
             agentId: agent.id,
@@ -827,6 +847,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     } else {
       // No files - simple text message
       resumeAutoScroll();
+      dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
       const request = dispatch(
         sendAgentMessage({
           agentId: agent.id,
@@ -851,10 +872,18 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       // Prevent sending if a request is already in progress
-      if (!isSending) {
+      if (!isSending && !isHumanApprovalPending) {
         handleSend();
       }
     }
+  };
+
+  const handleApprove = () => {
+    submitAwaitingApproval('approve');
+  };
+
+  const handleReject = () => {
+    submitAwaitingApproval('reject');
   };
 
   const handleQuickPromptClick = (promptText) => {
@@ -912,6 +941,10 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   };
 
   const handleFileSelect = async (file) => {
+    if (awaitingApproval) {
+      return;
+    }
+
     setUploadError(null);
 
     const { isValid, totalMB } = validateFileSize(uploadedFiles, file);
@@ -1174,6 +1207,14 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                             })
                           )}
 
+                          {awaitingApproval && isHumanApprovalPending && (
+                            <HumanApprovalCard
+                              disabled={isSending}
+                              onApprove={handleApprove}
+                              onReject={handleReject}
+                            />
+                          )}
+
                           {status === 'loading' && (
                             <div
                               className="flex w-full justify-start"
@@ -1380,13 +1421,16 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               }}
                               onKeyDown={handleKeyDown}
                               placeholder={
-                                awaitingApproval
-                                  ? 'Respond to the approval request above...'
-                                  : `Ask anything, or describe your task…`
+                                isHumanApprovalPending
+                                  ? 'Choose approve or reject above to continue...'
+                                  : awaitingApproval
+                                    ? 'Respond to the approval request above...'
+                                    : `Ask anything, or describe your task…`
                               }
                               mentionData={mentionData}
                               menuHeader={'Vault Variables'}
                               mentionTriggers={['/', '{{']}
+                              disabled={isHumanApprovalPending}
                               className={cn('border-0 focus-visible:ring-0')}
                               onVaultCreated={handleVaultCreated}
                             />
@@ -1435,7 +1479,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     <TooltipTrigger asChild>
                                       <Button
                                         onClick={onClick}
-                                        disabled={disabled || isSending}
+                                        disabled={
+                                          disabled || isSending || Boolean(awaitingApproval)
+                                        }
                                         size="icon"
                                         variant="ghost"
                                         className="h-8 w-8"
@@ -1454,8 +1500,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 disabled={
                                   !isSending &&
                                   !isUploading &&
-                                  !message.trim() &&
-                                  uploadedFiles.length === 0
+                                  (isHumanApprovalPending
+                                    ? true
+                                    : awaitingApproval
+                                      ? !message.trim()
+                                      : !message.trim() && uploadedFiles.length === 0)
                                 }
                                 size="icon"
                                 className="h-8 w-8 rounded-full"
