@@ -114,7 +114,7 @@ function extractReasoning(content) {
   return content;
 }
 
-// Helper function to format tool event title from streaming events
+// Helper function to group important streaming events by user message and event type
 // Group events by their association with a user message and event type
 function groupImportantEvents(messages) {
   const result = [];
@@ -240,6 +240,8 @@ function groupImportantEvents(messages) {
         groupedByToolName.forEach((group, groupIndex) => {
           // Combine all JSON data from the group
           const combinedData = [];
+          let hasNonJsonContent = false;
+          const rawContents = [];
 
           group.steps.forEach((step) => {
             try {
@@ -257,18 +259,26 @@ function groupImportantEvents(messages) {
               const parsed = JSON.parse(contentToParse);
               combinedData.push(parsed);
             } catch {
-              // If parsing fails, just add the raw content
-              combinedData.push(step.data);
+              // If parsing fails, mark as non-JSON and store raw content
+              hasNonJsonContent = true;
+              rawContents.push(step.data);
             }
           });
 
-          // Format the combined data as a single JSON block
-          const formattedJson = JSON.stringify(
-            combinedData.length === 1 ? combinedData[0] : combinedData,
-            null,
-            2
-          );
-          const content = `\`\`\`json\n${formattedJson}\n\`\`\``;
+          // Determine content format based on whether all steps parsed successfully
+          let content;
+          if (hasNonJsonContent) {
+            // If any step failed to parse, just concatenate raw content
+            content = rawContents.join('\n\n---\n\n');
+          } else {
+            // All steps parsed successfully - format as JSON
+            const formattedJson = JSON.stringify(
+              combinedData.length === 1 ? combinedData[0] : combinedData,
+              null,
+              2
+            );
+            content = `\`\`\`json\n${formattedJson}\n\`\`\``;
+          }
 
           finalResult.push({
             type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
