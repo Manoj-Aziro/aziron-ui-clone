@@ -323,13 +323,21 @@ function FlowBuilderCanvas({
     useFlowNodeSync({ flowExecution, setNodes, setSelectedNode });
 
   const flowVersionLabel = useMemo(
-    () =>
-      flowId
-        ? selectedVersion
-          ? `v${selectedVersion}`
-          : `v${flowMetadata.version || '1.0.0'}`
-        : 'Draft',
-    [flowId, selectedVersion, flowMetadata.version]
+    () => {
+      if (!flowId) {
+        return 'Draft';
+      }
+
+      const selectedVersionOption = availableVersions.find(
+        (versionOption) => versionOption.value === String(selectedVersion)
+      );
+      if (selectedVersionOption?.label) {
+        return selectedVersionOption.label;
+      }
+
+      return selectedVersion ? `v${selectedVersion}` : `v${flowMetadata.version || '1.0.0'}`;
+    },
+    [availableVersions, flowId, selectedVersion, flowMetadata.version]
   );
 
   // Step-by-step debug execution handler

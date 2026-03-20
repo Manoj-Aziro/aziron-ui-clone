@@ -4,6 +4,25 @@
  */
 
 export const normalizeFlowVersionOptions = (payload) => {
+  const formatVersionTimestamp = (timestampValue) => {
+    if (!timestampValue) {
+      return '';
+    }
+
+    const timestamp = new Date(timestampValue);
+    if (Number.isNaN(timestamp.getTime())) {
+      return '';
+    }
+
+    const day = `${timestamp.getUTCDate()}`.padStart(2, '0');
+    const month = `${timestamp.getUTCMonth() + 1}`.padStart(2, '0');
+    const year = `${timestamp.getUTCFullYear()}`.slice(-2);
+    const hours = `${timestamp.getUTCHours()}`.padStart(2, '0');
+    const minutes = `${timestamp.getUTCMinutes()}`.padStart(2, '0');
+
+    return `${day}-${month}-${year} ${hours}:${minutes}`;
+  };
+
   const responsePayload = payload?.data ?? payload;
   const rawVersions = Array.isArray(responsePayload)
     ? responsePayload
@@ -41,10 +60,18 @@ export const normalizeFlowVersionOptions = (payload) => {
 
       const numericValue = Number(value);
       const labelPrefix = Number.isFinite(numericValue) ? `v${numericValue}` : `v${value}`;
+      const createdAt =
+        typeof entry === 'object'
+          ? (entry.created_at ?? entry.createdAt ?? entry.timestamp ?? null)
+          : null;
+      const formattedCreatedAt = formatVersionTimestamp(createdAt);
 
       return {
         value,
         label: typeof entry === 'object' && entry.label ? entry.label : labelPrefix,
+        shortLabel: labelPrefix,
+        createdAtLabel: formattedCreatedAt,
+        createdAt,
       };
     })
     .filter(Boolean);

@@ -13,9 +13,9 @@ describe('flow normalizers', () => {
     const payload = {
       data: {
         items: [
-          { version_number: 1 },
-          { version: '2' },
-          { id: 3 },
+          { version_number: 1, created_at: '2026-03-20T07:56:42.01507Z' },
+          { version: '2', created_at: '2026-03-20T08:08:51.820956Z' },
+          { id: 3, created_at: '2026-03-20T11:25:52.877657Z' },
           { latest_version: 2 },
           null,
           { version: '' },
@@ -24,9 +24,27 @@ describe('flow normalizers', () => {
     };
 
     expect(normalizeFlowVersionOptions(payload)).toEqual([
-      { value: '3', label: 'v3' },
-      { value: '2', label: 'v2' },
-      { value: '1', label: 'v1' },
+      {
+        value: '3',
+        label: 'v3',
+        shortLabel: 'v3',
+        createdAtLabel: '20-03-26 11:25',
+        createdAt: '2026-03-20T11:25:52.877657Z',
+      },
+      {
+        value: '2',
+        label: 'v2',
+        shortLabel: 'v2',
+        createdAtLabel: '20-03-26 08:08',
+        createdAt: '2026-03-20T08:08:51.820956Z',
+      },
+      {
+        value: '1',
+        label: 'v1',
+        shortLabel: 'v1',
+        createdAtLabel: '20-03-26 07:56',
+        createdAt: '2026-03-20T07:56:42.01507Z',
+      },
     ]);
   });
 
