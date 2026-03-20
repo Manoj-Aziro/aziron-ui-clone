@@ -32,6 +32,7 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
   const nodeInputs = node.data?.inputs || {};
   const nodeOutputs = node.data?.outputs || {};
   const nodeConfig = node.data?.config || {};
+  const isIfElse = node.data?.nodeType === 'if_else';
   const hasInputFields = Object.keys(nodeInputs).length > 0;
   const hasOutputFields = Object.keys(nodeOutputs).length > 0;
   const shouldShowConfigSection = hasInputFields || hasOutputFields;
@@ -248,6 +249,18 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
             </button>
             {showConfig && (
               <div className="mt-2 space-y-2">
+                {isIfElse && (
+                  <div>
+                    <Label className="text-xs">Condition</Label>
+                    <Textarea
+                      className="h-20 text-xs font-mono"
+                      value={nodeConfig.condition || ''}
+                      onChange={(e) => handleUpdateConfig('condition', e.target.value)}
+                      placeholder="e.g., variables.auto_remediable == true"
+                    />
+                  </div>
+                )}
+
                 <div>
                   <Label className="text-xs">Operation</Label>
                   <Input
