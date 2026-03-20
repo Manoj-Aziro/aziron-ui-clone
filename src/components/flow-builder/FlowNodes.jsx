@@ -18,6 +18,9 @@ import { AgentIcon } from '../agent-icon';
 
 export function BaseNode({ data, selected }) {
   const Icon = data.icon || NODE_LIBRARY_MAP[data.nodeType]?.icon || IconBook2;
+  const connectedSourceHandles = new Set(
+    Array.isArray(data.connectedSourceHandles) ? data.connectedSourceHandles : []
+  );
 
   const handleDelete = (e) => {
     e.stopPropagation();
@@ -128,24 +131,30 @@ export function BaseNode({ data, selected }) {
         <>
           {branchSourceHandles.length > 0 ? (
             <>
-              {branchSourceHandles.map((handle) => (
-                <div
-                  key={handle.id}
-                  className={cn(
-                    'flow-node__branch-handle',
-                    handle.position === Position.Right && 'flow-node__branch-handle--right',
-                    handle.position === Position.Bottom && 'flow-node__branch-handle--bottom'
-                  )}
-                >
-                  <span className="flow-node__branch-label">{handle.label}</span>
-                  <Handle
-                    type="source"
-                    id={handle.id}
-                    position={handle.position}
-                    className={cn('flow-node__handle', handle.className)}
-                  />
-                </div>
-              ))}
+              {branchSourceHandles.map((handle) => {
+                const isConnected = connectedSourceHandles.has(handle.id);
+
+                return (
+                  <div
+                    key={handle.id}
+                    className={cn(
+                      'flow-node__branch-handle',
+                      handle.position === Position.Right && 'flow-node__branch-handle--right',
+                      handle.position === Position.Bottom && 'flow-node__branch-handle--bottom'
+                    )}
+                  >
+                    {!isConnected ? (
+                      <span className="flow-node__branch-label">{handle.label}</span>
+                    ) : null}
+                    <Handle
+                      type="source"
+                      id={handle.id}
+                      position={handle.position}
+                      className={cn('flow-node__handle', handle.className)}
+                    />
+                  </div>
+                );
+              })}
             </>
           ) : (
             <>
@@ -244,6 +253,7 @@ BaseNode.propTypes = {
     onAddBranchRight: PropTypes.func,
     isStarter: PropTypes.bool,
     isTerminal: PropTypes.bool,
+    connectedSourceHandles: PropTypes.arrayOf(PropTypes.string),
   }).isRequired,
   selected: PropTypes.bool,
 };

@@ -40,6 +40,7 @@ import {
   analyzeDependencies,
   evaluateFormulaExpression,
   buildNodeDataFromSelection,
+  resolveConnectionHandles,
   MIN_HORIZONTAL_NODE_GAP,
   WRAP_ROW_GAP,
   WRAP_AFTER_COLUMNS,
@@ -1160,8 +1161,9 @@ function FlowBuilderCanvas({
         edgeStatus = 'failed';
       }
 
-      let sourceHandle = edge.sourceHandle || 'source';
-      let targetHandle = edge.targetHandle || 'target';
+      const resolvedHandles = resolveConnectionHandles(edge, nodeById);
+      let sourceHandle = resolvedHandles.sourceHandle || 'source';
+      let targetHandle = resolvedHandles.targetHandle || 'target';
 
       const isSourceAutoHandle = autoSourceHandles.has(sourceHandle);
       const isTargetAutoHandle = autoTargetHandles.has(targetHandle);
@@ -1206,19 +1208,41 @@ function FlowBuilderCanvas({
   }, [edges, nodes, isExecuting, handleOpenAddNodeModal]);
 
   const decoratedNodes = useMemo(
-    () =>
-      nodes.map((node) => ({
+    () => {
+      const connectedSourceHandlesByNode = new Map();
+
+      decoratedEdges.forEach((edge) => {
+        const sourceNodeId = String(edge?.source || '');
+        const sourceHandle = String(edge?.sourceHandle || '').trim();
+
+        if (!sourceNodeId || !sourceHandle) {
+          return;
+        }
+
+        if (!connectedSourceHandlesByNode.has(sourceNodeId)) {
+          connectedSourceHandlesByNode.set(sourceNodeId, new Set());
+        }
+
+        connectedSourceHandlesByNode.get(sourceNodeId).add(sourceHandle);
+      });
+
+      return nodes.map((node) => ({
         ...node,
         data: {
           ...node.data,
+          connectedSourceHandles: Array.from(
+            connectedSourceHandlesByNode.get(String(node.id)) || []
+          ),
           onDelete: () => handleDeleteNode(node.id),
           onCopy: () => handleCopyNode(node.id),
           onPlay: () => handlePlayNode(node.id),
           onAddBranchLeft: () => handleAddBranchLeft(node.id),
           onAddBranchRight: () => handleAddBranchRight(node.id),
         },
-      })),
+      }));
+    },
     [
+      decoratedEdges,
       nodes,
       handleDeleteNode,
       handleCopyNode,
