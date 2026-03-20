@@ -983,7 +983,6 @@ export const sendAgentMessage = createAsyncThunk(
 
                   try {
                     const parsed = JSON.parse(data);
-
                     const eventType = parsed.event_type;
 
                     // Capture conversation_id from metadata events (create_conversation, stream_complete)
@@ -1363,19 +1362,52 @@ const chatSlice = createSlice({
       ];
 
       if (importantEvents.includes(eventType) && content) {
+        // Extract metadata from the event, including tool_name if present
+        const metadata = {
+          eventType,
+          visualStatus,
+          progressPct: event?.progress_pct,
+          eventContext: event?.event_context,
+          timestamp: event?.timestamp || new Date().toISOString(),
+        };
+
+        // For tool execution events, try to extract tool_name from event metadata
+        if (eventType === 'tool_execution_start' || eventType === 'tool_execution_complete') {
+          // First check if tool_name exists in event metadata
+          if (event?.metadata?.tool_name) {
+            metadata.tool_name = event.metadata.tool_name;
+          } else if (event?.tool_name) {
+            metadata.tool_name = event.tool_name;
+          } else {
+            // Try to extract from content if it's JSON
+            try {
+              let contentToParse = content;
+              // If content is wrapped in markdown code blocks, extract the JSON
+              if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
+                const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+                if (jsonMatch && jsonMatch[1]) {
+                  contentToParse = jsonMatch[1].trim();
+                }
+              }
+              const parsed = JSON.parse(contentToParse);
+              metadata.tool_name =
+                parsed.tool_name ||
+                parsed.metadata?.tool_name ||
+                parsed.result?.tool_name ||
+                parsed.result?.metadata?.tool_name;
+            } catch {
+              // If parsing fails, tool_name will remain undefined
+            }
+          }
+        }
+
         agentState.messages.push({
           id: event?.card_id || event?.id || generateId(),
           sender: 'agent',
           data: content,
           model: 'stream-event',
           error: false,
-          metadata: {
-            eventType,
-            visualStatus,
-            progressPct: event?.progress_pct,
-            eventContext: event?.event_context,
-            timestamp: event?.timestamp || new Date().toISOString(),
-          },
+          metadata,
         });
       }
     },
