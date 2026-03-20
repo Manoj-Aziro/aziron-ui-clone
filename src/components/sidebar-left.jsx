@@ -47,10 +47,10 @@ import { APP_NAME } from '@/constants';
 import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
 import { isAdminUser, isFinanceUser, useAuthActions, useAuthUser } from '@/hooks/use-auth';
 import { useNavigate } from 'react-router-dom';
-import ConvHistory from './conv-history';
 import { cn } from '@/lib/utils';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { toast } from 'sonner';
+import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 
 const DEFAULT_DATA = {
   teams: [
@@ -174,6 +174,14 @@ const DEFAULT_DATA = {
         },
       ],
     },
+    {
+      label: 'HISTORY',
+      items: [
+        {
+          type: 'conv-history',
+        },
+      ],
+    },
   ],
   navSecondary: [
     {
@@ -255,25 +263,34 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
 
         <SidebarContent style={{ scrollbarGutter: 'stable' }}>
           <NavMain items={filteredNavMain} />
-
-        <ConvHistory />
         </SidebarContent>
 
         <SidebarFooter>
           <SidebarMenu>
             <SidebarMenuItem>
+              <div className="flex justify-center">
+                <SidebarCollapseToggle />
+              </div>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <SidebarMenuButton className="h-auto py-2 -ml-2">
+                  <SidebarMenuButton
+                   className="h-auto py-2 -ml-2 px-2"
+                  >
                     <User2 />
 
-                    <div className="grid flex-1 text-left leading-tight">
-                      <span className="truncate text-sm font-medium">{userName}</span>
-                      <span className="truncate text-xs text-sidebar-foreground/70">
-                        {user.email}
-                      </span>
-                    </div>
-                    <ChevronUp className="ml-auto" />
+                    {!isCollapsed && (
+                      <>
+                        <div className="grid flex-1 text-left leading-tight">
+                          <span className="truncate text-sm font-medium">{userName}</span>
+                          <span className="truncate text-xs text-sidebar-foreground/70">
+                            {user.email}
+                          </span>
+                        </div>
+                        <ChevronUp className="ml-auto" />
+                      </>
+                    )}
                   </SidebarMenuButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
