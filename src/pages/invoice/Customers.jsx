@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Plus, Trash2, Edit, ChevronsUpDown } from 'lucide-react';
+import { Plus, Edit, ChevronsUpDown, Search } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -14,9 +14,9 @@ import { toast } from 'sonner';
 
 import {
   fetchCustomers,
+  fetchAllCustomers,
   createCustomer,
   updateCustomer,
-  deleteCustomer,
   setPagination,
 } from '@/redux/slices/customerSlice';
 
@@ -63,7 +63,6 @@ import {
   EmptyContent,
   EmptyMedia,
 } from '@/components/ui/empty';
-import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { DataTablePagination } from '@/components/ui/pagination';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { BILLING_BOOK_OPTIONS, INVOICE_CURRENCY_OPTIONS, TEAM_CATEGORY_OPTIONS } from '@/constants';
@@ -187,22 +186,24 @@ const buildCustomerPayload = (formData, { division } = {}) => {
 
 export default function Customers() {
   const dispatch = useDispatch();
-  const { customers, loading, error, pagination } = useSelector((state) => state.customer);
+  const { customers, allCustomers, allCustomersLoading, allCustomersError, loading, error, pagination } =
+    useSelector((state) => state.customer);
   const [sorting, setSorting] = useState([]);
   const [currencyPopoverOpen, setCurrencyPopoverOpen] = useState(false);
+  const [customerSearch, setCustomerSearch] = useState('');
+  const [debouncedCustomerSearch, setDebouncedCustomerSearch] = useState('');
+  const [localPagination, setLocalPagination] = useState({
+    pageIndex: 0,
+    pageSize: pagination.limit,
+  });
   const {
     isDialogOpen,
     isEditMode,
     selectedItem: selectedCustomer,
-    deleteDialogOpen,
-    itemToDelete: customerToDelete,
     openCreate,
     openEdit,
-    openDelete,
     closeDialog,
-    closeDelete,
     setIsDialogOpen,
-    setItemToDelete,
   } = useCrudDialogState();
 
   const form = useForm({
@@ -212,11 +213,30 @@ export default function Customers() {
   useEffect(() => {
     dispatch(
       fetchCustomers({
-        page: 1,
-        limit: 25,
+        page: pagination.page,
+        limit: pagination.limit,
       })
     );
+  }, [dispatch, pagination.page, pagination.limit]);
+
+  useEffect(() => {
+    dispatch(fetchAllCustomers());
   }, [dispatch]);
+
+  useEffect(() => {
+    setLocalPagination({
+      pageIndex: 0,
+      pageSize: pagination.limit,
+    });
+  }, [pagination.limit]);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedCustomerSearch(customerSearch.trim());
+    }, 300);
+
+    return () => clearTimeout(handler);
+  }, [customerSearch]);
 
   // Create normalized CSV data from customers (don't touch original customers data)
   const csvData = useMemo(() => {
@@ -234,6 +254,46 @@ export default function Customers() {
       };
     });
   }, [customers]);
+
+  const hasCustomerSearch = Boolean(debouncedCustomerSearch);
+
+  const filteredCustomers = useMemo(() => {
+    const source = hasCustomerSearch
+      ? allCustomers.length > 0
+        ? allCustomers
+        : customers || []
+      : customers || [];
+
+    if (!hasCustomerSearch) {
+      return source;
+    }
+
+    const query = debouncedCustomerSearch.toLowerCase();
+    const startsWithMatches = [];
+    const containsMatches = [];
+
+    source.forEach((customer) => {
+      const name = customer?.name?.toLowerCase();
+      if (!name) return;
+
+      if (name.startsWith(query)) {
+        startsWithMatches.push(customer);
+      } else if (name.includes(query)) {
+        containsMatches.push(customer);
+      }
+    });
+
+    return startsWithMatches.concat(containsMatches);
+  }, [allCustomers, customers, debouncedCustomerSearch, hasCustomerSearch]);
+
+  useEffect(() => {
+    if (hasCustomerSearch) {
+      setLocalPagination((prev) => ({
+        ...prev,
+        pageIndex: 0,
+      }));
+    }
+  }, [hasCustomerSearch, debouncedCustomerSearch]);
 
   const handleCreate = () => {
     openCreate();
@@ -264,21 +324,6 @@ export default function Customers() {
       notes: customer.notes || '',
     });
     setCurrencyPopoverOpen(false);
-  };
-
-  const handleDeleteClick = (customer) => {
-    openDelete(customer);
-  };
-
-  const handleDeleteConfirm = async () => {
-    try {
-      await dispatch(deleteCustomer(customerToDelete.id)).unwrap();
-      toast.success('Customer deleted successfully');
-      closeDelete();
-      setItemToDelete(null);
-    } catch (err) {
-      toast.error(err?.message || 'Failed to delete customer');
-    }
   };
 
   const onSubmit = async (data) => {
@@ -354,33 +399,42 @@ export default function Customers() {
           <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
             <Edit className="h-4 w-4" />
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => handleDeleteClick(props.row.original)}
-            className="text-destructive hover:text-destructive"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
         </div>
       ),
     }),
   ];
 
+  const tableData = filteredCustomers;
+  const isClientPagination = hasCustomerSearch;
+  const tablePaginationState = isClientPagination
+    ? localPagination
+    : {
+        pageIndex: pagination.page - 1,
+        pageSize: pagination.limit,
+      };
+  const resolvedPageCount = isClientPagination
+    ? Math.max(
+        Math.ceil(tableData.length / Math.max(tablePaginationState.pageSize, 1)),
+        1
+      )
+    : pagination.totalPages;
+
   const table = useReactTable({
-    data: customers,
+    data: tableData,
     columns,
     state: {
       sorting,
-      pagination: {
-        pageIndex: pagination.page - 1,
-        pageSize: pagination.limit,
-      },
+      pagination: tablePaginationState,
     },
-    pageCount: pagination.totalPages,
-    manualPagination: true,
+    pageCount: resolvedPageCount,
+    manualPagination: !isClientPagination,
     onSortingChange: setSorting,
     onPaginationChange: (updater) => {
+      if (isClientPagination) {
+        setLocalPagination((prev) => (typeof updater === 'function' ? updater(prev) : updater));
+        return;
+      }
+
       const newPagination =
         typeof updater === 'function'
           ? updater({
@@ -394,13 +448,6 @@ export default function Customers() {
 
       dispatch(
         setPagination({
-          page: newPage,
-          limit: newLimit,
-        })
-      );
-
-      dispatch(
-        fetchCustomers({
           page: newPage,
           limit: newLimit,
         })
@@ -426,6 +473,23 @@ export default function Customers() {
           </>
         }
       />
+      <div className="relative mt-2">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id="customer-search"
+          placeholder="Search by customer name"
+          aria-label="Search customers by name"
+          value={customerSearch}
+          onChange={(event) => setCustomerSearch(event.target.value)}
+          className="pl-9"
+        />
+      </div>
+
+      {allCustomersError && hasCustomerSearch && (
+        <p className="text-sm text-destructive">
+          Failed to load the full customer list for search. Showing current page only.
+        </p>
+      )}
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
@@ -436,23 +500,33 @@ export default function Customers() {
         </div>
       )}
 
-      {loading ? (
+      {loading || (hasCustomerSearch && allCustomersLoading) ? (
         <div className="space-y-3">
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-12 w-full" />
           ))}
         </div>
-      ) : customers.length === 0 ? (
+      ) : tableData.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Plus className="h-10 w-10 text-muted-foreground" />
             </EmptyMedia>
             <EmptyTitle>No customers yet</EmptyTitle>
-            <EmptyDescription>Add your first customer to start creating invoices</EmptyDescription>
+            <EmptyDescription>
+              {hasCustomerSearch
+                ? 'No customers match your search. Try a different keyword.'
+                : 'Add your first customer to start creating invoices'}
+            </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button onClick={handleCreate}>Add Customer</Button>
+            {hasCustomerSearch ? (
+              <Button variant="outline" onClick={() => setCustomerSearch('')}>
+                Clear search
+              </Button>
+            ) : (
+              <Button onClick={handleCreate}>Add Customer</Button>
+            )}
           </EmptyContent>
         </Empty>
       ) : (
@@ -853,16 +927,6 @@ export default function Customers() {
           </Form>
         </DialogContent>
       </Dialog>
-
-      <ConfirmDialog
-        open={deleteDialogOpen}
-        onClose={closeDelete}
-        onConfirm={handleDeleteConfirm}
-        title="Delete Customer"
-        description={`Are you sure you want to delete "${customerToDelete?.name}"? This action cannot be undone.`}
-        confirmText="Delete"
-        variant="destructive"
-      />
     </section>
   );
 }

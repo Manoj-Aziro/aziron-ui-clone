@@ -86,6 +86,19 @@ const toMonthPayloadValue = (monthValue) => {
   return `${monthValue}-01T00:00:00Z`;
 };
 
+const parseMonthParts = (value) => {
+  if (!value) {
+    return { year: '', month: '' };
+  }
+
+  const match = value.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+  if (!match) {
+    return { year: '', month: '' };
+  }
+
+  return { year: match[1], month: match[2] };
+};
+
 export default function CurrencyRates() {
   const dispatch = useDispatch();
   const { rates, loading, error } = useSelector((state) => state.currency);
@@ -95,6 +108,7 @@ export default function CurrencyRates() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [selectedRate, setSelectedRate] = useState(null);
+  const [monthSelection, setMonthSelection] = useState({ month: '', year: '' });
 
   const form = useForm({
     defaultValues: {
@@ -160,6 +174,7 @@ export default function CurrencyRates() {
       currency_code: 'INR',
       conversion_rate: '',
     });
+    setMonthSelection({ month: '', year: '' });
     setIsDialogOpen(true);
   };
 
@@ -176,6 +191,7 @@ export default function CurrencyRates() {
       currency_code: rate.currency_code || rate.currency || 'INR',
       conversion_rate: String(rate.conversion_rate ?? rate.rate ?? ''),
     });
+    setMonthSelection(parseMonthParts(toMonthInputValue(rate.month)));
     setIsDialogOpen(true);
   };
 
@@ -201,6 +217,7 @@ export default function CurrencyRates() {
       }
       setIsDialogOpen(false);
       form.reset();
+      setMonthSelection({ month: '', year: '' });
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to save currency rate'));
     }
@@ -388,12 +405,29 @@ export default function CurrencyRates() {
               <FormField
                 control={form.control}
                 name="month"
-                rules={{ required: 'Month is required' }}
+                rules={{
+                  validate: () => {
+                    if (!monthSelection.month && !monthSelection.year) {
+                      return 'Month is required';
+                    }
+                    if (monthSelection.month && !monthSelection.year) {
+                      return 'Year is required';
+                    }
+                    if (!monthSelection.month && monthSelection.year) {
+                      return 'Month is required';
+                    }
+                    return true;
+                  },
+                }}
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Month *</FormLabel>
+                    <FormLabel>Month and Year *</FormLabel>
                     <FormControl>
-                      <MonthSelect value={field.value} onChange={field.onChange} />
+                      <MonthSelect
+                        value={field.value}
+                        onChange={field.onChange}
+                        onSelectionChange={setMonthSelection}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
