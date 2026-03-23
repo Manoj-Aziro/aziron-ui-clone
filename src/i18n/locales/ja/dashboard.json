@@ -1,0 +1,31 @@
+{
+  "landing": {
+    "greeting": "こんにちは、{{name}}さん",
+    "greetingDefault": "こんにちは",
+    "placeholder": "こんにちは！社内AIアシスタントです。今日はどのようにお手伝いしましょうか？",
+    "sendMessage": "メッセージを送信",
+    "stopMessage": "メッセージを停止",
+    "vaultVariables": "ボールト変数"
+  },
+  "selectors": {
+    "model": "モデル",
+    "database": "データベース",
+    "tools": "ツール",
+    "selectModel": "モデルを選択",
+    "selectDatabase": "データベースを選択",
+    "selectTool": "ツールを選択",
+    "noModels": "利用可能なモデルがありません",
+    "noDatabases": "利用可能なデータベースがありません",
+    "noTools": "利用可能なツールがありません"
+  },
+  "chat": {
+    "newConversation": "新規会話",
+    "conversations": "会話",
+    "thinking": "考え中",
+    "typing": "入力中",
+    "copyCode": "コードをコピー",
+    "copied": "コピーしました！",
+    "retry": "再試行",
+    "regenerate": "再生成"
+  }
+}

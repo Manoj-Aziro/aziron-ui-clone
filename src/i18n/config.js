@@ -6,10 +6,14 @@ import LanguageDetector from 'i18next-browser-languagedetector';
 import enCommon from './locales/en/common.json';
 import enNavigation from './locales/en/navigation.json';
 import enSettings from './locales/en/settings.json';
+import enAuth from './locales/en/auth.json';
+import enDashboard from './locales/en/dashboard.json';
 
 import jaCommon from './locales/ja/common.json';
 import jaNavigation from './locales/ja/navigation.json';
 import jaSettings from './locales/ja/settings.json';
+import jaAuth from './locales/ja/auth.json';
+import jaDashboard from './locales/ja/dashboard.json';
 
 // Language resources configuration
 const resources = {
@@ -17,11 +21,15 @@ const resources = {
     common: enCommon,
     navigation: enNavigation,
     settings: enSettings,
+    auth: enAuth,
+    dashboard: enDashboard,
   },
   ja: {
     common: jaCommon,
     navigation: jaNavigation,
     settings: jaSettings,
+    auth: jaAuth,
+    dashboard: jaDashboard,
   },
 };
 
@@ -39,7 +47,7 @@ i18n
     defaultNS: 'common',
 
     // Available namespaces
-    ns: ['common', 'navigation', 'settings'],
+    ns: ['common', 'navigation', 'settings', 'auth', 'dashboard'],
 
     // Language detection options
     detection: {

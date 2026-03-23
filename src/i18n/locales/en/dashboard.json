@@ -1,0 +1,31 @@
+{
+  "landing": {
+    "greeting": "Good Day, {{name}}",
+    "greetingDefault": "Good Day, there",
+    "placeholder": "Hi there! I'm your internal AI assistant. How can I make your day easier?",
+    "sendMessage": "Send message",
+    "stopMessage": "Stop message",
+    "vaultVariables": "Vault Variables"
+  },
+  "selectors": {
+    "model": "Model",
+    "database": "Database",
+    "tools": "Tools",
+    "selectModel": "Select a model",
+    "selectDatabase": "Select a database",
+    "selectTool": "Select a tool",
+    "noModels": "No models available",
+    "noDatabases": "No databases available",
+    "noTools": "No tools available"
+  },
+  "chat": {
+    "newConversation": "New Conversation",
+    "conversations": "Conversations",
+    "thinking": "Thinking",
+    "typing": "Typing",
+    "copyCode": "Copy code",
+    "copied": "Copied!",
+    "retry": "Retry",
+    "regenerate": "Regenerate"
+  }
+}

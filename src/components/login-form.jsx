@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,6 +35,7 @@ export function LoginForm({
   onSubmit,
   ...props
 }) {
+  const { t } = useTranslation('auth');
   const azironName = azironLabelWhite;
 
   const [showPassword, setShowPassword] = useState(false);
@@ -60,11 +62,11 @@ export function LoginForm({
                 </div>
 
                 <p className="text-center text-black mt-4 text-xl font-semibold">
-                  Authentication in Progress
+                  {t('login.authInProgress')}
                 </p>
 
                 <p className="text-center text-[#64748B] text-sm">
-                  Please wait while we verify your account…
+                  {t('login.authInProgressSubtitle')}
                 </p>
               </div>
             </>
@@ -72,9 +74,9 @@ export function LoginForm({
             <>
               <CardHeader className="text-center space-y-2">
                 <div className="space-y-2">
-                  <CardTitle className="text-2xl">Sign in to Aziron</CardTitle>
+                  <CardTitle className="text-2xl">{t('login.title')}</CardTitle>
                   <CardDescription className="text-[#64748B] text-sm">
-                    Sign in to continue to your workspace
+                    {t('login.subtitle')}
                   </CardDescription>
                 </div>
               </CardHeader>
@@ -90,7 +92,7 @@ export function LoginForm({
                     {/* Email */}
                     <div className="grid gap-2">
                       <label htmlFor="username" className="text-sm">
-                        Email address
+                        {t('login.emailLabel')}
                       </label>
 
                       <Input
@@ -100,7 +102,7 @@ export function LoginForm({
                         onChange={onChange}
                         onBlur={onBlur}
                         autoComplete="username"
-                        placeholder="Enter your email"
+                        placeholder={t('login.emailPlaceholder')}
                         aria-invalid={Boolean(touched.username && errors.username)}
                         aria-describedby="username-error"
                         className={cn(
@@ -125,7 +127,7 @@ export function LoginForm({
                     <div className="grid gap-2">
                       <div className="flex items-center">
                         <label htmlFor="password" className="text-sm">
-                          Password
+                          {t('login.passwordLabel')}
                         </label>
                       </div>
 
@@ -138,7 +140,7 @@ export function LoginForm({
                           onChange={onChange}
                           onBlur={onBlur}
                           autoComplete="current-password"
-                          placeholder="••••••"
+                          placeholder={t('login.passwordPlaceholder')}
                           aria-invalid={Boolean(touched.password && errors.password)}
                           aria-describedby="password-error"
                           className={cn(
@@ -154,7 +156,9 @@ export function LoginForm({
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
                           className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[grey] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          aria-label={
+                            showPassword ? t('login.hidePassword') : t('login.showPassword')
+                          }
                         >
                           {!showPassword ? (
                             <EyeOff className="h-4 w-4" />
@@ -181,12 +185,14 @@ export function LoginForm({
                     className="w-full bg-[#2563EB] hover:bg-[#2563EB] border-[#2563EB] hover:border-[#2563EB] text-white hover:text-white hover:opacity-85"
                     disabled={!isValid || isSubmitting}
                   >
-                    Sign In
+                    {t('login.signInButton')}
                   </Button>
 
                   {/* Divider */}
                   <div className="relative text-center text-sm">
-                    <span className="relative z-10 bg-white px-2 text-[#64748B]">Or</span>
+                    <span className="relative z-10 bg-white px-2 text-[#64748B]">
+                      {t('login.orDivider')}
+                    </span>
                     <div className="absolute inset-0 top-1/2 border-t border-[#E2E8F0]" />
                   </div>
 
@@ -198,10 +204,10 @@ export function LoginForm({
                     onClick={onSSOLogin}
                   >
                     <MicrosoftIcon className="mr-2 h-4 w-4" />
-                    Continue with Microsoft
+                    {t('login.continueWithMicrosoft')}
                     {/* Remove copyright from inside the card, align below */}
                   </Button>
-                  <p className="text-xs mx-auto">🔒 Enterprise-grade secure login</p>
+                  <p className="text-xs mx-auto">🔒 {t('login.secureLogin')}</p>
                 </form>
               </CardContent>
             </>
@@ -210,7 +216,7 @@ export function LoginForm({
       </div>
       <div className="flex items-center justify-center mt-2">
         <span className="text-white text-xs flex items-center gap-1">
-          <Copyright className="w-4 h-4" /> {currentYear} Aziro, All Rights Reserved.
+          <Copyright className="w-4 h-4" /> {currentYear} Aziro, {t('login.copyright')}
         </span>
       </div>
     </div>
