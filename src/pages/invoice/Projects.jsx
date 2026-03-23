@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 
 import {
   fetchProjects,
+  fetchAllProjects,
   createProject,
   updateProject,
   setPagination,
@@ -189,7 +190,15 @@ const buildProjectPayload = (formData) => {
 
 export default function Projects() {
   const dispatch = useDispatch();
-  const { projects, loading, error, pagination } = useSelector((state) => state.project);
+  const {
+    projects,
+    allProjects,
+    allProjectsLoading,
+    allProjectsError,
+    loading,
+    error,
+    pagination,
+  } = useSelector((state) => state.project);
   const { customers } = useSelector((state) => state.customer);
   const [sorting, setSorting] = useState([]);
   const [selectedBillingType, setSelectedBillingType] = useState(
@@ -199,6 +208,11 @@ export default function Projects() {
   const [isProjectCodeManuallyEdited, setIsProjectCodeManuallyEdited] = useState(false);
   const [projectCodeSuffix, setProjectCodeSuffix] = useState(() => createRandomCodeToken(4));
   const [projectSearch, setProjectSearch] = useState('');
+  const [debouncedProjectSearch, setDebouncedProjectSearch] = useState('');
+  const [localPagination, setLocalPagination] = useState({
+    pageIndex: 0,
+    pageSize: pagination.limit,
+  });
   const {
     isDialogOpen,
     isEditMode,
@@ -214,14 +228,33 @@ export default function Projects() {
   });
 
   useEffect(() => {
+    dispatch(fetchCustomers());
+    dispatch(fetchAllProjects());
+  }, [dispatch]);
+
+  useEffect(() => {
     dispatch(
       fetchProjects({
         page: pagination.page,
         limit: pagination.limit,
       })
     );
-    dispatch(fetchCustomers());
   }, [dispatch, pagination.page, pagination.limit]);
+
+  useEffect(() => {
+    setLocalPagination({
+      pageIndex: 0,
+      pageSize: pagination.limit,
+    });
+  }, [pagination.limit]);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedProjectSearch(projectSearch.trim());
+    }, 300);
+
+    return () => clearTimeout(handler);
+  }, [projectSearch]);
 
   const getCustomerNameById = (customerId) => {
     const customer = customers.find((c) => c.id === customerId);
@@ -247,19 +280,45 @@ export default function Projects() {
     });
   }, [projects, customers]);
 
+  const hasProjectSearch = Boolean(debouncedProjectSearch);
+
   const filteredProjects = useMemo(() => {
-    const source = projects || [];
-    const query = projectSearch.trim().toLowerCase();
-    if (!query) {
+    const source = hasProjectSearch
+      ? allProjects.length > 0
+        ? allProjects
+        : projects || []
+      : projects || [];
+
+    if (!hasProjectSearch) {
       return source;
     }
 
-    return source.filter((project) =>
-      project?.name ? project.name.toLowerCase().includes(query) : false
-    );
-  }, [projects, projectSearch]);
+    const query = debouncedProjectSearch.toLowerCase();
+    const startsWithMatches = [];
+    const containsMatches = [];
 
-  const hasProjectSearch = Boolean(projectSearch.trim());
+    source.forEach((project) => {
+      const name = project?.name?.toLowerCase();
+      if (!name) return;
+
+      if (name.startsWith(query)) {
+        startsWithMatches.push(project);
+      } else if (name.includes(query)) {
+        containsMatches.push(project);
+      }
+    });
+
+    return startsWithMatches.concat(containsMatches);
+  }, [allProjects, projects, debouncedProjectSearch, hasProjectSearch]);
+
+  useEffect(() => {
+    if (hasProjectSearch) {
+      setLocalPagination((prev) => ({
+        ...prev,
+        pageIndex: 0,
+      }));
+    }
+  }, [hasProjectSearch, debouncedProjectSearch]);
 
   const updateAutoProjectCode = (projectName, customerId) => {
     if (isProjectCodeManuallyEdited) return;
@@ -420,20 +479,37 @@ export default function Projects() {
     }),
   ];
 
+  const tableData = filteredProjects;
+  const isClientPagination = hasProjectSearch;
+  const tablePaginationState = isClientPagination
+    ? localPagination
+    : {
+        pageIndex: pagination.page - 1,
+        pageSize: pagination.limit,
+      };
+  const resolvedPageCount = isClientPagination
+    ? Math.max(
+        Math.ceil(tableData.length / Math.max(tablePaginationState.pageSize, 1)),
+        1
+      )
+    : pagination.totalPages;
+
   const table = useReactTable({
-    data: filteredProjects,
+    data: tableData,
     columns,
     state: {
       sorting,
-      pagination: {
-        pageIndex: pagination.page - 1,
-        pageSize: pagination.limit,
-      },
+      pagination: tablePaginationState,
     },
-    pageCount: pagination.totalPages,
-    manualPagination: true,
+    pageCount: resolvedPageCount,
+    manualPagination: !isClientPagination,
     onSortingChange: setSorting,
     onPaginationChange: (updater) => {
+      if (isClientPagination) {
+        setLocalPagination((prev) => (typeof updater === 'function' ? updater(prev) : updater));
+        return;
+      }
+
       const newPagination =
         typeof updater === 'function'
           ? updater({
@@ -480,6 +556,12 @@ export default function Projects() {
         />
       </div>
 
+      {allProjectsError && hasProjectSearch && (
+        <p className="text-sm text-destructive">
+          Failed to load the full project list for search. Showing current page only.
+        </p>
+      )}
+
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
           <p className="font-medium">Error loading projects</p>
@@ -489,13 +571,13 @@ export default function Projects() {
         </div>
       )}
 
-      {loading ? (
+      {loading || (hasProjectSearch && allProjectsLoading) ? (
         <div className="space-y-3">
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-12 w-full" />
           ))}
         </div>
-      ) : filteredProjects.length === 0 ? (
+      ) : tableData.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
             <EmptyMedia variant="icon">

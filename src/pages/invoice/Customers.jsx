@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 
 import {
   fetchCustomers,
+  fetchAllCustomers,
   createCustomer,
   updateCustomer,
   setPagination,
@@ -185,10 +186,16 @@ const buildCustomerPayload = (formData, { division } = {}) => {
 
 export default function Customers() {
   const dispatch = useDispatch();
-  const { customers, loading, error, pagination } = useSelector((state) => state.customer);
+  const { customers, allCustomers, allCustomersLoading, allCustomersError, loading, error, pagination } =
+    useSelector((state) => state.customer);
   const [sorting, setSorting] = useState([]);
   const [currencyPopoverOpen, setCurrencyPopoverOpen] = useState(false);
   const [customerSearch, setCustomerSearch] = useState('');
+  const [debouncedCustomerSearch, setDebouncedCustomerSearch] = useState('');
+  const [localPagination, setLocalPagination] = useState({
+    pageIndex: 0,
+    pageSize: pagination.limit,
+  });
   const {
     isDialogOpen,
     isEditMode,
@@ -206,11 +213,30 @@ export default function Customers() {
   useEffect(() => {
     dispatch(
       fetchCustomers({
-        page: 1,
-        limit: 25,
+        page: pagination.page,
+        limit: pagination.limit,
       })
     );
+  }, [dispatch, pagination.page, pagination.limit]);
+
+  useEffect(() => {
+    dispatch(fetchAllCustomers());
   }, [dispatch]);
+
+  useEffect(() => {
+    setLocalPagination({
+      pageIndex: 0,
+      pageSize: pagination.limit,
+    });
+  }, [pagination.limit]);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedCustomerSearch(customerSearch.trim());
+    }, 300);
+
+    return () => clearTimeout(handler);
+  }, [customerSearch]);
 
   // Create normalized CSV data from customers (don't touch original customers data)
   const csvData = useMemo(() => {
@@ -229,19 +255,45 @@ export default function Customers() {
     });
   }, [customers]);
 
+  const hasCustomerSearch = Boolean(debouncedCustomerSearch);
+
   const filteredCustomers = useMemo(() => {
-    const source = customers || [];
-    const query = customerSearch.trim().toLowerCase();
-    if (!query) {
+    const source = hasCustomerSearch
+      ? allCustomers.length > 0
+        ? allCustomers
+        : customers || []
+      : customers || [];
+
+    if (!hasCustomerSearch) {
       return source;
     }
 
-    return source.filter((customer) =>
-      customer?.name ? customer.name.toLowerCase().includes(query) : false
-    );
-  }, [customers, customerSearch]);
+    const query = debouncedCustomerSearch.toLowerCase();
+    const startsWithMatches = [];
+    const containsMatches = [];
 
-  const hasCustomerSearch = Boolean(customerSearch.trim());
+    source.forEach((customer) => {
+      const name = customer?.name?.toLowerCase();
+      if (!name) return;
+
+      if (name.startsWith(query)) {
+        startsWithMatches.push(customer);
+      } else if (name.includes(query)) {
+        containsMatches.push(customer);
+      }
+    });
+
+    return startsWithMatches.concat(containsMatches);
+  }, [allCustomers, customers, debouncedCustomerSearch, hasCustomerSearch]);
+
+  useEffect(() => {
+    if (hasCustomerSearch) {
+      setLocalPagination((prev) => ({
+        ...prev,
+        pageIndex: 0,
+      }));
+    }
+  }, [hasCustomerSearch, debouncedCustomerSearch]);
 
   const handleCreate = () => {
     openCreate();
@@ -352,20 +404,37 @@ export default function Customers() {
     }),
   ];
 
+  const tableData = filteredCustomers;
+  const isClientPagination = hasCustomerSearch;
+  const tablePaginationState = isClientPagination
+    ? localPagination
+    : {
+        pageIndex: pagination.page - 1,
+        pageSize: pagination.limit,
+      };
+  const resolvedPageCount = isClientPagination
+    ? Math.max(
+        Math.ceil(tableData.length / Math.max(tablePaginationState.pageSize, 1)),
+        1
+      )
+    : pagination.totalPages;
+
   const table = useReactTable({
-    data: filteredCustomers,
+    data: tableData,
     columns,
     state: {
       sorting,
-      pagination: {
-        pageIndex: pagination.page - 1,
-        pageSize: pagination.limit,
-      },
+      pagination: tablePaginationState,
     },
-    pageCount: pagination.totalPages,
-    manualPagination: true,
+    pageCount: resolvedPageCount,
+    manualPagination: !isClientPagination,
     onSortingChange: setSorting,
     onPaginationChange: (updater) => {
+      if (isClientPagination) {
+        setLocalPagination((prev) => (typeof updater === 'function' ? updater(prev) : updater));
+        return;
+      }
+
       const newPagination =
         typeof updater === 'function'
           ? updater({
@@ -379,13 +448,6 @@ export default function Customers() {
 
       dispatch(
         setPagination({
-          page: newPage,
-          limit: newLimit,
-        })
-      );
-
-      dispatch(
-        fetchCustomers({
           page: newPage,
           limit: newLimit,
         })
@@ -422,6 +484,12 @@ export default function Customers() {
         />
       </div>
 
+      {allCustomersError && hasCustomerSearch && (
+        <p className="text-sm text-destructive">
+          Failed to load the full customer list for search. Showing current page only.
+        </p>
+      )}
+
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
           <p className="font-medium">Error loading customers</p>
@@ -431,13 +499,13 @@ export default function Customers() {
         </div>
       )}
 
-      {loading ? (
+      {loading || (hasCustomerSearch && allCustomersLoading) ? (
         <div className="space-y-3">
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-12 w-full" />
           ))}
         </div>
-      ) : filteredCustomers.length === 0 ? (
+      ) : tableData.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
             <EmptyMedia variant="icon">
