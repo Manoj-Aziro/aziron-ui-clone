@@ -11,6 +11,7 @@ import enDashboard from './locales/en/dashboard.json';
 import enAgents from './locales/en/agents.json';
 import enFlows from './locales/en/flows.json';
 import enKnowledgeHub from './locales/en/knowledgeHub.json';
+import enInvoices from './locales/en/invoices.json';
 
 import jaCommon from './locales/ja/common.json';
 import jaNavigation from './locales/ja/navigation.json';
@@ -20,6 +21,7 @@ import jaDashboard from './locales/ja/dashboard.json';
 import jaAgents from './locales/ja/agents.json';
 import jaFlows from './locales/ja/flows.json';
 import jaKnowledgeHub from './locales/ja/knowledgeHub.json';
+import jaInvoices from './locales/ja/invoices.json';
 
 // Language resources configuration
 const resources = {
@@ -32,6 +34,7 @@ const resources = {
     agents: enAgents,
     flows: enFlows,
     knowledgeHub: enKnowledgeHub,
+    invoices: enInvoices,
   },
   ja: {
     common: jaCommon,
@@ -42,6 +45,7 @@ const resources = {
     agents: jaAgents,
     flows: jaFlows,
     knowledgeHub: jaKnowledgeHub,
+    invoices: jaInvoices,
   },
 };
 
@@ -68,6 +72,7 @@ i18n
       'agents',
       'flows',
       'knowledgeHub',
+      'invoices',
     ],
 
     // Language detection options

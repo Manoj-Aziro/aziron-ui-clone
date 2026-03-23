@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { FileText, DollarSign, AlertCircle, TrendingUp, Receipt } from 'lucide-react';
 import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 import { CurrencySelector } from '@/components/invoice/CurrencySelector';
@@ -60,6 +61,7 @@ const toNumber = (value) => {
 };
 
 export default function Dashboard() {
+  const { t } = useTranslation(['invoices']);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const [selectedCurrency, setSelectedCurrency] = useCurrencyPreference('USD');
@@ -115,8 +117,10 @@ export default function Dashboard() {
     return (
       <section className="space-y-6 px-4 py-6 lg:px-8">
         <header className="space-y-2">
-          <h1 className="text-3xl font-semibold text-foreground">Invoice Dashboard</h1>
-          <p className="text-muted-foreground">Overview of your invoice management system</p>
+          <h1 className="text-3xl font-semibold text-foreground">
+            {t('invoices:dashboard.title')}
+          </h1>
+          <p className="text-muted-foreground">{t('invoices:dashboard.subtitle')}</p>
         </header>
         <div className="grid items-stretch gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-5">
           {Array.from({ length: 5 }).map((_, i) => (
@@ -150,19 +154,29 @@ export default function Dashboard() {
       <header className="space-y-4">
         <div className="flex items-center justify-between">
           <div className="space-y-2">
-            <h1 className="text-3xl font-semibold text-foreground">Invoice Dashboard</h1>
-            <p className="text-muted-foreground">Overview of your invoice management system</p>
+            <h1 className="text-3xl font-semibold text-foreground">
+              {t('invoices:dashboard.title')}
+            </h1>
+            <p className="text-muted-foreground">{t('invoices:dashboard.subtitle')}</p>
           </div>
           <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
         </div>
         <div className="flex items-center gap-4 flex-wrap">
           <div className="flex items-center gap-2">
-            <label className="text-sm font-medium">From:</label>
-            <DatePicker value={startDate} onChange={setStartDate} placeholder="Start date" />
+            <label className="text-sm font-medium">{t('invoices:dashboard.filters.from')}</label>
+            <DatePicker
+              value={startDate}
+              onChange={setStartDate}
+              placeholder={t('invoices:dashboard.filters.startDatePlaceholder')}
+            />
           </div>
           <div className="flex items-center gap-2">
-            <label className="text-sm font-medium">To:</label>
-            <DatePicker value={endDate} onChange={setEndDate} placeholder="End date" />
+            <label className="text-sm font-medium">{t('invoices:dashboard.filters.to')}</label>
+            <DatePicker
+              value={endDate}
+              onChange={setEndDate}
+              placeholder={t('invoices:dashboard.filters.endDatePlaceholder')}
+            />
           </div>
           {(startDate || endDate) && (
             <button
@@ -172,7 +186,7 @@ export default function Dashboard() {
               }}
               className="text-sm text-muted-foreground hover:text-foreground"
             >
-              Clear dates
+              {t('invoices:dashboard.filters.clearDates')}
             </button>
           )}
         </div>
@@ -183,19 +197,23 @@ export default function Dashboard() {
         {/* Total Invoices */}
         <div className="rounded-lg border bg-card p-6 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Total Invoices</span>
+            <span className="text-sm text-muted-foreground">
+              {t('invoices:dashboard.stats.totalInvoices')}
+            </span>
             <FileText className="h-4 w-4 text-muted-foreground" />
           </div>
           <div className="space-y-1">
             <p className="text-3xl font-bold">{stats.total_invoices}</p>
-            <p className="text-xs text-muted-foreground">All time</p>
+            <p className="text-xs text-muted-foreground">{t('invoices:dashboard.stats.allTime')}</p>
           </div>
         </div>
 
         {/* Total Value */}
         <div className="rounded-lg border bg-card p-6 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Total Value</span>
+            <span className="text-sm text-muted-foreground">
+              {t('invoices:dashboard.stats.totalValue')}
+            </span>
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </div>
           <div className="space-y-1">
@@ -203,14 +221,18 @@ export default function Dashboard() {
               {currencySymbol}
               {(stats.total_value || 0).toLocaleString()}
             </p>
-            <p className="text-xs text-muted-foreground">All invoices ({reportCurrency})</p>
+            <p className="text-xs text-muted-foreground">
+              {t('invoices:dashboard.stats.allInvoices', { currency: reportCurrency })}
+            </p>
           </div>
         </div>
 
         {/* Outstanding Amount */}
         <div className="rounded-lg border bg-card p-6 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Outstanding</span>
+            <span className="text-sm text-muted-foreground">
+              {t('invoices:dashboard.stats.outstanding')}
+            </span>
             <AlertCircle className="h-4 w-4 text-orange-500" />
           </div>
           <div className="space-y-1">
@@ -218,14 +240,18 @@ export default function Dashboard() {
               {currencySymbol}
               {(stats.total_outstanding || 0).toLocaleString()}
             </p>
-            <p className="text-xs text-muted-foreground">Pending collection ({reportCurrency})</p>
+            <p className="text-xs text-muted-foreground">
+              {t('invoices:dashboard.stats.pendingCollection', { currency: reportCurrency })}
+            </p>
           </div>
         </div>
 
         {/* Reimbursement */}
         <div className="rounded-lg border bg-card p-6 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Reimbursement</span>
+            <span className="text-sm text-muted-foreground">
+              {t('invoices:dashboard.stats.reimbursement')}
+            </span>
             <Receipt className="h-4 w-4 text-blue-500" />
           </div>
           <div className="space-y-1">
@@ -234,7 +260,12 @@ export default function Dashboard() {
               {(stats.total_reimbursement || 0).toLocaleString()}
             </p>
             <p className="text-xs text-muted-foreground">
-              {startDate || endDate ? 'Selected period' : 'All time'} ({reportCurrency})
+              {t(
+                startDate || endDate
+                  ? 'invoices:dashboard.stats.selectedPeriod'
+                  : 'invoices:dashboard.stats.allTime',
+                { currency: reportCurrency }
+              )}
             </p>
           </div>
         </div>
@@ -242,14 +273,18 @@ export default function Dashboard() {
         {/* Collection Rate */}
         <div className="rounded-lg border bg-card p-6 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Collection Rate</span>
+            <span className="text-sm text-muted-foreground">
+              {t('invoices:dashboard.stats.collectionRate')}
+            </span>
             <TrendingUp className="h-4 w-4 text-green-500" />
           </div>
           <div className="space-y-1">
             <p className="text-3xl font-bold text-green-500">
               {(stats.collection_rate || 0).toFixed(1)}%
             </p>
-            <p className="text-xs text-muted-foreground">Payment success rate</p>
+            <p className="text-xs text-muted-foreground">
+              {t('invoices:dashboard.stats.paymentSuccessRate')}
+            </p>
           </div>
         </div>
       </div>
@@ -259,14 +294,20 @@ export default function Dashboard() {
         {/* Revenue Trend Chart */}
         <div className="rounded-lg border bg-card p-6 space-y-4">
           <div>
-            <h2 className="text-lg font-semibold">Revenue Trend</h2>
+            <h2 className="text-lg font-semibold">
+              {t('invoices:dashboard.charts.revenueTrend.title')}
+            </h2>
             <p className="text-sm text-muted-foreground">
-              {hasRevenueTrend ? 'Last 6 months' : 'By division'}
+              {hasRevenueTrend
+                ? t('invoices:dashboard.charts.revenueTrend.last6Months')
+                : t('invoices:dashboard.charts.revenueTrend.byDivision')}
             </p>
           </div>
           {revenueData.length === 0 ? (
             <div className="h-80 flex items-center justify-center">
-              <p className="text-muted-foreground">No revenue data available</p>
+              <p className="text-muted-foreground">
+                {t('invoices:dashboard.charts.revenueTrend.noData')}
+              </p>
             </div>
           ) : (
             <ResponsiveContainer width="100%" height={320}>
@@ -284,7 +325,7 @@ export default function Dashboard() {
                   <Line
                     type="monotone"
                     dataKey="revenue"
-                    name="Revenue"
+                    name={t('invoices:dashboard.charts.revenueTrend.revenue')}
                     stroke="var(--chart-1)"
                     strokeWidth={2}
                     dot={{ fill: 'var(--chart-1)' }}
@@ -303,7 +344,7 @@ export default function Dashboard() {
                   <Legend />
                   <Bar
                     dataKey="revenue"
-                    name="Revenue"
+                    name={t('invoices:dashboard.charts.revenueTrend.revenue')}
                     fill="var(--chart-1)"
                     radius={[4, 4, 0, 0]}
                   />
@@ -316,12 +357,14 @@ export default function Dashboard() {
         {/* Aging Chart */}
         <div className="rounded-lg border bg-card p-6 space-y-4">
           <div>
-            <h2 className="text-lg font-semibold">Invoice Aging</h2>
-            <p className="text-sm text-muted-foreground">Outstanding by age</p>
+            <h2 className="text-lg font-semibold">{t('invoices:dashboard.charts.aging.title')}</h2>
+            <p className="text-sm text-muted-foreground">
+              {t('invoices:dashboard.charts.aging.subtitle')}
+            </p>
           </div>
           {agingData.length === 0 ? (
             <div className="h-80 flex items-center justify-center">
-              <p className="text-muted-foreground">No aging data available</p>
+              <p className="text-muted-foreground">{t('invoices:dashboard.charts.aging.noData')}</p>
             </div>
           ) : (
             <ResponsiveContainer width="100%" height={320}>
@@ -337,7 +380,7 @@ export default function Dashboard() {
                 <Legend />
                 <Bar
                   dataKey="amount"
-                  name="Outstanding"
+                  name={t('invoices:dashboard.charts.aging.outstanding')}
                   fill="var(--chart-2)"
                   radius={[4, 4, 0, 0]}
                 />
@@ -351,34 +394,40 @@ export default function Dashboard() {
       <div className="rounded-lg border bg-card p-6 space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-semibold">Recent Invoices</h2>
-            <p className="text-sm text-muted-foreground">Latest 10 invoices</p>
+            <h2 className="text-lg font-semibold">
+              {t('invoices:dashboard.recentInvoices.title')}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {t('invoices:dashboard.recentInvoices.subtitle')}
+            </p>
           </div>
           <button
             onClick={() => navigate('/invoices/list')}
             className="text-sm text-az-primary hover:underline"
           >
-            View All
+            {t('invoices:dashboard.recentInvoices.viewAll')}
           </button>
         </div>
 
         {recentInvoices.length === 0 ? (
           <Empty>
             <EmptyHeader>
-              <EmptyTitle>No invoices yet</EmptyTitle>
-              <EmptyDescription>Create your first invoice to see it here</EmptyDescription>
+              <EmptyTitle>{t('invoices:dashboard.recentInvoices.empty.title')}</EmptyTitle>
+              <EmptyDescription>
+                {t('invoices:dashboard.recentInvoices.empty.description')}
+              </EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Invoice #</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead>Customer</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead>Outstanding</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>{t('invoices:dashboard.recentInvoices.table.invoiceNumber')}</TableHead>
+                <TableHead>{t('invoices:dashboard.recentInvoices.table.date')}</TableHead>
+                <TableHead>{t('invoices:dashboard.recentInvoices.table.customer')}</TableHead>
+                <TableHead>{t('invoices:dashboard.recentInvoices.table.amount')}</TableHead>
+                <TableHead>{t('invoices:dashboard.recentInvoices.table.outstanding')}</TableHead>
+                <TableHead>{t('invoices:dashboard.recentInvoices.table.status')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -398,7 +447,7 @@ export default function Dashboard() {
                       <DateDisplay date={invoice.invoice_date} />
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {invoice.customer?.name || 'Unknown'}
+                      {invoice.customer?.name || t('invoices:common.unknown')}
                     </TableCell>
                     <TableCell>
                       <CurrencyDisplay amount={invoice.total_amount} currency={invoice.currency} />

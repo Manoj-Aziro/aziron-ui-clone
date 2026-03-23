@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useForm } from 'react-hook-form';
 import { ArrowLeft, ArrowRight, Check, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -40,17 +41,35 @@ import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { resolveInvoiceId } from './shared/invoiceIdentity';
 
-const STEPS = [
-  { number: 1, title: 'Basic Information', description: 'Customer and project details' },
-  { number: 2, title: 'Financial Details', description: 'Revenue and amounts' },
-  { number: 3, title: 'Review Details', description: 'Validate entered invoice data' },
-  { number: 4, title: 'Final Confirmation', description: 'Confirm and create invoice' },
+const getSteps = (t) => [
+  {
+    number: 1,
+    title: t('invoices:create.steps.basicInfo.title'),
+    description: t('invoices:create.steps.basicInfo.description'),
+  },
+  {
+    number: 2,
+    title: t('invoices:create.steps.financialDetails.title'),
+    description: t('invoices:create.steps.financialDetails.description'),
+  },
+  {
+    number: 3,
+    title: t('invoices:create.steps.review.title'),
+    description: t('invoices:create.steps.review.description'),
+  },
+  {
+    number: 4,
+    title: t('invoices:create.steps.confirmation.title'),
+    description: t('invoices:create.steps.confirmation.description'),
+  },
 ];
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 export default function InvoiceCreate() {
+  const { t } = useTranslation(['invoices']);
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const STEPS = getSteps(t);
   const { customers } = useSelector((state) => state.customer);
   const { projects } = useSelector((state) => state.project);
   const [currentStep, setCurrentStep] = useState(1);
@@ -336,11 +355,11 @@ export default function InvoiceCreate() {
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => navigate('/invoices/list')}>
             <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Invoices
+            {t('invoices:create.backToList')}
           </Button>
         </div>
-        <h1 className="text-3xl font-semibold text-foreground">Create Invoice</h1>
-        <p className="text-muted-foreground">Create invoice with manual invoice number</p>
+        <h1 className="text-3xl font-semibold text-foreground">{t('invoices:create.title')}</h1>
+        <p className="text-muted-foreground">{t('invoices:create.subtitle')}</p>
       </header>
 
       {/* Progress Steps */}
