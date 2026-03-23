@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useForm } from 'react-hook-form';
 import { Plus, Trash2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -82,6 +83,7 @@ function normalizeValues(values = {}) {
 }
 
 export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
+  const { t } = useTranslation('agents');
   const normalizedValues = useMemo(() => normalizeValues(values), [values]);
   const form = useForm({
     defaultValues: normalizedValues,
@@ -190,15 +192,17 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
           control={form.control}
           name="name"
           rules={{
-            required: 'Agent name is required.',
+            required: t('wizard.agentDetails.fields.name.required'),
             minLength: {
               value: 3,
-              message: 'Use at least three characters.',
+              message: t('wizard.agentDetails.fields.name.minLength'),
             },
           }}
           render={({ field }) => (
             <FormItem className="space-y-2">
-              <FormLabel htmlFor="agent-name">Agent name</FormLabel>
+              <FormLabel htmlFor="agent-name">
+                {t('wizard.agentDetails.fields.name.label')}
+              </FormLabel>
               <FormControl>
                 <Input
                   id="agent-name"
@@ -215,7 +219,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               <StepFieldHint
                 message={formErrors.name?.message}
                 showValidation={shouldShowValidation('name')}
-                fallback="Give your agent a memorable, action-oriented name."
+                fallback={t('wizard.agentDetails.fields.name.hint')}
               />
             </FormItem>
           )}
@@ -225,11 +229,13 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
           control={form.control}
           name="description"
           rules={{
-            required: 'Add a short description of what this agent does.',
+            required: t('wizard.agentDetails.fields.description.required'),
           }}
           render={({ field }) => (
             <FormItem className="space-y-2">
-              <FormLabel htmlFor="agent-description">Description</FormLabel>
+              <FormLabel htmlFor="agent-description">
+                {t('wizard.agentDetails.fields.description.label')}
+              </FormLabel>
               <FormControl>
                 <Textarea
                   id="agent-description"
@@ -247,7 +253,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               <StepFieldHint
                 message={formErrors.description?.message}
                 showValidation={shouldShowValidation('description')}
-                fallback="Help collaborators quickly understand scope and guardrails."
+                fallback={t('wizard.agentDetails.fields.description.hint')}
               />
             </FormItem>
           )}
@@ -257,11 +263,13 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
           control={form.control}
           name="systemPrompt"
           rules={{
-            required: 'System prompt is required.',
+            required: t('wizard.agentDetails.fields.systemPrompt.required'),
           }}
           render={({ field }) => (
             <FormItem className="space-y-2">
-              <FormLabel htmlFor="agent-system-prompt">System prompt</FormLabel>
+              <FormLabel htmlFor="agent-system-prompt">
+                {t('wizard.agentDetails.fields.systemPrompt.label')}
+              </FormLabel>
               <FormControl>
                 <Textarea
                   id="agent-system-prompt"
@@ -279,7 +287,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               <StepFieldHint
                 message={formErrors.systemPrompt?.message}
                 showValidation={shouldShowValidation('systemPrompt')}
-                fallback="This sets the default behavior and priorities for the agent."
+                fallback={t('wizard.agentDetails.fields.systemPrompt.hint')}
               />
             </FormItem>
           )}
@@ -290,11 +298,13 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
             control={form.control}
             name="llmProvider"
             rules={{
-              required: 'Select an LLM provider.',
+              required: t('wizard.agentDetails.fields.llmProvider.required'),
             }}
             render={({ field }) => (
               <FormItem className="flex-1 space-y-2">
-                <FormLabel htmlFor="llm-provider">LLM provider</FormLabel>
+                <FormLabel htmlFor="llm-provider">
+                  {t('wizard.agentDetails.fields.llmProvider.label')}
+                </FormLabel>
                 <FormControl>
                   <Select value={field.value || ''} onValueChange={handleProviderChange}>
                     <SelectTrigger
@@ -302,11 +312,15 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                       className="w-full"
                       isError={formErrors.llmProvider}
                     >
-                      <SelectValue placeholder="Select provider" />
+                      <SelectValue
+                        placeholder={t('wizard.agentDetails.fields.llmProvider.placeholder')}
+                      />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
-                        <SelectLabel>Providers</SelectLabel>
+                        <SelectLabel>
+                          {t('wizard.agentDetails.fields.llmProvider.providersLabel')}
+                        </SelectLabel>
                         {providers.map((provider) => (
                           <SelectItem key={provider} value={provider}>
                             {provider}
@@ -319,7 +333,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                 <StepFieldHint
                   message={formErrors.llmProvider?.message}
                   showValidation={shouldShowValidation('llmProvider')}
-                  fallback="Choose the default model provider for this agent."
+                  fallback={t('wizard.agentDetails.fields.llmProvider.hint')}
                 />
               </FormItem>
             )}
@@ -329,11 +343,13 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
             control={form.control}
             name="llmModel"
             rules={{
-              required: 'Select an LLM model.',
+              required: t('wizard.agentDetails.fields.llmModel.required'),
             }}
             render={({ field }) => (
               <FormItem className="flex-1 space-y-2">
-                <FormLabel htmlFor="llm-model">LLM model</FormLabel>
+                <FormLabel htmlFor="llm-model">
+                  {t('wizard.agentDetails.fields.llmModel.label')}
+                </FormLabel>
                 {/* <FormControl> */}
                 <Select
                   value={field.value || ''}
@@ -345,12 +361,18 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                 >
                   <SelectTrigger id="llm-model" className="w-full" isError={formErrors.llmModel}>
                     <SelectValue
-                      placeholder={provider ? 'Select model' : 'Select provider first'}
+                      placeholder={
+                        provider
+                          ? t('wizard.agentDetails.fields.llmModel.placeholder')
+                          : t('wizard.agentDetails.fields.llmModel.placeholderNoProvider')
+                      }
                     />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectLabel>Models</SelectLabel>
+                      <SelectLabel>
+                        {t('wizard.agentDetails.fields.llmModel.modelsLabel')}
+                      </SelectLabel>
                       {models.map((model) => (
                         <SelectItem key={model} value={model}>
                           {model}
@@ -363,7 +385,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                 <StepFieldHint
                   message={formErrors.llmModel?.message}
                   showValidation={shouldShowValidation('llmModel')}
-                  fallback="Models are filtered based on the selected provider."
+                  fallback={t('wizard.agentDetails.fields.llmModel.hint')}
                 />
               </FormItem>
             )}
@@ -378,14 +400,16 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                     return true;
                   }
                   if (!value) {
-                    return 'Select an API token.';
+                    return t('wizard.agentDetails.fields.llmApiToken.required');
                   }
                   return true;
                 },
               }}
               render={({ field }) => (
                 <FormItem className="flex-1 space-y-2">
-                  <FormLabel htmlFor="llm-api-token">API token</FormLabel>
+                  <FormLabel htmlFor="llm-api-token">
+                    {t('wizard.agentDetails.fields.llmApiToken.label')}
+                  </FormLabel>
                   <FormControl>
                     <Select
                       value={field.value || ''}
@@ -399,11 +423,15 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                         className="w-full"
                         isError={formErrors.llmApiToken}
                       >
-                        <SelectValue placeholder="Select token" />
+                        <SelectValue
+                          placeholder={t('wizard.agentDetails.fields.llmApiToken.placeholder')}
+                        />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectGroup>
-                          <SelectLabel>API tokens</SelectLabel>
+                          <SelectLabel>
+                            {t('wizard.agentDetails.fields.llmApiToken.tokensLabel')}
+                          </SelectLabel>
                           {apiTokens.map((token) => {
                             const secondaryText =
                               token.maskedValue ||
@@ -436,7 +464,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                   <StepFieldHint
                     message={formErrors.llmApiToken?.message}
                     showValidation={shouldShowValidation('llmApiToken')}
-                    fallback="Choose the default API token for this agent."
+                    fallback={t('wizard.agentDetails.fields.llmApiToken.hint')}
                   />
                 </FormItem>
               )}
@@ -532,9 +560,9 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <FormLabel>Quick Prompts</FormLabel>
+                  <FormLabel>{t('wizard.agentDetails.fields.quickPrompts.label')}</FormLabel>
                   <FormDescription>
-                    Add up to 5 quick prompts for common tasks (optional)
+                    {t('wizard.agentDetails.fields.quickPrompts.hint')}
                   </FormDescription>
                 </div>
                 <Button
@@ -557,7 +585,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                   disabled={(form.getValues('quickPrompts') || []).length >= 5}
                 >
                   <Plus className="h-4 w-4 mr-1" />
-                  Add Prompt
+                  {t('wizard.agentDetails.fields.quickPrompts.addButton')}
                 </Button>
               </div>
 
@@ -568,7 +596,9 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                       <div className="flex flex-col md:flex-row items-start gap-2 relative">
                         <div className="w-full md:w-40 relative">
                           <Input
-                            placeholder="Label"
+                            placeholder={t(
+                              'wizard.agentDetails.fields.quickPrompts.labelPlaceholder'
+                            )}
                             value={item.label}
                             onChange={(e) => {
                               const prompts = form.getValues('quickPrompts') || [];
@@ -607,7 +637,9 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                         </div>
                         <div className="flex-1 w-full relative">
                           <Input
-                            placeholder="Prompt text"
+                            placeholder={t(
+                              'wizard.agentDetails.fields.quickPrompts.promptPlaceholder'
+                            )}
                             value={item.prompt}
                             onChange={(e) => {
                               const prompts = form.getValues('quickPrompts') || [];

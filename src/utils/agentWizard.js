@@ -50,6 +50,8 @@ export const initialWizardState = {
 export const WIZARD_STEPS = [
   {
     id: 'agent-details',
+    titleKey: 'wizard.agentDetails.title',
+    descriptionKey: 'wizard.agentDetails.description',
     title: 'Agent Details',
     description:
       'Provide the basic information for your agent, including name, description, and purpose.',
@@ -58,6 +60,8 @@ export const WIZARD_STEPS = [
   },
   {
     id: 'vector',
+    titleKey: 'wizard.vectorDatabase.title',
+    descriptionKey: 'wizard.vectorDatabase.description',
     title: 'Attach Vector DB',
     description:
       'Connect to a vector database and configure knowledge sources for better grounding.',
@@ -71,6 +75,8 @@ export const WIZARD_STEPS = [
   },
   {
     id: 'tools',
+    titleKey: 'wizard.toolConfiguration.title',
+    descriptionKey: 'wizard.toolConfiguration.description',
     title: 'Tool Configuration',
     description:
       'Select and configure the tools your agent will use, such as integrations and utilities.',
@@ -78,6 +84,8 @@ export const WIZARD_STEPS = [
   },
   {
     id: 'parameters',
+    titleKey: 'wizard.summary.title',
+    descriptionKey: 'wizard.summary.description',
     title: 'Summary',
     description: 'Review and finalize launch preferences before creating your agent.',
     render: SummaryStep,

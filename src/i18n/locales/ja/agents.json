@@ -2,8 +2,10 @@
   "create": {
     "title": "エージェント作成",
     "subtitle": "AIエージェントをステップごとに構築",
+    "button": "エージェント作成",
     "successMessage": "エージェントが正常に作成されました。",
     "errorMessage": "エージェントを作成できませんでした。もう一度お試しください。",
+    "wizardTitle": "エージェント作成",
     "steps": {
       "basic": "基本情報",
       "configuration": "設定",
@@ -59,7 +61,10 @@
     "placeholder": "メッセージを入力...",
     "thinking": "エージェントが考えています...",
     "typing": "エージェントが入力しています...",
-    "error": "メッセージの送信に失敗しました",
+    "error": {
+      "sendMessage": "メッセージの送信に失敗しました",
+      "loadConversation": "会話履歴の読み込みに失敗しました。"
+    },
     "retry": "再試行",
     "regenerate": "応答を再生成",
     "newChat": "新規チャット",
@@ -73,5 +78,96 @@
     "fileUploaded": "ファイルが正常にアップロードされました",
     "fileRemoved": "ファイルが正常に削除されました",
     "processingFiles": "ファイル処理中..."
-  }
+  },
+  "wizard": {
+    "stepOf": "ステップ {{current}} / {{total}}",
+    "cancel": "キャンセル",
+    "back": "戻る",
+    "next": "次へ",
+    "skip": "スキップ",
+    "createAgent": "エージェント作成",
+    "agentDetails": {
+      "title": "エージェント詳細",
+      "description": "エージェントの基本情報（名前、説明、目的）を入力してください。",
+      "fields": {
+        "name": {
+          "label": "エージェント名",
+          "placeholder": "エージェント名を入力",
+          "hint": "覚えやすく、アクション指向の名前を付けてください。",
+          "required": "エージェント名は必須です。",
+          "minLength": "3文字以上で入力してください。"
+        },
+        "description": {
+          "label": "説明",
+          "placeholder": "エージェントの機能を説明",
+          "hint": "協力者が範囲とガードレールを素早く理解できるようにしてください。",
+          "required": "このエージェントの機能の簡単な説明を追加してください。"
+        },
+        "systemPrompt": {
+          "label": "システムプロンプト",
+          "placeholder": "システムプロンプトを入力",
+          "hint": "エージェントのデフォルトの動作と優先順位を設定します。",
+          "required": "システムプロンプトは必須です。"
+        },
+        "llmProvider": {
+          "label": "LLMプロバイダー",
+          "placeholder": "プロバイダーを選択",
+          "hint": "このエージェントのデフォルトモデルプロバイダーを選択してください。",
+          "required": "LLMプロバイダーを選択してください。",
+          "providersLabel": "プロバイダー"
+        },
+        "llmModel": {
+          "label": "LLMモデル",
+          "placeholder": "モデルを選択",
+          "placeholderNoProvider": "最初にプロバイダーを選択",
+          "hint": "選択したプロバイダーに基づいてモデルがフィルタリングされます。",
+          "required": "LLMモデルを選択してください。",
+          "modelsLabel": "モデル"
+        },
+        "llmApiToken": {
+          "label": "APIトークン",
+          "placeholder": "APIトークンを選択",
+          "hint": "このプロバイダーで使用するAPIキーを選択してください。",
+          "required": "APIトークンを選択してください。",
+          "tokensLabel": "APIトークン"
+        },
+        "quickPrompts": {
+          "label": "クイックプロンプト",
+          "hint": "ユーザーがワンクリックで選択できる一般的なプロンプトを追加します。",
+          "addButton": "クイックプロンプトを追加",
+          "labelField": "ラベル",
+          "promptField": "プロンプトテキスト",
+          "labelPlaceholder": "例：要約",
+          "promptPlaceholder": "例：このドキュメントを要約してください",
+          "removeButton": "削除",
+          "validation": "クイックプロンプト {{index}}：ラベルとプロンプトの両方が必要です"
+        }
+      }
+    },
+    "vectorDatabase": {
+      "title": "ベクトルDBを接続",
+      "description": "ベクトルデータベースに接続し、より良い基盤のためのナレッジソースを設定します。",
+      "fields": {
+        "vectorDbIds": {
+          "label": "ベクトルデータベースを選択",
+          "placeholder": "データベースを選択",
+          "hint": "接続する1つ以上のベクトルデータベースを選択してください。",
+          "required": "少なくとも1つのベクトルデータベースを選択してください。",
+          "noOptions": "利用可能なベクトルデータベースがありません"
+        }
+      }
+    },
+    "toolConfiguration": {
+      "title": "ツール設定",
+      "description": "エージェントが使用する統合やユーティリティなどのツールを選択および設定します。"
+    },
+    "summary": {
+      "title": "サマリー",
+      "description": "エージェントを作成する前に、起動設定を確認および確定します。"
+    }
+  },
+  "untitledAgent": "無題のエージェント",
+  "noDescription": "このエージェントの説明はまだありません。",
+  "moreOptions": "その他のオプション",
+  "edit": "編集"
 }

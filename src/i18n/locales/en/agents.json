@@ -2,8 +2,10 @@
   "create": {
     "title": "Create Agent",
     "subtitle": "Build your AI agent step by step",
+    "button": "Create Agent",
     "successMessage": "Agent created successfully.",
     "errorMessage": "Unable to create agent. Please try again.",
+    "wizardTitle": "Agent creation",
     "steps": {
       "basic": "Basic Information",
       "configuration": "Configuration",
@@ -59,7 +61,10 @@
     "placeholder": "Type your message...",
     "thinking": "Agent is thinking...",
     "typing": "Agent is typing...",
-    "error": "Failed to send message",
+    "error": {
+      "sendMessage": "Failed to send message",
+      "loadConversation": "Failed to load conversation history."
+    },
     "retry": "Retry",
     "regenerate": "Regenerate response",
     "newChat": "New Chat",
@@ -73,5 +78,96 @@
     "fileUploaded": "File uploaded successfully",
     "fileRemoved": "File removed successfully",
     "processingFiles": "Processing files..."
-  }
+  },
+  "wizard": {
+    "stepOf": "Step {{current}} of {{total}}",
+    "cancel": "Cancel",
+    "back": "Back",
+    "next": "Next",
+    "skip": "Skip",
+    "createAgent": "Create Agent",
+    "agentDetails": {
+      "title": "Agent Details",
+      "description": "Provide the basic information for your agent, including name, description, and purpose.",
+      "fields": {
+        "name": {
+          "label": "Agent name",
+          "placeholder": "Enter agent name",
+          "hint": "Give your agent a memorable, action-oriented name.",
+          "required": "Agent name is required.",
+          "minLength": "Use at least three characters."
+        },
+        "description": {
+          "label": "Description",
+          "placeholder": "Describe what this agent does",
+          "hint": "Help collaborators quickly understand scope and guardrails.",
+          "required": "Add a short description of what this agent does."
+        },
+        "systemPrompt": {
+          "label": "System prompt",
+          "placeholder": "Enter system prompt",
+          "hint": "This sets the default behavior and priorities for the agent.",
+          "required": "System prompt is required."
+        },
+        "llmProvider": {
+          "label": "LLM provider",
+          "placeholder": "Select provider",
+          "hint": "Choose the default model provider for this agent.",
+          "required": "Select an LLM provider.",
+          "providersLabel": "Providers"
+        },
+        "llmModel": {
+          "label": "LLM model",
+          "placeholder": "Select model",
+          "placeholderNoProvider": "Select provider first",
+          "hint": "Models are filtered based on the selected provider.",
+          "required": "Select an LLM model.",
+          "modelsLabel": "Models"
+        },
+        "llmApiToken": {
+          "label": "API token",
+          "placeholder": "Select API token",
+          "hint": "Select the API key to use with this provider.",
+          "required": "Select an API token.",
+          "tokensLabel": "API Tokens"
+        },
+        "quickPrompts": {
+          "label": "Quick prompts",
+          "hint": "Add common prompts users can select with one click.",
+          "addButton": "Add quick prompt",
+          "labelField": "Label",
+          "promptField": "Prompt text",
+          "labelPlaceholder": "e.g., Summarize",
+          "promptPlaceholder": "e.g., Please summarize this document",
+          "removeButton": "Remove",
+          "validation": "Quick prompt {{index}}: Both label and prompt are required"
+        }
+      }
+    },
+    "vectorDatabase": {
+      "title": "Attach Vector DB",
+      "description": "Connect to a vector database and configure knowledge sources for better grounding.",
+      "fields": {
+        "vectorDbIds": {
+          "label": "Select vector databases",
+          "placeholder": "Choose databases",
+          "hint": "Select one or more vector databases to attach.",
+          "required": "Please select at least one vector database.",
+          "noOptions": "No vector databases available"
+        }
+      }
+    },
+    "toolConfiguration": {
+      "title": "Tool Configuration",
+      "description": "Select and configure the tools your agent will use, such as integrations and utilities."
+    },
+    "summary": {
+      "title": "Summary",
+      "description": "Review and finalize launch preferences before creating your agent."
+    }
+  },
+  "untitledAgent": "Untitled agent",
+  "noDescription": "No description available for this agent yet.",
+  "moreOptions": "More options",
+  "edit": "Edit"
 }
