@@ -783,7 +783,7 @@ export function MonthlyRevenueMatrixReport({
       {/* Month Range Validation Restriction */}
       {isMonthRangeInvalid && (
         <div className="mb-2 rounded border border-red-400 bg-red-50 px-4 py-2 text-red-800 text-sm">
-          {`Select a valid range: the "From Month" must come before or match the "To Month", and both must be no later than the current month.`}
+          {`Select a valid range: the "From Month" must come before or match the "To Month".`}
         </div>
       )}
 
