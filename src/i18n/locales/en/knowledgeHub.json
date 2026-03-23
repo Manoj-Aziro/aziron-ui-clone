@@ -1,0 +1,58 @@
+{
+  "title": "Knowledge Hub",
+  "subtitle": "Manage your organization's knowledge base",
+  "collections": {
+    "title": "Collections",
+    "create": "Create Collection",
+    "noCollections": "No collections found",
+    "createFirst": "Create your first collection to organize files",
+    "name": "Collection Name",
+    "description": "Description",
+    "fileCount": "Files",
+    "createdAt": "Created",
+    "actions": "Actions"
+  },
+  "files": {
+    "title": "Files",
+    "upload": "Upload Files",
+    "noFiles": "No files found",
+    "uploadFirst": "Upload files to build your knowledge base",
+    "name": "File Name",
+    "size": "Size",
+    "type": "Type",
+    "status": "Status",
+    "uploadedAt": "Uploaded",
+    "processing": "Processing...",
+    "ready": "Ready",
+    "failed": "Failed",
+    "dragDrop": "Drag and drop files here or click to browse",
+    "maxSize": "Maximum file size: {{size}}MB",
+    "allowedTypes": "Allowed types: {{types}}"
+  },
+  "actions": {
+    "createCollection": "Create Collection",
+    "editCollection": "Edit Collection",
+    "deleteCollection": "Delete Collection",
+    "uploadFiles": "Upload Files",
+    "deleteFile": "Delete File",
+    "downloadFile": "Download File",
+    "viewFile": "View File",
+    "search": "Search..."
+  },
+  "messages": {
+    "collectionCreated": "Collection created successfully",
+    "collectionUpdated": "Collection updated successfully",
+    "collectionDeleted": "Collection deleted successfully",
+    "fileUploaded": "File uploaded successfully",
+    "filesUploaded": "{{count}} files uploaded successfully",
+    "fileDeleted": "File deleted successfully",
+    "uploadFailed": "Failed to upload file",
+    "processingFailed": "Failed to process file"
+  },
+  "validation": {
+    "collectionNameRequired": "Collection name is required",
+    "fileRequired": "Please select at least one file",
+    "fileTooLarge": "File is too large",
+    "invalidFileType": "Invalid file type"
+  }
+}

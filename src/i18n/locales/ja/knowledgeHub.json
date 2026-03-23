@@ -1,0 +1,58 @@
+{
+  "title": "ナレッジハブ",
+  "subtitle": "組織のナレッジベースを管理",
+  "collections": {
+    "title": "コレクション",
+    "create": "コレクション作成",
+    "noCollections": "コレクションが見つかりません",
+    "createFirst": "最初のコレクションを作成してファイルを整理",
+    "name": "コレクション名",
+    "description": "説明",
+    "fileCount": "ファイル",
+    "createdAt": "作成日",
+    "actions": "アクション"
+  },
+  "files": {
+    "title": "ファイル",
+    "upload": "ファイルアップロード",
+    "noFiles": "ファイルが見つかりません",
+    "uploadFirst": "ファイルをアップロードしてナレッジベースを構築",
+    "name": "ファイル名",
+    "size": "サイズ",
+    "type": "タイプ",
+    "status": "ステータス",
+    "uploadedAt": "アップロード日",
+    "processing": "処理中...",
+    "ready": "準備完了",
+    "failed": "失敗",
+    "dragDrop": "ファイルをドラッグ＆ドロップまたはクリックして選択",
+    "maxSize": "最大ファイルサイズ：{{size}}MB",
+    "allowedTypes": "許可されるタイプ：{{types}}"
+  },
+  "actions": {
+    "createCollection": "コレクション作成",
+    "editCollection": "コレクション編集",
+    "deleteCollection": "コレクション削除",
+    "uploadFiles": "ファイルアップロード",
+    "deleteFile": "ファイル削除",
+    "downloadFile": "ファイルダウンロード",
+    "viewFile": "ファイル表示",
+    "search": "検索..."
+  },
+  "messages": {
+    "collectionCreated": "コレクションが正常に作成されました",
+    "collectionUpdated": "コレクションが正常に更新されました",
+    "collectionDeleted": "コレクションが正常に削除されました",
+    "fileUploaded": "ファイルが正常にアップロードされました",
+    "filesUploaded": "{{count}}個のファイルが正常にアップロードされました",
+    "fileDeleted": "ファイルが正常に削除されました",
+    "uploadFailed": "ファイルのアップロードに失敗しました",
+    "processingFailed": "ファイルの処理に失敗しました"
+  },
+  "validation": {
+    "collectionNameRequired": "コレクション名は必須です",
+    "fileRequired": "少なくとも1つのファイルを選択してください",
+    "fileTooLarge": "ファイルが大きすぎます",
+    "invalidFileType": "無効なファイルタイプです"
+  }
+}

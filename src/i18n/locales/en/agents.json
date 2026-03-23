@@ -1,0 +1,77 @@
+{
+  "create": {
+    "title": "Create Agent",
+    "subtitle": "Build your AI agent step by step",
+    "successMessage": "Agent created successfully.",
+    "errorMessage": "Unable to create agent. Please try again.",
+    "steps": {
+      "basic": "Basic Information",
+      "configuration": "Configuration",
+      "tools": "Tools & Capabilities",
+      "knowledge": "Knowledge Base",
+      "review": "Review & Deploy"
+    }
+  },
+  "edit": {
+    "title": "Edit Agent",
+    "subtitle": "Update your agent configuration",
+    "successMessage": "Agent updated successfully.",
+    "errorMessage": "Unable to update agent. Please try again."
+  },
+  "list": {
+    "title": "Agents",
+    "subtitle": "Manage your AI agents",
+    "noAgents": "No agents found",
+    "createFirst": "Create your first agent to get started",
+    "searchPlaceholder": "Search agents...",
+    "filterAll": "All",
+    "filterActive": "Active",
+    "filterInactive": "Inactive"
+  },
+  "details": {
+    "name": "Agent Name",
+    "description": "Description",
+    "instructions": "Instructions",
+    "model": "Model",
+    "temperature": "Temperature",
+    "maxTokens": "Max Tokens",
+    "status": "Status",
+    "createdAt": "Created At",
+    "updatedAt": "Updated At"
+  },
+  "actions": {
+    "createAgent": "Create Agent",
+    "editAgent": "Edit Agent",
+    "deleteAgent": "Delete Agent",
+    "duplicateAgent": "Duplicate Agent",
+    "testAgent": "Test Agent",
+    "deployAgent": "Deploy Agent",
+    "viewDetails": "View Details",
+    "chat": "Chat with Agent"
+  },
+  "validation": {
+    "nameRequired": "Agent name is required",
+    "descriptionRequired": "Description is required",
+    "modelRequired": "Please select a model",
+    "instructionsRequired": "Instructions are required"
+  },
+  "chat": {
+    "placeholder": "Type your message...",
+    "thinking": "Agent is thinking...",
+    "typing": "Agent is typing...",
+    "error": "Failed to send message",
+    "retry": "Retry",
+    "regenerate": "Regenerate response",
+    "newChat": "New Chat",
+    "clearHistory": "Clear History"
+  },
+  "knowledge": {
+    "title": "Knowledge Base",
+    "addFiles": "Add Files",
+    "uploadFiles": "Upload Files",
+    "noFiles": "No files in knowledge base",
+    "fileUploaded": "File uploaded successfully",
+    "fileRemoved": "File removed successfully",
+    "processingFiles": "Processing files..."
+  }
+}

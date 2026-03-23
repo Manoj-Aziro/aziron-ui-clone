@@ -29,7 +29,11 @@
     "retry": "再試行",
     "refresh": "更新",
     "yes": "はい",
-    "no": "いいえ"
+    "no": "いいえ",
+    "ok": "OK",
+    "continue": "続ける",
+    "skip": "スキップ",
+    "done": "完了"
   },
   "status": {
     "loading": "読み込み中...",
@@ -52,7 +56,8 @@
     "emptyState": "まだ何もありません",
     "errorOccurred": "エラーが発生しました",
     "tryAgain": "後でもう一度お試しください",
-    "signedOut": "サインアウトしました。"
+    "signedOut": "サインアウトしました。",
+    "areYouSure": "よろしいですか？"
   },
   "validation": {
     "required": "この項目は必須です",

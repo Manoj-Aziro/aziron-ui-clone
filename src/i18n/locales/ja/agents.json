@@ -1,0 +1,77 @@
+{
+  "create": {
+    "title": "エージェント作成",
+    "subtitle": "AIエージェントをステップごとに構築",
+    "successMessage": "エージェントが正常に作成されました。",
+    "errorMessage": "エージェントを作成できませんでした。もう一度お試しください。",
+    "steps": {
+      "basic": "基本情報",
+      "configuration": "設定",
+      "tools": "ツールと機能",
+      "knowledge": "ナレッジベース",
+      "review": "確認とデプロイ"
+    }
+  },
+  "edit": {
+    "title": "エージェント編集",
+    "subtitle": "エージェント設定を更新",
+    "successMessage": "エージェントが正常に更新されました。",
+    "errorMessage": "エージェントを更新できませんでした。もう一度お試しください。"
+  },
+  "list": {
+    "title": "エージェント",
+    "subtitle": "AIエージェントを管理",
+    "noAgents": "エージェントが見つかりません",
+    "createFirst": "最初のエージェントを作成して開始",
+    "searchPlaceholder": "エージェントを検索...",
+    "filterAll": "すべて",
+    "filterActive": "アクティブ",
+    "filterInactive": "非アクティブ"
+  },
+  "details": {
+    "name": "エージェント名",
+    "description": "説明",
+    "instructions": "指示",
+    "model": "モデル",
+    "temperature": "温度",
+    "maxTokens": "最大トークン",
+    "status": "ステータス",
+    "createdAt": "作成日",
+    "updatedAt": "更新日"
+  },
+  "actions": {
+    "createAgent": "エージェント作成",
+    "editAgent": "エージェント編集",
+    "deleteAgent": "エージェント削除",
+    "duplicateAgent": "エージェント複製",
+    "testAgent": "エージェントテスト",
+    "deployAgent": "エージェントデプロイ",
+    "viewDetails": "詳細を表示",
+    "chat": "エージェントとチャット"
+  },
+  "validation": {
+    "nameRequired": "エージェント名は必須です",
+    "descriptionRequired": "説明は必須です",
+    "modelRequired": "モデルを選択してください",
+    "instructionsRequired": "指示は必須です"
+  },
+  "chat": {
+    "placeholder": "メッセージを入力...",
+    "thinking": "エージェントが考えています...",
+    "typing": "エージェントが入力しています...",
+    "error": "メッセージの送信に失敗しました",
+    "retry": "再試行",
+    "regenerate": "応答を再生成",
+    "newChat": "新規チャット",
+    "clearHistory": "履歴をクリア"
+  },
+  "knowledge": {
+    "title": "ナレッジベース",
+    "addFiles": "ファイル追加",
+    "uploadFiles": "ファイルアップロード",
+    "noFiles": "ナレッジベースにファイルがありません",
+    "fileUploaded": "ファイルが正常にアップロードされました",
+    "fileRemoved": "ファイルが正常に削除されました",
+    "processingFiles": "ファイル処理中..."
+  }
+}

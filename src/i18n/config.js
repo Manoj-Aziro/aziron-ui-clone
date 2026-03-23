@@ -8,12 +8,18 @@ import enNavigation from './locales/en/navigation.json';
 import enSettings from './locales/en/settings.json';
 import enAuth from './locales/en/auth.json';
 import enDashboard from './locales/en/dashboard.json';
+import enAgents from './locales/en/agents.json';
+import enFlows from './locales/en/flows.json';
+import enKnowledgeHub from './locales/en/knowledgeHub.json';
 
 import jaCommon from './locales/ja/common.json';
 import jaNavigation from './locales/ja/navigation.json';
 import jaSettings from './locales/ja/settings.json';
 import jaAuth from './locales/ja/auth.json';
 import jaDashboard from './locales/ja/dashboard.json';
+import jaAgents from './locales/ja/agents.json';
+import jaFlows from './locales/ja/flows.json';
+import jaKnowledgeHub from './locales/ja/knowledgeHub.json';
 
 // Language resources configuration
 const resources = {
@@ -23,6 +29,9 @@ const resources = {
     settings: enSettings,
     auth: enAuth,
     dashboard: enDashboard,
+    agents: enAgents,
+    flows: enFlows,
+    knowledgeHub: enKnowledgeHub,
   },
   ja: {
     common: jaCommon,
@@ -30,6 +39,9 @@ const resources = {
     settings: jaSettings,
     auth: jaAuth,
     dashboard: jaDashboard,
+    agents: jaAgents,
+    flows: jaFlows,
+    knowledgeHub: jaKnowledgeHub,
   },
 };
 
@@ -47,7 +59,16 @@ i18n
     defaultNS: 'common',
 
     // Available namespaces
-    ns: ['common', 'navigation', 'settings', 'auth', 'dashboard'],
+    ns: [
+      'common',
+      'navigation',
+      'settings',
+      'auth',
+      'dashboard',
+      'agents',
+      'flows',
+      'knowledgeHub',
+    ],
 
     // Language detection options
     detection: {

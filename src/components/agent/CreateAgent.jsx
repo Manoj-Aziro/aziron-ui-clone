@@ -10,6 +10,7 @@ import { StepNavigator } from '@/components/form-wizard/StepNavigator';
 import { createAgent } from '@/services/apiService';
 
 import { createContext, useReducer, useState, useCallback, useMemo, useContext } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
@@ -30,6 +31,7 @@ export function useCreateAgentWizard() {
 }
 
 export default function CreateAgent() {
+  const { t } = useTranslation('agents');
   const reduxdispatch = useDispatch();
   const { toolsCat } = useSelector((state) => state.createAgent);
   const navigate = useNavigate();
@@ -123,13 +125,13 @@ export default function CreateAgent() {
       await createAgent(payload);
       queryClient.invalidateQueries({ queryKey: [AGNTS_KEY], refetchType: 'all' });
       navigate('/agents');
-      toast.success('Agent created successfully.');
+      toast.success(t('create.successMessage'));
     } catch (error) {
       const errorMessage =
         error?.response?.data?.message ||
         error?.response?.data?.error ||
         error?.message ||
-        'Unable to create agent. Please try again.';
+        t('create.errorMessage');
       toast.error(errorMessage);
     } finally {
       setIsSubmitting(false);

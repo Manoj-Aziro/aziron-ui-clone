@@ -29,7 +29,11 @@
     "retry": "Retry",
     "refresh": "Refresh",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "ok": "OK",
+    "continue": "Continue",
+    "skip": "Skip",
+    "done": "Done"
   },
   "status": {
     "loading": "Loading...",
@@ -52,7 +56,8 @@
     "emptyState": "Nothing here yet",
     "errorOccurred": "An error occurred",
     "tryAgain": "Please try again later",
-    "signedOut": "Signed out successfully."
+    "signedOut": "Signed out successfully.",
+    "areYouSure": "Are you sure?"
   },
   "validation": {
     "required": "This field is required",
