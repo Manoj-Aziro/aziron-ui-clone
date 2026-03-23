@@ -106,8 +106,9 @@ const sanitizeInvoiceFilters = (params = {}) => {
     sanitized.division = '';
   }
 
+  // normalize team to empty string so reducer merge clears previous value
   if ('team' in sanitized) {
-    delete sanitized.team;
+    sanitized.team = '';
   }
 
   const normalizedStatus = typeof sanitized.status === 'string' ? sanitized.status : '';
@@ -115,7 +116,6 @@ const sanitizeInvoiceFilters = (params = {}) => {
     normalizedStatus && !ALLOWED_STATUS_FILTER_VALUES.has(normalizedStatus)
       ? ''
       : normalizedStatus;
-
   return sanitized;
 };
 
