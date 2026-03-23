@@ -478,6 +478,7 @@ export default function Customers() {
         <Input
           id="customer-search"
           placeholder="Search by customer name"
+          aria-label="Search customers by name"
           value={customerSearch}
           onChange={(event) => setCustomerSearch(event.target.value)}
           className="pl-9"

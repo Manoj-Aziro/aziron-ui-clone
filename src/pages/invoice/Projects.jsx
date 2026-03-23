@@ -550,6 +550,7 @@ export default function Projects() {
         <Input
           id="project-search"
           placeholder="Search by project name"
+          aria-label="Search projects by name"
           value={projectSearch}
           onChange={(event) => setProjectSearch(event.target.value)}
           className="pl-9"
