@@ -76,5 +76,16 @@
     "lastWeek": "先週",
     "thisMonth": "今月",
     "lastMonth": "先月"
+  },
+  "history": {
+    "title": "履歴",
+    "recentConversations": "最近の会話",
+    "noConversations": "まだ会話がありません",
+    "loadingConversations": "会話を読み込み中..."
+  },
+  "errors": {
+    "somethingWentWrong": "エラーが発生しました",
+    "pleaseTryAgain": "もう一度お試しください",
+    "retry": "再試行"
   }
 }

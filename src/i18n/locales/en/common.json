@@ -76,5 +76,16 @@
     "lastWeek": "Last week",
     "thisMonth": "This month",
     "lastMonth": "Last month"
+  },
+  "history": {
+    "title": "HISTORY",
+    "recentConversations": "Recent Conversations",
+    "noConversations": "No conversations yet",
+    "loadingConversations": "Loading conversations..."
+  },
+  "errors": {
+    "somethingWentWrong": "Something went wrong",
+    "pleaseTryAgain": "Please try again",
+    "retry": "Retry"
   }
 }
