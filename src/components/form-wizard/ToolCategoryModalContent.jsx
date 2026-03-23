@@ -8,6 +8,7 @@ import { setToolsCat } from '@/redux/slices/createAgentSlice';
 import { toast } from 'sonner';
 import Flex from '../ui/flex';
 import { cn } from '@/lib/utils';
+import { formId } from '@/constants/agents-constants';
 
 function createDefVals(schemaArr) {
   const defVals = {};
@@ -86,11 +87,11 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
   }
 
   return (
-    <form id="tools-form" className="h-full relative" onSubmit={form.handleSubmit(onSubmit)}>
+    <form id={formId} className="h-full relative" onSubmit={form.handleSubmit(onSubmit)}>
       <div
         className={cn(
-          'grid lg:flex-row h-full absolute w-full',
-          isForm ? 'grid-cols-2' : 'grid-cols-1'
+          'grid h-full absolute w-full grid-cols-1',
+          isForm ? 'lg:grid-cols-2' : 'lg:grid-cols-1'
         )}
       >
         <div className="space-y-3">

@@ -3,13 +3,12 @@ import { Checkbox } from '../ui/checkbox';
 import { Label } from '../ui/label';
 import { Separator } from '../ui/separator';
 import PropTypes from 'prop-types';
-import { cn } from '@/lib/utils';
 
 export function ToolsList({ activeTile, handleActiveFormSchema, removeActiveFormSchema }) {
   return (
     <div className="relative h-full">
       <div className="overflow-y-auto lg:pr-4 absolute inset-0 h-[90%]">
-        <div className={cn('rounded-xl border border-border/60 bg-muted/5')}>
+        <div className="rounded-xl border border-border/60 bg-muted/5">
           {activeTile?.tools?.map((tool, index) => {
             return (
               <div key={tool.id}>

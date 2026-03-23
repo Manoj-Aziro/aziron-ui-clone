@@ -4,10 +4,9 @@ import { ToolCategoryModalContent } from './ToolCategoryModalContent';
 import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import { useMemo } from 'react';
 import { Button } from '../ui/button';
+import { formId } from '@/constants/agents-constants';
 
-const formId = 'tools-form';
-
-export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
+export function ConfigurationDialog({ activeTile, onClose }) {
   const memoizedActiveTile = useMemo(() => {
     const labelsCounter = {};
     const memoizedTools = activeTile?.tools?.map((tool) => {
@@ -47,13 +46,8 @@ export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
             <DialogTitle>{formatLabel(activeTile?.category_name)}</DialogTitle>
           </DialogHeader>
 
-          <div className="py-4 space-y-4 h-full">
-            <ToolCategoryModalContent
-              activeTile={memoizedActiveTile}
-              onFieldChange={onFieldChange}
-              onClose={onClose}
-              formId={formId}
-            />
+          <div className="py-4 space-y-4 flex-1 min-h-0">
+            <ToolCategoryModalContent activeTile={memoizedActiveTile} onClose={onClose} />
           </div>
 
           <DialogFooter className="pt-2">

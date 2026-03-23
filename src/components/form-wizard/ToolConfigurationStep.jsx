@@ -9,7 +9,23 @@ import { useSelector } from 'react-redux';
 import { ConfigurationDialog } from './ConfigurationDialog';
 import { TileCard } from './TileCard';
 
-export function ToolConfigurationStep({ onFieldChange }) {
+async function getToolsSchema() {
+  const { data } = await apiClient.get('api/v1/tools');
+
+  let categories = {};
+
+  data.tools.forEach((el) => {
+    if (el.category in categories) {
+      categories[el.category].push(el);
+    } else {
+      categories[el.category] = [el];
+    }
+  });
+
+  return categories;
+}
+
+export function ToolConfigurationStep() {
   const { toolsCat } = useSelector((state) => state.createAgent);
   const [dialogOpen, setDialogOpen] = useState(null);
 
@@ -19,21 +35,7 @@ export function ToolConfigurationStep({ onFieldChange }) {
     isError,
   } = useQuery({
     queryKey: ['tools-schema'],
-    queryFn: async () => {
-      const { data } = await apiClient.get('api/v1/tools');
-
-      let categories = {};
-
-      data.tools.forEach((el) => {
-        if (el.category in categories) {
-          categories[el.category].push(el);
-        } else {
-          categories[el.category] = [el];
-        }
-      });
-
-      return categories;
-    },
+    queryFn: getToolsSchema,
     initialData: {},
   });
 
@@ -106,11 +108,7 @@ export function ToolConfigurationStep({ onFieldChange }) {
       )}
 
       {/* //! MODAL */}
-      <ConfigurationDialog
-        activeTile={dialogOpen}
-        onClose={closeDialog}
-        onFieldChange={onFieldChange}
-      />
+      <ConfigurationDialog activeTile={dialogOpen} onClose={closeDialog} />
     </div>
   );
 }
