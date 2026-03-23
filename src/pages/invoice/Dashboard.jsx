@@ -118,12 +118,29 @@ export default function Dashboard() {
           <h1 className="text-3xl font-semibold text-foreground">Invoice Dashboard</h1>
           <p className="text-muted-foreground">Overview of your invoice management system</p>
         </header>
-        <div className="grid items-stretch gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-32 w-full" />
+        <div className="grid items-stretch gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="rounded-lg border bg-muted/30 p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-4 w-24 bg-secondary" />
+              </div>
+              <div className="space-y-2">
+                <Skeleton className="h-8 w-32 bg-secondary" />
+              </div>
+            </div>
           ))}
         </div>
-        <Skeleton className="h-96 w-full" />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {Array.from({ length: 2 }).map((_, i) => (
+            <div key={i} className="rounded-lg border bg-muted/30 p-6 space-y-4">
+              <div className="space-y-2">
+                <Skeleton className="h-5 w-40 bg-secondary" />
+                <Skeleton className="h-4 w-32 bg-secondary" />
+              </div>
+              <Skeleton className="h-80 w-full bg-secondary" />
+            </div>
+          ))}
+        </div>
       </section>
     );
   }
