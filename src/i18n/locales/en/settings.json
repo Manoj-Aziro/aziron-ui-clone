@@ -1,0 +1,27 @@
+{
+  "title": "Settings",
+  "description": "Manage your preferences",
+  "detailsPlaceholder": "details will appear here.",
+  "tabs": {
+    "account": "Account",
+    "appearance": "Appearance",
+    "notification": "Notification",
+    "apiKeys": "API Keys",
+    "integration": "Integration",
+    "support": "Support"
+  },
+  "language": {
+    "title": "Language",
+    "description": "Select your preferred language",
+    "english": "English",
+    "japanese": "日本語 (Japanese)"
+  },
+  "appearance": {
+    "title": "Appearance",
+    "description": "Manage your appearance settings and preferences.",
+    "theme": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System"
+  }
+}

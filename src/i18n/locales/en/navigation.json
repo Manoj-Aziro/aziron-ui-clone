@@ -1,0 +1,80 @@
+{
+  "sidebar": {
+    "groups": {
+      "home": "HOME",
+      "build": "BUILD",
+      "platform": "PLATFORM",
+      "manage": "MANAGE",
+      "finance": "FINANCE",
+      "support": "SUPPORT"
+    },
+    "items": {
+      "dashboard": {
+        "label": "Dashboard",
+        "description": "Overview of your automations and quick actions."
+      },
+      "flows": {
+        "label": "Flows",
+        "description": "Create and manage your flows, run history and run issues"
+      },
+      "agents": {
+        "label": "Agents",
+        "description": "Create and oversee your team of virtual professionals."
+      },
+      "workspace": {
+        "label": "Workspace",
+        "description": "Launch your development environment with VS Code"
+      },
+      "knowledgeHub": {
+        "label": "Knowledge Hub"
+      },
+      "storage": {
+        "label": "Storage"
+      },
+      "logs": {
+        "label": "Logs"
+      },
+      "vaults": {
+        "label": "Vaults"
+      },
+      "connectors": {
+        "label": "Connectors"
+      },
+      "templates": {
+        "label": "Templates"
+      },
+      "usage": {
+        "label": "Usage"
+      },
+      "resources": {
+        "label": "Resources"
+      },
+      "support": {
+        "label": "Support"
+      },
+      "invoiceManagement": {
+        "label": "Invoice Management",
+        "description": "Manage invoices, payments, and financial reports",
+        "subitems": {
+          "dashboard": "Dashboard",
+          "customers": "Customers",
+          "projects": "Projects",
+          "currencyRates": "Currency Rates",
+          "invoices": "Invoices",
+          "payments": "Payments",
+          "reports": "Reports"
+        }
+      }
+    }
+  },
+  "header": {
+    "search": "Search...",
+    "notifications": "Notifications",
+    "settings": "Settings",
+    "profile": "Profile",
+    "logout": "Sign out",
+    "theme": "Theme",
+    "signOutConfirm": "Sign out?",
+    "signOutDescription": "You will need to sign back in to continue using Aziron."
+  }
+}

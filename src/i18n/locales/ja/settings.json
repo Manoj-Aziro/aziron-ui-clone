@@ -1,0 +1,27 @@
+{
+  "title": "設定",
+  "description": "お好みの設定を管理",
+  "detailsPlaceholder": "の詳細がここに表示されます。",
+  "tabs": {
+    "account": "アカウント",
+    "appearance": "外観",
+    "notification": "通知",
+    "apiKeys": "APIキー",
+    "integration": "統合",
+    "support": "サポート"
+  },
+  "language": {
+    "title": "言語",
+    "description": "お好みの言語を選択",
+    "english": "English",
+    "japanese": "日本語"
+  },
+  "appearance": {
+    "title": "外観",
+    "description": "外観設定と設定を管理。",
+    "theme": "テーマ",
+    "themeLight": "ライト",
+    "themeDark": "ダーク",
+    "themeSystem": "システム"
+  }
+}

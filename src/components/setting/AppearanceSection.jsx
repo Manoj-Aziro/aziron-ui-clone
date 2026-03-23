@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { useTheme } from 'next-themes';
+import { useTranslation } from 'react-i18next';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
@@ -15,6 +16,7 @@ import {
 
 import { applyThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
+import LanguageSelector from './LanguageSelector';
 
 /* -------------------------------- */
 /* Tailwind Safe Class Maps         */
@@ -37,6 +39,7 @@ const TEXT_CLASSES = {
 
 export default function AppearanceSection() {
   const { theme, setTheme, systemTheme } = useTheme();
+  const { t } = useTranslation('settings');
 
   const [mounted, setMounted] = useState(false);
   const [selectedColor, setSelectedColor] = useState(DEFAULT_COLOR_ID);
@@ -162,17 +165,22 @@ export default function AppearanceSection() {
     <div className="space-y-6">
       <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
         <CardHeader className="py-4 border-b border-secondary space-y-0">
-          <CardTitle className="text-lg text-foreground font-medium">Appearance</CardTitle>
+          <CardTitle className="text-lg text-foreground font-medium">
+            {t('appearance.title')}
+          </CardTitle>
           <CardDescription className="text-secondary-foreground">
-            Manage your appearance settings and preferences.
+            {t('appearance.description')}
           </CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-8 pt-4">
+          {/* ---------------- Language Selector ---------------- */}
+
+          <LanguageSelector />
+
           {/* ---------------- Theme Colors ---------------- */}
 
           <div className="space-y-4">
-
             <h3 className="text-base font-semibold text-foreground">Theme Color</h3>
 
             <div className="flex flex-wrap gap-4">
