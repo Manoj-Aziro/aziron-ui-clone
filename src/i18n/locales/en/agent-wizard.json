@@ -5,6 +5,7 @@
   "next": "Next",
   "skip": "Skip",
   "createAgent": "Create Agent",
+  "updateAgent": "Update Agent",
   "stepBasic": "Basic Information",
   "stepConfiguration": "Configuration",
   "stepTools": "Tools & Capabilities",

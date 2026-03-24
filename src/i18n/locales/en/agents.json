@@ -35,5 +35,8 @@
   "actionChat": "Chat with Agent",
   "untitledAgent": "Untitled agent",
   "noDescription": "No description available for this agent yet.",
-  "moreOptions": "More options"
+  "moreOptions": "More options",
+  "loadingAgent": "Loading agent...",
+  "loadAgentError": "Failed to load agent.",
+  "edit": "Edit"
 }

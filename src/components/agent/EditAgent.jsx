@@ -11,11 +11,13 @@ import { StepNavigator } from '@/components/form-wizard/StepNavigator';
 import { getAgent } from '@/services/apiService';
 import { createContext, useReducer, useState, useCallback, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 const EditAgentWizardContext = createContext(null);
 
 export default function EditAgent() {
+  const { t } = useTranslation(['agents', 'agent-wizard']);
   const navigate = useNavigate();
   const { agentId } = useParams();
 
@@ -39,7 +41,7 @@ export default function EditAgent() {
           payload: mapApiToWizardState(data),
         });
       } catch {
-        toast.error('Failed to load agent.');
+        toast.error(t('agents:loadAgentError'));
       } finally {
         setIsLoading(false);
       }
@@ -118,14 +120,14 @@ export default function EditAgent() {
     try {
       // const payload = buildAgentPayload(state);
 
-      toast.success('Agent updated successfully.');
+      toast.success(t('agents:editSuccess'));
       navigate(`/agents`);
     } catch (error) {
       const errorMessage =
         error?.response?.data?.message ||
         error?.response?.data?.error ||
         error?.message ||
-        'Unable to update agent. Please try again.';
+        t('agents:editError');
       toast.error(errorMessage);
     } finally {
       setIsLoading(false);
@@ -162,14 +164,14 @@ export default function EditAgent() {
   );
 
   if (isLoading)
-    return <div className="flex h-full items-center justify-center">Loading agent...</div>;
+    return <div className="flex h-full items-center justify-center">{t('agents:loadingAgent')}</div>;
 
   const StepComponent = currentStep.render;
   const showValidation = !!attemptedSteps[currentStep.id];
   return (
     <EditAgentWizardContext.Provider value={providerValue}>
       <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
-        <StepHeader steps={WIZARD_STEPS} currentStepIndex={currentStepIndex} title="Update Agent" />
+        <StepHeader steps={WIZARD_STEPS} currentStepIndex={currentStepIndex} title={t('agents:editTitle')} />
 
         <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
           <div
@@ -192,7 +194,7 @@ export default function EditAgent() {
         <StepNavigator
           isFirstStep={currentStepIndex === 0}
           isFinalStep={isFinalStep}
-          finalLabel="Update Agent"
+          finalLabel={t('agent-wizard:updateAgent')}
           onNext={handleNext}
           onBack={handleBack}
           isNextDisabled={isNextDisabled}

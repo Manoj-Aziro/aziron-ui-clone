@@ -5,6 +5,7 @@
   "next": "次へ",
   "skip": "スキップ",
   "createAgent": "エージェント作成",
+  "updateAgent": "エージェント更新",
   "stepBasic": "基本情報",
   "stepConfiguration": "設定",
   "stepTools": "ツールと機能",

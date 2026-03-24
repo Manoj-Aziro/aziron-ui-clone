@@ -29,6 +29,8 @@
   "quickPromptsLabelPlaceholder": "e.g., Summarize",
   "quickPromptsPromptPlaceholder": "e.g., Please summarize this document",
   "quickPromptsRemoveButton": "Remove",
+  "quickPromptsLabelRequired": "Label is required",
+  "quickPromptsPromptRequired": "Prompt is required",
   "advancedConfigTitle": "Advanced Configuration",
   "categoryLabel": "Category",
   "useCaseLabel": "Use Case",

@@ -35,5 +35,8 @@
   "actionChat": "エージェントとチャット",
   "untitledAgent": "無題のエージェント",
   "noDescription": "このエージェントの説明はまだありません。",
-  "moreOptions": "その他のオプション"
+  "moreOptions": "その他のオプション",
+  "loadingAgent": "エージェントを読み込み中...",
+  "loadAgentError": "エージェントの読み込みに失敗しました。",
+  "edit": "編集"
 }

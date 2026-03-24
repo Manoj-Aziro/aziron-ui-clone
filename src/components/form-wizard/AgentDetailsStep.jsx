@@ -473,7 +473,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
         </div>
 
         <div className="border-t border-border pt-6 mt-6">
-          <h3 className="text-sm font-semibold mb-4">Advanced Configuration</h3>
+          <h3 className="text-sm font-semibold mb-4">{t('advancedConfigTitle')}</h3>
           <div className="space-y-4">
             <div className="flex flex-col gap-4 md:flex-row md:gap-4">
               <FormField
@@ -481,7 +481,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                 name="category"
                 render={({ field }) => (
                   <FormItem className="flex-1 space-y-2">
-                    <FormLabel htmlFor="agent-category">Category</FormLabel>
+                    <FormLabel htmlFor="agent-category">{t('categoryLabel')}</FormLabel>
                     <FormControl>
                       <Input id="agent-category" {...field} disabled className="bg-muted" />
                     </FormControl>
@@ -494,7 +494,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                 name="useCase"
                 render={({ field }) => (
                   <FormItem className="flex-1 space-y-2">
-                    <FormLabel htmlFor="agent-use-case">Use Case</FormLabel>
+                    <FormLabel htmlFor="agent-use-case">{t('useCaseLabel')}</FormLabel>
                     <FormControl>
                       <Input id="agent-use-case" {...field} disabled className="bg-muted" />
                     </FormControl>
@@ -512,9 +512,9 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                     htmlFor="vector-search-switch"
                     className="flex-1 space-y-0.5 cursor-pointer"
                   >
-                    <FormLabel className="text-base cursor-pointer">Vector Search</FormLabel>
+                    <FormLabel className="text-base cursor-pointer">{t('vectorSearchLabel')}</FormLabel>
                     <FormDescription>
-                      Enable vector search capabilities for this agent
+                      {t('vectorSearchDescription')}
                     </FormDescription>
                   </label>
                   <FormControl>
@@ -537,9 +537,9 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               render={({ field }) => (
                 <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                   <label htmlFor="is-rag-switch" className="flex-1 space-y-0.5 cursor-pointer">
-                    <FormLabel className="text-base cursor-pointer">RAG Mode</FormLabel>
+                    <FormLabel className="text-base cursor-pointer">{t('ragModeLabel')}</FormLabel>
                     <FormDescription>
-                      Enable Retrieval-Augmented Generation for enhanced context
+                      {t('ragModeDescription')}
                     </FormDescription>
                   </label>
                   <FormControl>
@@ -596,9 +596,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                       <div className="flex flex-col md:flex-row items-start gap-2 relative">
                         <div className="w-full md:w-40 relative">
                           <Input
-                            placeholder={t(
-                              'wizard.agentDetails.fields.quickPrompts.labelPlaceholder'
-                            )}
+                            placeholder={t('quickPromptsLabelPlaceholder')}
                             value={item.label}
                             onChange={(e) => {
                               const prompts = form.getValues('quickPrompts') || [];
@@ -631,15 +629,13 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                           />
                           {quickPromptsTouched[index]?.label && !item.label?.trim() && (
                             <p className="absolute px-1 text-sm text-destructive mt-1">
-                              Label is required
+                              {t('quickPromptsLabelRequired')}
                             </p>
                           )}
                         </div>
                         <div className="flex-1 w-full relative">
                           <Input
-                            placeholder={t(
-                              'wizard.agentDetails.fields.quickPrompts.promptPlaceholder'
-                            )}
+                            placeholder={t('quickPromptsPromptPlaceholder')}
                             value={item.prompt}
                             onChange={(e) => {
                               const prompts = form.getValues('quickPrompts') || [];
@@ -671,7 +667,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                             isError={quickPromptsTouched[index]?.prompt && !item.prompt?.trim()}
                           />
                           {quickPromptsTouched[index]?.prompt && !item.prompt?.trim() && (
-                            <p className="px-1 text-sm text-destructive mt-1">Prompt is required</p>
+                            <p className="px-1 text-sm text-destructive mt-1">{t('quickPromptsPromptRequired')}</p>
                           )}
                         </div>
                         <Button

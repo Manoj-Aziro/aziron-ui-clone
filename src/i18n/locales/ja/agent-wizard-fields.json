@@ -29,6 +29,8 @@
   "quickPromptsLabelPlaceholder": "例：要約",
   "quickPromptsPromptPlaceholder": "例：このドキュメントを要約してください",
   "quickPromptsRemoveButton": "削除",
+  "quickPromptsLabelRequired": "ラベルは必須です",
+  "quickPromptsPromptRequired": "プロンプトは必須です",
   "advancedConfigTitle": "詳細設定",
   "categoryLabel": "カテゴリー",
   "useCaseLabel": "用途",
