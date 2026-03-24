@@ -1155,7 +1155,6 @@ function FlowBuilderCanvas({
     );
     const autoSourceHandles = new Set(['source', 'source-left', 'source-top', 'source-bottom']);
     const autoTargetHandles = new Set(['target', 'target-right', 'target-top', 'target-bottom']);
-    const semanticSourceHandles = new Set(['true', 'false', 'approved', 'rejected']);
     const rowBreakThreshold = Math.max(72, Math.round(WRAP_ROW_GAP * 0.48));
 
     edges.forEach((edge) => {
@@ -1194,10 +1193,6 @@ function FlowBuilderCanvas({
 
       let sourceHandle = edge.sourceHandle || 'source';
       let targetHandle = edge.targetHandle || 'target';
-
-      if (semanticSourceHandles.has(sourceHandle) && autoTargetHandles.has(targetHandle)) {
-        sourceHandle = 'source';
-      }
 
       const isSourceAutoHandle = autoSourceHandles.has(sourceHandle);
       const isTargetAutoHandle = autoTargetHandles.has(targetHandle);

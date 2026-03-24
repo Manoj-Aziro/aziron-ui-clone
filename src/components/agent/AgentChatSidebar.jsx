@@ -257,6 +257,29 @@ function groupImportantEvents(messages) {
 const AUTO_SCROLL_BOTTOM_THRESHOLD_PX = 48;
 const AUTO_SCROLL_GUARD_MS = 400;
 const QUICK_PROMPTS_TRANSITION_MS = 180;
+const APPROVAL_CARD_SCROLL_OFFSET_PX = 16;
+
+const scrollContainerToChild = ({
+  container,
+  child,
+  behavior = 'smooth',
+  offset = APPROVAL_CARD_SCROLL_OFFSET_PX,
+}) => {
+  if (!container || !child) {
+    return false;
+  }
+
+  const containerRect = container.getBoundingClientRect();
+  const childRect = child.getBoundingClientRect();
+  const nextScrollTop = container.scrollTop + (childRect.top - containerRect.top) - offset;
+
+  container.scrollTo({
+    top: Math.max(0, nextScrollTop),
+    behavior,
+  });
+
+  return true;
+};
 
 export function AgentChatSidebar({ agent, onClose, ...props }) {
   const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
@@ -290,6 +313,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     [uploadedFiles]
   );
   const endRef = useRef(null);
+  const approvalCardRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const textareaRef = useRef(null);
   const [previewData, setPreviewData] = useState(null);
@@ -318,6 +342,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const autoScrollPausedRef = useRef(false);
   const autoScrollingRef = useRef(false);
   const autoScrollTimeoutRef = useRef(null);
+  const lastApprovalScrollKeyRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const { setLeftSidebarOpen } = useAgentSidebar();
   const { setHideAppHeader } = useHeaderActions();
@@ -505,6 +530,61 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
     scrollToBottom();
   }, [messages.length, scrollToBottom]);
+
+  useEffect(() => {
+    if (!awaitingApproval || !isHumanApprovalPending) {
+      lastApprovalScrollKeyRef.current = null;
+      return;
+    }
+
+    const approvalScrollKey = [
+      awaitingApproval.executionId || '',
+      awaitingApproval.nodeId || '',
+      awaitingApproval.capturedAt || '',
+    ].join(':');
+
+    if (lastApprovalScrollKeyRef.current === approvalScrollKey) {
+      return;
+    }
+
+    lastApprovalScrollKeyRef.current = approvalScrollKey;
+    autoScrollPausedRef.current = false;
+    autoScrollingRef.current = true;
+
+    if (autoScrollTimeoutRef.current) {
+      clearTimeout(autoScrollTimeoutRef.current);
+    }
+
+    const scrollApprovalIntoView = (behavior = 'smooth') => {
+      const didScroll = scrollContainerToChild({
+        container: messagesContainerRef.current,
+        child: approvalCardRef.current,
+        behavior,
+      });
+
+      if (!didScroll) {
+        scrollToBottom();
+      }
+    };
+
+    const frameId = window.requestAnimationFrame(() => {
+      scrollApprovalIntoView('smooth');
+    });
+
+    const settleTimeoutId = window.setTimeout(() => {
+      scrollApprovalIntoView('auto');
+    }, 180);
+
+    autoScrollTimeoutRef.current = window.setTimeout(() => {
+      autoScrollingRef.current = false;
+      autoScrollTimeoutRef.current = null;
+    }, AUTO_SCROLL_GUARD_MS);
+
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(settleTimeoutId);
+    };
+  }, [awaitingApproval, isHumanApprovalPending, scrollToBottom]);
 
   useEffect(() => {
     return () => {
@@ -1209,11 +1289,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                           )}
 
                           {awaitingApproval && isHumanApprovalPending && (
-                            <HumanApprovalCard
-                              disabled={isSending}
-                              onApprove={handleApprove}
-                              onReject={handleReject}
-                            />
+                            <div ref={approvalCardRef} className="w-full">
+                              <HumanApprovalCard
+                                disabled={isSending}
+                                onApprove={handleApprove}
+                                onReject={handleReject}
+                              />
+                            </div>
                           )}
 
                           {status === 'loading' && (
