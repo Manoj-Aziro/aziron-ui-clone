@@ -112,12 +112,10 @@ export function LoginForm({
                         isError={touched.username && errors.username}
                       />
 
-                      {touched.username && errors.username ? (
-                        <p id="username-error" className="h-3 text-xs text-destructive">
+                      {touched.username && errors.username && (
+                        <p id="username-error" className="text-xs text-destructive">
                           {errors.username}
                         </p>
-                      ) : (
-                        <p className="h-3"></p>
                       )}
                     </div>
 
@@ -164,12 +162,10 @@ export function LoginForm({
                         </button>
                       </div>
 
-                      {touched.password && errors.password ? (
-                        <p id="password-error" className="h-3 text-xs text-destructive">
+                      {touched.password && errors.password && (
+                        <p id="password-error" className="text-xs text-destructive">
                           {errors.password}
                         </p>
-                      ) : (
-                        <p className="h-3"></p>
                       )}
                     </div>
                   </div>
@@ -179,7 +175,7 @@ export function LoginForm({
                     type="submit"
                     variant="outline"
                     className="w-full bg-[#2563EB] hover:bg-[#2563EB] border-[#2563EB] hover:border-[#2563EB] text-white hover:text-white hover:opacity-85"
-                    disabled={!isValid || isSubmitting}
+                    disabled={isSubmitting}
                   >
                     Sign In
                   </Button>

@@ -28,8 +28,13 @@ export function useFlowVersions({
 }) {
   const [availableVersions, setAvailableVersions] = useState([]);
   const [isVersionLoading, setIsVersionLoading] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
 
-  // Fetch version list whenever flowId changes
+  const refreshVersions = useCallback(() => {
+    setReloadToken((token) => token + 1);
+  }, []);
+
+  // Fetch version list whenever flowId changes or an explicit refresh is requested
   useEffect(() => {
     if (!flowId) {
       setAvailableVersions([]);
@@ -40,6 +45,7 @@ export function useFlowVersions({
 
     const fetchVersions = async () => {
       try {
+        setIsVersionLoading(true);
         const response = await getFlowVersions(flowId);
         if (!isMounted) {
           return;
@@ -52,6 +58,8 @@ export function useFlowVersions({
           return;
         }
 
+        // Always default to the latest version from the backend if available,
+        // otherwise fall back to the first option (which is already sorted latest-first).
         setSelectedVersion((previousVersion) => {
           if (
             previousVersion &&
@@ -79,6 +87,10 @@ export function useFlowVersions({
           setAvailableVersions([]);
           toast.warning('Flow versions are unavailable right now. Using latest flow definition.');
         }
+      } finally {
+        if (isMounted) {
+          setIsVersionLoading(false);
+        }
       }
     };
 
@@ -87,7 +99,7 @@ export function useFlowVersions({
     return () => {
       isMounted = false;
     };
-  }, [flowId, loadedFlowRawRef, setSelectedVersion]);
+  }, [flowId, loadedFlowRawRef, setSelectedVersion, reloadToken]);
 
   // Notify parent of version changes
   useEffect(() => {
@@ -132,5 +144,5 @@ export function useFlowVersions({
     [flowId, hydrateFlowData, setSelectedVersion]
   );
 
-  return { availableVersions, isVersionLoading, handleVersionChange };
+  return { availableVersions, isVersionLoading, handleVersionChange, refreshVersions };
 }

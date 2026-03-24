@@ -53,6 +53,12 @@ export const getFlowVersion = (flowId, version) => {
   return apiClient.get(API_ENDPOINTS.FLOWS.GET_VERSION(flowId, version));
 };
 
+export const getExecutionDetail = (executionId) => {
+  return apiClient.get(API_ENDPOINTS.EXECUTIONS.GET_ONE(executionId), {
+    params: { debug: true },
+  });
+};
+
 export const getExecutionConversation = (executionId) => {
   return apiClient.get(API_ENDPOINTS.EXECUTIONS.GET_CONVERSATION(executionId));
 };

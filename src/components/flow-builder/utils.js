@@ -56,6 +56,104 @@ const getResolvedNodePosition = (node, sourceNode) => ({
           : 0,
 });
 
+const SOURCE_HANDLE_LABELS = {
+  true: 'True',
+  false: 'False',
+  approved: 'Approve',
+  rejected: 'Reject',
+};
+
+const BRANCH_SOURCE_HANDLE_MAP = {
+  if_else: {
+    right: 'true',
+    bottom: 'false',
+    valid: new Set(['true', 'false']),
+  },
+  human_approval: {
+    right: 'approved',
+    bottom: 'rejected',
+    valid: new Set(['approved', 'rejected']),
+  },
+};
+
+const AUTO_SOURCE_HANDLES = new Set(['source', 'source-left', 'source-top', 'source-bottom']);
+
+const getNodeType = (node) =>
+  String(node?.data?.nodeType || node?.type || '').trim().toLowerCase();
+
+const getConnectionNodePosition = (node) => ({
+  x:
+    typeof node?.position?.x === 'number'
+      ? node.position.x
+      : typeof node?.x === 'number'
+        ? node.x
+        : 0,
+  y:
+    typeof node?.position?.y === 'number'
+      ? node.position.y
+      : typeof node?.y === 'number'
+        ? node.y
+        : 0,
+});
+
+const getBranchHandleFromNodes = (sourceNode, targetNode) => {
+  const branchConfig = BRANCH_SOURCE_HANDLE_MAP[getNodeType(sourceNode)];
+  if (!branchConfig || !targetNode) {
+    return null;
+  }
+
+  const sourcePosition = getConnectionNodePosition(sourceNode);
+  const targetPosition = getConnectionNodePosition(targetNode);
+  const deltaY = targetPosition.y - sourcePosition.y;
+  const verticalThreshold = Math.max(72, Math.round(WRAP_ROW_GAP * 0.48));
+
+  return deltaY >= verticalThreshold ? branchConfig.bottom : branchConfig.right;
+};
+
+export function resolveConnectionHandles(connection, nodeLookup) {
+  const sourceHandle = normalizeHandlePort(connection?.sourceHandle || connection?.source_port, 'source');
+  const targetHandle = normalizeHandlePort(connection?.targetHandle || connection?.target_port, 'target');
+  const sourceNode = nodeLookup?.get?.(connection?.source || connection?.source_node);
+  const targetNode = nodeLookup?.get?.(connection?.target || connection?.target_node);
+  const branchConfig = BRANCH_SOURCE_HANDLE_MAP[getNodeType(sourceNode)];
+
+  if (!branchConfig) {
+    return {
+      sourceHandle,
+      targetHandle,
+    };
+  }
+
+  if (branchConfig.valid.has(sourceHandle)) {
+    return {
+      sourceHandle,
+      targetHandle,
+    };
+  }
+
+  const inferredSourceHandle =
+    AUTO_SOURCE_HANDLES.has(sourceHandle) || !sourceHandle
+      ? getBranchHandleFromNodes(sourceNode, targetNode)
+      : getBranchHandleFromNodes(sourceNode, targetNode) || sourceHandle;
+
+  return {
+    sourceHandle: inferredSourceHandle || sourceHandle || 'source',
+    targetHandle,
+  };
+}
+
+const getConnectionLabel = (connection) => {
+  const explicitLabel =
+    typeof connection?.label === 'string' && connection.label.trim() ? connection.label.trim() : '';
+
+  if (explicitLabel) {
+    return explicitLabel;
+  }
+
+  const sourceHandle = String(connection?.sourceHandle || '').trim().toLowerCase();
+  return SOURCE_HANDLE_LABELS[sourceHandle] || '';
+};
+
 const getNodeDependencies = (nodeId, edges) =>
   edges
     .filter((edge) => String(edge?.target) === String(nodeId))
@@ -250,6 +348,7 @@ export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourc
   const safeEdges = Array.isArray(edges) ? edges : [];
   const source = unwrapFlowResponse(sourceFlow);
   const sourceFlowClone = source && typeof source === 'object' ? deepClone(source) : null;
+  const currentNodesById = new Map(safeNodes.map((node) => [String(node.id), node]));
   const sourceNodes = Array.isArray(sourceFlowClone?.nodes) ? sourceFlowClone.nodes : [];
   const sourceConnections = Array.isArray(sourceFlowClone?.connections)
     ? sourceFlowClone.connections
@@ -270,6 +369,13 @@ export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourc
       sourceConnectionsByPair.set(pairKey, []);
     }
     sourceConnectionsByPair.get(pairKey).push(connection);
+  });
+
+  sourceNodes.forEach((node) => {
+    const nodeId = String(node?.id || '');
+    if (nodeId && !currentNodesById.has(nodeId)) {
+      currentNodesById.set(nodeId, node);
+    }
   });
 
   const startNodeId = getStartNodeId(safeNodes, safeEdges, sourceFlowClone);
@@ -337,8 +443,16 @@ export function buildBackendFlowPayload({ nodes, edges, flowMetadata = {}, sourc
     const pairKey = `${sourceNodeId}::${targetNodeId}`;
     const pairMatches = sourceConnectionsByPair.get(pairKey) || [];
     const sourceConnection = sourceConnectionsById.get(edgeId) || pairMatches.shift() || {};
-    const sourceHandle = normalizeHandlePort(edge?.sourceHandle, 'source');
-    const targetHandle = normalizeHandlePort(edge?.targetHandle, 'target');
+    const resolvedHandles = resolveConnectionHandles(
+      {
+        ...edge,
+        source: sourceNodeId,
+        target: targetNodeId,
+      },
+      currentNodesById
+    );
+    const sourceHandle = resolvedHandles.sourceHandle;
+    const targetHandle = resolvedHandles.targetHandle;
     const edgeMappings = Array.isArray(edge?.data?.mappings) ? edge.data.mappings : undefined;
     const nextData = {
       ...(sourceConnection?.data && typeof sourceConnection.data === 'object'
@@ -696,7 +810,7 @@ export function convertBackendFlowToReactFlow(backendFlow) {
       type: 'addable-edge',
       animated: false,
       data: {
-        label: connection.label || '',
+        label: getConnectionLabel(connection),
         mappings: connection.data?.mappings || connection.mappings || [],
         status: connection.data?.status || 'idle',
       },
@@ -716,25 +830,29 @@ export function convertBackendFlowToReactFlow(backendFlow) {
 
 function getNormalizedBackendConnections(backendFlow) {
   const connectionsSource = backendFlow.connections || backendFlow.edges || [];
+  const nodeLookup = new Map(
+    (Array.isArray(backendFlow.nodes) ? backendFlow.nodes : []).map((node) => [String(node.id), node])
+  );
 
   if (!Array.isArray(connectionsSource)) {
     return [];
   }
 
   return connectionsSource
-    .map((connection) => ({
-      ...connection,
-      source: connection.source || connection.source_node,
-      target: connection.target || connection.target_node,
-      sourceHandle: normalizeHandlePort(
-        connection.sourceHandle || connection.source_port,
-        'source'
-      ),
-      targetHandle: normalizeHandlePort(
-        connection.targetHandle || connection.target_port,
-        'target'
-      ),
-    }))
+    .map((connection) => {
+      const normalizedConnection = {
+        ...connection,
+        source: connection.source || connection.source_node,
+        target: connection.target || connection.target_node,
+      };
+      const resolvedHandles = resolveConnectionHandles(normalizedConnection, nodeLookup);
+
+      return {
+        ...normalizedConnection,
+        sourceHandle: resolvedHandles.sourceHandle,
+        targetHandle: resolvedHandles.targetHandle,
+      };
+    })
     .filter((connection) => connection.source && connection.target);
 }
 

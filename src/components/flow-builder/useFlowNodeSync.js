@@ -25,6 +25,36 @@ export function useFlowNodeSync({ flowExecution, setNodes, setSelectedNode }) {
   useEffect(() => {
     const executionId = flowExecution?.executionId || null;
     if (!executionId) {
+      if (!lastExecutionIdRef.current) {
+        return;
+      }
+
+      lastExecutionIdRef.current = null;
+
+      setNodes((nds) =>
+        nds.map((node) => ({
+          ...node,
+          data: {
+            ...node.data,
+            status: 'Idle',
+            executionDetails: null,
+          },
+        }))
+      );
+
+      setSelectedNode((previous) => {
+        if (!previous) {
+          return previous;
+        }
+        return {
+          ...previous,
+          data: {
+            ...previous.data,
+            status: 'Idle',
+            executionDetails: null,
+          },
+        };
+      });
       return;
     }
 
@@ -155,19 +185,27 @@ export function useFlowNodeSync({ flowExecution, setNodes, setSelectedNode }) {
   // Sync isExecuting / currentExecutingNode from flow lifecycle events
   useEffect(() => {
     const flowStatus = flowExecution?.flowStatus;
-    if (!flowExecution?.executionId || !flowStatus) {
-      return;
-    }
+    const timeoutId = window.setTimeout(() => {
+      if (!flowExecution?.executionId || !flowStatus) {
+        setIsExecuting(false);
+        setCurrentExecutingNode(null);
+        return;
+      }
 
-    if (flowStatus === 'running') {
-      setIsExecuting(true);
-      return;
-    }
+      if (flowStatus === 'running') {
+        setIsExecuting(true);
+        return;
+      }
 
-    if (['completed', 'failed', 'error', 'cancelled'].includes(flowStatus)) {
-      setIsExecuting(false);
-      setCurrentExecutingNode(null);
-    }
+      if (['completed', 'failed', 'error', 'cancelled'].includes(flowStatus)) {
+        setIsExecuting(false);
+        setCurrentExecutingNode(null);
+      }
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
   }, [flowExecution?.executionId, flowExecution?.flowStatus]);
 
   return {

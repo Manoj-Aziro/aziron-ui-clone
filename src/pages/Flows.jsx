@@ -1,16 +1,18 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
-import { useAgentSidebar } from '@/components/app-layout';
+import { useAgentSidebar, useHeaderActions } from '@/components/app-layout';
 import FlowBuilder from '@/components/flow-builder/FlowBuilder';
 import { Card, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import noDataFound from '@/assets/svg/noDataFound.svg';
-import { Plus } from 'lucide-react';
+import { Check, PanelRight, Plus, X as XIcon } from 'lucide-react';
 import { IconDotsVertical } from '@tabler/icons-react';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+
 import { getFlows, createFlow, updateFlow } from '@/services/apiService';
 import { toast } from 'sonner';
 import { ResizableLayout } from '@/layouts/resize-layout';
@@ -71,10 +73,13 @@ function Flows() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedFlowVersion, setSelectedFlowVersion] = useState(null);
+  const [flowHeaderConfig, setFlowHeaderConfig] = useState(null);
+  const [executeMenuOpen, setExecuteMenuOpen] = useState(false);
+  const { setHeaderRightContent, setBreadcrumbOverride } = useHeaderActions();
   const autoOpenedFlowChatRef = useRef(null);
 
   const isCreatePage = location.pathname === '/create-flow';
-  const isEditPage = location.pathname.includes('/edit');
+  const isEditPage = !isCreatePage && flowId;
   const isBuilderView = isCreatePage || isEditPage;
   const preloadedFlowData = isEditPage ? location.state?.flowData : null;
   const flowChatAgent = useMemo(() => {
@@ -190,7 +195,7 @@ function Flows() {
 
   const handleOpenFlow = useCallback(
     (flow) => {
-      navigate(`/flows/${flow.id}/edit`, {
+      navigate(`/flows/${flow.id}`, {
         state: { flowData: flow },
       });
     },
@@ -234,7 +239,7 @@ function Flows() {
           }
 
           if (createdFlowId) {
-            navigate(`/flows/${createdFlowId}/edit`, {
+            navigate(`/flows/${createdFlowId}`, {
               state: { flowData: createdFlow },
             });
             return;
@@ -278,19 +283,199 @@ function Flows() {
 
   const hasFlows = flows.length > 0;
 
+  useEffect(() => {
+    if (!isBuilderView || !flowHeaderConfig) {
+      setHeaderRightContent(null);
+      setBreadcrumbOverride(null);
+      return;
+    }
+
+    const flowTitle = flowHeaderConfig.flowName || 'Untitled Flow';
+
+    // Right-side header content: only version selector + 3-dot menu
+    const header = (
+      <div className="flex items-center gap-6">
+        <div className="flex items-center gap-6">
+          {/* Version Popover */}
+          {Array.isArray(flowHeaderConfig.versions) &&
+          flowHeaderConfig.versions.length > 0 &&
+          typeof flowHeaderConfig.onVersionChange === 'function' ? (
+            <Popover>
+              <PopoverTrigger asChild>
+                {/* <p>version</p> */}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-auto min-h-9 min-w-[40px] max-w-[40px] px-2 py-1.5 text-left text-xs font-normal leading-tight"
+                  type="button"
+                  aria-label="Select version"
+                  disabled={flowHeaderConfig.isVersionLoading}
+                >
+                  <span className="block truncate">
+                    {flowHeaderConfig.versions.find(
+                      (v) => String(v.value) === String(flowHeaderConfig.selectedVersion)
+                    )?.shortLabel ?? flowHeaderConfig.flowVersionLabel}
+                  </span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="p-0 w-[160px] max-h-60 overflow-y-auto">
+                <div className="">
+                  {flowHeaderConfig.versions.map((version) => {
+                    const isActive =
+                      String(flowHeaderConfig.selectedVersion) === String(version.value);
+
+                    return (
+                      <Button
+                        variant={isActive ? 'secondary' : 'ghost'}
+                        key={String(version.value)}
+                        className={`h-auto w-full justify-start rounded px-3 py-2 text-left text-xs leading-tight ${isActive ? 'bg-accent font-semibold text-accent-foreground' : 'text-foreground hover:bg-accent hover:text-accent-foreground'}`}
+                        onClick={() => flowHeaderConfig.onVersionChange(String(version.value))}
+                      >
+                        <span className="flex w-full items-center justify-between gap-3">
+                          <span className="truncate">{version.shortLabel || version.label}</span>
+                          {version.createdAtLabel ? (
+                            <span
+                              className={`shrink-0 text-[10px] ${isActive ? 'text-accent-foreground/70' : 'text-muted-foreground'}`}
+                            >
+                              {version.createdAtLabel}
+                            </span>
+                          ) : null}
+                        </span>
+                      </Button>
+                    );
+                  })}
+                </div>
+              </PopoverContent>
+            </Popover>
+          ) : (
+            <span className="rounded-md border border-border px-2 py-1 text-sm text-muted-foreground">
+              {flowHeaderConfig.flowVersionLabel}
+            </span>
+          )}
+        </div>
+
+        <Popover open={executeMenuOpen} onOpenChange={setExecuteMenuOpen}>
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="icon" type="button" className="h-9 w-9">
+              <IconDotsVertical className="h-4 w-4" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-32 p-1" style={{ zIndex: 200 }}>
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+              onClick={() => {
+                flowHeaderConfig.onExecuteFlow();
+                setExecuteMenuOpen(false);
+              }}
+              disabled={flowHeaderConfig.isExecuteDisabled}
+            >
+              Execute
+            </button>
+            {flowHeaderConfig.isEditMode && (
+              <button
+                type="button"
+                className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+                onClick={flowHeaderConfig.onSaveVersion}
+                disabled={flowHeaderConfig.isSaveVersionDisabled}
+              >
+                Save
+              </button>
+            )}
+          </PopoverContent>
+        </Popover>
+        <Button
+          variant="outline"
+          size="icon"
+          type="button"
+          className={`h-9 w-9 ${isFlowSidebarOpen ? 'bg-primary text-primary-foreground' : ''}`}
+          onClick={() => {
+            if (isFlowSidebarOpen) {
+              clearAgentSelection();
+            } else {
+              flowHeaderConfig.onExecuteFlow();
+            }
+          }}
+        >
+          <PanelRight className="h-4 w-4" />
+        </Button>
+      </div>
+    );
+
+    setHeaderRightContent(header);
+
+    // Breadcrumb override: flow name editing directly in breadcrumb
+    setBreadcrumbOverride({
+      node: flowHeaderConfig.isEditingFlowName ? (
+        <span className="inline-flex items-center gap-1.5">
+          <Input
+            value={flowHeaderConfig.editingFlowName}
+            onChange={(e) => flowHeaderConfig.onEditingFlowNameChange(e.target.value)}
+            onKeyDown={flowHeaderConfig.onFlowNameKeyDown}
+            onBlur={flowHeaderConfig.onFlowNameSave}
+            className="h-7 w-[160px] text-xs"
+            autoFocus
+            placeholder="Untitled Flow"
+          />
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 text-green-600"
+            type="button"
+            onClick={flowHeaderConfig.onFlowNameSave}
+          >
+            <Check className="h-3 w-3" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 text-red-600"
+            type="button"
+            onClick={flowHeaderConfig.onFlowNameCancel}
+          >
+            <XIcon className="h-3 w-3" />
+          </Button>
+        </span>
+      ) : (
+        <button
+          type="button"
+          className="text-sm font-medium cursor-pointer transition-colors text-foreground"
+          onClick={flowHeaderConfig.onFlowNameEdit}
+          title="Click to edit flow name"
+        >
+          {flowTitle}
+        </button>
+      ),
+    });
+
+    return () => {
+      setHeaderRightContent(null);
+      setBreadcrumbOverride(null);
+    };
+  }, [
+    isBuilderView,
+    flowHeaderConfig,
+    setHeaderRightContent,
+    setBreadcrumbOverride,
+    executeMenuOpen,
+    isFlowSidebarOpen,
+    clearAgentSelection,
+  ]);
+
   // Show builder view for create or edit
   if (isBuilderView) {
     return (
       <ResizableLayout>
         <ResizableLayout.LeftPanel>
-          <section className="h-full px-2 py-2 lg:px-3">
-            <Card className="h-full overflow-hidden border border-border bg-card shadow-sm">
+          <section className="h-full">
+            <Card className="h-full overflow-hidden rounded-none bg-card hover:bg-card shadow-sm">
               <FlowBuilder
                 flowId={flowId}
                 initialFlowData={preloadedFlowData}
                 onSubmit={handleSubmit}
                 onExecute={handleFlowExecute}
                 onSelectedVersionChange={handleSelectedVersionChange}
+                onHeaderConfigChange={setFlowHeaderConfig}
               />
             </Card>
           </section>

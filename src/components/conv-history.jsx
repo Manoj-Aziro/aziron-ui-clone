@@ -9,7 +9,6 @@ import { useAgentSidebar } from './app-layout';
 import StateRenderer from './state-renderer';
 import {
   SidebarGroup,
-  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -26,6 +25,7 @@ export default function ConvHistory() {
   const { selectAgent } = useAgentSidebar();
 
   const sidebar = useSidebar();
+  const isCollapsed = sidebar?.state === 'collapsed';
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
@@ -50,26 +50,42 @@ export default function ConvHistory() {
     }
   };
 
+  if (isCollapsed) {
+    // In collapsed mode, show a single icon button with tooltip, like NavMain groups
+    return (
+      <SidebarGroup className={cn('p-0')}>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              type="button"
+              tooltip="Recent Conversations"
+              aria-label="Recent Conversations"
+              onClick={handleCollapsedClick}
+              className="justify-center"
+            >
+              <History />
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+    );
+  }
+
   return (
     <SidebarGroup className={cn('p-0')}>
-      <SidebarGroupLabel>HISTORY</SidebarGroupLabel>
-
       <SidebarMenu>
-        <Collapsible asChild defaultOpen={true} className="group/collapsible">
+        <Collapsible asChild defaultOpen={false} className="group/collapsible">
           <SidebarMenuItem>
             <CollapsibleTrigger asChild>
-              <SidebarMenuButton tooltip="Recent Conversations" onClick={handleCollapsedClick}>
+              <SidebarMenuButton tooltip="Recent Conversations">
                 <History />
-                <span>Recent Conversations</span>
+                <span>Recent</span>
                 <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
               </SidebarMenuButton>
             </CollapsibleTrigger>
 
             <CollapsibleContent>
-              <StateRenderer
-                isLoading={sidebar?.state !== 'collapsed' && isLoading}
-                error={sidebar?.state !== 'collapsed' && error}
-              >
+              <StateRenderer isLoading={isLoading} error={error}>
                 <SidebarMenuSub className="max-h-48 overflow-y-auto">
                   {agntHist?.map((hist) => (
                     <SidebarMenuSubItem key={hist.id}>
