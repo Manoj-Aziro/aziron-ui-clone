@@ -27,7 +27,7 @@ export function LoginForm({
   touched,
   formError,
   isSubmitting = false,
-  isValid = false,
+  isValid: _isValid = false,
   onChange,
   onBlur,
   onSSOLogin,
@@ -41,7 +41,7 @@ export function LoginForm({
 
   return (
     <div className={cn('flex flex-col gap-2 ', className)} {...props}>
-      <TeamSwitcher azironName={azironName} />
+      <TeamSwitcher azironName={azironName} align="center" />
       <div className="flex-1 w-full">
         <Card className="bg-white hover:bg-white text-black px-2 rounded-2xl w-full max-w-lg md:max-w-3xl lg:max-w-4xl xl:max-w-5xl mx-auto">
           {isSubmitting ? (
