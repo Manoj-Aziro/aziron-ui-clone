@@ -352,8 +352,8 @@ export default function Agents() {
         <section className="space-y-6 px-4 py-6 lg:px-8">
           <header className="space-y-2 flex justify-between">
             <div>
-              <h1 className="text-3xl font-semibold text-foreground">{t('list.title')}</h1>
-              <p className="text-muted-foreground">{t('list.subtitle')}</p>
+              <h1 className="text-3xl font-semibold text-foreground">{t('listTitle')}</h1>
+              <p className="text-muted-foreground">{t('listSubtitle')}</p>
             </div>
             <div>
               <Button variant="primary" onClick={() => openCreateAgentDialog()}>
