@@ -197,7 +197,6 @@ export function LoginForm({
                     Continue with Microsoft
                     {/* Remove copyright from inside the card, align below */}
                   </Button>
-                  <p className="text-xs mx-auto">🔒 Enterprise-grade secure login</p>
                 </form>
               </CardContent>
             </>
