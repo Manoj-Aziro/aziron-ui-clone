@@ -249,12 +249,12 @@ function AgentsGrid() {
             <EmptyMedia variant="icon">
               <IconFolderCode className="h-10 w-10 text-muted-foreground" />
             </EmptyMedia>
-            <EmptyTitle>{t('list.empty.title')}</EmptyTitle>
-            <EmptyDescription>{t('list.empty.description')}</EmptyDescription>
+            <EmptyTitle>{t('noAgents')}</EmptyTitle>
+            <EmptyDescription>{t('createFirst')}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Button type="button" variant="primary" onClick={openCreateAgentDialog}>
-              {t('create.button')}
+              {t('createButton')}
             </Button>
           </EmptyContent>
         </Empty>
@@ -268,9 +268,9 @@ function ErrorFallback({ error }) {
   return (
     <Card className="text-destructive">
       <CardHeader className="pb-2">
-        <CardTitle>{t('list.error.title')}</CardTitle>
+        <CardTitle>{t('listTitle')}</CardTitle>
         <CardDescription className="text-destructive">
-          {error?.message ?? error ?? t('list.error.description')}
+          {error?.message ?? error ?? t('createError')}
         </CardDescription>
       </CardHeader>
     </Card>
@@ -328,7 +328,7 @@ export default function Agents() {
         );
       } catch (error) {
         console.error('Failed to open pending conversation history', error);
-        toast.error(error?.message || t('chat.error.loadConversation'));
+        toast.error(error?.message || t('agent-chat:errorLoadConversation'));
       }
     };
 
@@ -358,7 +358,7 @@ export default function Agents() {
             <div>
               <Button variant="primary" onClick={() => openCreateAgentDialog()}>
                 <Plus className="h-4 w-4" />
-                {t('create.button')}
+                {t('createButton')}
               </Button>
             </div>
           </header>

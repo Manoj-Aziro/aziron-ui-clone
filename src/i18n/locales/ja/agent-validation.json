@@ -1,0 +1,11 @@
+{
+  "agentNameRequired": "エージェント名は必須です。",
+  "agentNameMinLength": "3文字以上で入力してください。",
+  "descriptionRequired": "このエージェントの機能の簡単な説明を追加してください。",
+  "systemPromptRequired": "システムプロンプトは必須です。",
+  "llmProviderRequired": "LLMプロバイダーを選択してください。",
+  "llmModelRequired": "LLMモデルを選択してください。",
+  "llmApiTokenRequired": "APIトークンを選択してください。",
+  "vectorDbRequired": "少なくとも1つのベクトルデータベースを選択してください。",
+  "quickPromptsBothRequired": "クイックプロンプト {{index}}：ラベルとプロンプトの両方が必要です"
+}

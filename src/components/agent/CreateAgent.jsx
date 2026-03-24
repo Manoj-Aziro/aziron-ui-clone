@@ -31,7 +31,7 @@ export function useCreateAgentWizard() {
 }
 
 export default function CreateAgent() {
-  const { t } = useTranslation('agents');
+  const { t } = useTranslation(['agents', 'agent-validation']);
   const reduxdispatch = useDispatch();
   const { toolsCat } = useSelector((state) => state.createAgent);
   const navigate = useNavigate();
@@ -57,12 +57,12 @@ export default function CreateAgent() {
     if (!currentStep.validate) return {};
 
     try {
-      return currentStep.validate(values) || {};
+      return currentStep.validate(values, t) || {};
     } catch (err) {
       console.error('Validation error:', err);
       return {};
     }
-  }, [currentStepIndex, currentValues]);
+  }, [currentStepIndex, currentValues, t]);
 
   const isFinalStep = currentStepIndex === WIZARD_STEPS.length - 1;
   const isCurrentValid = Object.keys(currentErrors).length === 0;
@@ -95,7 +95,7 @@ export default function CreateAgent() {
 
     const stepErrors = WIZARD_STEPS.reduce((accumulator, step) => {
       const stepValues = state[step.id];
-      const validation = step.validate ? step.validate(stepValues) : {};
+      const validation = step.validate ? step.validate(stepValues, t) : {};
 
       if (Object.keys(validation).length > 0) {
         accumulator[step.id] = validation;
@@ -125,13 +125,13 @@ export default function CreateAgent() {
       await createAgent(payload);
       queryClient.invalidateQueries({ queryKey: [AGNTS_KEY], refetchType: 'all' });
       navigate('/agents');
-      toast.success(t('create.successMessage'));
+      toast.success(t('createSuccess'));
     } catch (error) {
       const errorMessage =
         error?.response?.data?.message ||
         error?.response?.data?.error ||
         error?.message ||
-        t('create.errorMessage');
+        t('createError');
       toast.error(errorMessage);
     } finally {
       setIsSubmitting(false);
@@ -177,7 +177,7 @@ export default function CreateAgent() {
         <StepHeader
           steps={WIZARD_STEPS}
           currentStepIndex={currentStepIndex}
-          title={t('create.wizardTitle')}
+          title={t('createTitle')}
         />
 
         <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 // const ACTIVE_COLOR = '#4468AE';
 
 export function WizardStepper({ steps, currentStepIndex, title }) {
-  const { t } = useTranslation('agents');
+  const { t } = useTranslation('agent-wizard');
   const stepCount = steps.length;
   const currentStep = steps[currentStepIndex];
   const stepStates = steps.map((step, index) => {
@@ -21,7 +21,7 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
     <div className="sticky top-0 z-20 border-b border-border/60 bg-background/95 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:px-6 lg:px-8">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
         <div className="flex items-center justify-between text-xs font-medium text-muted-foreground sm:text-sm">
-          <span>{t('wizard.stepOf', { current: currentStepIndex + 1, total: stepCount })}</span>
+          <span>{t('stepOf', { current: currentStepIndex + 1, total: stepCount })}</span>
           <span>{title}</span>
         </div>
 

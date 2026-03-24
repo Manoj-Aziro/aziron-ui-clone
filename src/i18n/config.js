@@ -9,6 +9,11 @@ import enSettings from './locales/en/settings.json';
 import enAuth from './locales/en/auth.json';
 import enDashboard from './locales/en/dashboard.json';
 import enAgents from './locales/en/agents.json';
+import enAgentWizard from './locales/en/agent-wizard.json';
+import enAgentWizardFields from './locales/en/agent-wizard-fields.json';
+import enAgentWizardSummary from './locales/en/agent-wizard-summary.json';
+import enAgentValidation from './locales/en/agent-validation.json';
+import enAgentChat from './locales/en/agent-chat.json';
 import enFlows from './locales/en/flows.json';
 import enKnowledgeHub from './locales/en/knowledgeHub.json';
 import enInvoiceDashboard from './locales/en/invoice-dashboard.json';
@@ -29,6 +34,11 @@ import jaSettings from './locales/ja/settings.json';
 import jaAuth from './locales/ja/auth.json';
 import jaDashboard from './locales/ja/dashboard.json';
 import jaAgents from './locales/ja/agents.json';
+import jaAgentWizard from './locales/ja/agent-wizard.json';
+import jaAgentWizardFields from './locales/ja/agent-wizard-fields.json';
+import jaAgentWizardSummary from './locales/ja/agent-wizard-summary.json';
+import jaAgentValidation from './locales/ja/agent-validation.json';
+import jaAgentChat from './locales/ja/agent-chat.json';
 import jaFlows from './locales/ja/flows.json';
 import jaKnowledgeHub from './locales/ja/knowledgeHub.json';
 import jaInvoiceDashboard from './locales/ja/invoice-dashboard.json';
@@ -52,6 +62,11 @@ const resources = {
     auth: enAuth,
     dashboard: enDashboard,
     agents: enAgents,
+    'agent-wizard': enAgentWizard,
+    'agent-wizard-fields': enAgentWizardFields,
+    'agent-wizard-summary': enAgentWizardSummary,
+    'agent-validation': enAgentValidation,
+    'agent-chat': enAgentChat,
     flows: enFlows,
     knowledgeHub: enKnowledgeHub,
     'invoice-dashboard': enInvoiceDashboard,
@@ -73,6 +88,11 @@ const resources = {
     auth: jaAuth,
     dashboard: jaDashboard,
     agents: jaAgents,
+    'agent-wizard': jaAgentWizard,
+    'agent-wizard-fields': jaAgentWizardFields,
+    'agent-wizard-summary': jaAgentWizardSummary,
+    'agent-validation': jaAgentValidation,
+    'agent-chat': jaAgentChat,
     flows: jaFlows,
     knowledgeHub: jaKnowledgeHub,
     'invoice-dashboard': jaInvoiceDashboard,
@@ -110,6 +130,11 @@ i18n
       'auth',
       'dashboard',
       'agents',
+      'agent-wizard',
+      'agent-wizard-fields',
+      'agent-wizard-summary',
+      'agent-validation',
+      'agent-chat',
       'flows',
       'knowledgeHub',
       'invoice-dashboard',

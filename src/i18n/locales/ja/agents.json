@@ -1,173 +1,39 @@
 {
-  "create": {
-    "title": "エージェント作成",
-    "subtitle": "AIエージェントをステップごとに構築",
-    "button": "エージェント作成",
-    "successMessage": "エージェントが正常に作成されました。",
-    "errorMessage": "エージェントを作成できませんでした。もう一度お試しください。",
-    "wizardTitle": "エージェント作成",
-    "steps": {
-      "basic": "基本情報",
-      "configuration": "設定",
-      "tools": "ツールと機能",
-      "knowledge": "ナレッジベース",
-      "review": "確認とデプロイ"
-    }
-  },
-  "edit": {
-    "title": "エージェント編集",
-    "subtitle": "エージェント設定を更新",
-    "successMessage": "エージェントが正常に更新されました。",
-    "errorMessage": "エージェントを更新できませんでした。もう一度お試しください。"
-  },
-  "list": {
-    "title": "エージェント",
-    "subtitle": "AIエージェントを管理",
-    "noAgents": "エージェントが見つかりません",
-    "createFirst": "最初のエージェントを作成して開始",
-    "searchPlaceholder": "エージェントを検索...",
-    "filterAll": "すべて",
-    "filterActive": "アクティブ",
-    "filterInactive": "非アクティブ"
-  },
-  "details": {
-    "name": "エージェント名",
-    "description": "説明",
-    "instructions": "指示",
-    "model": "モデル",
-    "temperature": "温度",
-    "maxTokens": "最大トークン",
-    "status": "ステータス",
-    "createdAt": "作成日",
-    "updatedAt": "更新日"
-  },
-  "actions": {
-    "createAgent": "エージェント作成",
-    "editAgent": "エージェント編集",
-    "deleteAgent": "エージェント削除",
-    "duplicateAgent": "エージェント複製",
-    "testAgent": "エージェントテスト",
-    "deployAgent": "エージェントデプロイ",
-    "viewDetails": "詳細を表示",
-    "chat": "エージェントとチャット"
-  },
-  "validation": {
-    "nameRequired": "エージェント名は必須です",
-    "descriptionRequired": "説明は必須です",
-    "modelRequired": "モデルを選択してください",
-    "instructionsRequired": "指示は必須です"
-  },
-  "chat": {
-    "placeholder": "メッセージを入力...",
-    "thinking": "エージェントが考えています...",
-    "typing": "エージェントが入力しています...",
-    "error": {
-      "sendMessage": "メッセージの送信に失敗しました",
-      "loadConversation": "会話履歴の読み込みに失敗しました。"
-    },
-    "retry": "再試行",
-    "regenerate": "応答を再生成",
-    "newChat": "新規チャット",
-    "clearHistory": "履歴をクリア"
-  },
-  "knowledge": {
-    "title": "ナレッジベース",
-    "addFiles": "ファイル追加",
-    "uploadFiles": "ファイルアップロード",
-    "noFiles": "ナレッジベースにファイルがありません",
-    "fileUploaded": "ファイルが正常にアップロードされました",
-    "fileRemoved": "ファイルが正常に削除されました",
-    "processingFiles": "ファイル処理中..."
-  },
-  "wizard": {
-    "stepOf": "ステップ {{current}} / {{total}}",
-    "cancel": "キャンセル",
-    "back": "戻る",
-    "next": "次へ",
-    "skip": "スキップ",
-    "createAgent": "エージェント作成",
-    "agentDetails": {
-      "title": "エージェント詳細",
-      "description": "エージェントの基本情報（名前、説明、目的）を入力してください。",
-      "fields": {
-        "name": {
-          "label": "エージェント名",
-          "placeholder": "エージェント名を入力",
-          "hint": "覚えやすく、アクション指向の名前を付けてください。",
-          "required": "エージェント名は必須です。",
-          "minLength": "3文字以上で入力してください。"
-        },
-        "description": {
-          "label": "説明",
-          "placeholder": "エージェントの機能を説明",
-          "hint": "協力者が範囲とガードレールを素早く理解できるようにしてください。",
-          "required": "このエージェントの機能の簡単な説明を追加してください。"
-        },
-        "systemPrompt": {
-          "label": "システムプロンプト",
-          "placeholder": "システムプロンプトを入力",
-          "hint": "エージェントのデフォルトの動作と優先順位を設定します。",
-          "required": "システムプロンプトは必須です。"
-        },
-        "llmProvider": {
-          "label": "LLMプロバイダー",
-          "placeholder": "プロバイダーを選択",
-          "hint": "このエージェントのデフォルトモデルプロバイダーを選択してください。",
-          "required": "LLMプロバイダーを選択してください。",
-          "providersLabel": "プロバイダー"
-        },
-        "llmModel": {
-          "label": "LLMモデル",
-          "placeholder": "モデルを選択",
-          "placeholderNoProvider": "最初にプロバイダーを選択",
-          "hint": "選択したプロバイダーに基づいてモデルがフィルタリングされます。",
-          "required": "LLMモデルを選択してください。",
-          "modelsLabel": "モデル"
-        },
-        "llmApiToken": {
-          "label": "APIトークン",
-          "placeholder": "APIトークンを選択",
-          "hint": "このプロバイダーで使用するAPIキーを選択してください。",
-          "required": "APIトークンを選択してください。",
-          "tokensLabel": "APIトークン"
-        },
-        "quickPrompts": {
-          "label": "クイックプロンプト",
-          "hint": "ユーザーがワンクリックで選択できる一般的なプロンプトを追加します。",
-          "addButton": "クイックプロンプトを追加",
-          "labelField": "ラベル",
-          "promptField": "プロンプトテキスト",
-          "labelPlaceholder": "例：要約",
-          "promptPlaceholder": "例：このドキュメントを要約してください",
-          "removeButton": "削除",
-          "validation": "クイックプロンプト {{index}}：ラベルとプロンプトの両方が必要です"
-        }
-      }
-    },
-    "vectorDatabase": {
-      "title": "ベクトルDBを接続",
-      "description": "ベクトルデータベースに接続し、より良い基盤のためのナレッジソースを設定します。",
-      "fields": {
-        "vectorDbIds": {
-          "label": "ベクトルデータベースを選択",
-          "placeholder": "データベースを選択",
-          "hint": "接続する1つ以上のベクトルデータベースを選択してください。",
-          "required": "少なくとも1つのベクトルデータベースを選択してください。",
-          "noOptions": "利用可能なベクトルデータベースがありません"
-        }
-      }
-    },
-    "toolConfiguration": {
-      "title": "ツール設定",
-      "description": "エージェントが使用する統合やユーティリティなどのツールを選択および設定します。"
-    },
-    "summary": {
-      "title": "サマリー",
-      "description": "エージェントを作成する前に、起動設定を確認および確定します。"
-    }
-  },
+  "createTitle": "エージェント作成",
+  "createSubtitle": "AIエージェントをステップごとに構築",
+  "createButton": "エージェント作成",
+  "createSuccess": "エージェントが正常に作成されました。",
+  "createError": "エージェントを作成できませんでした。もう一度お試しください。",
+  "editTitle": "エージェント編集",
+  "editSubtitle": "エージェント設定を更新",
+  "editSuccess": "エージェントが正常に更新されました。",
+  "editError": "エージェントを更新できませんでした。もう一度お試しください。",
+  "listTitle": "エージェント",
+  "listSubtitle": "AIエージェントを管理",
+  "noAgents": "エージェントが見つかりません",
+  "createFirst": "最初のエージェントを作成して開始",
+  "searchPlaceholder": "エージェントを検索...",
+  "filterAll": "すべて",
+  "filterActive": "アクティブ",
+  "filterInactive": "非アクティブ",
+  "detailName": "エージェント名",
+  "detailDescription": "説明",
+  "detailInstructions": "指示",
+  "detailModel": "モデル",
+  "detailTemperature": "温度",
+  "detailMaxTokens": "最大トークン",
+  "detailStatus": "ステータス",
+  "detailCreatedAt": "作成日",
+  "detailUpdatedAt": "更新日",
+  "actionCreate": "エージェント作成",
+  "actionEdit": "エージェント編集",
+  "actionDelete": "エージェント削除",
+  "actionDuplicate": "エージェント複製",
+  "actionTest": "エージェントテスト",
+  "actionDeploy": "エージェントデプロイ",
+  "actionViewDetails": "詳細を表示",
+  "actionChat": "エージェントとチャット",
   "untitledAgent": "無題のエージェント",
   "noDescription": "このエージェントの説明はまだありません。",
-  "moreOptions": "その他のオプション",
-  "edit": "編集"
+  "moreOptions": "その他のオプション"
 }

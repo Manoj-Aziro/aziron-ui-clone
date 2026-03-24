@@ -50,33 +50,33 @@ export const initialWizardState = {
 export const WIZARD_STEPS = [
   {
     id: 'agent-details',
-    titleKey: 'wizard.agentDetails.title',
-    descriptionKey: 'wizard.agentDetails.description',
+    titleKey: 'agent-wizard:detailsTitle',
+    descriptionKey: 'agent-wizard:detailsDescription',
     title: 'Agent Details',
     description:
       'Provide the basic information for your agent, including name, description, and purpose.',
-    validate: validateGeneral,
+    validate: (values, t) => validateGeneral(values, t),
     render: AgentDetailsStep,
   },
   {
     id: 'vector',
-    titleKey: 'wizard.vectorDatabase.title',
-    descriptionKey: 'wizard.vectorDatabase.description',
+    titleKey: 'agent-wizard:vectorTitle',
+    descriptionKey: 'agent-wizard:vectorDescription',
     title: 'Attach Vector DB',
     description:
       'Connect to a vector database and configure knowledge sources for better grounding.',
     render: VectorDatabaseStep,
-    validate: (values) => {
+    validate: (values, t) => {
       // Only validate if any vector DBs are selected, otherwise allow skipping
       if (!values?.vectorDbIds || values.vectorDbIds.length === 0) return {};
-      return validateVectorDatabase(values);
+      return validateVectorDatabase(values, t);
     },
     optional: true,
   },
   {
     id: 'tools',
-    titleKey: 'wizard.toolConfiguration.title',
-    descriptionKey: 'wizard.toolConfiguration.description',
+    titleKey: 'agent-wizard:toolsTitle',
+    descriptionKey: 'agent-wizard:toolsDescription',
     title: 'Tool Configuration',
     description:
       'Select and configure the tools your agent will use, such as integrations and utilities.',
@@ -84,8 +84,8 @@ export const WIZARD_STEPS = [
   },
   {
     id: 'parameters',
-    titleKey: 'wizard.summary.title',
-    descriptionKey: 'wizard.summary.description',
+    titleKey: 'agent-wizard:summaryTitle',
+    descriptionKey: 'agent-wizard:summaryDescription',
     title: 'Summary',
     description: 'Review and finalize launch preferences before creating your agent.',
     render: SummaryStep,
@@ -108,22 +108,22 @@ export const uniqueStrings = (values = []) =>
 /* ----------------------------------------------
    Validation Logic
 ---------------------------------------------- */
-export function validateGeneral(values) {
+export function validateGeneral(values, t = (key) => key) {
   const errors = {};
 
-  if (!values?.name?.trim()) errors.name = 'Agent name is required.';
-  else if (values.name.trim().length < 3) errors.name = 'Use at least three characters.';
+  if (!values?.name?.trim()) errors.name = t('agent-validation:agentNameRequired');
+  else if (values.name.trim().length < 3) errors.name = t('agent-validation:agentNameMinLength');
 
   if (!values?.description?.trim())
-    errors.description = 'Add a short description of what this agent does.';
+    errors.description = t('agent-validation:descriptionRequired');
 
-  if (!values?.systemPrompt?.trim()) errors.systemPrompt = 'System prompt is required.';
+  if (!values?.systemPrompt?.trim()) errors.systemPrompt = t('agent-validation:systemPromptRequired');
 
-  if (!values?.llmProvider) errors.llmProvider = 'Select an LLM provider.';
-  if (!values?.llmModel) errors.llmModel = 'Select an LLM model.';
+  if (!values?.llmProvider) errors.llmProvider = t('agent-validation:llmProviderRequired');
+  if (!values?.llmModel) errors.llmModel = t('agent-validation:llmModelRequired');
 
   const providerNeedsToken = ['anthropic', 'openai'].includes(values.llmProvider);
-  if (providerNeedsToken && !values.llmApiToken) errors.llmApiToken = 'Select an API token.';
+  if (providerNeedsToken && !values.llmApiToken) errors.llmApiToken = t('agent-validation:llmApiTokenRequired');
 
   // Validate quick prompts - only validate non-empty prompts
   if (values?.quickPrompts && values.quickPrompts.length > 0) {
@@ -132,7 +132,7 @@ export function validateGeneral(values) {
       const hasPrompt = values.quickPrompts[i]?.prompt?.trim();
       // If either field has content, both must be filled
       if (!hasLabel || !hasPrompt) {
-        errors.quickPrompts = `Quick prompt ${i + 1}: Both label and prompt are required`;
+        errors.quickPrompts = t('agent-validation:quickPromptsBothRequired', { index: i + 1 });
         break;
       }
     }
@@ -141,11 +141,11 @@ export function validateGeneral(values) {
   return errors;
 }
 
-export function validateVectorDatabase(values) {
+export function validateVectorDatabase(values, t = (key) => key) {
   const errors = {};
 
   if (!values?.vectorDbIds || values.vectorDbIds.length === 0) {
-    errors.vectorDbIds = 'Please select at least one vector database.';
+    errors.vectorDbIds = t('agent-validation:vectorDbRequired');
   }
 
   return errors;

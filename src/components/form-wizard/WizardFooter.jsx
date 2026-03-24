@@ -12,16 +12,16 @@ export function WizardFooter({
   isNextDisabled,
   finalLabel,
 }) {
-  const { t } = useTranslation('agents');
+  const { t } = useTranslation('agent-wizard');
   const loc = useLocation();
-  const finalButtonLabel = finalLabel || t('wizard.createAgent');
+  const finalButtonLabel = finalLabel || t('createAgent');
 
   return (
     <footer className="sticky bottom-0 border-t border-border/60 bg-background/95 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:px-6 lg:px-8">
       <div className="mx-auto flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-row justify-between flex-1 gap-2">
           <Button type="button" variant="outline" asChild>
-            <Link to={new URLSearchParams(loc.search).get('back')}>{t('wizard.cancel')}</Link>
+            <Link to={new URLSearchParams(loc.search).get('back')}>{t('cancel')}</Link>
           </Button>
 
           <div className="flex flex-row gap-2">
@@ -34,12 +34,12 @@ export function WizardFooter({
                 className="gap-2"
               >
                 <ChevronLeft className="h-4 w-4" />
-                {t('wizard.back')}
+                {t('back')}
               </Button>
             )}
 
             <Button type="button" onClick={onNext} disabled={isNextDisabled} className="gap-2">
-              <span>{isFinalStep ? finalButtonLabel : t('wizard.next')}</span>
+              <span>{isFinalStep ? finalButtonLabel : t('next')}</span>
               <span>{!isFinalStep ? <ChevronRight className="h-4 w-4" /> : null}</span>
             </Button>
           </div>

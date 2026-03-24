@@ -1,0 +1,21 @@
+{
+  "stepOf": "Step {{current}} of {{total}}",
+  "cancel": "Cancel",
+  "back": "Back",
+  "next": "Next",
+  "skip": "Skip",
+  "createAgent": "Create Agent",
+  "stepBasic": "Basic Information",
+  "stepConfiguration": "Configuration",
+  "stepTools": "Tools & Capabilities",
+  "stepKnowledge": "Knowledge Base",
+  "stepReview": "Review & Deploy",
+  "detailsTitle": "Agent Details",
+  "detailsDescription": "Provide the basic information for your agent, including name, description, and purpose.",
+  "vectorTitle": "Attach Vector DB",
+  "vectorDescription": "Connect to a vector database and configure knowledge sources for better grounding.",
+  "toolsTitle": "Tool Configuration",
+  "toolsDescription": "Select and configure the tools your agent will use, such as integrations and utilities.",
+  "summaryTitle": "Summary",
+  "summaryDescription": "Review and finalize launch preferences before creating your agent."
+}
