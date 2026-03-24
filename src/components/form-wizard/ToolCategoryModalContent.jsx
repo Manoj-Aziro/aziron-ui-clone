@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { DynamicForm } from './DynamicForm';
 import { ToolsList } from './ToolsList';
@@ -7,6 +7,8 @@ import { useDispatch } from 'react-redux';
 import { setToolsCat } from '@/redux/slices/createAgentSlice';
 import { toast } from 'sonner';
 import Flex from '../ui/flex';
+import { cn } from '@/lib/utils';
+import { formId } from '@/constants/agents-constants';
 
 function createDefVals(schemaArr) {
   const defVals = {};
@@ -26,6 +28,12 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
   const [activeFormSchema, setActiveFormSchema] = useState(null);
 
   const currentActiveSchema = activeFormSchema || firstFormSchema;
+
+  const isForm = useMemo(() => {
+    return currentActiveSchema?.some(
+      (schema) => Object.keys(schema?.schema?.properties || {}).length
+    );
+  }, [currentActiveSchema]);
 
   const form = useForm({
     defaultValues: createDefVals(currentActiveSchema),
@@ -79,9 +87,14 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
   }
 
   return (
-    <form id="tools-form" onSubmit={form.handleSubmit(onSubmit)}>
-      <div className="flex flex-col lg:flex-row">
-        <div className="space-y-3 lg:w-5/12">
+    <form id={formId} className="h-full relative" onSubmit={form.handleSubmit(onSubmit)}>
+      <div
+        className={cn(
+          'grid h-full absolute w-full grid-cols-1',
+          isForm ? 'lg:grid-cols-2' : 'lg:grid-cols-1'
+        )}
+      >
+        <div className="space-y-3">
           <p className="text-sm font-semibold text-foreground">Selected tools</p>
 
           <ToolsList
@@ -93,36 +106,36 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
           />
         </div>
 
-        <div className="flex-1 space-y-4 overflow-auto px-2 lg:ml-4 border-l pl-4">
-          <div className="space-y-4 ">
-            {currentActiveSchema?.map((schema) => {
-              const properties = schema?.schema?.properties || {};
-
-              if (!Object.keys(properties).length) return null;
-
-              return (
-                <div key={schema?.name} className="space-y-1">
-                  {/* <p className="text-sm font-medium text-foreground">{formatLabel(schema?.name)}</p>*/}
-
-                  <Flex className="flex-col gap-4">
-                    {Object.entries(schema?.schema?.properties || {}).map(([label, valObj]) => {
-                      return (
-                        <DynamicForm
-                          key={label}
-                          label={label}
-                          valObj={valObj}
-                          required={schema?.schema?.required}
-                          form={form}
-                        />
-                      );
-                    })}
-                  </Flex>
-                </div>
-              );
-            })}
-
+        {isForm && (
+          <div className="relative h-full">
+            <div className="flex-1 absolute h-full w-full space-y-4 overflow-auto px-2 lg:ml-4 border-l pl-4">
+              <div className="space-y-4 ">
+                {currentActiveSchema?.map((schema) => {
+                  const properties = schema?.schema?.properties || {};
+                  if (!Object.keys(properties).length) return null;
+                  return (
+                    <div key={schema?.name} className="space-y-1">
+                      {/* <p className="text-sm font-medium text-foreground">{formatLabel(schema?.name)}</p>*/}
+                      <Flex className="flex-col gap-4">
+                        {Object.entries(schema?.schema?.properties || {}).map(([label, valObj]) => {
+                          return (
+                            <DynamicForm
+                              key={label}
+                              label={label}
+                              valObj={valObj}
+                              required={schema?.schema?.required}
+                              form={form}
+                            />
+                          );
+                        })}
+                      </Flex>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </form>
   );
