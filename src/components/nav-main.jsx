@@ -27,8 +27,9 @@ export function NavMain({ items }) {
   const location = useLocation();
   const sidebar = useSidebar();
 
-  const isCollapsed = sidebar.state === 'collapsed';
-  const showLabels = !isCollapsed;
+  const isMobile = sidebar?.isMobile ?? false;
+  const isCollapsed = !isMobile && sidebar?.state === 'collapsed';
+  const showLabels = !isCollapsed || isMobile;
 
   const isPathActive = (item) => {
     if (typeof item.isActive === 'boolean') return item.isActive;
