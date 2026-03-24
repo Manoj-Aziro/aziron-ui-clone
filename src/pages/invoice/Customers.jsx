@@ -186,7 +186,7 @@ const buildCustomerPayload = (formData, { division } = {}) => {
 };
 
 export default function Customers() {
-  const { t } = useTranslation(['invoices']);
+  const { t } = useTranslation(['invoice-customers', 'invoice-common']);
   const dispatch = useDispatch();
   const {
     customers,
@@ -467,13 +467,13 @@ export default function Customers() {
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <InvoicePageHeader
-        title={t('invoices:customers.title')}
-        description={t('invoices:customers.subtitle')}
+        title={t('customers.title')}
+        description={t('customers.subtitle')}
         actions={
           <>
             <Button variant="outline" onClick={handleCreate}>
               <Plus className="mr-2 h-4 w-4" />
-              {t('invoices:customers.addButton')}
+              {t('customers.addButton')}
             </Button>
             <CsvExportButton data={csvData} filename="customers.csv" />
           </>
@@ -483,8 +483,8 @@ export default function Customers() {
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           id="customer-search"
-          placeholder={t('invoices:customers.searchPlaceholder')}
-          aria-label={t('invoices:customers.searchLabel')}
+          placeholder={t('customers.searchPlaceholder')}
+          aria-label={t('customers.searchLabel')}
           value={customerSearch}
           onChange={(event) => setCustomerSearch(event.target.value)}
           className="pl-9"
@@ -493,15 +493,15 @@ export default function Customers() {
 
       {allCustomersError && hasCustomerSearch && (
         <p className="text-sm text-destructive">
-          {t('invoices:customers.errors.searchLoadFailed')}
+          {t('customers.errors.searchLoadFailed')}
         </p>
       )}
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
-          <p className="font-medium">{t('invoices:customers.errors.loadingTitle')}</p>
+          <p className="font-medium">{t('customers.errors.loadingTitle')}</p>
           <p className="text-sm text-destructive/80">
-            {getErrorMessage(error, t('invoices:customers.errors.loadingDescription'))}
+            {getErrorMessage(error, t('customers.errors.loadingDescription'))}
           </p>
         </div>
       )}
@@ -518,20 +518,20 @@ export default function Customers() {
             <EmptyMedia variant="icon">
               <Plus className="h-10 w-10 text-muted-foreground" />
             </EmptyMedia>
-            <EmptyTitle>{t('invoices:customers.empty.title')}</EmptyTitle>
+            <EmptyTitle>{t('customers.empty.title')}</EmptyTitle>
             <EmptyDescription>
               {hasCustomerSearch
-                ? t('invoices:customers.empty.descriptionWithSearch')
-                : t('invoices:customers.empty.description')}
+                ? t('customers.empty.descriptionWithSearch')
+                : t('customers.empty.description')}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             {hasCustomerSearch ? (
               <Button variant="outline" onClick={() => setCustomerSearch('')}>
-                {t('invoices:customers.clearSearch')}
+                {t('customers.clearSearch')}
               </Button>
             ) : (
-              <Button onClick={handleCreate}>{t('invoices:customers.addButton')}</Button>
+              <Button onClick={handleCreate}>{t('customers.addButton')}</Button>
             )}
           </EmptyContent>
         </Empty>

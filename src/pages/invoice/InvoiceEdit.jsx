@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useForm } from 'react-hook-form';
 import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
@@ -40,6 +41,7 @@ import { isValidInvoiceId } from './shared/invoiceIdentity';
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 export default function InvoiceEdit() {
+  const { t } = useTranslation(['invoice-form', 'invoice-common']);
   const { invoiceId: routeInvoiceId } = useParams();
   const invoiceId = isValidInvoiceId(routeInvoiceId) ? String(routeInvoiceId).trim() : null;
   const dispatch = useDispatch();
@@ -83,7 +85,7 @@ export default function InvoiceEdit() {
     if (invoice) {
       // Check if invoice is draft
       if (invoice.status !== 'draft') {
-        toast.error('Only draft invoices can be edited');
+        toast.error(t('edit.errors.notDraft'));
         navigate(`/invoices/${invoice.id || invoiceId}`);
         return;
       }
@@ -137,7 +139,7 @@ export default function InvoiceEdit() {
     try {
       const targetInvoiceId = invoice?.id || invoiceId;
       if (!isValidInvoiceId(targetInvoiceId)) {
-        throw new Error('Invalid invoice id');
+        throw new Error(t('edit.errors.invalidId'));
       }
 
       const payload = {
@@ -154,10 +156,10 @@ export default function InvoiceEdit() {
       };
 
       await dispatch(updateInvoice({ id: targetInvoiceId, data: payload })).unwrap();
-      toast.success('Invoice updated successfully');
+      toast.success(t('edit.success'));
       navigate(`/invoices/${targetInvoiceId}`);
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to update invoice'));
+      toast.error(getErrorMessage(err, t('edit.errors.updateFailed')));
     } finally {
       setIsSubmitting(false);
     }
@@ -186,15 +188,13 @@ export default function InvoiceEdit() {
             onClick={() => navigate(`/invoices/${invoice.id || invoiceId}`)}
           >
             <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Invoice
+            {t('edit.backToInvoice')}
           </Button>
         </div>
         <h1 className="text-3xl font-semibold text-foreground">
-          Edit Invoice {invoice.invoice_number}
+          {t('edit.title', { number: invoice.invoice_number })}
         </h1>
-        <p className="text-muted-foreground">
-          Update invoice details (only available for draft invoices)
-        </p>
+        <p className="text-muted-foreground">{t('edit.subtitle')}</p>
       </header>
 
       <div className="max-w-3xl">
@@ -203,7 +203,7 @@ export default function InvoiceEdit() {
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
               {/* Basic Information */}
               <div className="space-y-4">
-                <h2 className="text-lg font-semibold">Basic Information</h2>
+                <h2 className="text-lg font-semibold">{t('edit.sections.basicInfo')}</h2>
 
                 <FormField
                   control={form.control}

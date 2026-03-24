@@ -1,0 +1,45 @@
+{
+  "create": {
+    "title": "請求書作成",
+    "subtitle": "新しい請求書を作成",
+    "basicInfo": "基本情報",
+    "lineItems": "明細項目",
+    "totals": "合計",
+    "submit": "請求書作成",
+    "cancel": "キャンセル",
+    "success": "請求書が正常に作成されました",
+    "error": "請求書の作成に失敗しました",
+    "steps": {
+      "basicInfo": {
+        "title": "基本情報",
+        "description": "請求書の基本詳細を入力"
+      },
+      "financialDetails": {
+        "title": "財務詳細",
+        "description": "財務情報を入力"
+      },
+      "lineItems": {
+        "title": "明細項目",
+        "description": "請求書の明細項目を追加"
+      },
+      "review": {
+        "title": "確認",
+        "description": "請求書を確認して送信"
+      }
+    }
+  },
+  "edit": {
+    "title": "請求書編集",
+    "subtitle": "請求書の詳細を更新",
+    "submit": "変更を保存",
+    "cancel": "キャンセル",
+    "success": "請求書が正常に更新されました",
+    "error": "請求書の更新に失敗しました",
+    "backToInvoice": "請求書に戻る",
+    "errors": {
+      "notDraft": "下書き請求書のみ編集できます",
+      "invalidId": "無効な請求書ID",
+      "updateFailed": "請求書の更新に失敗しました"
+    }
+  }
+}

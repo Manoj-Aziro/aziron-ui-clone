@@ -1,0 +1,44 @@
+{
+  "payments": {
+    "title": "支払",
+    "subtitle": "すべての支払記録を追跡",
+    "recordPayment": "支払記録",
+    "hideFilters": "フィルター非表示",
+    "showFilters": "フィルター表示",
+    "applyFilters": "フィルター適用",
+    "clearFilters": "フィルタークリア",
+    "invoice": "請求書",
+    "customer": "顧客",
+    "amount": "金額",
+    "date": "支払日",
+    "method": "支払方法",
+    "reference": "参照番号",
+    "status": "ステータス",
+    "actions": "操作",
+    "filters": {
+      "customer": "顧客",
+      "method": "支払方法",
+      "dateFrom": "開始日",
+      "dateTo": "終了日"
+    },
+    "table": {
+      "date": "日付",
+      "invoice": "請求書",
+      "customer": "顧客",
+      "amount": "金額",
+      "method": "方法",
+      "reference": "参照番号"
+    },
+    "methods": {
+      "cash": "現金",
+      "check": "小切手",
+      "bankTransfer": "銀行振込",
+      "creditCard": "クレジットカード",
+      "other": "その他"
+    },
+    "empty": {
+      "title": "支払記録がありません",
+      "description": "最初の支払を記録"
+    }
+  }
+}

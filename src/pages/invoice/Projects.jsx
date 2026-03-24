@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import { Plus, Edit, Check, X, Search } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
@@ -189,6 +190,7 @@ const buildProjectPayload = (formData) => {
 };
 
 export default function Projects() {
+  const { t } = useTranslation(['invoice-projects', 'invoice-common']);
   const dispatch = useDispatch();
   const {
     projects,
@@ -488,10 +490,7 @@ export default function Projects() {
         pageSize: pagination.limit,
       };
   const resolvedPageCount = isClientPagination
-    ? Math.max(
-        Math.ceil(tableData.length / Math.max(tablePaginationState.pageSize, 1)),
-        1
-      )
+    ? Math.max(Math.ceil(tableData.length / Math.max(tablePaginationState.pageSize, 1)), 1)
     : pagination.totalPages;
 
   const table = useReactTable({
@@ -533,13 +532,13 @@ export default function Projects() {
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <InvoicePageHeader
-        title="Projects"
-        description="Manage projects for organizing invoices by customer"
+        title={t('projects.title')}
+        description={t('projects.subtitle')}
         actions={
           <>
             <Button variant="outline" onClick={handleCreate}>
               <Plus className="mr-2 h-4 w-4" />
-              Add Project
+              {t('projects.addButton')}
             </Button>
             <CsvExportButton data={csvData} filename="projects.csv" />
           </>
@@ -549,8 +548,8 @@ export default function Projects() {
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           id="project-search"
-          placeholder="Search by project name"
-          aria-label="Search projects by name"
+          placeholder={t('projects.searchPlaceholder')}
+          aria-label={t('projects.searchLabel')}
           value={projectSearch}
           onChange={(event) => setProjectSearch(event.target.value)}
           className="pl-9"
@@ -558,16 +557,14 @@ export default function Projects() {
       </div>
 
       {allProjectsError && hasProjectSearch && (
-        <p className="text-sm text-destructive">
-          Failed to load the full project list for search. Showing current page only.
-        </p>
+        <p className="text-sm text-destructive">{t('projects.errors.searchLoadFailed')}</p>
       )}
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
-          <p className="font-medium">Error loading projects</p>
+          <p className="font-medium">{t('projects.errors.loadingTitle')}</p>
           <p className="text-sm text-destructive/80">
-            {getErrorMessage(error, 'Failed to load projects')}
+            {getErrorMessage(error, t('projects.errors.loadingDescription'))}
           </p>
         </div>
       )}
@@ -584,20 +581,20 @@ export default function Projects() {
             <EmptyMedia variant="icon">
               <Plus className="h-10 w-10 text-muted-foreground" />
             </EmptyMedia>
-            <EmptyTitle>No projects yet</EmptyTitle>
+            <EmptyTitle>{t('projects.empty.title')}</EmptyTitle>
             <EmptyDescription>
               {hasProjectSearch
-                ? 'No projects match your search. Try a different keyword.'
-                : 'Create a project to link invoices to customers'}
+                ? t('projects.empty.descriptionWithSearch')
+                : t('projects.empty.description')}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             {hasProjectSearch ? (
               <Button variant="outline" onClick={() => setProjectSearch('')}>
-                Clear search
+                {t('projects.clearSearch')}
               </Button>
             ) : (
-              <Button onClick={handleCreate}>Add Project</Button>
+              <Button onClick={handleCreate}>{t('projects.addButton')}</Button>
             )}
           </EmptyContent>
         </Empty>

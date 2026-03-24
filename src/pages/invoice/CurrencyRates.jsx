@@ -101,7 +101,7 @@ const parseMonthParts = (value) => {
 };
 
 export default function CurrencyRates() {
-  const { t } = useTranslation(['invoices']);
+  const { t } = useTranslation(['invoice-currency-rates', 'invoice-common']);
   const dispatch = useDispatch();
   const { rates, loading, error } = useSelector((state) => state.currency);
   const authUser = useAuthUser();
@@ -143,17 +143,17 @@ export default function CurrencyRates() {
       ).toFixed(2),
       'Created At': rate.created_at
         ? new Date(rate.created_at).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+        })
         : '-',
       'Last Updated': rate.updated_at
         ? new Date(rate.updated_at).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+        })
         : '-',
       'Updated By': rate.updated_by || 'System',
     }));
@@ -263,26 +263,26 @@ export default function CurrencyRates() {
         <span className="text-muted-foreground">
           {info.getValue()
             ? new Date(info.getValue()).toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-              })
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            })
             : '-'}
         </span>
       ),
     }),
     ...(userIsArAdmin
       ? [
-          columnHelper.display({
-            id: 'actions',
-            header: 'Actions',
-            cell: (props) => (
-              <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
-                <Edit className="h-4 w-4" />
-              </Button>
-            ),
-          }),
-        ]
+        columnHelper.display({
+          id: 'actions',
+          header: 'Actions',
+          cell: (props) => (
+            <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
+              <Edit className="h-4 w-4" />
+            </Button>
+          ),
+        }),
+      ]
       : []),
   ];
 

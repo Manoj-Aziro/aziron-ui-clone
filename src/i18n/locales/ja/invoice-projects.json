@@ -1,0 +1,24 @@
+{
+  "projects": {
+    "title": "プロジェクト",
+    "subtitle": "プロジェクトを管理",
+    "createProject": "プロジェクト作成",
+    "addButton": "プロジェクト追加",
+    "name": "プロジェクト名",
+    "customer": "顧客",
+    "status": "ステータス",
+    "actions": "操作",
+    "searchPlaceholder": "プロジェクトを検索...",
+    "searchLabel": "プロジェクトを検索",
+    "empty": {
+      "title": "プロジェクトが見つかりません",
+      "description": "最初のプロジェクトを作成して開始",
+      "searchTitle": "プロジェクトが見つかりません",
+      "searchDescription": "検索条件を調整してください"
+    },
+    "errors": {
+      "loadFailed": "プロジェクトの読み込みに失敗しました",
+      "searchFailed": "検索に失敗しました"
+    }
+  }
+}

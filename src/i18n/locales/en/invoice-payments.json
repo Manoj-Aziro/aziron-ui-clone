@@ -1,0 +1,44 @@
+{
+  "payments": {
+    "title": "Payments",
+    "subtitle": "Track all payment records",
+    "recordPayment": "Record Payment",
+    "hideFilters": "Hide Filters",
+    "showFilters": "Show Filters",
+    "applyFilters": "Apply Filters",
+    "clearFilters": "Clear Filters",
+    "invoice": "Invoice",
+    "customer": "Customer",
+    "amount": "Amount",
+    "date": "Payment Date",
+    "method": "Payment Method",
+    "reference": "Reference",
+    "status": "Status",
+    "actions": "Actions",
+    "filters": {
+      "customer": "Customer",
+      "method": "Payment Method",
+      "dateFrom": "From Date",
+      "dateTo": "To Date"
+    },
+    "table": {
+      "date": "Date",
+      "invoice": "Invoice",
+      "customer": "Customer",
+      "amount": "Amount",
+      "method": "Method",
+      "reference": "Reference"
+    },
+    "methods": {
+      "cash": "Cash",
+      "check": "Check",
+      "bankTransfer": "Bank Transfer",
+      "creditCard": "Credit Card",
+      "other": "Other"
+    },
+    "empty": {
+      "title": "No payments recorded",
+      "description": "Record your first payment"
+    }
+  }
+}

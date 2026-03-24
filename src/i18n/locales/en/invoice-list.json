@@ -1,0 +1,84 @@
+{
+  "list": {
+    "title": "Invoices",
+    "subtitle": "Manage and track all your invoices",
+    "createInvoice": "Create Invoice",
+    "bulkUpload": "Bulk Upload",
+    "export": "Export",
+    "actions": {
+      "showFilters": "Show Filters",
+      "hideFilters": "Hide Filters",
+      "applyFilters": "Apply Filters",
+      "clearFilters": "Clear Filters",
+      "bulkUpload": "Bulk Upload",
+      "createInvoice": "Create Invoice"
+    },
+    "filters": {
+      "title": "Filters",
+      "status": "Status",
+      "customer": "Customer",
+      "project": "Project",
+      "division": "Division",
+      "dateFrom": "From Date",
+      "dateTo": "To Date",
+      "applyFilters": "Apply Filters",
+      "clearFilters": "Clear Filters",
+      "allStatuses": "All Statuses",
+      "allCustomers": "All Customers",
+      "allProjects": "All Projects",
+      "searchCustomer": "Search customer...",
+      "searchProject": "Search project...",
+      "selectCustomer": "Select customer",
+      "selectProject": "Select project",
+      "noCustomers": "No customers available",
+      "noProjects": "No projects available"
+    },
+    "columns": {
+      "invoiceNumber": "Invoice #",
+      "customer": "Customer",
+      "project": "Project",
+      "amount": "Amount",
+      "outstanding": "Outstanding",
+      "status": "Status",
+      "date": "Date",
+      "actions": "Actions",
+      "aging": "Aging"
+    },
+    "table": {
+      "invoiceNumber": "Invoice #",
+      "customer": "Customer",
+      "project": "Project",
+      "amount": "Amount",
+      "outstanding": "Outstanding",
+      "status": "Status",
+      "date": "Date",
+      "actions": "Actions",
+      "aging": "Aging"
+    },
+    "actions": {
+      "view": "View",
+      "edit": "Edit",
+      "delete": "Delete",
+      "markAsPaid": "Mark as Paid",
+      "download": "Download PDF",
+      "recordPayment": "Record Payment",
+      "createCreditNote": "Create Credit Note"
+    },
+    "empty": {
+      "title": "No invoices found",
+      "description": "Create your first invoice to get started",
+      "filteredTitle": "No matching invoices",
+      "filteredDescription": "Try adjusting your filters",
+      "descriptionWithFilters": "No invoices match your current filters"
+    },
+    "errors": {
+      "loadingTitle": "Failed to load invoices",
+      "loadingDescription": "An error occurred while loading the invoice list",
+      "missingId": "Invoice ID is required"
+    },
+    "pagination": {
+      "showing": "Showing {{from}} to {{to}} of {{total}} invoices",
+      "rowsPerPage": "Rows per page"
+    }
+  }
+}

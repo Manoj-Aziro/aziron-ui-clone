@@ -168,7 +168,7 @@ const renderAgingValue = (ageDays) => {
 };
 
 export default function InvoiceList() {
-  const { t } = useTranslation(['invoices']);
+  const { t } = useTranslation(['invoice-list', 'invoice-common']);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { invoices, loading, error, pagination, filters } = useSelector((state) => state.invoice);
@@ -186,14 +186,14 @@ export default function InvoiceList() {
   const projectOptions = useMemo(() => {
     if (!localFilters.customer_id) {
       return [
-        { value: '', label: t('invoices:list.filters.allProjects') },
+        { value: '', label: t('list.filters.allProjects') },
         ...projects.map((project) => ({ value: project.id, label: project.name })),
       ];
     }
 
     const normalizedCustomerId = String(localFilters.customer_id);
     return [
-      { value: '', label: t('invoices:list.filters.allProjects') },
+      { value: '', label: t('list.filters.allProjects') },
       ...projects
         .filter((project) => String(project.customer_id) === normalizedCustomerId)
         .map((project) => ({
@@ -256,7 +256,7 @@ export default function InvoiceList() {
   const handleView = (invoice) => {
     const invoiceId = resolveInvoiceId(invoice);
     if (!invoiceId) {
-      toast.error(t('invoices:list.errors.missingId'));
+      toast.error(t('list.errors.missingId'));
       return;
     }
     navigate(`/invoices/${invoiceId}`);
@@ -265,7 +265,7 @@ export default function InvoiceList() {
   const handleEdit = (invoice) => {
     const invoiceId = resolveInvoiceId(invoice);
     if (!invoiceId) {
-      toast.error(t('invoices:list.errors.missingId'));
+      toast.error(t('list.errors.missingId'));
       return;
     }
     navigate(`/invoices/${invoiceId}/edit`);
@@ -289,32 +289,32 @@ export default function InvoiceList() {
 
   const csvData = useMemo(() => {
     return (sortedInvoices || []).map((invoice) => ({
-      [t('invoices:list.table.invoiceNumber')]: invoice.invoice_number || '',
-      [t('invoices:list.table.date')]: invoice.invoice_date
+      [t('list.table.invoiceNumber')]: invoice.invoice_number || '',
+      [t('list.table.date')]: invoice.invoice_date
         ? new Date(invoice.invoice_date).toLocaleDateString('en-US', {
             year: 'numeric',
             month: 'short',
             day: 'numeric',
           })
         : '',
-      [t('invoices:list.table.customer')]: getInvoiceCustomerName(invoice, customers),
-      [t('invoices:list.table.project')]: getInvoiceProjectName(invoice, projects),
-      [t('invoices:list.table.amount')]: parseDecimalInputOrZero(
+      [t('list.table.customer')]: getInvoiceCustomerName(invoice, customers),
+      [t('list.table.project')]: getInvoiceProjectName(invoice, projects),
+      [t('list.table.amount')]: parseDecimalInputOrZero(
         invoice.total_amount ?? 0,
         MONEY_INPUT_OPTIONS
       ).toFixed(2),
-      [t('invoices:list.table.outstanding')]: parseDecimalInputOrZero(
+      [t('list.table.outstanding')]: parseDecimalInputOrZero(
         invoice.outstanding_amount ?? 0,
         MONEY_INPUT_OPTIONS
       ).toFixed(2),
-      [t('invoices:list.table.aging')]: getInvoiceAgeDays(invoice) || 0,
-      [t('invoices:list.table.status')]: invoice.status || '',
+      [t('list.table.aging')]: getInvoiceAgeDays(invoice) || 0,
+      [t('list.table.status')]: invoice.status || '',
     }));
   }, [sortedInvoices, customers, projects, t]);
 
   const columns = [
     columnHelper.accessor('invoice_number', {
-      header: t('invoices:list.table.invoiceNumber'),
+      header: t('list.table.invoiceNumber'),
       cell: (info) => (
         <button
           onClick={() => handleView(info.row.original)}
@@ -325,46 +325,46 @@ export default function InvoiceList() {
       ),
     }),
     columnHelper.accessor('invoice_date', {
-      header: t('invoices:list.table.date'),
+      header: t('list.table.date'),
       cell: (info) => <DateDisplay date={info.getValue()} />,
     }),
     columnHelper.accessor((row) => getInvoiceCustomerName(row, customers), {
       id: 'customer_name',
-      header: t('invoices:list.table.customer'),
+      header: t('list.table.customer'),
       cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
     }),
     columnHelper.accessor((row) => getInvoiceProjectName(row, projects), {
       id: 'project_name',
-      header: t('invoices:list.table.project'),
+      header: t('list.table.project'),
       cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
     }),
     columnHelper.accessor((row) => getInvoiceTotalAmount(row), {
       id: 'total_amount',
-      header: t('invoices:list.table.amount'),
+      header: t('list.table.amount'),
       cell: (info) => (
         <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
       ),
     }),
     columnHelper.accessor((row) => getInvoiceOutstandingAmount(row), {
       id: 'outstanding_amount',
-      header: t('invoices:list.table.outstanding'),
+      header: t('list.table.outstanding'),
       cell: (info) => (
         <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency} />
       ),
     }),
     columnHelper.accessor((row) => getInvoiceAgeDays(row), {
       id: 'aging',
-      header: t('invoices:list.table.aging'),
+      header: t('list.table.aging'),
       cell: (info) => renderAgingValue(info.getValue()),
       enableSorting: false,
     }),
     columnHelper.accessor('status', {
-      header: t('invoices:list.table.status'),
+      header: t('list.table.status'),
       cell: (info) => <InvoiceStatusBadge status={info.getValue()} />,
     }),
     columnHelper.display({
       id: 'actions',
-      header: t('invoices:list.table.actions'),
+      header: t('list.table.actions'),
       cell: (props) => (
         <InvoiceTableActions
           invoice={props.row.original}
@@ -422,8 +422,8 @@ export default function InvoiceList() {
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <InvoicePageHeader
-        title={t('invoices:list.title')}
-        description={t('invoices:list.subtitle')}
+        title={t('list.title')}
+        description={t('list.subtitle')}
         actions={
           <>
             <Button
@@ -432,16 +432,16 @@ export default function InvoiceList() {
             >
               <Filter className="h-4 w-4 mr-2" />
               {showFilters
-                ? t('invoices:list.actions.hideFilters')
-                : t('invoices:list.actions.showFilters')}
+                ? t('list.actions.hideFilters')
+                : t('list.actions.showFilters')}
             </Button>
             <Button variant="outline" onClick={() => setBulkUploadOpen(true)}>
               <Upload className="h-4 w-4 mr-2" />
-              {t('invoices:list.actions.bulkUpload')}
+              {t('list.actions.bulkUpload')}
             </Button>
             <Button variant="outline" onClick={() => navigate('/invoices/create')}>
               <Plus className="h-4 w-4 mr-2" />
-              {t('invoices:list.actions.createInvoice')}
+              {t('list.actions.createInvoice')}
             </Button>
 
             <CsvExportButton data={csvData} filename="invoices.csv" />
@@ -453,23 +453,23 @@ export default function InvoiceList() {
         visible={showFilters}
         actions={
           <>
-            <Button onClick={handleApplyFilters}>{t('invoices:list.actions.applyFilters')}</Button>
+            <Button onClick={handleApplyFilters}>{t('list.actions.applyFilters')}</Button>
             <Button variant="outline" onClick={handleClearFilters}>
               <X className="h-4 w-4 mr-2" />
-              {t('invoices:list.actions.clearFilters')}
+              {t('list.actions.clearFilters')}
             </Button>
           </>
         }
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
           <div className="space-y-2">
-            <label className="text-sm font-medium">{t('invoices:list.filters.status')}</label>
+            <label className="text-sm font-medium">{t('list.filters.status')}</label>
             <Select
               value={localFilters.status}
               onValueChange={(value) => setFilter('status', value)}
             >
               <SelectTrigger>
-                <SelectValue placeholder={t('invoices:list.filters.allStatuses')} />
+                <SelectValue placeholder={t('list.filters.allStatuses')} />
               </SelectTrigger>
               <SelectContent>
                 {STATUS_FILTER_OPTIONS_KEYS.map((option) => (
@@ -482,15 +482,15 @@ export default function InvoiceList() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">{t('invoices:list.filters.customer')}</label>
+            <label className="text-sm font-medium">{t('list.filters.customer')}</label>
             <EntitySearchSelect
               value={localFilters.customer_id}
               onValueChange={(value) => setFilter('customer_id', value)}
-              placeholder={t('invoices:list.filters.allCustomers')}
-              searchPlaceholder={t('invoices:list.filters.searchCustomer')}
-              emptyText={t('invoices:list.filters.noCustomers')}
+              placeholder={t('list.filters.allCustomers')}
+              searchPlaceholder={t('list.filters.searchCustomer')}
+              emptyText={t('list.filters.noCustomers')}
               options={[
-                { value: '', label: t('invoices:list.filters.allCustomers') },
+                { value: '', label: t('list.filters.allCustomers') },
                 ...customers.map((customer) => ({
                   value: customer.id,
                   label: customer.name,
@@ -500,19 +500,19 @@ export default function InvoiceList() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">{t('invoices:list.filters.project')}</label>
+            <label className="text-sm font-medium">{t('list.filters.project')}</label>
             <EntitySearchSelect
               value={localFilters.project_id}
               onValueChange={(value) => setFilter('project_id', value)}
-              placeholder={t('invoices:list.filters.allProjects')}
-              searchPlaceholder={t('invoices:list.filters.searchProject')}
-              emptyText={t('invoices:list.filters.noProjects')}
+              placeholder={t('list.filters.allProjects')}
+              searchPlaceholder={t('list.filters.searchProject')}
+              emptyText={t('list.filters.noProjects')}
               options={projectOptions}
             />
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">{t('invoices:list.filters.dateFrom')}</label>
+            <label className="text-sm font-medium">{t('list.filters.dateFrom')}</label>
             <Input
               type="date"
               value={localFilters.date_from}
@@ -521,7 +521,7 @@ export default function InvoiceList() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">{t('invoices:list.filters.dateTo')}</label>
+            <label className="text-sm font-medium">{t('list.filters.dateTo')}</label>
             <Input
               type="date"
               value={localFilters.date_to}
@@ -533,9 +533,9 @@ export default function InvoiceList() {
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
-          <p className="font-medium">{t('invoices:list.errors.loadingTitle')}</p>
+          <p className="font-medium">{t('list.errors.loadingTitle')}</p>
           <p className="text-sm text-destructive/80">
-            {getErrorMessage(error, t('invoices:list.errors.loadingDescription'))}
+            {getErrorMessage(error, t('list.errors.loadingDescription'))}
           </p>
         </div>
       )}
@@ -552,21 +552,21 @@ export default function InvoiceList() {
             <EmptyMedia variant="icon">
               <Plus className="h-10 w-10 text-muted-foreground" />
             </EmptyMedia>
-            <EmptyTitle>{t('invoices:list.empty.title')}</EmptyTitle>
+            <EmptyTitle>{t('list.empty.title')}</EmptyTitle>
             <EmptyDescription>
               {Object.values(localFilters).some((v) => v)
-                ? t('invoices:list.empty.descriptionWithFilters')
-                : t('invoices:list.empty.description')}
+                ? t('list.empty.descriptionWithFilters')
+                : t('list.empty.description')}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             {Object.values(localFilters).some((v) => v) ? (
               <Button onClick={handleClearFilters}>
-                {t('invoices:list.actions.clearFilters')}
+                {t('list.actions.clearFilters')}
               </Button>
             ) : (
               <Button onClick={() => navigate('/invoices/create')}>
-                {t('invoices:list.actions.createInvoice')}
+                {t('list.actions.createInvoice')}
               </Button>
             )}
           </EmptyContent>

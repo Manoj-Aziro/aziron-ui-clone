@@ -72,7 +72,7 @@ const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 export default function AdvancePayments() {
-  const { t } = useTranslation(['invoices']);
+  const { t } = useTranslation(['invoice-advance-payments', 'invoice-common']);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { advancePayments, loading, error } = useSelector((state) => state.payment);

@@ -1,0 +1,45 @@
+{
+  "create": {
+    "title": "Create Invoice",
+    "subtitle": "Create a new invoice",
+    "basicInfo": "Basic Information",
+    "lineItems": "Line Items",
+    "totals": "Totals",
+    "submit": "Create Invoice",
+    "cancel": "Cancel",
+    "success": "Invoice created successfully",
+    "error": "Failed to create invoice",
+    "steps": {
+      "basicInfo": {
+        "title": "Basic Information",
+        "description": "Enter invoice basic details"
+      },
+      "financialDetails": {
+        "title": "Financial Details",
+        "description": "Enter financial information"
+      },
+      "lineItems": {
+        "title": "Line Items",
+        "description": "Add invoice line items"
+      },
+      "review": {
+        "title": "Review",
+        "description": "Review and submit invoice"
+      }
+    }
+  },
+  "edit": {
+    "title": "Edit Invoice",
+    "subtitle": "Update invoice details",
+    "submit": "Save Changes",
+    "cancel": "Cancel",
+    "success": "Invoice updated successfully",
+    "error": "Failed to update invoice",
+    "backToInvoice": "Back to Invoice",
+    "errors": {
+      "notDraft": "Only draft invoices can be edited",
+      "invalidId": "Invalid invoice ID",
+      "updateFailed": "Failed to update invoice"
+    }
+  }
+}

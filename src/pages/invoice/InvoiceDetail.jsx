@@ -40,7 +40,7 @@ import {
 const roundCurrencyAmount = (value) => Math.round(value * 100) / 100;
 
 export default function InvoiceDetail() {
-  const { t } = useTranslation(['invoices']);
+  const { t } = useTranslation(['invoice-detail', 'invoice-common']);
   const { invoiceId: routeInvoiceId } = useParams();
   const id = isValidInvoiceId(routeInvoiceId) ? String(routeInvoiceId).trim() : null;
   const dispatch = useDispatch();
@@ -203,7 +203,7 @@ export default function InvoiceDetail() {
       setDeletingPayment(null);
       dispatch(fetchInvoice(id));
     } catch (err) {
-      toast.error(getErrorMessage(err, t('invoices:detail.payments.deleteError')));
+      toast.error(getErrorMessage(err, t('detail.payments.deleteError')));
     } finally {
       setDeletePaymentLoading(false);
     }
@@ -217,7 +217,7 @@ export default function InvoiceDetail() {
       setDeletingCreditNote(null);
       dispatch(fetchInvoice(id));
     } catch (err) {
-      toast.error(getErrorMessage(err, t('invoices:detail.creditNotes.cancelError')));
+      toast.error(getErrorMessage(err, t('detail.creditNotes.cancelError')));
     } finally {
       setDeleteCreditNoteLoading(false);
     }
@@ -259,18 +259,18 @@ export default function InvoiceDetail() {
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => navigate('/invoices/list')}>
             <ArrowLeft className="h-4 w-4 mr-2" />
-            {t('invoices:detail.backToList')}
+            {t('detail.backToList')}
           </Button>
         </div>
 
         <div className="flex items-start justify-between">
           <div>
             <h1 className="text-3xl font-semibold text-foreground">
-              {t('invoices:detail.title', { number: invoice.invoice_number })}
+              {t('detail.title', { number: invoice.invoice_number })}
             </h1>
             <p className="text-muted-foreground mt-1">
-              {customer?.name || t('invoices:common.unknown')} •{' '}
-              {project?.name || t('invoices:common.unknown')}
+              {customer?.name || t('invoice-common:common.unknown')} •{' '}
+              {project?.name || t('invoice-common:common.unknown')}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -283,7 +283,7 @@ export default function InvoiceDetail() {
                 onClick={() => navigate(`/invoices/${invoice.id}/edit`)}
               >
                 <Edit className="h-4 w-4 mr-2" />
-                {t('invoices:detail.editButton')}
+                {t('detail.editButton')}
               </Button>
             )}
           </div>
@@ -294,7 +294,7 @@ export default function InvoiceDetail() {
           {canCreateCreditNote && userIsArAdmin && (
             <Button variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
               <FileMinus className="h-4 w-4 mr-2" />
-              {t('invoices:detail.creditNotes.createButton')}
+              {t('detail.creditNotes.createButton')}
             </Button>
           )}
 
@@ -305,7 +305,7 @@ export default function InvoiceDetail() {
               className="bg-green-600 hover:bg-green-700"
             >
               <DollarSign className="h-4 w-4 mr-2" />
-              {t('invoices:detail.payments.recordButton')}
+              {t('detail.payments.recordButton')}
             </Button>
           )}
         </div>
@@ -342,11 +342,11 @@ export default function InvoiceDetail() {
         open={!!deletingPayment}
         onClose={() => setDeletingPayment(null)}
         onConfirm={handleDeletePayment}
-        title={t('invoices:detail.payments.deleteTitle')}
-        description={t('invoices:detail.payments.deleteDescription', {
+        title={t('detail.payments.deleteTitle')}
+        description={t('detail.payments.deleteDescription', {
           amount: deletingPayment?.payment_amount ?? '',
         })}
-        confirmText={t('invoices:detail.payments.deleteConfirm')}
+        confirmText={t('detail.payments.deleteConfirm')}
         loading={deletePaymentLoading}
       />
 
@@ -355,24 +355,24 @@ export default function InvoiceDetail() {
         open={!!deletingCreditNote}
         onClose={() => setDeletingCreditNote(null)}
         onConfirm={handleDeleteCreditNote}
-        title={t('invoices:detail.creditNotes.cancelTitle')}
-        description={t('invoices:detail.creditNotes.cancelDescription', {
+        title={t('detail.creditNotes.cancelTitle')}
+        description={t('detail.creditNotes.cancelDescription', {
           number: deletingCreditNote?.credit_note_number ?? '',
         })}
-        confirmText={t('invoices:detail.creditNotes.cancelConfirm')}
+        confirmText={t('detail.creditNotes.cancelConfirm')}
         loading={deleteCreditNoteLoading}
       />
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
-          <TabsTrigger value="overview">{t('invoices:detail.tabs.overview')}</TabsTrigger>
+          <TabsTrigger value="overview">{t('detail.tabs.overview')}</TabsTrigger>
           <TabsTrigger value="payments">
-            {t('invoices:detail.tabs.payments')}{' '}
+            {t('detail.tabs.payments')}{' '}
             {invoicePayments.length > 0 && `(${invoicePayments.length})`}
           </TabsTrigger>
           <TabsTrigger value="credit-notes">
-            {t('invoices:detail.tabs.creditNotes')}{' '}
+            {t('detail.tabs.creditNotes')}{' '}
             {invoiceCreditNotes.length > 0 && `(${invoiceCreditNotes.length})`}
           </TabsTrigger>
         </TabsList>
@@ -383,36 +383,36 @@ export default function InvoiceDetail() {
             {/* Basic Information */}
             <div className="rounded-lg border bg-card p-6 space-y-4">
               <h2 className="text-lg font-semibold">
-                {t('invoices:detail.overview.basicInfo.title')}
+                {t('detail.overview.basicInfo.title')}
               </h2>
               <div className="space-y-3 text-sm">
                 <div>
                   <span className="text-muted-foreground">
-                    {t('invoices:detail.overview.basicInfo.invoiceNumber')}
+                    {t('detail.overview.basicInfo.invoiceNumber')}
                   </span>
                   <p className="font-medium">{invoice.invoice_number}</p>
                 </div>
                 <div>
                   <span className="text-muted-foreground">
-                    {t('invoices:detail.overview.basicInfo.customer')}
+                    {t('detail.overview.basicInfo.customer')}
                   </span>
-                  <p className="font-medium">{customer?.name || t('invoices:common.unknown')}</p>
+                  <p className="font-medium">{customer?.name || t('invoice-common:common.unknown')}</p>
                 </div>
                 <div>
                   <span className="text-muted-foreground">
-                    {t('invoices:detail.overview.basicInfo.project')}
+                    {t('detail.overview.basicInfo.project')}
                   </span>
-                  <p className="font-medium">{project?.name || t('invoices:common.unknown')}</p>
+                  <p className="font-medium">{project?.name || t('invoice-common:common.unknown')}</p>
                 </div>
                 <div>
                   <span className="text-muted-foreground">
-                    {t('invoices:detail.overview.basicInfo.billingBook')}
+                    {t('detail.overview.basicInfo.billingBook')}
                   </span>
                   <p className="font-medium">{billingBook}</p>
                 </div>
                 <div>
                   <span className="text-muted-foreground">
-                    {t('invoices:detail.overview.basicInfo.team')}
+                    {t('detail.overview.basicInfo.team')}
                   </span>
                   <p className="font-medium">{teamName}</p>
                 </div>
@@ -422,7 +422,7 @@ export default function InvoiceDetail() {
             {/* Date Information */}
             <div className="rounded-lg border bg-card p-6 space-y-4">
               <h2 className="text-lg font-semibold">
-                {t('invoices:detail.overview.dateInfo.title')}
+                {t('detail.overview.dateInfo.title')}
               </h2>
               <div className="space-y-3 text-sm">
                 <div>

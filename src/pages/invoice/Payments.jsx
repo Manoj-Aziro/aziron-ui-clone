@@ -63,7 +63,7 @@ const INITIAL_PAYMENT_FILTERS = {
 };
 
 export default function Payments() {
-  const { t } = useTranslation(['invoices']);
+  const { t } = useTranslation(['invoice-payments', 'invoice-common']);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { payments, loading, error, pagination } = useSelector((state) => state.payment);
@@ -244,15 +244,15 @@ export default function Payments() {
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <InvoicePageHeader
-        title={t('invoices:payments.title')}
-        description={t('invoices:payments.subtitle')}
+        title={t('payments.title')}
+        description={t('payments.subtitle')}
         actions={
           <Button
             variant={showFilters ? 'default' : 'outline'}
             onClick={() => setShowFilters(!showFilters)}
           >
             <Filter className="h-4 w-4 mr-2" />
-            {showFilters ? t('invoices:payments.hideFilters') : t('invoices:payments.showFilters')}
+            {showFilters ? t('payments.hideFilters') : t('payments.showFilters')}
           </Button>
         }
       />
@@ -261,25 +261,25 @@ export default function Payments() {
         visible={showFilters}
         actions={
           <>
-            <Button onClick={handleApplyFilters}>{t('invoices:payments.applyFilters')}</Button>
+            <Button onClick={handleApplyFilters}>{t('payments.applyFilters')}</Button>
             <Button variant="outline" onClick={handleClearFilters}>
               <X className="h-4 w-4 mr-2" />
-              {t('invoices:payments.clearFilters')}
+              {t('payments.clearFilters')}
             </Button>
           </>
         }
       >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="space-y-2">
-            <label className="text-sm font-medium">{t('invoices:payments.filters.customer')}</label>
+            <label className="text-sm font-medium">{t('payments.filters.customer')}</label>
             <EntitySearchSelect
               value={localFilters.customer_id}
               onValueChange={(value) => setFilter('customer_id', value)}
-              placeholder={t('invoices:payments.filters.allCustomers')}
-              searchPlaceholder={t('invoices:payments.filters.searchCustomer')}
-              emptyText={t('invoices:payments.filters.noCustomers')}
+              placeholder={t('payments.filters.allCustomers')}
+              searchPlaceholder={t('payments.filters.searchCustomer')}
+              emptyText={t('payments.filters.noCustomers')}
               options={[
-                { value: '', label: t('invoices:payments.filters.allCustomers') },
+                { value: '', label: t('payments.filters.allCustomers') },
                 ...customers.map((customer) => ({
                   value: customer.id,
                   label: customer.name,
@@ -290,29 +290,29 @@ export default function Payments() {
 
           <div className="space-y-2">
             <label className="text-sm font-medium">
-              {t('invoices:payments.filters.paymentMethod')}
+              {t('payments.filters.paymentMethod')}
             </label>
             <Select
               value={localFilters.payment_method}
               onValueChange={(value) => setFilter('payment_method', value)}
             >
               <SelectTrigger>
-                <SelectValue placeholder={t('invoices:payments.filters.allMethods')} />
+                <SelectValue placeholder={t('payments.filters.allMethods')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">{t('invoices:payments.filters.allMethods')}</SelectItem>
+                <SelectItem value="">{t('payments.filters.allMethods')}</SelectItem>
                 <SelectItem value="Wire Transfer">
-                  {t('invoices:payments.methods.wireTransfer')}
+                  {t('payments.methods.wireTransfer')}
                 </SelectItem>
-                <SelectItem value="ACH">{t('invoices:payments.methods.ach')}</SelectItem>
-                <SelectItem value="Check">{t('invoices:payments.methods.check')}</SelectItem>
-                <SelectItem value="Cash">{t('invoices:payments.methods.cash')}</SelectItem>
+                <SelectItem value="ACH">{t('payments.methods.ach')}</SelectItem>
+                <SelectItem value="Check">{t('payments.methods.check')}</SelectItem>
+                <SelectItem value="Cash">{t('payments.methods.cash')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">{t('invoices:payments.filters.dateFrom')}</label>
+            <label className="text-sm font-medium">{t('payments.filters.dateFrom')}</label>
             <Input
               type="date"
               value={localFilters.date_from}
@@ -321,7 +321,7 @@ export default function Payments() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">{t('invoices:payments.filters.dateTo')}</label>
+            <label className="text-sm font-medium">{t('payments.filters.dateTo')}</label>
             <Input
               type="date"
               value={localFilters.date_to}
@@ -333,9 +333,9 @@ export default function Payments() {
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
-          <p className="font-medium">{t('invoices:payments.errors.loadingTitle')}</p>
+          <p className="font-medium">{t('payments.errors.loadingTitle')}</p>
           <p className="text-sm text-destructive/80">
-            {getErrorMessage(error, t('invoices:payments.errors.loadingDescription'))}
+            {getErrorMessage(error, t('payments.errors.loadingDescription'))}
           </p>
         </div>
       )}

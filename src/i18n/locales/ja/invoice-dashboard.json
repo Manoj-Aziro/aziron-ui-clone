@@ -1,0 +1,63 @@
+{
+  "dashboard": {
+    "title": "請求書ダッシュボード",
+    "subtitle": "請求メトリクスの概要",
+    "dateRange": "期間",
+    "startDate": "開始日",
+    "endDate": "終了日",
+    "filters": {
+      "from": "開始",
+      "to": "終了",
+      "startDatePlaceholder": "開始日",
+      "endDatePlaceholder": "終了日",
+      "clearDates": "日付をクリア"
+    },
+    "stats": {
+      "totalInvoices": "請求書総数",
+      "totalValue": "総額",
+      "outstanding": "未払い",
+      "reimbursement": "払い戻し",
+      "collectionRate": "回収率",
+      "allTime": "全期間",
+      "paymentSuccessRate": "支払成功率"
+    },
+    "charts": {
+      "revenueTrend": {
+        "title": "収益トレンド",
+        "last6Months": "過去6ヶ月",
+        "byDivision": "部門別",
+        "revenue": "収益",
+        "noData": "収益データがありません"
+      },
+      "aging": {
+        "title": "請求書エージング",
+        "subtitle": "未払い請求書の経過期間分布",
+        "outstanding": "未払い",
+        "noData": "エージングデータがありません"
+      },
+      "statusDistribution": "ステータス分布",
+      "topCustomers": "上位顧客",
+      "month": "月",
+      "amount": "金額"
+    },
+    "recentInvoices": {
+      "title": "最近の請求書",
+      "subtitle": "最新の請求書アクティビティ",
+      "viewAll": "すべて表示",
+      "table": {
+        "invoiceNumber": "請求書番号",
+        "customer": "顧客",
+        "date": "日付",
+        "amount": "金額",
+        "outstanding": "未払い",
+        "status": "ステータス"
+      },
+      "empty": {
+        "title": "最近の請求書がありません",
+        "description": "表示する請求書がありません"
+      }
+    },
+    "noData": "ダッシュボードデータがありません",
+    "loading": "ダッシュボードを読み込み中..."
+  }
+}

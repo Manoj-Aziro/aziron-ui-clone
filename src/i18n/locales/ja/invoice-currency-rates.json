@@ -1,0 +1,12 @@
+{
+  "currencyRates": {
+    "title": "通貨レート",
+    "subtitle": "通貨為替レートを管理",
+    "addRate": "レート追加",
+    "baseCurrency": "基準通貨",
+    "targetCurrency": "対象通貨",
+    "rate": "レート",
+    "effectiveDate": "有効日",
+    "actions": "操作"
+  }
+}

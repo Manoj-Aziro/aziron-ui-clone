@@ -1,0 +1,12 @@
+{
+  "currencyRates": {
+    "title": "Currency Rates",
+    "subtitle": "Manage currency exchange rates",
+    "addRate": "Add Rate",
+    "baseCurrency": "Base Currency",
+    "targetCurrency": "Target Currency",
+    "rate": "Rate",
+    "effectiveDate": "Effective Date",
+    "actions": "Actions"
+  }
+}

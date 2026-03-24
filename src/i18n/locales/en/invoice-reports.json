@@ -1,0 +1,30 @@
+{
+  "reports": {
+    "title": "Reports",
+    "subtitle": "Financial reports and analytics",
+    "generateReport": "Generate Report",
+    "reportType": "Report Type",
+    "dateRange": "Date Range",
+    "export": "Export Report",
+    "aging": {
+      "title": "Invoice Aging Report",
+      "description": "Analyze invoice aging distribution"
+    },
+    "receivables": {
+      "title": "Outstanding Receivables",
+      "description": "View all outstanding receivables"
+    },
+    "divisionRevenue": {
+      "title": "Month on Month Revenue Report",
+      "description": "Compare revenue across months"
+    },
+    "customerRevenue": {
+      "title": "Customer Revenue Report",
+      "description": "Revenue breakdown by customer"
+    },
+    "projectRevenue": {
+      "title": "Project Revenue Report",
+      "description": "Revenue breakdown by project"
+    }
+  }
+}

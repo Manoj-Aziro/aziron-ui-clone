@@ -44,29 +44,29 @@ import { resolveInvoiceId } from './shared/invoiceIdentity';
 const getSteps = (t) => [
   {
     number: 1,
-    title: t('invoices:create.steps.basicInfo.title'),
-    description: t('invoices:create.steps.basicInfo.description'),
+    title: t('create.steps.basicInfo.title'),
+    description: t('create.steps.basicInfo.description'),
   },
   {
     number: 2,
-    title: t('invoices:create.steps.financialDetails.title'),
-    description: t('invoices:create.steps.financialDetails.description'),
+    title: t('create.steps.financialDetails.title'),
+    description: t('create.steps.financialDetails.description'),
   },
   {
     number: 3,
-    title: t('invoices:create.steps.review.title'),
-    description: t('invoices:create.steps.review.description'),
+    title: t('create.steps.review.title'),
+    description: t('create.steps.review.description'),
   },
   {
     number: 4,
-    title: t('invoices:create.steps.confirmation.title'),
-    description: t('invoices:create.steps.confirmation.description'),
+    title: t('create.steps.confirmation.title'),
+    description: t('create.steps.confirmation.description'),
   },
 ];
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 export default function InvoiceCreate() {
-  const { t } = useTranslation(['invoices']);
+  const { t } = useTranslation(['invoice-form', 'invoice-common']);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const STEPS = getSteps(t);
@@ -355,11 +355,11 @@ export default function InvoiceCreate() {
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => navigate('/invoices/list')}>
             <ArrowLeft className="h-4 w-4 mr-2" />
-            {t('invoices:create.backToList')}
+            {t('create.backToList')}
           </Button>
         </div>
-        <h1 className="text-3xl font-semibold text-foreground">{t('invoices:create.title')}</h1>
-        <p className="text-muted-foreground">{t('invoices:create.subtitle')}</p>
+        <h1 className="text-3xl font-semibold text-foreground">{t('create.title')}</h1>
+        <p className="text-muted-foreground">{t('create.subtitle')}</p>
       </header>
 
       {/* Progress Steps */}
