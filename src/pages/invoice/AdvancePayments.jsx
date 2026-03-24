@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Plus, ArrowRight } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
@@ -71,6 +72,7 @@ const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 export default function AdvancePayments() {
+  const { t } = useTranslation(['invoices']);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { advancePayments, loading, error } = useSelector((state) => state.payment);

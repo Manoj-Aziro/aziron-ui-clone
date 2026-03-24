@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import { Plus, Edit } from 'lucide-react';
 import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
 import { useForm } from 'react-hook-form';
@@ -100,6 +101,7 @@ const parseMonthParts = (value) => {
 };
 
 export default function CurrencyRates() {
+  const { t } = useTranslation(['invoices']);
   const dispatch = useDispatch();
   const { rates, loading, error } = useSelector((state) => state.currency);
   const authUser = useAuthUser();
