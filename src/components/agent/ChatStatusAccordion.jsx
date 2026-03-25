@@ -1,5 +1,6 @@
 // Libraries
 import PropTypes from 'prop-types';
+import { useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
 import { Streamdown } from 'streamdown';
@@ -10,6 +11,47 @@ import { useTheme } from 'next-themes';
 
 // Local imports
 import { EVENT_CONFIG, VITAL_EVENTS_GROUPS } from '../../constants';
+
+function ToolStepTrigger({ title }) {
+  const spanRef = useRef(null);
+  const [isTruncated, setIsTruncated] = useState(false);
+
+  const handleMouseEnter = () => {
+    if (spanRef.current) {
+      setIsTruncated(spanRef.current.scrollWidth > spanRef.current.offsetWidth);
+    }
+  };
+
+  const trigger = (
+    <AccordionPrimitive.Trigger
+      className={cn(
+        'flex items-center gap-2 w-fit max-w-[480px] py-1.5 text-left',
+        'bg-transparent hover:no-underline',
+        'text-sm font-medium text-foreground',
+        '[&[data-state=open]_.chevron-icon]:rotate-180'
+      )}
+      onMouseEnter={handleMouseEnter}
+    >
+      <div className="flex items-center gap-2 px-3 py-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 min-w-0">
+        <span ref={spanRef} className="truncate">
+          {title}
+        </span>
+        <ChevronDown className="chevron-icon h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 stroke-[2.5]" />
+      </div>
+    </AccordionPrimitive.Trigger>
+  );
+
+  if (!isTruncated) {
+    return trigger;
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+      <TooltipContent side="top">{title}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 export function ChatStatusAccordion({
   steps,
@@ -52,7 +94,7 @@ export function ChatStatusAccordion({
             </div>
           </AccordionPrimitive.Trigger>
         </AccordionPrimitive.Header>
-        <AccordionPrimitive.Content className="overflow-hidden text-sm transition-all duration-500 ease-in-out data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
+        <AccordionPrimitive.Content className="overflow-hidden data-[state=open]:overflow-visible text-sm transition-all duration-500 ease-in-out data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
           <div className="px-0 pt-3 pb-0 animate-in slide-in-from-top-2 duration-500">
             {eventType === VITAL_EVENTS_GROUPS.REASONING ? (
               <div className="ml-9 space-y-0">
@@ -97,26 +139,7 @@ export function ChatStatusAccordion({
                       className="border-none"
                     >
                       <AccordionPrimitive.Header className="flex">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <AccordionPrimitive.Trigger
-                              className={cn(
-                                'flex items-center gap-2 w-fit max-w-[280px] py-1.5 text-left',
-                                'bg-transparent hover:no-underline',
-                                'text-sm font-medium text-foreground',
-                                '[&[data-state=open]_.chevron-icon]:rotate-180'
-                              )}
-                            >
-                              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 min-w-0">
-                                <span className="truncate">{step.title || `Step ${index + 1}`}</span>
-                                <ChevronDown className="chevron-icon h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 stroke-[2.5]" />
-                              </div>
-                            </AccordionPrimitive.Trigger>
-                          </TooltipTrigger>
-                          <TooltipContent side="top">
-                            {step.title || `Step ${index + 1}`}
-                          </TooltipContent>
-                        </Tooltip>
+                        <ToolStepTrigger title={step.title || `Step ${index + 1}`} />
                       </AccordionPrimitive.Header>
                       <AccordionPrimitive.Content className="overflow-hidden text-sm transition-all duration-300 ease-in-out data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
                         <div className="pb-3 text-foreground/70 dark:text-foreground/80 min-w-0 overflow-x-auto">
