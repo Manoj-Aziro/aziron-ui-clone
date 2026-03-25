@@ -11,5 +11,22 @@
   "deleteDialogSecretKey": "Secret Key: {{key}}",
   "deleteDialogConfirm": "Delete",
   "deleteDialogCancel": "Cancel",
-  "deleteErrorToast": "Failed to delete vault key."
+  "deleteErrorToast": "Failed to delete vault key.",
+  "table": {
+    "thead": {
+      "keyName": "Key Name",
+      "value": "Value",
+      "referenceId": "Reference ID",
+      "secreteType": "Secrete Type",
+      "createdOn": "Created On",
+      "action": "Action"
+    },
+    "actionBtns": {
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "toast": {
+      "valueCopied": "Value copied"
+    }
+  }
 }

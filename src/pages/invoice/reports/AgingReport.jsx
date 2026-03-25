@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import { Filter } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -40,6 +41,7 @@ const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 export default function AgingReport() {
   const dispatch = useDispatch();
+  const { t } = useTranslation('invoice-reports');
   const hasLoadedInitialReport = useRef(false);
   const [viewMode, setViewMode] = useState('summary');
   const [reportData, setReportData] = useState(null);
@@ -165,10 +167,8 @@ export default function AgingReport() {
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <header className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-semibold">Debtors Aging Report</h1>
-          <p className="text-muted-foreground mt-1">
-            Analyze outstanding receivables by aging bracket
-          </p>
+          <h1 className="text-3xl font-semibold">{t('aging.title')}</h1>
+          <p className="text-muted-foreground mt-1">{t('aging.description')}</p>
         </div>
         <div className="flex gap-2 items-center">
           <CurrencySelector
@@ -187,23 +187,23 @@ export default function AgingReport() {
       {/* Filters */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Filters</CardTitle>
-          <CardDescription>Filter the aging report by customer and date range</CardDescription>
+          <CardTitle className="text-lg">{t('aging.filtersTitle')}</CardTitle>
+          <CardDescription>{t('aging.filtersDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="space-y-2">
-              <label className="text-sm font-medium">Customer</label>
+              <label className="text-sm font-medium">{t('aging.customer')}</label>
               <EntitySearchSelect
                 value={filters.customer_id}
                 onValueChange={(value) =>
                   setFilters((current) => ({ ...current, customer_id: value }))
                 }
-                placeholder="All Customers"
-                searchPlaceholder="Search customer..."
-                emptyText="No customers found"
+                placeholder={t('aging.allCustomers')}
+                searchPlaceholder={t('aging.searchCustomer')}
+                emptyText={t('aging.noCustomersFound')}
                 options={[
-                  { value: '', label: 'All Customers' },
+                  { value: '', label: t('aging.allCustomers') },
                   ...customers.map((customer) => ({
                     value: customer.id,
                     label: customer.name,
@@ -213,7 +213,7 @@ export default function AgingReport() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">From Date</label>
+              <label className="text-sm font-medium">{t('aging.fromDate')}</label>
               <Input
                 type="date"
                 value={filters.date_from}
@@ -224,7 +224,7 @@ export default function AgingReport() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium">To Date</label>
+              <label className="text-sm font-medium">{t('aging.toDate')}</label>
               <Input
                 type="date"
                 value={filters.date_to}
@@ -236,7 +236,7 @@ export default function AgingReport() {
           <div className="flex gap-2 mt-4">
             <Button onClick={handleApplyFilters}>
               <Filter className="h-4 w-4 mr-2" />
-              Apply Filters
+              {t('aging.applyFilters')}
             </Button>
             <Button
               variant="outline"
@@ -255,7 +255,7 @@ export default function AgingReport() {
                 fetchReportData(nextFilters, viewMode, nextPagination);
               }}
             >
-              Clear Filters
+              {t('aging.clearFilters')}
             </Button>
           </div>
         </CardContent>
@@ -270,13 +270,13 @@ export default function AgingReport() {
         }}
       >
         <TabsList>
-          <TabsTrigger value="summary">Summary View</TabsTrigger>
-          <TabsTrigger value="detail">Invoice Details</TabsTrigger>
+          <TabsTrigger value="summary">{t('aging.summaryView')}</TabsTrigger>
+          <TabsTrigger value="detail">{t('aging.invoiceDetails')}</TabsTrigger>
         </TabsList>
 
         {/* Summary View */}
         <TabsContent value="summary">
-          <SummaryView data={reportData} loading={loading} currency={selectedCurrency} />
+          <SummaryView data={reportData} loading={loading} currency={selectedCurrency} t={t} />
         </TabsContent>
 
         {/* Detail View */}
@@ -288,6 +288,7 @@ export default function AgingReport() {
             sorting={sorting}
             setSorting={setSorting}
             pagination={agingPagination}
+            t={t}
             setPagination={(updater) => {
               const newPagination =
                 typeof updater === 'function'
@@ -313,13 +314,13 @@ export default function AgingReport() {
 }
 
 // Summary View Component
-function SummaryView({ data, loading, currency = 'USD' }) {
+function SummaryView({ data, loading, currency = 'USD', t }) {
   if (loading) return <Skeleton className="h-96 w-full" />;
   if (!data) {
     return (
       <Card>
         <CardContent className="text-center py-12 text-muted-foreground">
-          No data available. Apply filters and click &quot;Apply Filters&quot; to generate report.
+          {t('aging.noDataAvailable')}
         </CardContent>
       </Card>
     );
@@ -333,13 +334,15 @@ function SummaryView({ data, loading, currency = 'USD' }) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Total Invoices</CardDescription>
+            <CardDescription>{t('aging.totalInvoices')}</CardDescription>
             <CardTitle className="text-2xl">{data.total_invoices || 0}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Total Outstanding ({reportCurrency})</CardDescription>
+            <CardDescription>
+              {t('aging.totalOutstanding', { currency: reportCurrency })}
+            </CardDescription>
             <CardTitle className="text-2xl">
               {formatCurrency(data.total_outstanding || 0, reportCurrency)}
             </CardTitle>
@@ -350,9 +353,9 @@ function SummaryView({ data, loading, currency = 'USD' }) {
       {/* Aging Buckets Table */}
       <Card>
         <CardHeader>
-          <CardTitle>Aging Analysis</CardTitle>
+          <CardTitle>{t('aging.agingAnalysis')}</CardTitle>
           <CardDescription>
-            Outstanding amounts grouped by aging period in {reportCurrency}
+            {t('aging.agingDescription', { currency: reportCurrency })}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -360,10 +363,12 @@ function SummaryView({ data, loading, currency = 'USD' }) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Aging Period</TableHead>
-                  <TableHead className="text-right">Invoice Count</TableHead>
-                  <TableHead className="text-right">Total Amount ({reportCurrency})</TableHead>
-                  <TableHead className="text-right">% of Total</TableHead>
+                  <TableHead>{t('aging.agingPeriod')}</TableHead>
+                  <TableHead className="text-right">{t('aging.invoiceCount')}</TableHead>
+                  <TableHead className="text-right">
+                    {t('aging.totalAmount', { currency: reportCurrency })}
+                  </TableHead>
+                  <TableHead className="text-right">{t('aging.percentOfTotal')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -388,7 +393,7 @@ function SummaryView({ data, loading, currency = 'USD' }) {
                 ) : (
                   <TableRow>
                     <TableCell colSpan={4} className="text-center py-8 text-muted-foreground">
-                      No aging data available
+                      {t('aging.noAgingData')}
                     </TableCell>
                   </TableRow>
                 )}
@@ -410,28 +415,29 @@ function DetailView({
   setSorting,
   pagination,
   setPagination,
+  t,
 }) {
   const reportCurrency = data?.currency || currency;
 
   const columns = [
     columnHelper.accessor('invoice_number', {
-      header: 'Invoice #',
+      header: t('aging.detail.invoiceNumber'),
       cell: (info) => <span className="font-medium">{info.getValue()}</span>,
     }),
     columnHelper.accessor('customer_name', {
-      header: 'Customer',
+      header: t('aging.detail.customer'),
       cell: (info) => info.getValue(),
     }),
     columnHelper.accessor('invoice_date', {
-      header: 'Invoice Date',
+      header: t('aging.detail.invoiceDate'),
       cell: (info) => new Date(info.getValue()).toLocaleDateString('en-IN'),
     }),
     columnHelper.accessor('due_date', {
-      header: 'Due Date',
+      header: t('aging.detail.dueDate'),
       cell: (info) => new Date(info.getValue()).toLocaleDateString('en-IN'),
     }),
     columnHelper.accessor('total_amount', {
-      header: `Total Amount (${reportCurrency})`,
+      header: t('aging.detail.totalAmount', { currency: reportCurrency }),
       cell: (info) => (
         <span className="text-right block">
           {formatCurrency(info.getValue() || 0, reportCurrency)}
@@ -439,7 +445,7 @@ function DetailView({
       ),
     }),
     columnHelper.accessor('outstanding', {
-      header: `Outstanding (${reportCurrency})`,
+      header: t('aging.detail.outstanding', { currency: reportCurrency }),
       cell: (info) => (
         <span className="text-right font-semibold block">
           {formatCurrency(info.getValue() || 0, reportCurrency)}
@@ -447,7 +453,7 @@ function DetailView({
       ),
     }),
     columnHelper.accessor('overdue_days', {
-      header: 'Overdue Days',
+      header: t('aging.detail.overdueDays'),
       cell: (info) => {
         const days = info.getValue();
         return (
@@ -458,7 +464,7 @@ function DetailView({
       },
     }),
     columnHelper.accessor('aging_bucket', {
-      header: 'Aging Bucket',
+      header: t('aging.detail.agingBucket'),
       cell: (info) => {
         const bucket = info.getValue();
         return (
@@ -504,7 +510,7 @@ function DetailView({
     return (
       <Card>
         <CardContent className="text-center py-12 text-muted-foreground">
-          No invoice details available. Make sure &quot;Include Details&quot; is enabled in filters.
+          {t('aging.detail.noData')}
         </CardContent>
       </Card>
     );
@@ -513,8 +519,8 @@ function DetailView({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Invoice Details</CardTitle>
-        <CardDescription>Detailed breakdown of outstanding invoices</CardDescription>
+        <CardTitle>{t('aging.detail.title')}</CardTitle>
+        <CardDescription>{t('aging.detail.description')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="rounded-lg border">

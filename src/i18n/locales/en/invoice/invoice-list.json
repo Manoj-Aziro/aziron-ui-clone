@@ -24,6 +24,8 @@
       "applyFilters": "Apply Filters",
       "clearFilters": "Clear Filters",
       "allStatuses": "All Statuses",
+      "submitted": "Submitted",
+      "paid": "Paid",
       "allCustomers": "All Customers",
       "allProjects": "All Projects",
       "searchCustomer": "Search customer...",
@@ -55,7 +57,7 @@
       "actions": "Actions",
       "aging": "Aging"
     },
-    "actions": {
+    "tableActions": {
       "view": "View",
       "edit": "Edit",
       "delete": "Delete",

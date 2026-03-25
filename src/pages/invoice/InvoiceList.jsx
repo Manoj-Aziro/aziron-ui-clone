@@ -69,9 +69,9 @@ const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 const DEFAULT_INVOICE_LIST_SORT = '-created_at';
 
 const STATUS_FILTER_OPTIONS_KEYS = [
-  { value: '', labelKey: 'invoices:list.filters.allStatuses' },
-  { value: 'submitted', labelKey: 'invoices:list.filters.submitted' },
-  { value: 'paid', labelKey: 'invoices:list.filters.paid' },
+  { value: '', labelKey: 'list.filters.allStatuses' },
+  { value: 'submitted', labelKey: 'list.filters.submitted' },
+  { value: 'paid', labelKey: 'list.filters.paid' },
 ];
 
 const ALLOWED_STATUS_FILTER_VALUES = new Set(
@@ -431,9 +431,7 @@ export default function InvoiceList() {
               onClick={() => setShowFilters(!showFilters)}
             >
               <Filter className="h-4 w-4 mr-2" />
-              {showFilters
-                ? t('list.actions.hideFilters')
-                : t('list.actions.showFilters')}
+              {showFilters ? t('list.actions.hideFilters') : t('list.actions.showFilters')}
             </Button>
             <Button variant="outline" onClick={() => setBulkUploadOpen(true)}>
               <Upload className="h-4 w-4 mr-2" />
@@ -561,9 +559,7 @@ export default function InvoiceList() {
           </EmptyHeader>
           <EmptyContent>
             {Object.values(localFilters).some((v) => v) ? (
-              <Button onClick={handleClearFilters}>
-                {t('list.actions.clearFilters')}
-              </Button>
+              <Button onClick={handleClearFilters}>{t('list.actions.clearFilters')}</Button>
             ) : (
               <Button onClick={() => navigate('/invoices/create')}>
                 {t('list.actions.createInvoice')}

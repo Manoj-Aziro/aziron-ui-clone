@@ -1,0 +1,10 @@
+{
+  "_comment": "grouping index for invoice-related translations",
+  "dashboard": "invoice-dashboard",
+  "list": "invoice-list",
+  "payments": "invoice-payments",
+  "currencyRates": "invoice-currency-rates",
+  "form": "invoice-form",
+  "detail": "invoice-detail",
+  "customers": "invoice-customers"
+}

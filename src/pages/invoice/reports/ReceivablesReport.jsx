@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronsUpDown, Search } from 'lucide-react';
 
 import { fetchReceivablesReport } from '@/redux/slices/reportSlice';
@@ -75,6 +76,7 @@ function MultiSelectFilter({
   emptyText = 'No options found',
   searchPlaceholder = 'Search...',
 }) {
+  const { t } = useTranslation('invoice-reports');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -233,6 +235,7 @@ const csvData = (receivablesRows) => {
 export default function ReceivablesReport() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { t } = useTranslation('invoice-reports');
   const { receivables, loading } = useSelector((state) => state.report);
   const { customers } = useSelector((state) => state.customer);
   const { invoices } = useSelector((state) => state.invoice);
@@ -342,23 +345,20 @@ export default function ReceivablesReport() {
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => navigate('/invoice-reports')}>
             <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Reports
+            {t('common.backToReports')}
           </Button>
         </div>
 
         <div className="flex items-start justify-between">
           <div>
-            <h1 className="text-3xl font-semibold text-foreground">Outstanding Receivables</h1>
+            <h1 className="text-3xl font-semibold text-foreground">{t('receivables.title')}</h1>
             <p className="text-muted-foreground mt-1">
-              Outstanding amounts grouped by customer in {reportCurrency}
+              {t('receivables.description', { currency: reportCurrency })}
             </p>
           </div>
           <div className="flex items-center gap-2">
             <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
-            <CsvExportButton
-              data={csvRows}
-              filename={`receivables_${reportCurrency}.csv`}
-            />
+            <CsvExportButton data={csvRows} filename={`receivables_${reportCurrency}.csv`} />
           </div>
         </div>
       </header>
@@ -367,11 +367,11 @@ export default function ReceivablesReport() {
       <div className="rounded-lg border bg-card p-4">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <MultiSelectFilter
-            label="Billing Book"
-            placeholder="All Billing Books"
+            label={t('receivables.billingBook')}
+            placeholder={t('receivables.allBillingBooks')}
             options={billingBookOptions}
             selectedValues={draftFilters.billingBooks}
-            searchPlaceholder="Search billing books..."
+            searchPlaceholder={t('receivables.searchBillingBooks')}
             onChange={(billingBooks) =>
               setDraftFilters((current) => {
                 if (billingBooks.length === 0) {
@@ -394,17 +394,17 @@ export default function ReceivablesReport() {
           />
 
           <MultiSelectFilter
-            label="Customer"
-            placeholder="All Customers"
+            label={t('receivables.customer')}
+            placeholder={t('receivables.allCustomers')}
             options={filteredCustomerOptions}
             selectedValues={draftFilters.customerIds}
-            searchPlaceholder="Search customers..."
+            searchPlaceholder={t('receivables.searchCustomers')}
             onChange={(customerIds) => setDraftFilters((current) => ({ ...current, customerIds }))}
-            emptyText="No customers found"
+            emptyText={t('receivables.noCustomersFound')}
           />
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">As on Date</label>
+            <label className="text-sm font-medium">{t('receivables.asOnDate')}</label>
             <Input
               type="date"
               value={draftFilters.asOnDate}
@@ -416,9 +416,9 @@ export default function ReceivablesReport() {
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Button onClick={handleApplyFilter}>Apply Filter</Button>
+          <Button onClick={handleApplyFilter}>{t('common.applyFilter')}</Button>
           <Button variant="outline" onClick={handleClearFilter}>
-            Clear
+            {t('common.clear')}
           </Button>
         </div>
       </div>
@@ -426,26 +426,30 @@ export default function ReceivablesReport() {
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Total Revenue ({reportCurrency})</p>
+          <p className="text-sm text-muted-foreground">
+            {t('receivables.totalRevenue', { currency: reportCurrency })}
+          </p>
           <div className="mt-2 text-3xl font-bold">
             <CurrencyDisplay amount={totalRevenue} currency={reportCurrency} />
           </div>
         </div>
 
         <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Total Outstanding ({reportCurrency})</p>
+          <p className="text-sm text-muted-foreground">
+            {t('receivables.totalOutstanding', { currency: reportCurrency })}
+          </p>
           <div className="mt-2 text-3xl font-bold">
             <CurrencyDisplay amount={totalOutstanding} currency={reportCurrency} />
           </div>
         </div>
 
         <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Total Customers</p>
+          <p className="text-sm text-muted-foreground">{t('receivables.totalCustomers')}</p>
           <p className="text-3xl font-bold mt-2">{receivablesData.length}</p>
         </div>
 
         <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Total Invoices</p>
+          <p className="text-sm text-muted-foreground">{t('receivables.totalInvoices')}</p>
           <p className="text-3xl font-bold mt-2">{totalInvoices}</p>
         </div>
       </div>
@@ -454,22 +458,22 @@ export default function ReceivablesReport() {
       {receivablesData.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
-            <EmptyTitle>All invoices are fully paid!</EmptyTitle>
+            <EmptyTitle>{t('receivables.emptyTitle')}</EmptyTitle>
             <EmptyDescription>
               {appliedFilters.customerIds.length > 0
-                ? 'The selected customers have no outstanding invoices'
-                : 'There are no outstanding receivables at this time'}
+                ? t('receivables.emptyDescriptionFiltered')
+                : t('receivables.emptyDescription')}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
           <div className="grid grid-cols-[minmax(0,1.8fr)_140px_180px_180px_180px] gap-4 border-b bg-muted/40 px-4 py-3 text-sm font-medium text-muted-foreground">
-            <div>Customer</div>
-            <div>Invoice Count</div>
-            <div>Oldest Invoice</div>
-            <div className="text-right">Outstanding</div>
-            <div className="text-right">Revenue</div>
+            <div>{t('receivables.customer')}</div>
+            <div>{t('receivables.invoiceCount')}</div>
+            <div>{t('receivables.oldestInvoice')}</div>
+            <div className="text-right">{t('receivables.outstanding')}</div>
+            <div className="text-right">{t('receivables.revenue')}</div>
           </div>
 
           <Accordion type="single" collapsible className="w-full">
@@ -486,7 +490,7 @@ export default function ReceivablesReport() {
                         {customer.customer_name}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        Expand to view invoice details
+                        {t('receivables.expandToView')}
                       </p>
                     </div>
                     <div>{customer.total_invoices}</div>
@@ -517,12 +521,18 @@ export default function ReceivablesReport() {
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Invoice #</TableHead>
-                          <TableHead>Invoice Date</TableHead>
-                          <TableHead>Due Date</TableHead>
-                          <TableHead className="text-right">Total Amount</TableHead>
-                          <TableHead className="text-right">Outstanding Amount</TableHead>
-                          <TableHead className="text-right">Days Overdue</TableHead>
+                          <TableHead>{t('receivables.invoiceNumber')}</TableHead>
+                          <TableHead>{t('receivables.invoiceDate')}</TableHead>
+                          <TableHead>{t('receivables.dueDate')}</TableHead>
+                          <TableHead className="text-right">
+                            {t('receivables.totalAmount')}
+                          </TableHead>
+                          <TableHead className="text-right">
+                            {t('receivables.outstandingAmount')}
+                          </TableHead>
+                          <TableHead className="text-right">
+                            {t('receivables.daysOverdue')}
+                          </TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -597,7 +607,7 @@ export default function ReceivablesReport() {
                               colSpan={6}
                               className="py-8 text-center text-muted-foreground"
                             >
-                              No invoices available for this customer
+                              {t('receivables.noInvoices')}
                             </TableCell>
                           </TableRow>
                         )}

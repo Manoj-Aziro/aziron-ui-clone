@@ -11,7 +11,7 @@
     "newFlow": "新規フロー",
     "successMessage": "フローが正常に作成されました。",
     "errorMessage": "フローを作成できませんでした。もう一度お試しください。",
-    "button":"フローの作成  "
+    "button": "フローの作成  "
   },
   "edit": {
     "title": "フロー編集",
@@ -69,8 +69,13 @@
     "invalidFlow": "フロー設定が無効です",
     "noNodes": "フローには少なくとも1つのノードが必要です"
   },
-  "card":{
-    "execute":"実行する",
-    "delete":"消去"
-  }
+  "card": {
+    "execute": "実行する",
+    "delete": "消去",
+    "updated": "更新",
+    "stepsCount": "{{count}} ステップ",
+    "startNode": "開始ノード",
+    "notSet": "未設定"
+  },
+  "moreOptions": "その他のオプション"
 }

@@ -24,6 +24,8 @@
       "applyFilters": "フィルター適用",
       "clearFilters": "フィルタークリア",
       "allStatuses": "すべてのステータス",
+      "submitted": "提出済み",
+      "paid": "支払済み",
       "allCustomers": "すべての顧客",
       "allProjects": "すべてのプロジェクト",
       "searchCustomer": "顧客を検索...",
@@ -55,7 +57,7 @@
       "actions": "操作",
       "aging": "経過期間"
     },
-    "actions": {
+    "tableActions": {
       "view": "表示",
       "edit": "編集",
       "delete": "削除",

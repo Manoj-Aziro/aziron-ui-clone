@@ -25,6 +25,7 @@
     "projectRevenue": {
       "title": "Project Revenue Report",
       "description": "Revenue breakdown by project"
-    }
+    },
+    "viewReport": "View Report"
   }
 }

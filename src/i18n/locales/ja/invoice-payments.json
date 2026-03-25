@@ -17,9 +17,13 @@
     "actions": "操作",
     "filters": {
       "customer": "顧客",
-      "method": "支払方法",
+      "paymentMethod": "支払方法",
       "dateFrom": "開始日",
-      "dateTo": "終了日"
+      "dateTo": "終了日",
+      "allCustomers": "すべての顧客",
+      "allMethods": "すべての方法",
+      "searchCustomer": "顧客を検索...",
+      "noCustomers": "利用可能な顧客がありません"
     },
     "table": {
       "date": "日付",
@@ -32,9 +36,15 @@
     "methods": {
       "cash": "現金",
       "check": "小切手",
+      "wireTransfer": "電信送金",
+      "ach": "ACH",
       "bankTransfer": "銀行振込",
       "creditCard": "クレジットカード",
       "other": "その他"
+    },
+    "errors": {
+      "loadingTitle": "支払の読み込みに失敗しました",
+      "loadingDescription": "支払リストの読み込み中にエラーが発生しました"
     },
     "empty": {
       "title": "支払記録がありません",

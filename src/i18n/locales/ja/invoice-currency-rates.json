@@ -1,12 +1,51 @@
 {
-  "currencyRates": {
+  "page": {
     "title": "通貨レート",
-    "subtitle": "通貨為替レートを管理",
+    "subtitle": "正確な請求書変換のための月次通貨為替レートを管理",
+    "addRate": "レート追加"
+  },
+  "table": {
+    "month": "月",
+    "currency": "通貨",
+    "exchangeRate": "為替レート（対1 USD）",
+    "updatedBy": "更新者",
+    "lastUpdated": "最終更新日",
+    "actions": "操作",
+    "system": "システム"
+  },
+  "dialog": {
+    "titleAdd": "通貨レートを追加",
+    "titleEdit": "通貨レートを編集",
+    "description": "請求書の計算に使用される月次換算レートを設定します。すべてのレートは、選択した通貨がいくら分で",
+    "oneUsd": "1 USD",
+    "monthLabel": "月と年 *",
+    "currencyLabel": "通貨 *",
+    "currencyPlaceholder": "通貨を選択",
+    "rateLabel": "換算レート *",
+    "ratePlaceholder": "例：83.5000",
+    "conversionDirection": "換算方向：",
+    "cancel": "キャンセル",
+    "create": "作成",
+    "update": "更新"
+  },
+  "empty": {
+    "title": "通貨レートがまだありません",
+    "description": "請求書の正確なUSDからINRへの換算のために通貨レートを追加してください",
     "addRate": "レート追加",
-    "baseCurrency": "基準通貨",
-    "targetCurrency": "対象通貨",
-    "rate": "レート",
-    "effectiveDate": "有効日",
-    "actions": "操作"
+    "readOnly": "通貨レートへの読み取り専用アクセス権があります。"
+  },
+  "messages": {
+    "createSuccess": "通貨レートが正常に作成されました",
+    "updateSuccess": "通貨レートが正常に更新されました",
+    "loadError": "通貨レートの読み込みエラー",
+    "saveError": "通貨レートの保存に失敗しました",
+    "unauthorized": "AR管理者ユーザーのみが通貨レートを管理できます"
+  },
+  "validation": {
+    "monthRequired": "月は必須です",
+    "yearRequired": "年は必須です",
+    "currencyRequired": "通貨は必須です",
+    "rateRequired": "為替レートは必須です",
+    "ratePositive": "レートは正の数でなければなりません"
   }
 }

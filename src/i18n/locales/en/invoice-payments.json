@@ -17,9 +17,13 @@
     "actions": "Actions",
     "filters": {
       "customer": "Customer",
-      "method": "Payment Method",
+      "paymentMethod": "Payment Method",
       "dateFrom": "From Date",
-      "dateTo": "To Date"
+      "dateTo": "To Date",
+      "allCustomers": "All Customers",
+      "allMethods": "All Methods",
+      "searchCustomer": "Search customer...",
+      "noCustomers": "No customers available"
     },
     "table": {
       "date": "Date",
@@ -32,9 +36,15 @@
     "methods": {
       "cash": "Cash",
       "check": "Check",
+      "wireTransfer": "Wire Transfer",
+      "ach": "ACH",
       "bankTransfer": "Bank Transfer",
       "creditCard": "Credit Card",
       "other": "Other"
+    },
+    "errors": {
+      "loadingTitle": "Failed to load payments",
+      "loadingDescription": "An error occurred while loading the payment list"
     },
     "empty": {
       "title": "No payments recorded",

@@ -19,6 +19,9 @@
       "reimbursement": "払い戻し",
       "collectionRate": "回収率",
       "allTime": "全期間",
+      "selectedPeriod": "選択期間",
+      "allInvoices": "全請求書（{{currency}}）",
+      "pendingCollection": "回収待ち（{{currency}}）",
       "paymentSuccessRate": "支払成功率"
     },
     "charts": {

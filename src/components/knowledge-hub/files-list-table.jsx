@@ -34,6 +34,7 @@ import { sortObj } from './comp/const';
 import { tabsList } from './comp/tabs-list';
 import { convertBytesToMB, formatToDDMMYYYY, initDB } from './utils';
 import { delCollnsNdInvalQry } from './utils/form-utils';
+import { useTranslation } from 'react-i18next';
 
 const FILE_STATUS = {
   completed: <CircleCheck className="text-green-500" size={18} />,
@@ -46,6 +47,7 @@ const columnHelper = createColumnHelper();
 
 export default function FilesListTable() {
   const dispatch = useDispatch();
+  const { t } = useTranslation('knowledgeHub', { keyPrefix: 'filesList' });
   const {
     tableData,
     resource,
@@ -160,24 +162,24 @@ export default function FilesListTable() {
       }),
       columnHelper.accessor('name', {
         cell: (info) => <NameCell info={info} />,
-        header: () => <Text>File Name</Text>,
+        header: () => <Text>{t('fileName', 'File Name')}</Text>,
         id: 'fileName',
       }),
       columnHelper.accessor('size', {
         enableSorting: false,
         cell: (info) => <SizeCell info={info} />,
-        header: () => <Text>File Size</Text>,
+        header: () => <Text>{t('fileSize', 'File Size')}</Text>,
         id: 'size',
       }),
       columnHelper.accessor('date', {
         enableSorting: false,
-        header: () => <Text>Date</Text>,
+        header: () => <Text>{t('date', 'Date')}</Text>,
         cell: (info) => <Text>{formatToDDMMYYYY(info.getValue())}</Text>,
         id: 'date',
       }),
       columnHelper.accessor('', {
         enableSorting: false,
-        header: 'Action',
+        header: t('action', 'Action'),
         id: 'action',
         cell: (info) => DelOrCancelCell({ info, handleToggleExpand, expandedRowId }),
       }),
@@ -202,7 +204,7 @@ export default function FilesListTable() {
   if (fetchFilesError) {
     return (
       <div className="min-h-96 bg-transparent flex items-center justify-center">
-        Error loading data.
+        {t('errorLoading', 'Error loading data.')}
       </div>
     );
   }
@@ -302,6 +304,9 @@ export default function FilesListTable() {
 }
 
 function ExpandedContent({ row, handleDelete, isDeleting, columns, setExpandedRowId }) {
+  const { t } = useTranslation('knowledgeHub', { keyPrefix: 'filesList' });
+  const tForm = (key, fallback) => t(`../form.${key}`, fallback);
+
   return (
     <tr key={`${row.id}-expanded`} className="border-x border-b border-border">
       <td colSpan={columns.length} className="p-2 bg-muted/30">
@@ -309,7 +314,7 @@ function ExpandedContent({ row, handleDelete, isDeleting, columns, setExpandedRo
           <div className="flex items-center justify-between">
             <TriangleAlert className="text-destructive mr-2" size={16} />
 
-            <Text className="font-semibold text-sm">Delete this file?</Text>
+            <Text className="font-semibold text-sm">{t('deleteConfirm', 'Delete this file?')}</Text>
           </div>
 
           <div className="flex gap-2 justify-end">
@@ -320,7 +325,7 @@ function ExpandedContent({ row, handleDelete, isDeleting, columns, setExpandedRo
               onClick={() => setExpandedRowId(null)}
               disabled={isDeleting}
             >
-              Cancel
+              {tForm('cancel', 'Cancel')}
             </Button>
 
             <Button
@@ -330,7 +335,9 @@ function ExpandedContent({ row, handleDelete, isDeleting, columns, setExpandedRo
               disabled={isDeleting}
               className={cn('py-1 px-3 h-8', isDeleting && 'cursor-not-allowed')}
             >
-              {isDeleting ? 'Deleting...' : 'Delete'}
+              {isDeleting
+                ? t('deleting', 'Deleting...')
+                : t('../table.actionBtns.delete', 'Delete')}
             </Button>
           </div>
         </div>

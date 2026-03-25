@@ -89,9 +89,9 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
           >
             <span>+</span>
 
-            {!isTitleBtn && <span>Add Knowledge Hub</span>}
+            {!isTitleBtn && <span>{t('addKnowlegeHub', 'Add Knowledge Hub')}</span>}
 
-            {isTitleBtn && <span>Create Knowledge Hub</span>}
+            {isTitleBtn && <span>{t('createKnowledgeHub', 'Create Knowledge Hub')}</span>}
           </Button>
         </DialogTrigger>
       )}

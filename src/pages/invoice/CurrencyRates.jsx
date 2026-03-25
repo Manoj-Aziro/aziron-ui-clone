@@ -143,24 +143,24 @@ export default function CurrencyRates() {
       ).toFixed(2),
       'Created At': rate.created_at
         ? new Date(rate.created_at).toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'short',
-          day: 'numeric',
-        })
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+          })
         : '-',
       'Last Updated': rate.updated_at
         ? new Date(rate.updated_at).toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'short',
-          day: 'numeric',
-        })
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+          })
         : '-',
       'Updated By': rate.updated_by || 'System',
     }));
   }, [rates]);
 
   const showManageRatesUnauthorizedMessage = () => {
-    toast.error('Only AR Admin users can manage currency rates');
+    toast.error(t('messages.unauthorized'));
   };
 
   const handleCreate = () => {
@@ -212,27 +212,27 @@ export default function CurrencyRates() {
 
       if (isEditMode) {
         await dispatch(updateCurrencyRate({ id: selectedRate.id, data: payload })).unwrap();
-        toast.success('Currency rate updated successfully');
+        toast.success(t('messages.updateSuccess'));
       } else {
         await dispatch(createCurrencyRate(payload)).unwrap();
-        toast.success('Currency rate created successfully');
+        toast.success(t('messages.createSuccess'));
       }
       setIsDialogOpen(false);
       form.reset();
       setMonthSelection({ month: '', year: '' });
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to save currency rate'));
+      toast.error(getErrorMessage(err, t('messages.saveError')));
     }
   };
 
   const columns = [
     columnHelper.accessor('month', {
-      header: 'Month',
+      header: t('table.month'),
       cell: (info) => <span className="font-medium">{formatMonth(info.getValue())}</span>,
     }),
     columnHelper.accessor((row) => row.currency_code || row.currency || '-', {
       id: 'currency_code',
-      header: 'Currency',
+      header: t('table.currency'),
       cell: (info) => (
         <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-blue-500 text-white">
           {info.getValue()}
@@ -241,7 +241,7 @@ export default function CurrencyRates() {
     }),
     columnHelper.accessor((row) => row.conversion_rate ?? row.rate ?? 0, {
       id: 'conversion_rate',
-      header: 'Exchange Rate (per 1 USD)',
+      header: t('table.exchangeRate'),
       cell: (info) => {
         const currency = info.row.original.currency_code || info.row.original.currency || '';
         const symbol = CURRENCY_CONFIG[currency]?.symbol || currency;
@@ -254,35 +254,37 @@ export default function CurrencyRates() {
       },
     }),
     columnHelper.accessor('updated_by', {
-      header: 'Updated By',
-      cell: (info) => <span className="text-muted-foreground">{info.getValue() || 'System'}</span>,
+      header: t('table.updatedBy'),
+      cell: (info) => (
+        <span className="text-muted-foreground">{info.getValue() || t('table.system')}</span>
+      ),
     }),
     columnHelper.accessor('updated_at', {
-      header: 'Last Updated',
+      header: t('table.lastUpdated'),
       cell: (info) => (
         <span className="text-muted-foreground">
           {info.getValue()
             ? new Date(info.getValue()).toLocaleDateString('en-US', {
-              year: 'numeric',
-              month: 'short',
-              day: 'numeric',
-            })
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+              })
             : '-'}
         </span>
       ),
     }),
     ...(userIsArAdmin
       ? [
-        columnHelper.display({
-          id: 'actions',
-          header: 'Actions',
-          cell: (props) => (
-            <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
-              <Edit className="h-4 w-4" />
-            </Button>
-          ),
-        }),
-      ]
+          columnHelper.display({
+            id: 'actions',
+            header: t('table.actions'),
+            cell: (props) => (
+              <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
+                <Edit className="h-4 w-4" />
+              </Button>
+            ),
+          }),
+        ]
       : []),
   ];
 
@@ -299,16 +301,14 @@ export default function CurrencyRates() {
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <header className="space-y-2 flex justify-between items-start">
         <div>
-          <h1 className="text-3xl font-semibold text-foreground">Currency Rates</h1>
-          <p className="text-muted-foreground">
-            Manage monthly currency exchange rates for accurate invoice conversions
-          </p>
+          <h1 className="text-3xl font-semibold text-foreground">{t('page.title')}</h1>
+          <p className="text-muted-foreground">{t('page.subtitle')}</p>
         </div>
         <div className="flex gap-2 items-center">
           {userIsArAdmin && (
             <Button variant="outline" onClick={handleCreate}>
               <Plus className="h-4 w-4 mr-2" />
-              Add Rate
+              {t('page.addRate')}
             </Button>
           )}
           <CsvExportButton data={csvData} filename="currency_rates.csv" />
@@ -317,9 +317,9 @@ export default function CurrencyRates() {
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
-          <p className="font-medium">Error loading currency rates</p>
+          <p className="font-medium">{t('messages.loadError')}</p>
           <p className="text-sm text-destructive/80">
-            {getErrorMessage(error, 'Failed to load currency rates')}
+            {getErrorMessage(error, t('messages.saveError'))}
           </p>
         </div>
       )}
@@ -336,18 +336,14 @@ export default function CurrencyRates() {
             <EmptyMedia variant="icon">
               <Plus className="h-10 w-10 text-muted-foreground" />
             </EmptyMedia>
-            <EmptyTitle>No currency rates yet</EmptyTitle>
-            <EmptyDescription>
-              Add currency rates for accurate USD to INR conversions in invoices
-            </EmptyDescription>
+            <EmptyTitle>{t('empty.title')}</EmptyTitle>
+            <EmptyDescription>{t('empty.description')}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             {userIsArAdmin ? (
-              <Button onClick={handleCreate}>Add Rate</Button>
+              <Button onClick={handleCreate}>{t('empty.addRate')}</Button>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                You have read-only access to currency rates.
-              </p>
+              <p className="text-sm text-muted-foreground">{t('empty.readOnly')}</p>
             )}
           </EmptyContent>
         </Empty>
@@ -395,11 +391,10 @@ export default function CurrencyRates() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{isEditMode ? 'Edit Currency Rate' : 'Add Currency Rate'}</DialogTitle>
+            <DialogTitle>{isEditMode ? t('dialog.titleEdit') : t('dialog.titleAdd')}</DialogTitle>
             <DialogDescription>
-              Configure the monthly conversion rate used for invoice calculations. All rates
-              represent how many units of the selected currency equal{' '}
-              <span className="font-medium text-foreground">1 USD</span>.
+              {t('dialog.description')}{' '}
+              <span className="font-medium text-foreground">{t('dialog.oneUsd')}</span>.
             </DialogDescription>
           </DialogHeader>
           <Form {...form}>
@@ -410,20 +405,20 @@ export default function CurrencyRates() {
                 rules={{
                   validate: () => {
                     if (!monthSelection.month && !monthSelection.year) {
-                      return 'Month is required';
+                      return t('validation.monthRequired');
                     }
                     if (monthSelection.month && !monthSelection.year) {
-                      return 'Year is required';
+                      return t('validation.yearRequired');
                     }
                     if (!monthSelection.month && monthSelection.year) {
-                      return 'Month is required';
+                      return t('validation.monthRequired');
                     }
                     return true;
                   },
                 }}
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Month and Year *</FormLabel>
+                    <FormLabel>{t('dialog.monthLabel')}</FormLabel>
                     <FormControl>
                       <MonthSelect
                         value={field.value}
@@ -439,14 +434,14 @@ export default function CurrencyRates() {
               <FormField
                 control={form.control}
                 name="currency_code"
-                rules={{ required: 'Currency is required' }}
+                rules={{ required: t('validation.currencyRequired') }}
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Currency *</FormLabel>
+                    <FormLabel>{t('dialog.currencyLabel')}</FormLabel>
                     <Select onValueChange={field.onChange} value={field.value}>
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue placeholder="Select currency" />
+                          <SelectValue placeholder={t('dialog.currencyPlaceholder')} />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -459,7 +454,7 @@ export default function CurrencyRates() {
                     </Select>
                     {field.value && (
                       <p className="text-sm text-muted-foreground">
-                        Conversion direction:{' '}
+                        {t('dialog.conversionDirection')}{' '}
                         <span className="font-medium text-foreground">
                           1 USD = {form.watch('conversion_rate') || '...'} {field.value}
                         </span>
@@ -474,24 +469,24 @@ export default function CurrencyRates() {
                 control={form.control}
                 name="conversion_rate"
                 rules={{
-                  required: 'Exchange rate is required',
+                  required: t('validation.rateRequired'),
                   validate: (value) => {
                     const num = parseDecimalInput(value, RATE_INPUT_OPTIONS);
                     if (Number.isNaN(num) || num <= 0) {
-                      return 'Rate must be a positive number';
+                      return t('validation.ratePositive');
                     }
                     return true;
                   },
                 }}
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Conversion Rate *</FormLabel>
+                    <FormLabel>{t('dialog.rateLabel')}</FormLabel>
                     <FormControl>
                       <Input
                         {...field}
                         type="text"
                         inputMode="decimal"
-                        placeholder="e.g., 83.5000"
+                        placeholder={t('dialog.ratePlaceholder')}
                       />
                     </FormControl>
                     <FormMessage />
@@ -501,9 +496,11 @@ export default function CurrencyRates() {
 
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
-                  Cancel
+                  {t('dialog.cancel')}
                 </Button>
-                <Button type="submit">{isEditMode ? 'Update' : 'Create'}</Button>
+                <Button type="submit">
+                  {isEditMode ? t('dialog.update') : t('dialog.create')}
+                </Button>
               </DialogFooter>
             </form>
           </Form>

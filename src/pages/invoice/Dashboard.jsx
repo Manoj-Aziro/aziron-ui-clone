@@ -117,9 +117,7 @@ export default function Dashboard() {
     return (
       <section className="space-y-6 px-4 py-6 lg:px-8">
         <header className="space-y-2">
-          <h1 className="text-3xl font-semibold text-foreground">
-            {t('dashboard.title')}
-          </h1>
+          <h1 className="text-3xl font-semibold text-foreground">{t('dashboard.title')}</h1>
           <p className="text-muted-foreground">{t('dashboard.subtitle')}</p>
         </header>
         <div className="grid items-stretch gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-5">
@@ -154,9 +152,7 @@ export default function Dashboard() {
       <header className="space-y-4">
         <div className="flex items-center justify-between">
           <div className="space-y-2">
-            <h1 className="text-3xl font-semibold text-foreground">
-              {t('dashboard.title')}
-            </h1>
+            <h1 className="text-3xl font-semibold text-foreground">{t('dashboard.title')}</h1>
             <p className="text-muted-foreground">{t('dashboard.subtitle')}</p>
           </div>
           <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
@@ -211,9 +207,7 @@ export default function Dashboard() {
         {/* Total Value */}
         <div className="rounded-lg border bg-card p-6 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">
-              {t('dashboard.stats.totalValue')}
-            </span>
+            <span className="text-sm text-muted-foreground">{t('dashboard.stats.totalValue')}</span>
             <DollarSign className="h-4 w-4 text-muted-foreground" />
           </div>
           <div className="space-y-1">
@@ -261,9 +255,7 @@ export default function Dashboard() {
             </p>
             <p className="text-xs text-muted-foreground">
               {t(
-                startDate || endDate
-                  ? 'invoices:dashboard.stats.selectedPeriod'
-                  : 'invoices:dashboard.stats.allTime',
+                startDate || endDate ? 'dashboard.stats.selectedPeriod' : 'dashboard.stats.allTime',
                 { currency: reportCurrency }
               )}
             </p>
@@ -294,9 +286,7 @@ export default function Dashboard() {
         {/* Revenue Trend Chart */}
         <div className="rounded-lg border bg-card p-6 space-y-4">
           <div>
-            <h2 className="text-lg font-semibold">
-              {t('dashboard.charts.revenueTrend.title')}
-            </h2>
+            <h2 className="text-lg font-semibold">{t('dashboard.charts.revenueTrend.title')}</h2>
             <p className="text-sm text-muted-foreground">
               {hasRevenueTrend
                 ? t('dashboard.charts.revenueTrend.last6Months')
@@ -305,9 +295,7 @@ export default function Dashboard() {
           </div>
           {revenueData.length === 0 ? (
             <div className="h-80 flex items-center justify-center">
-              <p className="text-muted-foreground">
-                {t('dashboard.charts.revenueTrend.noData')}
-              </p>
+              <p className="text-muted-foreground">{t('dashboard.charts.revenueTrend.noData')}</p>
             </div>
           ) : (
             <ResponsiveContainer width="100%" height={320}>
@@ -358,9 +346,7 @@ export default function Dashboard() {
         <div className="rounded-lg border bg-card p-6 space-y-4">
           <div>
             <h2 className="text-lg font-semibold">{t('dashboard.charts.aging.title')}</h2>
-            <p className="text-sm text-muted-foreground">
-              {t('dashboard.charts.aging.subtitle')}
-            </p>
+            <p className="text-sm text-muted-foreground">{t('dashboard.charts.aging.subtitle')}</p>
           </div>
           {agingData.length === 0 ? (
             <div className="h-80 flex items-center justify-center">
@@ -394,9 +380,7 @@ export default function Dashboard() {
       <div className="rounded-lg border bg-card p-6 space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-semibold">
-              {t('dashboard.recentInvoices.title')}
-            </h2>
+            <h2 className="text-lg font-semibold">{t('dashboard.recentInvoices.title')}</h2>
             <p className="text-sm text-muted-foreground">
               {t('dashboard.recentInvoices.subtitle')}
             </p>
@@ -413,9 +397,7 @@ export default function Dashboard() {
           <Empty>
             <EmptyHeader>
               <EmptyTitle>{t('dashboard.recentInvoices.empty.title')}</EmptyTitle>
-              <EmptyDescription>
-                {t('dashboard.recentInvoices.empty.description')}
-              </EmptyDescription>
+              <EmptyDescription>{t('dashboard.recentInvoices.empty.description')}</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (

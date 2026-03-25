@@ -10,7 +10,8 @@
     "title": "Create Flow",
     "newFlow": "New Flow",
     "successMessage": "Flow created successfully.",
-    "errorMessage": "Unable to create flow. Please try again."
+    "errorMessage": "Unable to create flow. Please try again.",
+    "button": "Create Flow"
   },
   "edit": {
     "title": "Edit Flow",
@@ -67,5 +68,13 @@
     "nameRequired": "Flow name is required",
     "invalidFlow": "Flow configuration is invalid",
     "noNodes": "Flow must have at least one node"
-  }
+  },
+  "card": {
+    "execute": "Execute",
+    "delete": "Delete",
+    "updated": "Updated",
+    "stepsCount": "{{count}} steps",
+    "startNode": "Start Node"
+  },
+  "moreOptions": "More options"
 }

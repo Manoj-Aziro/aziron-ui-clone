@@ -1,0 +1,21 @@
+{
+  "title": "Payment Trends",
+  "description": "Visualize payment collection trends over time",
+  "dateFrom": "Date From",
+  "dateTo": "Date To",
+  "totalPayments": "Total Payments",
+  "totalAmount": "Total Amount",
+  "averagePayment": "Average Payment",
+  "paymentTrend": "Payment Trend",
+  "paymentsReceivedOverTime": "Payments received over time",
+  "monthlyBreakdown": "Monthly Breakdown",
+  "detailedPaymentInfo": "Detailed payment information by month",
+  "month": "Month",
+  "numberOfPayments": "# of Payments",
+  "paymentAmount": "Payment Amount",
+  "amount": "Amount",
+  "payments": "payment(s)",
+  "exportComingSoon": "Export feature coming soon",
+  "emptyTitle": "No payment data",
+  "emptyDescription": "No payment data available for the selected period"
+}

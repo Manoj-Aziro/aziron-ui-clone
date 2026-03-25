@@ -4,19 +4,19 @@
     "subtitle": "財務レポートと分析",
     "generateReport": "レポート生成",
     "reportType": "レポートタイプ",
-    "dateRange": "期間",
-    "export": "レポートエクスポート",
+    "dateRange": "日付範囲",
+    "export": "レポートをエクスポート",
     "aging": {
       "title": "請求書エージングレポート",
-      "description": "請求書の経過期間分布を分析"
+      "description": "請求書のエージング分布を分析"
     },
     "receivables": {
-      "title": "未払い売掛金",
-      "description": "すべての未払い売掛金を表示"
+      "title": "未収金",
+      "description": "未収金の一覧を表示"
     },
     "divisionRevenue": {
       "title": "月次収益レポート",
-      "description": "月別の収益を比較"
+      "description": "月ごとの収益を比較"
     },
     "customerRevenue": {
       "title": "顧客別収益レポート",
@@ -25,6 +25,7 @@
     "projectRevenue": {
       "title": "プロジェクト別収益レポート",
       "description": "プロジェクト別の収益内訳"
-    }
+    },
+    "viewReport": "レポートを表示"
   }
 }

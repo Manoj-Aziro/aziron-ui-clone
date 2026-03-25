@@ -19,6 +19,9 @@
       "reimbursement": "Reimbursement",
       "collectionRate": "Collection Rate",
       "allTime": "All time",
+      "selectedPeriod": "Selected period",
+      "allInvoices": "All invoices in {{currency}}",
+      "pendingCollection": "Pending collection in {{currency}}",
       "paymentSuccessRate": "Payment Success Rate"
     },
     "charts": {
