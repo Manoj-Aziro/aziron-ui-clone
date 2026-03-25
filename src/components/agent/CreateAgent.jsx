@@ -41,6 +41,17 @@ export default function CreateAgent() {
   const [transitionDirection, setTransitionDirection] = useState('forward');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const selectedToolsCount = useMemo(() => {
+    const values = Object.values(toolsCat || {});
+
+    return values.reduce((total, item) => {
+      if (Array.isArray(item)) {
+        return total + item.length;
+      }
+      return total;
+    }, 0);
+  }, [toolsCat]);
+
   // Keep original signature
   const updateField = useCallback((stepId, field, value) => {
     dispatch({ type: 'UPDATE_FIELD', payload: { stepId, field, value } });
@@ -71,6 +82,17 @@ export default function CreateAgent() {
     setTransitionDirection(direction);
     setCurrentStepIndex(index);
   }, []);
+
+  const handleJumpToStep = useCallback(
+    (stepId) => {
+      const targetIndex = WIZARD_STEPS.findIndex((step) => step.id === stepId);
+      if (targetIndex === -1) return;
+
+      const direction = targetIndex > currentStepIndex ? 'forward' : 'backward';
+      moveToStep(targetIndex, direction);
+    },
+    [currentStepIndex, moveToStep]
+  );
 
   const handleBack = useCallback(() => {
     if (currentStepIndex > 0) {
@@ -171,7 +193,7 @@ export default function CreateAgent() {
 
   return (
     <CreateAgentWizardContext.Provider value={providerValue}>
-      <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
+      <div className="flex h-full min-h-0 flex-col bg-background text-foreground max-w-[1920px] mx-auto">
         <StepHeader
           steps={WIZARD_STEPS}
           currentStepIndex={currentStepIndex}
@@ -191,6 +213,7 @@ export default function CreateAgent() {
                 showValidation={showValidation}
                 wizardState={state}
                 onFieldChange={(f, v) => updateField(currentStep.id, f, v)}
+                onEditStep={handleJumpToStep}
               />
             </section>
           </div>
@@ -203,6 +226,10 @@ export default function CreateAgent() {
           onSkip={handleSkip}
           onNext={handleNext}
           isNextDisabled={isNextDisabled}
+          steps={WIZARD_STEPS}
+          currentStepIndex={currentStepIndex}
+          selectedKnowledgeCount={(state.vector?.vectorDbIds || []).length}
+          selectedToolsCount={selectedToolsCount}
         />
       </div>
     </CreateAgentWizardContext.Provider>

@@ -1,7 +1,7 @@
 import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import { Card } from '../ui/card';
 import { cn } from '@/lib/utils';
-import { Check, PencilLine, Plus, X } from 'lucide-react';
+import { Check, MoveRight, PencilLine, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '../ui/button';
 import PropTypes from 'prop-types';
 import { delToolsCat } from '@/redux/slices/createAgentSlice';
@@ -15,11 +15,11 @@ export function TileCard({ tile, isSelected, onOpenDialog }) {
   const itemCount = tile.item_count;
   const itemLabel = isVaultsTile
     ? itemCount === 1
-      ? 'vault'
-      : 'vaults'
+      ? 'available vault'
+      : 'available vaults'
     : itemCount === 1
-      ? 'tool'
-      : 'tools';
+      ? 'available tool'
+      : 'available tools';
 
   return (
     <Card
@@ -38,7 +38,7 @@ export function TileCard({ tile, isSelected, onOpenDialog }) {
           {renderCategoryIcon(tile)}
         </div>
         <div className="flex flex-col">
-          <span className="text-base font-semibold text-foreground">{label}</span>
+          <span className="text-base font-medium text-secondary-foreground">{label}</span>
           <span className="text-sm text-muted-foreground">
             {itemCount} {itemLabel}
           </span>
@@ -60,15 +60,14 @@ export function TileCard({ tile, isSelected, onOpenDialog }) {
 
             <Button
               type="button"
-              variant="ghost"
+              variant="destructive"
               size="icon"
-              className="text-destructive hover:text-destructive"
               onClick={() => {
                 dispatch(delToolsCat(tile.category_name));
               }}
               aria-label={`Remove ${label}`}
             >
-              <X className="h-4 w-4" />
+              <Trash2 className="h-4 w-4 bg-danger" />
             </Button>
           </>
         )}
@@ -76,12 +75,12 @@ export function TileCard({ tile, isSelected, onOpenDialog }) {
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className="text-muted-foreground hover:text-foreground"
+            size="xs"
+            className="text-foreground hover:text-foreground font-medium"
             onClick={() => onOpenDialog(tile, isVaultsTile ? 'select' : 'create')}
             aria-label={isVaultsTile ? `Select ${label}` : `Configure ${label}`}
           >
-            <Plus className="h-5 w-5" />
+            <span>Configure</span> <MoveRight className="h-5 w-5" />
           </Button>
         )}
       </div>
@@ -109,6 +108,7 @@ TileCard.defaultProps = {
 };
 
 function renderCategoryIcon(category) {
+  console.log(category);
   if (category?.icon_base64) {
     return (
       <img

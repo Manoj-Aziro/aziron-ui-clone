@@ -1,16 +1,12 @@
 import PropTypes from 'prop-types';
 
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-
-const DATA_SOURCE_LABELS = {
-  none: 'Not specified',
-  'knowledge-base': 'Knowledge Base',
-  crm: 'CRM Records',
-  'product-catalog': 'Product Catalog',
-  documents: 'Document Workspace',
-  custom: 'Custom API feed',
-};
+import { Label } from '../ui/label';
+import { Database, PencilLine } from 'lucide-react';
+import { Button } from '../ui/button';
+import { AgentIcon } from '@/components/agent-icon';
+import { getAgentAvatar } from '@/utils/agent-assets';
 
 const FALLBACK_TEXT = 'Not provided';
 
@@ -19,10 +15,10 @@ const SummaryField = ({ label, value, preserveFormatting = false, fallback }) =>
 
   return (
     <div className="space-y-1">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-sm tracking-wide text-muted-foreground">{label}</p>
       <p
         className={cn(
-          'text-sm leading-relaxed text-foreground',
+          'text-base leading-relaxed text-foreground',
           preserveFormatting && 'whitespace-pre-line'
         )}
       >
@@ -39,13 +35,37 @@ SummaryField.propTypes = {
   fallback: PropTypes.string,
 };
 
-const SummaryCard = ({ title, children, className }) => {
+const SummaryCard = ({ title, children, className, onEdit }) => {
   return (
-    <Card className={cn('border-border/60 bg-card/70 shadow-sm backdrop-blur', className)}>
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base font-semibold text-primary">{title}</CardTitle>
+    <Card
+      className={cn(
+        'flex flex-col h-full border-border/60 bg-card/70 shadow-sm backdrop-blur',
+        className
+      )}
+    >
+      {/* Header (fixed) */}
+      <CardHeader className="py-3 shrink-0 border-b">
+        <CardTitle className="text-lg font-semibold text-card-foreground">{title}</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">{children}</CardContent>
+
+      {/* Scrollable content */}
+      <CardContent className="flex-1 overflow-y-auto space-y-4 pt-4">{children}</CardContent>
+
+      {/* Footer (fixed at bottom) */}
+      <CardFooter className="shrink-0 border-t p-2">
+        {onEdit ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="font-medium text-foreground"
+            onClick={onEdit}
+          >
+            <PencilLine className="mr-2" />
+            Edit Details
+          </Button>
+        ) : null}
+      </CardFooter>
     </Card>
   );
 };
@@ -54,6 +74,7 @@ SummaryCard.propTypes = {
   title: PropTypes.string.isRequired,
   children: PropTypes.node,
   className: PropTypes.string,
+  onEdit: PropTypes.func,
 };
 
 function formatDetailValue(value, fallback = FALLBACK_TEXT) {
@@ -90,41 +111,31 @@ function formatModel(provider = '', model = '') {
   return provider || model || '';
 }
 
-function getVectorCollectionsSummary(vectorState = {}) {
-  if (!vectorState.vectorDbIds || vectorState.vectorDbIds.length === 0) {
-    return 'No database connected';
-  }
-
-  if (vectorState.collectionIds?.length) {
-    const count = vectorState.collectionIds.length;
-    return `${count} ${count === 1 ? 'collection' : 'collections'} selected`;
-  }
-
-  if (vectorState.databaseHasCollections) {
-    return 'Collections available but none selected';
-  }
-
-  return 'Database has no collections';
-}
-
-export function SummaryStep({ wizardState = {} }) {
+export function SummaryStep({ wizardState = {}, onEditStep }) {
   const agentDetails = wizardState['agent-details'] || {};
   const vectorState = wizardState.vector || {};
   const toolsState = wizardState.tools || {};
   const categoryConfigurations = toolsState.categoryConfigurations || {};
   const toolEntries = Object.entries(categoryConfigurations);
-
+  console.log(wizardState)
   return (
     <div className="space-y-8">
       <div className="space-y-1">
-        <p className="text-lg font-semibold text-foreground">Review configuration</p>
+        <Label className="text-lg font-bold">Review & Create Agent</Label>
+
         <p className="text-sm text-muted-foreground">
-          Confirm every section looks right before launching this agent.
+          Confirm configuration before deploying this agent.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <SummaryCard title="Agent Details" className="max-h-[calc(100vh-56vh)] overflow-y-auto">
+        <SummaryCard
+          title={agentDetails.name}
+          className="max-h-[calc(100vh-30vh)] overflow-y-auto"
+          onEdit={() => onEditStep?.('agent-details')}
+        >
+          <AgentIcon avatar={getAgentAvatar('')} className="w-16 h-16" />
+
           <SummaryField
             label="Agent Name"
             value={agentDetails.name}
@@ -142,106 +153,75 @@ export function SummaryStep({ wizardState = {} }) {
             fallback="LLM not configured."
           />
           <SummaryField
-            label="System Instructions"
+            label="Core Behaviour Summary"
             value={agentDetails.systemPrompt}
             preserveFormatting
             fallback="System prompt missing."
           />
         </SummaryCard>
 
-        <SummaryCard
-          title="Knowledge & Vectors"
-          className="max-h-[calc(100vh-56vh)] overflow-y-auto"
-        >
-          <SummaryField
-            label="Knowledge Access"
-            value={
-              agentDetails.name
-                ? vectorState.enableKnowledge
-                : 'Enable knowledge in the vector step to ground responses.'
-            }
-            fallback="Not configured"
-          />
-          <SummaryField
-            label="Primary Data Source"
-            value={DATA_SOURCE_LABELS[vectorState.primaryDataSource] || FALLBACK_TEXT}
-          />
-          <SummaryField
-            label="Vector Database"
-            value={
-              vectorState.vectorDbIds && vectorState.vectorDbIds.length > 0
-                ? `${vectorState.vectorDbIds.length} ${vectorState.vectorDbIds.length === 1 ? 'database' : 'databases'} connected`
-                : 'No database connected'
-            }
-          />
-          <SummaryField label="Collections" value={getVectorCollectionsSummary(vectorState)} />
-          <SummaryField
-            label="Knowledge Notes"
-            value={vectorState.knowledgeNotes}
-            preserveFormatting
-            fallback="No guardrails captured."
-          />
-        </SummaryCard>
-
-        <SummaryCard
-          title="Tool Configurations"
-          className="lg:col-span-2 max-h-[calc(100vh-56vh)] overflow-y-auto"
-        >
-          {toolEntries.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No tool categories configured. Add tools to unlock agent actions.
-            </p>
-          ) : (
-            <div className="space-y-4">
-              {toolEntries.map(([categoryName, entry]) => (
-                <div
-                  key={categoryName}
-                  className="rounded-lg border border-border/60 bg-muted/10 p-4 text-sm shadow-inner"
-                >
-                  <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="font-semibold text-foreground">
-                      {entry.categoryLabel || humanizeKey(categoryName)}
-                    </p>
-                    <span className="text-xs text-muted-foreground">
-                      {entry.selectedToolIds?.length || 0}{' '}
-                      {(entry.selectedToolIds?.length || 0) === 1
-                        ? 'tool enabled'
-                        : 'tools enabled'}
-                    </span>
+        <div className="flex flex-col gap-4">
+          <SummaryCard
+            title="Knowledge & Retrieval"
+            className="max-h-[calc(100vh-56vh)] overflow-y-auto"
+            onEdit={() => onEditStep?.('vector')}
+          >
+            {vectorState?.vectorDb?.length ? (
+              vectorState?.vectorDb?.map((data) => {
+                return (
+                  <div className="border border-border p-2 rounded-lg flex gap-2" key={data.id}>
+                    <div className="self-center">
+                      <Database className="h-9 w-9" />
+                    </div>
+                    <div>
+                      <p className="text-foreground">{data.name}</p>
+                      <p className="text-muted-foreground">{data.collections.length} Files</p>
+                    </div>
                   </div>
-                  {entry.selectedToolIds?.length ? (
-                    <div className="mt-3">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        Selected tools
+                );
+              })
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                No Database configured. Enable knowledge in the vector step to ground responses.
+              </p>
+            )}
+          </SummaryCard>
+
+          <SummaryCard
+            title="Tools & Capabilities"
+            className="lg:col-span-2 max-h-[calc(100vh-56vh)] overflow-y-auto"
+            onEdit={() => onEditStep?.('tools')}
+          >
+            {toolEntries?.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No tool categories configured. Add tools to unlock agent actions.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {toolEntries.map(([categoryName, entry]) => (
+                  <div
+                    key={categoryName}
+                    className="rounded-lg border border-border p-2"
+                  >
+                    <div className="flex flex-col gap-2s">
+                      <p className="text-foreground">
+                        {entry.categoryLabel || humanizeKey(categoryName)}
                       </p>
-                      <p className="text-sm text-foreground">
-                        {entry.selectedToolIds.map((id) => humanizeKey(id)).join(', ')}
+                      <p className="text-sm text-muted-foreground">
+                        {entry.selectedToolIds?.length || 0}{' '}
+                        {(entry.selectedToolIds?.length || 0) === 1
+                          ? 'tool enabled'
+                          : 'tools enabled'}
                       </p>
                     </div>
-                  ) : null}
-                  {entry.configValues && Object.keys(entry.configValues).length > 0 ? (
-                    <dl className="mt-3 grid gap-3 md:grid-cols-2">
-                      {Object.entries(entry.configValues).map(([fieldName, fieldValue]) => (
-                        <div key={fieldName} className="space-y-1">
-                          <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                            {humanizeKey(fieldName)}
-                          </dt>
-                          <dd className="text-sm text-foreground whitespace-pre-line">
-                            {formatDetailValue(fieldValue)}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  ) : (
-                    <p className="mt-3 text-sm text-muted-foreground">
-                      No configuration details provided.
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </SummaryCard>
+
+                    
+                  </div>
+                ))}
+              </div>
+            )}
+          </SummaryCard>
+        </div>
       </div>
     </div>
   );
@@ -249,4 +229,5 @@ export function SummaryStep({ wizardState = {} }) {
 
 SummaryStep.propTypes = {
   wizardState: PropTypes.object,
+  onEditStep: PropTypes.func,
 };

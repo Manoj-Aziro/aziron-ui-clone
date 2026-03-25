@@ -10,6 +10,7 @@ import { StepNavigator } from '@/components/form-wizard/StepNavigator';
 
 import { getAgent } from '@/services/apiService';
 import { createContext, useReducer, useState, useCallback, useEffect, useMemo } from 'react';
+import { useSelector } from 'react-redux';
 import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
@@ -18,6 +19,7 @@ const EditAgentWizardContext = createContext(null);
 export default function EditAgent() {
   const navigate = useNavigate();
   const { agentId } = useParams();
+  const { toolsCat } = useSelector((state) => state.createAgent);
 
   // 🔥 Keep original naming convention
   const [state, dispatch] = useReducer(wizardReducer, initialWizardState);
@@ -25,6 +27,17 @@ export default function EditAgent() {
   const [attemptedSteps, setAttemptedSteps] = useState({});
   const [transitionDirection, setTransitionDirection] = useState('forward');
   const [isLoading, setIsLoading] = useState(true);
+
+  const selectedToolsCount = useMemo(() => {
+    const values = Object.values(toolsCat || {});
+
+    return values.reduce((total, item) => {
+      if (Array.isArray(item)) {
+        return total + item.length;
+      }
+      return total;
+    }, 0);
+  }, [toolsCat]);
 
   const currentStep = WIZARD_STEPS[currentStepIndex];
   const currentValues = state[currentStep.id] || {};
@@ -132,6 +145,17 @@ export default function EditAgent() {
     }
   }, [setIsLoading, moveToStep, navigate, state]);
 
+    const handleJumpToStep = useCallback(
+    (stepId) => {
+      const targetIndex = WIZARD_STEPS.findIndex((step) => step.id === stepId);
+      if (targetIndex === -1) return;
+
+      const direction = targetIndex > currentStepIndex ? 'forward' : 'backward';
+      moveToStep(targetIndex, direction);
+    },
+    [currentStepIndex, moveToStep]
+  );
+
   const handleNext = useCallback(async () => {
     setAttemptedSteps((prev) => ({ ...prev, [currentStep.id]: true }));
 
@@ -166,6 +190,8 @@ export default function EditAgent() {
 
   const StepComponent = currentStep.render;
   const showValidation = !!attemptedSteps[currentStep.id];
+
+  
   return (
     <EditAgentWizardContext.Provider value={providerValue}>
       <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
@@ -184,6 +210,7 @@ export default function EditAgent() {
                 showValidation={showValidation}
                 wizardState={state}
                 onFieldChange={(field, value) => updateField(currentStep.id, field, value)}
+                onEditStep={handleJumpToStep}
               />
             </section>
           </div>
@@ -196,6 +223,10 @@ export default function EditAgent() {
           onNext={handleNext}
           onBack={handleBack}
           isNextDisabled={isNextDisabled}
+          steps={WIZARD_STEPS}
+          currentStepIndex={currentStepIndex}
+          selectedKnowledgeCount={(state.vector?.vectorDbIds || []).length}
+          selectedToolsCount={selectedToolsCount}
         />
       </div>
     </EditAgentWizardContext.Provider>

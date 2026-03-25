@@ -32,6 +32,7 @@ export const initialWizardState = {
     vectorDbIds: [],
     collectionIds: [],
     databaseHasCollections: false,
+    vectorDb: [],
   },
   configurations: {
     enableTools: true,
@@ -58,7 +59,7 @@ export const WIZARD_STEPS = [
   },
   {
     id: 'vector',
-    title: 'Attach Vector DB',
+    title: 'Attach Knowledge',
     description:
       'Connect to a vector database and configure knowledge sources for better grounding.',
     render: VectorDatabaseStep,
@@ -71,7 +72,7 @@ export const WIZARD_STEPS = [
   },
   {
     id: 'tools',
-    title: 'Tool Configuration',
+    title: 'Tools Configurations',
     description:
       'Select and configure the tools your agent will use, such as integrations and utilities.',
     render: ToolConfigurationStep,

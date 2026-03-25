@@ -1,126 +1,49 @@
-import { Fragment } from 'react';
 import { cn } from '@/lib/utils';
 
-// const ACTIVE_COLOR = '#4468AE';
-
-export function WizardStepper({ steps, currentStepIndex, title }) {
-  const stepCount = steps.length;
-  const currentStep = steps[currentStepIndex];
-  const stepStates = steps.map((step, index) => {
-    const status =
-      index < currentStepIndex ? 'complete' : index === currentStepIndex ? 'current' : 'upcoming';
-    return { step, status, index };
-  });
-
-  const circleClassName =
-    'flex h-4 w-4 items-center justify-center rounded-full border-[3px] transition-all duration-200 md:h-[18px] md:w-[18px]';
-
+export function WizardStepper({ steps, currentStepIndex: currentStep }) {
   return (
-    <div className="sticky top-0 z-20 border-b border-border/60 bg-background/95 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:px-6 lg:px-8">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-        <div className="flex items-center justify-between text-xs font-medium text-muted-foreground sm:text-sm">
-          <span>
-            Step {currentStepIndex + 1} of {stepCount}
-          </span>
-          <span>{title}</span>
-        </div>
+    <div className="w-full mx-auto px-6 z-20 border-b border-border/60 bg-background/95 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:px-6 lg:px-8">
+      <div className="flex items-center justify-between">
+        {steps.map((step, index) => {
+          const isActive = index === currentStep;
+          const isCompleted = index < currentStep;
 
-        <div className="hidden md:flex md:items-center md:justify-between">
-          {stepStates.map(({ step, status, index }) => {
-            // const circleStyle =
-            //   status === 'complete'
-            //     ? { borderColor: ACTIVE_COLOR, backgroundColor: ACTIVE_COLOR }
-            //     : status === 'current'
-            //       ? { borderColor: ACTIVE_COLOR }
-            //       : undefined;
-            return (
-              <Fragment key={step.id}>
-                <div className="flex flex-1 flex-col items-center text-center">
-                  <span
-                    className={cn(
-                      'text-sm font-medium mb-2',
-                      status === 'complete' || status === 'current'
-                        ? 'text-primary dark:text-primary'
-                        : 'text-muted-foreground'
-                    )}
-                  >
-                    {step.title}
-                  </span>
-                  <span
-                    className={cn(
-                      circleClassName,
-                      status === 'upcoming'
-                        ? 'border-border/70 bg-background dark:bg-muted/40'
-                        : '',
-                      status === 'complete'
-                        ? 'border-primary bg-primary'
-                        : status === 'current' && 'border-primary'
-                    )}
-                    // style={circleStyle}
-                  />
+          return (
+            <div
+              key={step.id ?? index}
+              className={cn('flex items-center gap-4', index < steps.length - 1 ? 'flex-1' : '')}
+            >
+              {/* Step */}
+              <div className="flex flex-col items-center text-center">
+                <div
+                  className={cn(
+                    'flex h-7 w-7  items-center justify-center rounded-full border border-border text-sm font-medium transition-all',
+                    isActive && 'text-primary',
+                    isCompleted && 'bg-primary border-primary text-white',
+                    !isActive && !isCompleted && 'bg-muted-foreground text-primary-foreground'
+                  )}
+                >
+                  {index + 1}
                 </div>
-                {/* Connector line between steps */}
-                {index < steps.length - 1 && (
-                  <div className="flex flex-1 items-center justify-center px-6">
-                    <div
-                      className={cn(
-                        'h-[2px] w-full rounded-full transition-colors duration-300',
-                        index < currentStepIndex ? '' : 'bg-border/70',
-                        index < currentStepIndex && 'bg-primary'
-                      )}
-                      // style={
-                      //   index < currentStepIndex ? { backgroundColor: ACTIVE_COLOR } : undefined
-                      // }
-                    />
-                  </div>
-                )}
-              </Fragment>
-            );
-          })}
-        </div>
+              </div>
+              <div className="flex flex-col items-center text-muted-foreground font-medium text-base">
+                <p className={cn('w-full', (isActive || isCompleted) && 'font-bold text-primary')}>
+                  Step {index + 1}
+                </p>
+                <p className={`${(isActive || isCompleted) && 'text-foreground font-medium'}`}>
+                  {step.title}
+                </p>
+              </div>
 
-        <div className="flex flex-col gap-3 md:hidden">
-          <p className="text-sm font-semibold text-primary">{currentStep.title}</p>
-          <div className="flex items-center justify-between gap-2">
-            {stepStates.map(({ step, status, index }) => {
-              // const circleStyle =
-              //   status === 'complete'
-              //     ? { borderColor: ACTIVE_COLOR, backgroundColor: ACTIVE_COLOR }
-              //     : status === 'current'
-              //       ? { borderColor: ACTIVE_COLOR }
-              //       : undefined;
-              return (
-                <Fragment key={step.id}>
-                  <span
-                    className={cn(
-                      circleClassName,
-                      'h-3 w-3 md:h-[18px] md:w-[18px]',
-                      status === 'upcoming'
-                        ? 'border-border/70 bg-background dark:bg-muted/40'
-                        : '',
-                      status === 'complete'
-                        ? 'border-primary bg-primary'
-                        : status === 'current' && 'border-primary'
-                    )}
-                    // style={circleStyle}
-                  />
-                  {index < steps.length - 1 ? (
-                    <div
-                      className={cn(
-                        'flex-1 h-[2px] rounded-full transition-colors duration-300',
-                        index < currentStepIndex ? '' : 'bg-border/60',
-                        index < currentStepIndex && 'bg-primary'
-                      )}
-                      // style={
-                      //   index < currentStepIndex ? { backgroundColor: ACTIVE_COLOR } : undefined
-                      // }
-                    />
-                  ) : null}
-                </Fragment>
-              );
-            })}
-          </div>
-        </div>
+              {/* Connector */}
+              {index < steps.length - 1 && (
+                <div className="flex-1 mr-2 h-[2px]">
+                  <div className="border border-border" />
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

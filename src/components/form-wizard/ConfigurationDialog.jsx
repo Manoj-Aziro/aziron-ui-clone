@@ -40,7 +40,10 @@ export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
 
   return (
     <Dialog open={activeTile} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl px-6" bodyClassName="p-0">
+      <DialogContent className="max-w-4xl px-6" bodyClassName="p-0" hideClose={true}>
+        <Button variant="outline" onClick={onClose} className="absolute right-4">
+          close
+        </Button>
         {/* <DialogContent className="max-w-4xl [container-type:size] overflow-auto lg:overflow-hidden"> */}
         <DialogHeader>
           <DialogTitle>{formatLabel(activeTile?.category_name)}</DialogTitle>

@@ -1,5 +1,5 @@
-import { Loader2 } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { Loader2, Search } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { Card } from '@/components/ui/card';
 import apiClient from '@/lib/apiClient';
@@ -8,11 +8,17 @@ import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { ConfigurationDialog } from './ConfigurationDialog';
 import { TileCard } from './TileCard';
+import { Label } from '../ui/label';
+import { Input } from '../ui/input';
+import { ButtonGroup } from '../ui/button-group';
+import { Button } from '../ui/button';
 
-export function ToolConfigurationStep({ onFieldChange }) {
+export function ToolConfigurationStep({ values = {}, onFieldChange }) {
   const { toolsCat } = useSelector((state) => state.createAgent);
-  const [dialogOpen, setDialogOpen] = useState(null);
+  const agent = useSelector((state) => state.createAgent);
 
+  const [dialogOpen, setDialogOpen] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const {
     data: tiles,
     isFetching: isLoading,
@@ -37,14 +43,66 @@ export function ToolConfigurationStep({ onFieldChange }) {
     initialData: {},
   });
 
+  // Keep wizardState.tools.categoryConfigurations in sync with selected tools in Redux
+  useEffect(() => {
+    if (!onFieldChange) return;
+
+    const derivedCategoryConfigurations = Object.fromEntries(
+      Object.entries(toolsCat || {}).map(([categoryName, tools]) => {
+        const selectedToolIds = (tools || []).map((tool) => tool.name);
+        const configValues = (tools || []).reduce((acc, tool) => {
+          return { ...acc, ...(tool.schema || {}) };
+        }, {});
+
+        return [
+          categoryName,
+          {
+            categoryLabel: formatLabel(categoryName),
+            selectedToolIds,
+            configValues,
+          },
+        ];
+      })
+    );
+
+    const existing = values.categoryConfigurations || {};
+    const existingJson = JSON.stringify(existing);
+    const nextJson = JSON.stringify(derivedCategoryConfigurations);
+
+    if (existingJson !== nextJson) {
+      onFieldChange('categoryConfigurations', derivedCategoryConfigurations);
+    }
+  }, [onFieldChange, toolsCat, values.categoryConfigurations]);
+
+  // 🔍 Filter logic
+  const filteredTiles = Object.entries(tiles).reduce((acc, [key, valArr]) => {
+    const query = searchQuery.toLowerCase().trim();
+
+    if (!query) {
+      acc[key] = valArr;
+      return acc;
+    }
+
+    // Match category name
+    const categoryMatch = key.toLowerCase().includes(query);
+
+    // Match tools inside category
+    const filteredTools = valArr.filter((tool) => tool.name.toLowerCase().includes(query));
+
+    if (categoryMatch || filteredTools.length > 0) {
+      acc[key] = categoryMatch ? valArr : filteredTools;
+    }
+
+    return acc;
+  }, {});
+
   const closeDialog = useCallback(() => {
     setDialogOpen(false);
   }, []);
 
   const openDialog = useCallback((tile) => {
     if (!tile) return;
-
-    return setDialogOpen(tile);
+    setDialogOpen(tile);
   }, []);
 
   if (isError) {
@@ -59,11 +117,27 @@ export function ToolConfigurationStep({ onFieldChange }) {
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-base font-semibold text-foreground">Tool categories</p>
+          <Label className="text-lg font-bold">Configure Tools & Integrations</Label>
           <p className="text-sm text-muted-foreground">
-            Connect integrations that your agent can rely on for actions.
+            Select the integrations your agent can use to perform actions.
           </p>
         </div>
+      </div>
+
+      {/* 🔍 Search */}
+      <div>
+        <ButtonGroup className="w-full">
+          <Input
+            id="input-button-group"
+            type="text"
+            placeholder="Search tool categories or tools..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+          <Button variant="outline">
+            <Search />
+          </Button>
+        </ButtonGroup>
       </div>
 
       {isLoading ? (
@@ -71,13 +145,13 @@ export function ToolConfigurationStep({ onFieldChange }) {
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           Loading categories...
         </Card>
-      ) : Object.entries(tiles)?.length === 0 ? (
+      ) : Object.entries(filteredTiles).length === 0 ? (
         <Card className="border-dashed p-8 text-center text-sm text-muted-foreground">
-          No tool categories are available yet.
+          No matching tool categories found.
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {Object.entries(tiles)?.map(([key, valArr]) => {
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {Object.entries(filteredTiles).map(([key, valArr]) => {
             const tile = {
               type: 'tool_category',
               category_name: key,
@@ -105,7 +179,7 @@ export function ToolConfigurationStep({ onFieldChange }) {
         </div>
       )}
 
-      {/* //! MODAL */}
+      {/* Modal */}
       <ConfigurationDialog
         activeTile={dialogOpen}
         onClose={closeDialog}

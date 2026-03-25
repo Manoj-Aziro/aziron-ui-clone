@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Check, MoreVertical, Database } from 'lucide-react';
+import { Check, MoreVertical, Plus, Search } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,6 +21,35 @@ import { StepFieldHint } from './StepFieldHint';
 import apiClient from '@/lib/apiClient';
 import { CreateVectorDatabaseDialog } from '@/components/vectordb/CreateVectorDatabaseDialog';
 import { cn } from '@/lib/utils';
+import { Input } from '../ui/input';
+import { ButtonGroup } from '../ui/button-group';
+
+function formatRelativeTime(isoString) {
+  if (!isoString) return '';
+
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+
+  if (diffMs < 0) return 'in the future';
+
+  const seconds = Math.floor(diffMs / 1000);
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  const months = Math.floor(days / 30);
+  const years = Math.floor(days / 365);
+
+  if (seconds < 60) return 'just now';
+  if (minutes < 60) return `${minutes} minute${minutes !== 1 ? 's' : ''} ago`;
+  if (hours < 24) return `${hours} hour${hours !== 1 ? 's' : ''} ago`;
+  if (days < 30) return `${days} day${days !== 1 ? 's' : ''} ago`;
+  if (months < 12) return `${months} month${months !== 1 ? 's' : ''} ago`;
+
+  return `${years} year${years !== 1 ? 's' : ''} ago`;
+}
 
 export function VectorDatabaseStep({ values, errors, showValidation, onFieldChange }) {
   const [databases, setDatabases] = useState([]);
@@ -30,6 +59,7 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
   const [modalDatabaseId, setModalDatabaseId] = useState('');
 
   const selectedDbIds = values.vectorDbIds || [];
+  const [searchQuery, setSearchQuery] = useState('');
 
   const fetchDatabases = useCallback(async ({ showLoading = true } = {}) => {
     if (showLoading) {
@@ -59,25 +89,48 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
     fetchDatabases();
   }, [fetchDatabases]);
 
+  // Hydrate full vectorDb objects from API data + stored IDs (e.g., on edit)
+  useEffect(() => {
+    if (!databases.length || !selectedDbIds.length) {
+      return;
+    }
+
+    const selectedDatabases = databases.filter((db) => selectedDbIds.includes(db.id));
+    onFieldChange('vectorDb', selectedDatabases);
+  }, [databases, selectedDbIds, onFieldChange]);
+
+  // 🔍 Filter logic
+  const filteredDatabases = databases.filter((db) => {
+    const query = searchQuery.toLowerCase();
+    return (
+      db.name.toLowerCase().includes(query) || (db.description || '').toLowerCase().includes(query)
+    );
+  });
+
   // When a database is selected, toggle it in the selection array
-  // Automatically select all collections from all selected databases
+  // Store both selected IDs and full DB objects, and auto-select collections
   const handleDatabaseSelect = useCallback(
-    (dbId) => {
+    (db) => {
       let newSelectedDbIds;
 
       // Toggle: if already selected, remove it; otherwise add it
-      if (selectedDbIds.includes(dbId)) {
-        newSelectedDbIds = selectedDbIds.filter((id) => id !== dbId);
+      if (selectedDbIds.includes(db.id)) {
+        newSelectedDbIds = selectedDbIds.filter((id) => id !== db.id);
       } else {
-        newSelectedDbIds = [...selectedDbIds, dbId];
+        newSelectedDbIds = [...selectedDbIds, db.id];
       }
 
       onFieldChange('vectorDbIds', newSelectedDbIds);
 
+      // Store full DB objects for all selected IDs
+      const selectedDatabases = databases.filter((database) =>
+        newSelectedDbIds.includes(database.id)
+      );
+      onFieldChange('vectorDb', selectedDatabases);
+
       // Collect all collections from all selected databases
-      const selectedDatabases = databases.filter((db) => newSelectedDbIds.includes(db.id));
-      const allCollectionIds = selectedDatabases.flatMap((db) =>
-        (db.collections || []).map((col) => col.id)
+      const allCollectionIds = selectedDatabases.flatMap((database) =>
+        (database.collections || []).map((col) => col.id)
       );
 
       onFieldChange('collectionIds', allCollectionIds);
@@ -107,6 +160,9 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
       // Add the new database to the vectorDbIds array
       const updatedDbIds = [...selectedDbIds, databaseId];
       onFieldChange('vectorDbIds', updatedDbIds);
+      // Keep vectorDb in sync as full DB objects
+      const updatedSelectedDbs = latestDatabases.filter((db) => updatedDbIds.includes(db.id));
+      onFieldChange('vectorDb', updatedSelectedDbs);
       onFieldChange('databaseHasCollections', Boolean(hasCollections));
 
       // Collect all collections from all selected databases (including the new one)
@@ -130,55 +186,71 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-4xl mx-auto">
       <div className="space-y-4">
-        <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 md:flex-row md:items-start md:justify-between">
+        <div className="mx-auto flex w-full flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div className="flex flex-col gap-1 text-center md:text-left">
-            <Label className="text-base font-semibold">
-              Select Vector Database{' '}
-              <span className="text-xs text-muted-foreground">(Optional)</span>
-            </Label>
+            <Label className="text-lg font-bold">Attach Knowledge Hub (Optional)</Label>
             <p className="text-sm text-muted-foreground">
-              Connect a knowledge store to ground your agent (optional).
+              Connect one or more knowledge stores to ground your agent with relevant context.
             </p>
           </div>
-          <Button type="button" className="w-full md:w-auto" onClick={handleOpenCreateModal}>
-            Create Database
+        </div>
+        <div className="flex justify-between">
+          {/* Search Input */}
+          <ButtonGroup>
+            <Input
+              id="input-button-group"
+              type="text"
+              placeholder="Search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            <Button variant="outline">
+              <Search />
+            </Button>
+          </ButtonGroup>
+
+          <Button variant="secondary" onClick={handleOpenCreateModal}>
+            <Plus className="h-4 w-4" />
+            Add knowledge Hub
           </Button>
         </div>
-        {databases.length === 0 ? (
+        {filteredDatabases.length === 0 ? (
           <div className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground">
-            No vector databases available
+            {searchQuery ? 'No matching databases found' : 'No vector databases available'}
           </div>
         ) : (
-          <div className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-4 md:grid-cols-2">
-            {databases.map((db) => {
+          <div className="grid grid-cols-1 gap-4">
+            {filteredDatabases.map((db) => {
               const isSelected = selectedDbIds.includes(db.id);
               const collectionsCount = db.collections?.length || 0;
+              const dbUpdated_at = formatRelativeTime(db?.updated_at);
+
               return (
                 <Card
                   key={db.id}
                   className={cn(
                     'relative cursor-pointer transition-all hover:shadow-md overflow-hidden',
-                    isSelected
-                      ? 'border-emerald-500/60 bg-emerald-500/5'
-                      : 'border-border hover:border-primary/50'
+                    isSelected ? 'border-primary' : 'border-border hover:border-primary/50'
                   )}
-                  onClick={() => handleDatabaseSelect(db.id)}
+                  onClick={() => handleDatabaseSelect(db)}
                 >
                   {isSelected && (
-                    <span className="absolute left-0 top-0 flex h-7 w-7 items-center justify-center rounded-br-2xl bg-emerald-500 text-white">
+                    <span className="absolute left-0 top-0 flex h-6 w-6 items-center justify-center rounded-br-2xl bg-primary text-white">
                       <Check className="h-4 w-4" />
                     </span>
                   )}
-                  <CardHeader className="flex flex-row items-start gap-3 p-4 pl-6">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted flex-shrink-0">
+                  <CardHeader className="flex flex-row items-start gap-3 p-2 pl-4">
+                    {/* <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted flex-shrink-0">
                       <Database className="h-5 w-5 text-muted-foreground" />
-                    </div>
+                    </div> */}
                     <div className="flex-1 min-w-0">
-                      <CardTitle className="text-base truncate mb-1">{db.name}</CardTitle>
+                      <CardTitle className="text-base truncate mb-1 font-medium text-secondary-foreground">
+                        {db.name}
+                      </CardTitle>
                       {db.description && (
-                        <CardDescription className="text-sm line-clamp-2">
+                        <CardDescription className="text-xs line-clamp-2 text-secondary-foreground">
                           {db.description}
                         </CardDescription>
                       )}
@@ -188,7 +260,7 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-8 w-8 flex-shrink-0"
+                          className="h-4 w-4 flex-shrink-0s"
                           onClick={(e) => {
                             e.stopPropagation();
                           }}
@@ -210,8 +282,18 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </CardHeader>
-                  <CardFooter className="flex items-center justify-end border-t border-border px-4 py-3">
-                    <span className="text-xs text-muted-foreground">{collectionsCount} Files</span>
+                  <CardFooter className="flex items-center justify-start border-t border-border border-dotted px-4 py-3 gap-4">
+                    <span className="text-xs text-muted-foreground">
+                      Files:{' '}
+                      <span className="text-secondary-foreground">{collectionsCount}</span>{' '}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Updated:{' '}
+                      <span className="text-secondary-foreground">{dbUpdated_at}</span>{' '}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      Used By: <span className="text-secondary-foreground">{''}</span>{' '}
+                    </span>
                   </CardFooter>
                 </Card>
               );

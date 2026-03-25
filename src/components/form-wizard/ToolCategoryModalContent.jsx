@@ -82,7 +82,7 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
     <form id="tools-form" onSubmit={form.handleSubmit(onSubmit)}>
       <div className="flex flex-col lg:flex-row">
         <div className="space-y-3 lg:w-5/12">
-          <p className="text-sm font-semibold text-foreground">Selected tools</p>
+          <p className="text-sm font-semibold text-foreground">AVAILABLE TOOLS ({activeTile?.tools?.length || 0})</p>
 
           <ToolsList
             activeTile={activeTile}
@@ -130,6 +130,5 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
 
 ToolCategoryModalContent.propTypes = {
   activeTile: PropTypes.object.isRequired,
-  onCancel: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
 };
