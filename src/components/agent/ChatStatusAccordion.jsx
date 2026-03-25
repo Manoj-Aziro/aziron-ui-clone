@@ -1,6 +1,6 @@
 // Libraries
 import PropTypes from 'prop-types';
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
 import { Streamdown } from 'streamdown';
 import { cn } from '@/lib/utils';
@@ -53,26 +53,59 @@ export function ChatStatusAccordion({
         </AccordionPrimitive.Header>
         <AccordionPrimitive.Content className="overflow-hidden text-sm transition-all duration-500 ease-in-out data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
           <div className="px-0 pt-3 pb-0 animate-in slide-in-from-top-2 duration-500">
-            <div className="ml-9 border-l-2 border-muted-foreground/30 dark:border-muted-foreground/20 pl-4 space-y-4">
-              {steps.map((step, index) => (
-                <div key={step.id || index} className="text-sm leading-relaxed">
-                  {step.title && (
-                    <div className="font-semibold text-foreground mb-2">{step.title}</div>
-                  )}
-                  <div className="text-foreground/70 dark:text-foreground/80 min-w-0 overflow-x-auto">
-                    <Streamdown
-                      plugins={{
-                        code,
-                      }}
-                      shikiTheme={shikiTheme}
-                      className="prose prose-sm max-w-none dark:prose-invert"
-                    >
-                      {step.content}
-                    </Streamdown>
+            {eventType === VITAL_EVENTS_GROUPS.REASONING ? (
+              <div className="ml-9 space-y-0">
+                {steps.map((step, index) => (
+                  <div key={step.id || index} className="flex gap-3">
+                    {/* Timeline column: circle + connecting line */}
+                    <div className="flex flex-col items-center flex-shrink-0 self-stretch">
+                      <div className="w-5 h-5 rounded-full border border-blue-500 bg-background flex items-center justify-center flex-shrink-0">
+                        <div className="w-3.5 h-3.5 rounded-full bg-foreground flex items-center justify-center">
+                          <Check className="h-2 w-2 text-background stroke-[3.5]" />
+                        </div>
+                      </div>
+                      {index < steps.length - 1 && (
+                        <div className="w-[0.5px] flex-1 min-h-3 bg-blue-500" />
+                      )}
+                    </div>
+                    {/* Step content */}
+                    <div className="text-sm leading-relaxed pb-6 min-w-0 flex-1">
+                      {step.title && (
+                        <div className="font-semibold text-foreground mb-2">{step.title}</div>
+                      )}
+                      <div className="text-foreground/70 dark:text-foreground/80 min-w-0 overflow-x-auto">
+                        <Streamdown
+                          plugins={{ code }}
+                          shikiTheme={shikiTheme}
+                          className="prose prose-sm max-w-none dark:prose-invert"
+                        >
+                          {step.content}
+                        </Streamdown>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="ml-9 border-l-2 border-muted-foreground/30 dark:border-muted-foreground/20 pl-4 space-y-4">
+                {steps.map((step, index) => (
+                  <div key={step.id || index} className="text-sm leading-relaxed">
+                    {step.title && (
+                      <div className="font-semibold text-foreground mb-2">{step.title}</div>
+                    )}
+                    <div className="text-foreground/70 dark:text-foreground/80 min-w-0 overflow-x-auto">
+                      <Streamdown
+                        plugins={{ code }}
+                        shikiTheme={shikiTheme}
+                        className="prose prose-sm max-w-none dark:prose-invert"
+                      >
+                        {step.content}
+                      </Streamdown>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </AccordionPrimitive.Content>
       </AccordionPrimitive.Item>
