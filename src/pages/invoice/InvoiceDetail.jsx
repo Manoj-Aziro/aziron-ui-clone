@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { fetchInvoice } from '@/redux/slices/invoiceSlice';
-import { fetchPayments, deletePayment } from '@/redux/slices/paymentSlice';
+import { fetchPayments } from '@/redux/slices/paymentSlice';
 import { fetchCreditNotesByInvoice, deleteCreditNote } from '@/redux/slices/creditNoteSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
@@ -56,9 +56,7 @@ export default function InvoiceDetail() {
   const [creditNoteDialogOpen, setCreditNoteDialogOpen] = useState(false);
   const [editingPayment, setEditingPayment] = useState(null);
   const [editingCreditNote, setEditingCreditNote] = useState(null);
-  const [deletingPayment, setDeletingPayment] = useState(null);
   const [deletingCreditNote, setDeletingCreditNote] = useState(null);
-  const [deletePaymentLoading, setDeletePaymentLoading] = useState(false);
   const [deleteCreditNoteLoading, setDeleteCreditNoteLoading] = useState(false);
 
   useEffect(() => {
@@ -193,20 +191,6 @@ export default function InvoiceDetail() {
     };
   };
 
-  const handleDeletePayment = async () => {
-    if (!deletingPayment) return;
-    setDeletePaymentLoading(true);
-    try {
-      await dispatch(deletePayment(deletingPayment.id)).unwrap();
-      setDeletingPayment(null);
-      dispatch(fetchInvoice(id));
-    } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to delete payment'));
-    } finally {
-      setDeletePaymentLoading(false);
-    }
-  };
-
   const handleDeleteCreditNote = async () => {
     if (!deletingCreditNote) return;
     setDeleteCreditNoteLoading(true);
@@ -332,17 +316,6 @@ export default function InvoiceDetail() {
           if (!v) setEditingCreditNote(null);
         }}
         initialCreditNote={editingCreditNote}
-      />
-
-      {/* Delete Payment Confirmation */}
-      <ConfirmDialog
-        open={!!deletingPayment}
-        onClose={() => setDeletingPayment(null)}
-        onConfirm={handleDeletePayment}
-        title="Delete Payment"
-        description={`Are you sure you want to permanently delete this payment of ${deletingPayment?.payment_amount ?? ''}? This action cannot be undone.`}
-        confirmText="Delete"
-        loading={deletePaymentLoading}
       />
 
       {/* Cancel Credit Note Confirmation */}
@@ -719,26 +692,15 @@ export default function InvoiceDetail() {
                         {userIsArAdmin && (
                           <TableCell>
                             {!payment.is_reversal && (
-                              <div className="flex items-center gap-1">
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-7 w-7"
-                                  onClick={() => setEditingPayment(payment)}
-                                  title="Edit payment"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-7 w-7 text-destructive hover:text-destructive"
-                                  onClick={() => setDeletingPayment(payment)}
-                                  title="Delete payment"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
-                              </div>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7"
+                                onClick={() => setEditingPayment(payment)}
+                                title="Edit payment"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
                             )}
                           </TableCell>
                         )}
