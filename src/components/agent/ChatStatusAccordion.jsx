@@ -102,14 +102,12 @@ export function ChatStatusAccordion({
                   <div key={step.id || index} className="flex gap-3">
                     {/* Timeline column: circle + connecting line */}
                     <div className="flex flex-col items-center flex-shrink-0 self-stretch">
-                      <div className="w-5 h-5 rounded-full border border-blue-500 bg-background flex items-center justify-center flex-shrink-0">
+                      <div className="w-5 h-5 rounded-full border border-primary bg-background flex items-center justify-center flex-shrink-0">
                         <div className="w-3.5 h-3.5 rounded-full bg-foreground flex items-center justify-center">
                           <Check className="h-2 w-2 text-background stroke-[3.5]" />
                         </div>
                       </div>
-                      {index < steps.length - 1 && (
-                        <div className="w-[0.5px] flex-1 min-h-3 bg-blue-500" />
-                      )}
+                      {<div className="w-[0.5px] flex-1 min-h-3 bg-primary" />}
                     </div>
                     {/* Step content */}
                     <div className="text-sm leading-relaxed pb-6 min-w-0 flex-1">
@@ -130,7 +128,7 @@ export function ChatStatusAccordion({
                 ))}
               </div>
             ) : (
-              <div className="ml-9 border-l-2 border-muted-foreground/30 dark:border-muted-foreground/20 pl-4">
+              <div className="ml-[46px] border-l border-primary  dark:border-muted-foreground/20 pl-4">
                 <AccordionPrimitive.Root type="multiple" defaultValue={[]}>
                   {steps.map((step, index) => (
                     <AccordionPrimitive.Item
