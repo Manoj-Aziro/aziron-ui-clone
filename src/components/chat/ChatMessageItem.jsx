@@ -7,6 +7,7 @@ import { extractDocumentData } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
 import FileMessageBubble from './FileMessageBubble';
+import formatJsonMarkdown from './formatJsonMarkdown';
 import MessageActionBar from './MessageActionBar';
 import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
@@ -60,6 +61,7 @@ export function ChatMessageItem({
   const sender = resolveSender(message);
   const content = resolveContent(message);
   const isAgentMessage = sender === 'agent';
+  const formattedContent = isAgentMessage ? formatJsonMarkdown(content) : content;
   const isError = isAgentMessage && Boolean(message?.error);
   const fileAttachments = Array.isArray(message?.fileAttachments) ? message.fileAttachments : [];
   const hasFileAttachments = !isAgentMessage && fileAttachments.length > 0;
@@ -93,8 +95,8 @@ export function ChatMessageItem({
         ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
         : 'text-foreground'
       : hasFileAttachments
-        ? 'rounded-lg bg-primary p-3 text-primary-foreground max-w-full'
-        : 'rounded-lg bg-primary px-3 py-2 text-primary-foreground'
+        ? 'rounded-lg bg-muted p-3 text-primary-foreground max-w-full border border-border'
+        : 'rounded-lg bg-muted px-3 py-2 text-primary-foreground border border-border'
   );
 
   const containerMaxWidth = isAgentMessage ? (documentData ? 'max-w-md' : 'w-full') : 'max-w-[80%]';
@@ -139,7 +141,7 @@ export function ChatMessageItem({
                   }}
                   shikiTheme={shikiTheme}
                 >
-                  {content}
+                  {formattedContent}
                 </Streamdown>
               </div>
             )

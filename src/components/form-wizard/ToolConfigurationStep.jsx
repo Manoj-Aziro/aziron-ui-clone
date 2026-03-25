@@ -13,6 +13,22 @@ import { Input } from '../ui/input';
 import { ButtonGroup } from '../ui/button-group';
 import { Button } from '../ui/button';
 
+async function getToolsSchema() {
+  const { data } = await apiClient.get('api/v1/tools');
+
+  let categories = {};
+
+  data.tools.forEach((el) => {
+    if (el.category in categories) {
+      categories[el.category].push(el);
+    } else {
+      categories[el.category] = [el];
+    }
+  });
+
+  return categories;
+}
+
 export function ToolConfigurationStep({ values = {}, onFieldChange }) {
   const { toolsCat } = useSelector((state) => state.createAgent);
   const agent = useSelector((state) => state.createAgent);
@@ -25,21 +41,7 @@ export function ToolConfigurationStep({ values = {}, onFieldChange }) {
     isError,
   } = useQuery({
     queryKey: ['tools-schema'],
-    queryFn: async () => {
-      const { data } = await apiClient.get('api/v1/tools');
-
-      let categories = {};
-
-      data.tools.forEach((el) => {
-        if (el.category in categories) {
-          categories[el.category].push(el);
-        } else {
-          categories[el.category] = [el];
-        }
-      });
-
-      return categories;
-    },
+    queryFn: getToolsSchema,
     initialData: {},
   });
 

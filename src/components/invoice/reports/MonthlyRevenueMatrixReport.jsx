@@ -345,6 +345,12 @@ export function MonthlyRevenueMatrixReport({
   const [appliedFilters, setAppliedFilters] = useState(initialFilters);
   const [selectedCurrency, setSelectedCurrency] = useCurrencyPreference('USD');
 
+  const isMonthRangeInvalid = useMemo(() => {
+    const normalizedStart = normalizeMonthValue(filters.start_month);
+    const normalizedEnd = normalizeMonthValue(filters.end_month);
+    return normalizedStart && normalizedEnd && normalizedStart.localeCompare(normalizedEnd) > 0;
+  }, [filters.start_month, filters.end_month]);
+
   const { customers, loading: customerLoading } = useSelector((state) => state.customer);
   const { projects, loading: projectLoading } = useSelector((state) => state.project);
   const {
@@ -686,7 +692,9 @@ export function MonthlyRevenueMatrixReport({
       <InvoiceFilterCard
         actions={
           <>
-            <Button onClick={handleApplyFilters}>Apply</Button>
+            <Button onClick={handleApplyFilters} disabled={isMonthRangeInvalid}>
+              Apply
+            </Button>
             <Button variant="outline" onClick={handleClearFilters}>
               Clear
             </Button>
@@ -771,6 +779,13 @@ export function MonthlyRevenueMatrixReport({
           </div>
         </div>
       </InvoiceFilterCard>
+
+      {/* Month Range Validation Restriction */}
+      {isMonthRangeInvalid && (
+        <div className="mb-2 rounded border border-red-400 bg-red-50 px-4 py-2 text-red-800 text-sm">
+          {`Select a valid range: the "From Month" must come before or match the "To Month".`}
+        </div>
+      )}
 
       {reportError ? (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">

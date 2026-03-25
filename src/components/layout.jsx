@@ -1,6 +1,5 @@
 import { useState } from 'react';
 
-import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 
 import { SidebarLeft } from '@/components/sidebar-left';
@@ -21,9 +20,7 @@ export default function Layout({ children }) {
 
       <SidebarInset className={cn('overflow-hidden')}>
         <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-          <header className="flex justify-between h-16 items-center border-b px-4">
-            <SidebarCollapseToggle />
-
+          <header className="flex justify-end h-16 items-center border-b px-4">
             <ThemeToggle />
           </header>
 

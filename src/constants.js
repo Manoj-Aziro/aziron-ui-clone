@@ -46,6 +46,7 @@ export const API_ENDPOINTS = {
     DELETE: (flowId) => `/api/v1/flows/${flowId}`, // DELETE flow
   },
   EXECUTIONS: {
+    GET_ONE: (executionId) => `/api/v1/executions/${executionId}`,
     GET_CONVERSATION: (executionId) => `/api/v1/executions/${executionId}/conversation`,
   },
   CHAT: {
@@ -407,7 +408,6 @@ export const ADD_COLLECTIONS = 'add-collections';
 export const K_H_UPLOAD = 'k-h-upload';
 
 export const K_H_ERR = 'k-h-err';
-
 
 export const CONV_HISTORY = 'conv-history';
 

@@ -180,7 +180,7 @@ function App() {
                 <Route path="agents/:agentId/edit" element={<EditAgentPage />} />
                 <Route path="flows" element={<FlowsPage />} />
                 <Route path="create-flow" element={<FlowsPage />} />
-                <Route path="flows/:flowId/edit" element={<FlowsPage />} />
+                <Route path="flows/:flowId" element={<FlowsPage />} />
                 <Route path="logs" element={<LogsPage />} />
                 <Route path="vaults" element={<VaultsPage />} />
                 <Route path="connectors" element={<ConnectorsPage />} />

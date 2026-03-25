@@ -5,6 +5,7 @@ import {
   IconClipboardCheck,
   IconDownload,
   IconHistory,
+  IconHourglass,
   IconMessageDots,
   IconPlayerPlay,
   IconUpload,
@@ -44,6 +45,20 @@ export const NODE_LIBRARY = [
     isTerminal: false,
     category: 'Flow',
     description: 'Kick off the automation by invoking the public trigger endpoint.',
+  },
+  {
+    type: 'if_else',
+    label: 'If / Else',
+    icon: IconAdjustmentsAlt,
+    category: 'Flow',
+    description: 'Branch execution based on a condition with true and false outputs.',
+  },
+  {
+    type: 'human_approval',
+    label: 'Human Approval',
+    icon: IconHourglass,
+    category: 'Flow',
+    description: 'Pause execution and branch on approve or reject decisions.',
   },
   {
     type: 'jira-details',

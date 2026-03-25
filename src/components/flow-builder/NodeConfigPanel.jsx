@@ -32,12 +32,16 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
   const nodeInputs = node.data?.inputs || {};
   const nodeOutputs = node.data?.outputs || {};
   const nodeConfig = node.data?.config || {};
+  const isIfElse = node.data?.nodeType === 'if_else';
   const hasInputFields = Object.keys(nodeInputs).length > 0;
   const hasOutputFields = Object.keys(nodeOutputs).length > 0;
   const shouldShowConfigSection = hasInputFields || hasOutputFields;
   const nodeExecutionDetails = node.data?.executionDetails || null;
+  const nodeStatus = String(node.data?.status || '').toLowerCase();
+  const isFailedStatus = ['failed', 'error'].includes(nodeStatus);
   const hasStreamInput = nodeExecutionDetails?.nodeInput !== undefined;
-  const hasStreamOutput = nodeExecutionDetails?.nodeOutput !== undefined;
+  const hasStreamOutput =
+    nodeExecutionDetails?.nodeOutput !== undefined || (isFailedStatus && !!nodeExecutionDetails);
   const hasExecutionPayload = hasStreamInput || hasStreamOutput;
   const nodeInputConfigCode =
     nodeExecutionDetails?.nodeInput &&
@@ -127,18 +131,15 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
     <div className="space-y-3 p-3">
       {/* Node Info */}
       <div>
-        <h3 className="text-lg font-semibold">{node.data?.label || 'Untitled Node'}</h3>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          {node.data?.description || 'No description'}
-        </p>
-        <div className="flex gap-2 mt-1.5">
-          <span className="px-2 py-1 text-xs rounded border bg-background">
-            {node.data?.nodeType || 'Unknown'}
-          </span>
-          <span className="px-2 py-1 text-xs rounded bg-secondary text-secondary-foreground">
+        <h3 className="text-lg font-semibold">
+          {node.data?.label || 'Untitled Node'}
+          <span className="px-2 py-1 text-xs rounded bg-secondary text-secondary-foreground ml-4">
             {node.data?.status || 'Idle'}
           </span>
-        </div>
+        </h3>
+        {node?.data?.description && (
+          <p className="text-sm text-muted-foreground mt-0.5">{node.data.description}</p>
+        )}
       </div>
 
       <Separator />
@@ -201,7 +202,11 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
 
                 {hasStreamOutput && (
                   <div>
-                    <Label className="text-xs">Node Output</Label>
+                    <Label
+                      className={`text-xs ${nodeExecutionDetails?.nodeOutput === undefined ? 'text-destructive' : ''}`}
+                    >
+                      Node Output
+                    </Label>
                     <div className="mt-1 max-h-56 overflow-auto rounded border border-border bg-muted/40 p-1.5 text-[11px] leading-relaxed">
                       <Streamdown
                         className={payloadStreamdownClass}
@@ -211,7 +216,14 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
                         }}
                         shikiTheme={shikiTheme}
                       >
-                        {toPayloadMarkdown(nodeExecutionDetails.nodeOutput)}
+                        {toPayloadMarkdown(
+                          nodeExecutionDetails?.nodeOutput !== undefined
+                            ? nodeExecutionDetails.nodeOutput
+                            : {
+                                error: 'Execution failed',
+                                details: nodeExecutionDetails,
+                              }
+                        )}
                       </Streamdown>
                     </div>
                   </div>
@@ -238,6 +250,18 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
             </button>
             {showConfig && (
               <div className="mt-2 space-y-2">
+                {isIfElse && (
+                  <div>
+                    <Label className="text-xs">Condition</Label>
+                    <Textarea
+                      className="h-20 text-xs font-mono"
+                      value={nodeConfig.condition || ''}
+                      onChange={(e) => handleUpdateConfig('condition', e.target.value)}
+                      placeholder="e.g., variables.auto_remediable == true"
+                    />
+                  </div>
+                )}
+
                 <div>
                   <Label className="text-xs">Operation</Label>
                   <Input

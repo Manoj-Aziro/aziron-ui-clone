@@ -28,6 +28,29 @@ import { useBreadcrumbs } from '@/hooks/useBreadcrumbs';
 
 const AgentSidebarContext = createContext(null);
 
+const HeaderActionsContext = createContext(null);
+
+export function useHeaderActions() {
+  const context = useContext(HeaderActionsContext);
+
+  if (context === null) {
+    if (import.meta.env?.DEV) {
+      console.warn('useHeaderActions called without AppLayout provider context.');
+    }
+
+    return {
+      headerRightContent: null,
+      setHeaderRightContent: () => {},
+      breadcrumbOverride: null,
+      setBreadcrumbOverride: () => {},
+      hideAppHeader: false,
+      setHideAppHeader: () => {},
+    };
+  }
+
+  return context;
+}
+
 export function useAgentSidebar() {
   const context = useContext(AgentSidebarContext);
 
@@ -62,6 +85,9 @@ export function AppLayout({ children }) {
   const [isAgentSidebarOpen, setIsAgentSidebarOpen] = useState(false);
   const rightSidebarContainerRef = useRef(null);
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(false);
+  const [headerRightContent, setHeaderRightContent] = useState(null);
+  const [breadcrumbOverride, setBreadcrumbOverride] = useState(null);
+  const [hideAppHeader, setHideAppHeader] = useState(false);
 
   const openCreateAgentDialog = useCallback(() => {
     navigate({ pathname: '/create-agent', search: `?back=${location.pathname}` });
@@ -96,6 +122,13 @@ export function AppLayout({ children }) {
     }
   }, [pathname]);
 
+  // Clear any page-level header actions when route changes
+  useEffect(() => {
+    setHeaderRightContent(null);
+    setBreadcrumbOverride(null);
+    setHideAppHeader(false);
+  }, [pathname]);
+
   const agentSidebarContextValue = useMemo(
     () => ({
       selectedAgent: effectiveSelectedAgent,
@@ -128,58 +161,93 @@ export function AppLayout({ children }) {
 
   return (
     <AgentSidebarContext.Provider value={agentSidebarContextValue}>
-      <SidebarProvider
-        className="h-svh overflow-hidden"
-        open={leftSidebarOpen}
-        onOpenChange={setLeftSidebarOpen}
+      <HeaderActionsContext.Provider
+        value={{
+          headerRightContent,
+          setHeaderRightContent,
+          breadcrumbOverride,
+          setBreadcrumbOverride,
+          hideAppHeader,
+          setHideAppHeader,
+        }}
       >
-        <SidebarLeft />
-        <SidebarInset className={cn('min-h-0 overflow-hidden')}>
-          <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-            <header className="flex items-center gap-2 border-b px-4 py-2">
-              <div className="flex flex-1 items-center gap-3">
-                <SidebarCollapseToggle />
-                <div className="flex flex-1 flex-col gap-1">
-                  <Breadcrumb>
-                    <BreadcrumbList>
-                      {breadcrumbItems?.map((item, index) => {
-                        const key = `${item.title}-${index}`;
-                        const isLast = index === breadcrumbItems.length - 1;
+        <SidebarProvider
+          className="h-svh overflow-hidden"
+          open={leftSidebarOpen}
+          onOpenChange={setLeftSidebarOpen}
+        >
+          <SidebarLeft />
+          <SidebarInset className={cn('min-h-0 overflow-hidden')}>
+            <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+              <div
+                aria-hidden={hideAppHeader}
+                className={cn(
+                  'overflow-hidden transition-[max-height,opacity,transform] duration-200 ease-out motion-reduce:transform-none motion-reduce:transition-none',
+                  hideAppHeader
+                    ? 'pointer-events-none max-h-0 -translate-y-2 opacity-0'
+                    : 'max-h-24 translate-y-0 opacity-100'
+                )}
+              >
+                <header className="flex items-center gap-2 border-b px-4 py-2">
+                  <div className="flex flex-1 items-center gap-3">
+                    <SidebarCollapseToggle />
+                    <div className="flex flex-1 items-center justify-between gap-3">
+                      <div className="flex flex-col gap-1">
+                        <Breadcrumb>
+                          <BreadcrumbList>
+                            {breadcrumbItems?.map((item, index) => {
+                              const key = `${item.title}-${index}`;
+                              const isLast = index === breadcrumbItems.length - 1;
+                              const overrideNode = isLast ? breadcrumbOverride?.node : null;
+                              const effectiveTitle =
+                                isLast && breadcrumbOverride?.title
+                                  ? breadcrumbOverride.title
+                                  : item.title;
 
-                        return (
-                          <Fragment key={key}>
-                            <BreadcrumbItem>
-                              {isLast ? (
-                                <BreadcrumbPage>{item.title}</BreadcrumbPage>
-                              ) : item.href ? (
-                                <Link
-                                  to={item.href}
-                                  className="text-muted-foreground hover:underline"
-                                >
-                                  {item.title}
-                                </Link>
-                              ) : (
-                                <span className="text-muted-foreground">{item.title}</span>
-                              )}
-                            </BreadcrumbItem>
+                              return (
+                                <Fragment key={key}>
+                                  <BreadcrumbItem>
+                                    {overrideNode ? (
+                                      overrideNode
+                                    ) : isLast ? (
+                                      <BreadcrumbPage>{effectiveTitle}</BreadcrumbPage>
+                                    ) : item.href ? (
+                                      <Link
+                                        to={item.href}
+                                        className="text-muted-foreground hover:underline"
+                                      >
+                                        {effectiveTitle}
+                                      </Link>
+                                    ) : (
+                                      <span className="text-muted-foreground">
+                                        {effectiveTitle}
+                                      </span>
+                                    )}
+                                  </BreadcrumbItem>
 
-                            {!isLast && <BreadcrumbSeparator />}
-                          </Fragment>
-                        );
-                      })}
-                    </BreadcrumbList>
-                  </Breadcrumb>
-                </div>
+                                  {!isLast && <BreadcrumbSeparator />}
+                                </Fragment>
+                              );
+                            })}
+                          </BreadcrumbList>
+                        </Breadcrumb>
+                      </div>
+
+                      {/* Right-aligned slot for per-page header controls (e.g. flow header) */}
+                      <div className="flex items-center gap-2">{headerRightContent}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">{/* <ThemeToggle /> */}</div>
+                </header>
               </div>
-              <div className="flex items-center gap-2">{/* <ThemeToggle /> */}</div>
-            </header>
-            <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
-              <div className="flex-1 overflow-y-auto">{content}</div>
+              <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
+                <div className="flex-1 overflow-y-auto">{content}</div>
+              </div>
             </div>
-          </div>
-        </SidebarInset>
-        <div ref={rightSidebarContainerRef} className={rightSidebarContainerClassName} />
-      </SidebarProvider>
+          </SidebarInset>
+          <div ref={rightSidebarContainerRef} className={rightSidebarContainerClassName} />
+        </SidebarProvider>
+      </HeaderActionsContext.Provider>
 
       {/* Global Knowledge Hub Creation Modal - Only render on routes that don't already have KnowledgeHubInitial */}
       {!pathname.startsWith('/knowledge-hub') && (

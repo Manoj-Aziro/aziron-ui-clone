@@ -126,7 +126,10 @@ function LeftPnl({ children, className, ...props }) {
     <Panel
       panelRef={setLeftRef}
       defaultSize="100"
-      className={cn('h-[100cqh] overflow-auto', className)}
+      className={cn(
+        'h-[100cqh] overflow-auto transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
+        className
+      )}
       {...props}
     >
       {children}
@@ -152,7 +155,10 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
     <Panel
       panelRef={setRightRef}
       defaultSize="0"
-      className={cn('h-[100cqh]', className)}
+      className={cn(
+        'h-[100cqh] transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
+        className
+      )}
       minSize={400}
       maxSize={isFullWidth ? '100%' : '50%'}
       {...props}

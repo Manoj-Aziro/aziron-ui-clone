@@ -42,6 +42,7 @@ export function MonthSelect({
   className,
   yearStart = 2000,
   yearEnd = new Date().getFullYear() + 5,
+  onSelectionChange,
 }) {
   const parsedValue = splitMonthValue(value);
   const [selectedMonth, setSelectedMonth] = useState(parsedValue.month);
@@ -79,6 +80,10 @@ export function MonthSelect({
 
     onChange?.(`${nextYear}-${nextMonth}`);
   };
+
+  useEffect(() => {
+    onSelectionChange?.({ year: selectedYear || '', month: selectedMonth || '' });
+  }, [selectedYear, selectedMonth, onSelectionChange]);
 
   return (
     <div className={cn('grid grid-cols-2 gap-2', className)}>

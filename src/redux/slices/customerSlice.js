@@ -9,8 +9,11 @@ import {
 
 export const initialCustomerState = {
   customers: [],
+  allCustomers: [],
   currentCustomer: null,
   loading: false,
+  allCustomersLoading: false,
+  allCustomersError: null,
   error: null,
   pagination: {
     page: 1,
@@ -25,6 +28,18 @@ export const fetchCustomers = createAsyncThunk(
   async (params, { rejectWithValue }) => {
     try {
       const response = await invoiceApi.getCustomers(params);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const fetchAllCustomers = createAsyncThunk(
+  'customer/fetchAllCustomers',
+  async (_, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.getCustomers();
       return response;
     } catch (error) {
       return rejectWithValue(error.response?.data || error.message);
@@ -115,17 +130,35 @@ const customerSlice = createSlice({
       .addCase(fetchCustomer.fulfilled, (state, action) => {
         state.currentCustomer = action.payload.data;
       })
+      .addCase(fetchAllCustomers.pending, (state) => {
+        state.allCustomersLoading = true;
+        state.allCustomersError = null;
+      })
+      .addCase(fetchAllCustomers.fulfilled, (state, action) => {
+        state.allCustomersLoading = false;
+        state.allCustomers = action.payload || [];
+      })
+      .addCase(fetchAllCustomers.rejected, (state, action) => {
+        state.allCustomersLoading = false;
+        state.allCustomersError = action.payload;
+      })
       .addCase(createCustomer.fulfilled, (state, action) => {
         state.customers.push(action.payload.data);
+        state.allCustomers.push(action.payload.data);
       })
       .addCase(updateCustomer.fulfilled, (state, action) => {
         const index = state.customers.findIndex((c) => c.id === action.payload.data.id);
         if (index !== -1) {
           state.customers[index] = action.payload.data;
         }
+        const allIndex = state.allCustomers.findIndex((c) => c.id === action.payload.data.id);
+        if (allIndex !== -1) {
+          state.allCustomers[allIndex] = action.payload.data;
+        }
       })
       .addCase(deleteCustomer.fulfilled, (state, action) => {
         state.customers = state.customers.filter((c) => c.id !== action.payload);
+        state.allCustomers = state.allCustomers.filter((c) => c.id !== action.payload);
       });
   },
 });

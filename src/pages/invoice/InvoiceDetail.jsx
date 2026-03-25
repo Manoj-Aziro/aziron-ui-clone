@@ -497,11 +497,11 @@ export default function InvoiceDetail() {
                 </div>
 
                 {hasCreditNotes && (
-                  <div className="rounded-md border border-amber-200 bg-amber-50/60 p-4 space-y-3">
-                    <div className="text-xs font-semibold uppercase tracking-wide text-amber-800">
+                  <div className="rounded-md border border-amber-200 bg-amber-50/60 p-4 space-y-3 dark:border-amber-500/30 dark:bg-amber-950/40 dark:shadow-[inset_0_0_0_1px_rgba(251,191,36,0.2)]">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-200">
                       Credit Note Impact
                     </div>
-                    <div className="flex justify-between text-amber-800">
+                    <div className="flex justify-between text-amber-800 dark:text-amber-100">
                       <span>Credit Note Base Amount</span>
                       <span>
                         -
@@ -509,7 +509,7 @@ export default function InvoiceDetail() {
                       </span>
                     </div>
                     {creditGstImpact > 0 && (
-                      <div className="flex justify-between text-amber-800">
+                      <div className="flex justify-between text-amber-800 dark:text-amber-100">
                         <span>GST Reversal on Credit Notes</span>
                         <span>
                           -<CurrencyDisplay amount={creditGstImpact} currency={invoice.currency} />
@@ -517,20 +517,20 @@ export default function InvoiceDetail() {
                       </div>
                     )}
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Revised Gross Revenue</span>
+                      <span className="text-muted-foreground dark:text-slate-300">Revised Gross Revenue</span>
                       <CurrencyDisplay amount={revisedGrossRevenue} currency={invoice.currency} />
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Revised Subtotal Before GST</span>
+                      <span className="text-muted-foreground dark:text-slate-300">Revised Subtotal Before GST</span>
                       <CurrencyDisplay amount={revisedTaxableValue} currency={invoice.currency} />
                     </div>
                     {originalGst > 0 && (
                       <div className="flex justify-between">
-                        <span className="text-muted-foreground">Revised GST ({gstPct}%)</span>
+                        <span className="text-muted-foreground dark:text-slate-300">Revised GST ({gstPct}%)</span>
                         <CurrencyDisplay amount={revisedGst} currency={invoice.currency} />
                       </div>
                     )}
-                    <div className="flex justify-between pt-3 border-t border-amber-200 font-semibold">
+                    <div className="flex justify-between pt-3 border-t border-amber-200 font-semibold dark:border-amber-500/30">
                       <span>Revised Invoice Total</span>
                       <CurrencyDisplay amount={revisedInvoiceTotal} currency={invoice.currency} />
                     </div>

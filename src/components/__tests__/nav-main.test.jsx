@@ -6,6 +6,15 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { NavMain } from '../nav-main';
 import { Sidebar, SidebarContent, SidebarProvider, useSidebar } from '../ui/sidebar';
 
+// Mock useSidebar for specific tests
+vi.mock('../ui/sidebar', async () => {
+  const actual = await vi.importActual('../ui/sidebar');
+  return {
+    ...actual,
+    useSidebar: vi.fn(actual.useSidebar),
+  };
+});
+
 const navItems = [
   {
     label: 'FINANCE',
@@ -57,65 +66,155 @@ describe('NavMain', () => {
     });
   });
 
-  it('expands the sidebar when clicking a collapsed parent item with subitems', async () => {
-    const user = userEvent.setup();
+  describe('Desktop behavior', () => {
+    it('expands the sidebar when clicking a collapsed parent item with subitems', async () => {
+      const user = userEvent.setup();
 
-    render(
-      <MemoryRouter initialEntries={['/dashboard']}>
-        <SidebarProvider defaultOpen={false}>
-          <Sidebar collapsible="icon">
-            <SidebarContent>
-              <NavMain items={navItems} />
-            </SidebarContent>
-          </Sidebar>
-          <SidebarStateProbe />
-          <LocationProbe />
-        </SidebarProvider>
-      </MemoryRouter>
-    );
+      render(
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <SidebarProvider defaultOpen={false}>
+            <Sidebar collapsible="icon">
+              <SidebarContent>
+                <NavMain items={navItems} />
+              </SidebarContent>
+            </Sidebar>
+            <SidebarStateProbe />
+            <LocationProbe />
+          </SidebarProvider>
+        </MemoryRouter>
+      );
 
-    expect(screen.getByTestId('sidebar-state')).toHaveTextContent('collapsed');
-    expect(screen.getByTestId('location-path')).toHaveTextContent('/dashboard');
+      expect(screen.getByTestId('sidebar-state')).toHaveTextContent('collapsed');
+      expect(screen.getByTestId('location-path')).toHaveTextContent('/dashboard');
 
-    await user.click(screen.getByRole('button', { name: 'Invoice Management' }));
+      await user.click(screen.getByRole('button', { name: 'Invoice Management' }));
 
-    await waitFor(() => {
-      expect(screen.getByTestId('sidebar-state')).toHaveTextContent('expanded');
+      await waitFor(() => {
+        expect(screen.getByTestId('sidebar-state')).toHaveTextContent('expanded');
+      });
+
+      expect(screen.getByTestId('location-path')).toHaveTextContent('/dashboard');
+      expect(screen.getByText('Invoice Management')).toBeInTheDocument();
+      expect(screen.getByText('Dashboard')).toBeInTheDocument();
     });
 
-    expect(screen.getByTestId('location-path')).toHaveTextContent('/dashboard');
-    expect(screen.getByText('Invoice Management')).toBeInTheDocument();
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    it('navigates to the parent route without collapsing the finance menu', async () => {
+      const user = userEvent.setup();
+
+      render(
+        <MemoryRouter initialEntries={['/invoice-customers']}>
+          <SidebarProvider defaultOpen={true}>
+            <Sidebar collapsible="icon">
+              <SidebarContent>
+                <NavMain items={navItems} />
+              </SidebarContent>
+            </Sidebar>
+            <SidebarStateProbe />
+            <LocationProbe />
+          </SidebarProvider>
+        </MemoryRouter>
+      );
+
+      expect(screen.getByTestId('sidebar-state')).toHaveTextContent('expanded');
+      expect(screen.getByTestId('location-path')).toHaveTextContent('/invoice-customers');
+      expect(screen.getByText('Customers')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('link', { name: 'Invoice Management' }));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('location-path')).toHaveTextContent('/invoices/dashboard');
+      });
+
+      expect(screen.getByText('Dashboard')).toBeInTheDocument();
+      expect(screen.getByText('Customers')).toBeInTheDocument();
+    });
   });
 
-  it('navigates to the parent route without collapsing the finance menu', async () => {
-    const user = userEvent.setup();
+  describe('Mobile behavior', () => {
+    it('shows labels on mobile even when sidebar state is collapsed', () => {
+      // Mock useSidebar to return mobile state with collapsed sidebar
+      useSidebar.mockReturnValueOnce({
+        state: 'collapsed',
+        isMobile: true,
+        open: false,
+        setOpen: vi.fn(),
+        openMobile: false,
+        setOpenMobile: vi.fn(),
+        toggleSidebar: vi.fn(),
+      });
 
-    render(
-      <MemoryRouter initialEntries={['/invoice-customers']}>
-        <SidebarProvider defaultOpen={true}>
-          <Sidebar collapsible="icon">
-            <SidebarContent>
-              <NavMain items={navItems} />
-            </SidebarContent>
-          </Sidebar>
-          <SidebarStateProbe />
-          <LocationProbe />
-        </SidebarProvider>
-      </MemoryRouter>
-    );
+      render(
+        <MemoryRouter initialEntries={['/invoices/dashboard']}>
+          <NavMain items={navItems} />
+        </MemoryRouter>
+      );
 
-    expect(screen.getByTestId('sidebar-state')).toHaveTextContent('expanded');
-    expect(screen.getByTestId('location-path')).toHaveTextContent('/invoice-customers');
-    expect(screen.getByText('Customers')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('link', { name: 'Invoice Management' }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('location-path')).toHaveTextContent('/invoices/dashboard');
+      // On mobile, labels should render even if state is collapsed
+      expect(screen.getByText('FINANCE')).toBeInTheDocument();
+      expect(screen.getByText('Invoice Management')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
-    expect(screen.getByText('Customers')).toBeInTheDocument();
+    it('computes showLabels=true on mobile regardless of collapsed state', () => {
+      // Test with mobile + collapsed state
+      useSidebar.mockReturnValueOnce({
+        state: 'collapsed',
+        isMobile: true,
+        open: false,
+        setOpen: vi.fn(),
+        openMobile: false,
+        setOpenMobile: vi.fn(),
+        toggleSidebar: vi.fn(),
+      });
+
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/invoices/dashboard']}>
+          <NavMain items={navItems} />
+        </MemoryRouter>
+      );
+
+      // Verify labels are present on mobile with collapsed state
+      expect(screen.getByText('Invoice Management')).toBeInTheDocument();
+
+      unmount();
+
+      // Test with mobile + expanded state
+      useSidebar.mockReturnValueOnce({
+        state: 'expanded',
+        isMobile: true,
+        open: true,
+        setOpen: vi.fn(),
+        openMobile: true,
+        setOpenMobile: vi.fn(),
+        toggleSidebar: vi.fn(),
+      });
+
+      render(
+        <MemoryRouter initialEntries={['/invoices/dashboard']}>
+          <NavMain items={navItems} />
+        </MemoryRouter>
+      );
+
+      // Labels should still be present on mobile with expanded state
+      expect(screen.getByText('Invoice Management')).toBeInTheDocument();
+    });
+  });
+
+  describe('Resilience to missing context', () => {
+    it('renders with default behavior when outside SidebarProvider', () => {
+      // Suppress expected console errors for this test
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      render(
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <NavMain items={navItems} />
+        </MemoryRouter>
+      );
+
+      // Should render labels by default (safe fallback)
+      expect(screen.getByText('FINANCE')).toBeInTheDocument();
+      expect(screen.getByText('Invoice Management')).toBeInTheDocument();
+
+      consoleSpy.mockRestore();
+    });
   });
 });

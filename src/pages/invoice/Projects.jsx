@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Plus, Trash2, Edit, Check, X } from 'lucide-react';
+import { Plus, Edit, Check, X, Search } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -14,9 +14,9 @@ import { toast } from 'sonner';
 
 import {
   fetchProjects,
+  fetchAllProjects,
   createProject,
   updateProject,
-  deleteProject,
   setPagination,
 } from '@/redux/slices/projectSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
@@ -65,7 +65,6 @@ import {
   EmptyContent,
   EmptyMedia,
 } from '@/components/ui/empty';
-import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { DataTablePagination } from '@/components/ui/pagination';
@@ -191,7 +190,15 @@ const buildProjectPayload = (formData) => {
 
 export default function Projects() {
   const dispatch = useDispatch();
-  const { projects, loading, error, pagination } = useSelector((state) => state.project);
+  const {
+    projects,
+    allProjects,
+    allProjectsLoading,
+    allProjectsError,
+    loading,
+    error,
+    pagination,
+  } = useSelector((state) => state.project);
   const { customers } = useSelector((state) => state.customer);
   const [sorting, setSorting] = useState([]);
   const [selectedBillingType, setSelectedBillingType] = useState(
@@ -200,24 +207,30 @@ export default function Projects() {
   const [isGstApplicable, setIsGstApplicable] = useState(PROJECT_DEFAULT_VALUES.gst_applicable);
   const [isProjectCodeManuallyEdited, setIsProjectCodeManuallyEdited] = useState(false);
   const [projectCodeSuffix, setProjectCodeSuffix] = useState(() => createRandomCodeToken(4));
+  const [projectSearch, setProjectSearch] = useState('');
+  const [debouncedProjectSearch, setDebouncedProjectSearch] = useState('');
+  const [localPagination, setLocalPagination] = useState({
+    pageIndex: 0,
+    pageSize: pagination.limit,
+  });
   const {
     isDialogOpen,
     isEditMode,
     selectedItem: selectedProject,
-    deleteDialogOpen,
-    itemToDelete: projectToDelete,
     openCreate,
     openEdit,
-    openDelete,
     closeDialog,
-    closeDelete,
     setIsDialogOpen,
-    setItemToDelete,
   } = useCrudDialogState();
 
   const form = useForm({
     defaultValues: PROJECT_DEFAULT_VALUES,
   });
+
+  useEffect(() => {
+    dispatch(fetchCustomers());
+    dispatch(fetchAllProjects());
+  }, [dispatch]);
 
   useEffect(() => {
     dispatch(
@@ -226,8 +239,22 @@ export default function Projects() {
         limit: pagination.limit,
       })
     );
-    dispatch(fetchCustomers());
   }, [dispatch, pagination.page, pagination.limit]);
+
+  useEffect(() => {
+    setLocalPagination({
+      pageIndex: 0,
+      pageSize: pagination.limit,
+    });
+  }, [pagination.limit]);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedProjectSearch(projectSearch.trim());
+    }, 300);
+
+    return () => clearTimeout(handler);
+  }, [projectSearch]);
 
   const getCustomerNameById = (customerId) => {
     const customer = customers.find((c) => c.id === customerId);
@@ -252,6 +279,46 @@ export default function Projects() {
       };
     });
   }, [projects, customers]);
+
+  const hasProjectSearch = Boolean(debouncedProjectSearch);
+
+  const filteredProjects = useMemo(() => {
+    const source = hasProjectSearch
+      ? allProjects.length > 0
+        ? allProjects
+        : projects || []
+      : projects || [];
+
+    if (!hasProjectSearch) {
+      return source;
+    }
+
+    const query = debouncedProjectSearch.toLowerCase();
+    const startsWithMatches = [];
+    const containsMatches = [];
+
+    source.forEach((project) => {
+      const name = project?.name?.toLowerCase();
+      if (!name) return;
+
+      if (name.startsWith(query)) {
+        startsWithMatches.push(project);
+      } else if (name.includes(query)) {
+        containsMatches.push(project);
+      }
+    });
+
+    return startsWithMatches.concat(containsMatches);
+  }, [allProjects, projects, debouncedProjectSearch, hasProjectSearch]);
+
+  useEffect(() => {
+    if (hasProjectSearch) {
+      setLocalPagination((prev) => ({
+        ...prev,
+        pageIndex: 0,
+      }));
+    }
+  }, [hasProjectSearch, debouncedProjectSearch]);
 
   const updateAutoProjectCode = (projectName, customerId) => {
     if (isProjectCodeManuallyEdited) return;
@@ -307,21 +374,6 @@ export default function Projects() {
     setIsGstApplicable(projectIsGstApplicable);
     setIsProjectCodeManuallyEdited(Boolean(project.project_code));
     setProjectCodeSuffix(createRandomCodeToken(4));
-  };
-
-  const handleDeleteClick = (project) => {
-    openDelete(project);
-  };
-
-  const handleDeleteConfirm = async () => {
-    try {
-      await dispatch(deleteProject(projectToDelete.id)).unwrap();
-      toast.success('Project deleted successfully');
-      closeDelete();
-      setItemToDelete(null);
-    } catch (err) {
-      toast.error(err?.message || 'Failed to delete project');
-    }
   };
 
   const onSubmit = async (data) => {
@@ -422,33 +474,42 @@ export default function Projects() {
           <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
             <Edit className="h-4 w-4" />
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => handleDeleteClick(props.row.original)}
-            className="text-destructive hover:text-destructive"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
         </div>
       ),
     }),
   ];
 
+  const tableData = filteredProjects;
+  const isClientPagination = hasProjectSearch;
+  const tablePaginationState = isClientPagination
+    ? localPagination
+    : {
+        pageIndex: pagination.page - 1,
+        pageSize: pagination.limit,
+      };
+  const resolvedPageCount = isClientPagination
+    ? Math.max(
+        Math.ceil(tableData.length / Math.max(tablePaginationState.pageSize, 1)),
+        1
+      )
+    : pagination.totalPages;
+
   const table = useReactTable({
-    data: projects,
+    data: tableData,
     columns,
     state: {
       sorting,
-      pagination: {
-        pageIndex: pagination.page - 1,
-        pageSize: pagination.limit,
-      },
+      pagination: tablePaginationState,
     },
-    pageCount: pagination.totalPages,
-    manualPagination: true,
+    pageCount: resolvedPageCount,
+    manualPagination: !isClientPagination,
     onSortingChange: setSorting,
     onPaginationChange: (updater) => {
+      if (isClientPagination) {
+        setLocalPagination((prev) => (typeof updater === 'function' ? updater(prev) : updater));
+        return;
+      }
+
       const newPagination =
         typeof updater === 'function'
           ? updater({
@@ -484,6 +545,23 @@ export default function Projects() {
           </>
         }
       />
+      <div className="relative mt-2">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id="project-search"
+          placeholder="Search by project name"
+          aria-label="Search projects by name"
+          value={projectSearch}
+          onChange={(event) => setProjectSearch(event.target.value)}
+          className="pl-9"
+        />
+      </div>
+
+      {allProjectsError && hasProjectSearch && (
+        <p className="text-sm text-destructive">
+          Failed to load the full project list for search. Showing current page only.
+        </p>
+      )}
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
@@ -494,23 +572,33 @@ export default function Projects() {
         </div>
       )}
 
-      {loading ? (
+      {loading || (hasProjectSearch && allProjectsLoading) ? (
         <div className="space-y-3">
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-12 w-full" />
           ))}
         </div>
-      ) : projects.length === 0 ? (
+      ) : tableData.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <Plus className="h-10 w-10 text-muted-foreground" />
             </EmptyMedia>
             <EmptyTitle>No projects yet</EmptyTitle>
-            <EmptyDescription>Create a project to link invoices to customers</EmptyDescription>
+            <EmptyDescription>
+              {hasProjectSearch
+                ? 'No projects match your search. Try a different keyword.'
+                : 'Create a project to link invoices to customers'}
+            </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button onClick={handleCreate}>Add Project</Button>
+            {hasProjectSearch ? (
+              <Button variant="outline" onClick={() => setProjectSearch('')}>
+                Clear search
+              </Button>
+            ) : (
+              <Button onClick={handleCreate}>Add Project</Button>
+            )}
           </EmptyContent>
         </Empty>
       ) : (
@@ -886,16 +974,6 @@ export default function Projects() {
           </Form>
         </DialogContent>
       </Dialog>
-
-      <ConfirmDialog
-        open={deleteDialogOpen}
-        onClose={closeDelete}
-        onConfirm={handleDeleteConfirm}
-        title="Delete Project"
-        description={`Are you sure you want to delete "${projectToDelete?.name}"? This action cannot be undone.`}
-        confirmText="Delete"
-        variant="destructive"
-      />
     </section>
   );
 }

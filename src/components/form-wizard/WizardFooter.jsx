@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { ChevronLeft, ChevronRight, ArrowRight, X } from 'lucide-react';
+import { ChevronLeft, ArrowRight, X } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { Link, useLocation } from 'react-router-dom';
 

@@ -1,4 +1,4 @@
-import { DollarSign } from 'lucide-react';
+import { DollarSign, ChevronsUpDown } from 'lucide-react';
 import {
   Select,
   SelectContent,
@@ -20,6 +20,7 @@ export function CurrencySelector({ value = 'USD', onChange, className = '' }) {
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger className="w-[140px]">
           <SelectValue placeholder="Select currency" />
+          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </SelectTrigger>
         <SelectContent>
           {CURRENCY_OPTIONS.map((currency) => (

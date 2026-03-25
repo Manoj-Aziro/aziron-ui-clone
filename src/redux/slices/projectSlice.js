@@ -9,8 +9,11 @@ import {
 
 export const initialProjectState = {
   projects: [],
+  allProjects: [],
   currentProject: null,
   loading: false,
+  allProjectsLoading: false,
+  allProjectsError: null,
   error: null,
   pagination: {
     page: 1,
@@ -25,6 +28,18 @@ export const fetchProjects = createAsyncThunk(
   async (params, { rejectWithValue }) => {
     try {
       const response = await invoiceApi.getProjects(params);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const fetchAllProjects = createAsyncThunk(
+  'project/fetchAllProjects',
+  async (_, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.getProjects();
       return response;
     } catch (error) {
       return rejectWithValue(error.response?.data || error.message);
@@ -115,17 +130,35 @@ const projectSlice = createSlice({
       .addCase(fetchProject.fulfilled, (state, action) => {
         state.currentProject = action.payload.data;
       })
+      .addCase(fetchAllProjects.pending, (state) => {
+        state.allProjectsLoading = true;
+        state.allProjectsError = null;
+      })
+      .addCase(fetchAllProjects.fulfilled, (state, action) => {
+        state.allProjectsLoading = false;
+        state.allProjects = action.payload.data || [];
+      })
+      .addCase(fetchAllProjects.rejected, (state, action) => {
+        state.allProjectsLoading = false;
+        state.allProjectsError = action.payload;
+      })
       .addCase(createProject.fulfilled, (state, action) => {
         state.projects.push(action.payload.data);
+        state.allProjects.push(action.payload.data);
       })
       .addCase(updateProject.fulfilled, (state, action) => {
         const index = state.projects.findIndex((p) => p.id === action.payload.data.id);
         if (index !== -1) {
           state.projects[index] = action.payload.data;
         }
+        const allIndex = state.allProjects.findIndex((p) => p.id === action.payload.data.id);
+        if (allIndex !== -1) {
+          state.allProjects[allIndex] = action.payload.data;
+        }
       })
       .addCase(deleteProject.fulfilled, (state, action) => {
         state.projects = state.projects.filter((p) => p.id !== action.payload);
+        state.allProjects = state.allProjects.filter((p) => p.id !== action.payload);
       });
   },
 });
