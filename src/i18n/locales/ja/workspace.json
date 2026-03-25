@@ -1,0 +1,9 @@
+{
+  "title": "Pulse IDE",
+  "workspaceLabel": "ワークスペース",
+  "activeFile": "アクティブファイル",
+  "noWorkspaceTitle": "ワークスペースが選択されていません",
+  "noWorkspaceDescription": "サイドバーからワークスペースを選択するか、新しいワークスペースを作成して開始してください。",
+  "createWorkspace": "新しいワークスペースを作成",
+  "workspacesTitle": "ワークスペース"
+}

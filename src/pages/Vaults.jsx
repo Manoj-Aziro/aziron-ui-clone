@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import noDataFound from '@/assets/svg/noDataFound.svg';
 import { EmptyState } from '@/components/EmptyState';
 import { Plus } from 'lucide-react';
@@ -13,6 +14,7 @@ import { toast } from 'sonner';
 // Mock function to simulate API call
 
 function Vaults() {
+  const { t } = useTranslation('vaults');
   // Fetch vaults from API
   const fetchVaults = async () => {
     const response = await getVaults();
@@ -73,7 +75,7 @@ function Vaults() {
       setSecrets((prev) => prev.filter((v) => v.key !== deleteDialog.key));
       setDeleteDialog({ open: false, key: null });
     } catch {
-      toast.error('Failed to delete vault key.');
+      toast.error(t('deleteErrorToast'));
     } finally {
       setDeleteLoading(false);
     }
@@ -110,15 +112,15 @@ function Vaults() {
     <section className="space-y-6 px-4 pt-6 lg:px-8 w-full max-w-[1920px] mx-auto">
       <header className="space-y-2 flex justify-between">
         <div>
-          <h1 className="text-3xl font-semibold text-foreground">Vault</h1>
+          <h1 className="text-3xl font-semibold text-foreground">{t('pageTitle')}</h1>
           <p className="text-muted-foreground">
-            Vault securely stores keys and secrets used in your workflows and agents.
+            {t('pageSubtitle')}
           </p>
         </div>
         <div>
           <Button variant="primary" onClick={() => openCreateVaultDialog()}>
             <Plus className="h-4 w-4" />
-            Add Secret
+            {t('addSecretButton')}
           </Button>
         </div>
       </header>
@@ -127,9 +129,9 @@ function Vaults() {
         <EmptyState
           image={noDataFound}
           imageAlt="no secrets"
-          title="No secrets created yet"
-          description="Securely store API keys, tokens, and sensitive values used by your agents and workflows."
-          buttonLabel="Create your first Secret"
+          title={t('emptyTitle')}
+          description={t('emptyDescription')}
+          buttonLabel={t('emptyButtonLabel')}
           buttonIcon={Plus}
           onButtonClick={openCreateVaultDialog}
         />
@@ -170,16 +172,16 @@ function Vaults() {
           }
         }}
         onConfirm={handleConfirmDelete}
-        title="Delete Secret"
+        title={t('deleteDialogTitle')}
         description={
           <div className="flex flex-col items-start space-y-1">
-            <p className="font-medium text-sm">Are you sure you want to delete this secret?</p>
-            <p className="font-normal text-sm">This action cannot be undone.</p>
-            <p className="text-foreground">Secret Key: {deleteDialog.key}</p>
+            <p className="font-medium text-sm">{t('deleteDialogDescription')}</p>
+            <p className="font-normal text-sm">{t('deleteDialogWarning')}</p>
+            <p className="text-foreground">{t('deleteDialogSecretKey', { key: deleteDialog.key })}</p>
           </div>
         }
-        confirmText="Delete"
-        cancelText="Cancel"
+        confirmText={t('deleteDialogConfirm')}
+        cancelText={t('deleteDialogCancel')}
         variant="destructive"
         loading={deleteLoading}
       />

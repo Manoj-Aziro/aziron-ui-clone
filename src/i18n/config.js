@@ -16,6 +16,10 @@ import enAgentValidation from './locales/en/agent-validation.json';
 import enAgentChat from './locales/en/agent-chat.json';
 import enFlows from './locales/en/flows.json';
 import enKnowledgeHub from './locales/en/knowledgeHub.json';
+import enWorkspace from './locales/en/workspace.json';
+import enLogs from './locales/en/logs.json';
+import enVaults from './locales/en/vaults.json';
+import enVaultDialog from './locales/en/vault-dialog.json';
 import enInvoiceDashboard from './locales/en/invoice-dashboard.json';
 import enInvoiceList from './locales/en/invoice-list.json';
 import enInvoiceDetail from './locales/en/invoice-detail.json';
@@ -41,6 +45,10 @@ import jaAgentValidation from './locales/ja/agent-validation.json';
 import jaAgentChat from './locales/ja/agent-chat.json';
 import jaFlows from './locales/ja/flows.json';
 import jaKnowledgeHub from './locales/ja/knowledgeHub.json';
+import jaWorkspace from './locales/ja/workspace.json';
+import jaLogs from './locales/ja/logs.json';
+import jaVaults from './locales/ja/vaults.json';
+import jaVaultDialog from './locales/ja/vault-dialog.json';
 import jaInvoiceDashboard from './locales/ja/invoice-dashboard.json';
 import jaInvoiceList from './locales/ja/invoice-list.json';
 import jaInvoiceDetail from './locales/ja/invoice-detail.json';
@@ -69,6 +77,10 @@ const resources = {
     'agent-chat': enAgentChat,
     flows: enFlows,
     knowledgeHub: enKnowledgeHub,
+    workspace: enWorkspace,
+    logs: enLogs,
+    vaults: enVaults,
+    'vault-dialog': enVaultDialog,
     'invoice-dashboard': enInvoiceDashboard,
     'invoice-list': enInvoiceList,
     'invoice-detail': enInvoiceDetail,
@@ -95,6 +107,10 @@ const resources = {
     'agent-chat': jaAgentChat,
     flows: jaFlows,
     knowledgeHub: jaKnowledgeHub,
+    workspace: jaWorkspace,
+    logs: jaLogs,
+    vaults: jaVaults,
+    'vault-dialog': jaVaultDialog,
     'invoice-dashboard': jaInvoiceDashboard,
     'invoice-list': jaInvoiceList,
     'invoice-detail': jaInvoiceDetail,
@@ -137,6 +153,10 @@ i18n
       'agent-chat',
       'flows',
       'knowledgeHub',
+      'workspace',
+      'logs',
+      'vaults',
+      'vault-dialog',
       'invoice-dashboard',
       'invoice-list',
       'invoice-detail',

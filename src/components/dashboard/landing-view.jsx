@@ -72,7 +72,7 @@ function LandingView({
       <div className="relative z-10 flex w-full max-w-4xl flex-col items-center gap-4 text-center">
         <div className="space-y-4">
           <h1 className="text-3xl text-foreground">
-            {fullName ? t('landing.greeting', { name: fullName }) : t('landing.greetingDefault')}
+            {fullName ? t('landingGreeting', { name: fullName }) : t('landingGreetingDefault')}
           </h1>
         </div>
 
@@ -83,11 +83,11 @@ function LandingView({
                 value={inputValue}
                 onChange={onInputChange}
                 onKeyDown={onKeyDown}
-                placeholder={t('landing.placeholder')}
+                placeholder={t('landingPlaceholder')}
                 className="border-0 bg-transparent text-base text-left placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
                 mentionData={mentionData}
                 mentionTriggers={['/', '{{']}
-                menuHeader={t('landing.vaultVariables')}
+                menuHeader={t('landingVaultVariables')}
                 onVaultCreated={onVaultCreated}
               />
             </div>
@@ -122,7 +122,7 @@ function LandingView({
                 variant="primary"
                 className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0  sm:h-10 sm:w-10"
                 disabled={!isSubmitting && !inputValue.trim()}
-                aria-label={isSubmitting ? t('landing.stopMessage') : t('landing.sendMessage')}
+                aria-label={isSubmitting ? t('landingStopMessage') : t('landingSendMessage')}
               >
                 {isSubmitting ? (
                   <Square className="h-4 w-4" fill="currentColor" />
