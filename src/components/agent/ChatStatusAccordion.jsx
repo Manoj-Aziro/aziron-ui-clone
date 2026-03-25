@@ -4,6 +4,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
 import { Streamdown } from 'streamdown';
 import { cn } from '@/lib/utils';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
 
@@ -87,23 +88,50 @@ export function ChatStatusAccordion({
                 ))}
               </div>
             ) : (
-              <div className="ml-9 border-l-2 border-muted-foreground/30 dark:border-muted-foreground/20 pl-4 space-y-4">
-                {steps.map((step, index) => (
-                  <div key={step.id || index} className="text-sm leading-relaxed">
-                    {step.title && (
-                      <div className="font-semibold text-foreground mb-2">{step.title}</div>
-                    )}
-                    <div className="text-foreground/70 dark:text-foreground/80 min-w-0 overflow-x-auto">
-                      <Streamdown
-                        plugins={{ code }}
-                        shikiTheme={shikiTheme}
-                        className="prose prose-sm max-w-none dark:prose-invert"
-                      >
-                        {step.content}
-                      </Streamdown>
-                    </div>
-                  </div>
-                ))}
+              <div className="ml-9 border-l-2 border-muted-foreground/30 dark:border-muted-foreground/20 pl-4">
+                <AccordionPrimitive.Root type="multiple" defaultValue={[]}>
+                  {steps.map((step, index) => (
+                    <AccordionPrimitive.Item
+                      key={step.id || index}
+                      value={`tool-step-${index}`}
+                      className="border-none"
+                    >
+                      <AccordionPrimitive.Header className="flex">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <AccordionPrimitive.Trigger
+                              className={cn(
+                                'flex items-center gap-2 w-fit max-w-[280px] py-1.5 text-left',
+                                'bg-transparent hover:no-underline',
+                                'text-sm font-medium text-foreground',
+                                '[&[data-state=open]_.chevron-icon]:rotate-180'
+                              )}
+                            >
+                              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 min-w-0">
+                                <span className="truncate">{step.title || `Step ${index + 1}`}</span>
+                                <ChevronDown className="chevron-icon h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 stroke-[2.5]" />
+                              </div>
+                            </AccordionPrimitive.Trigger>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">
+                            {step.title || `Step ${index + 1}`}
+                          </TooltipContent>
+                        </Tooltip>
+                      </AccordionPrimitive.Header>
+                      <AccordionPrimitive.Content className="overflow-hidden text-sm transition-all duration-300 ease-in-out data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
+                        <div className="pb-3 text-foreground/70 dark:text-foreground/80 min-w-0 overflow-x-auto">
+                          <Streamdown
+                            plugins={{ code }}
+                            shikiTheme={shikiTheme}
+                            className="prose prose-sm max-w-none dark:prose-invert"
+                          >
+                            {step.content}
+                          </Streamdown>
+                        </div>
+                      </AccordionPrimitive.Content>
+                    </AccordionPrimitive.Item>
+                  ))}
+                </AccordionPrimitive.Root>
               </div>
             )}
           </div>
