@@ -1,6 +1,5 @@
 // Libraries
 import PropTypes from 'prop-types';
-import { useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
 import { Streamdown } from 'streamdown';
@@ -13,15 +12,6 @@ import { useTheme } from 'next-themes';
 import { EVENT_CONFIG, VITAL_EVENTS_GROUPS } from '../../constants';
 
 function ToolStepTrigger({ title }) {
-  const spanRef = useRef(null);
-  const [isTruncated, setIsTruncated] = useState(false);
-
-  const handleMouseEnter = () => {
-    if (spanRef.current) {
-      setIsTruncated(spanRef.current.scrollWidth > spanRef.current.offsetWidth);
-    }
-  };
-
   const trigger = (
     <AccordionPrimitive.Trigger
       className={cn(
@@ -30,18 +20,15 @@ function ToolStepTrigger({ title }) {
         'text-sm font-medium text-foreground',
         '[&[data-state=open]_.chevron-icon]:rotate-180'
       )}
-      onMouseEnter={handleMouseEnter}
     >
       <div className="flex items-center gap-2 px-3 py-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 min-w-0">
-        <span ref={spanRef} className="truncate">
-          {title}
-        </span>
+        <span className="truncate">{title}</span>
         <ChevronDown className="chevron-icon h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-300 stroke-[2.5]" />
       </div>
     </AccordionPrimitive.Trigger>
   );
 
-  if (!isTruncated) {
+  if (title.length <= 50) {
     return trigger;
   }
 
@@ -137,7 +124,7 @@ export function ChatStatusAccordion({
                       className="border-none"
                     >
                       <AccordionPrimitive.Header className="flex">
-                        <ToolStepTrigger title={step.title || `Step ${index + 1}`} />
+                        {<ToolStepTrigger title={step.title || `Step ${index + 1}`} />}
                       </AccordionPrimitive.Header>
                       <AccordionPrimitive.Content className="overflow-hidden text-sm transition-all duration-300 ease-in-out data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
                         <div className="pb-3 text-foreground/70 dark:text-foreground/80 min-w-0 overflow-x-auto">
