@@ -11,6 +11,7 @@ import { delCollnsNdInvalQry, handleInput } from '../utils/form-utils';
 import Text from '@/components/ui/text';
 import { useMemo, useState } from 'react';
 import { queryClient } from '@/lib/queryUtils';
+import { useTranslation } from 'react-i18next';
 
 export default function FileListHeader() {
   const dispatch = useDispatch();
@@ -39,6 +40,8 @@ export default function FileListHeader() {
     };
   }, [tableData]);
 
+    const { t } = useTranslation('knowledgeHub', { keyPrefix: 'table.actionBtns' });
+  
   return (
     <Flex className="justify-between items-center">
       {isDelMany && (
@@ -123,7 +126,7 @@ export default function FileListHeader() {
                 variant="destructive"
                 size="sm"
               >
-                <span>Delete Selected</span>
+                <span>{t('deleteSeclected', 'Delete Selected')}</span>
               </Button>
             ) : (
               <DropZone

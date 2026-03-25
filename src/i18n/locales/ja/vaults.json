@@ -11,5 +11,22 @@
   "deleteDialogSecretKey": "シークレットキー: {{key}}",
   "deleteDialogConfirm": "削除",
   "deleteDialogCancel": "キャンセル",
-  "deleteErrorToast": "ボールトキーの削除に失敗しました。"
+  "deleteErrorToast": "ボールトキーの削除に失敗しました。",
+  "table": {
+    "thead": {
+      "keyName": "キー名",
+      "value": "価値",
+      "referenceId": "参照ID",
+      "secreteType": "分泌物の種類",
+      "createdOn": "作成日",
+      "action": "アクション"
+    },
+    "actionBtns": {
+      "edit": "編集",
+      "delete": "消去"
+    },
+    "toast": {
+      "valueCopied": "コピーされた値"
+    }
+  }
 }

@@ -60,6 +60,7 @@ import jaInvoiceReports from './locales/ja/invoice-reports.json';
 import jaInvoiceCurrencyRates from './locales/ja/invoice-currency-rates.json';
 import jaInvoiceAdvancePayments from './locales/ja/invoice-advance-payments.json';
 import jaInvoiceCommon from './locales/ja/invoice-common.json';
+import jaConnection from './locales/ja/connection.json';
 
 // Language resources configuration
 const resources = {
@@ -122,6 +123,7 @@ const resources = {
     'invoice-currency-rates': jaInvoiceCurrencyRates,
     'invoice-advance-payments': jaInvoiceAdvancePayments,
     'invoice-common': jaInvoiceCommon,
+    'connection': jaConnection
   },
 };
 

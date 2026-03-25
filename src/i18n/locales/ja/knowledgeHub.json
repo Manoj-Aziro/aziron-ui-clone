@@ -54,5 +54,27 @@
     "fileRequired": "少なくとも1つのファイルを選択してください",
     "fileTooLarge": "ファイルが大きすぎます",
     "invalidFileType": "無効なファイルタイプです"
+  },
+  "table": {
+    "thead": {
+      "name": "ナレッジハブ名",
+      "provider": "プロバイダー",
+      "noOfCollections": "コレクション数",
+      "createdOn": "作成日",
+      "action": "アクション"
+    },
+    "actionBtns": {
+      "edit": "編集",
+      "delete": "消去",
+      "deleteSeclected": "選択したものを削除",
+      "addKnowlegeHub": "ナレッジハブを追加",
+      "deleteDialog": {
+        "title": "ナレッジハブを削除する",
+        "desc1": "このナレッジ ハブを削除してもよろしいですか?",
+        "desc2": "この操作は元に戻すことができません。",
+        "desc3": "ナレッジハブ名:",
+        "deleteBtn": "消去"
+      }
+    }
   }
 }
