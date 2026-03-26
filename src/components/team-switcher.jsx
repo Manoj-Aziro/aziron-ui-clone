@@ -41,7 +41,7 @@ export function TeamSwitcher({ azironName, logoClass = 'h-8 w-8' }) {
             alt="Aziron logo"
             className={cn(logoClass, 'transition-all duration-300')}
           />
-          {showLabel && <img src={logoLabel} alt="Aziron label" className="h-6 w-17" />}
+          {showLabel && <img src={logoLabel} alt="Aziron label" className="h-6 w-[100px]" />}
         </button>
       </SidebarMenuItem>
     </SidebarMenu>
