@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Copyright, Eye, EyeOff } from 'lucide-react';
-import azironGroupedLogo from '@/assets/svg/aziron-logo-animated.svg';
+import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 
 import azironLabelWhite from '@/assets/svg/aziron-label-white.svg';
 import { TeamSwitcher } from './team-switcher';
@@ -41,7 +41,7 @@ export function LoginForm({
 
   return (
     <div className={cn('flex flex-col gap-2 ', className)} {...props}>
-      <TeamSwitcher azironName={azironName} align="center" />
+      <TeamSwitcher azironName={azironName} logoClass="h-10 w-10" />
       <div className="flex-1 w-full">
         <Card className="bg-white hover:bg-white text-black px-2 rounded-2xl w-full max-w-lg md:max-w-3xl lg:max-w-4xl xl:max-w-5xl mx-auto">
           {isSubmitting ? (
