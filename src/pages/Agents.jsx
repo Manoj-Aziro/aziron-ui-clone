@@ -5,7 +5,7 @@ import { IconDotsVertical, IconFolderCode } from '@tabler/icons-react';
 
 import { AgentIcon } from '@/components/agent-icon';
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
-import { useAgentSidebar } from '@/components/app-layout';
+import { useAgentSidebar } from '@/components/app-layout/useAgentSidebar';
 import SuspenseWithErrBry from '@/components/suspense-with-err-bry';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -98,7 +98,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
         // include a transparent border by default so hover/selected borders don't shift layout
         'min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary',
         onSelect &&
-          'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         isSelected && 'shadow-lg ring-1 ring-ring bg-sidebar'
       )}
     >

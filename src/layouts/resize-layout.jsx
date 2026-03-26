@@ -1,4 +1,4 @@
-import { useAgentSidebar } from '@/components/app-layout';
+import { useAgentSidebar } from '@/components/app-layout/useAgentSidebar';
 import {
   AGNT_CHAT_PAN_STAT,
   ZERO,
@@ -37,12 +37,12 @@ function ResizableLayout({ children, className, ...props }) {
     // intercept history API changes (pushState/replaceState)
     const origPush = window.history.pushState;
     const origReplace = window.history.replaceState;
-    window.history.pushState = function (...args) {
+    window.history.pushState = function(...args) {
       const ret = origPush.apply(this, args);
       window.dispatchEvent(new Event('locationchange'));
       return ret;
     };
-    window.history.replaceState = function (...args) {
+    window.history.replaceState = function(...args) {
       const ret = origReplace.apply(this, args);
       window.dispatchEvent(new Event('locationchange'));
       return ret;

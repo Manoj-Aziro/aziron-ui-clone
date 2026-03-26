@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
-import { useAgentSidebar } from '@/components/app-layout';
+import { useAgentSidebar } from '@/components/app-layout/useAgentSidebar';
 import FlowBuilder from '@/components/flow-builder/FlowBuilder';
 import { Card, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -452,10 +452,10 @@ function FlowCard({ flow, handleOpenFlow }) {
           {t('card.stepsCount', { count: flow.nodes?.length || 0 })} • {t('card.updated')}{' '}
           {flow.updated_at || flow.updatedAt
             ? new Date(flow.updated_at || flow.updatedAt).toLocaleDateString('en-GB', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-              })
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+            })
             : 'N/A'}
         </span>
       </CardFooter>

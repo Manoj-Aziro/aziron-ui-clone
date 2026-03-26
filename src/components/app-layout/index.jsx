@@ -1,55 +1,17 @@
-import {
-  Fragment,
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from '@/components/ui/breadcrumb';
+import AppBreadcrumbs from './Breadcrumbs';
 
 import { SidebarLeft } from '@/components/sidebar-left';
 import KnowledgeHubInitial from '@/components/knowledge-hub/KnowledgeHub';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { useBreadcrumbs } from '@/hooks/useBreadcrumbs';
-
-const AgentSidebarContext = createContext(null);
-
-export function useAgentSidebar() {
-  const context = useContext(AgentSidebarContext);
-
-  if (context === null) {
-    if (import.meta.env?.DEV) {
-      console.warn('useAgentSidebar called without AppLayout provider context.');
-    }
-
-    return {
-      selectedAgent: null,
-      isAgentSidebarOpen: false,
-      selectAgent: () => {},
-      clearAgentSelection: () => {},
-      openCreateAgentDialog: () => {},
-      rightSidebarContainerRef: { current: null },
-      leftSidebarOpen: true,
-      setLeftSidebarOpen: () => {},
-    };
-  }
-
-  return context;
-}
+import LanguageSelect from './LanguageSelect';
+import { AgentSidebarContext } from './useAgentSidebar';
 
 export function AppLayout({ children }) {
   const location = useLocation();
@@ -134,50 +96,27 @@ export function AppLayout({ children }) {
         onOpenChange={setLeftSidebarOpen}
       >
         <SidebarLeft />
+
         <SidebarInset className={cn('min-h-0 overflow-hidden')}>
           <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
             <header className="flex items-center gap-2 border-b px-4 py-2">
               <div className="flex flex-1 items-center gap-3">
                 <SidebarCollapseToggle />
+
                 <div className="flex flex-1 flex-col gap-1">
-                  <Breadcrumb>
-                    <BreadcrumbList>
-                      {breadcrumbItems?.map((item, index) => {
-                        const key = `${item.title}-${index}`;
-                        const isLast = index === breadcrumbItems.length - 1;
-
-                        return (
-                          <Fragment key={key}>
-                            <BreadcrumbItem>
-                              {isLast ? (
-                                <BreadcrumbPage>{item.title}</BreadcrumbPage>
-                              ) : item.href ? (
-                                <Link
-                                  to={item.href}
-                                  className="text-muted-foreground hover:underline"
-                                >
-                                  {item.title}
-                                </Link>
-                              ) : (
-                                <span className="text-muted-foreground">{item.title}</span>
-                              )}
-                            </BreadcrumbItem>
-
-                            {!isLast && <BreadcrumbSeparator />}
-                          </Fragment>
-                        );
-                      })}
-                    </BreadcrumbList>
-                  </Breadcrumb>
+                  <AppBreadcrumbs items={breadcrumbItems} />
                 </div>
               </div>
-              <div className="flex items-center gap-2">{/* <ThemeToggle /> */}</div>
+
+              <LanguageSelect />
             </header>
+
             <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
               <div className="flex-1 overflow-y-auto">{content}</div>
             </div>
           </div>
         </SidebarInset>
+
         <div ref={rightSidebarContainerRef} className={rightSidebarContainerClassName} />
       </SidebarProvider>
 

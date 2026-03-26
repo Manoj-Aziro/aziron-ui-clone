@@ -6,7 +6,6 @@ import { ChevronRight, History } from 'lucide-react';
 import { useDispatch } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useAgentSidebar } from './app-layout';
 import StateRenderer from './state-renderer';
 import {
   SidebarGroup,
@@ -20,6 +19,7 @@ import {
   useSidebar,
 } from './ui/sidebar';
 import { getAndProcessConvHistory, handleHistorySelect } from '@/lib/conv-hist-utils';
+import { useAgentSidebar } from './app-layout/useAgentSidebar';
 
 export default function ConvHistory() {
   const { t } = useTranslation('common');

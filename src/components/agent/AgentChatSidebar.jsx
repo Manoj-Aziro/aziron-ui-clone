@@ -68,7 +68,7 @@ import {
 } from '@/utils/conversation-util';
 import { VITAL_EVENTS_GROUPS } from '../../constants';
 import LoadingMessage from '../LoadingMessage';
-import { useAgentSidebar } from '../app-layout';
+import { useAgentSidebar } from '../app-layout/useAgentSidebar';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -616,23 +616,23 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
           // Reconstruct File objects from file attachments if they exist
           const files = hasFiles
             ? fileAttachments
-                .map((attachment) => {
-                  // If we have base64 data, convert it back to a File object
-                  if (attachment.data) {
-                    // Convert base64 to blob
-                    const byteString = window.atob(attachment.data.split(',')[1]);
-                    const mimeString = attachment.data.split(',')[0].split(':')[1].split(';')[0];
-                    const ab = new ArrayBuffer(byteString.length);
-                    const ia = new Uint8Array(ab);
-                    for (let i = 0; i < byteString.length; i++) {
-                      ia[i] = byteString.charCodeAt(i);
-                    }
-                    const blob = new Blob([ab], { type: mimeString });
-                    return new File([blob], attachment.name, { type: attachment.type });
+              .map((attachment) => {
+                // If we have base64 data, convert it back to a File object
+                if (attachment.data) {
+                  // Convert base64 to blob
+                  const byteString = window.atob(attachment.data.split(',')[1]);
+                  const mimeString = attachment.data.split(',')[0].split(':')[1].split(';')[0];
+                  const ab = new ArrayBuffer(byteString.length);
+                  const ia = new Uint8Array(ab);
+                  for (let i = 0; i < byteString.length; i++) {
+                    ia[i] = byteString.charCodeAt(i);
                   }
-                  return null;
-                })
-                .filter(Boolean)
+                  const blob = new Blob([ab], { type: mimeString });
+                  return new File([blob], attachment.name, { type: attachment.type });
+                }
+                return null;
+              })
+              .filter(Boolean)
             : null;
 
           // Send the previous user message as a new message with files if they existed
@@ -1227,8 +1227,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                         )}
                                         {(fileObj.status === 'uploaded' ||
                                           fileObj.status === 'completed') && (
-                                          <Check className="h-4 w-4 text-green-500" />
-                                        )}
+                                            <Check className="h-4 w-4 text-green-500" />
+                                          )}
                                         {fileObj.status === 'error' && (
                                           <AlertCircle className="h-4 w-4 text-red-500" />
                                         )}
