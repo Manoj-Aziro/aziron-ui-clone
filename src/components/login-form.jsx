@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Copyright, Eye, EyeOff } from 'lucide-react';
-import azironGroupedLogo from '@/assets/svg/aziron-logo-animated.svg';
+import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 
 import azironLabelWhite from '@/assets/svg/aziron-label-white.svg';
 import { TeamSwitcher } from './team-switcher';

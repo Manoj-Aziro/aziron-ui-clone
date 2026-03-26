@@ -257,7 +257,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   return (
     <>
       <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar" {...props}>
-        <SidebarHeader className="px-0 pt-0">
+        <SidebarHeader className="px-0 py-0">
           <TeamSwitcher />
         </SidebarHeader>
 

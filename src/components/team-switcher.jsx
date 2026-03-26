@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 
 import azironLabelDark from '@/assets/svg/aziron-label-dark.svg';
 import azironLabelWhite from '@/assets/svg/aziron-label-white.svg';
-import azironGroupedLogo from '@/assets/svg/aziron-logo-animated.svg';
+import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { cn } from '@/lib/utils';
 import { SidebarMenu, SidebarMenuItem, useSidebar } from './ui/sidebar';
 
@@ -35,7 +35,7 @@ export function TeamSwitcher({ azironName, align = 'start' }) {
           type="button"
           onClick={handleNavigateHome}
           className={cn(
-            'flex items-center gap-4 rounded-none border-0 bg-transparent text-left text-base font-semibold text-foreground outline-none transition-all duration-300 hover:bg-transparent focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 cursor-pointer',
+            'flex items-center gap-4 rounded-none border-0 bg-transparent text-left text-base font-semibold text-foreground outline-none transition-all duration-300 hover:bg-transparent focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 cursor-pointer py-1',
             isCentered
               ? 'justify-center px-0 py-2 w-auto'
               : isCollapsed
@@ -49,8 +49,8 @@ export function TeamSwitcher({ azironName, align = 'start' }) {
             src={azironGroupedLogo}
             alt="Aziron logo"
             className={cn(
-              'h-10 w-10 transition-all duration-300',
-              isCollapsed && !isMobile && 'h-12 w-12'
+              'h-12 w-12 transition-all duration-300',
+              isCollapsed && !isMobile && 'h-8 w-10'
             )}
           />
           {showLabel && <img src={logoLabel} alt="Aziron label" className="h-8 w-2/4" />}
