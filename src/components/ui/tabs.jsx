@@ -5,21 +5,20 @@ import { cn } from '@/lib/utils';
 
 const Tabs = TabsPrimitive.Root;
 
-function TabsList({ ref, className, ...props }) {
-  return (
-    <TabsPrimitive.List
-      ref={ref}
-      className={cn(
-        'inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground',
-        className
-      )}
-      {...props}
-    />
-  );
+function TabsList({ ref, className, variant = 'pill', ...props }) {
+  const baseClasses =
+    variant === 'line'
+      ? 'inline-flex h-9 items-center justify-start border-b border-border text-muted-foreground gap-2'
+      : 'inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground';
+
+  return <TabsPrimitive.List ref={ref} className={cn(baseClasses, className)} {...props} />;
 }
 
 TabsList.displayName = TabsPrimitive.List.displayName;
-TabsList.propTypes = { className: PropTypes.string };
+TabsList.propTypes = {
+  className: PropTypes.string,
+  variant: PropTypes.oneOf(['pill', 'line']),
+};
 
 function TabsTrigger({ ref, className, ...props }) {
   return (

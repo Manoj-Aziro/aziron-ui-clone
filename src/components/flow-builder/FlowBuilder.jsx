@@ -95,6 +95,8 @@ function FlowBuilderCanvas({
   onExecute,
   onSelectedVersionChange,
   onHeaderConfigChange,
+  onSelectedNodeChange,
+  onFlowContextChange,
 }) {
   // Debug refs to avoid stale closure
   const debugNodesRef = useRef([]);
@@ -112,6 +114,12 @@ function FlowBuilderCanvas({
   const [addBranchMode, setAddBranchMode] = useState(null); // { nodeId, direction: 'left' | 'right' }
   const [selectedNode, setSelectedNode] = useState(null);
   const [agentSearch, setAgentSearch] = useState('');
+
+  useEffect(() => {
+    if (typeof onSelectedNodeChange === 'function') {
+      onSelectedNodeChange(selectedNode);
+    }
+  }, [selectedNode, onSelectedNodeChange]);
 
   // Use custom hooks for data fetching
   const { agents, isLoading: isLoadingAgents, error: agentError } = useAgents();
@@ -327,6 +335,12 @@ function FlowBuilderCanvas({
   // Node status sync hook
   const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
     useFlowNodeSync({ flowExecution, setNodes, setSelectedNode });
+
+  useEffect(() => {
+    if (typeof onSelectedNodeChange === 'function') {
+      onSelectedNodeChange(selectedNode);
+    }
+  }, [selectedNode, onSelectedNodeChange]);
 
   const flowVersionLabel = useMemo(() => {
     if (!flowId) {
@@ -721,6 +735,17 @@ function FlowBuilderCanvas({
     },
     [setNodes]
   );
+
+  useEffect(() => {
+    if (typeof onFlowContextChange !== 'function') {
+      return;
+    }
+
+    onFlowContextChange({
+      currentExecutingNode,
+      onUpdateNode: handleUpdateNode,
+    });
+  }, [currentExecutingNode, handleUpdateNode, onFlowContextChange]);
 
   const handleAddBranchSelection = useCallback(
     (type, itemData = null) => {
@@ -1417,15 +1442,6 @@ function FlowBuilderCanvas({
           isDebugMode={isDebugMode}
         />
 
-        <FlowNodeDetailsSidebar
-          selectedNode={selectedNode}
-          currentExecutingNode={currentExecutingNode}
-          onClose={() => setSelectedNode(null)}
-          nodes={nodes}
-          edges={edges}
-          onUpdateNode={handleUpdateNode}
-        />
-
         <section className="flow-builder__workspace">
           {runningNodeId && (
             <div className="flow-builder__execution-strip">
@@ -1556,6 +1572,8 @@ export default function FlowBuilder({
   onExecute,
   onSelectedVersionChange,
   onHeaderConfigChange,
+  setSelectedNode,
+  onFlowContextChange,
 }) {
   return (
     <ReactFlowProvider>
@@ -1568,6 +1586,8 @@ export default function FlowBuilder({
         onExecute={onExecute}
         onSelectedVersionChange={onSelectedVersionChange}
         onHeaderConfigChange={onHeaderConfigChange}
+        onSelectedNodeChange={setSelectedNode}
+        onFlowContextChange={onFlowContextChange}
       />
     </ReactFlowProvider>
   );

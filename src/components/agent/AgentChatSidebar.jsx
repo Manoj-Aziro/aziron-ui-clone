@@ -329,7 +329,14 @@ const scrollContainerToChild = ({
   return true;
 };
 
-export function AgentChatSidebar({ agent, onClose, ...props }) {
+export function AgentChatSidebar({
+  agent,
+  onClose,
+  selectedNode,
+  currentExecutingNode,
+  handleUpdateNode,
+  ...props
+}) {
   const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
   const isMob = useIsMobile(1024);
 
@@ -1268,6 +1275,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             headerActions={headerActions}
             showHeader={!isFlowContext}
             floatingCloseIcon={isFlowContext}
+            selectedNode={selectedNode}
+            currentExecutingNode={currentExecutingNode}
+            handleUpdateNode={handleUpdateNode}
             {...props}
           >
             <div className="flex h-full [container-type:size] [container-style:height]">

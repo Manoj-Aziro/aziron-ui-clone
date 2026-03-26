@@ -122,6 +122,12 @@ function Flows() {
   const [executeMenuOpen, setExecuteMenuOpen] = useState(false);
   const { setHeaderRightContent, setBreadcrumbOverride } = useHeaderActions();
   const autoOpenedFlowChatRef = useRef(null);
+  const [selectedNode, setSelectedNode] = useState(null);
+  const [flowContext, setFlowContext] = useState(null);
+
+  const handleSelectedNodeChange = (node) => {
+    setSelectedNode(node);
+  };
 
   const isCreatePage = location.pathname === '/create-flow';
   const isEditPage = !isCreatePage && flowId;
@@ -526,19 +532,27 @@ function Flows() {
                 onExecute={handleFlowExecute}
                 onSelectedVersionChange={handleSelectedVersionChange}
                 onHeaderConfigChange={setFlowHeaderConfig}
+                setSelectedNode={handleSelectedNodeChange}
+                onFlowContextChange={setFlowContext}
               />
             </Card>
           </section>
         </ResizableLayout.LeftPanel>
 
         {isFlowSidebarOpen && (
-          <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)} className="flex">
+          <ResizableLayout.RightPanel
+            isSelectedAgent={Boolean(selectedAgent)}
+            className="flex h-full"
+          >
             <AgentChatSidebar
               key={selectedAgent.id}
               agent={selectedAgent}
               onClose={clearAgentSelection}
               showExpandToggle={false}
               className="flex"
+              selectedNode={selectedNode}
+              currentExecutingNode={flowContext?.currentExecutingNode}
+              handleUpdateNode={flowContext?.onUpdateNode}
             />
           </ResizableLayout.RightPanel>
         )}

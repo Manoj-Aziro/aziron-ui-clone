@@ -11,6 +11,7 @@ import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
+import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 
 const SAFARI_UA_EXCLUSION_PATTERN = /(Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|SamsungBrowser)/i;
 
@@ -69,9 +70,9 @@ function LandingView({
     <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-4 lg:px-8">
       <div className="relative z-10 flex w-full max-w-4xl flex-col items-center gap-4 text-center">
         <div className="space-y-4">
+          <img src={azironGroupedLogo} alt="Aziron logo" className="h-[100px] w-[100px] mx-auto" />
           <h1 className="text-3xl text-foreground">{`Good Day, ${fullName || 'there'}`}</h1>
         </div>
-
         <form onSubmit={onSubmit} className="w-full max-w-2xl">
           <div className="relative rounded-2xl gradient-border-ring bg-background/50 p-4 backdrop-blur-sm focus-within:ring-1 focus-within:ring-ring">
             <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">

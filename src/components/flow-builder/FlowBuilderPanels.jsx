@@ -225,7 +225,6 @@ export const FlowExecutionSidebar = memo(function FlowExecutionSidebar({
       className="flow-builder__sidebar"
       style={{
         left: 0,
-        width: '304px',
         borderRight: '1px solid var(--flow-border-color)',
         overflowY: 'auto',
         maxHeight: '100vh',
@@ -332,9 +331,6 @@ FlowExecutionSidebar.defaultProps = {
 export const FlowNodeDetailsSidebar = memo(function FlowNodeDetailsSidebar({
   selectedNode,
   currentExecutingNode,
-  onClose,
-  nodes,
-  edges,
   onUpdateNode,
 }) {
   if (!selectedNode && !currentExecutingNode) {
@@ -351,22 +347,7 @@ export const FlowNodeDetailsSidebar = memo(function FlowNodeDetailsSidebar({
     >
       {selectedNode ? (
         <>
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            className="absolute right-4 top-4 z-20 h-8 w-8 rounded-xl border border-border/70 bg-background/90 text-muted-foreground shadow-sm backdrop-blur hover:bg-accent/70 hover:text-foreground"
-            onClick={onClose}
-            aria-label="Close node details"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-          <NodeConfigPanel
-            node={selectedNode}
-            nodes={nodes}
-            edges={edges}
-            onUpdateNode={onUpdateNode}
-          />
+          <NodeConfigPanel node={selectedNode} onUpdateNode={onUpdateNode} />
         </>
       ) : (
         <div className="p-4">
@@ -382,12 +363,14 @@ FlowNodeDetailsSidebar.propTypes = {
   selectedNode: PropTypes.object,
   currentExecutingNode: PropTypes.object,
   onClose: PropTypes.func.isRequired,
-  nodes: PropTypes.array.isRequired,
-  edges: PropTypes.array.isRequired,
+  nodes: PropTypes.array,
+  edges: PropTypes.array,
   onUpdateNode: PropTypes.func.isRequired,
 };
 
 FlowNodeDetailsSidebar.defaultProps = {
   selectedNode: null,
   currentExecutingNode: null,
+  nodes: [],
+  edges: [],
 };
