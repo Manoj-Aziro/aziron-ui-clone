@@ -56,6 +56,7 @@ export function NavMain({ items }) {
           key={group.label ?? index}
           className={cn(
             'p-0',
+            isCollapsed && 'pt-3',
             showLabels && (group.label === 'PLATFORM' ? 'mt-2' : index > 0 ? 'mt-2' : null)
           )}
         >

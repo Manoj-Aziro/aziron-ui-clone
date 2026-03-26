@@ -334,7 +334,7 @@ export default function OverdueInvoices() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-lg border bg-card p-6">
           <p className="text-sm text-muted-foreground">Total Overdue Invoices</p>
-          <p className="text-3xl font-bold mt-2">{overdueInvoices.length}</p>
+          <p className="text-3xl font-bold mt-2">{overduePagination.total}</p>
         </div>
 
         <div className="rounded-lg border bg-card p-6">
