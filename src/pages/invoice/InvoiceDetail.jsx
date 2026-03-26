@@ -593,14 +593,14 @@ export default function InvoiceDetail() {
                 </div>
                 <div>
                   <span className="text-sm text-muted-foreground">Credit Note Impact</span>
+                  <p className="text-2xl font-semibold text-blue-600 mt-1">
+                    <CurrencyDisplay amount={totalCreditImpact} currency={invoice.currency} />
+                  </p>
                   <p className="text-xs text-muted-foreground mt-1">
                     Base {invoice.currency} {totalCreditedAmount.toFixed(2)}
                     {creditGstImpact > 0
                       ? ` + GST ${invoice.currency} ${creditGstImpact.toFixed(2)}`
                       : ''}
-                  </p>
-                  <p className="text-2xl font-semibold text-blue-600 mt-1">
-                    <CurrencyDisplay amount={totalCreditImpact} currency={invoice.currency} />
                   </p>
                 </div>
                 <div>
