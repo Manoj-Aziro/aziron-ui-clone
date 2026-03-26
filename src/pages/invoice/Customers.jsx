@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Plus, Edit, ChevronsUpDown, Search } from 'lucide-react';
+import { Plus, Edit, ChevronsUpDown, Search, Download, Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -71,7 +71,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { useCrudDialogState } from '@/hooks/useCrudDialogState';
 import { toTrimmedString, toIsoDateStart, toInputDate } from './shared/formValueTransforms';
-import CsvExportButton from '@/components/ui/CSVExportButton';
+import * as invoiceApi from '@/services/invoiceApiService';
+import { generateCsv, downloadCsv } from '@/utils/csvHelper';
 
 const columnHelper = createColumnHelper();
 const CUSTOMER_CURRENCY_OPTIONS = INVOICE_CURRENCY_OPTIONS.map((currency) => ({
@@ -196,6 +197,7 @@ export default function Customers() {
     pageIndex: 0,
     pageSize: pagination.limit,
   });
+  const [exportCsvLoading, setExportCsvLoading] = useState(false);
   const {
     isDialogOpen,
     isEditMode,
@@ -238,22 +240,45 @@ export default function Customers() {
     return () => clearTimeout(handler);
   }, [customerSearch]);
 
-  // Create normalized CSV data from customers (don't touch original customers data)
-  const csvData = useMemo(() => {
-    return (customers || []).map((customer) => {
-      const currencies = getCustomerCurrencies(customer);
+  const buildCustomerCsvRow = (customer) => {
+    const currencies = getCustomerCurrencies(customer);
 
-      return {
-        Name: customer.name || '',
-        BillingBook: customer.billing_book || '',
-        Division: customer.division || '',
-        TeamCategory: customer.team_category || '',
-        Currencies: currencies.length ? currencies.join(', ') : '',
-        Email: customer.primary_contact_email || customer.email || '',
-        Status: customer.status === 'active' ? 'Active' : 'Inactive',
-      };
-    });
-  }, [customers]);
+    return {
+      Name: customer.name || '',
+      BillingBook: customer.billing_book || '',
+      Division: customer.division || '',
+      TeamCategory: customer.team_category || '',
+      Currencies: currencies.length ? currencies.join(', ') : '',
+      Email: customer.primary_contact_email || customer.email || '',
+      Status: customer.status === 'active' ? 'Active' : 'Inactive',
+    };
+  };
+
+  const handleExportCustomersCsv = useCallback(async () => {
+    setExportCsvLoading(true);
+
+    try {
+      const response = await invoiceApi.getCustomers();
+      const exportCustomers = Array.isArray(response)
+        ? response
+        : Array.isArray(response?.data)
+          ? response.data
+          : [];
+
+      if (exportCustomers.length === 0) {
+        toast.info('No customers found for export.');
+        return;
+      }
+
+      const rows = exportCustomers.map(buildCustomerCsvRow);
+      const csv = generateCsv(rows);
+      downloadCsv(csv, 'customers.csv');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to export customers'));
+    } finally {
+      setExportCsvLoading(false);
+    }
+  }, []);
 
   const hasCustomerSearch = Boolean(debouncedCustomerSearch);
 
@@ -469,7 +494,23 @@ export default function Customers() {
               <Plus className="mr-2 h-4 w-4" />
               Add Customer
             </Button>
-            <CsvExportButton data={csvData} filename="customers.csv" />
+            <Button
+              variant="outline"
+              onClick={handleExportCustomersCsv}
+              disabled={exportCsvLoading}
+            >
+              {exportCsvLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Preparing CSV
+                </>
+              ) : (
+                <>
+                  <Download className="h-4 w-4 mr-2" />
+                  Export CSV
+                </>
+              )}
+            </Button>
           </>
         }
       />

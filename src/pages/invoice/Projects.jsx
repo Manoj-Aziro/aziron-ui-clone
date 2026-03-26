@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Plus, Edit, Check, X, Search } from 'lucide-react';
+import { Plus, Edit, Check, X, Search, Download, Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -78,7 +78,8 @@ import {
   toIsoDateStart,
   toInputDate,
 } from './shared/formValueTransforms';
-import CsvExportButton from '@/components/ui/CSVExportButton';
+import * as invoiceApi from '@/services/invoiceApiService';
+import { generateCsv, downloadCsv } from '@/utils/csvHelper';
 
 const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
@@ -213,6 +214,7 @@ export default function Projects() {
     pageIndex: 0,
     pageSize: pagination.limit,
   });
+  const [exportCsvLoading, setExportCsvLoading] = useState(false);
   const {
     isDialogOpen,
     isEditMode,
@@ -260,25 +262,49 @@ export default function Projects() {
     const customer = customers.find((c) => c.id === customerId);
     return customer?.name || '';
   };
+  
+  const buildProjectCsvRow = (project) => {
+    const customerName = project.customer?.name || getCustomerNameById(project.customer_id);
+    const billingType =
+      project.billing_type === 'time_and_material' ? 'Time & Material' : 'Fixed Price';
+    const gstDisplay = project.gst_applicable ? `Yes (${project.gst_percentage || 0}%)` : 'No';
 
-  const csvData = useMemo(() => {
-    return (projects || []).map((project) => {
-      const customerName = project.customer?.name || getCustomerNameById(project.customer_id);
-      const billingType =
-        project.billing_type === 'time_and_material' ? 'Time & Material' : 'Fixed Price';
-      const gstDisplay = project.gst_applicable ? `Yes (${project.gst_percentage || 0}%)` : 'No';
+    return {
+      ProjectName: project.name || '',
+      Code: project.project_code || '',
+      Customer: customerName,
+      BillingType: billingType,
+      GST: gstDisplay,
+      CreditPeriodDays: project.credit_period_days || '',
+      Status: normalizeProjectStatus(project),
+    };
+  };
 
-      return {
-        ProjectName: project.name || '',
-        Code: project.project_code || '',
-        Customer: customerName,
-        BillingType: billingType,
-        GST: gstDisplay,
-        CreditPeriodDays: project.credit_period_days || '',
-        Status: normalizeProjectStatus(project),
-      };
-    });
-  }, [projects, customers]);
+  const handleExportProjectsCsv = useCallback(async () => {
+    setExportCsvLoading(true);
+
+    try {
+      const response = await invoiceApi.getProjects();
+      const exportProjects = Array.isArray(response?.data)
+        ? response.data
+        : Array.isArray(response)
+          ? response
+          : [];
+
+      if (exportProjects.length === 0) {
+        toast.info('No projects found for export.');
+        return;
+      }
+
+      const rows = exportProjects.map(buildProjectCsvRow);
+      const csv = generateCsv(rows);
+      downloadCsv(csv, 'projects.csv');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to export projects'));
+    } finally {
+      setExportCsvLoading(false);
+    }
+  }, []);
 
   const hasProjectSearch = Boolean(debouncedProjectSearch);
 
@@ -541,7 +567,23 @@ export default function Projects() {
               <Plus className="mr-2 h-4 w-4" />
               Add Project
             </Button>
-            <CsvExportButton data={csvData} filename="projects.csv" />
+            <Button
+              variant="outline"
+              onClick={handleExportProjectsCsv}
+              disabled={exportCsvLoading}
+            >
+              {exportCsvLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Preparing CSV
+                </>
+              ) : (
+                <>
+                  <Download className="h-4 w-4 mr-2" />
+                  Export CSV
+                </>
+              )}
+            </Button>
           </>
         }
       />
