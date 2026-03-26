@@ -213,11 +213,12 @@ export default function InvoiceCreate() {
 
     // GST
     const applyGst = selectedProject?.gst_applicable ?? false;
-    const gstPercentage = parseDecimalInputOrZero(
+    const gstDecimal = parseDecimalInputOrZero(
       selectedProject?.gst_percentage,
       MONEY_INPUT_OPTIONS
     );
-    const gstAmount = applyGst ? Math.round(saleValue * (gstPercentage / 100) * 100) / 100 : 0;
+    const gstAmount = applyGst ? Math.round(saleValue * gstDecimal * 100) / 100 : 0;
+    const gstPercentage = gstDecimal * 100;
 
     // Total Invoice Value = ROUND(Sale Value + GST, 2)
     const totalAmount = Math.round((saleValue + gstAmount) * 100) / 100;
@@ -468,10 +469,10 @@ export default function InvoiceCreate() {
                     <FormField
                       control={form.control}
                       name="invoice_month"
-                      rules={{ required: 'Invoice month is required' }}
+                      rules={{ required: 'Service month is required' }}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Invoice Month *</FormLabel>
+                          <FormLabel>Service Month *</FormLabel>
                           <FormControl>
                             <Input {...field} type="month" />
                           </FormControl>
@@ -585,7 +586,7 @@ export default function InvoiceCreate() {
                     >
                       <span className="font-medium">
                         {selectedProject.gst_applicable
-                          ? `GST Applied — ${selectedProject.gst_percentage ?? 0}% on sale value`
+                          ? `GST Applied — ${totals.gstPercentage.toFixed(2)}% on sale value`
                           : 'No GST on this project'}
                       </span>
                       <span className="ml-auto text-xs opacity-70">
@@ -784,7 +785,7 @@ export default function InvoiceCreate() {
                           <p className="font-medium">{selectedProject?.name}</p>
                         </div>
                         <div>
-                          <span className="text-muted-foreground">Invoice Month:</span>
+                          <span className="text-muted-foreground">Service Month:</span>
                           <p className="font-medium">{watchedValues.invoice_month}</p>
                         </div>
                         {watchedValues.invoiced_until && (
