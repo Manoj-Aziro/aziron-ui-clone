@@ -7,7 +7,7 @@ import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { cn } from '@/lib/utils';
 import { SidebarMenu, SidebarMenuItem, useSidebar } from './ui/sidebar';
 
-export function TeamSwitcher({ azironName, align = 'start' }) {
+export function TeamSwitcher({ azironName, align = 'start', logoClass = 'w-8 w-8' }) {
   const { theme } = useTheme();
   const navigate = useNavigate();
   const sidebar = useSidebar();
@@ -35,13 +35,13 @@ export function TeamSwitcher({ azironName, align = 'start' }) {
           type="button"
           onClick={handleNavigateHome}
           className={cn(
-            'flex items-center gap-4 rounded-none border-0 bg-transparent text-left text-base font-semibold text-foreground outline-none transition-all duration-300 hover:bg-transparent focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 cursor-pointer py-1',
+            'flex items-center gap-2 rounded-none border-0 bg-transparent text-left text-base font-semibold text-foreground outline-none transition-all duration-300 hover:bg-transparent focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 cursor-pointer py-1 justify-center',
             isCentered
-              ? 'justify-center px-0 py-2 w-auto'
+              ? 'px-0 py-2 w-auto'
               : isCollapsed
-                ? 'justify-center px-0 w-full'
-                : 'py-2 justify-start w-[100%] px-2',
-            isMobile && !isCentered && 'justify-start px-2 py-2'
+                ? 'px-0 w-full'
+                : 'py-2 w-[100%] px-2',
+            isMobile && !isCentered && 'px-2 py-2'
           )}
           aria-label="Go to dashboard"
         >
@@ -49,11 +49,12 @@ export function TeamSwitcher({ azironName, align = 'start' }) {
             src={azironGroupedLogo}
             alt="Aziron logo"
             className={cn(
-              'h-12 w-12 transition-all duration-300',
+              logoClass,
+              'transition-all duration-300',
               isCollapsed && !isMobile && 'h-8 w-10'
             )}
           />
-          {showLabel && <img src={logoLabel} alt="Aziron label" className="h-8 w-2/4" />}
+          {showLabel && <img src={logoLabel} alt="Aziron label" className="h-6 w-17" />}
         </button>
       </SidebarMenuItem>
     </SidebarMenu>
