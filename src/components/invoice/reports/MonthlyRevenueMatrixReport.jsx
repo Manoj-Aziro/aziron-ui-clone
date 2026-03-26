@@ -220,9 +220,9 @@ function MultiSelectFilter({
 
   const displayAll = useMemo(() => {
     if (optionValues.length === 0) return false;
-    const fullySelected = selectedValues.length === optionValues.length;
+    const fullySelected = optionValues.every((value) => selectedSet.has(value));
     return (selectedValues.length === 0 && showImplicitAll) || fullySelected;
-  }, [optionValues.length, selectedValues.length, showImplicitAll]);
+  }, [optionValues, selectedSet, selectedValues.length, showImplicitAll]);
 
   const selectedLabel = useMemo(() => {
     if (displayAll) return placeholder;
