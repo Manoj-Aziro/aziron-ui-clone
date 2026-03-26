@@ -108,7 +108,7 @@ export function AppLayout({ children }) {
                 </div>
               </div>
 
-              <LanguageSelect />
+              {/* <LanguageSelect /> */}
             </header>
 
             <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
