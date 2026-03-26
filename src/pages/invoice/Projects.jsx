@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Plus, Edit, Check, X, Search, Download, Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
@@ -280,7 +280,7 @@ export default function Projects() {
     };
   };
 
-  const handleExportProjectsCsv = useCallback(async () => {
+  const handleExportProjectsCsv = async () => {
     setExportCsvLoading(true);
 
     try {
@@ -304,7 +304,7 @@ export default function Projects() {
     } finally {
       setExportCsvLoading(false);
     }
-  }, []);
+  };
 
   const hasProjectSearch = Boolean(debouncedProjectSearch);
 
