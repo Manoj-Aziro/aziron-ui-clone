@@ -98,7 +98,6 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
           <p className="text-sm font-semibold text-foreground">
             AVAILABLE TOOLS ({activeTile?.tools?.length || 0})
           </p>
-
           <ToolsList
             activeTile={activeTile}
             // activeTile={memoizedActiveTile}

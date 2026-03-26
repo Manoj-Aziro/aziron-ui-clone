@@ -117,7 +117,6 @@ export function SummaryStep({ wizardState = {}, onEditStep }) {
   const toolsState = wizardState.tools || {};
   const categoryConfigurations = toolsState.categoryConfigurations || {};
   const toolEntries = Object.entries(categoryConfigurations);
-  console.log(wizardState)
   return (
     <div className="space-y-8">
       <div className="space-y-1">
@@ -174,8 +173,10 @@ export function SummaryStep({ wizardState = {}, onEditStep }) {
                       <Database className="h-9 w-9" />
                     </div>
                     <div>
-                      <p className="text-foreground">{data.name}</p>
-                      <p className="text-muted-foreground">{data.collections.length} Files</p>
+                      <p className="text-foreground">{data?.name || 'untitled'}</p>
+                      <p className="text-muted-foreground">
+                        {data?.collections?.length || 0} Files
+                      </p>
                     </div>
                   </div>
                 );
@@ -199,10 +200,7 @@ export function SummaryStep({ wizardState = {}, onEditStep }) {
             ) : (
               <div className="space-y-4">
                 {toolEntries.map(([categoryName, entry]) => (
-                  <div
-                    key={categoryName}
-                    className="rounded-lg border border-border p-2"
-                  >
+                  <div key={categoryName} className="rounded-lg border border-border p-2">
                     <div className="flex flex-col gap-2s">
                       <p className="text-foreground">
                         {entry.categoryLabel || humanizeKey(categoryName)}
@@ -214,8 +212,6 @@ export function SummaryStep({ wizardState = {}, onEditStep }) {
                           : 'tools enabled'}
                       </p>
                     </div>
-
-                    
                   </div>
                 ))}
               </div>

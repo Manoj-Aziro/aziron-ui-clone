@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { ToolCategoryModalContent } from './ToolCategoryModalContent';
 import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import { useMemo } from 'react';
@@ -40,21 +40,29 @@ export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
 
   return (
     <Dialog open={activeTile} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl px-6" bodyClassName="p-0" hideClose={true}>
-        <Button variant="outline" onClick={onClose} className="absolute right-4">
-          close
-        </Button>
-        {/* <DialogContent className="max-w-4xl [container-type:size] overflow-auto lg:overflow-hidden"> */}
-        <DialogHeader>
-          <DialogTitle>{formatLabel(activeTile?.category_name)}</DialogTitle>
-        </DialogHeader>
-        <div className="py-4 overflow-y-auto max-h-[65vh] space-y-4">
-          <ToolCategoryModalContent
-            activeTile={memoizedActiveTile}
-            onFieldChange={onFieldChange}
-            onClose={onClose}
-            formId={formId}
-          />
+      <DialogContent className="max-w-4xl h-[75%] px-6" bodyClassName="p-0">
+        <div className="flex flex-col h-full">
+          <DialogHeader>
+            <DialogTitle>{formatLabel(activeTile?.category_name)}</DialogTitle>
+          </DialogHeader>
+
+          <div className="py-4 space-y-4 flex-1 min-h-0">
+            <ToolCategoryModalContent
+              activeTile={memoizedActiveTile}
+              onFieldChange={onFieldChange}
+              onClose={onClose}
+              formId={formId}
+            />
+          </div>
+
+          <DialogFooter className="pt-2">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" form={formId}>
+              Save configuration
+            </Button>
+          </DialogFooter>
         </div>
       </DialogContent>
     </Dialog>
