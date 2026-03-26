@@ -126,15 +126,15 @@ const DEFAULT_DATA = {
       items: [
         {
           title: 'Invoice Management',
-          url: '/invoices/dashboard',
+          url: '/invoices/list',
           icon: BookText,
           description: 'Manage invoices, payments, and financial reports',
           financeOnly: true,
           items: [
-            {
-              title: 'Dashboard',
-              url: '/invoices/dashboard',
-            },
+            // {
+            //   title: 'Dashboard',
+            //   url: '/invoices/dashboard',
+            // },
             {
               title: 'Customers',
               url: '/invoice-customers',
