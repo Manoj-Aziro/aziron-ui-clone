@@ -186,4 +186,34 @@ describe('BaseNode if_else handles', () => {
     expect(container.querySelector('[data-handleid="approved"]')).not.toBeNull();
     expect(container.querySelector('[data-handleid="rejected"]')).not.toBeNull();
   });
+
+  it('moves branch handles to the side dictated by the connected target', () => {
+    const { container } = render(
+      <ReactFlowProvider>
+        <BaseNode
+          id="approval-node"
+          data={{
+            label: 'Approval',
+            nodeType: 'human_approval',
+            status: 'Idle',
+            showSourceHandle: true,
+            showTargetHandle: true,
+            connectedSourceHandles: ['approved', 'rejected'],
+            branchSourceHandlePositions: {
+              approved: 'left',
+              rejected: 'top',
+            },
+          }}
+          selected={false}
+        />
+      </ReactFlowProvider>
+    );
+
+    expect(
+      container.querySelector('.flow-node__branch-handle--left [data-handleid="approved"]')
+    ).not.toBeNull();
+    expect(
+      container.querySelector('.flow-node__branch-handle--top [data-handleid="rejected"]')
+    ).not.toBeNull();
+  });
 });

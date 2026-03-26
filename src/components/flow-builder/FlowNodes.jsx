@@ -1,5 +1,12 @@
+import { useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { BaseEdge, EdgeLabelRenderer, Handle, Position, getBezierPath } from '@xyflow/react';
+import {
+  BaseEdge,
+  Handle,
+  Position,
+  getBezierPath,
+  useUpdateNodeInternals,
+} from '@xyflow/react';
 import {
   IconBook2,
   IconPlus,
@@ -16,11 +23,30 @@ import { NODE_LIBRARY_MAP } from './node-library';
  */
 import { AgentIcon } from '../agent-icon';
 
-export function BaseNode({ data, selected }) {
+const BRANCH_HANDLE_POSITION_MAP = {
+  right: Position.Right,
+  left: Position.Left,
+  top: Position.Top,
+  bottom: Position.Bottom,
+};
+
+export function BaseNode({ id, data, selected }) {
   const Icon = data.icon || NODE_LIBRARY_MAP[data.nodeType]?.icon || IconBook2;
+  const libraryMeta = NODE_LIBRARY_MAP[data.nodeType] || {};
+  const updateNodeInternals = useUpdateNodeInternals();
   const connectedSourceHandles = new Set(
     Array.isArray(data.connectedSourceHandles) ? data.connectedSourceHandles : []
   );
+  const branchSourceHandlePositions = data.branchSourceHandlePositions || {};
+  const branchHandleSignature = JSON.stringify(branchSourceHandlePositions);
+
+  useEffect(() => {
+    if (!id) {
+      return;
+    }
+
+    updateNodeInternals(id);
+  }, [branchHandleSignature, id, updateNodeInternals]);
 
   const handleDelete = (e) => {
     e.stopPropagation();
@@ -51,32 +77,42 @@ export function BaseNode({ data, selected }) {
   const isAgent = data.nodeType === 'agent';
   const isIfElse = data.nodeType === 'if_else';
   const isHumanApproval = data.nodeType === 'human_approval';
+  const nodeTypeLabel = isAgent
+    ? 'AI Agent'
+    : isHumanApproval
+      ? 'Approval'
+      : isIfElse
+        ? 'Condition'
+        : libraryMeta.category || 'Flow';
+  const statusLabel = data.status || 'Idle';
   const renderTargetHandles = data.showTargetHandle;
   const renderSourceHandles = data.showSourceHandle;
   const branchSourceHandles = isIfElse
     ? [
-        { id: 'true', label: 'True', position: Position.Right, className: 'flow-node__handle--right' },
-        { id: 'false', label: 'False', position: Position.Bottom, className: 'flow-node__handle--bottom' },
+        { id: 'true', label: 'True', defaultSide: 'right' },
+        { id: 'false', label: 'False', defaultSide: 'bottom' },
       ]
     : isHumanApproval
       ? [
           {
             id: 'approved',
             label: 'Approve',
-            position: Position.Right,
-            className: 'flow-node__handle--right',
+            defaultSide: 'right',
           },
           {
             id: 'rejected',
             label: 'Reject',
-            position: Position.Bottom,
-            className: 'flow-node__handle--bottom',
+            defaultSide: 'bottom',
           },
         ]
       : [];
 
   return (
-    <div className={cn('flow-node', selected && 'flow-node--selected')} data-status={data.status}>
+    <div
+      className={cn('flow-node', selected && 'flow-node--selected')}
+      data-status={data.status}
+      data-node-type={data.nodeType}
+    >
       {renderTargetHandles ? (
         <>
           <Handle
@@ -121,9 +157,10 @@ export function BaseNode({ data, selected }) {
           <span className="flow-node__label">
             {isAgent ? data.agentName || 'Agent' : data.label}
           </span>
+          <span className="flow-node__type-chip">{nodeTypeLabel}</span>
           <span className="flow-node__status">
             <span className="flow-node__status-indicator" />
-            {data.status}
+            {statusLabel}
           </span>
         </div>
       </div>
@@ -157,14 +194,16 @@ export function BaseNode({ data, selected }) {
               />
               {branchSourceHandles.map((handle) => {
                 const isConnected = connectedSourceHandles.has(handle.id);
+                const resolvedSide =
+                  branchSourceHandlePositions[handle.id] || handle.defaultSide || 'right';
+                const resolvedPosition = BRANCH_HANDLE_POSITION_MAP[resolvedSide] || Position.Right;
 
                 return (
                   <div
                     key={handle.id}
                     className={cn(
                       'flow-node__branch-handle',
-                      handle.position === Position.Right && 'flow-node__branch-handle--right',
-                      handle.position === Position.Bottom && 'flow-node__branch-handle--bottom'
+                      `flow-node__branch-handle--${resolvedSide}`
                     )}
                   >
                     {!isConnected ? (
@@ -173,8 +212,8 @@ export function BaseNode({ data, selected }) {
                     <Handle
                       type="source"
                       id={handle.id}
-                      position={handle.position}
-                      className={cn('flow-node__handle', handle.className)}
+                      position={resolvedPosition}
+                      className={cn('flow-node__handle', `flow-node__handle--${resolvedSide}`)}
                     />
                   </div>
                 );
@@ -263,6 +302,7 @@ export function BaseNode({ data, selected }) {
 }
 
 BaseNode.propTypes = {
+  id: PropTypes.string,
   data: PropTypes.shape({
     icon: PropTypes.elementType,
     nodeType: PropTypes.string,
@@ -278,6 +318,7 @@ BaseNode.propTypes = {
     isStarter: PropTypes.bool,
     isTerminal: PropTypes.bool,
     connectedSourceHandles: PropTypes.arrayOf(PropTypes.string),
+    branchSourceHandlePositions: PropTypes.objectOf(PropTypes.string),
   }).isRequired,
   selected: PropTypes.bool,
 };
@@ -296,7 +337,7 @@ export function AddableEdge({
   style,
   data,
 }) {
-  const [edgePath, labelX, labelY] = getBezierPath({
+  const [edgePath] = getBezierPath({
     sourceX,
     sourceY,
     targetX,
@@ -307,7 +348,7 @@ export function AddableEdge({
 
   // Apply status-based styling
   const edgeStatus = data?.status || 'idle';
-  let strokeColor = 'hsl(0, 0%, 50%)';
+  let strokeColor = 'rgba(100, 116, 139, 0.9)';
   if (edgeStatus === 'executing') {
     strokeColor = '#2563EB';
   } else if (edgeStatus === 'completed') {
@@ -316,7 +357,7 @@ export function AddableEdge({
     strokeColor = 'hsl(0, 75%, 58%)';
   }
 
-  const strokeWidth = edgeStatus === 'idle' ? 2 : 3;
+  const strokeWidth = edgeStatus === 'idle' ? 2.5 : 3;
 
   const customStyle = {
     ...style,
@@ -333,7 +374,6 @@ export function AddableEdge({
   // Create a unique marker ID based on edge status
   const markerId = `arrow-${edgeStatus}-${id}`;
   const customMarkerEnd = `url(#${markerId})`;
-  const edgeLabel = typeof data?.label === 'string' ? data.label.trim() : '';
 
   return (
     <g
@@ -347,29 +387,16 @@ export function AddableEdge({
         <marker
           id={markerId}
           viewBox="0 0 10 10"
-          refX="5"
+          refX="8"
           refY="5"
-          markerWidth="6"
-          markerHeight="6"
+          markerWidth="9"
+          markerHeight="9"
           orient="auto"
         >
           <path d="M 0 0 L 10 5 L 0 10 z" fill={strokeColor} />
         </marker>
       </defs>
       <BaseEdge id={id} path={edgePath} markerEnd={customMarkerEnd} style={customStyle} />
-      {edgeLabel ? (
-        <EdgeLabelRenderer>
-          <div
-            className="flow-builder__edge-label nodrag nopan"
-            style={{
-              position: 'absolute',
-              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-            }}
-          >
-            {edgeLabel}
-          </div>
-        </EdgeLabelRenderer>
-      ) : null}
     </g>
   );
 }

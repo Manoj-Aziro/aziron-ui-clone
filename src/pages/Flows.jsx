@@ -30,6 +30,51 @@ const unwrapFlowPayload = (payload) => {
   return payload;
 };
 
+const FLOW_STATUS_META = {
+  active: {
+    label: 'Active',
+    className: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  },
+  paused: {
+    label: 'Paused',
+    className: 'border-amber-200 bg-amber-50 text-amber-700',
+  },
+  error: {
+    label: 'Error',
+    className: 'border-rose-200 bg-rose-50 text-rose-700',
+  },
+  failed: {
+    label: 'Failed',
+    className: 'border-rose-200 bg-rose-50 text-rose-700',
+  },
+  draft: {
+    label: 'Draft',
+    className: 'border-slate-200 bg-slate-50 text-slate-600',
+  },
+};
+
+const formatFlowDate = (value) => {
+  if (!value) {
+    return 'N/A';
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return 'N/A';
+  }
+
+  return parsed.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
+const resolveFlowStatusMeta = (flow) => {
+  const key = String(flow?.status || 'draft').toLowerCase();
+  return FLOW_STATUS_META[key] || FLOW_STATUS_META.draft;
+};
+
 function FlowsSkeleton() {
   return (
     <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
@@ -306,7 +351,7 @@ function Flows() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-auto min-h-9 min-w-[40px] max-w-[40px] px-2 py-1.5 text-left text-xs font-normal leading-tight"
+                  className="h-9 min-w-[4.75rem] rounded-xl border-border/70 bg-background px-3 text-left text-xs font-medium leading-tight hover:bg-accent/60"
                   type="button"
                   aria-label="Select version"
                   disabled={flowHeaderConfig.isVersionLoading}
@@ -348,7 +393,7 @@ function Flows() {
               </PopoverContent>
             </Popover>
           ) : (
-            <span className="rounded-md border border-border px-2 py-1 text-sm text-muted-foreground">
+            <span className="rounded-xl border border-border/70 bg-background px-3 py-2 text-xs font-medium text-muted-foreground">
               {flowHeaderConfig.flowVersionLabel}
             </span>
           )}
@@ -356,7 +401,12 @@ function Flows() {
 
         <Popover open={executeMenuOpen} onOpenChange={setExecuteMenuOpen}>
           <PopoverTrigger asChild>
-            <Button variant="outline" size="icon" type="button" className="h-9 w-9">
+            <Button
+              variant="outline"
+              size="icon"
+              type="button"
+              className="h-9 w-9 rounded-xl border-border/70 bg-background hover:bg-accent/60"
+            >
               <IconDotsVertical className="h-4 w-4" />
             </Button>
           </PopoverTrigger>
@@ -388,7 +438,7 @@ function Flows() {
           variant="outline"
           size="icon"
           type="button"
-          className={`h-9 w-9 ${isFlowSidebarOpen ? 'bg-primary text-primary-foreground' : ''}`}
+          className={`h-9 w-9 rounded-xl border-border/70 bg-background hover:bg-accent/60 ${isFlowSidebarOpen ? 'border-primary bg-primary text-primary-foreground hover:bg-primary' : ''}`}
           onClick={() => {
             if (isFlowSidebarOpen) {
               clearAgentSelection();
@@ -468,7 +518,7 @@ function Flows() {
       <ResizableLayout>
         <ResizableLayout.LeftPanel>
           <section className="h-full">
-            <Card className="h-full overflow-hidden rounded-none bg-card hover:bg-card shadow-sm">
+            <Card className="h-full overflow-hidden rounded-[1.35rem] border border-border/70 bg-card shadow-[0_22px_54px_-34px_rgba(15,23,42,0.35)] hover:bg-card hover:shadow-[0_22px_54px_-34px_rgba(15,23,42,0.35)]">
               <FlowBuilder
                 flowId={flowId}
                 initialFlowData={preloadedFlowData}
@@ -499,14 +549,19 @@ function Flows() {
   // Show list view
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="space-y-2 flex justify-between">
-        <div>
-          <h1 className="text-3xl font-semibold text-foreground">Flows</h1>
-          <p className="text-muted-foreground">Manage your workflows and automation flows.</p>
+      <header className="flex flex-col justify-between gap-4 border-b border-border/70 pb-4 sm:flex-row sm:items-end">
+        <div className="space-y-2">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+            Build
+          </p>
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">Flows</h1>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            Manage your workflows, review execution readiness, and jump back into editing quickly.
+          </p>
         </div>
         {hasFlows && (
           <div className="flex gap-2">
-            <Button variant="primary" onClick={handleCreateFlow}>
+            <Button variant="primary" className="rounded-xl shadow-sm" onClick={handleCreateFlow}>
               <Plus className="h-4 w-4" />
               Create Flow
             </Button>
@@ -529,7 +584,7 @@ function Flows() {
       )}
 
       {!loading && error && (
-        <Card className="border-destructive/40 bg-destructive/5 text-destructive">
+        <Card className="border-destructive/40 bg-destructive/5 text-destructive hover:bg-destructive/5">
           <CardHeader>
             <CardTitle>Unable to load flows</CardTitle>
             <CardDescription className="text-destructive/80">{error}</CardDescription>
@@ -550,10 +605,19 @@ function Flows() {
 
 function FlowCard({ flow, handleOpenFlow }) {
   const [open, setOpen] = useState(false);
+  const statusMeta = resolveFlowStatusMeta(flow);
+  const startNodeLabel = flow.start_node || flow.startNode || 'Not set';
+  const updatedLabel = formatFlowDate(flow.updated_at || flow.updatedAt);
+  const versionLabel = flow.version
+    ? flow.version.startsWith('v')
+      ? flow.version
+      : `v${flow.version}`
+    : 'v1.0.0';
+
   return (
     <Card
       key={flow.id}
-      className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary cursor-pointer transition-colors hover:bg-accent/20"
+      className="group relative min-w-[20rem] w-full cursor-pointer overflow-hidden rounded-[1.1rem] border border-border/70 bg-card text-card-foreground shadow-[0_18px_40px_-28px_rgba(15,23,42,0.28)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/20 hover:bg-card hover:shadow-[0_26px_54px_-30px_rgba(15,23,42,0.34)]"
       role="button"
       tabIndex={0}
       onClick={() => handleOpenFlow(flow)}
@@ -568,27 +632,29 @@ function FlowCard({ flow, handleOpenFlow }) {
         }
       }}
     >
-      <CardHeader className="flex flex-col gap-3 p-2">
+      <div className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,rgba(68,104,174,0.95),rgba(68,104,174,0.08))] opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+      <CardHeader className="flex flex-col gap-3 p-4 pb-3">
         <div className="flex flex-row items-start justify-between gap-2">
-          <CardTitle className="text-lg font-semibold flex-1">
+          <CardTitle className="flex-1 text-base font-semibold tracking-tight">
             {flow.name || 'Untitled Flow'}
           </CardTitle>
 
           {/* VERSION AND OPTIONS MENU */}
           <div className="flex items-start gap-2">
-            <span className="text-xs px-2 py-1 rounded-xl border border-border text-muted-foreground">
-              {flow.version
-                ? flow.version.startsWith('v')
-                  ? flow.version
-                  : `v${flow.version}`
-                : 'v1.0.0'}
+            <span
+              className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusMeta.className}`}
+            >
+              {statusMeta.label}
+            </span>
+            <span className="rounded-full border border-border/70 bg-muted/35 px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
+              {versionLabel}
             </span>
             <Popover open={open} onOpenChange={setOpen}>
               <PopoverTrigger asChild>
                 <button
                   type="button"
                   aria-label="More options"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground hover:opacity-80"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-transparent text-muted-foreground transition-colors hover:border-border/70 hover:bg-accent/60 hover:text-foreground"
                   onClick={(event) => event.stopPropagation()}
                 >
                   <IconDotsVertical className="h-4 w-4" />
@@ -620,27 +686,17 @@ function FlowCard({ flow, handleOpenFlow }) {
           </div>
         </div>
 
-        <CardDescription className="line-clamp-3 leading-5 break-words w-full">
+        <CardDescription className="line-clamp-3 w-full break-words text-sm leading-5 text-muted-foreground">
           {flow.description || 'No description available'}
         </CardDescription>
       </CardHeader>
 
-      <CardFooter className="flex items-center justify-between border-t border-border p-2 min-w-0">
-        <span className="text-xs text-muted-foreground truncate">
-          Start node:{' '}
-          <span className="text-foreground font-medium">
-            {flow.start_node || flow.startNode || 'Not set'}
-          </span>
+      <CardFooter className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border/70 px-4 py-3">
+        <span className="truncate text-xs font-medium text-muted-foreground">
+          Start node: <span className="text-foreground">{startNodeLabel}</span>
         </span>
-        <span className="text-xs text-muted-foreground truncate">
-          {flow.nodes?.length || 0} steps • Updated{' '}
-          {flow.updated_at || flow.updatedAt
-            ? new Date(flow.updated_at || flow.updatedAt).toLocaleDateString('en-GB', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-              })
-            : 'N/A'}
+        <span className="truncate text-xs font-medium text-muted-foreground">
+          {flow.nodes?.length || 0} steps • Updated {updatedLabel}
         </span>
       </CardFooter>
     </Card>
