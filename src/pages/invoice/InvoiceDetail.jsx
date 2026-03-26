@@ -376,7 +376,7 @@ export default function InvoiceDetail() {
               <h2 className="text-lg font-semibold">Date Information</h2>
               <div className="space-y-3 text-sm">
                 <div>
-                  <span className="text-muted-foreground">Invoice Month</span>
+                  <span className="text-muted-foreground">Service Month</span>
                   <p className="font-medium">{getInvoiceMonthLabel(invoice)}</p>
                 </div>
                 <div>

@@ -469,10 +469,10 @@ export default function InvoiceCreate() {
                     <FormField
                       control={form.control}
                       name="invoice_month"
-                      rules={{ required: 'Invoice month is required' }}
+                      rules={{ required: 'Service month is required' }}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Invoice Month *</FormLabel>
+                          <FormLabel>Service Month *</FormLabel>
                           <FormControl>
                             <Input {...field} type="month" />
                           </FormControl>
@@ -785,7 +785,7 @@ export default function InvoiceCreate() {
                           <p className="font-medium">{selectedProject?.name}</p>
                         </div>
                         <div>
-                          <span className="text-muted-foreground">Invoice Month:</span>
+                          <span className="text-muted-foreground">Service Month:</span>
                           <p className="font-medium">{watchedValues.invoice_month}</p>
                         </div>
                         {watchedValues.invoiced_until && (
