@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Loader2, Send, Square } from 'lucide-react';
 
@@ -12,6 +12,8 @@ import ModelSelector from './model-selector';
 import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
 import LoadingMessage from '../LoadingMessage';
+import { useVoiceRecognition } from '@/hooks/use-voice-recognition';
+import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 
 function ChatView({
   conversation,
@@ -41,6 +43,9 @@ function ChatView({
 }) {
   const endRef = useRef(null);
   const lastStreamingScrollAtRef = useRef(0);
+  const formRef = useRef(null);
+  const [voicePanelOpen, setVoicePanelOpen] = useState(false);
+  const voiceRecognition = useVoiceRecognition();
 
   const mentionData = (vaultVariables || []).map((vault) => ({
     id: vault.key,
@@ -82,6 +87,20 @@ function ChatView({
     [onSubmit]
   );
 
+  const handleVoiceToggle = useCallback(() => {
+    if (voicePanelOpen) {
+      voiceRecognition.stop();
+      setVoicePanelOpen(false);
+    } else {
+      setVoicePanelOpen(true);
+      voiceRecognition.start((text) => {
+        onInputChange({ target: { value: text } });
+        // Submit after React has processed the state update
+        setTimeout(() => formRef.current?.requestSubmit(), 0);
+      });
+    }
+  }, [voicePanelOpen, voiceRecognition, onInputChange]);
+
   return (
     <div className="flex h-full min-h-[calc(100vh-4rem)] flex-col">
       <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">
@@ -113,10 +132,15 @@ function ChatView({
 
       <div className="sticky bottom-0 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="mx-auto w-full max-w-5xl">
-          <form onSubmit={onSubmit}>
+          <form ref={formRef} onSubmit={onSubmit}>
             <div className="relative rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm">
               <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
-                <CustomMentionsEditor
+                {voicePanelOpen && (voiceRecognition.interimTranscript || voiceRecognition.transcript) && (
+                <p className="mb-1 px-1 text-xs italic text-muted-foreground">
+                  {voiceRecognition.interimTranscript || voiceRecognition.transcript}
+                </p>
+              )}
+              <CustomMentionsEditor
                   value={inputValue}
                   onChange={onInputChange}
                   onKeyDown={handleKeyDown}
@@ -152,6 +176,13 @@ function ChatView({
                     isLoading={isToolLoading}
                   />
                 </div>
+
+                <VoiceMicButton
+                  isActive={voicePanelOpen}
+                  isListening={voiceRecognition.isListening}
+                  isProcessing={false}
+                  onClick={handleVoiceToggle}
+                />
 
                 <Button
                   type={isSubmitting ? 'button' : 'submit'}

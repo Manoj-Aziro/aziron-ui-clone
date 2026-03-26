@@ -6,6 +6,7 @@ import {
   History,
   Loader2,
   MessageSquare,
+  Mic,
   Paperclip,
   Plus,
   Send,
@@ -32,6 +33,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
+import { useVoiceConversation } from '@/hooks/use-voice-conversation';
+import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
+import { VoiceSidePanel } from '@/components/voice/VoiceSidePanel';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { useVaults } from '@/hooks/useVaults';
@@ -377,6 +381,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const [historyLoadingId, setHistoryLoadingId] = useState(null);
   const [historyError, setHistoryError] = useState(null);
   const [isKBHModalOpen, setIsKBHModalOpen] = useState(false);
+  const [voicePanelOpen, setVoicePanelOpen] = useState(false);
+  const voice = useVoiceConversation(agent?.id, agent);
   const quickPrompts = useMemo(
     () => (Array.isArray(agent?.quick_prompts) ? agent.quick_prompts : []),
     [agent?.quick_prompts]
@@ -1271,7 +1277,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             {...props}
           >
             <div className="flex h-full [container-type:size] [container-style:height]">
-              <div className={cn(classes.contentWrapper, 'h-[100cqh]')}>
+              <div className={cn(classes.contentWrapper, 'h-[100cqh] flex-1 min-w-0')}>
                 <div className={cn(classes.chatSection)}>
                   <Group orientation="vertical" className="h-full">
                     <Panel
@@ -1598,6 +1604,20 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                             </div>
 
                             <div className="flex gap-2">
+                              <VoiceMicButton
+                                isActive={voicePanelOpen}
+                                isListening={voice.isListening}
+                                isProcessing={voice.isSpeaking && !voice.isListening}
+                                onClick={() => {
+                                  if (voicePanelOpen) {
+                                    voice.deactivate();
+                                    setVoicePanelOpen(false);
+                                  } else {
+                                    voice.activate();
+                                    setVoicePanelOpen(true);
+                                  }
+                                }}
+                              />
                               <FileUploadPreview
                                 onFileSelect={handleFileSelect}
                                 onFileRemove={handleFileRemove}
@@ -1667,6 +1687,19 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                   </Group>
                 </div>
               </div>
+              <VoiceSidePanel
+                isOpen={voicePanelOpen}
+                isListening={voice.isListening}
+                isSpeaking={voice.isSpeaking}
+                transcript={voice.transcript}
+                interimTranscript={voice.interimTranscript}
+                currentSentence={voice.currentSentence}
+                toolActivity={voice.toolActivity}
+                onClose={() => {
+                  voice.deactivate();
+                  setVoicePanelOpen(false);
+                }}
+              />
             </div>
           </SidebarRight>
         </Panel>
