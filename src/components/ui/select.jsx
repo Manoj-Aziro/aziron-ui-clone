@@ -8,6 +8,21 @@ const SelectContext = React.createContext(null);
 export function Select({ value, defaultValue, onValueChange, children, disabled }) {
   const [open, setOpen] = React.useState(false);
   const [internalValue, setInternalValue] = React.useState(defaultValue ?? '');
+  const triggerRef = React.useRef(null);
+  const [triggerWidth, setTriggerWidth] = React.useState(undefined);
+
+  const registerTrigger = React.useCallback((el) => {
+    triggerRef.current = el;
+    setTriggerWidth(el ? el.offsetWidth : undefined);
+  }, []);
+
+  React.useEffect(() => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setTriggerWidth(el.offsetWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const isControlled = value !== undefined;
   const currentValue = isControlled ? value : internalValue;
@@ -22,8 +37,16 @@ export function Select({ value, defaultValue, onValueChange, children, disabled 
   );
 
   const context = React.useMemo(
-    () => ({ open, setOpen, value: currentValue, setValue, disabled }),
-    [open, currentValue, setValue, disabled]
+    () => ({
+      open,
+      setOpen,
+      value: currentValue,
+      setValue,
+      disabled,
+      registerTrigger,
+      triggerWidth,
+    }),
+    [open, currentValue, setValue, disabled, registerTrigger, triggerWidth]
   );
 
   return (
@@ -43,7 +66,12 @@ export const SelectTrigger = React.forwardRef(function SelectTrigger(
   return (
     <PopoverTrigger asChild>
       <button
-        ref={ref}
+        ref={(node) => {
+          // attach to internal register and forwarded ref
+          ctx.registerTrigger?.(node);
+          if (typeof ref === 'function') ref(node);
+          else if (ref) ref.current = node;
+        }}
         type="button"
         disabled={ctx.disabled}
         className={cn(
@@ -51,9 +79,9 @@ export const SelectTrigger = React.forwardRef(function SelectTrigger(
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           'data-[state=open]:ring-2',
           'active:outline-none',
-        isError &&
-          'border-destructive focus-visible:ring-0 focus-visible:ring-destructive text-destructive placeholder:text-destructive',
-        className
+          isError &&
+            'border-destructive focus-visible:ring-0 focus-visible:ring-destructive text-destructive placeholder:text-destructive',
+          className
         )}
         {...props}
       >
@@ -81,16 +109,20 @@ export function SelectContent({ children, sideOffset = 4, ...props }) {
     }
   };
 
+  const ctx = React.useContext(SelectContext);
+  const style = { ...(props.style || {}) };
+  if (ctx?.triggerWidth) style['--trigger-width'] = `${ctx.triggerWidth}px`;
+
   return (
     <PopoverContent
-      className="w-[var(--trigger-width,16rem)] p-0"
+      className="!w-[var(--trigger-width,16rem)] p-0"
       align="start"
       sideOffset={sideOffset}
-      style={{ zIndex: 400 }}
+      style={{ zIndex: 400, ...style }}
       onWheel={handleWheel}
       {...props}
     >
-      <div ref={scrollRef} className="max-h-64 overflow-y-auto py-1">
+      <div ref={scrollRef} className="max-h-64 overflow-y-auto py-0">
         {children}
       </div>
     </PopoverContent>
@@ -113,7 +145,7 @@ export function SelectItem({ value, children, disabled }) {
       type="button"
       disabled={disabled}
       className={cn(
-        'flex w-full items-center gap-2 px-2 py-2 text-sm cursor-pointer',
+        'flex w-full items-center gap-3 px-3 py-2 text-sm cursor-pointer',
         selected ? 'bg-accent text-accent-foreground' : 'hover:bg-muted',
         disabled ? 'opacity-50 cursor-not-allowed' : ''
       )}

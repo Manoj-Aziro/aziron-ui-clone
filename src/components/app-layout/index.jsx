@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { useBreadcrumbs } from '@/hooks/useBreadcrumbs';
 import LanguageSelect from './LanguageSelect';
+import ThemeControls from './ThemeControls';
 import { AgentSidebarContext } from './useAgentSidebar';
 
 export function AppLayout({ children }) {
@@ -108,7 +109,11 @@ export function AppLayout({ children }) {
                 </div>
               </div>
 
-              {/* <LanguageSelect /> */}
+              <div className="flex items-center gap-2">
+                <LanguageSelect />
+
+                <ThemeControls />
+              </div>
             </header>
 
             <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
