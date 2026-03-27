@@ -665,7 +665,7 @@
 }
 
 .flow-node__branch-handle--right {
-  right: -44px;
+  right: -1px;
   top: 50%;
   transform: translateY(-50%);
   display: flex;
@@ -674,7 +674,7 @@
 }
 
 .flow-node__branch-handle--left {
-  left: -44px;
+  left: -1px;
   top: 50%;
   transform: translateY(-50%);
   display: flex;
@@ -684,7 +684,7 @@
 }
 
 .flow-node__branch-handle--top {
-  top: -28px;
+  top: -1px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -694,7 +694,7 @@
 }
 
 .flow-node__branch-handle--bottom {
-  bottom: -28px;
+  bottom: -1px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
