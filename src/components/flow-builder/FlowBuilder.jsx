@@ -1264,10 +1264,11 @@ function FlowBuilderCanvas({
       }
     });
 
-    return nodes.map((node) => ({
+    return nodes.map((node, index) => ({
       ...node,
       data: {
         ...node.data,
+        nodeIndex: index, // Add index to help avoid consecutive icon repeats
         connectedSourceHandles: Array.from(connectedSourceHandlesByNode.get(String(node.id)) || []),
         branchSourceHandlePositions: branchSourceHandlePositionsByNode.get(String(node.id)) || {},
         onDelete: () => handleDeleteNode(node.id),

@@ -1,12 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import PropTypes from 'prop-types';
-import {
-  BaseEdge,
-  Handle,
-  Position,
-  getBezierPath,
-  useUpdateNodeInternals,
-} from '@xyflow/react';
+import { BaseEdge, Handle, Position, getBezierPath, useUpdateNodeInternals } from '@xyflow/react';
 import {
   IconBook2,
   IconPlus,
@@ -17,21 +11,48 @@ import {
 } from '@tabler/icons-react';
 import { cn } from '@/lib/utils';
 import { NODE_LIBRARY_MAP } from './node-library';
-
-/**
- * Base node component for the flow builder
- */
 import { AgentIcon } from '../agent-icon';
-
-const BRANCH_HANDLE_POSITION_MAP = {
-  right: Position.Right,
-  left: Position.Left,
-  top: Position.Top,
-  bottom: Position.Bottom,
-};
+import {
+  BRANCH_HANDLE_POSITION_MAP,
+  FALLBACK_ICONS,
+  getHashedAccentIndex,
+  getHashedIconIndex,
+  ICON_ACCENTS,
+} from './random-icons-utils';
 
 export function BaseNode({ id, data, selected }) {
-  const Icon = data.icon || NODE_LIBRARY_MAP[data.nodeType]?.icon || IconBook2;
+  // Use useMemo to get a consistent fallback icon for this node based on its ID and nodeIndex
+  const fallbackIcon = useMemo(() => {
+    if (!id) return IconBook2;
+
+    const baseIndex = getHashedIconIndex(id);
+
+    // If we have nodeIndex, add it to the hash to create more variation
+    // and reduce likelihood of consecutive repeats
+    if (data?.nodeIndex !== undefined) {
+      const adjustedIndex = (baseIndex + Math.floor(data.nodeIndex / 2)) % FALLBACK_ICONS.length;
+      return FALLBACK_ICONS[adjustedIndex];
+    }
+
+    return FALLBACK_ICONS[baseIndex];
+  }, [id, data.nodeIndex]);
+
+  // Get consistent accent color for this node
+  const iconAccentColor = useMemo(() => {
+    if (!id || data.icon || NODE_LIBRARY_MAP[data.nodeType]?.icon) return null;
+
+    const baseIndex = getHashedAccentIndex(id);
+
+    // Add variation based on nodeIndex to avoid consecutive color repeats
+    if (data?.nodeIndex !== undefined) {
+      const adjustedIndex = (baseIndex + Math.floor(data.nodeIndex / 3)) % ICON_ACCENTS.length;
+      return ICON_ACCENTS[adjustedIndex];
+    }
+
+    return ICON_ACCENTS[baseIndex];
+  }, [id, data.icon, data.nodeType, data.nodeIndex]);
+
+  const Icon = data.icon || NODE_LIBRARY_MAP[data.nodeType]?.icon || fallbackIcon;
   const libraryMeta = NODE_LIBRARY_MAP[data.nodeType] || {};
   const updateNodeInternals = useUpdateNodeInternals();
   const connectedSourceHandles = new Set(
@@ -142,7 +163,18 @@ export function BaseNode({ id, data, selected }) {
         </>
       ) : null}
       <div className="flow-node__body">
-        <div className="flow-node__icon">
+        <div
+          className="flow-node__icon"
+          style={
+            iconAccentColor
+              ? {
+                  color: iconAccentColor,
+                  borderColor: `${iconAccentColor}33`, // 20% opacity
+                  background: `linear-gradient(180deg, ${iconAccentColor}0A 0%, ${iconAccentColor}15 100%)`, // Subtle gradient with accent
+                }
+              : {}
+          }
+        >
           {isAgent ? (
             data.agentAvatar ? (
               <AgentIcon avatar={data.agentAvatar} />
@@ -319,6 +351,7 @@ BaseNode.propTypes = {
     isTerminal: PropTypes.bool,
     connectedSourceHandles: PropTypes.arrayOf(PropTypes.string),
     branchSourceHandlePositions: PropTypes.objectOf(PropTypes.string),
+    nodeIndex: PropTypes.number,
   }).isRequired,
   selected: PropTypes.bool,
 };

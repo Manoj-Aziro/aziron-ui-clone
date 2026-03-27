@@ -316,18 +316,18 @@
 .flow-node[data-status='Executing']::before {
   content: '';
   position: absolute;
-  inset: 0;
   padding: 4px; /* thickness of border */
   border-radius: inherit;
+  inset: -4px;
 
   background: conic-gradient(
     from var(--gradient-angle),
-    #797791 0%,
-    #797791 70%,
+    transparent 0%,
+    transparent 70%,
     #2563eb 85%,
     #3b82f6 92%,
     #60a5fa 97%,
-    #797791 100%
+    transparent 100%
   );
 
   /* mask to create border effect */
