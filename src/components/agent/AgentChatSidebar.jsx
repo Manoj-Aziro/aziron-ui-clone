@@ -1,8 +1,6 @@
 import {
   AlertCircle,
-  Check,
   Eye,
-  FileText,
   History,
   Loader2,
   MessageSquare,
@@ -21,6 +19,7 @@ import { AgentIcon } from '@/components/agent-icon';
 import { AddToKnowledgeHubModal } from '@/components/agent/AddToKnowledgeHubModal';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
+import FilePreviewThumbnail from '@/components/agent/FilePreviewThumbnail';
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
@@ -49,6 +48,7 @@ import {
   checkFilesStatus,
   convertFilesToBase64,
 } from '@/redux/slices/chatSlice';
+import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
@@ -304,7 +304,6 @@ function groupImportantEvents(messages) {
 
 const AUTO_SCROLL_BOTTOM_THRESHOLD_PX = 48;
 const AUTO_SCROLL_GUARD_MS = 400;
-const QUICK_PROMPTS_TRANSITION_MS = 180;
 const APPROVAL_CARD_SCROLL_OFFSET_PX = 16;
 
 const scrollContainerToChild = ({
@@ -368,6 +367,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [uploadError, setUploadError] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [userResizedFooterSize, setUserResizedFooterSize] = useState(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [conversationHistory, setConversationHistory] = useState({
     items: [],
@@ -381,10 +381,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     () => (Array.isArray(agent?.quick_prompts) ? agent.quick_prompts : []),
     [agent?.quick_prompts]
   );
-  const shouldShowQuickPrompts =
-    quickPrompts.length > 0 && status !== 'loading' && status !== 'streaming';
-  const [isQuickPromptsMounted, setIsQuickPromptsMounted] = useState(shouldShowQuickPrompts);
-  const [isQuickPromptsVisible, setIsQuickPromptsVisible] = useState(shouldShowQuickPrompts);
   const dragCounterRef = useRef(0);
   const activeRequestRef = useRef(null);
   const autoScrollPausedRef = useRef(false);
@@ -420,30 +416,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       setHideAppHeader(false);
     };
   }, [isExpanded, isFlowContext, setHideAppHeader]);
-
-  useEffect(() => {
-    if (shouldShowQuickPrompts) {
-      setIsQuickPromptsMounted(true);
-
-      const animationFrame = window.requestAnimationFrame(() => {
-        setIsQuickPromptsVisible(true);
-      });
-
-      return () => {
-        window.cancelAnimationFrame(animationFrame);
-      };
-    }
-
-    setIsQuickPromptsVisible(false);
-
-    const timeoutId = window.setTimeout(() => {
-      setIsQuickPromptsMounted(false);
-    }, QUICK_PROMPTS_TRANSITION_MS);
-
-    return () => {
-      window.clearTimeout(timeoutId);
-    };
-  }, [shouldShowQuickPrompts]);
 
   // Prepare mention data for lexical-beautiful-mentions
   const mentionData = allVaults.map((vault) => ({
@@ -563,7 +535,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       clearTimeout(autoScrollTimeoutRef.current);
     }
 
-    endRef.current.scrollIntoView({ behavior: 'auto', block: 'end' });
+    endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
 
     autoScrollTimeoutRef.current = setTimeout(() => {
       autoScrollingRef.current = false;
@@ -641,6 +613,14 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       }
     };
   }, []);
+
+  // Reset footer panel size when all files are removed
+  useEffect(() => {
+    if (uploadedFiles.length === 0) {
+      // Reset the tracked size to trigger panel remount
+      setUserResizedFooterSize(null);
+    }
+  }, [uploadedFiles.length]);
 
   // Cleanup preview URLs when component unmounts
   useEffect(() => {
@@ -1015,6 +995,55 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   };
 
   const handleQuickPromptClick = (promptText) => {
+    // Extract vault variables from the prompt text (both {{VAR}} and /VAR formats)
+    const bracePattern = /\{\{([A-Z_][A-Z0-9_]*)\}\}/g;
+    const slashPattern = /\/([A-Z_][A-Z0-9_]+)/g;
+
+    const mentionedVars = new Set();
+    let match;
+
+    // Find all {{VAR}} mentions
+    while ((match = bracePattern.exec(promptText)) !== null) {
+      mentionedVars.add(match[1]);
+    }
+
+    // Find all /VAR mentions
+    while ((match = slashPattern.exec(promptText)) !== null) {
+      mentionedVars.add(match[1]);
+    }
+
+    // If there are mentioned variables, check if they exist.
+    // Only perform this check once vaults have been loaded (i.e., allVaults is non-empty)
+    if (mentionedVars.size > 0 && Array.isArray(allVaults) && allVaults.length > 0) {
+      const existingVaultKeys = new Set(allVaults.map((v) => v.key));
+      const missingVars = Array.from(mentionedVars).filter(
+        (varName) => !existingVaultKeys.has(varName)
+      );
+
+      if (missingVars.length > 0) {
+        // Check if ALL variables are missing (none exist)
+        if (missingVars.length === mentionedVars.size) {
+          // None of the vault variables exist - show warning but allow selection
+          const message = `No vault variables in the selected prompt exist. Please create them in the Vault before using this prompt.`;
+
+          toast.warning(message, {
+            duration: 5000,
+          });
+        } else {
+          // Some variables are missing (but not all) - show which ones
+          const varList = missingVars.join(', ');
+          const message =
+            missingVars.length === 1
+              ? `Vault variable "${varList}" does not exist. Please create it in the Vault before using this prompt.`
+              : `Vault variables (${varList}) do not exist. Please create them in the Vault before using this prompt.`;
+
+          toast.warning(message, {
+            duration: 5000,
+          });
+        }
+      }
+    }
+
     dispatch(setCurrentQuery({ agentId: agent.id, query: promptText }));
   };
 
@@ -1116,7 +1145,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   };
 
   const handleFileRemove = (fileId) => {
-    // NEW STRATEGY: Remove uploaded file from Redux state
+    // Remove uploaded file from Redux state
+    // The useEffect will automatically reset panel size when uploadedFiles.length becomes 0
     dispatch(removeUploadedFile({ agentId: agent.id, fileId }));
   };
 
@@ -1396,196 +1426,154 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         </div>
                       )}
 
-                      {/* File preview - positioned above footer */}
-                      {uploadedFiles.length > 0 && (
-                        <div className={cn('px-4 pb-2 w-full', isExpanded ? 'lg:px-8' : undefined)}>
-                          <div
-                            className={cn(
-                              'mx-auto w-full max-w-3xl',
-                              previewData ? 'lg:mx-0' : undefined
-                            )}
-                          >
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between px-1">
-                                <div className="flex items-center gap-2">
-                                  <span className="text-xs font-medium text-muted-foreground">
-                                    {uploadedFiles.length} file{uploadedFiles.length > 1 ? 's' : ''}
-                                  </span>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => setIsKBHModalOpen(true)}
-                                    className={cn(
-                                      '!h-auto !py-0 !px-1 flex items-center gap-1',
-                                      '!text-xs !font-medium !leading-none'
-                                    )}
-                                    disabled={uploadedFiles.some((f) => f.status === 'uploading')}
-                                  >
-                                    <StorageIcon className="h-3 w-3" />
-                                    Add to Knowledge Hub
-                                  </Button>
-                                </div>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => {
-                                    dispatch(clearUploadedFiles({ agentId: agent.id }));
-                                  }}
-                                  className={cn(
-                                    '!h-auto !py-0 !px-1',
-                                    '!text-xs !font-medium !leading-none'
-                                  )}
-                                  disabled={uploadedFiles.some((f) => f.status === 'uploading')}
+                      {quickPrompts.length > 0 && messages.length === 0 && (
+                        <div className={cn(classes.quickPromptsOuter, 'w-full')}>
+                          <div className={classes.quickPromptsInner}>
+                            <div className="flex flex-wrap gap-1">
+                              {quickPrompts.map((prompt) => (
+                                <button
+                                  key={`${agent.id}-${prompt.label}`}
+                                  onClick={() => handleQuickPromptClick(prompt.prompt)}
+                                  className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
                                 >
-                                  Clear all
-                                </Button>
-                              </div>
-                              <div className="space-y-2 max-h-32 overflow-y-auto">
-                                {uploadedFiles.map((fileObj) => (
-                                  <div
-                                    key={fileObj.id}
-                                    className="flex flex-col gap-1 rounded-lg border border-border bg-card p-2"
-                                  >
-                                    <div className="flex items-start gap-2">
-                                      <FileText
-                                        className="h-5 w-5 text-foreground flex-shrink-0 mt-0.5"
-                                        strokeWidth={1.5}
-                                      />
-                                      <div className="flex-1 min-w-0">
-                                        <p className="text-sm font-medium truncate">
-                                          {fileObj.name}
-                                        </p>
-                                        <p className="text-xs text-muted-foreground">
-                                          {(fileObj.size / 1024).toFixed(1)} KB
-                                          {fileObj.status === 'uploading' &&
-                                            ` • ${fileObj.progress}%`}
-                                          {fileObj.status === 'error' && fileObj.error && (
-                                            <span className="text-red-500"> • {fileObj.error}</span>
-                                          )}
-                                        </p>
-                                      </div>
-                                      <div className="flex items-center gap-1 flex-shrink-0">
-                                        {fileObj.status === 'uploading' && (
-                                          <Loader2 className="h-4 w-4 animate-spin text-blue-500" />
-                                        )}
-                                        {(fileObj.status === 'uploaded' ||
-                                          fileObj.status === 'completed') && (
-                                          <Check className="h-4 w-4 text-green-500" />
-                                        )}
-                                        {fileObj.status === 'error' && (
-                                          <AlertCircle className="h-4 w-4 text-red-500" />
-                                        )}
-                                        <Button
-                                          variant="ghost"
-                                          size="icon"
-                                          className="h-6 w-6"
-                                          onClick={() => handleFileRemove(fileObj.id)}
-                                          aria-label="Remove file"
-                                          disabled={fileObj.status === 'uploading'}
-                                        >
-                                          <X className="h-4 w-4" />
-                                        </Button>
-                                      </div>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                      {isQuickPromptsMounted && (
-                        <div
-                          className={cn(
-                            'w-full overflow-hidden transition-[max-height,opacity] duration-200 ease-out motion-reduce:transition-none',
-                            isQuickPromptsVisible ? 'max-h-48 opacity-100' : 'max-h-0 opacity-0'
-                          )}
-                        >
-                          <div
-                            className={cn(
-                              classes.quickPromptsOuter,
-                              'w-full transform transition-[transform,opacity] duration-200 ease-out motion-reduce:transform-none motion-reduce:transition-none',
-                              isQuickPromptsVisible
-                                ? 'translate-y-0 opacity-100'
-                                : 'translate-y-3 opacity-0'
-                            )}
-                          >
-                            <div className={classes.quickPromptsInner}>
-                              <div className="flex flex-wrap gap-2">
-                                {quickPrompts.map((prompt) => (
-                                  <button
-                                    key={`${agent.id}-${prompt.label}`}
-                                    onClick={() => handleQuickPromptClick(prompt.prompt)}
-                                    className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
-                                  >
-                                    {prompt.label}
-                                  </button>
-                                ))}
-                              </div>
+                                  {prompt.label}
+                                </button>
+                              ))}
                             </div>
                           </div>
                         </div>
                       )}
                     </Panel>
-                    <Panel minSize="25%" maxSize="50%" defaultSize="25%" className="pb-4 px-2">
+                    <Panel
+                      key={uploadedFiles.length === 0 ? 'empty' : 'with-files'}
+                      minSize={uploadedFiles.length > 0 ? '53%' : '25%'}
+                      maxSize={'60%'}
+                      defaultSize={
+                        uploadedFiles.length > 0
+                          ? userResizedFooterSize || '53%'
+                          : userResizedFooterSize || '25%'
+                      }
+                      onResize={(size) => {
+                        // Track user's manual resize - size comes as number, convert to string percentage
+                        if (typeof size === 'number') {
+                          setUserResizedFooterSize(`${size}%`);
+                        }
+                      }}
+                      className="pb-4 px-2"
+                    >
                       {/* Upload error message */}
                       <SidebarFooter
                         className={cn(
                           classes.footer,
-                          'h-full relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto border-secondary lg:border-secondary'
+                          'flex flex-col relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto border-secondary lg:border-secondary h-full'
                         )}
                         onDragEnter={handleDragEnter}
                         onDragLeave={handleDragLeave}
                         onDragOver={handleDragOver}
                         onDrop={handleDrop}
                       >
-                        <div className={cn(classes.footerInner, 'flex-col h-full')}>
-                          <div className="flex-1 overflow-hidden">
-                            <CustomMentionsEditor
-                              ref={textareaRef}
-                              value={message}
-                              onChange={(event) => {
-                                // Store display text (with /variable format) for UI consistency
-                                dispatch(
-                                  setCurrentQuery({ agentId: agent.id, query: event.target.value })
-                                );
-                              }}
-                              onKeyDown={handleKeyDown}
-                              placeholder={
-                                isHumanApprovalPending
-                                  ? 'Choose approve or reject above to continue...'
-                                  : awaitingApproval
+                        <div className={cn(classes.footerInner, 'flex flex-col gap-2 h-full')}>
+                          {/* File preview - positioned inside footer/chat input area */}
+                          {uploadedFiles.length > 0 && (
+                            <div className="w-full flex-shrink-0 pb-3 border-b border-border/40 max-h-[200px] overflow-y-auto">
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between sticky top-0 bg-background pb-2 z-10">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-xs font-medium text-muted-foreground">
+                                      {uploadedFiles.length} file
+                                      {uploadedFiles.length > 1 ? 's' : ''}
+                                    </span>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => setIsKBHModalOpen(true)}
+                                      className={cn(
+                                        '!h-auto !py-0 !px-1 flex items-center gap-1',
+                                        '!text-xs !font-medium !leading-none'
+                                      )}
+                                      disabled={uploadedFiles.some((f) => f.status === 'uploading')}
+                                    >
+                                      <StorageIcon className="h-3 w-3" />
+                                      Add to Knowledge Hub
+                                    </Button>
+                                  </div>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                      dispatch(clearUploadedFiles({ agentId: agent.id }));
+                                      setUserResizedFooterSize(null);
+                                    }}
+                                    className={cn(
+                                      '!h-auto !py-0 !px-1',
+                                      '!text-xs !font-medium !leading-none'
+                                    )}
+                                    disabled={uploadedFiles.some((f) => f.status === 'uploading')}
+                                  >
+                                    Clear all
+                                  </Button>
+                                </div>
+                                <div className="flex gap-3 overflow-x-auto pb-1">
+                                  {uploadedFiles.map((fileObj) => {
+                                    // Get File object from registry
+                                    const file = fileObj.fileRefId
+                                      ? fileRegistry.get(fileObj.fileRefId)
+                                      : null;
+
+                                    return (
+                                      <FilePreviewThumbnail
+                                        key={fileObj.id}
+                                        file={file}
+                                        fileObj={fileObj}
+                                        onRemove={() => handleFileRemove(fileObj.id)}
+                                      />
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="flex flex-col h-full overflow-hidden">
+                            <div className="flex-1 overflow-y-auto">
+                              <CustomMentionsEditor
+                                ref={textareaRef}
+                                value={message}
+                                onChange={(event) => {
+                                  // Store display text (with /variable format) for UI consistency
+                                  dispatch(
+                                    setCurrentQuery({
+                                      agentId: agent.id,
+                                      query: event.target.value,
+                                    })
+                                  );
+                                }}
+                                onKeyDown={handleKeyDown}
+                                placeholder={
+                                  awaitingApproval
                                     ? 'Respond to the approval request above...'
                                     : `Ask anything, or describe your task…`
-                              }
-                              mentionData={mentionData}
-                              menuHeader={'Vault Variables'}
-                              mentionTriggers={['/', '{{']}
-                              disabled={isHumanApprovalPending}
-                              className={cn('border-0 focus-visible:ring-0')}
-                              onVaultCreated={handleVaultCreated}
-                            />
-                          </div>
+                                }
+                                mentionData={mentionData}
+                                menuHeader={'Vault Variables'}
+                                mentionTrigger={'{{'}
+                                className={cn('border-0 focus-visible:ring-0')}
+                                onVaultCreated={handleVaultCreated}
+                              />
+                            </div>
 
-                          <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2">
-                            <div>
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    size="icon"
-                                    variant="ghost"
-                                    onClick={handleNewConversation}
-                                    aria-label="Start new conversation"
-                                    className="h-8 w-8"
-                                  >
-                                    <Plus className="h-4 w-4" />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent side="top">Start new conversation</TooltipContent>
-                              </Tooltip>
+                            <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 flex-shrink-0">
+                              <div>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  onClick={handleNewConversation}
+                                  aria-label="Start new conversation"
+                                >
+                                  <Plus className="h-4 w-4" />
+                                </Button>
 
-                              {!isFlowContext &&
-                                (conversationHistory.items.length > 0 || conversationId) && (
+                                {!isFlowContext ? (
                                   <HistoryPopover
                                     isHistoryOpen={isHistoryOpen}
                                     setIsHistoryOpen={setIsHistoryOpen}
@@ -1594,61 +1582,49 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     historyLoadingId={historyLoadingId}
                                     historyError={historyError}
                                   />
-                                )}
-                            </div>
+                                ) : null}
+                              </div>
 
-                            <div className="flex gap-2">
-                              <FileUploadPreview
-                                onFileSelect={handleFileSelect}
-                                onFileRemove={handleFileRemove}
-                                onValidationError={handleValidationError}
-                                disabled={isSending}
-                                hidePreview={true}
-                              >
-                                {({ onClick, disabled }) => (
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Button
-                                        onClick={onClick}
-                                        disabled={
-                                          disabled || isSending || Boolean(awaitingApproval)
-                                        }
-                                        size="icon"
-                                        variant="ghost"
-                                        className="h-8 w-8"
-                                        aria-label="Attach file"
-                                      >
-                                        <Paperclip className="h-4 w-4" />
-                                      </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent side="top">Attach file</TooltipContent>
-                                  </Tooltip>
-                                )}
-                              </FileUploadPreview>
+                              <div className="flex gap-2">
+                                <FileUploadPreview
+                                  onFileSelect={handleFileSelect}
+                                  onFileRemove={handleFileRemove}
+                                  onValidationError={handleValidationError}
+                                  disabled={isSending}
+                                  hidePreview={true}
+                                >
+                                  {({ onClick, disabled }) => (
+                                    <Button
+                                      onClick={onClick}
+                                      disabled={disabled || isSending}
+                                      size="icon"
+                                      variant="ghost"
+                                      className="h-8 w-8"
+                                      aria-label="Attach file"
+                                    >
+                                      <Paperclip className="h-4 w-4" />
+                                    </Button>
+                                  )}
+                                </FileUploadPreview>
 
-                              <Button
-                                onClick={isSending || isUploading ? handleStopMessage : handleSend}
-                                disabled={
-                                  !isSending &&
-                                  !isUploading &&
-                                  (isHumanApprovalPending
-                                    ? true
-                                    : awaitingApproval
-                                      ? !message.trim()
-                                      : !message.trim() && uploadedFiles.length === 0)
-                                }
-                                size="icon"
-                                className="h-8 w-8 rounded-full"
-                                aria-label={
-                                  isSending || isUploading ? 'Stop message' : 'Send message'
-                                }
-                              >
-                                {isSending || isUploading ? (
-                                  <Square className="h-4 w-4" fill="currentColor" />
-                                ) : (
-                                  <Send className="h-4 w-4" />
-                                )}
-                              </Button>
+                                <Button
+                                  onClick={isSending ? handleStopMessage : handleSend}
+                                  disabled={
+                                    isUploading ||
+                                    isHumanApprovalPending ||
+                                    (!isSending && !message.trim() && uploadedFiles.length === 0)
+                                  }
+                                  size="icon"
+                                  className="h-8 w-8 rounded-full"
+                                  aria-label={isSending ? 'Stop message' : 'Send message'}
+                                >
+                                  {isSending ? (
+                                    <Square className="h-4 w-4" fill="currentColor" />
+                                  ) : (
+                                    <Send className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              </div>
                             </div>
                           </div>
                         </div>

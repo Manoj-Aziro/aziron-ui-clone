@@ -1,7 +1,8 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { Search, Database, Loader2, FileText, Check } from 'lucide-react';
+import { Search, Database, Loader2, Check } from 'lucide-react';
 import { toast } from 'sonner';
+import FilePreviewThumbnail from './FilePreviewThumbnail';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -25,11 +26,12 @@ import {
   DEFAULT_CHUNK_SIZE,
   DEFAULT_EMBEDDING_MODEL,
   DEFAULT_EMBEDDING_PROVIDER,
+  DB_NAME,
 } from '@/constants';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { tabsList } from '@/components/knowledge-hub/comp/tabs-list';
 import { initDB, storeFile } from '@/components/knowledge-hub/utils';
-import { DB_NAME } from '@/constants';
 import { queryClient } from '@/lib/queryUtils';
 
 /**
@@ -43,6 +45,15 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedKHubId, setSelectedKHubId] = useState(null);
   const [isUploading, setIsUploading] = useState(false);
+  // Local state to manage files within modal (independent from chat)
+  const [modalFiles, setModalFiles] = useState([]);
+
+  // Sync modalFiles only when modal opens, preserving user removals during modal session
+  useEffect(() => {
+    if (open) {
+      setModalFiles(uploadedFiles || []);
+    }
+  }, [open, uploadedFiles]);
 
   // Filter knowledge hubs based on search query
   const filteredKnowledgeHubs = useMemo(() => {
@@ -60,11 +71,16 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
     setSelectedKHubId((prev) => (prev === hubId ? null : hubId));
   };
 
+  // Handle removing file from modal (doesn't affect chat)
+  const handleRemoveFileFromModal = (fileId) => {
+    setModalFiles((prev) => prev.filter((f) => f.id !== fileId));
+  };
+
   // Handle creating a new knowledge hub
   const handleCreateKnowledgeHub = async () => {
     try {
       // Get the File objects from file registry
-      const files = uploadedFiles
+      const files = modalFiles
         .filter((f) => f.fileRefId && (f.status === 'uploaded' || f.status === 'completed'))
         .map((f) => {
           const file = fileRegistry.get(f.fileRefId);
@@ -116,8 +132,8 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
         console.warn('files-list tab not found in tabsList configuration');
       }
 
-      // Open knowledge hub creation modal
-      dispatch(toggleModal(true));
+      // Open knowledge hub creation modal with ADD mode
+      dispatch(toggleModal(FILE_UPLOAD_MODE.ADD));
     } catch (error) {
       console.error('Error preparing knowledge hub creation:', error);
       toast.error('Failed to prepare files for knowledge hub creation');
@@ -131,7 +147,7 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
       return;
     }
 
-    if (!uploadedFiles || uploadedFiles.length === 0) {
+    if (!modalFiles || modalFiles.length === 0) {
       toast.error('No files to upload');
       return;
     }
@@ -140,7 +156,7 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
 
     try {
       // Get the File objects from file registry using fileRefId
-      const files = uploadedFiles
+      const files = modalFiles
         .filter((f) => f.fileRefId && (f.status === 'uploaded' || f.status === 'completed'))
         .map((f) => {
           const file = fileRegistry.get(f.fileRefId);
@@ -217,13 +233,6 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
     }
   };
 
-  // Format file size
-  const formatFileSize = (bytes) => {
-    if (!bytes) return '0 KB';
-    const kb = bytes / 1024;
-    return `${kb.toFixed(1)} KB`;
-  };
-
   // Format date
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A';
@@ -241,32 +250,36 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
-        <DialogHeader>
-          <DialogTitle>Add to Knowledge Hub</DialogTitle>
-          <DialogDescription>Index your files for AI retrieval</DialogDescription>
+      <DialogContent className="max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+        <DialogHeader className="space-y-1">
+          <DialogTitle className="text-lg">Add to Knowledge Hub</DialogTitle>
+          <DialogDescription className="text-xs">
+            Index your files for AI retrieval
+          </DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto space-y-6">
+        <div className="flex-1 overflow-y-auto space-y-4 pr-1">
           {/* Selected Files Section */}
-          <div>
-            <h3 className="text-base font-semibold mb-3">
-              Selected Files ({uploadedFiles?.length || 0})
+          <div className="max-w-md">
+            <h3 className="text-sm font-semibold mb-2">
+              Selected Files ({modalFiles?.length || 0})
             </h3>
-            <div className="flex gap-3 overflow-x-auto pb-2">
-              {uploadedFiles && uploadedFiles.length > 0 ? (
-                uploadedFiles.map((file) => (
-                  <div
-                    key={file.id}
-                    className="flex items-start gap-3 rounded-lg border border-border bg-card p-4 min-w-[200px] flex-shrink-0"
-                  >
-                    <FileText className="h-5 w-5 text-foreground flex-shrink-0" strokeWidth={1.5} />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate mb-1">{file.name}</p>
-                      <p className="text-xs text-muted-foreground">{formatFileSize(file.size)}</p>
+            <div className="flex gap-0.5 overflow-x-auto pb-2">
+              {modalFiles && modalFiles.length > 0 ? (
+                modalFiles.map((fileObj) => {
+                  // Get File object from registry
+                  const file = fileObj.fileRefId ? fileRegistry.get(fileObj.fileRefId) : null;
+
+                  return (
+                    <div key={fileObj.id} className="flex-shrink-0 scale-75 -mx-1.5">
+                      <FilePreviewThumbnail
+                        file={file}
+                        fileObj={fileObj}
+                        onRemove={() => handleRemoveFileFromModal(fileObj.id)}
+                      />
                     </div>
-                  </div>
-                ))
+                  );
+                })
               ) : (
                 <p className="text-sm text-muted-foreground">No files selected</p>
               )}
@@ -275,47 +288,47 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
 
           {/* Available Knowledge Hubs Section */}
           <div>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-semibold">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-sm font-semibold">
                 Available Knowledge Hubs ({filteredKnowledgeHubs.length})
               </h3>
               <Button
                 variant="outline"
                 size="sm"
                 onClick={handleCreateKnowledgeHub}
-                className="h-9 gap-2"
+                className="h-8 gap-2 text-xs"
               >
-                <StorageIcon className="h-4 w-4" />
+                <StorageIcon className="h-3.5 w-3.5" />
                 <span>Create knowledge hub</span>
               </Button>
             </div>
 
             {/* Search Input */}
-            <div className="relative mb-3">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <div className="relative mb-2">
+              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 type="text"
                 placeholder="Search Knowledge Hub"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
+                className="pl-8 h-9 text-sm focus-visible:ring-0 focus-visible:ring-offset-0"
               />
             </div>
 
             {/* Knowledge Hubs List */}
-            <div className="space-y-2 max-h-64 overflow-y-auto">
+            <div className="space-y-2 max-h-[200px] overflow-y-auto">
               {isLoading ? (
-                <div className="flex items-center justify-center py-8">
-                  <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                <div className="flex items-center justify-center py-6">
+                  <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                 </div>
               ) : error ? (
-                <div className="flex items-center justify-center py-8 text-sm text-destructive">
+                <div className="flex items-center justify-center py-6 text-xs text-destructive">
                   {error}
                 </div>
               ) : filteredKnowledgeHubs.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-8 text-center">
-                  <Database className="h-10 w-10 text-muted-foreground/60 mb-2" />
-                  <p className="text-sm text-muted-foreground">
+                <div className="flex flex-col items-center justify-center py-6 text-center">
+                  <Database className="h-8 w-8 text-muted-foreground/60 mb-2" />
+                  <p className="text-xs text-muted-foreground">
                     {searchQuery
                       ? 'No knowledge hubs found matching your search'
                       : 'No knowledge hubs available. Create one to get started.'}
@@ -332,23 +345,23 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
                       key={hub.id}
                       onClick={() => handleKHubSelect(hub.id)}
                       className={cn(
-                        'relative flex items-start gap-3 p-4 rounded-lg border transition-all cursor-pointer overflow-hidden',
+                        'relative flex items-start gap-2 p-3 rounded-lg border transition-all cursor-pointer overflow-hidden',
                         isSelected
                           ? 'border-emerald-500/60 bg-emerald-500/5 hover:shadow-md'
                           : 'border-border hover:border-primary/50 hover:bg-accent'
                       )}
                     >
                       {isSelected && (
-                        <span className="absolute left-0 top-0 flex h-7 w-7 items-center justify-center rounded-br-2xl bg-emerald-500 text-white">
-                          <Check className="h-4 w-4" />
+                        <span className="absolute left-0 top-0 flex h-5 w-5 items-center justify-center rounded-br-2xl bg-emerald-500 text-white">
+                          <Check className="h-2.5 w-2.5" />
                         </span>
                       )}
-                      <div className="flex-1 min-w-0 pl-2">
-                        <h4 className="text-sm font-medium mb-1">{hub.name}</h4>
-                        <p className="text-sm text-muted-foreground mb-2">
+                      <div className="flex-1 min-w-0 pl-1">
+                        <h4 className="text-xs font-medium mb-0.5">{hub.name}</h4>
+                        <p className="text-xs text-muted-foreground mb-1.5 line-clamp-2">
                           Centralized collection of feedback from clients and customers.
                         </p>
-                        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                        <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
                           <span>Files: {fileCount}</span>
                           <span>Updated: {formatDate(hub.updated_at)}</span>
                           <span>Used By:</span>
@@ -362,12 +375,13 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
           </div>
         </div>
 
-        <DialogFooter className="flex flex-row justify-end gap-2">
+        <DialogFooter className="flex flex-row justify-end gap-2 pt-3 border-t">
           <Button
             type="button"
             variant="outline"
             onClick={() => onOpenChange(false)}
             disabled={isUploading}
+            className="h-9 text-sm"
           >
             Cancel
           </Button>
@@ -375,13 +389,12 @@ export function AddToKnowledgeHubModal({ open, onOpenChange, uploadedFiles, onSu
             type="button"
             variant="primary"
             onClick={handleUpload}
-            disabled={
-              isUploading || !selectedKHubId || !uploadedFiles || uploadedFiles.length === 0
-            }
+            disabled={isUploading || !selectedKHubId || !modalFiles || modalFiles.length === 0}
+            className="h-9 text-sm"
           >
             {isUploading ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin mr-2" />
                 Uploading...
               </>
             ) : (
