@@ -306,24 +306,27 @@ export default function InvoiceList() {
   const handleClearFilters = () => {
     const wasSearching = Boolean(debouncedInvoiceSearch);
 
+    const resetFilters = sanitizeInvoiceFilters(INITIAL_INVOICE_FILTERS);
+    // Clear any active invoice search
     if (wasSearching) {
       setInvoiceSearch('');
       setDebouncedInvoiceSearch('');
     }
 
-    const resetFilters = sanitizeInvoiceFilters(INITIAL_INVOICE_FILTERS);
     replaceFilters(resetFilters);
     dispatch(setFilters(resetFilters));
-    if (!wasSearching) {
-      dispatch(
-        fetchInvoices(
-          withInvoiceListSort({
-            page: 1,
-            limit: pagination.limit,
-          })
-        )
-      );
-    }
+
+    // Always refetch explicitly using the cleared filters so we don't rely on
+    // the search effect (which intentionally omits filter/pagination deps).
+    dispatch(
+      fetchInvoices(
+        withInvoiceListSort({
+          ...resetFilters,
+          page: 1,
+          limit: pagination.limit,
+        })
+      )
+    );
   };
 
   const handleView = (invoice) => {

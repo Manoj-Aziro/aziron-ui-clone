@@ -167,7 +167,11 @@ const customerSlice = createSlice({
       })
       .addCase(deleteCustomer.fulfilled, (state, action) => {
         state.customers = state.customers.filter((c) => c.id !== action.payload);
-        state.allCustomers = state.allCustomers?.filter((c) => c.id !== action.payload);
+        if (Array.isArray(state.allCustomers)) {
+          state.allCustomers = state.allCustomers.filter((c) => c.id !== action.payload);
+        } else {
+          state.allCustomers = [];
+        }
       });
   },
 });
