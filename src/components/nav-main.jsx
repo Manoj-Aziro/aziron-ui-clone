@@ -16,6 +16,7 @@ import {
 import { cn } from '@/lib/utils';
 import { ChevronRight } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
+import ConvHistory from './conv-history';
 
 export function NavMain({ items }) {
   const hasGroupedStructure = Array.isArray(items) && Array.isArray(items[0]?.items);
@@ -27,8 +28,9 @@ export function NavMain({ items }) {
   const location = useLocation();
   const sidebar = useSidebar();
 
-  const isCollapsed = sidebar.state === 'collapsed';
-  const showLabels = !isCollapsed;
+  const isMobile = sidebar?.isMobile ?? false;
+  const isCollapsed = !isMobile && sidebar?.state === 'collapsed';
+  const showLabels = !isCollapsed || isMobile;
 
   const isPathActive = (item) => {
     if (typeof item.isActive === 'boolean') return item.isActive;
@@ -54,13 +56,22 @@ export function NavMain({ items }) {
           key={group.label ?? index}
           className={cn(
             'p-0',
-            showLabels && (group.label === 'PLATFORM' ? 'mt-6' : index > 0 ? 'mt-4' : null)
+            isCollapsed && 'pt-3',
+            showLabels && (group.label === 'PLATFORM' ? 'mt-2' : index > 0 ? 'mt-2' : null)
           )}
         >
           {showLabels && group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
 
           <SidebarMenu>
             {(group.items ?? []).map((item) => {
+              if (item.type === 'conv-history') {
+                return (
+                  <SidebarMenuItem key="conv-history">
+                    <ConvHistory />
+                  </SidebarMenuItem>
+                );
+              }
+
               const isExternal = Boolean(item.external);
               const isActive = !isExternal && isPathActive(item);
               const hasSubItems = item.items && item.items.length > 0;

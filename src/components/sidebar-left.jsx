@@ -48,7 +48,6 @@ import { APP_NAME } from '@/constants';
 import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
 import { isAdminUser, isFinanceUser, useAuthActions, useAuthUser } from '@/hooks/use-auth';
 import { useNavigate } from 'react-router-dom';
-import ConvHistory from './conv-history';
 import { cn } from '@/lib/utils';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { toast } from 'sonner';
@@ -127,15 +126,15 @@ const DEFAULT_DATA = {
       items: [
         {
           title: 'Invoice Management',
-          url: '/invoices/dashboard',
+          url: '/invoices/list',
           icon: BookText,
           description: 'Manage invoices, payments, and financial reports',
           financeOnly: true,
           items: [
-            {
-              title: 'Dashboard',
-              url: '/invoices/dashboard',
-            },
+            // {
+            //   title: 'Dashboard',
+            //   url: '/invoices/dashboard',
+            // },
             {
               title: 'Customers',
               url: '/invoice-customers',
@@ -172,6 +171,14 @@ const DEFAULT_DATA = {
           url: 'https://teams.microsoft.com/l/channel/19%3A1cb3afca1d944c14ad5ee7a53de440d0%40thread.tacv2/support?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
           icon: LifeBuoy,
           external: true,
+        },
+      ],
+    },
+    {
+      label: 'HISTORY',
+      items: [
+        {
+          type: 'conv-history',
         },
       ],
     },
@@ -430,14 +437,12 @@ export function SidebarLeft({ data, ...props }) {
   return (
     <>
       <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar" {...props}>
-        <SidebarHeader className="px-0 pt-0">
+        <SidebarHeader className="px-0 py-0">
           <TeamSwitcher />
         </SidebarHeader>
 
         <SidebarContent style={{ scrollbarGutter: 'stable' }}>
           <NavMain items={filteredNavMain} />
-
-          <ConvHistory />
         </SidebarContent>
 
         <SidebarFooter>
@@ -445,16 +450,20 @@ export function SidebarLeft({ data, ...props }) {
             <SidebarMenuItem>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <SidebarMenuButton className="h-auto py-2 -ml-2">
+                  <SidebarMenuButton className="h-auto py-2 -ml-2 px-2">
                     <User2 />
 
-                    <div className="grid flex-1 text-left leading-tight">
-                      <span className="truncate text-sm font-medium">{userName}</span>
-                      <span className="truncate text-xs text-sidebar-foreground/70">
-                        {user.email}
-                      </span>
-                    </div>
-                    <ChevronUp className="ml-auto" />
+                    {!isCollapsed && (
+                      <>
+                        <div className="grid flex-1 text-left leading-tight">
+                          <span className="truncate text-sm font-medium">{userName}</span>
+                          <span className="truncate text-xs text-sidebar-foreground/70">
+                            {user.email}
+                          </span>
+                        </div>
+                        <ChevronUp className="ml-auto" />
+                      </>
+                    )}
                   </SidebarMenuButton>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent

@@ -3,15 +3,17 @@ import { useNavigate } from 'react-router-dom';
 
 import azironLabelDark from '@/assets/svg/aziron-label-dark.svg';
 import azironLabelWhite from '@/assets/svg/aziron-label-white.svg';
-import azironGroupedLogo from '@/assets/svg/aziron-logo-animated.svg';
+import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 import { cn } from '@/lib/utils';
 import { SidebarMenu, SidebarMenuItem, useSidebar } from './ui/sidebar';
 
-export function TeamSwitcher({ azironName }) {
+export function TeamSwitcher({ azironName, logoClass = 'h-8 w-8' }) {
   const { theme } = useTheme();
   const navigate = useNavigate();
   const sidebar = useSidebar();
-  const isCollapsed = sidebar?.state === 'collapsed';
+  const isMobile = sidebar?.isMobile ?? false;
+  const isCollapsed = !isMobile && sidebar?.state === 'collapsed';
+  const showLabel = !isCollapsed || isMobile;
   let logoLabel;
   if (azironName) {
     logoLabel = azironName;
@@ -24,23 +26,22 @@ export function TeamSwitcher({ azironName }) {
   };
 
   return (
-    <SidebarMenu>
-      <SidebarMenuItem className="mx-auto">
+    <SidebarMenu className="items-center">
+      <SidebarMenuItem>
         <button
           type="button"
           onClick={handleNavigateHome}
           className={cn(
-            'flex w-full items-center gap-4 rounded-none border-0 bg-transparent px-0 text-left text-base font-semibold text-foreground outline-none transition-all duration-300 hover:bg-transparent focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 cursor-pointer',
-            isCollapsed ? 'justify-center' : 'py-2 justify-start w-[100%] mx-auto'
+            'flex items-center gap-2 rounded-none border-0 bg-transparent text-base font-semibold text-foreground outline-none transition-all duration-300 hover:bg-transparent focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0 cursor-pointer py-1 justify-center'
           )}
           aria-label="Go to dashboard"
         >
           <img
             src={azironGroupedLogo}
             alt="Aziron logo"
-            className={cn('h-10 w-10 transition-all duration-300', isCollapsed && 'h-12 w-12')}
+            className={cn(logoClass, 'transition-all duration-300')}
           />
-          {!isCollapsed && <img src={logoLabel} alt="Aziron label" className="h-8 w-2/4" />}
+          {showLabel && <img src={logoLabel} alt="Aziron label" className="h-6 w-[100px]" />}
         </button>
       </SidebarMenuItem>
     </SidebarMenu>

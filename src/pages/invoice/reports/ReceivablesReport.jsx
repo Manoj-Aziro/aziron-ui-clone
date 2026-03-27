@@ -79,14 +79,24 @@ function MultiSelectFilter({
   const { t } = useTranslation('invoice-reports');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [showImplicitAll, setShowImplicitAll] = useState(true);
+  const optionValues = useMemo(() => options.map((option) => option.value), [options]);
+  const selectedSet = useMemo(() => new Set(selectedValues), [selectedValues]);
 
-  const selectedLabel =
-    selectedValues.length > 0
-      ? options
-          .filter((option) => selectedValues.includes(option.value))
-          .map((option) => option.label)
-          .join(', ')
-      : placeholder;
+  const displayAll = useMemo(() => {
+    if (optionValues.length === 0) return false;
+    const fullySelected = optionValues.every((value) => selectedSet.has(value));
+    return (selectedValues.length === 0 && showImplicitAll) || fullySelected;
+  }, [optionValues, selectedSet, selectedValues.length, showImplicitAll]);
+
+  const selectedLabel = useMemo(() => {
+    if (displayAll) return placeholder;
+    if (selectedValues.length === 0) return `Select ${label}`;
+    return options
+      .filter((option) => selectedSet.has(option.value))
+      .map((option) => option.label)
+      .join(', ');
+  }, [displayAll, placeholder, selectedValues.length, options, selectedSet, label]);
 
   const filteredOptions = useMemo(() => {
     const normalizedQuery = normalizeSearchText(query);
@@ -104,10 +114,32 @@ function MultiSelectFilter({
   }, [options, query]);
 
   const toggleValue = (value) => {
-    const nextValues = selectedValues.includes(value)
-      ? selectedValues.filter((item) => item !== value)
-      : [...selectedValues, value];
+    let nextValues;
+
+    if (displayAll) {
+      nextValues = optionValues.filter((item) => item !== value);
+    } else if (selectedSet.has(value)) {
+      nextValues = selectedValues.filter((item) => item !== value);
+    } else {
+      nextValues = [...selectedValues, value];
+    }
+
+    if (showImplicitAll) {
+      setShowImplicitAll(false);
+    }
     onChange(nextValues);
+  };
+
+  const handleSelectAllToggle = () => {
+    if (optionValues.length === 0) return;
+
+    if (displayAll) {
+      setShowImplicitAll(false);
+      onChange([]);
+    } else {
+      setShowImplicitAll(true);
+      onChange([]);
+    }
   };
 
   const handleOpenChange = (nextOpen) => {
@@ -130,7 +162,9 @@ function MultiSelectFilter({
           >
             <span
               className={`truncate text-left ${
-                selectedValues.length > 0 ? 'text-foreground' : 'text-muted-foreground'
+                displayAll || selectedValues.length > 0
+                  ? 'text-foreground'
+                  : 'text-muted-foreground'
               }`}
             >
               {selectedLabel}
@@ -155,13 +189,21 @@ function MultiSelectFilter({
               <div className="px-2 py-6 text-center text-sm text-muted-foreground">{emptyText}</div>
             ) : (
               <div className="space-y-2">
+                <label className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-muted">
+                  <Checkbox
+                    checked={displayAll}
+                    onCheckedChange={handleSelectAllToggle}
+                    aria-label="Select all options"
+                  />
+                  <span className="text-sm">Select All</span>
+                </label>
                 {filteredOptions.map((option) => (
                   <label
                     key={option.value}
                     className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 hover:bg-muted"
                   >
                     <Checkbox
-                      checked={selectedValues.includes(option.value)}
+                      checked={displayAll || selectedSet.has(option.value)}
                       onCheckedChange={() => toggleValue(option.value)}
                     />
                     <span className="text-sm">{option.label}</span>

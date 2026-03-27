@@ -211,6 +211,99 @@ describe('flow contract adapters', () => {
     expect(payload.startNode).toBeUndefined();
   });
 
+  it('serializes inferred human approval handles when edges use generic source ports', () => {
+    const payload = buildBackendFlowPayload({
+      nodes: [
+        {
+          id: 'approval',
+          type: 'base-node',
+          position: { x: 100, y: 100 },
+          data: {
+            nodeType: 'human_approval',
+            label: 'Approval',
+            description: 'Approve or reject',
+            config: { message: 'Approve or reject' },
+            inputs: {},
+            outputs: {},
+            isStarter: true,
+            isTerminal: false,
+            showSourceHandle: true,
+            showTargetHandle: false,
+          },
+        },
+        {
+          id: 'restart',
+          type: 'base-node',
+          position: { x: 420, y: 100 },
+          data: {
+            nodeType: 'agent_call',
+            label: 'Restart',
+            description: '',
+            config: {},
+            inputs: {},
+            outputs: {},
+            isStarter: false,
+            isTerminal: false,
+            showSourceHandle: true,
+            showTargetHandle: true,
+          },
+        },
+        {
+          id: 'reject_notice',
+          type: 'base-node',
+          position: { x: 120, y: 340 },
+          data: {
+            nodeType: 'notification',
+            label: 'Rejected',
+            description: '',
+            config: {},
+            inputs: {},
+            outputs: {},
+            isStarter: false,
+            isTerminal: true,
+            showSourceHandle: false,
+            showTargetHandle: true,
+          },
+        },
+      ],
+      edges: [
+        {
+          id: 'conn-approved',
+          source: 'approval',
+          target: 'restart',
+          sourceHandle: 'source',
+          targetHandle: 'target',
+          type: 'addable-edge',
+          data: {
+            mappings: [],
+            status: 'idle',
+          },
+        },
+        {
+          id: 'conn-rejected',
+          source: 'approval',
+          target: 'reject_notice',
+          sourceHandle: 'source',
+          targetHandle: 'target',
+          type: 'addable-edge',
+          data: {
+            mappings: [],
+            status: 'idle',
+          },
+        },
+      ],
+      flowMetadata: {
+        name: 'Approval fallback',
+      },
+      sourceFlow: null,
+    });
+
+    expect(payload.connections.map((connection) => connection.source_port)).toEqual([
+      'approved',
+      'rejected',
+    ]);
+  });
+
   it('converts object variables to array variable definitions', () => {
     const sourceFlow = {
       id: 'flow-object-vars',

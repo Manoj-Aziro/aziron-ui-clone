@@ -1,12 +1,11 @@
 import PropTypes from 'prop-types';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 import { ToolCategoryModalContent } from './ToolCategoryModalContent';
 import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import { useMemo } from 'react';
-import { Button } from '../ui/button';
+import { formId } from '@/constants/agents-constants';
 
 export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
-  const formId = 'tools-form';
   const memoizedActiveTile = useMemo(() => {
     const labelsCounter = {};
     const memoizedTools = activeTile?.tools?.map((tool) => {
@@ -52,14 +51,6 @@ export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
             formId={formId}
           />
         </div>
-        <DialogFooter className="pt-6">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" form={formId}>
-            Save configuration
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -28,6 +28,7 @@ export default function ConvHistory() {
   const { selectAgent } = useAgentSidebar();
 
   const sidebar = useSidebar();
+  const isCollapsed = sidebar?.state === 'collapsed';
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
@@ -52,12 +53,33 @@ export default function ConvHistory() {
     }
   };
 
+  if (isCollapsed) {
+    // In collapsed mode, show a single icon button with tooltip, like NavMain groups
+    return (
+      <SidebarGroup className={cn('p-0')}>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              type="button"
+              tooltip="Recent Conversations"
+              aria-label="Recent Conversations"
+              onClick={handleCollapsedClick}
+              className="justify-center"
+            >
+              <History />
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+    );
+  }
+
   return (
     <SidebarGroup className={cn('p-0')}>
       <SidebarGroupLabel>{t('history.title')}</SidebarGroupLabel>
 
       <SidebarMenu>
-        <Collapsible asChild defaultOpen={true} className="group/collapsible">
+        <Collapsible asChild defaultOpen={false} className="group/collapsible">
           <SidebarMenuItem>
             <CollapsibleTrigger asChild>
               <SidebarMenuButton
@@ -71,10 +93,7 @@ export default function ConvHistory() {
             </CollapsibleTrigger>
 
             <CollapsibleContent>
-              <StateRenderer
-                isLoading={sidebar?.state !== 'collapsed' && isLoading}
-                error={sidebar?.state !== 'collapsed' && error}
-              >
+              <StateRenderer isLoading={isLoading} error={error}>
                 <SidebarMenuSub className="max-h-48 overflow-y-auto">
                   {agntHist?.map((hist) => (
                     <SidebarMenuSubItem key={hist.id}>

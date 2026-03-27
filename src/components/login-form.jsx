@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Copyright, Eye, EyeOff } from 'lucide-react';
-import azironGroupedLogo from '@/assets/svg/aziron-logo-animated.svg';
+import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
 
 import azironLabelWhite from '@/assets/svg/aziron-label-white.svg';
 import { TeamSwitcher } from './team-switcher';
@@ -28,7 +28,7 @@ export function LoginForm({
   touched,
   formError,
   isSubmitting = false,
-  isValid = false,
+  isValid: _isValid = false,
   onChange,
   onBlur,
   onSSOLogin,
@@ -43,7 +43,7 @@ export function LoginForm({
 
   return (
     <div className={cn('flex flex-col gap-2 ', className)} {...props}>
-      <TeamSwitcher azironName={azironName} />
+      <TeamSwitcher azironName={azironName} logoClass="h-10 w-10" />
       <div className="flex-1 w-full">
         <Card className="bg-white hover:bg-white text-black px-2 rounded-2xl w-full max-w-lg md:max-w-3xl lg:max-w-4xl xl:max-w-5xl mx-auto">
           {isSubmitting ? (
@@ -114,12 +114,10 @@ export function LoginForm({
                         isError={touched.username && errors.username}
                       />
 
-                      {touched.username && errors.username ? (
-                        <p id="username-error" className="h-3 text-xs text-destructive">
+                      {touched.username && errors.username && (
+                        <p id="username-error" className="text-xs text-destructive">
                           {errors.username}
                         </p>
-                      ) : (
-                        <p className="h-3"></p>
                       )}
                     </div>
 
@@ -168,12 +166,10 @@ export function LoginForm({
                         </button>
                       </div>
 
-                      {touched.password && errors.password ? (
-                        <p id="password-error" className="h-3 text-xs text-destructive">
+                      {touched.password && errors.password && (
+                        <p id="password-error" className="text-xs text-destructive">
                           {errors.password}
                         </p>
-                      ) : (
-                        <p className="h-3"></p>
                       )}
                     </div>
                   </div>
@@ -183,7 +179,7 @@ export function LoginForm({
                     type="submit"
                     variant="outline"
                     className="w-full bg-[#2563EB] hover:bg-[#2563EB] border-[#2563EB] hover:border-[#2563EB] text-white hover:text-white hover:opacity-85"
-                    disabled={!isValid || isSubmitting}
+                    disabled={isSubmitting}
                   >
                     {t('login.signInButton')}
                   </Button>

@@ -422,7 +422,10 @@ export default function InvoiceCreate() {
                       <FormItem>
                         <FormLabel>{t('create.fields.invoiceNumber.label')} *</FormLabel>
                         <FormControl>
-                          <Input {...field} placeholder={t('create.fields.invoiceNumber.placeholder')} />
+                          <Input
+                            {...field}
+                            placeholder={t('create.fields.invoiceNumber.placeholder')}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -467,7 +470,9 @@ export default function InvoiceCreate() {
                             onValueChange={field.onChange}
                             disabled={!watchedValues.customer_id || customerProjectsLoading}
                             placeholder={
-                              customerProjectsLoading ? t('create.fields.project.loadingPlaceholder') : t('create.fields.project.placeholder')
+                              customerProjectsLoading
+                                ? t('create.fields.project.loadingPlaceholder')
+                                : t('create.fields.project.placeholder')
                             }
                             searchPlaceholder={t('create.fields.project.searchPlaceholder')}
                             emptyText={t('create.fields.project.emptyText')}
@@ -550,7 +555,13 @@ export default function InvoiceCreate() {
                         <FormItem>
                           <FormLabel>{t('create.fields.numResources.label')}</FormLabel>
                           <FormControl>
-                            <Input {...field} type="number" min="0" step="1" placeholder={t('create.fields.numResources.placeholder')} />
+                            <Input
+                              {...field}
+                              type="number"
+                              min="0"
+                              step="1"
+                              placeholder={t('create.fields.numResources.placeholder')}
+                            />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -579,7 +590,11 @@ export default function InvoiceCreate() {
                       <FormItem>
                         <FormLabel>{t('create.fields.notes.label')}</FormLabel>
                         <FormControl>
-                          <Textarea {...field} rows={3} placeholder={t('create.fields.notes.placeholder')} />
+                          <Textarea
+                            {...field}
+                            rows={3}
+                            placeholder={t('create.fields.notes.placeholder')}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -591,7 +606,9 @@ export default function InvoiceCreate() {
               {/* Step 2: Financial Details */}
               {currentStep === 2 && (
                 <div className="space-y-4">
-                  <h2 className="text-xl font-semibold">{t('create.steps.financialDetails.title')}</h2>
+                  <h2 className="text-xl font-semibold">
+                    {t('create.steps.financialDetails.title')}
+                  </h2>
 
                   {/* GST info derived from selected project */}
                   {selectedProject && (
@@ -604,7 +621,9 @@ export default function InvoiceCreate() {
                     >
                       <span className="font-medium">
                         {selectedProject.gst_applicable
-                          ? t('create.gstInfo.applied', { percentage: selectedProject.gst_percentage ?? 0 })
+                          ? t('create.gstInfo.applied', {
+                              percentage: selectedProject.gst_percentage ?? 0,
+                            })
                           : t('create.gstInfo.notApplied')}
                       </span>
                       <span className="ml-auto text-xs opacity-70">
@@ -629,7 +648,9 @@ export default function InvoiceCreate() {
                             <SelectTrigger>
                               <SelectValue
                                 placeholder={
-                                  selectedCustomer ? t('create.fields.currency.placeholder') : t('create.fields.currency.placeholderNoCustomer')
+                                  selectedCustomer
+                                    ? t('create.fields.currency.placeholder')
+                                    : t('create.fields.currency.placeholderNoCustomer')
                                 }
                               />
                             </SelectTrigger>
@@ -656,9 +677,7 @@ export default function InvoiceCreate() {
                             )}
                           </SelectContent>
                         </Select>
-                        <FormDescription>
-                          {t('create.fields.currency.description')}
-                        </FormDescription>
+                        <FormDescription>{t('create.fields.currency.description')}</FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -681,7 +700,12 @@ export default function InvoiceCreate() {
                       <FormItem>
                         <FormLabel>{t('create.fields.grossRevenue.label')} *</FormLabel>
                         <FormControl>
-                          <Input {...field} type="text" inputMode="decimal" placeholder={t('create.fields.grossRevenue.placeholder')} />
+                          <Input
+                            {...field}
+                            type="text"
+                            inputMode="decimal"
+                            placeholder={t('create.fields.grossRevenue.placeholder')}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -705,9 +729,16 @@ export default function InvoiceCreate() {
                       <FormItem>
                         <FormLabel>{t('create.fields.reimbursement.label')}</FormLabel>
                         <FormControl>
-                          <Input {...field} type="text" inputMode="decimal" placeholder={t('create.fields.reimbursement.placeholder')} />
+                          <Input
+                            {...field}
+                            type="text"
+                            inputMode="decimal"
+                            placeholder={t('create.fields.reimbursement.placeholder')}
+                          />
                         </FormControl>
-                        <FormDescription>{t('create.fields.reimbursement.description')}</FormDescription>
+                        <FormDescription>
+                          {t('create.fields.reimbursement.description')}
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -726,21 +757,27 @@ export default function InvoiceCreate() {
                     <h3 className="font-medium">{t('create.calculationPreview.title')}</h3>
                     <div className="space-y-1 text-sm">
                       <div className="flex justify-between">
-                        <span className="text-muted-foreground">{t('create.calculationPreview.grossRevenue')}</span>
+                        <span className="text-muted-foreground">
+                          {t('create.calculationPreview.grossRevenue')}
+                        </span>
                         <CurrencyDisplay
                           amount={totals.grossRevenue}
                           currency={watchedValues.currency}
                         />
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-muted-foreground">{t('create.calculationPreview.reimbursement')}</span>
+                        <span className="text-muted-foreground">
+                          {t('create.calculationPreview.reimbursement')}
+                        </span>
                         <CurrencyDisplay
                           amount={totals.reimbursement}
                           currency={watchedValues.currency}
                         />
                       </div>
                       <div className="flex justify-between font-medium">
-                        <span className="text-muted-foreground">{t('create.calculationPreview.saleValue')}</span>
+                        <span className="text-muted-foreground">
+                          {t('create.calculationPreview.saleValue')}
+                        </span>
                         <CurrencyDisplay
                           amount={totals.saleValue}
                           currency={watchedValues.currency}
@@ -748,7 +785,11 @@ export default function InvoiceCreate() {
                       </div>
                       {totals.applyGst && (
                         <div className="flex justify-between text-sm font-medium text-green-700 bg-green-50 rounded px-2 py-1">
-                          <span>{t('create.calculationPreview.gst', { percentage: totals.gstPercentage })}</span>
+                          <span>
+                            {t('create.calculationPreview.gst', {
+                              percentage: totals.gstPercentage,
+                            })}
+                          </span>
                           <CurrencyDisplay
                             amount={totals.gstAmount}
                             currency={watchedValues.currency}
@@ -756,7 +797,13 @@ export default function InvoiceCreate() {
                         </div>
                       )}
                       <div className="flex justify-between pt-2 border-t font-medium text-base">
-                        <span>{t(totals.applyGst ? 'create.calculationPreview.totalInvoiceValueInclGst' : 'create.calculationPreview.totalInvoiceValue')}</span>
+                        <span>
+                          {t(
+                            totals.applyGst
+                              ? 'create.calculationPreview.totalInvoiceValueInclGst'
+                              : 'create.calculationPreview.totalInvoiceValue'
+                          )}
+                        </span>
                         <CurrencyDisplay
                           amount={totals.totalAmount}
                           currency={watchedValues.currency}
@@ -767,7 +814,12 @@ export default function InvoiceCreate() {
                       {conversionRate && watchedValues.currency !== 'USD' && (
                         <>
                           <div className="flex justify-between pt-2 border-t text-xs text-muted-foreground">
-                            <span>{t('create.calculationPreview.conversionRate', { from: watchedValues.currency, to: 'USD' })}</span>
+                            <span>
+                              {t('create.calculationPreview.conversionRate', {
+                                from: watchedValues.currency,
+                                to: 'USD',
+                              })}
+                            </span>
                             <span>{conversionRate.toFixed(4)}</span>
                           </div>
                           <div className="flex justify-between text-xs font-medium text-blue-600">
@@ -791,46 +843,64 @@ export default function InvoiceCreate() {
                       <h3 className="font-medium mb-2">{t('create.review.basicInfo')}</h3>
                       <div className="grid grid-cols-2 gap-4 text-sm">
                         <div>
-                          <span className="text-muted-foreground">{t('create.review.invoiceNumber')}</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.invoiceNumber')}
+                          </span>
                           <p className="font-medium">{watchedValues.invoice_number}</p>
                         </div>
                         <div>
-                          <span className="text-muted-foreground">{t('create.review.customer')}</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.customer')}
+                          </span>
                           <p className="font-medium">{selectedCustomer?.name}</p>
                         </div>
                         <div>
-                          <span className="text-muted-foreground">{t('create.review.project')}</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.project')}
+                          </span>
                           <p className="font-medium">{selectedProject?.name}</p>
                         </div>
                         <div>
-                          <span className="text-muted-foreground">{t('create.review.invoiceMonth')}</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.invoiceMonth')}
+                          </span>
                           <p className="font-medium">{watchedValues.invoice_month}</p>
                         </div>
                         {watchedValues.invoiced_until && (
                           <div>
-                            <span className="text-muted-foreground">{t('create.review.invoicedUntil')}</span>
+                            <span className="text-muted-foreground">
+                              {t('create.review.invoicedUntil')}
+                            </span>
                             <p className="font-medium">{watchedValues.invoiced_until}</p>
                           </div>
                         )}
                         <div>
-                          <span className="text-muted-foreground">{t('create.review.invoiceDate')}</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.invoiceDate')}
+                          </span>
                           <p className="font-medium">{watchedValues.invoice_date}</p>
                         </div>
                         {watchedValues.num_resources && (
                           <div>
-                            <span className="text-muted-foreground">{t('create.review.numResources')}</span>
+                            <span className="text-muted-foreground">
+                              {t('create.review.numResources')}
+                            </span>
                             <p className="font-medium">{watchedValues.num_resources}</p>
                           </div>
                         )}
                         {watchedValues.po_number && (
                           <div>
-                            <span className="text-muted-foreground">{t('create.review.poNumber')}</span>
+                            <span className="text-muted-foreground">
+                              {t('create.review.poNumber')}
+                            </span>
                             <p className="font-medium">{watchedValues.po_number}</p>
                           </div>
                         )}
                         {watchedValues.notes && (
                           <div className="col-span-2">
-                            <span className="text-muted-foreground">{t('create.review.notes')}</span>
+                            <span className="text-muted-foreground">
+                              {t('create.review.notes')}
+                            </span>
                             <p className="font-medium whitespace-pre-wrap">{watchedValues.notes}</p>
                           </div>
                         )}
@@ -841,25 +911,33 @@ export default function InvoiceCreate() {
                       <h3 className="font-medium mb-2">{t('create.review.financialDetails')}</h3>
                       <div className="space-y-2 text-sm">
                         <div className="flex justify-between">
-                          <span className="text-muted-foreground">{t('create.review.currency')}</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.currency')}
+                          </span>
                           <span className="font-medium">{watchedValues.currency}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-muted-foreground">{t('create.review.grossRevenue')}</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.grossRevenue')}
+                          </span>
                           <CurrencyDisplay
                             amount={totals.grossRevenue}
                             currency={watchedValues.currency}
                           />
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-muted-foreground">{t('create.review.reimbursement')}</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.reimbursement')}
+                          </span>
                           <CurrencyDisplay
                             amount={totals.reimbursement}
                             currency={watchedValues.currency}
                           />
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-muted-foreground">{t('create.review.saleValue')}</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.saleValue')}
+                          </span>
                           <CurrencyDisplay
                             amount={totals.saleValue}
                             currency={watchedValues.currency}
@@ -891,26 +969,32 @@ export default function InvoiceCreate() {
                   <h2 className="text-xl font-semibold">{t('create.confirmation.title')}</h2>
                   <Alert>
                     <AlertCircle className="h-4 w-4" />
-                    <AlertDescription>
-                      {t('create.confirmation.alert')}
-                    </AlertDescription>
+                    <AlertDescription>{t('create.confirmation.alert')}</AlertDescription>
                   </Alert>
 
                   <div className="rounded-lg border bg-muted/30 p-4 space-y-2 text-sm">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">{t('create.confirmation.invoiceNumber')}</span>
+                      <span className="text-muted-foreground">
+                        {t('create.confirmation.invoiceNumber')}
+                      </span>
                       <span className="font-medium">{watchedValues.invoice_number}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">{t('create.confirmation.customer')}</span>
+                      <span className="text-muted-foreground">
+                        {t('create.confirmation.customer')}
+                      </span>
                       <span className="font-medium">{selectedCustomer?.name || '-'}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">{t('create.confirmation.project')}</span>
+                      <span className="text-muted-foreground">
+                        {t('create.confirmation.project')}
+                      </span>
                       <span className="font-medium">{selectedProject?.name || '-'}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">{t('create.confirmation.totalAmount')}</span>
+                      <span className="text-muted-foreground">
+                        {t('create.confirmation.totalAmount')}
+                      </span>
                       <CurrencyDisplay
                         amount={totals.totalAmount}
                         currency={watchedValues.currency}
@@ -955,12 +1039,16 @@ export default function InvoiceCreate() {
                       currentStep === 2 && conversionRateError ? conversionRateError : undefined
                     }
                   >
-                    {currentStep === STEPS.length - 1 ? t('create.navigation.proceedToConfirmation') : t('create.navigation.next')}
+                    {currentStep === STEPS.length - 1
+                      ? t('create.navigation.proceedToConfirmation')
+                      : t('create.navigation.next')}
                     <ArrowRight className="h-4 w-4 ml-2" />
                   </Button>
                 ) : (
                   <Button type="submit" disabled={isSubmitting || !isFinalConfirmationChecked}>
-                    {isSubmitting ? t('create.navigation.creating') : t('create.navigation.createInvoice')}
+                    {isSubmitting
+                      ? t('create.navigation.creating')
+                      : t('create.navigation.createInvoice')}
                   </Button>
                 )}
               </div>

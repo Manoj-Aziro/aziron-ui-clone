@@ -263,10 +263,10 @@ export default function InvoiceEdit() {
                   <FormField
                     control={form.control}
                     name="invoice_month"
-                    rules={{ required: 'Invoice month is required' }}
+                    rules={{ required: 'Service month is required' }}
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Invoice Month *</FormLabel>
+                        <FormLabel>Service Month *</FormLabel>
                         <FormControl>
                           <Input {...field} type="month" />
                         </FormControl>

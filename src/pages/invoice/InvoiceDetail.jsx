@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { fetchInvoice } from '@/redux/slices/invoiceSlice';
-import { fetchPayments, deletePayment } from '@/redux/slices/paymentSlice';
+import { fetchPayments } from '@/redux/slices/paymentSlice';
 import { fetchCreditNotesByInvoice, deleteCreditNote } from '@/redux/slices/creditNoteSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
@@ -58,9 +58,7 @@ export default function InvoiceDetail() {
   const [creditNoteDialogOpen, setCreditNoteDialogOpen] = useState(false);
   const [editingPayment, setEditingPayment] = useState(null);
   const [editingCreditNote, setEditingCreditNote] = useState(null);
-  const [deletingPayment, setDeletingPayment] = useState(null);
   const [deletingCreditNote, setDeletingCreditNote] = useState(null);
-  const [deletePaymentLoading, setDeletePaymentLoading] = useState(false);
   const [deleteCreditNoteLoading, setDeleteCreditNoteLoading] = useState(false);
 
   useEffect(() => {
@@ -195,20 +193,6 @@ export default function InvoiceDetail() {
     };
   };
 
-  const handleDeletePayment = async () => {
-    if (!deletingPayment) return;
-    setDeletePaymentLoading(true);
-    try {
-      await dispatch(deletePayment(deletingPayment.id)).unwrap();
-      setDeletingPayment(null);
-      dispatch(fetchInvoice(id));
-    } catch (err) {
-      toast.error(getErrorMessage(err, t('detail.payments.deleteError')));
-    } finally {
-      setDeletePaymentLoading(false);
-    }
-  };
-
   const handleDeleteCreditNote = async () => {
     if (!deletingCreditNote) return;
     setDeleteCreditNoteLoading(true);
@@ -337,19 +321,6 @@ export default function InvoiceDetail() {
         initialCreditNote={editingCreditNote}
       />
 
-      {/* Delete Payment Confirmation */}
-      <ConfirmDialog
-        open={!!deletingPayment}
-        onClose={() => setDeletingPayment(null)}
-        onConfirm={handleDeletePayment}
-        title={t('detail.payments.deleteTitle')}
-        description={t('detail.payments.deleteDescription', {
-          amount: deletingPayment?.payment_amount ?? '',
-        })}
-        confirmText={t('detail.payments.deleteConfirm')}
-        loading={deletePaymentLoading}
-      />
-
       {/* Cancel Credit Note Confirmation */}
       <ConfirmDialog
         open={!!deletingCreditNote}
@@ -382,9 +353,7 @@ export default function InvoiceDetail() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Basic Information */}
             <div className="rounded-lg border bg-card p-6 space-y-4">
-              <h2 className="text-lg font-semibold">
-                {t('detail.overview.basicInfo.title')}
-              </h2>
+              <h2 className="text-lg font-semibold">{t('detail.overview.basicInfo.title')}</h2>
               <div className="space-y-3 text-sm">
                 <div>
                   <span className="text-muted-foreground">
@@ -396,13 +365,17 @@ export default function InvoiceDetail() {
                   <span className="text-muted-foreground">
                     {t('detail.overview.basicInfo.customer')}
                   </span>
-                  <p className="font-medium">{customer?.name || t('invoice-common:common.unknown')}</p>
+                  <p className="font-medium">
+                    {customer?.name || t('invoice-common:common.unknown')}
+                  </p>
                 </div>
                 <div>
                   <span className="text-muted-foreground">
                     {t('detail.overview.basicInfo.project')}
                   </span>
-                  <p className="font-medium">{project?.name || t('invoice-common:common.unknown')}</p>
+                  <p className="font-medium">
+                    {project?.name || t('invoice-common:common.unknown')}
+                  </p>
                 </div>
                 <div>
                   <span className="text-muted-foreground">
@@ -421,12 +394,10 @@ export default function InvoiceDetail() {
 
             {/* Date Information */}
             <div className="rounded-lg border bg-card p-6 space-y-4">
-              <h2 className="text-lg font-semibold">
-                {t('detail.overview.dateInfo.title')}
-              </h2>
+              <h2 className="text-lg font-semibold">{t('detail.overview.dateInfo.title')}</h2>
               <div className="space-y-3 text-sm">
                 <div>
-                  <span className="text-muted-foreground">Invoice Month</span>
+                  <span className="text-muted-foreground">Service Month</span>
                   <p className="font-medium">{getInvoiceMonthLabel(invoice)}</p>
                 </div>
                 <div>
@@ -649,14 +620,14 @@ export default function InvoiceDetail() {
                 </div>
                 <div>
                   <span className="text-sm text-muted-foreground">Credit Note Impact</span>
+                  <p className="text-2xl font-semibold text-blue-600 mt-1">
+                    <CurrencyDisplay amount={totalCreditImpact} currency={invoice.currency} />
+                  </p>
                   <p className="text-xs text-muted-foreground mt-1">
                     Base {invoice.currency} {totalCreditedAmount.toFixed(2)}
                     {creditGstImpact > 0
                       ? ` + GST ${invoice.currency} ${creditGstImpact.toFixed(2)}`
                       : ''}
-                  </p>
-                  <p className="text-2xl font-semibold text-blue-600 mt-1">
-                    <CurrencyDisplay amount={totalCreditImpact} currency={invoice.currency} />
                   </p>
                 </div>
                 <div>
@@ -748,26 +719,15 @@ export default function InvoiceDetail() {
                         {userIsArAdmin && (
                           <TableCell>
                             {!payment.is_reversal && (
-                              <div className="flex items-center gap-1">
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-7 w-7"
-                                  onClick={() => setEditingPayment(payment)}
-                                  title="Edit payment"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-7 w-7 text-destructive hover:text-destructive"
-                                  onClick={() => setDeletingPayment(payment)}
-                                  title="Delete payment"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
-                              </div>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7"
+                                onClick={() => setEditingPayment(payment)}
+                                title="Edit payment"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
                             )}
                           </TableCell>
                         )}

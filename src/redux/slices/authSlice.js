@@ -100,6 +100,9 @@ const authSlice = createSlice({
       // Clear vault cache on logout for security
       clearVaultCache();
 
+      // Clear all local storage
+      window.localStorage.clear();
+
       state.isAuthenticated = false;
       state.user = null;
       state.token = null;
@@ -112,6 +115,9 @@ const authSlice = createSlice({
     resetAuth: (state) => {
       // Clear vault cache on reset for security
       clearVaultCache();
+
+      // Clear all local storage
+      window.localStorage.clear();
 
       state.isAuthenticated = false;
       state.user = null;

@@ -21,6 +21,7 @@ import { AgentIcon } from '@/components/agent-icon';
 import { AddToKnowledgeHubModal } from '@/components/agent/AddToKnowledgeHubModal';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
+import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
@@ -68,7 +69,7 @@ import {
 } from '@/utils/conversation-util';
 import { VITAL_EVENTS_GROUPS } from '../../constants';
 import LoadingMessage from '../LoadingMessage';
-import { useAgentSidebar } from '../app-layout/useAgentSidebar';
+import { useAgentSidebar, useHeaderActions } from '../app-layout';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -301,6 +302,33 @@ function groupImportantEvents(messages) {
   return finalResult;
 }
 
+const AUTO_SCROLL_BOTTOM_THRESHOLD_PX = 48;
+const AUTO_SCROLL_GUARD_MS = 400;
+const QUICK_PROMPTS_TRANSITION_MS = 180;
+const APPROVAL_CARD_SCROLL_OFFSET_PX = 16;
+
+const scrollContainerToChild = ({
+  container,
+  child,
+  behavior = 'smooth',
+  offset = APPROVAL_CARD_SCROLL_OFFSET_PX,
+}) => {
+  if (!container || !child) {
+    return false;
+  }
+
+  const containerRect = container.getBoundingClientRect();
+  const childRect = child.getBoundingClientRect();
+  const nextScrollTop = container.scrollTop + (childRect.top - containerRect.top) - offset;
+
+  container.scrollTo({
+    top: Math.max(0, nextScrollTop),
+    behavior,
+  });
+
+  return true;
+};
+
 export function AgentChatSidebar({ agent, onClose, ...props }) {
   const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
   const isMob = useIsMobile(1024);
@@ -319,6 +347,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const status = chatState?.status ?? 'idle';
   const conversationId = chatState?.conversationId ?? null;
   const awaitingApproval = chatState?.flowExecution?.awaitingApproval ?? null;
+  const awaitingApprovalNodeDetails =
+    (awaitingApproval?.nodeId &&
+      chatState?.flowExecution?.nodeDetails?.[awaitingApproval.nodeId]) ||
+    null;
+  const awaitingApprovalNodeType =
+    awaitingApproval?.nodeType || awaitingApprovalNodeDetails?.nodeType || '';
+  const isHumanApprovalPending = awaitingApprovalNodeType === 'human_approval';
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
   const isUploading = useMemo(
@@ -326,6 +361,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     [uploadedFiles]
   );
   const endRef = useRef(null);
+  const approvalCardRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const textareaRef = useRef(null);
   const [previewData, setPreviewData] = useState(null);
@@ -341,10 +377,23 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const [historyLoadingId, setHistoryLoadingId] = useState(null);
   const [historyError, setHistoryError] = useState(null);
   const [isKBHModalOpen, setIsKBHModalOpen] = useState(false);
+  const quickPrompts = useMemo(
+    () => (Array.isArray(agent?.quick_prompts) ? agent.quick_prompts : []),
+    [agent?.quick_prompts]
+  );
+  const shouldShowQuickPrompts =
+    quickPrompts.length > 0 && status !== 'loading' && status !== 'streaming';
+  const [isQuickPromptsMounted, setIsQuickPromptsMounted] = useState(shouldShowQuickPrompts);
+  const [isQuickPromptsVisible, setIsQuickPromptsVisible] = useState(shouldShowQuickPrompts);
   const dragCounterRef = useRef(0);
   const activeRequestRef = useRef(null);
+  const autoScrollPausedRef = useRef(false);
+  const autoScrollingRef = useRef(false);
+  const autoScrollTimeoutRef = useRef(null);
+  const lastApprovalScrollKeyRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const { setLeftSidebarOpen } = useAgentSidebar();
+  const { setHideAppHeader } = useHeaderActions();
   const isFlowContext = agent?.isFlow === true;
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const [optimisticVaults, setOptimisticVaults] = useState([]);
@@ -361,6 +410,40 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
     return Array.from(vaultMap.values());
   }, [vaultVariables, optimisticVaults]);
+
+  useEffect(() => {
+    const shouldHideAppHeader = isExpanded && !isFlowContext;
+
+    setHideAppHeader(shouldHideAppHeader);
+
+    return () => {
+      setHideAppHeader(false);
+    };
+  }, [isExpanded, isFlowContext, setHideAppHeader]);
+
+  useEffect(() => {
+    if (shouldShowQuickPrompts) {
+      setIsQuickPromptsMounted(true);
+
+      const animationFrame = window.requestAnimationFrame(() => {
+        setIsQuickPromptsVisible(true);
+      });
+
+      return () => {
+        window.cancelAnimationFrame(animationFrame);
+      };
+    }
+
+    setIsQuickPromptsVisible(false);
+
+    const timeoutId = window.setTimeout(() => {
+      setIsQuickPromptsMounted(false);
+    }, QUICK_PROMPTS_TRANSITION_MS);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [shouldShowQuickPrompts]);
 
   // Prepare mention data for lexical-beautiful-mentions
   const mentionData = allVaults.map((vault) => ({
@@ -456,8 +539,108 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   }, [agent?.id, authenticatedUserId, isFlowContext, conversationId]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length]);
+    autoScrollPausedRef.current = false;
+    autoScrollingRef.current = false;
+
+    if (autoScrollTimeoutRef.current) {
+      clearTimeout(autoScrollTimeoutRef.current);
+      autoScrollTimeoutRef.current = null;
+    }
+  }, [agent?.id]);
+
+  const resumeAutoScroll = useCallback(() => {
+    autoScrollPausedRef.current = false;
+  }, []);
+
+  const scrollToBottom = useCallback(() => {
+    if (!endRef.current) {
+      return;
+    }
+
+    autoScrollingRef.current = true;
+
+    if (autoScrollTimeoutRef.current) {
+      clearTimeout(autoScrollTimeoutRef.current);
+    }
+
+    endRef.current.scrollIntoView({ behavior: 'auto', block: 'end' });
+
+    autoScrollTimeoutRef.current = setTimeout(() => {
+      autoScrollingRef.current = false;
+      autoScrollTimeoutRef.current = null;
+    }, AUTO_SCROLL_GUARD_MS);
+  }, []);
+
+  useEffect(() => {
+    if (autoScrollPausedRef.current) {
+      return;
+    }
+
+    scrollToBottom();
+  }, [messages.length, scrollToBottom]);
+
+  useEffect(() => {
+    if (!awaitingApproval || !isHumanApprovalPending) {
+      lastApprovalScrollKeyRef.current = null;
+      return;
+    }
+
+    const approvalScrollKey = [
+      awaitingApproval.executionId || '',
+      awaitingApproval.nodeId || '',
+      awaitingApproval.capturedAt || '',
+    ].join(':');
+
+    if (lastApprovalScrollKeyRef.current === approvalScrollKey) {
+      return;
+    }
+
+    lastApprovalScrollKeyRef.current = approvalScrollKey;
+    autoScrollPausedRef.current = false;
+    autoScrollingRef.current = true;
+
+    if (autoScrollTimeoutRef.current) {
+      clearTimeout(autoScrollTimeoutRef.current);
+    }
+
+    const scrollApprovalIntoView = (behavior = 'smooth') => {
+      const didScroll = scrollContainerToChild({
+        container: messagesContainerRef.current,
+        child: approvalCardRef.current,
+        behavior,
+      });
+
+      if (!didScroll) {
+        scrollToBottom();
+      }
+    };
+
+    const frameId = window.requestAnimationFrame(() => {
+      scrollApprovalIntoView('smooth');
+    });
+
+    const settleTimeoutId = window.setTimeout(() => {
+      scrollApprovalIntoView('auto');
+    }, 180);
+
+    autoScrollTimeoutRef.current = window.setTimeout(() => {
+      autoScrollingRef.current = false;
+      autoScrollTimeoutRef.current = null;
+    }, AUTO_SCROLL_GUARD_MS);
+
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(settleTimeoutId);
+    };
+  }, [awaitingApproval, isHumanApprovalPending, scrollToBottom]);
+
+  useEffect(() => {
+    return () => {
+      if (autoScrollTimeoutRef.current) {
+        clearTimeout(autoScrollTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // Cleanup preview URLs when component unmounts
   useEffect(() => {
@@ -471,6 +654,20 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const handleValidationError = (errorMessage) => {
     setUploadError(errorMessage);
   };
+
+  const handleMessagesScroll = useCallback((event) => {
+    if (autoScrollingRef.current) {
+      return;
+    }
+
+    const container = event.currentTarget;
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+
+    if (distanceFromBottom > AUTO_SCROLL_BOTTOM_THRESHOLD_PX) {
+      autoScrollPausedRef.current = true;
+    }
+  }, []);
 
   // Drag and drop handlers
   const handleDragEnter = (e) => {
@@ -502,7 +699,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     setIsDragging(false);
     dragCounterRef.current = 0;
 
-    if (isSending) return;
+    if (isSending || awaitingApproval) return;
 
     const files = Array.from(e.dataTransfer.files);
     if (files.length === 0) return;
@@ -609,6 +806,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         }
 
         if (userMessage) {
+          resumeAutoScroll();
+
           const content = userMessage.data || userMessage.content || '';
           const fileAttachments = userMessage.fileAttachments || [];
           const hasFiles = Array.isArray(fileAttachments) && fileAttachments.length > 0;
@@ -616,23 +815,23 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
           // Reconstruct File objects from file attachments if they exist
           const files = hasFiles
             ? fileAttachments
-              .map((attachment) => {
-                // If we have base64 data, convert it back to a File object
-                if (attachment.data) {
-                  // Convert base64 to blob
-                  const byteString = window.atob(attachment.data.split(',')[1]);
-                  const mimeString = attachment.data.split(',')[0].split(':')[1].split(';')[0];
-                  const ab = new ArrayBuffer(byteString.length);
-                  const ia = new Uint8Array(ab);
-                  for (let i = 0; i < byteString.length; i++) {
-                    ia[i] = byteString.charCodeAt(i);
+                .map((attachment) => {
+                  // If we have base64 data, convert it back to a File object
+                  if (attachment.data) {
+                    // Convert base64 to blob
+                    const byteString = window.atob(attachment.data.split(',')[1]);
+                    const mimeString = attachment.data.split(',')[0].split(':')[1].split(';')[0];
+                    const ab = new ArrayBuffer(byteString.length);
+                    const ia = new Uint8Array(ab);
+                    for (let i = 0; i < byteString.length; i++) {
+                      ia[i] = byteString.charCodeAt(i);
+                    }
+                    const blob = new Blob([ab], { type: mimeString });
+                    return new File([blob], attachment.name, { type: attachment.type });
                   }
-                  const blob = new Blob([ab], { type: mimeString });
-                  return new File([blob], attachment.name, { type: attachment.type });
-                }
-                return null;
-              })
-              .filter(Boolean)
+                  return null;
+                })
+                .filter(Boolean)
             : null;
 
           // Send the previous user message as a new message with files if they existed
@@ -653,7 +852,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         }
       }
     },
-    [agent, messages, dispatch, allVaults, conversationId]
+    [agent, messages, dispatch, allVaults, conversationId, resumeAutoScroll]
   );
 
   const handleShareMessage = useCallback(() => {
@@ -665,9 +864,27 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   }
 
   const agentName = agent.name || 'Untitled agent';
-  const quickPrompts = Array.isArray(agent?.quick_prompts) ? agent.quick_prompts : [];
   const avatar = getAgentAvatar(agent);
   const isSending = status === 'loading';
+
+  const submitAwaitingApproval = (inputValue) => {
+    if (!agent?.id || !awaitingApproval) {
+      return;
+    }
+
+    dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
+    resumeAutoScroll();
+
+    const request = dispatch(
+      resumeFlowExecution({
+        agentId: agent.id,
+        executionId: awaitingApproval.executionId,
+        nodeId: awaitingApproval.nodeId,
+        inputValue,
+      })
+    );
+    activeRequestRef.current = request;
+  };
 
   const handleSend = async () => {
     const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
@@ -694,19 +911,12 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     // Must have either message or files (or awaiting approval response)
     if (!trimmed && !hasUploadedFiles && !awaitingApproval) return;
 
-    dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
-
     // Handle flow execution approval response
     if (awaitingApproval) {
-      const request = dispatch(
-        resumeFlowExecution({
-          agentId: agent.id,
-          executionId: awaitingApproval.executionId,
-          nodeId: awaitingApproval.nodeId,
-          inputValue: trimmed,
-        })
-      );
-      activeRequestRef.current = request;
+      if (!trimmed) {
+        return;
+      }
+      submitAwaitingApproval(trimmed);
       return;
     }
 
@@ -741,6 +951,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         const convertedFileAttachments = conversionResult.convertedFiles;
 
         // Send message with converted file attachments
+        resumeAutoScroll();
+        dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
         const request = dispatch(
           sendAgentMessage({
             agentId: agent.id,
@@ -762,6 +974,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       }
     } else {
       // No files - simple text message
+      resumeAutoScroll();
+      dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
       const request = dispatch(
         sendAgentMessage({
           agentId: agent.id,
@@ -786,10 +1000,18 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       // Prevent sending if a request is already in progress
-      if (!isSending) {
+      if (!isSending && !isHumanApprovalPending) {
         handleSend();
       }
     }
+  };
+
+  const handleApprove = () => {
+    submitAwaitingApproval('approve');
+  };
+
+  const handleReject = () => {
+    submitAwaitingApproval('reject');
   };
 
   const handleQuickPromptClick = (promptText) => {
@@ -821,6 +1043,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
           conversationId: conversationData.id,
         })
       );
+      resumeAutoScroll();
       setIsHistoryOpen(false);
       textareaRef.current?.focus();
     } catch (error) {
@@ -835,6 +1058,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     if (!agent) {
       return;
     }
+    resumeAutoScroll();
     dispatch(resetChat({ agentId: agent.id }));
     revokeBlobUrls(selectedFiles);
     setSelectedFiles([]);
@@ -845,6 +1069,10 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   };
 
   const handleFileSelect = async (file) => {
+    if (awaitingApproval) {
+      return;
+    }
+
     setUploadError(null);
 
     const { isValid, totalMB } = validateFileSize(uploadedFiles, file);
@@ -1039,6 +1267,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             headerContent={headerContent}
             headerActions={headerActions}
             showHeader={!isFlowContext}
+            floatingCloseIcon={isFlowContext}
             {...props}
           >
             <div className="flex h-full [container-type:size] [container-style:height]">
@@ -1049,8 +1278,12 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                       defaultSize="75%"
                       className="flex justify-center items-center flex-col w-full"
                     >
-                      <SidebarContent className={cn(classes.sidebarContent, 'w-full')}>
-                        <div ref={messagesContainerRef} className={classes.contentContainer}>
+                      <SidebarContent
+                        ref={messagesContainerRef}
+                        className={cn(classes.sidebarContent, 'w-full')}
+                        onScroll={handleMessagesScroll}
+                      >
+                        <div className={classes.contentContainer}>
                           {messages.length === 0 ? (
                             <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
                               <MessageSquare
@@ -1101,6 +1334,16 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 />
                               );
                             })
+                          )}
+
+                          {awaitingApproval && isHumanApprovalPending && (
+                            <div ref={approvalCardRef} className="w-full">
+                              <HumanApprovalCard
+                                disabled={isSending}
+                                onApprove={handleApprove}
+                                onReject={handleReject}
+                              />
+                            </div>
                           )}
 
                           {status === 'loading' && (
@@ -1227,8 +1470,8 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                         )}
                                         {(fileObj.status === 'uploaded' ||
                                           fileObj.status === 'completed') && (
-                                            <Check className="h-4 w-4 text-green-500" />
-                                          )}
+                                          <Check className="h-4 w-4 text-green-500" />
+                                        )}
                                         {fileObj.status === 'error' && (
                                           <AlertCircle className="h-4 w-4 text-red-500" />
                                         )}
@@ -1251,19 +1494,34 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                           </div>
                         </div>
                       )}
-                      {quickPrompts.length > 0 && (
-                        <div className={cn(classes.quickPromptsOuter, 'w-full')}>
-                          <div className={classes.quickPromptsInner}>
-                            <div className="flex flex-wrap gap-2">
-                              {quickPrompts.map((prompt) => (
-                                <button
-                                  key={`${agent.id}-${prompt.label}`}
-                                  onClick={() => handleQuickPromptClick(prompt.prompt)}
-                                  className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
-                                >
-                                  {prompt.label}
-                                </button>
-                              ))}
+                      {isQuickPromptsMounted && (
+                        <div
+                          className={cn(
+                            'w-full overflow-hidden transition-[max-height,opacity] duration-200 ease-out motion-reduce:transition-none',
+                            isQuickPromptsVisible ? 'max-h-48 opacity-100' : 'max-h-0 opacity-0'
+                          )}
+                        >
+                          <div
+                            className={cn(
+                              classes.quickPromptsOuter,
+                              'w-full transform transition-[transform,opacity] duration-200 ease-out motion-reduce:transform-none motion-reduce:transition-none',
+                              isQuickPromptsVisible
+                                ? 'translate-y-0 opacity-100'
+                                : 'translate-y-3 opacity-0'
+                            )}
+                          >
+                            <div className={classes.quickPromptsInner}>
+                              <div className="flex flex-wrap gap-2">
+                                {quickPrompts.map((prompt) => (
+                                  <button
+                                    key={`${agent.id}-${prompt.label}`}
+                                    onClick={() => handleQuickPromptClick(prompt.prompt)}
+                                    className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
+                                  >
+                                    {prompt.label}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -1294,13 +1552,16 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               }}
                               onKeyDown={handleKeyDown}
                               placeholder={
-                                awaitingApproval
-                                  ? 'Respond to the approval request above...'
-                                  : `Ask anything, or describe your task…`
+                                isHumanApprovalPending
+                                  ? 'Choose approve or reject above to continue...'
+                                  : awaitingApproval
+                                    ? 'Respond to the approval request above...'
+                                    : `Ask anything, or describe your task…`
                               }
                               mentionData={mentionData}
                               menuHeader={'Vault Variables'}
                               mentionTriggers={['/', '{{']}
+                              disabled={isHumanApprovalPending}
                               className={cn('border-0 focus-visible:ring-0')}
                               onVaultCreated={handleVaultCreated}
                             />
@@ -1349,7 +1610,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     <TooltipTrigger asChild>
                                       <Button
                                         onClick={onClick}
-                                        disabled={disabled || isSending}
+                                        disabled={
+                                          disabled || isSending || Boolean(awaitingApproval)
+                                        }
                                         size="icon"
                                         variant="ghost"
                                         className="h-8 w-8"
@@ -1368,8 +1631,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 disabled={
                                   !isSending &&
                                   !isUploading &&
-                                  !message.trim() &&
-                                  uploadedFiles.length === 0
+                                  (isHumanApprovalPending
+                                    ? true
+                                    : awaitingApproval
+                                      ? !message.trim()
+                                      : !message.trim() && uploadedFiles.length === 0)
                                 }
                                 size="icon"
                                 className="h-8 w-8 rounded-full"

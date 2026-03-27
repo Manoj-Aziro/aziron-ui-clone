@@ -15,7 +15,7 @@ export const ROUTE_BREADCRUMBS = [
     breadcrumbs: [{ title: 'Flows', href: '/flows' }, { title: 'Create Flow' }],
   },
   {
-    path: '/flows/:flowId/edit',
+    path: '/flows/:flowId',
     breadcrumbs: [{ title: 'Flows', href: '/flows' }, { title: 'Edit Flow' }],
   },
 

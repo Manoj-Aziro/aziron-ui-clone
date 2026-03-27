@@ -1,8 +1,8 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Plus, Filter, X, Upload } from 'lucide-react';
+import { Plus, Filter, X, Upload, Loader2, Download } from 'lucide-react';
 import {
   createColumnHelper,
   flexRender,
@@ -62,7 +62,8 @@ import {
   getInvoiceTotalAmount,
 } from './shared/invoicePresentation';
 import { BulkInvoiceUploadDialog } from '@/components/invoice/BulkInvoiceUploadDialog';
-import CsvExportButton from '@/components/ui/CSVExportButton';
+import * as invoiceApi from '@/services/invoiceApiService';
+import { generateCsv, downloadCsv } from '@/utils/csvHelper';
 
 const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
@@ -167,6 +168,30 @@ const renderAgingValue = (ageDays) => {
   return <span className="text-orange-600 font-medium">{ageDays}d </span>;
 };
 
+const buildInvoiceCsvRow = (invoice, customers, projects) => {
+  const normalizedDate = parseInvoiceDate(invoice?.invoice_date);
+
+  return {
+    'Invoice #': invoice?.invoice_number || '',
+    Date: normalizedDate
+      ? normalizedDate.toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+        })
+      : '',
+    Customer: getInvoiceCustomerName(invoice, customers),
+    Project: getInvoiceProjectName(invoice, projects),
+    Amount: parseDecimalInputOrZero(invoice?.total_amount ?? 0, MONEY_INPUT_OPTIONS).toFixed(2),
+    Outstanding: parseDecimalInputOrZero(
+      invoice?.outstanding_amount ?? 0,
+      MONEY_INPUT_OPTIONS
+    ).toFixed(2),
+    Aging: getInvoiceAgeDays(invoice) || 0,
+    Status: invoice?.status || '',
+  };
+};
+
 export default function InvoiceList() {
   const { t } = useTranslation(['invoice-list', 'invoice-common']);
   const dispatch = useDispatch();
@@ -177,12 +202,13 @@ export default function InvoiceList() {
   const [sorting, setSorting] = useState([]);
   const [showFilters, setShowFilters] = useState(false);
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
+  const [exportCsvLoading, setExportCsvLoading] = useState(false);
   const {
     filters: localFilters,
     setFilter,
     replaceFilters,
   } = useFilterState(INITIAL_INVOICE_FILTERS);
-  const sanitizedReduxFilters = sanitizeInvoiceFilters(filters);
+  const sanitizedReduxFilters = useMemo(() => sanitizeInvoiceFilters(filters), [filters]);
   const projectOptions = useMemo(() => {
     if (!localFilters.customer_id) {
       return [
@@ -287,30 +313,33 @@ export default function InvoiceList() {
     [invoices]
   );
 
-  const csvData = useMemo(() => {
-    return (sortedInvoices || []).map((invoice) => ({
-      [t('list.table.invoiceNumber')]: invoice.invoice_number || '',
-      [t('list.table.date')]: invoice.invoice_date
-        ? new Date(invoice.invoice_date).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          })
-        : '',
-      [t('list.table.customer')]: getInvoiceCustomerName(invoice, customers),
-      [t('list.table.project')]: getInvoiceProjectName(invoice, projects),
-      [t('list.table.amount')]: parseDecimalInputOrZero(
-        invoice.total_amount ?? 0,
-        MONEY_INPUT_OPTIONS
-      ).toFixed(2),
-      [t('list.table.outstanding')]: parseDecimalInputOrZero(
-        invoice.outstanding_amount ?? 0,
-        MONEY_INPUT_OPTIONS
-      ).toFixed(2),
-      [t('list.table.aging')]: getInvoiceAgeDays(invoice) || 0,
-      [t('list.table.status')]: invoice.status || '',
-    }));
-  }, [sortedInvoices, customers, projects, t]);
+  const handleExportInvoicesCsv = useCallback(async () => {
+    setExportCsvLoading(true);
+
+    try {
+      const exportParams = { ...sanitizedReduxFilters };
+      delete exportParams.page;
+      delete exportParams.limit;
+
+      const response = await invoiceApi.getInvoices(withInvoiceListSort(exportParams));
+      const exportInvoices = Array.isArray(response?.data) ? response.data : [];
+
+      if (exportInvoices.length === 0) {
+        toast.info('No invoices found for export with the current filters.');
+        return;
+      }
+
+      const rows = exportInvoices.map((invoice) =>
+        buildInvoiceCsvRow(invoice, customers, projects)
+      );
+      const csv = generateCsv(rows);
+      downloadCsv(csv, 'invoices.csv');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to export invoices'));
+    } finally {
+      setExportCsvLoading(false);
+    }
+  }, [sanitizedReduxFilters, customers, projects]);
 
   const columns = [
     columnHelper.accessor('invoice_number', {
@@ -442,7 +471,19 @@ export default function InvoiceList() {
               {t('list.actions.createInvoice')}
             </Button>
 
-            <CsvExportButton data={csvData} filename="invoices.csv" />
+            <Button variant="outline" onClick={handleExportInvoicesCsv} disabled={exportCsvLoading}>
+              {exportCsvLoading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Preparing CSV
+                </>
+              ) : (
+                <>
+                  <Download className="h-4 w-4 mr-2" />
+                  Export CSV
+                </>
+              )}
+            </Button>
           </>
         }
       />

@@ -180,7 +180,7 @@ function App() {
                 <Route path="agents/:agentId/edit" element={<EditAgentPage />} />
                 <Route path="flows" element={<FlowsPage />} />
                 <Route path="create-flow" element={<FlowsPage />} />
-                <Route path="flows/:flowId/edit" element={<FlowsPage />} />
+                <Route path="flows/:flowId" element={<FlowsPage />} />
                 <Route path="logs" element={<LogsPage />} />
                 <Route path="vaults" element={<VaultsPage />} />
                 <Route path="connectors" element={<ConnectorsPage />} />
@@ -204,8 +204,8 @@ function App() {
             <Route element={<RequireFinance />}>
               <Route path="/" element={<AppLayout />}>
                 <Route path="invoices">
-                  <Route index element={<Navigate to="/invoices/dashboard" replace />} />
-                  <Route path="dashboard" element={<InvoiceDashboard />} />
+                  <Route index element={<Navigate to="/invoices/list" replace />} />
+                  {/* <Route path="dashboard" element={<InvoiceDashboard />} /> */}
                   <Route path="list" element={<InvoiceListPage />} />
                   <Route path="create" element={<InvoiceCreatePage />} />
                   <Route path=":invoiceId/edit" element={<InvoiceEditPage />} />
