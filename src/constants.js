@@ -65,6 +65,7 @@ export const API_ENDPOINTS = {
   VOICE: {
     SYNTHESIZE: '/api/v1/voice/synthesize',
     TRANSCRIBE: '/api/v1/voice/transcribe',
+    SESSION: '/api/v1/voice/session',
   },
   CONVERSATIONS: {
     LIST: '/api/v1/conversations',

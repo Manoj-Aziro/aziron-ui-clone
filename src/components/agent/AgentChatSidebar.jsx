@@ -31,7 +31,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
-import { useVoiceConversation } from '@/hooks/use-voice-conversation';
+import { useVoiceRealtime as useVoiceConversation } from '@/hooks/use-voice-realtime';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 import { VoiceOverlay } from '@/components/voice/VoiceOverlay';
 import { useIsMobile } from '@/hooks/use-mobile';
