@@ -301,34 +301,32 @@ export function BaseNode({ id, data, selected }) {
           <IconPlus size={14} stroke={2} />
         </button>
       )}
-      {selected && (
-        <div className="flow-node__actions">
-          <button
-            type="button"
-            className="flow-node__action-btn flow-node__action-btn--delete"
-            onClick={handleDelete}
-            title="Delete node"
-          >
-            <IconTrash size={22} stroke={1.8} />
-          </button>
-          <button
-            type="button"
-            className="flow-node__action-btn flow-node__action-btn--copy"
-            onClick={handleCopy}
-            title="Duplicate node"
-          >
-            <IconCopyPlus size={22} stroke={1.8} />
-          </button>
-          <button
-            type="button"
-            className="flow-node__action-btn flow-node__action-btn--play"
-            onClick={handlePlay}
-            title="Run node"
-          >
-            <IconPlayerPlay size={22} stroke={1.8} />
-          </button>
-        </div>
-      )}
+      <div className="flow-node__actions">
+        <button
+          type="button"
+          className="flow-node__action-btn flow-node__action-btn--delete"
+          onClick={handleDelete}
+          title="Delete node"
+        >
+          <IconTrash size={22} stroke={1.8} />
+        </button>
+        <button
+          type="button"
+          className="flow-node__action-btn flow-node__action-btn--copy"
+          onClick={handleCopy}
+          title="Duplicate node"
+        >
+          <IconCopyPlus size={22} stroke={1.8} />
+        </button>
+        <button
+          type="button"
+          className="flow-node__action-btn flow-node__action-btn--play"
+          onClick={handlePlay}
+          title="Run node"
+        >
+          <IconPlayerPlay size={22} stroke={1.8} />
+        </button>
+      </div>
     </div>
   );
 }

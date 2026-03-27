@@ -82,7 +82,7 @@ export function SidebarRight({
           defaultValue={selectedNode ? 'node' : 'chat'}
           className="flex h-full flex-col overflow-hidden"
         >
-          <div className="px-4 pt-3 flex-shrink-0">
+          <div className="pt-2 flex-shrink-0">
             <TabsList variant="line" className="w-full">
               <TabsTrigger
                 value="chat"

@@ -31,9 +31,8 @@
   width: 100%;
   color: var(--flow-text);
   overflow: hidden;
-  background:
-    radial-gradient(circle at top, rgba(96, 165, 250, 0.12), transparent 26%),
-    linear-gradient(180deg, #fbfdff 0%, #eef4ff 100%);
+
+  background: #f8fafc;
 }
 
 .flow-builder--dark {
@@ -237,7 +236,6 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
 }
 
 .flow-builder__canvas {
@@ -260,9 +258,6 @@
 .flow-builder__react-flow {
   width: 100%;
   height: 100%;
-  background:
-    radial-gradient(circle at top, rgba(96, 165, 250, 0.08), transparent 22%),
-    linear-gradient(180deg, #fcfdff 0%, #f3f7fd 100%);
 }
 
 .flow-builder--dark .flow-builder__react-flow {
@@ -411,8 +406,8 @@
 .flow-node__actions {
   position: absolute;
   bottom: -48px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 0;
+  left: auto;
   width: auto;
   display: flex;
   gap: 0.35rem;
@@ -423,7 +418,18 @@
   padding: 0.45rem 0.5rem;
   box-shadow: 0 14px 30px -22px rgba(15, 23, 42, 0.55);
   z-index: 10;
-  animation: fadeInDown 0.2s ease;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+
+.flow-node:hover .flow-node__actions {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
 }
 
 @keyframes fadeInDown {
@@ -477,23 +483,38 @@
 /* Add Branch Buttons */
 .flow-node__add-branch-btn {
   position: absolute;
-  top: calc(50% - 16px);
+  top: calc(50% - 0px);
   transform: translateY(-50%);
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  border: 1px solid rgba(226, 232, 240, 0.55);
+  border: 2px solid rgba(226, 232, 240);
   background: rgba(255, 255, 255, 0.96);
   color: #64748b;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
   transition: all 0.2s ease;
   z-index: 10;
+  box-shadow: 0 10px 24px -18px rgba(15, 23, 42, 0.55);
+}
+
+.flow-node:hover .flow-node__add-branch-btn,
+.flow-node.flow-node--selected .flow-node__add-branch-btn {
   opacity: 1;
   pointer-events: auto;
-  box-shadow: 0 10px 24px -18px rgba(15, 23, 42, 0.55);
+}
+
+/* When the add-branch + button is visible, hide the left/right edge dots
+   so the + appears in their place, but keep top/bottom handles intact. */
+.flow-node:hover .flow-node__handle--left,
+.flow-node:hover .flow-node__handle--right,
+.flow-node.flow-node--selected .flow-node__handle--left,
+.flow-node.flow-node--selected .flow-node__handle--right {
+  display: none;
 }
 
 .flow-node__add-branch-btn:hover {

@@ -635,7 +635,7 @@ function Flows() {
       <ResizableLayout>
         <ResizableLayout.LeftPanel>
           <section className="h-full">
-            <Card className="h-full overflow-hidden rounded-[1.35rem] border border-border/70 bg-card shadow-[0_22px_54px_-34px_rgba(15,23,42,0.35)] hover:bg-card hover:shadow-[0_22px_54px_-34px_rgba(15,23,42,0.35)]">
+            <Card className="h-full overflow-hidden border border-border rounded-none bg-card shadow-[0_22px_54px_-34px_rgba(15,23,42,0.35)] hover:bg-card hover:shadow-[0_22px_54px_-34px_rgba(15,23,42,0.35)]">
               <FlowBuilder
                 flowId={flowId}
                 initialFlowData={preloadedFlowData}
