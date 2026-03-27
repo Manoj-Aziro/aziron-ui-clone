@@ -13,7 +13,7 @@ import { IconDotsVertical } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-import { getFlows, createFlow, updateFlow } from '@/services/apiService';
+import { getAgents, getFlows, createFlow, updateFlow } from '@/services/apiService';
 import { toast } from 'sonner';
 import { ResizableLayout } from '@/layouts/resize-layout';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -28,6 +28,55 @@ const unwrapFlowPayload = (payload) => {
   }
 
   return payload;
+};
+
+const FLOW_CREATOR_KEYWORD_PATTERN = /(create|creator|build|builder|design|generate)/i;
+
+const toFlowCreatorAgent = (agent) => {
+  if (!agent || typeof agent !== 'object') {
+    return null;
+  }
+
+  return {
+    ...agent,
+    quick_prompts: Array.isArray(agent.quick_prompts)
+      ? agent.quick_prompts
+      : Array.isArray(agent.config?.quick_prompts)
+        ? agent.config.quick_prompts
+        : [],
+    isFlow: true,
+    isFlowCreator: true,
+    flowChatMode: 'create',
+  };
+};
+
+const resolveFlowCreatorAgent = (agents) => {
+  if (!Array.isArray(agents) || agents.length === 0) {
+    return null;
+  }
+
+  const flowAgents = agents.filter((agent) => agent?.isFlow === true);
+  if (flowAgents.length === 0) {
+    return null;
+  }
+
+  const creatorByKeyword = flowAgents.find((agent) =>
+    FLOW_CREATOR_KEYWORD_PATTERN.test(`${agent?.name || ''} ${agent?.description || ''}`)
+  );
+
+  if (creatorByKeyword) {
+    return toFlowCreatorAgent(creatorByKeyword);
+  }
+
+  if (flowAgents.length === 1) {
+    return toFlowCreatorAgent(flowAgents[0]);
+  }
+
+  const providerFlowAgent = flowAgents.find(
+    (agent) => String(agent?.provider || '').toLowerCase() === 'flow'
+  );
+
+  return toFlowCreatorAgent(providerFlowAgent || flowAgents[0]);
 };
 
 const FLOW_STATUS_META = {
@@ -111,7 +160,6 @@ function Flows() {
     selectAgent,
     clearAgentSelection,
     isAgentSidebarOpen,
-    rightSidebarContainerRef,
     setLeftSidebarOpen,
   } = useAgentSidebar();
   const [flows, setFlows] = useState([]);
@@ -120,6 +168,7 @@ function Flows() {
   const [selectedFlowVersion, setSelectedFlowVersion] = useState(null);
   const [flowHeaderConfig, setFlowHeaderConfig] = useState(null);
   const [executeMenuOpen, setExecuteMenuOpen] = useState(false);
+  const [flowCreatorAgent, setFlowCreatorAgent] = useState(null);
   const { setHeaderRightContent, setBreadcrumbOverride } = useHeaderActions();
   const autoOpenedFlowChatRef = useRef(null);
   const [selectedNode, setSelectedNode] = useState(null);
@@ -146,9 +195,44 @@ function Flows() {
       model: 'flow-stream',
       quick_prompts: [],
       isFlow: true,
+      flowChatMode: 'execute',
       flowVersion: selectedFlowVersion,
     };
   }, [flowId, preloadedFlowData?.name, preloadedFlowData?.description, selectedFlowVersion]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    if (!isCreatePage) {
+      setFlowCreatorAgent(null);
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    const fetchFlowCreatorAgent = async () => {
+      try {
+        const response = await getAgents();
+        const agents = Array.isArray(response?.data) ? response.data : [];
+
+        if (isMounted) {
+          setFlowCreatorAgent(resolveFlowCreatorAgent(agents));
+        }
+      } catch (fetchError) {
+        console.error('Failed to load flow creator agent:', fetchError);
+
+        if (isMounted) {
+          setFlowCreatorAgent(null);
+        }
+      }
+    };
+
+    fetchFlowCreatorAgent();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isCreatePage]);
 
   useEffect(() => {
     let isMounted = true;
@@ -219,10 +303,24 @@ function Flows() {
   }, [flowChatAgent, flowId, isEditPage, selectAgent, setLeftSidebarOpen]);
 
   useEffect(() => {
-    if (!isEditPage) {
+    if (!isCreatePage || !flowCreatorAgent) {
+      return;
+    }
+
+    if (autoOpenedFlowChatRef.current === 'create') {
+      return;
+    }
+
+    selectAgent(flowCreatorAgent);
+    setLeftSidebarOpen(false);
+    autoOpenedFlowChatRef.current = 'create';
+  }, [flowCreatorAgent, isCreatePage, selectAgent, setLeftSidebarOpen]);
+
+  useEffect(() => {
+    if (!isBuilderView) {
       autoOpenedFlowChatRef.current = null;
     }
-  }, [isEditPage]);
+  }, [isBuilderView]);
 
   useEffect(() => {
     if (!flowId) {
@@ -313,6 +411,17 @@ function Flows() {
   }, []);
 
   const handleFlowExecute = useCallback(async () => {
+    if (isCreatePage) {
+      if (!flowCreatorAgent) {
+        toast.error('Flow creation chat is not available right now.');
+        return;
+      }
+
+      selectAgent(flowCreatorAgent);
+      setLeftSidebarOpen(false);
+      return;
+    }
+
     if (!flowId || !flowChatAgent) {
       toast.error('Please open a saved flow before executing.');
       return;
@@ -320,16 +429,18 @@ function Flows() {
 
     selectAgent(flowChatAgent);
     setLeftSidebarOpen(false);
-  }, [flowChatAgent, flowId, selectAgent, setLeftSidebarOpen]);
+  }, [flowChatAgent, flowCreatorAgent, flowId, isCreatePage, selectAgent, setLeftSidebarOpen]);
 
-  const isFlowSidebarOpen = Boolean(
+  const isBuilderChatSidebarOpen = Boolean(
     isBuilderView &&
-    flowId &&
     isAgentSidebarOpen &&
     selectedAgent &&
-    selectedAgent.isFlow &&
-    String(selectedAgent.id) === String(flowId) &&
-    rightSidebarContainerRef?.current
+    ((isCreatePage && selectedAgent.flowChatMode === 'create') ||
+      (isEditPage &&
+        flowId &&
+        selectedAgent.isFlow &&
+        selectedAgent.flowChatMode !== 'create' &&
+        String(selectedAgent.id) === String(flowId)))
   );
 
   const hasFlows = flows.length > 0;
@@ -444,9 +555,9 @@ function Flows() {
           variant="outline"
           size="icon"
           type="button"
-          className={`h-9 w-9 rounded-xl border-border/70 bg-background hover:bg-accent/60 ${isFlowSidebarOpen ? 'border-primary bg-primary text-primary-foreground hover:bg-primary' : ''}`}
+          className={`h-9 w-9 rounded-xl border-border/70 bg-background hover:bg-accent/60 ${isBuilderChatSidebarOpen ? 'border-primary bg-primary text-primary-foreground hover:bg-primary' : ''}`}
           onClick={() => {
-            if (isFlowSidebarOpen) {
+            if (isBuilderChatSidebarOpen) {
               clearAgentSelection();
             } else {
               flowHeaderConfig.onExecuteFlow();
@@ -514,7 +625,7 @@ function Flows() {
     setHeaderRightContent,
     setBreadcrumbOverride,
     executeMenuOpen,
-    isFlowSidebarOpen,
+    isBuilderChatSidebarOpen,
     clearAgentSelection,
   ]);
 
@@ -539,13 +650,13 @@ function Flows() {
           </section>
         </ResizableLayout.LeftPanel>
 
-        {isFlowSidebarOpen && (
+        {isBuilderChatSidebarOpen && (
           <ResizableLayout.RightPanel
             isSelectedAgent={Boolean(selectedAgent)}
             className="flex h-full"
           >
             <AgentChatSidebar
-              key={selectedAgent.id}
+              key={`${selectedAgent.id}:${selectedAgent.flowChatMode || 'default'}`}
               agent={selectedAgent}
               onClose={clearAgentSelection}
               showExpandToggle={false}

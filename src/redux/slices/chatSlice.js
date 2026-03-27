@@ -16,6 +16,25 @@ const generateId = () =>
 const PREVIEW_VIEW_TYPE = 'preview';
 const DEFAULT_DOCUMENT_TYPE = 'application/pdf';
 const DEFAULT_DOCUMENT_NAME = 'document.pdf';
+const FLOW_GENERATION_ENDPOINT = '/api/v1/flows/generate-flow-dynamic';
+const HARDCODED_FLOW_GENERATION_PAYLOAD = {
+  prompt: 'fetch the issue from github and provide a summary report.',
+  provider: 'anthropic',
+  model: 'claude-haiku-4-5-20251001',
+  flowJsonOnly: true,
+  triggerFlow: true,
+  execution_input: {
+    agent_id: '1628e939-cba2-4a83-9c5b-13aaf527d233',
+  },
+  variables: {
+    agent_id: '1628e939-cba2-4a83-9c5b-13aaf527d233',
+    github_api_base_url: 'https://api.github.com',
+    repo_owner: 'facebook',
+    repo_name: 'react',
+    github_token: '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',
+    issue_number: 36057,
+  },
+};
 
 const initialState = {
   agentChats: {}, // { [agentId]: { messages: [], currentQuery: '', status: 'idle', error: null, conversationId: null } }
@@ -261,6 +280,8 @@ export const buildFlowExecuteStreamUrl = (flowId, flowVersion) => {
   const query = versionValue ? `?version=${encodeURIComponent(versionValue)}` : '';
   return joinBackendUrl(`/api/v1/flows/${flowId}/execute/stream${query}`);
 };
+
+export const buildGenerateFlowDynamicUrl = () => joinBackendUrl(FLOW_GENERATION_ENDPOINT);
 
 // Helper function to convert File to base64
 const fileToBase64 = (file) => {
@@ -574,9 +595,45 @@ export const sendAgentMessage = createAsyncThunk(
       const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
       const activeRequestId = state.chat?.agentChats?.[agentId]?.activeRequestId ?? null;
       const isFlowAgent = agent?.isFlow === true;
+      const isCreateFlowAgent = isFlowAgent && agent?.flowChatMode === 'create';
       const flowVersion = agent?.flowVersion ?? null;
       const flowExecuteStreamUrl = buildFlowExecuteStreamUrl(agentId, flowVersion);
       const firstFile = files && files.length > 0 ? files[0] : null;
+
+      if (isCreateFlowAgent) {
+        void activeRequestId;
+        const response = await fetch(buildGenerateFlowDynamicUrl(), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(HARDCODED_FLOW_GENERATION_PAYLOAD),
+          signal,
+        });
+
+        if (!response.ok) {
+          throw new Error(`Flow generation failed: ${response.statusText}`);
+        }
+
+        const rawResponse = await response.text();
+        const parsedResponse = tryParseJson(rawResponse);
+        const responseContent =
+          typeof parsedResponse === 'string'
+            ? parsedResponse
+            : parsedResponse
+              ? JSON.stringify(parsedResponse, null, 2)
+              : rawResponse;
+
+        return {
+          agentId,
+          response: {
+            content: responseContent || 'Flow generation request submitted successfully.',
+            model: 'flow',
+          },
+          conversationId: existingConversationId,
+        };
+      }
 
       // Handle file uploads through flow execution API
       if (isFlowAgent && files && files.length > 0) {
