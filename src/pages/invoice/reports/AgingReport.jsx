@@ -34,6 +34,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { DataTablePagination } from '@/components/ui/pagination';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import CsvExportButton from '@/components/ui/CSVExportButton';
+import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 
 const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
@@ -163,26 +164,26 @@ export default function AgingReport() {
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-semibold">Debtors Aging Report</h1>
-          <p className="text-muted-foreground mt-1">
-            Analyze outstanding receivables by aging bracket
-          </p>
-        </div>
-        <div className="flex gap-2 items-center">
-          <CurrencySelector
-            value={filters.currency}
-            onChange={(value) => {
-              setSelectedCurrency(value);
-              const nextFilters = { ...filters, currency: value };
-              setFilters(nextFilters);
-              fetchReportData(nextFilters, viewMode, agingPagination);
-            }}
-          />
-          <CsvExportButton data={csvData} filename="aging_report.csv" />
-        </div>
-      </header>
+      <InvoicePageHeader
+        title="Debtors Aging Report"
+        description="Analyze outstanding receivables by aging bracket"
+        backHref="/invoice-reports"
+        backLabel="Back to Reports"
+        actions={
+          <div className="flex items-center gap-2">
+            <CurrencySelector
+              value={filters.currency}
+              onChange={(value) => {
+                setSelectedCurrency(value);
+                const nextFilters = { ...filters, currency: value };
+                setFilters(nextFilters);
+                fetchReportData(nextFilters, viewMode, agingPagination);
+              }}
+            />
+            <CsvExportButton data={csvData} filename="aging_report.csv" />
+          </div>
+        }
+      />
 
       {/* Filters */}
       <Card>
