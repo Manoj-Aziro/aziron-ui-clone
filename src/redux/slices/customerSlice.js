@@ -136,7 +136,12 @@ const customerSlice = createSlice({
       })
       .addCase(fetchAllCustomers.fulfilled, (state, action) => {
         state.allCustomersLoading = false;
-        state.allCustomers = action.payload || [];
+        const customers = Array.isArray(action.payload?.data)
+          ? action.payload.data
+          : Array.isArray(action.payload)
+            ? action.payload
+            : [];
+        state.allCustomers = customers;
       })
       .addCase(fetchAllCustomers.rejected, (state, action) => {
         state.allCustomersLoading = false;
@@ -144,7 +149,11 @@ const customerSlice = createSlice({
       })
       .addCase(createCustomer.fulfilled, (state, action) => {
         state.customers.push(action.payload.data);
-        state.allCustomers.push(action.payload.data);
+        if (Array.isArray(state.allCustomers)) {
+          state.allCustomers.push(action.payload.data);
+        } else {
+          state.allCustomers = [action.payload.data];
+        }
       })
       .addCase(updateCustomer.fulfilled, (state, action) => {
         const index = state.customers.findIndex((c) => c.id === action.payload.data.id);
@@ -158,7 +167,7 @@ const customerSlice = createSlice({
       })
       .addCase(deleteCustomer.fulfilled, (state, action) => {
         state.customers = state.customers.filter((c) => c.id !== action.payload);
-        state.allCustomers = state.allCustomers.filter((c) => c.id !== action.payload);
+        state.allCustomers = state.allCustomers?.filter((c) => c.id !== action.payload);
       });
   },
 });
