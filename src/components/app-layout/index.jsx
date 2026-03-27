@@ -1,9 +1,17 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
-import AppBreadcrumbs from './Breadcrumbs';
 
 import { SidebarLeft } from '@/components/sidebar-left';
 import KnowledgeHubInitial from '@/components/knowledge-hub/KnowledgeHub';
@@ -11,7 +19,6 @@ import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { useBreadcrumbs } from '@/hooks/useBreadcrumbs';
 import LanguageSelect from './LanguageSelect';
-import ThemeControls from './ThemeControls';
 import { AgentSidebarContext } from './useAgentSidebar';
 import {
   Breadcrumb,

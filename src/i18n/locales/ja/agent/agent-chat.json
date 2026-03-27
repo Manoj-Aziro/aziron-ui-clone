@@ -14,5 +14,13 @@
   "noFiles": "ナレッジベースにファイルがありません",
   "fileUploaded": "ファイルが正常にアップロードされました",
   "fileRemoved": "ファイルが正常に削除されました",
-  "processingFiles": "ファイル処理中..."
+  "processingFiles": "ファイル処理中...",
+  "chatSidebar": {
+    "panelPlaceholder": "と会話を始めます {{agentName}}",
+    "placeholder": {
+      "isHumanApprovalPending": "続行するには、上で承認または拒否を選択してください...",
+      "awaitingApproval": "上記の承認リクエストに応答します...",
+      "chat": "何か質問したり、タスクについて説明したりしてください…"
+    }
+  }
 }

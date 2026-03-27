@@ -70,6 +70,7 @@ import {
 import { VITAL_EVENTS_GROUPS } from '../../constants';
 import LoadingMessage from '../LoadingMessage';
 import { useAgentSidebar, useHeaderActions } from '../app-layout';
+import { useTranslation } from 'react-i18next';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -397,6 +398,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const isFlowContext = agent?.isFlow === true;
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const [optimisticVaults, setOptimisticVaults] = useState([]);
+  const { t } = useTranslation('agent-chat', { keyPrefix: 'chatSidebar' });
 
   // Merge actual vaults with optimistic vaults (newly created but not yet fetched)
   const allVaults = useMemo(() => {
@@ -1291,7 +1293,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 aria-hidden="true"
                               />
                               <p className="text-sm font-medium">
-                                Start a conversation with {agentName}
+                                {t('panelPlaceholder', { agentName })}
                               </p>
                             </div>
                           ) : (
@@ -1553,10 +1555,16 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                               onKeyDown={handleKeyDown}
                               placeholder={
                                 isHumanApprovalPending
-                                  ? 'Choose approve or reject above to continue...'
+                                  ? t(
+                                      'placeholder.isHumanApprovalPending',
+                                      'Choose approve or reject above to continue...'
+                                    )
                                   : awaitingApproval
-                                    ? 'Respond to the approval request above...'
-                                    : `Ask anything, or describe your task…`
+                                    ? t(
+                                        'placeholder.awaitingApproval',
+                                        'Respond to the approval request above...'
+                                      )
+                                    : t('placeholder.chat', `Ask anything, or describe your task…`)
                               }
                               mentionData={mentionData}
                               menuHeader={'Vault Variables'}

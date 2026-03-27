@@ -14,5 +14,13 @@
   "noFiles": "No files in knowledge base",
   "fileUploaded": "File uploaded successfully",
   "fileRemoved": "File removed successfully",
-  "processingFiles": "Processing files..."
+  "processingFiles": "Processing files...",
+  "chatSidebar": {
+    "panelPlaceholder": "Start a conversation with {{agentName}}",
+    "placeholder": {
+      "isHumanApprovalPending": "Choose approve or reject above to continue...",
+      "awaitingApproval": "Respond to the approval request above...",
+      "chat": "Ask anything, or describe your task…"
+    }
+  }
 }
