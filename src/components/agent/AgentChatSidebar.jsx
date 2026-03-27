@@ -20,6 +20,7 @@ import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
 import { AddToKnowledgeHubModal } from '@/components/agent/AddToKnowledgeHubModal';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
+import { FlowGenerationProgress } from '@/components/agent/FlowGenerationProgress';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
@@ -335,6 +336,7 @@ export function AgentChatSidebar({
   selectedNode,
   currentExecutingNode,
   handleUpdateNode,
+  onGeneratedFlowExecute,
   ...props
 }) {
   const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
@@ -354,6 +356,11 @@ export function AgentChatSidebar({
   const status = chatState?.status ?? 'idle';
   const conversationId = chatState?.conversationId ?? null;
   const awaitingApproval = chatState?.flowExecution?.awaitingApproval ?? null;
+  const flowGenerationEvents = useMemo(
+    () => chatState?.flowExecution?.flowGenerationEvents ?? [],
+    [chatState?.flowExecution?.flowGenerationEvents]
+  );
+  const isCreateFlowAgent = agent?.isFlow === true && agent?.flowChatMode === 'create';
   const awaitingApprovalNodeDetails =
     (awaitingApproval?.nodeId &&
       chatState?.flowExecution?.nodeDetails?.[awaitingApproval.nodeId]) ||
@@ -1344,6 +1351,18 @@ export function AgentChatSidebar({
                                 />
                               );
                             })
+                          )}
+
+                          {isCreateFlowAgent && flowGenerationEvents.length > 0 && (
+                            <div className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out">
+                              <div className="w-full max-w-full">
+                                <FlowGenerationProgress
+                                  events={flowGenerationEvents}
+                                  isStreaming={status === 'loading'}
+                                  onExecute={onGeneratedFlowExecute}
+                                />
+                              </div>
+                            </div>
                           )}
 
                           {awaitingApproval && isHumanApprovalPending && (

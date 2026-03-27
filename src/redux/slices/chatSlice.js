@@ -18,11 +18,8 @@ const DEFAULT_DOCUMENT_TYPE = 'application/pdf';
 const DEFAULT_DOCUMENT_NAME = 'document.pdf';
 const FLOW_GENERATION_ENDPOINT = '/api/v1/flows/generate-flow-dynamic';
 const HARDCODED_FLOW_GENERATION_PAYLOAD = {
-  prompt: 'fetch the issue from github and provide a summary report.',
-  provider: 'anthropic',
-  model: 'claude-haiku-4-5-20251001',
-  flowJsonOnly: true,
-  triggerFlow: true,
+  prompt: 'fetch the issue from github and provide a short summary report.',
+  createOnly: true,
   execution_input: {
     agent_id: '1628e939-cba2-4a83-9c5b-13aaf527d233',
   },
@@ -32,7 +29,7 @@ const HARDCODED_FLOW_GENERATION_PAYLOAD = {
     repo_owner: 'facebook',
     repo_name: 'react',
     github_token: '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',
-    issue_number: 36057,
+    issue_number: "36057",
   },
 };
 
@@ -51,6 +48,7 @@ const createInitialFlowExecutionState = () => ({
   lastEventType: null,
   updatedAt: null,
   awaitingApproval: null,
+  flowGenerationEvents: [],
 });
 
 const buildAwaitingApprovalState = ({
@@ -602,7 +600,7 @@ export const sendAgentMessage = createAsyncThunk(
 
       if (isCreateFlowAgent) {
         void activeRequestId;
-        const response = await fetch(buildGenerateFlowDynamicUrl(), {
+        const genResponse = await fetch(buildGenerateFlowDynamicUrl(), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -612,24 +610,46 @@ export const sendAgentMessage = createAsyncThunk(
           signal,
         });
 
-        if (!response.ok) {
-          throw new Error(`Flow generation failed: ${response.statusText}`);
+        if (!genResponse.ok) {
+          throw new Error(`Flow generation failed: ${genResponse.statusText}`);
         }
 
-        const rawResponse = await response.text();
-        const parsedResponse = tryParseJson(rawResponse);
-        const responseContent =
-          typeof parsedResponse === 'string'
-            ? parsedResponse
-            : parsedResponse
-              ? JSON.stringify(parsedResponse, null, 2)
-              : rawResponse;
+        const genReader = genResponse.body.getReader();
+        const genDecoder = new TextDecoder();
+        let genBuffer = '';
+        let createdFlowId = null;
+        let createdFlowName = null;
+
+        while (true) {
+          const { done, value } = await genReader.read();
+          if (done) break;
+          genBuffer += genDecoder.decode(value, { stream: true });
+          const lines = genBuffer.split('\n');
+          genBuffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (!line.startsWith('data:')) continue;
+            const raw = line.slice(5).trim();
+            try {
+              const parsed = JSON.parse(raw);
+              dispatch(recordFlowGenerationEvent({ agentId, event: parsed }));
+              if (parsed.event?.action === 'create_flow_completed') {
+                createdFlowId = parsed.event?.details?.flow_id ?? null;
+                createdFlowName = parsed.event?.details?.name ?? null;
+              }
+            } catch {
+              // skip malformed lines
+            }
+          }
+        }
 
         return {
           agentId,
           response: {
-            content: responseContent || 'Flow generation request submitted successfully.',
-            model: 'flow',
+            content: null,
+            model: 'flow-generation-done',
+            flowId: createdFlowId,
+            flowName: createdFlowName,
           },
           conversationId: existingConversationId,
         };
@@ -1365,6 +1385,18 @@ const chatSlice = createSlice({
 
       agentState.flowExecution = flowExecution;
     },
+    recordFlowGenerationEvent(state, action) {
+      const { agentId, event } = action.payload ?? {};
+      if (!agentId || !event || typeof event !== 'object') return;
+      const agentState = ensureAgentState(state, agentId);
+      if (!agentState.flowExecution) {
+        agentState.flowExecution = createInitialFlowExecutionState();
+      }
+      if (!Array.isArray(agentState.flowExecution.flowGenerationEvents)) {
+        agentState.flowExecution.flowGenerationEvents = [];
+      }
+      agentState.flowExecution.flowGenerationEvents.push(event);
+    },
     addFlowNotification(state, action) {
       const { agentId, notification } = action.payload;
       const agentState = ensureAgentState(state, agentId);
@@ -1727,6 +1759,11 @@ const chatSlice = createSlice({
         if (isFlowAgent) {
           agentState.flowExecution = createInitialFlowExecutionState();
         }
+        const isCreateFlow = agent?.isFlow === true && agent?.flowChatMode === 'create';
+        if (isCreateFlow) {
+          if (!agentState.flowExecution) agentState.flowExecution = createInitialFlowExecutionState();
+          agentState.flowExecution.flowGenerationEvents = [];
+        }
 
         // Store a snapshot of uploadedFiles before clearing (for abort recovery)
         // This preserves fileRefIds so files can still be previewed after abort
@@ -1817,6 +1854,15 @@ const chatSlice = createSlice({
           agentState.flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
           agentState.flowExecution.awaitingApproval = response.awaitingApproval;
           agentState.status = 'idle';
+          agentState.error = null;
+        } else if (response?.model === 'flow-generation-done') {
+          // Flow generation stream complete — progress was dispatched per-event, no chat message needed
+          if (!agentState.flowExecution) {
+            agentState.flowExecution = createInitialFlowExecutionState();
+          }
+          agentState.flowExecution.generatedFlowId = response?.flowId ?? null;
+          agentState.flowExecution.generatedFlowName = response?.flowName ?? null;
+          agentState.status = 'succeeded';
           agentState.error = null;
         } else {
           agentState.messages.push({
@@ -2020,6 +2066,7 @@ export const {
   addUserMessage,
   addAgentMessage,
   recordFlowExecutionEvent,
+  recordFlowGenerationEvent,
   addFlowNotification,
   addAgentStreamEvent,
   updateAgentStreamingMessage,
