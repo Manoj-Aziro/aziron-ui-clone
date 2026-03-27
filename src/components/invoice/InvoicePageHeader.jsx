@@ -24,12 +24,12 @@ export function InvoicePageHeader({
         </div>
       ) : null}
 
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
+      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+        <div className="space-y-1 min-w-0 md:flex-1">
           <h1 className="text-3xl font-semibold text-foreground">{title}</h1>
           {description ? <p className="text-muted-foreground">{description}</p> : null}
         </div>
-        {actions ? <div className="flex gap-2">{actions}</div> : null}
+        {actions ? <div className="flex flex-wrap items-center gap-2 md:justify-end">{actions}</div> : null}
       </div>
     </header>
   );
