@@ -1,15 +1,25 @@
 import { useState, useCallback, useRef } from 'react';
-import apiClient from '@/lib/apiClient';
 import { API_ENDPOINTS } from '@/constants';
+import { getBackendBaseUrl } from '@/lib/backendUrl';
+import store from '@/redux/store';
 
 // Minimum characters to bother speaking as a sentence chunk
 const MIN_SENTENCE_LENGTH = 8;
 // Split on sentence-ending punctuation followed by whitespace (capturing group keeps delimiter)
 const SENTENCE_END_RE = /([.!?。！？])\s+/;
 
+// Pull the Bearer token from the Redux store (same source as axios interceptor)
+const getAuthHeaders = () => {
+  const token = store?.getState()?.auth?.token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
 /**
  * useVoiceSynthesis — text-to-speech hook using OpenAI gpt-4o-mini-tts via the
- * backend /api/v1/voice/synthesize endpoint, decoded and played through Web AudioContext.
+ * backend /api/v1/voice/synthesize endpoint.
+ *
+ * Audio streams via MediaSource Extensions (MSE) so playback starts within ~1s
+ * of the first response bytes arriving, instead of waiting for the full MP3.
  *
  * Returns:
  *  { speak, flushPending, stop, isSpeaking, currentSentence }
@@ -28,54 +38,123 @@ export function useVoiceSynthesis() {
   const queueRef = useRef([]);
   const isPlayingRef = useRef(false);
   const stopRequestedRef = useRef(false);
-  const audioCtxRef = useRef(null);
+  const activeFetchAbortRef = useRef(null);
+  const activeAudioRef = useRef(null);
 
-  const getAudioContext = useCallback(() => {
-    if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
-      audioCtxRef.current = new (window.AudioContext || window.webkitAudioContext)();
-    }
-    return audioCtxRef.current;
-  }, []);
+  // Fetch MP3 from backend and play via MediaSource streaming.
+  // Audio starts playing as soon as the first chunks arrive (~1s TTFB)
+  // instead of waiting for the full file to download (~30s).
+  const playSentence = useCallback(async (sentence) => {
+    const abortCtrl = new AbortController();
+    activeFetchAbortRef.current = abortCtrl;
 
-  // Fetch MP3 from backend and play via AudioContext
-  const playSentence = useCallback(
-    async (sentence) => {
-      try {
-        const response = await apiClient.post(
-          API_ENDPOINTS.VOICE.SYNTHESIZE,
-          { text: sentence, voice: 'alloy' },
-          { responseType: 'arraybuffer' }
-        );
-
-        if (stopRequestedRef.current) return;
-
-        const audioCtx = getAudioContext();
-        // Resume AudioContext — required to bypass browser autoplay suspension
-        if (audioCtx.state === 'suspended') {
-          await audioCtx.resume();
+    try {
+      const resp = await fetch(
+        `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SYNTHESIZE}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...getAuthHeaders(),
+          },
+          body: JSON.stringify({ text: sentence, voice: 'alloy' }),
+          signal: abortCtrl.signal,
         }
+      );
 
-        // Slice to ensure we own the buffer before decode transfers it
-        const audioBuffer = await audioCtx.decodeAudioData(response.data.slice(0));
+      if (!resp.ok || stopRequestedRef.current) return;
 
-        if (stopRequestedRef.current) return;
+      const ms = new MediaSource();
+      const audio = new Audio();
+      activeAudioRef.current = audio;
+      audio.src = URL.createObjectURL(ms);
 
-        await new Promise((resolve) => {
-          const source = audioCtx.createBufferSource();
-          source.buffer = audioBuffer;
-          source.connect(audioCtx.destination);
-          source.onended = resolve;
-          source.start(0);
-        });
-      } catch (err) {
-        // Log but don't crash — queue continues to next sentence
+      await new Promise((resolve, reject) => {
+        ms.addEventListener('sourceopen', () => {
+          let sb;
+          try {
+            sb = ms.addSourceBuffer('audio/mpeg');
+          } catch {
+            reject(new Error('MSE: cannot add audio/mpeg source buffer'));
+            return;
+          }
+
+          const reader = resp.body.getReader();
+          let playbackStarted = false;
+
+          const pump = async () => {
+            if (stopRequestedRef.current) {
+              reader.cancel();
+              try { ms.endOfStream(); } catch { /* already ended */ }
+              resolve();
+              return;
+            }
+
+            let done, value;
+            try {
+              ({ done, value } = await reader.read());
+            } catch {
+              resolve();
+              return;
+            }
+
+            if (done) {
+              if (sb.updating) {
+                sb.addEventListener('updateend', () => {
+                  try { ms.endOfStream(); } catch { /* ignore */ }
+                }, { once: true });
+              } else {
+                try { ms.endOfStream(); } catch { /* ignore */ }
+              }
+              return;
+            }
+
+            const doAppend = () => {
+              try {
+                sb.appendBuffer(value);
+              } catch {
+                resolve();
+                return;
+              }
+              sb.addEventListener('updateend', () => {
+                if (!playbackStarted) {
+                  playbackStarted = true;
+                  audio.play().catch(() => {});
+                }
+                pump();
+              }, { once: true });
+            };
+
+            if (sb.updating) {
+              sb.addEventListener('updateend', doAppend, { once: true });
+            } else {
+              doAppend();
+            }
+          };
+
+          pump();
+        }, { once: true });
+
+        audio.onended = () => {
+          URL.revokeObjectURL(audio.src);
+          resolve();
+        };
+        audio.onerror = () => {
+          URL.revokeObjectURL(audio.src);
+          reject(new Error('Audio playback error'));
+        };
+      });
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
         console.warn('[useVoiceSynthesis] playSentence failed:', err);
       }
-    },
-    [getAudioContext]
-  );
+    } finally {
+      activeFetchAbortRef.current = null;
+      activeAudioRef.current = null;
+    }
+  }, []);
 
-  // Drain the sentence queue sequentially via backend TTS
+  // Drain the sentence queue sequentially
   const drainQueue = useCallback(async () => {
     if (isPlayingRef.current) return;
     isPlayingRef.current = true;
@@ -141,11 +220,18 @@ export function useVoiceSynthesis() {
     queueRef.current = [];
     pendingBufferRef.current = '';
     isPlayingRef.current = false;
-    // Close AudioContext to immediately silence any playing audio
-    if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
-      audioCtxRef.current.close().catch(() => {});
-      audioCtxRef.current = null;
+
+    // Abort any in-flight fetch
+    activeFetchAbortRef.current?.abort();
+    activeFetchAbortRef.current = null;
+
+    // Stop and release the active audio element
+    if (activeAudioRef.current) {
+      activeAudioRef.current.pause();
+      URL.revokeObjectURL(activeAudioRef.current.src);
+      activeAudioRef.current = null;
     }
+
     setIsSpeaking(false);
     setCurrentSentence('');
   }, []);

@@ -38,7 +38,7 @@ export function MentionText({ text, trigger = '/', className, vaultKeys = [] }) 
             return (
               <span
                 key={index}
-                className="px-1 mx-px align-baseline inline-block rounded font-medium text-primary"
+                className="inline-flex items-center px-2 py-0.5 mx-px rounded-md bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 font-medium"
               >
                 {part}
               </span>
@@ -55,7 +55,7 @@ export function MentionText({ text, trigger = '/', className, vaultKeys = [] }) 
             return (
               <span
                 key={index}
-                className="px-1 mx-px align-baseline inline-block rounded font-medium text-primary"
+                className="inline-flex items-center px-2 py-0.5 mx-px rounded-md bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 font-medium"
               >
                 {part}
               </span>
@@ -64,7 +64,7 @@ export function MentionText({ text, trigger = '/', className, vaultKeys = [] }) 
         }
 
         return (
-          <span key={index} className="break-words text-foreground">
+          <span key={index} className="break-words">
             {part}
           </span>
         );

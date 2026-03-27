@@ -1,11 +1,14 @@
-import { Loader2, Send, Square } from 'lucide-react';
+import { Send, Square } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import citySafariIllustration from '@/assets/svg/city-safari.svg';
 import cityIllustration from '@/assets/svg/city.svg';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { Button } from '@/components/ui/button';
+import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
+import { VoiceOverlay } from '@/components/voice/VoiceOverlay';
+import { useVoiceRecognition } from '@/hooks/use-voice-recognition';
 
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
@@ -58,6 +61,19 @@ function LandingView({
   const [backgroundImageSrc, setBackgroundImageSrc] = useState(
     useStaticBackground ? citySafariIllustration : cityIllustration
   );
+  const [voiceActive, setVoiceActive] = useState(false);
+
+  const recognition = useVoiceRecognition();
+
+  // Keep mutable refs to the latest callbacks/values so stable callbacks never
+  // need to be recreated (avoids restarting recognition on every keystroke).
+  const onInputChangeRef = useRef(onInputChange);
+  const onSubmitRef = useRef(onSubmit);
+  const inputValueRef = useRef(inputValue);
+  const voiceActiveRef = useRef(false);
+  onInputChangeRef.current = onInputChange;
+  onSubmitRef.current = onSubmit;
+  inputValueRef.current = inputValue;
 
   const handleBackgroundImageError = () => {
     if (backgroundImageSrc !== cityIllustration) {
@@ -65,8 +81,44 @@ function LandingView({
     }
   };
 
+  // Stable callback — on final transcript: set input value then auto-submit.
+  // voiceActiveRef is cleared immediately to block any subsequent recognition results
+  // before recognition.stop() has had time to fire.
+  const stableHandleFinal = useCallback((text) => {
+    if (!voiceActiveRef.current || !text.trim()) return;
+    voiceActiveRef.current = false; // block re-entry immediately
+    onInputChangeRef.current({ target: { value: text.trim() } });
+    // Submit after React commits the input value update
+    setTimeout(() => {
+      recognition.stop();
+      setVoiceActive(false);
+      onSubmitRef.current({ preventDefault: () => {} });
+    }, 0);
+  }, [recognition]);
+
+  const activateVoice = useCallback(() => {
+    voiceActiveRef.current = true;
+    setVoiceActive(true);
+    recognition.start(stableHandleFinal);
+  }, [recognition, stableHandleFinal]);
+
+  const deactivateVoice = useCallback(() => {
+    voiceActiveRef.current = false;
+    recognition.stop();
+    setVoiceActive(false);
+  }, [recognition]);
+
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-4 lg:px-8">
+      {/* Voice overlay — covers the whole landing area */}
+      <VoiceOverlay
+        isOpen={voiceActive}
+        isListening={recognition.isListening}
+        isSpeaking={false}
+        transcript={recognition.transcript}
+        interimTranscript={recognition.interimTranscript}
+      />
+
       <div className="relative z-10 flex w-full max-w-4xl flex-col items-center gap-4 text-center">
         <div className="space-y-4">
           <h1 className="text-3xl text-foreground">{`Good Day, ${fullName || 'there'}`}</h1>
@@ -112,20 +164,57 @@ function LandingView({
                 />
               </div>
 
-              <Button
-                type={isSubmitting ? 'button' : 'submit'}
-                onClick={isSubmitting ? onStopMessage : undefined}
-                variant="primary"
-                className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0  sm:h-10 sm:w-10"
-                disabled={!isSubmitting && !inputValue.trim()}
-                aria-label={isSubmitting ? 'Stop message' : 'Send message'}
-              >
-                {isSubmitting ? (
-                  <Square className="h-4 w-4" fill="currentColor" />
+              <div className="flex flex-shrink-0 items-center gap-2">
+                {voiceActive ? (
+                  /* ── Voice-active controls ── */
+                  <Button
+                    type="button"
+                    onClick={deactivateVoice}
+                    className="flex items-center gap-1.5 rounded-full bg-primary px-3 h-10 sm:h-8 text-primary-foreground hover:bg-primary/90"
+                    aria-label="End voice session"
+                  >
+                    {/* Animated sound bars */}
+                    <span className="flex items-end gap-px h-3.5">
+                      {[0.6, 1.0, 0.7, 0.9, 0.5].map((h, i) => (
+                        <span
+                          key={i}
+                          style={{
+                            animationDelay: `${i * 80}ms`,
+                            height: `${Math.round(h * 14)}px`,
+                          }}
+                          className="w-[2px] rounded-full bg-primary-foreground animate-bounce"
+                        />
+                      ))}
+                    </span>
+                    <span className="text-sm font-medium">End</span>
+                  </Button>
                 ) : (
-                  <Send className="h-4 w-4" />
+                  /* ── Normal mic + send controls ── */
+                  <>
+                    <VoiceMicButton
+                      isActive={false}
+                      isListening={false}
+                      isProcessing={false}
+                      onClick={activateVoice}
+                      className="h-10 w-10 sm:h-8 sm:w-8"
+                    />
+                    <Button
+                      type={isSubmitting ? 'button' : 'submit'}
+                      onClick={isSubmitting ? onStopMessage : undefined}
+                      variant="primary"
+                      className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
+                      disabled={!isSubmitting && !inputValue.trim()}
+                      aria-label={isSubmitting ? 'Stop message' : 'Send message'}
+                    >
+                      {isSubmitting ? (
+                        <Square className="h-4 w-4" fill="currentColor" />
+                      ) : (
+                        <Send className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </>
                 )}
-              </Button>
+              </div>
             </div>
           </div>
         </form>

@@ -1,17 +1,19 @@
 import { AlertCircle } from 'lucide-react';
 import PropTypes from 'prop-types';
+import { memo } from 'react';
 import { Streamdown } from 'streamdown';
 
 import { cn } from '@/lib/utils';
 import { extractDocumentData } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
-import FileMessageBubble from './FileMessageBubble';
-import formatJsonMarkdown from './formatJsonMarkdown';
+import { formatJsonMarkdown } from './formatJsonMarkdown';
+import FilePreviewThumbnail from '../agent/FilePreviewThumbnail';
 import MessageActionBar from './MessageActionBar';
 import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
 import MentionText from './MentionText';
+import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 
 const resolveSender = (message) => {
   if (typeof message?.sender === 'string') {
@@ -41,7 +43,7 @@ const resolveContent = (message) => {
   return '';
 };
 
-export function ChatMessageItem({
+export const ChatMessageItem = memo(function ChatMessageItem({
   message,
   isStreaming = false,
   onDocumentDownload,
@@ -94,9 +96,7 @@ export function ChatMessageItem({
       ? isError
         ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
         : 'text-foreground'
-      : hasFileAttachments
-        ? 'rounded-lg bg-muted p-3 text-primary-foreground max-w-full border border-border'
-        : 'rounded-lg bg-muted px-3 py-2 text-primary-foreground border border-border'
+      : ' text-primary-foreground'
   );
 
   const containerMaxWidth = isAgentMessage ? (documentData ? 'max-w-md' : 'w-full') : 'max-w-[80%]';
@@ -108,7 +108,13 @@ export function ChatMessageItem({
         messageAlignment
       )}
     >
-      <div className={cn('flex flex-col gap-1', containerMaxWidth, !isAgentMessage && 'items-end')}>
+      <div
+        className={cn(
+          'flex flex-col gap-1 mb-4',
+          containerMaxWidth,
+          !isAgentMessage && 'items-end'
+        )}
+      >
         <div className={wrapperClass}>
           {isAgentMessage ? (
             isError ? (
@@ -146,26 +152,80 @@ export function ChatMessageItem({
               </div>
             )
           ) : hasFileAttachments ? (
-            <div className="flex flex-col gap-2 w-full">
-              {fileAttachments.map((fileAttachment, index) => (
-                <FileMessageBubble
-                  key={`${message?.id ?? 'message'}-file-${index}`}
-                  fileAttachment={fileAttachment}
-                  onClick={
-                    typeof onFileAttachmentClick === 'function'
-                      ? () => onFileAttachmentClick(fileAttachment)
-                      : undefined
-                  }
-                />
-              ))}
-              {content.trim() && <MentionText text={content} vaultKeys={vaultKeys} />}
+            <div className="flex flex-col gap-2 w-full items-end">
+              <div className="flex flex-wrap gap-2 justify-end">
+                {fileAttachments.map((fileAttachment, index) => {
+                  // Get File object from registry if available
+                  const file = fileAttachment.fileRefId
+                    ? fileRegistry.get(fileAttachment.fileRefId)
+                    : null;
+
+                  // Create a fileObj structure compatible with FilePreviewThumbnail
+                  const fileObj = {
+                    id: fileAttachment.id || `file-${index}`,
+                    name: fileAttachment.name || 'Unknown file',
+                    size: fileAttachment.size || 0,
+                    type: fileAttachment.type || '',
+                    status: fileAttachment.uploadStatus || 'completed',
+                    progress: fileAttachment.uploadProgress || 100,
+                    error: fileAttachment.error,
+                    fileRefId: fileAttachment.fileRefId,
+                    data: fileAttachment.data, // Include base64 data for preview when file not in registry
+                  };
+
+                  return (
+                    <button
+                      type="button"
+                      className="border rounded p-2 cursor-pointer hover:bg-accent/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                      key={`${message?.id ?? 'message'}-file-${index}`}
+                      onClick={() => {
+                        if (typeof onFileAttachmentClick === 'function') {
+                          onFileAttachmentClick(fileAttachment);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (
+                          (e.key === 'Enter' || e.key === ' ') &&
+                          typeof onFileAttachmentClick === 'function'
+                        ) {
+                          e.preventDefault();
+                          onFileAttachmentClick(fileAttachment);
+                        }
+                      }}
+                      aria-label={`Open attachment ${fileAttachment.name || 'file'}`}
+                    >
+                      <FilePreviewThumbnail
+                        file={file}
+                        fileObj={fileObj}
+                        onRemove={null}
+                        className="border border-border/40 bg-transparent shadow-sm"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+              {content.trim() && (
+                <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">
+                  <MentionText text={content} vaultKeys={vaultKeys} />
+                </div>
+              )}
             </div>
           ) : (
-            <MentionText text={content} vaultKeys={vaultKeys} />
+            <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">
+              <MentionText text={content} vaultKeys={vaultKeys} />
+            </div>
           )}
         </div>
 
-        {/* Message Action Bar - Below message */}
+        {/* Abort info - Shows first for user messages */}
+        {!isAgentMessage && message?.aborted && (
+          <div className="flex items-center gap-1.5 px-2 py-1 text-xs text-muted-foreground">
+            <AlertCircle className="h-3 w-3" />
+            <span>Stopped generating</span>
+          </div>
+        )}
+
+        {/* Message Action Bar - Below abort info */}
         {shouldShowActions && (isAgentMessage || !isStreaming) && (
           <MessageActionBar
             message={message}
@@ -173,21 +233,13 @@ export function ChatMessageItem({
             onEdit={onEdit}
             onRetry={onRetry}
             onShare={onShare}
-            className="mt-1"
             allMessages={allMessages}
           />
-        )}
-
-        {!isAgentMessage && message?.aborted && (
-          <div className="flex items-center gap-1.5 px-2 py-0.5 text-xs text-muted-foreground">
-            <AlertCircle className="h-3 w-3" />
-            <span>Stopped generating</span>
-          </div>
         )}
       </div>
     </div>
   );
-}
+});
 
 ChatMessageItem.propTypes = {
   message: PropTypes.shape({

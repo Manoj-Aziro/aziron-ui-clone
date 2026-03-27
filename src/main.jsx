@@ -1,3 +1,4 @@
+import { registerSW } from 'virtual:pwa-register';
 import { ThemeProvider } from '@/components/theme-provider';
 import { setApiClientStore } from '@/lib/apiClient';
 import { getAppReleaseInfo } from '@/utils/appVersion';
@@ -10,6 +11,8 @@ import { setupTelemetry } from './config/telemetry';
 import './index.css';
 import store from './redux/store';
 import { queryClient } from './lib/queryUtils';
+
+registerSW({ immediate: true });
 
 setApiClientStore(store);
 

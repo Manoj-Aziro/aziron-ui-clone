@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronsUpDown, Search } from 'lucide-react';
+import { ChevronsUpDown, Search } from 'lucide-react';
 
 import { fetchReceivablesReport } from '@/redux/slices/reportSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
@@ -34,6 +34,7 @@ import { CurrencySelector } from '@/components/invoice/CurrencySelector';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { resolveInvoiceId } from '@/pages/invoice/shared/invoiceIdentity';
 import CsvExportButton from '@/components/ui/CSVExportButton';
+import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 
 const normalizeInvoiceNumber = (value) => String(value ?? '').trim();
 const normalizeSearchText = (value) =>
@@ -380,30 +381,18 @@ export default function ReceivablesReport() {
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="space-y-4">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" size="sm" onClick={() => navigate('/invoice-reports')}>
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Reports
-          </Button>
-        </div>
-
-        <div className="flex items-start justify-between">
-          <div>
-            <h1 className="text-3xl font-semibold text-foreground">Outstanding Receivables</h1>
-            <p className="text-muted-foreground mt-1">
-              Outstanding amounts grouped by customer in {reportCurrency}
-            </p>
-          </div>
+      <InvoicePageHeader
+        title="Outstanding Receivables"
+        description={`Outstanding amounts grouped by customer in ${reportCurrency}`}
+        backHref="/invoice-reports"
+        backLabel="Back to Reports"
+        actions={
           <div className="flex items-center gap-2">
             <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
-            <CsvExportButton
-              data={csvRows}
-              filename={`receivables_${reportCurrency}.csv`}
-            />
+            <CsvExportButton data={csvRows} filename={`receivables_${reportCurrency}.csv`} />
           </div>
-        </div>
-      </header>
+        }
+      />
 
       {/* Filter */}
       <div className="rounded-lg border bg-card p-4">
@@ -508,8 +497,8 @@ export default function ReceivablesReport() {
         <div className="overflow-hidden rounded-lg border bg-card">
           <div className="grid grid-cols-[minmax(0,1.8fr)_140px_180px_180px_180px] gap-4 border-b bg-muted/40 px-4 py-3 text-sm font-medium text-muted-foreground">
             <div>Customer</div>
-            <div>Invoice Count</div>
-            <div>Oldest Invoice</div>
+            <div className="text-center">Invoice Count</div>
+            <div className="text-center">Oldest Invoice</div>
             <div className="text-right">Outstanding</div>
             <div className="text-right">Revenue</div>
           </div>
@@ -531,8 +520,8 @@ export default function ReceivablesReport() {
                         Expand to view invoice details
                       </p>
                     </div>
-                    <div>{customer.total_invoices}</div>
-                    <div>
+                    <div className="text-center">{customer.total_invoices}</div>
+                    <div className="text-center">
                       {customer.oldest_invoice_date ? (
                         <DateDisplay date={customer.oldest_invoice_date} />
                       ) : (

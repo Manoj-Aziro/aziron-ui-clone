@@ -344,7 +344,7 @@ export function getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn) {
       'flex-1 min-h-0 overflow-y-auto px-4 py-4',
       isExpanded ? 'lg:px-8' : undefined
     ),
-    quickPromptsOuter: cn('px-4 py-3 lg:border-sidebar-border', isExpanded ? 'lg:px-8' : undefined),
+    quickPromptsOuter: cn('px-4 pt-2 lg:border-sidebar-border', isExpanded ? 'lg:px-8' : undefined),
     quickPromptsInner: cn(
       'space-y-2 mx-auto w-full max-w-3xl',
       shouldShowPreviewPanel ? 'lg:mx-0' : undefined,
