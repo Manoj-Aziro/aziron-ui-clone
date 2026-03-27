@@ -1,17 +1,19 @@
 import { AlertCircle } from 'lucide-react';
 import PropTypes from 'prop-types';
+import { memo } from 'react';
 import { Streamdown } from 'streamdown';
 
 import { cn } from '@/lib/utils';
 import { extractDocumentData } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
-import FileMessageBubble from './FileMessageBubble';
-import formatJsonMarkdown from './formatJsonMarkdown';
+import { formatJsonMarkdown } from './formatJsonMarkdown';
+import FilePreviewThumbnail from '../agent/FilePreviewThumbnail';
 import MessageActionBar from './MessageActionBar';
 import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
 import MentionText from './MentionText';
+import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 
 const resolveSender = (message) => {
   if (typeof message?.sender === 'string') {
@@ -41,7 +43,7 @@ const resolveContent = (message) => {
   return '';
 };
 
-export function ChatMessageItem({
+export const ChatMessageItem = memo(function ChatMessageItem({
   message,
   isStreaming = false,
   onDocumentDownload,
@@ -95,8 +97,8 @@ export function ChatMessageItem({
         ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
         : 'text-foreground'
       : hasFileAttachments
-        ? 'rounded-lg bg-muted p-3 text-primary-foreground max-w-full border border-border'
-        : 'rounded-lg bg-muted px-3 py-2 text-primary-foreground border border-border'
+        ? 'rounded-lg bg-primary p-3 text-primary-foreground max-w-full'
+        : 'rounded-lg bg-primary px-3 py-2 text-primary-foreground'
   );
 
   const containerMaxWidth = isAgentMessage ? (documentData ? 'max-w-md' : 'w-full') : 'max-w-[80%]';
@@ -146,18 +148,41 @@ export function ChatMessageItem({
               </div>
             )
           ) : hasFileAttachments ? (
-            <div className="flex flex-col gap-2 w-full">
-              {fileAttachments.map((fileAttachment, index) => (
-                <FileMessageBubble
-                  key={`${message?.id ?? 'message'}-file-${index}`}
-                  fileAttachment={fileAttachment}
-                  onClick={
-                    typeof onFileAttachmentClick === 'function'
-                      ? () => onFileAttachmentClick(fileAttachment)
-                      : undefined
-                  }
-                />
-              ))}
+            <div className="flex flex-col gap-3 w-full">
+              <div className="flex flex-wrap gap-2">
+                {fileAttachments.map((fileAttachment, index) => {
+                  // Get File object from registry if available
+                  const file = fileAttachment.fileRefId
+                    ? fileRegistry.get(fileAttachment.fileRefId)
+                    : null;
+
+                  // Create a fileObj structure compatible with FilePreviewThumbnail
+                  const fileObj = {
+                    id: fileAttachment.id || `file-${index}`,
+                    name: fileAttachment.name || 'Unknown file',
+                    size: fileAttachment.size || 0,
+                    type: fileAttachment.type || '',
+                    status: fileAttachment.uploadStatus || 'completed',
+                    progress: fileAttachment.uploadProgress || 100,
+                    error: fileAttachment.error,
+                    fileRefId: fileAttachment.fileRefId,
+                    data: fileAttachment.data, // Include base64 data for preview when file not in registry
+                  };
+
+                  return (
+                    <div
+                      key={`${message?.id ?? 'message'}-file-${index}`}
+                      onClick={() => {
+                        if (typeof onFileAttachmentClick === 'function') {
+                          onFileAttachmentClick(fileAttachment);
+                        }
+                      }}
+                    >
+                      <FilePreviewThumbnail file={file} fileObj={fileObj} onRemove={null} />
+                    </div>
+                  );
+                })}
+              </div>
               {content.trim() && <MentionText text={content} vaultKeys={vaultKeys} />}
             </div>
           ) : (
@@ -187,7 +212,7 @@ export function ChatMessageItem({
       </div>
     </div>
   );
-}
+});
 
 ChatMessageItem.propTypes = {
   message: PropTypes.shape({
