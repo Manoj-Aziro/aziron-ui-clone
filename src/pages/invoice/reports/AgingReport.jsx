@@ -361,9 +361,9 @@ function SummaryView({ data, loading, currency = 'USD' }) {
               <TableHeader>
                 <TableRow>
                   <TableHead>Aging Period</TableHead>
-                  <TableHead className="text-right">Invoice Count</TableHead>
+                  <TableHead>Invoice Count</TableHead>
                   <TableHead className="text-right">Total Amount ({reportCurrency})</TableHead>
-                  <TableHead className="text-right">% of Total</TableHead>
+                  <TableHead>% of Total</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -377,7 +377,7 @@ function SummaryView({ data, loading, currency = 'USD' }) {
                     return (
                       <TableRow key={index}>
                         <TableCell className="font-medium">{bucket.bucket}</TableCell>
-                        <TableCell className="text-right">{bucket.count}</TableCell>
+                        <TableCell>{bucket.count}</TableCell>
                         <TableCell className="text-right">
                           {formatCurrency(bucket.total_amount || 0, reportCurrency)}
                         </TableCell>
