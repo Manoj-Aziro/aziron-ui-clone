@@ -15,10 +15,11 @@ import { Input } from '@/components/ui/input';
 
 import { getAgents, getFlows, getFlow, createFlow, updateFlow } from '@/services/apiService';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
-import { sendAgentMessage } from '@/redux/slices/chatSlice';
+import { resetChat, sendAgentMessage } from '@/redux/slices/chatSlice';
 import { toast } from 'sonner';
 import { ResizableLayout } from '@/layouts/resize-layout';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { LOCAL_STORAGE_KEY } from '@/components/flow-builder/storage';
 
 const unwrapFlowPayload = (payload) => {
   if (!payload || typeof payload !== 'object') {
@@ -178,7 +179,12 @@ function Flows() {
   const [flowContext, setFlowContext] = useState(null);
   const [generatedFlowData, setGeneratedFlowData] = useState(null);
   const [generatedFlowIdLocal, setGeneratedFlowIdLocal] = useState(null);
+  const [createFlowResetKey, setCreateFlowResetKey] = useState(0);
+  const [builderSidebarTab, setBuilderSidebarTab] = useState('chat');
+  const [hasActivatedExecuteTab, setHasActivatedExecuteTab] = useState(false);
   const handledGeneratedFlowIdRef = useRef(null);
+  const pendingCreateFlowResetRef = useRef(false);
+  const lastFlowCreatorAgentIdRef = useRef(null);
 
   // Watch for a flow being created by the AI generator in the create-flow chat
   const generatedFlowId = useAppSelector((state) => {
@@ -196,6 +202,23 @@ function Flows() {
   const isEditPage = !isCreatePage && flowId;
   const isBuilderView = isCreatePage || isEditPage;
   const preloadedFlowData = isEditPage ? location.state?.flowData : null;
+  const generatedFlowExecuteAgent = useMemo(() => {
+    if (!generatedFlowIdLocal) {
+      return null;
+    }
+
+    return {
+      id: String(generatedFlowIdLocal),
+      name: generatedFlowData?.name || 'Generated Flow',
+      description: generatedFlowData?.description || '',
+      provider: 'flow',
+      model: 'flow-stream',
+      quick_prompts: [],
+      isFlow: true,
+      flowChatMode: 'execute',
+      flowVersion: generatedFlowData?.latest_version ?? generatedFlowData?.latestVersion ?? null,
+    };
+  }, [generatedFlowData, generatedFlowIdLocal]);
   const flowChatAgent = useMemo(() => {
     if (!flowId) {
       return null;
@@ -247,6 +270,14 @@ function Flows() {
       isMounted = false;
     };
   }, [isCreatePage]);
+
+  useEffect(() => {
+    if (!flowCreatorAgent?.id) {
+      return;
+    }
+
+    lastFlowCreatorAgentIdRef.current = String(flowCreatorAgent.id);
+  }, [flowCreatorAgent?.id]);
 
   useEffect(() => {
     let isMounted = true;
@@ -321,6 +352,15 @@ function Flows() {
       return;
     }
 
+    if (pendingCreateFlowResetRef.current) {
+      dispatch(resetChat({ agentId: String(flowCreatorAgent.id) }));
+      selectAgent(flowCreatorAgent);
+      setLeftSidebarOpen(false);
+      autoOpenedFlowChatRef.current = 'create';
+      pendingCreateFlowResetRef.current = false;
+      return;
+    }
+
     if (autoOpenedFlowChatRef.current === 'create') {
       return;
     }
@@ -328,7 +368,7 @@ function Flows() {
     selectAgent(flowCreatorAgent);
     setLeftSidebarOpen(false);
     autoOpenedFlowChatRef.current = 'create';
-  }, [flowCreatorAgent, isCreatePage, selectAgent, setLeftSidebarOpen]);
+  }, [dispatch, flowCreatorAgent, isCreatePage, selectAgent, setLeftSidebarOpen]);
 
   useEffect(() => {
     if (!isBuilderView) {
@@ -361,6 +401,10 @@ function Flows() {
   }, [generatedFlowId, isCreatePage]);
 
   useEffect(() => {
+    setHasActivatedExecuteTab(false);
+  }, [generatedFlowIdLocal]);
+
+  useEffect(() => {
     if (!flowId) {
       setSelectedFlowVersion(null);
       return;
@@ -376,9 +420,47 @@ function Flows() {
     }
   }, [flowId, preloadedFlowData?.latest_version, preloadedFlowData?.latestVersion]);
 
+  const resetCreateFlowWorkspace = useCallback(
+    ({ resetCreatorChat = false } = {}) => {
+      const creatorAgentId = String(
+        flowCreatorAgent?.id || lastFlowCreatorAgentIdRef.current || ''
+      );
+
+      pendingCreateFlowResetRef.current = resetCreatorChat && !creatorAgentId;
+
+      if (typeof window !== 'undefined') {
+        window.localStorage.removeItem(LOCAL_STORAGE_KEY);
+      }
+
+      if (creatorAgentId) {
+        dispatch(resetChat({ agentId: creatorAgentId }));
+        pendingCreateFlowResetRef.current = false;
+      }
+
+      if (generatedFlowIdLocal) {
+        dispatch(resetChat({ agentId: String(generatedFlowIdLocal) }));
+      }
+
+      handledGeneratedFlowIdRef.current = null;
+      setGeneratedFlowData(null);
+      setGeneratedFlowIdLocal(null);
+      setSelectedFlowVersion(null);
+      setFlowHeaderConfig(null);
+      setSelectedNode(null);
+      setFlowContext(null);
+      setExecuteMenuOpen(false);
+      setBuilderSidebarTab('chat');
+      setHasActivatedExecuteTab(false);
+      setCreateFlowResetKey((current) => current + 1);
+      clearAgentSelection();
+    },
+    [clearAgentSelection, dispatch, flowCreatorAgent?.id, generatedFlowIdLocal]
+  );
+
   const handleCreateFlow = useCallback(() => {
+    resetCreateFlowWorkspace({ resetCreatorChat: true });
     navigate('/create-flow');
-  }, [navigate]);
+  }, [navigate, resetCreateFlowWorkspace]);
 
   const handleOpenFlow = useCallback(
     (flow) => {
@@ -472,40 +554,32 @@ function Flows() {
   // Called from the Execute button inside FlowGenerationProgress after generation completes.
   // Switches the sidebar to execute mode and immediately triggers the flow stream.
   const handleGeneratedFlowExecute = useCallback(() => {
-    if (!generatedFlowIdLocal) return;
+    if (!generatedFlowExecuteAgent) return;
 
-    const executeAgent = {
-      id: String(generatedFlowIdLocal),
-      name: generatedFlowData?.name || 'Generated Flow',
-      description: generatedFlowData?.description || '',
-      provider: 'flow',
-      model: 'flow-stream',
-      quick_prompts: [],
-      isFlow: true,
-      flowChatMode: 'execute',
-      flowVersion: generatedFlowData?.latest_version ?? generatedFlowData?.latestVersion ?? null,
-    };
-
-    selectAgent(executeAgent);
-
+    setHasActivatedExecuteTab(true);
+    setBuilderSidebarTab('execute');
     // Auto-trigger the flow execution — no user prompt needed for trigger-based flows.
     // sendAgentMessage with an empty message hits /flows/:id/execute/stream directly.
     dispatch(
       sendAgentMessage({
-        agentId: String(generatedFlowIdLocal),
+        agentId: generatedFlowExecuteAgent.id,
         message: '',
-        agent: executeAgent,
+        agent: generatedFlowExecuteAgent,
         conversationId: null,
       })
     );
-  }, [dispatch, generatedFlowIdLocal, generatedFlowData, selectAgent]);
+  }, [dispatch, generatedFlowExecuteAgent]);
 
   const isBuilderChatSidebarOpen = Boolean(
     isBuilderView &&
     isAgentSidebarOpen &&
     selectedAgent &&
     ((isCreatePage && selectedAgent.flowChatMode === 'create') ||
-      (isCreatePage && selectedAgent.isFlow && selectedAgent.flowChatMode === 'execute' && generatedFlowIdLocal && String(selectedAgent.id) === String(generatedFlowIdLocal)) ||
+      (isCreatePage &&
+        selectedAgent.isFlow &&
+        selectedAgent.flowChatMode === 'execute' &&
+        generatedFlowIdLocal &&
+        String(selectedAgent.id) === String(generatedFlowIdLocal)) ||
       (isEditPage &&
         flowId &&
         selectedAgent.isFlow &&
@@ -514,6 +588,9 @@ function Flows() {
   );
 
   const hasFlows = flows.length > 0;
+  const flowBuilderKey = isCreatePage
+    ? `create:${generatedFlowIdLocal ?? 'draft'}:${createFlowResetKey}`
+    : `edit:${flowId ?? 'draft'}`;
 
   useEffect(() => {
     if (!isBuilderView || !flowHeaderConfig) {
@@ -707,6 +784,7 @@ function Flows() {
           <section className="h-full">
             <Card className="h-full overflow-hidden border border-border rounded-none bg-card shadow-[0_22px_54px_-34px_rgba(15,23,42,0.35)] hover:bg-card hover:shadow-[0_22px_54px_-34px_rgba(15,23,42,0.35)]">
               <FlowBuilder
+                key={flowBuilderKey}
                 flowId={generatedFlowIdLocal ?? flowId}
                 initialFlowData={generatedFlowData ?? preloadedFlowData}
                 onSubmit={handleSubmit}
@@ -728,6 +806,10 @@ function Flows() {
             <AgentChatSidebar
               key={`${selectedAgent.id}:${selectedAgent.flowChatMode || 'default'}`}
               agent={selectedAgent}
+              executeAgent={isCreatePage ? generatedFlowExecuteAgent : null}
+              activeTab={builderSidebarTab}
+              onActiveTabChange={setBuilderSidebarTab}
+              enableExecuteTab={hasActivatedExecuteTab}
               onClose={clearAgentSelection}
               showExpandToggle={false}
               className="flex"

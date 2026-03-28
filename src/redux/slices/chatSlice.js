@@ -24,10 +24,6 @@ const FLOW_GENERATION_PAYLOAD_TEMPLATE = {
   },
   variables: {
     agent_id: '1628e939-cba2-4a83-9c5b-13aaf527d233',
-    github_api_base_url: 'https://api.github.com',
-    repo_owner: 'facebook',
-    repo_name: 'react',
-    github_token: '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',
   },
 };
 

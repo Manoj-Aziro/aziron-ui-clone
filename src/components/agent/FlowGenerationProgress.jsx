@@ -1,8 +1,8 @@
-import { CheckCircle2, ChevronDown, Circle, Loader2, Play, Workflow, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Circle, Play, Workflow, XCircle } from 'lucide-react';
 import PropTypes from 'prop-types';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
-import { cn } from '@/lib/utils';
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
+import { cn } from '@/lib/utils';
 
 // Map SSE event actions to human-readable step labels
 const ACTION_LABELS = {
@@ -132,7 +132,9 @@ function buildSteps(events) {
 function StepIcon({ isLast, isDone, isFailed, isStreaming }) {
   if (isFailed) return <XCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />;
   if (isLast && isStreaming)
-    return <Loader2 className="h-4 w-4 text-purple-500 shrink-0 mt-0.5 animate-spin" />;
+    return (
+      <img src={AgentLoadingSvg} alt="" aria-hidden="true" className="h-4 w-4 shrink-0 mt-0.5" />
+    );
   if (isDone || !isLast) return <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0 mt-0.5" />;
   return <Circle className="h-4 w-4 text-muted-foreground/40 shrink-0 mt-0.5" />;
 }
@@ -171,7 +173,7 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
             {hasFailed ? (
               <XCircle className="h-5 w-5 text-destructive stroke-[2.5]" />
             ) : isStreaming && !isDone ? (
-              <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
+              <img src={AgentLoadingSvg} alt="" aria-hidden="true" className="h-5 w-5" />
             ) : (
               <Workflow className="h-5 w-5 text-purple-500 dark:text-purple-400 stroke-[2.5]" />
             )}
@@ -210,7 +212,12 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
               {/* In-progress placeholder when streaming but no milestone yet */}
               {isStreaming && steps.length === 0 && !hasFailed && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                  <img
+                    src={AgentLoadingSvg}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-4 w-4 shrink-0"
+                  />
                   <span>Starting flow generation...</span>
                 </div>
               )}

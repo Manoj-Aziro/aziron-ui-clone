@@ -332,6 +332,10 @@ const scrollContainerToChild = ({
 
 export function AgentChatSidebar({
   agent,
+  executeAgent = null,
+  activeTab = 'chat',
+  onActiveTabChange,
+  enableExecuteTab = false,
   onClose,
   selectedNode,
   currentExecutingNode,
@@ -345,8 +349,14 @@ export function AgentChatSidebar({
   // Use isFullWidth from useResizableLayout context as the source of truth for expansion state
   const isExpanded = isFullWidth || false;
   const dispatch = useAppDispatch();
+  const showExecuteTab =
+    enableExecuteTab &&
+    agent?.isFlow === true &&
+    agent?.flowChatMode === 'create' &&
+    Boolean(executeAgent?.id);
+  const activeConversationAgent = activeTab === 'execute' && showExecuteTab ? executeAgent : agent;
   const chatState = useAppSelector((state) =>
-    agent ? state.chat.agentChats[agent.id] : undefined
+    activeConversationAgent ? state.chat.agentChats[activeConversationAgent.id] : undefined
   );
   const authenticatedUserId = useAppSelector(
     (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
@@ -360,7 +370,8 @@ export function AgentChatSidebar({
     () => chatState?.flowExecution?.flowGenerationEvents ?? [],
     [chatState?.flowExecution?.flowGenerationEvents]
   );
-  const isCreateFlowAgent = agent?.isFlow === true && agent?.flowChatMode === 'create';
+  const isCreateFlowAgent =
+    activeTab !== 'execute' && agent?.isFlow === true && agent?.flowChatMode === 'create';
   const awaitingApprovalNodeDetails =
     (awaitingApproval?.nodeId &&
       chatState?.flowExecution?.nodeDetails?.[awaitingApproval.nodeId]) ||
@@ -393,8 +404,11 @@ export function AgentChatSidebar({
   const [historyError, setHistoryError] = useState(null);
   const [isKBHModalOpen, setIsKBHModalOpen] = useState(false);
   const quickPrompts = useMemo(
-    () => (Array.isArray(agent?.quick_prompts) ? agent.quick_prompts : []),
-    [agent?.quick_prompts]
+    () =>
+      Array.isArray(activeConversationAgent?.quick_prompts)
+        ? activeConversationAgent.quick_prompts
+        : [],
+    [activeConversationAgent?.quick_prompts]
   );
   const shouldShowQuickPrompts =
     quickPrompts.length > 0 && status !== 'loading' && status !== 'streaming';
@@ -409,9 +423,15 @@ export function AgentChatSidebar({
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const { setLeftSidebarOpen } = useAgentSidebar();
   const { setHideAppHeader } = useHeaderActions();
-  const isFlowContext = agent?.isFlow === true;
+  const isFlowContext = activeConversationAgent?.isFlow === true;
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const [optimisticVaults, setOptimisticVaults] = useState([]);
+
+  useEffect(() => {
+    if (activeTab === 'execute' && !showExecuteTab && typeof onActiveTabChange === 'function') {
+      onActiveTabChange('chat');
+    }
+  }, [activeTab, onActiveTabChange, showExecuteTab]);
 
   const currentApprovalKey = useMemo(() => {
     if (!awaitingApproval || !isHumanApprovalPending) {
@@ -513,14 +533,14 @@ export function AgentChatSidebar({
   useEffect(() => {
     setHistoryLoadingId(null);
     setHistoryError(null);
-  }, [agent?.id, authenticatedUserId]);
+  }, [activeConversationAgent?.id, authenticatedUserId]);
 
   // Fetch top conversation history for selected agent
   useEffect(() => {
     let isMounted = true;
 
     const fetchHistory = async () => {
-      if (!agent?.id || isFlowContext) {
+      if (!activeConversationAgent?.id || isFlowContext) {
         if (isMounted) {
           setConversationHistory({ items: [], isLoading: false, error: null });
         }
@@ -541,7 +561,7 @@ export function AgentChatSidebar({
 
         const sorted = processConversationHistory(
           conversationsData,
-          agent.id,
+          activeConversationAgent.id,
           authenticatedUserId,
           3
         );
@@ -563,7 +583,7 @@ export function AgentChatSidebar({
     return () => {
       isMounted = false;
     };
-  }, [agent?.id, authenticatedUserId, isFlowContext, conversationId]);
+  }, [activeConversationAgent?.id, authenticatedUserId, conversationId, isFlowContext]);
 
   useEffect(() => {
     autoScrollPausedRef.current = false;
@@ -573,7 +593,7 @@ export function AgentChatSidebar({
       clearTimeout(autoScrollTimeoutRef.current);
       autoScrollTimeoutRef.current = null;
     }
-  }, [agent?.id]);
+  }, [activeConversationAgent?.id]);
 
   const resumeAutoScroll = useCallback(() => {
     autoScrollPausedRef.current = false;
@@ -754,7 +774,7 @@ export function AgentChatSidebar({
         // Extract actual File objects from wrapped file objects
         const filesToUpload = result.validFiles.map((fileObj) => fileObj.file);
         const uploadResult = await dispatch(
-          uploadAgentFiles({ agentId: agent.id, files: filesToUpload })
+          uploadAgentFiles({ agentId: activeConversationAgent.id, files: filesToUpload })
         ).unwrap();
 
         // Check upload results for errors
@@ -796,7 +816,7 @@ export function AgentChatSidebar({
   // Message action handlers - must be defined before early return
   const handleEditMessage = useCallback(
     (message) => {
-      if (!agent?.id || !message?.id) {
+      if (!activeConversationAgent?.id || !message?.id) {
         return;
       }
 
@@ -804,7 +824,7 @@ export function AgentChatSidebar({
       const content = message.data || message.content || '';
 
       // Paste the content into the input as a new message
-      dispatch(setCurrentQuery({ agentId: agent.id, query: content }));
+      dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: content }));
 
       // Focus the editor after a short delay to ensure the content is set
       setTimeout(() => {
@@ -813,12 +833,12 @@ export function AgentChatSidebar({
         }
       }, 50);
     },
-    [agent?.id, dispatch, textareaRef]
+    [activeConversationAgent?.id, dispatch, textareaRef]
   );
 
   const handleRetryMessage = useCallback(
     (message) => {
-      if (!agent?.id || !message?.id) return;
+      if (!activeConversationAgent?.id || !message?.id) return;
 
       // Find the user message before this agent message
       const messageIndex = messages.findIndex((m) => m.id === message.id);
@@ -864,9 +884,9 @@ export function AgentChatSidebar({
           // Send the previous user message as a new message with files if they existed
           const request = dispatch(
             sendAgentMessage({
-              agentId: agent.id,
+              agentId: activeConversationAgent.id,
               message: content,
-              agent,
+              agent: activeConversationAgent,
               conversationId,
               vaultKeys: allVaults?.map((v) => v.key) || [],
               files: files,
@@ -879,23 +899,23 @@ export function AgentChatSidebar({
         }
       }
     },
-    [agent, messages, dispatch, allVaults, conversationId, resumeAutoScroll]
+    [activeConversationAgent, messages, dispatch, allVaults, conversationId, resumeAutoScroll]
   );
 
   const handleShareMessage = useCallback(() => {
     toast.success('Share functionality coming soon!');
   }, []);
 
-  if (!agent) {
+  if (!activeConversationAgent) {
     return null;
   }
 
-  const agentName = agent.name || 'Untitled agent';
-  const avatar = getAgentAvatar(agent);
+  const agentName = activeConversationAgent.name || 'Untitled agent';
+  const avatar = getAgentAvatar(activeConversationAgent);
   const isSending = status === 'loading';
 
   const submitAwaitingApproval = (inputValue) => {
-    if (!agent?.id || !awaitingApproval) {
+    if (!activeConversationAgent?.id || !awaitingApproval) {
       return;
     }
 
@@ -903,12 +923,12 @@ export function AgentChatSidebar({
       setDismissedApprovalKey(currentApprovalKey);
     }
 
-    dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
+    dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: '' }));
     resumeAutoScroll();
 
     const request = dispatch(
       resumeFlowExecution({
-        agentId: agent.id,
+        agentId: activeConversationAgent.id,
         executionId: awaitingApproval.executionId,
         nodeId: awaitingApproval.nodeId,
         inputValue,
@@ -963,7 +983,7 @@ export function AgentChatSidebar({
 
         // Verify file status with API
         const statusResult = await dispatch(
-          checkFilesStatus({ agentId: agent.id, fileMetadataIds })
+          checkFilesStatus({ agentId: activeConversationAgent.id, fileMetadataIds })
         ).unwrap();
 
         // Check if all files are completed
@@ -976,19 +996,19 @@ export function AgentChatSidebar({
 
         // Convert files to base64 before sending
         const conversionResult = await dispatch(
-          convertFilesToBase64({ agentId: agent.id, fileMetadataIds })
+          convertFilesToBase64({ agentId: activeConversationAgent.id, fileMetadataIds })
         ).unwrap();
 
         const convertedFileAttachments = conversionResult.convertedFiles;
 
         // Send message with converted file attachments
         resumeAutoScroll();
-        dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
+        dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: '' }));
         const request = dispatch(
           sendAgentMessage({
-            agentId: agent.id,
+            agentId: activeConversationAgent.id,
             message: trimmed,
-            agent,
+            agent: activeConversationAgent,
             conversationId,
             fileAttachments: convertedFileAttachments, // Pass converted files with base64 data
             fileMetadataIds, // Still pass IDs for backend
@@ -998,7 +1018,12 @@ export function AgentChatSidebar({
         activeRequestRef.current = request;
 
         // Clear uploaded files after sending, but preserve registry for abort recovery
-        dispatch(clearUploadedFiles({ agentId: agent.id, preserveRegistry: true }));
+        dispatch(
+          clearUploadedFiles({
+            agentId: activeConversationAgent.id,
+            preserveRegistry: true,
+          })
+        );
       } catch {
         toast.error('Failed to verify file status. Please try again.');
         return;
@@ -1006,12 +1031,12 @@ export function AgentChatSidebar({
     } else {
       // No files - simple text message
       resumeAutoScroll();
-      dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
+      dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: '' }));
       const request = dispatch(
         sendAgentMessage({
-          agentId: agent.id,
+          agentId: activeConversationAgent.id,
           message: trimmed,
-          agent,
+          agent: activeConversationAgent,
           conversationId,
           vaultKeys: allVaults.map((v) => v.key),
         })
@@ -1046,11 +1071,11 @@ export function AgentChatSidebar({
   };
 
   const handleQuickPromptClick = (promptText) => {
-    dispatch(setCurrentQuery({ agentId: agent.id, query: promptText }));
+    dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: promptText }));
   };
 
   const handleHistorySelect = async (historyItem) => {
-    if (!agent || !historyItem?.id) {
+    if (!activeConversationAgent || !historyItem?.id) {
       return;
     }
     setHistoryError(null);
@@ -1059,7 +1084,7 @@ export function AgentChatSidebar({
     try {
       const response = await getConversationDetail(historyItem.id);
       const conversationData = response?.data ?? response;
-      const isAgentMatch = conversationData?.agent_id === agent.id;
+      const isAgentMatch = conversationData?.agent_id === activeConversationAgent.id;
       const isUserMatch = authenticatedUserId
         ? conversationData?.user_id === authenticatedUserId
         : true;
@@ -1069,7 +1094,7 @@ export function AgentChatSidebar({
       const normalizedMessages = normalizeConversationMessages(conversationData);
       dispatch(
         setAgentConversationHistory({
-          agentId: agent.id,
+          agentId: activeConversationAgent.id,
           messages: normalizedMessages,
           conversationId: conversationData.id,
         })
@@ -1086,11 +1111,11 @@ export function AgentChatSidebar({
   };
 
   const handleNewConversation = () => {
-    if (!agent) {
+    if (!activeConversationAgent) {
       return;
     }
     resumeAutoScroll();
-    dispatch(resetChat({ agentId: agent.id }));
+    dispatch(resetChat({ agentId: activeConversationAgent.id }));
     revokeBlobUrls(selectedFiles);
     setSelectedFiles([]);
     setPreviewData(null);
@@ -1118,7 +1143,7 @@ export function AgentChatSidebar({
     // NEW STRATEGY: Upload file immediately
     try {
       const result = await dispatch(
-        uploadAgentFiles({ agentId: agent.id, files: [file] })
+        uploadAgentFiles({ agentId: activeConversationAgent.id, files: [file] })
       ).unwrap();
 
       // Check if the uploaded file has error status
@@ -1148,7 +1173,7 @@ export function AgentChatSidebar({
 
   const handleFileRemove = (fileId) => {
     // NEW STRATEGY: Remove uploaded file from Redux state
-    dispatch(removeUploadedFile({ agentId: agent.id, fileId }));
+    dispatch(removeUploadedFile({ agentId: activeConversationAgent.id, fileId }));
   };
 
   const handleDocumentDownload = async (documentData) => {
@@ -1198,7 +1223,9 @@ export function AgentChatSidebar({
     setLeftSidebarOpen(false);
   };
 
-  const isPreviewEnabled = Boolean(agent?.isPreview ?? agent?.is_preview);
+  const isPreviewEnabled = Boolean(
+    activeConversationAgent?.isPreview ?? activeConversationAgent?.is_preview
+  );
 
   const headerContent = (
     <>
@@ -1302,6 +1329,10 @@ export function AgentChatSidebar({
             selectedNode={selectedNode}
             currentExecutingNode={currentExecutingNode}
             handleUpdateNode={handleUpdateNode}
+            activeTab={activeTab}
+            onActiveTabChange={onActiveTabChange}
+            chatTabLabel={showExecuteTab ? 'Create / Update' : 'Chat'}
+            showExecuteTab={showExecuteTab}
             {...props}
           >
             <div className="flex h-full [container-type:size] [container-style:height]">
@@ -1385,34 +1416,35 @@ export function AgentChatSidebar({
                           {awaitingApproval &&
                             isHumanApprovalPending &&
                             currentApprovalKey !== dismissedApprovalKey && (
-                            <div ref={approvalCardRef} className="w-full">
-                              <HumanApprovalCard
-                                disabled={isSending}
-                                onApprove={handleApprove}
-                                onReject={handleReject}
-                              />
-                            </div>
-                          )}
-
-                          {status === 'loading' && !isCreateFlowAgent && (
-                            <div
-                              className="flex w-full justify-start"
-                              role="status"
-                              aria-live="polite"
-                            >
-                              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <img
-                                  src={AgentLoadingSvg}
-                                  alt="Loading"
-                                  className="h-6 w-6"
-                                  aria-hidden="true"
+                              <div ref={approvalCardRef} className="w-full">
+                                <HumanApprovalCard
+                                  disabled={isSending}
+                                  onApprove={handleApprove}
+                                  onReject={handleReject}
                                 />
-                                <span className="font-medium text-muted-foreground">
-                                  <LoadingMessage userMessageCount={userMessageCount} />
-                                </span>
                               </div>
-                            </div>
-                          )}
+                            )}
+
+                          {status === 'loading' &&
+                            !(isCreateFlowAgent && flowGenerationEvents.length > 0) && (
+                              <div
+                                className="flex w-full justify-start"
+                                role="status"
+                                aria-live="polite"
+                              >
+                                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                  <img
+                                    src={AgentLoadingSvg}
+                                    alt="Loading"
+                                    className="h-6 w-6"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="font-medium text-muted-foreground">
+                                    <LoadingMessage userMessageCount={userMessageCount} />
+                                  </span>
+                                </div>
+                              </div>
+                            )}
                           <div ref={endRef} />
                         </div>
                       </SidebarContent>
@@ -1477,7 +1509,11 @@ export function AgentChatSidebar({
                                   variant="ghost"
                                   size="sm"
                                   onClick={() => {
-                                    dispatch(clearUploadedFiles({ agentId: agent.id }));
+                                    dispatch(
+                                      clearUploadedFiles({
+                                        agentId: activeConversationAgent.id,
+                                      })
+                                    );
                                   }}
                                   className={cn(
                                     '!h-auto !py-0 !px-1',
@@ -1562,7 +1598,7 @@ export function AgentChatSidebar({
                               <div className="flex flex-wrap gap-2">
                                 {quickPrompts.map((prompt) => (
                                   <button
-                                    key={`${agent.id}-${prompt.label}`}
+                                    key={`${activeConversationAgent.id}-${prompt.label}`}
                                     onClick={() => handleQuickPromptClick(prompt.prompt)}
                                     className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
                                   >
@@ -1595,7 +1631,10 @@ export function AgentChatSidebar({
                               onChange={(event) => {
                                 // Store display text (with /variable format) for UI consistency
                                 dispatch(
-                                  setCurrentQuery({ agentId: agent.id, query: event.target.value })
+                                  setCurrentQuery({
+                                    agentId: activeConversationAgent.id,
+                                    query: event.target.value,
+                                  })
                                 );
                               }}
                               onKeyDown={handleKeyDown}
@@ -1732,13 +1771,28 @@ export function AgentChatSidebar({
 
 AgentChatSidebar.propTypes = {
   agent: PropTypes.shape({
-    id: PropTypes.string.isRequired,
+    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
     name: PropTypes.string,
     quick_prompts: PropTypes.array,
     isPreview: PropTypes.bool,
     is_preview: PropTypes.bool,
+    isFlow: PropTypes.bool,
+    flowChatMode: PropTypes.string,
   }).isRequired,
+  executeAgent: PropTypes.shape({
+    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+    name: PropTypes.string,
+    quick_prompts: PropTypes.array,
+    isPreview: PropTypes.bool,
+    is_preview: PropTypes.bool,
+    isFlow: PropTypes.bool,
+    flowChatMode: PropTypes.string,
+  }),
+  activeTab: PropTypes.string,
+  onActiveTabChange: PropTypes.func,
+  enableExecuteTab: PropTypes.bool,
   onClose: PropTypes.func.isRequired,
+  onGeneratedFlowExecute: PropTypes.func,
 };
 
 export default AgentChatSidebar;

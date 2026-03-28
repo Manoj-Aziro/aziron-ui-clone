@@ -3,9 +3,8 @@ import { Button } from '@/components/ui/button';
 import { Sidebar, SidebarHeader } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FlowNodeDetailsSidebar } from './flow-builder/FlowBuilderPanels';
-import { useResolvedPath } from 'react-router-dom';
 
 export function SidebarRight({
   isExpanded = false,
@@ -24,11 +23,16 @@ export function SidebarRight({
   selectedNode = null,
   currentExecutingNode = null,
   handleUpdateNode,
+  activeTab,
+  onActiveTabChange,
+  chatTabLabel = 'Chat',
+  showExecuteTab = false,
+  executeTabLabel = 'Execute',
   ...props
 }) {
   const toggleLabel = isExpanded ? collapseAriaLabel : expandAriaLabel;
   const ToggleIcon = isExpanded ? Minimize2 : Maximize2;
-const {pathname} = useResolvedPath();
+  const resolvedActiveTab = activeTab || (selectedNode ? 'node' : 'chat');
   return (
     <Sidebar
       collapsible="none"
@@ -77,10 +81,10 @@ const {pathname} = useResolvedPath();
         </SidebarHeader>
       )}
 
-      {!showHeader && (selectedNode || pathname ==="/create-flow")? (
+      {!showHeader && (selectedNode || showExecuteTab) ? (
         <Tabs
-          key={selectedNode?.id || 'no-node'}
-          defaultValue={selectedNode ? 'node' : 'chat'}
+          value={resolvedActiveTab}
+          onValueChange={onActiveTabChange}
           className="flex h-full flex-col overflow-hidden"
         >
           <div className="pt-2 flex-shrink-0">
@@ -89,8 +93,16 @@ const {pathname} = useResolvedPath();
                 value="chat"
                 className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
               >
-                Chat
+                {chatTabLabel}
               </TabsTrigger>
+              {showExecuteTab && (
+                <TabsTrigger
+                  value="execute"
+                  className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+                >
+                  {executeTabLabel}
+                </TabsTrigger>
+              )}
               <TabsTrigger
                 value="node"
                 className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
@@ -99,17 +111,18 @@ const {pathname} = useResolvedPath();
               </TabsTrigger>
             </TabsList>
           </div>
-          <TabsContent value="chat" className="flex-1 overflow-auto">
-            {children}
-          </TabsContent>
-          <TabsContent value="node" className="flex-1 overflow-auto">
-            <FlowNodeDetailsSidebar
-              selectedNode={selectedNode}
-              currentExecutingNode={currentExecutingNode}
-              onClose={onClose}
-              onUpdateNode={handleUpdateNode}
-            />
-          </TabsContent>
+          <div className="flex-1 overflow-auto">
+            {resolvedActiveTab === 'node' ? (
+              <FlowNodeDetailsSidebar
+                selectedNode={selectedNode}
+                currentExecutingNode={currentExecutingNode}
+                onClose={onClose}
+                onUpdateNode={handleUpdateNode}
+              />
+            ) : (
+              children
+            )}
+          </div>
         </Tabs>
       ) : (
         <div className="flex-1 overflow-auto">{children}</div>
@@ -136,4 +149,9 @@ SidebarRight.propTypes = {
   selectedNode: PropTypes.object,
   currentExecutingNode: PropTypes.object,
   handleUpdateNode: PropTypes.func,
+  activeTab: PropTypes.string,
+  onActiveTabChange: PropTypes.func,
+  chatTabLabel: PropTypes.string,
+  showExecuteTab: PropTypes.bool,
+  executeTabLabel: PropTypes.string,
 };
