@@ -1394,7 +1394,7 @@ export function AgentChatSidebar({
                             </div>
                           )}
 
-                          {status === 'loading' && (
+                          {status === 'loading' && !isCreateFlowAgent && (
                             <div
                               className="flex w-full justify-start"
                               role="status"

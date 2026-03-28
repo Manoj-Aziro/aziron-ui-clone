@@ -2,6 +2,7 @@ import { CheckCircle2, ChevronDown, Circle, Loader2, Play, Workflow, XCircle } f
 import PropTypes from 'prop-types';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
 import { cn } from '@/lib/utils';
+import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 
 // Map SSE event actions to human-readable step labels
 const ACTION_LABELS = {
@@ -79,7 +80,8 @@ function buildSteps(events) {
 
 function StepIcon({ isLast, isDone, isFailed, isStreaming }) {
   if (isFailed) return <XCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />;
-  if (isLast && isStreaming) return <Loader2 className="h-4 w-4 text-purple-500 shrink-0 mt-0.5 animate-spin" />;
+  if (isLast && isStreaming)
+    return <Loader2 className="h-4 w-4 text-purple-500 shrink-0 mt-0.5 animate-spin" />;
   if (isDone || !isLast) return <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0 mt-0.5" />;
   return <Circle className="h-4 w-4 text-muted-foreground/40 shrink-0 mt-0.5" />;
 }
@@ -100,11 +102,7 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
   const createdFlow = steps.find((s) => s.action === 'create_flow_completed');
 
   return (
-    <AccordionPrimitive.Root
-      type="single"
-      collapsible
-      defaultValue="flow-gen"
-    >
+    <AccordionPrimitive.Root type="single" collapsible defaultValue="flow-gen">
       <AccordionPrimitive.Item value="flow-gen" className="border-none">
         <AccordionPrimitive.Header className="flex">
           <AccordionPrimitive.Trigger
@@ -116,11 +114,11 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
             )}
           >
             {isStreaming && !isDone ? (
-              <Loader2 className="h-5 w-5 text-purple-500 dark:text-purple-400 animate-spin stroke-[2.5]" />
+              <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
             ) : (
               <Workflow className="h-5 w-5 text-purple-500 dark:text-purple-400 stroke-[2.5]" />
             )}
-            <div className="px-4 py-3 rounded-full flex gap-5 items-center bg-transparent hover:bg-black/5 dark:hover:bg-white/10">
+            <div className="py-3 rounded-full flex gap-5 items-center bg-transparent hover:bg-black/5 dark:hover:bg-white/10">
               <span>{headerLabel}</span>
               <ChevronDown className="chevron-icon h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-500 stroke-[2.5]" />
             </div>
@@ -171,9 +169,7 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
                       <p className="text-sm font-medium text-foreground">
                         {createdFlow.subtitle ?? 'Flow created'}
                       </p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        Rendered on canvas
-                      </p>
+                      <p className="text-xs text-muted-foreground mt-0.5">Rendered on canvas</p>
                     </div>
                   </div>
                   {typeof onExecute === 'function' && (

@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FlowNodeDetailsSidebar } from './flow-builder/FlowBuilderPanels';
+import { useResolvedPath } from 'react-router-dom';
 
 export function SidebarRight({
   isExpanded = false,
@@ -27,7 +28,7 @@ export function SidebarRight({
 }) {
   const toggleLabel = isExpanded ? collapseAriaLabel : expandAriaLabel;
   const ToggleIcon = isExpanded ? Minimize2 : Maximize2;
-
+const {pathname} = useResolvedPath();
   return (
     <Sidebar
       collapsible="none"
@@ -76,7 +77,7 @@ export function SidebarRight({
         </SidebarHeader>
       )}
 
-      {!showHeader && selectedNode ? (
+      {!showHeader && (selectedNode || pathname ==="/create-flow")? (
         <Tabs
           key={selectedNode?.id || 'no-node'}
           defaultValue={selectedNode ? 'node' : 'chat'}
