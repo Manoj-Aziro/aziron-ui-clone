@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 import {
-  addUserMessage,
   sendAgentMessage,
   setVoiceSummary,
   stopMessage,
@@ -128,7 +127,7 @@ export function useVoiceConversation(agentId, agent) {
         dispatch(stopMessage({ agentId }));
       }
 
-      dispatch(addUserMessage({ agentId, message: finalText }));
+      // sendAgentMessage already adds the user message in its pending handler
       activeThunkRef.current = dispatch(
         sendAgentMessage({
           agentId,
