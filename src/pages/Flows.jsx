@@ -13,7 +13,9 @@ import { IconDotsVertical } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-import { getAgents, getFlows, createFlow, updateFlow } from '@/services/apiService';
+import { getAgents, getFlows, getFlow, createFlow, updateFlow } from '@/services/apiService';
+import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { sendAgentMessage } from '@/redux/slices/chatSlice';
 import { toast } from 'sonner';
 import { ResizableLayout } from '@/layouts/resize-layout';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -170,9 +172,21 @@ function Flows() {
   const [executeMenuOpen, setExecuteMenuOpen] = useState(false);
   const [flowCreatorAgent, setFlowCreatorAgent] = useState(null);
   const { setHeaderRightContent, setBreadcrumbOverride } = useHeaderActions();
+  const dispatch = useAppDispatch();
   const autoOpenedFlowChatRef = useRef(null);
   const [selectedNode, setSelectedNode] = useState(null);
   const [flowContext, setFlowContext] = useState(null);
+  const [generatedFlowData, setGeneratedFlowData] = useState(null);
+  const [generatedFlowIdLocal, setGeneratedFlowIdLocal] = useState(null);
+  const handledGeneratedFlowIdRef = useRef(null);
+
+  // Watch for a flow being created by the AI generator in the create-flow chat
+  const generatedFlowId = useAppSelector((state) => {
+    if (!flowCreatorAgent) return null;
+    return (
+      state.chat?.agentChats?.[String(flowCreatorAgent.id)]?.flowExecution?.generatedFlowId ?? null
+    );
+  });
 
   const handleSelectedNodeChange = (node) => {
     setSelectedNode(node);
@@ -323,6 +337,30 @@ function Flows() {
   }, [isBuilderView]);
 
   useEffect(() => {
+    if (!generatedFlowId || !isCreatePage) return;
+    if (handledGeneratedFlowIdRef.current === generatedFlowId) return;
+    handledGeneratedFlowIdRef.current = generatedFlowId;
+
+    let isMounted = true;
+
+    getFlow(generatedFlowId)
+      .then((res) => {
+        if (!isMounted) return;
+        const flowData = unwrapFlowPayload(res?.data ?? res);
+        setGeneratedFlowData(flowData);
+        setGeneratedFlowIdLocal(generatedFlowId);
+      })
+      .catch((err) => {
+        console.error('Failed to load generated flow:', err);
+        toast.error('Flow was created but could not be loaded. Try opening it from Flows.');
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [generatedFlowId, isCreatePage]);
+
+  useEffect(() => {
     if (!flowId) {
       setSelectedFlowVersion(null);
       return;
@@ -431,11 +469,43 @@ function Flows() {
     setLeftSidebarOpen(false);
   }, [flowChatAgent, flowCreatorAgent, flowId, isCreatePage, selectAgent, setLeftSidebarOpen]);
 
+  // Called from the Execute button inside FlowGenerationProgress after generation completes.
+  // Switches the sidebar to execute mode and immediately triggers the flow stream.
+  const handleGeneratedFlowExecute = useCallback(() => {
+    if (!generatedFlowIdLocal) return;
+
+    const executeAgent = {
+      id: String(generatedFlowIdLocal),
+      name: generatedFlowData?.name || 'Generated Flow',
+      description: generatedFlowData?.description || '',
+      provider: 'flow',
+      model: 'flow-stream',
+      quick_prompts: [],
+      isFlow: true,
+      flowChatMode: 'execute',
+      flowVersion: generatedFlowData?.latest_version ?? generatedFlowData?.latestVersion ?? null,
+    };
+
+    selectAgent(executeAgent);
+
+    // Auto-trigger the flow execution — no user prompt needed for trigger-based flows.
+    // sendAgentMessage with an empty message hits /flows/:id/execute/stream directly.
+    dispatch(
+      sendAgentMessage({
+        agentId: String(generatedFlowIdLocal),
+        message: '',
+        agent: executeAgent,
+        conversationId: null,
+      })
+    );
+  }, [dispatch, generatedFlowIdLocal, generatedFlowData, selectAgent]);
+
   const isBuilderChatSidebarOpen = Boolean(
     isBuilderView &&
     isAgentSidebarOpen &&
     selectedAgent &&
     ((isCreatePage && selectedAgent.flowChatMode === 'create') ||
+      (isCreatePage && selectedAgent.isFlow && selectedAgent.flowChatMode === 'execute' && generatedFlowIdLocal && String(selectedAgent.id) === String(generatedFlowIdLocal)) ||
       (isEditPage &&
         flowId &&
         selectedAgent.isFlow &&
@@ -637,8 +707,8 @@ function Flows() {
           <section className="h-full">
             <Card className="h-full overflow-hidden border border-border rounded-none bg-card shadow-[0_22px_54px_-34px_rgba(15,23,42,0.35)] hover:bg-card hover:shadow-[0_22px_54px_-34px_rgba(15,23,42,0.35)]">
               <FlowBuilder
-                flowId={flowId}
-                initialFlowData={preloadedFlowData}
+                flowId={generatedFlowIdLocal ?? flowId}
+                initialFlowData={generatedFlowData ?? preloadedFlowData}
                 onSubmit={handleSubmit}
                 onExecute={handleFlowExecute}
                 onSelectedVersionChange={handleSelectedVersionChange}
@@ -664,6 +734,7 @@ function Flows() {
               selectedNode={selectedNode}
               currentExecutingNode={flowContext?.currentExecutingNode}
               handleUpdateNode={flowContext?.onUpdateNode}
+              onGeneratedFlowExecute={handleGeneratedFlowExecute}
             />
           </ResizableLayout.RightPanel>
         )}
