@@ -308,6 +308,7 @@ export const sendDashboardMessage = createAsyncThunk(
     {
       conversationId,
       message,
+      displayMessage,
       provider,
       model,
       databaseId = '',
@@ -331,6 +332,9 @@ export const sendDashboardMessage = createAsyncThunk(
     // Only converts valid vault mentions, not URLs or file paths
     const apiMessage = convertVaultMentions(trimmed, vaultKeys);
 
+    // displayMessage: what appears in the UI (defaults to trimmed if not provided)
+    const uiMessage = displayMessage?.trim() || trimmed;
+
     dispatch(ensureConversationExists({ conversationId: id }));
     dispatch(
       addMessage({
@@ -338,7 +342,7 @@ export const sendDashboardMessage = createAsyncThunk(
         message: {
           id: generateId(),
           role: 'user',
-          content: trimmed,
+          content: uiMessage,
           createdAt: new Date().toISOString(),
         },
       })

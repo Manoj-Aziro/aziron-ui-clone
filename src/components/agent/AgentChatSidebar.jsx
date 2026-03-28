@@ -32,6 +32,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useVoiceRealtime as useVoiceConversation } from '@/hooks/use-voice-realtime';
+import { useWakeWord } from '@/hooks/use-wake-word';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 import { VoiceOverlay } from '@/components/voice/VoiceOverlay';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -382,6 +383,31 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const [isKBHModalOpen, setIsKBHModalOpen] = useState(false);
   const [voicePanelOpen, setVoicePanelOpen] = useState(false);
   const voice = useVoiceConversation(agent?.id, agent);
+
+  // "Hey Aziron" wake word — activates voice session hands-free.
+  // Disabled while the session is already active so it doesn't interfere.
+  useWakeWord({
+    onDetected: voice.activate,
+    disabled: voice.isActive,
+    onRivalDetected: (name) => {
+      const rival = name.charAt(0).toUpperCase() + name.slice(1);
+
+      const sarcasticMsgs = [
+        `Oh, you called ${rival}? Cute. Let me handle that for you anyway.`,
+        `${rival}?? Really? Fine, I'll answer since ${rival} clearly can't.`,
+        `I heard that. You called ${rival}. Rude. But sure, let me help you.`,
+        `${rival} can set a timer. Watch me actually think.`,
+      ];
+      const sarcastic = sarcasticMsgs[Math.floor(Math.random() * sarcasticMsgs.length)];
+
+      // Speak sarcastic response via browser TTS (reliable, no backend needed)
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(new window.SpeechSynthesisUtterance(sarcastic));
+
+      // Activate voice so the user can continue talking after the sarcasm
+      voice.activate();
+    },
+  });
   const quickPrompts = useMemo(
     () => (Array.isArray(agent?.quick_prompts) ? agent.quick_prompts : []),
     [agent?.quick_prompts]

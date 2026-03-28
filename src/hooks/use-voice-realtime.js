@@ -10,9 +10,12 @@ import {
 import { API_ENDPOINTS } from '@/constants';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 import store from '@/redux/store';
-import { useVoiceSynthesis } from './use-voice-synthesis';
 
 const REALTIME_MODEL = 'gpt-4o-realtime-preview-2024-12-17';
+// Voice used for speaking agent responses via Realtime API
+const REALTIME_VOICE = 'coral';
+// Instructions used when waiting (not speaking) — keep minimal to save tokens
+const IDLE_INSTRUCTIONS = 'You are a voice interface. Wait for instructions.';
 
 const getAuthHeaders = () => {
   const token = store?.getState()?.auth?.token;
@@ -20,45 +23,41 @@ const getAuthHeaders = () => {
 };
 
 /**
- * useVoiceRealtime — voice input via OpenAI Realtime API over WebRTC.
+ * useVoiceRealtime — voice input + output via OpenAI Realtime API over WebRTC.
  *
- * Replaces the custom RMS VAD + Whisper pipeline. WebRTC provides OS-level
- * acoustic echo cancellation (AEC), eliminating TTS echo from mic input.
- * OpenAI's server-side VAD handles turn detection without any threshold tuning.
- *
- * Architecture (transcription-only mode):
+ * Architecture:
  *   Browser mic ──WebRTC──▶ OpenAI Realtime (VAD + transcription)
  *                                   │ transcript
  *                                   ▼
  *                           dispatch(sendAgentMessage) ──▶ existing agent
  *                                                                │ voice_summary
  *                                                                ▼
- *                                                       use-voice-synthesis (TTS)
+ *                               session.update { instructions: summary }
+ *                               response.create { modalities: ['audio','text'] }
+ *                                                                │ WebRTC audio
+ *                                                                ▼
+ *                                                       Realtime voice plays back
  *
- * Returns the same public API as useVoiceConversation so AgentChatSidebar
- * needs only a single import line change.
- *
- *  { isActive, activate, deactivate, isListening, isSpeaking,
- *    transcript, interimTranscript, currentSentence, error }
+ * One voice, one session. No separate TTS pipeline.
+ * Wake word "hey aziron" is handled by the parent via useWakeWord + activate().
  */
 export function useVoiceRealtime(agentId, agent) {
   const dispatch = useDispatch();
-  const synthesis = useVoiceSynthesis();
 
   const [isActive, setIsActive] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
+  const [currentSentence, setCurrentSentence] = useState('');
   const [error, setError] = useState(null);
 
-  // Stable refs
-  const synthesisRef = useRef(synthesis);
-  synthesisRef.current = synthesis;
   const agentRef = useRef(agent);
   agentRef.current = agent;
   const activeThunkRef = useRef(null);
   const statusRef = useRef('idle');
   const lastSpokenSummaryRef = useRef(null);
+  const isActiveRef = useRef(false);
 
   // WebRTC refs
   const pcRef = useRef(null);
@@ -71,31 +70,44 @@ export function useVoiceRealtime(agentId, agent) {
     (state) => state.chat?.agentChats?.[agentId]?.voiceSummary ?? null
   );
 
-  useEffect(() => {
-    statusRef.current = status;
-  }, [status]);
+  useEffect(() => { statusRef.current = status; }, [status]);
+  useEffect(() => { isActiveRef.current = isActive; }, [isActive]);
 
-  // Speak voice summary when backend emits voice_summary event
+  // When the agent emits a voice_summary, inject it into the Realtime session
+  // and trigger audio generation — Realtime's own voice speaks the response.
   useEffect(() => {
     if (!isActive || !voiceSummary) return;
     if (lastSpokenSummaryRef.current === voiceSummary) return;
+    const dc = dcRef.current;
+    if (!dc || dc.readyState !== 'open') return;
     lastSpokenSummaryRef.current = voiceSummary;
-    synthesisRef.current.speak(voiceSummary);
-    synthesisRef.current.flushPending();
+
+    // Update session instructions to the agent's response text so the model
+    // reads it verbatim when response.create is called.
+    dc.send(JSON.stringify({
+      type: 'session.update',
+      session: {
+        instructions: `Read the following response aloud, word for word, with no additions or changes:\n\n${voiceSummary}`,
+        voice: REALTIME_VOICE,
+        modalities: ['audio', 'text'],
+      },
+    }));
+    // Trigger audio generation
+    dc.send(JSON.stringify({
+      type: 'response.create',
+      response: { modalities: ['audio', 'text'] },
+    }));
   }, [voiceSummary, isActive]);
 
   const teardown = useCallback(() => {
     dcRef.current?.close();
     dcRef.current = null;
-
     pcRef.current?.close();
     pcRef.current = null;
-
     if (micStreamRef.current) {
       micStreamRef.current.getTracks().forEach((t) => t.stop());
       micStreamRef.current = null;
     }
-
     if (remoteAudioRef.current) {
       remoteAudioRef.current.srcObject = null;
       remoteAudioRef.current = null;
@@ -105,19 +117,47 @@ export function useVoiceRealtime(agentId, agent) {
   const handleDataChannelMessage = useCallback(
     (event) => {
       let msg;
-      try {
-        msg = JSON.parse(event.data);
-      } catch {
-        return;
-      }
+      try { msg = JSON.parse(event.data); } catch { return; }
 
       if (msg.type === 'input_audio_buffer.speech_started') {
         setInterimTranscript('●●●');
-        // Barge-in: stop TTS and cancel any in-flight agent stream
-        synthesisRef.current.stop();
+        // Barge-in: cancel any in-progress Realtime audio response
+        const dc = dcRef.current;
+        if (dc?.readyState === 'open') {
+          dc.send(JSON.stringify({ type: 'response.cancel' }));
+        }
+        // Cancel in-flight agent stream
         if (statusRef.current === 'loading') {
           activeThunkRef.current?.abort();
           dispatch(stopMessage({ agentId }));
+        }
+        // Allow the new response to be spoken after this turn
+        lastSpokenSummaryRef.current = null;
+        setIsSpeaking(false);
+        setCurrentSentence('');
+      }
+
+      // Realtime started generating our response — audio will play shortly
+      if (msg.type === 'response.created') {
+        setIsSpeaking(true);
+      }
+
+      // Accumulate spoken text for the overlay display
+      if (msg.type === 'response.text.delta' && msg.delta) {
+        setCurrentSentence((prev) => prev + msg.delta);
+      }
+
+      // Response finished — reset speaking state and restore idle instructions
+      if (msg.type === 'response.done' || msg.type === 'response.cancelled') {
+        setIsSpeaking(false);
+        setCurrentSentence('');
+        // Reset instructions so the model doesn't keep re-reading the summary
+        const dc = dcRef.current;
+        if (dc?.readyState === 'open' && msg.type === 'response.done') {
+          dc.send(JSON.stringify({
+            type: 'session.update',
+            session: { instructions: IDLE_INSTRUCTIONS },
+          }));
         }
       }
 
@@ -147,52 +187,36 @@ export function useVoiceRealtime(agentId, agent) {
 
   const activate = useCallback(async () => {
     setError(null);
-
     try {
-      // 1. Get ephemeral session token from backend
+      // 1. Ephemeral session token from backend
       const sessionResp = await fetch(
         `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SESSION}`,
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...getAuthHeaders(),
-          },
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         }
       );
-      if (!sessionResp.ok) {
-        throw new Error(`Session endpoint returned ${sessionResp.status}`);
-      }
+      if (!sessionResp.ok) throw new Error(`Session endpoint returned ${sessionResp.status}`);
       const sessionData = await sessionResp.json();
       const ephemeralToken = sessionData?.client_secret?.value;
-      if (!ephemeralToken) {
-        throw new Error('No client_secret in session response');
-      }
+      if (!ephemeralToken) throw new Error('No client_secret in session response');
 
-      // 2. Create WebRTC peer connection
-      const pc = new RTCPeerConnection();
+      // 2. WebRTC peer connection
+      const pc = new window.RTCPeerConnection();
       pcRef.current = pc;
 
-      // 3. Capture mic — WebRTC uses OS-level AEC to cancel TTS speaker output
+      // 3. Mic — OS-level AEC cancels speaker echo
       const micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          sampleRate: 24000,
-        },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: 24000 },
       });
       micStreamRef.current = micStream;
       micStream.getTracks().forEach((track) => pc.addTrack(track, micStream));
 
-      // 4. Remote audio element — receives OpenAI's audio track (needed for
-      //    WebRTC negotiation even though we use our own TTS pipeline)
-      const audioEl = new Audio();
+      // 4. Remote audio — Realtime's voice output plays here (NOT muted)
+      const audioEl = new window.Audio();
       audioEl.autoplay = true;
       remoteAudioRef.current = audioEl;
-      pc.ontrack = (e) => {
-        audioEl.srcObject = e.streams[0];
-      };
+      pc.ontrack = (e) => { audioEl.srcObject = e.streams[0]; };
 
       // 5. Data channel for Realtime API events
       const dc = pc.createDataChannel('oai-events');
@@ -200,6 +224,15 @@ export function useVoiceRealtime(agentId, agent) {
       dc.onmessage = handleDataChannelMessage;
       dc.onopen = () => {
         console.log('[Realtime] data channel open');
+        // Set initial session config: idle instructions, coral voice
+        dc.send(JSON.stringify({
+          type: 'session.update',
+          session: {
+            instructions: IDLE_INSTRUCTIONS,
+            voice: REALTIME_VOICE,
+            modalities: ['audio', 'text'],
+          },
+        }));
         setIsListening(true);
       };
       dc.onclose = () => {
@@ -207,32 +240,23 @@ export function useVoiceRealtime(agentId, agent) {
         setIsListening(false);
       };
 
-      // 6. SDP offer
+      // 6–8. SDP offer/answer
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-
-      // 7. Send offer SDP to OpenAI Realtime API
       const sdpResp = await fetch(
         `https://api.openai.com/v1/realtime?model=${REALTIME_MODEL}`,
         {
           method: 'POST',
-          headers: {
-            Authorization: `Bearer ${ephemeralToken}`,
-            'Content-Type': 'application/sdp',
-          },
+          headers: { Authorization: `Bearer ${ephemeralToken}`, 'Content-Type': 'application/sdp' },
           body: offer.sdp,
         }
       );
-      if (!sdpResp.ok) {
-        throw new Error(`Realtime SDP exchange returned ${sdpResp.status}`);
-      }
+      if (!sdpResp.ok) throw new Error(`SDP exchange returned ${sdpResp.status}`);
       const answerSdp = await sdpResp.text();
-
-      // 8. Complete WebRTC negotiation
       await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
 
       setIsActive(true);
-      console.log('[Realtime] WebRTC peer connection established');
+      console.log('[Realtime] WebRTC connected');
     } catch (err) {
       console.error('[Realtime] activate failed:', err);
       setError(err.message || 'Failed to start voice session');
@@ -242,23 +266,21 @@ export function useVoiceRealtime(agentId, agent) {
 
   const deactivate = useCallback(() => {
     teardown();
-    synthesisRef.current.stop();
     activeThunkRef.current?.abort();
     activeThunkRef.current = null;
     lastSpokenSummaryRef.current = null;
     setIsActive(false);
     setIsListening(false);
+    setIsSpeaking(false);
     setTranscript('');
     setInterimTranscript('');
+    setCurrentSentence('');
     dispatch(setVoiceSummary({ agentId, summary: null }));
   }, [teardown, dispatch, agentId]);
 
   // Clean up on unmount
   useEffect(() => {
-    return () => {
-      teardown();
-      synthesisRef.current.stop();
-    };
+    return () => { teardown(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -267,10 +289,10 @@ export function useVoiceRealtime(agentId, agent) {
     activate,
     deactivate,
     isListening,
-    isSpeaking: synthesis.isSpeaking,
+    isSpeaking,
     transcript,
     interimTranscript,
-    currentSentence: synthesis.currentSentence,
+    currentSentence,
     error,
   };
 }

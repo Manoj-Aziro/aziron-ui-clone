@@ -1,6 +1,6 @@
 import { Send, Square } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import citySafariIllustration from '@/assets/svg/city-safari.svg';
 import cityIllustration from '@/assets/svg/city.svg';
@@ -8,7 +8,6 @@ import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { Button } from '@/components/ui/button';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 import { VoiceOverlay } from '@/components/voice/VoiceOverlay';
-import { useVoiceRecognition } from '@/hooks/use-voice-recognition';
 
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
@@ -51,6 +50,13 @@ function LandingView({
   isDatabaseLoading,
   vaultVariables,
   onVaultCreated,
+  isVoiceActive,
+  onVoiceActivate,
+  onVoiceDeactivate,
+  isVoiceListening,
+  isVoiceSpeaking,
+  voiceTranscript,
+  voiceInterimTranscript,
 }) {
   const mentionData = (vaultVariables || []).map((vault) => ({
     id: vault.key,
@@ -61,19 +67,6 @@ function LandingView({
   const [backgroundImageSrc, setBackgroundImageSrc] = useState(
     useStaticBackground ? citySafariIllustration : cityIllustration
   );
-  const [voiceActive, setVoiceActive] = useState(false);
-
-  const recognition = useVoiceRecognition();
-
-  // Keep mutable refs to the latest callbacks/values so stable callbacks never
-  // need to be recreated (avoids restarting recognition on every keystroke).
-  const onInputChangeRef = useRef(onInputChange);
-  const onSubmitRef = useRef(onSubmit);
-  const inputValueRef = useRef(inputValue);
-  const voiceActiveRef = useRef(false);
-  onInputChangeRef.current = onInputChange;
-  onSubmitRef.current = onSubmit;
-  inputValueRef.current = inputValue;
 
   const handleBackgroundImageError = () => {
     if (backgroundImageSrc !== cityIllustration) {
@@ -81,42 +74,15 @@ function LandingView({
     }
   };
 
-  // Stable callback — on final transcript: set input value then auto-submit.
-  // voiceActiveRef is cleared immediately to block any subsequent recognition results
-  // before recognition.stop() has had time to fire.
-  const stableHandleFinal = useCallback((text) => {
-    if (!voiceActiveRef.current || !text.trim()) return;
-    voiceActiveRef.current = false; // block re-entry immediately
-    onInputChangeRef.current({ target: { value: text.trim() } });
-    // Submit after React commits the input value update
-    setTimeout(() => {
-      recognition.stop();
-      setVoiceActive(false);
-      onSubmitRef.current({ preventDefault: () => {} });
-    }, 0);
-  }, [recognition]);
-
-  const activateVoice = useCallback(() => {
-    voiceActiveRef.current = true;
-    setVoiceActive(true);
-    recognition.start(stableHandleFinal);
-  }, [recognition, stableHandleFinal]);
-
-  const deactivateVoice = useCallback(() => {
-    voiceActiveRef.current = false;
-    recognition.stop();
-    setVoiceActive(false);
-  }, [recognition]);
-
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-4 lg:px-8">
       {/* Voice overlay — covers the whole landing area */}
       <VoiceOverlay
-        isOpen={voiceActive}
-        isListening={recognition.isListening}
-        isSpeaking={false}
-        transcript={recognition.transcript}
-        interimTranscript={recognition.interimTranscript}
+        isOpen={isVoiceActive}
+        isListening={isVoiceListening}
+        isSpeaking={isVoiceSpeaking}
+        transcript={voiceTranscript}
+        interimTranscript={voiceInterimTranscript}
       />
 
       <div className="relative z-10 flex w-full max-w-4xl flex-col items-center gap-4 text-center">
@@ -165,11 +131,11 @@ function LandingView({
               </div>
 
               <div className="flex flex-shrink-0 items-center gap-2">
-                {voiceActive ? (
+                {isVoiceActive ? (
                   /* ── Voice-active controls ── */
                   <Button
                     type="button"
-                    onClick={deactivateVoice}
+                    onClick={onVoiceDeactivate}
                     className="flex items-center gap-1.5 rounded-full bg-primary px-3 h-10 sm:h-8 text-primary-foreground hover:bg-primary/90"
                     aria-label="End voice session"
                   >
@@ -195,7 +161,7 @@ function LandingView({
                       isActive={false}
                       isListening={false}
                       isProcessing={false}
-                      onClick={activateVoice}
+                      onClick={onVoiceActivate}
                       className="h-10 w-10 sm:h-8 sm:w-8"
                     />
                     <Button
@@ -242,6 +208,13 @@ LandingView.propTypes = {
   onKeyDown: PropTypes.func,
   isSubmitting: PropTypes.bool.isRequired,
   onStopMessage: PropTypes.func.isRequired,
+  isVoiceActive: PropTypes.bool,
+  onVoiceActivate: PropTypes.func,
+  onVoiceDeactivate: PropTypes.func,
+  isVoiceListening: PropTypes.bool,
+  isVoiceSpeaking: PropTypes.bool,
+  voiceTranscript: PropTypes.string,
+  voiceInterimTranscript: PropTypes.string,
   selectedModel: PropTypes.string.isRequired,
   onSelectModel: PropTypes.func.isRequired,
   modelSections: PropTypes.arrayOf(
@@ -274,6 +247,13 @@ LandingView.defaultProps = {
   fullName: '',
   vaultVariables: [],
   onVaultCreated: undefined,
+  isVoiceActive: false,
+  onVoiceActivate: undefined,
+  onVoiceDeactivate: undefined,
+  isVoiceListening: false,
+  isVoiceSpeaking: false,
+  voiceTranscript: '',
+  voiceInterimTranscript: '',
 };
 
 export default LandingView;
