@@ -368,6 +368,7 @@ export function AgentChatSidebar({
   const awaitingApprovalNodeType =
     awaitingApproval?.nodeType || awaitingApprovalNodeDetails?.nodeType || '';
   const isHumanApprovalPending = awaitingApprovalNodeType === 'human_approval';
+  const [dismissedApprovalKey, setDismissedApprovalKey] = useState(null);
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
   const isUploading = useMemo(
@@ -411,6 +412,18 @@ export function AgentChatSidebar({
   const isFlowContext = agent?.isFlow === true;
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const [optimisticVaults, setOptimisticVaults] = useState([]);
+
+  const currentApprovalKey = useMemo(() => {
+    if (!awaitingApproval || !isHumanApprovalPending) {
+      return null;
+    }
+
+    return [
+      awaitingApproval.executionId || '',
+      awaitingApproval.nodeId || '',
+      awaitingApproval.capturedAt || '',
+    ].join(':');
+  }, [awaitingApproval, isHumanApprovalPending]);
 
   // Merge actual vaults with optimistic vaults (newly created but not yet fetched)
   const allVaults = useMemo(() => {
@@ -884,6 +897,10 @@ export function AgentChatSidebar({
   const submitAwaitingApproval = (inputValue) => {
     if (!agent?.id || !awaitingApproval) {
       return;
+    }
+
+    if (currentApprovalKey) {
+      setDismissedApprovalKey(currentApprovalKey);
     }
 
     dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
@@ -1365,7 +1382,9 @@ export function AgentChatSidebar({
                             </div>
                           )}
 
-                          {awaitingApproval && isHumanApprovalPending && (
+                          {awaitingApproval &&
+                            isHumanApprovalPending &&
+                            currentApprovalKey !== dismissedApprovalKey && (
                             <div ref={approvalCardRef} className="w-full">
                               <HumanApprovalCard
                                 disabled={isSending}
