@@ -1,12 +1,14 @@
 import PropTypes from 'prop-types';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { ChevronsUpDown, Search } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronsUpDown, Search, ChevronDown } from 'lucide-react';
 
 import { BILLING_BOOK_OPTIONS } from '@/constants';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
 import { fetchProjects } from '@/redux/slices/projectSlice';
 import { fetchProjectTotalRevenueReport } from '@/redux/slices/reportSlice';
+import * as invoiceApi from '@/services/invoiceApiService';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -23,6 +25,8 @@ import {
 } from '@/components/ui/table';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
+import { DateDisplay } from '@/components/invoice/DateDisplay';
+import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencySelector } from '@/components/invoice/CurrencySelector';
 import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
@@ -31,7 +35,8 @@ import { ReportMetricCards } from '@/components/invoice/reports/ReportMetricCard
 import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 import { useFilterState } from '@/hooks/useFilterState';
 import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
-import { normalizeEntityId } from '@/pages/invoice/shared/invoiceIdentity';
+import { getErrorMessage } from '@/lib/getErrorMessage';
+import { normalizeEntityId, resolveInvoiceId } from '@/pages/invoice/shared/invoiceIdentity';
 import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const MONTH_VALUE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -385,10 +390,16 @@ export function MonthlyRevenueMatrixReport({
   reportVariant = 'project-total-revenue',
 }) {
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const initialFilters = useMemo(() => buildInitialFilters(), []);
   const { filters, setFilter, replaceFilters } = useFilterState(initialFilters);
   const [appliedFilters, setAppliedFilters] = useState(initialFilters);
   const [selectedCurrency, setSelectedCurrency] = useCurrencyPreference('USD');
+  const [detailRowKey, setDetailRowKey] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [detailInvoices, setDetailInvoices] = useState([]);
+  const [detailMeta, setDetailMeta] = useState({ heading: '', subheading: '' });
 
   const isMonthRangeInvalid = useMemo(() => {
     const normalizedStart = normalizeMonthValue(filters.start_month);
@@ -420,6 +431,14 @@ export function MonthlyRevenueMatrixReport({
       ),
     [activeFilters, customers, includeProjectFilter, selectedCurrency]
   );
+
+  // Clear any expanded detail state whenever a new report payload is used
+  useEffect(() => {
+    setDetailRowKey(null);
+    setDetailInvoices([]);
+    setDetailError('');
+    setDetailMeta({ heading: '', subheading: '' });
+  }, [reportPayload]);
 
   const getAllowedCustomerIdsForBillingBooks = (billingBooks, customerIds) => {
     if (billingBooks.length === 0) {
@@ -577,6 +596,7 @@ export function MonthlyRevenueMatrixReport({
         if (!buckets.has(customerId)) {
           buckets.set(customerId, {
             id: customerId,
+            customerId,
             customerName,
             billingBook,
             totalRevenue: 0,
@@ -608,6 +628,8 @@ export function MonthlyRevenueMatrixReport({
 
         return {
           id: `${customerId}::${projectId}`,
+          customerId,
+          projectId,
           customerName: toTrimmedText(row?.customer) || 'Unknown Customer',
           billingBook: toTrimmedText(row?.billing_book) || '-',
           projectName: toTrimmedText(row?.project) || 'Unknown Project',
@@ -666,7 +688,65 @@ export function MonthlyRevenueMatrixReport({
     if (!includeProjectFilter && filters.projectIds.length > 0) {
       setFilter('projectIds', []);
     }
-  }, [filters.projectIds.length, includeProjectFilter, setFilter]);
+  }, [filters.projectIds, includeProjectFilter, setFilter]);
+
+  const handleRowClick = async (row) => {
+    const rowKey = row.id;
+
+    // Toggle off if the same row is clicked again and not currently loading
+    if (detailRowKey === rowKey && !detailLoading) {
+      setDetailRowKey(null);
+      setDetailInvoices([]);
+      setDetailError('');
+      setDetailMeta({ heading: '', subheading: '' });
+      return;
+    }
+
+    const isCustomerMode = mode === 'customer';
+    const startBoundary = getMonthBoundaryDates(activeFilters.start_month);
+    const endBoundary = getMonthBoundaryDates(activeFilters.end_month);
+
+    const monthRangeLabel =
+      activeFilters.start_month && activeFilters.end_month
+        ? `${formatMonthLabel(activeFilters.start_month)} - ${formatMonthLabel(
+            activeFilters.end_month
+          )}`
+        : '';
+
+    setDetailRowKey(rowKey);
+    setDetailLoading(true);
+    setDetailError('');
+    setDetailInvoices([]);
+    setDetailMeta({
+      heading: isCustomerMode
+        ? `Invoices for ${row.customerName}`
+        : `Invoices for ${row.customerName} / ${row.projectName}`,
+      subheading: monthRangeLabel ? `Month range: ${monthRangeLabel}` : '',
+    });
+
+    try {
+      const params = {
+        customer_id: row.customerId || row.id,
+        date_from: startBoundary.startDate || undefined,
+        date_to: endBoundary.endDate || undefined,
+        page: 1,
+        limit: 1000,
+        sort: '-invoice_date',
+      };
+
+      if (!isCustomerMode && row.projectId) {
+        params.project_id = row.projectId;
+      }
+
+      const response = await invoiceApi.getInvoices(params);
+      const invoices = Array.isArray(response?.data) ? response.data : [];
+      setDetailInvoices(invoices);
+    } catch (error) {
+      setDetailError(getErrorMessage(error, 'Failed to load invoices for the selection'));
+    } finally {
+      setDetailLoading(false);
+    }
+  };
 
   const csvData = useMemo(() => {
     if (!Array.isArray(rows) || rows.length === 0) {
@@ -888,24 +968,175 @@ export function MonthlyRevenueMatrixReport({
               </TableHeader>
               <TableBody>
                 {rows.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell className="font-medium">{row.customerName}</TableCell>
-                    <TableCell>{row.billingBook || '-'}</TableCell>
-                    {includeProjectFilter ? (
-                      <TableCell className="font-medium">{row.projectName}</TableCell>
-                    ) : null}
-                    {monthColumns.map((month) => (
-                      <TableCell key={`${row.id}-${month}`} className="text-right">
-                        <RevenueValue
-                          amount={row.monthTotals[month] || 0}
-                          currency={reportCurrency}
-                        />
+                  <Fragment key={row.id}>
+                    <TableRow
+                      onClick={() => handleRowClick(row)}
+                      className="cursor-pointer hover:bg-muted/60"
+                    >
+                      <TableCell className="font-medium">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-foreground">
+                            {row.customerName}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            Expand to view invoices
+                          </p>
+                        </div>
                       </TableCell>
-                    ))}
-                    <TableCell className="text-right">
-                      <RevenueValue amount={row.totalRevenue} currency={reportCurrency} />
-                    </TableCell>
-                  </TableRow>
+                      <TableCell>{row.billingBook || '-'}</TableCell>
+                      {includeProjectFilter ? (
+                        <TableCell className="font-medium">{row.projectName}</TableCell>
+                      ) : null}
+                      {monthColumns.map((month) => (
+                        <TableCell key={`${row.id}-${month}`} className="text-right">
+                          <RevenueValue
+                            amount={row.monthTotals[month] || 0}
+                            currency={reportCurrency}
+                          />
+                        </TableCell>
+                      ))}
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <RevenueValue amount={row.totalRevenue} currency={reportCurrency} />
+                          <ChevronDown
+                            className={`h-4 w-4 text-muted-foreground transition-transform ${
+                              detailRowKey === row.id ? 'rotate-180' : ''
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </TableCell>
+                    </TableRow>
+
+                    {detailRowKey === row.id ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={
+                            2 + // customer + billing book
+                            (includeProjectFilter ? 1 : 0) + // project column when present
+                            monthColumns.length +
+                            1 // total revenue
+                          }
+                          className="p-0"
+                        >
+                          <div className="border-t border-border/60 bg-background">
+                            <div className="px-4 py-3">
+                              <h2 className="text-sm font-semibold text-foreground">
+                                {detailMeta.heading}
+                              </h2>
+                              {detailMeta.subheading ? (
+                                <p className="text-xs text-muted-foreground">
+                                  {detailMeta.subheading}
+                                </p>
+                              ) : null}
+                            </div>
+                            <div className="space-y-3 px-4 pb-4">
+                              {detailLoading ? (
+                                <div className="rounded-md border bg-background">
+                                  <div className="overflow-x-auto">
+                                    <Table>
+                                      <TableHeader>
+                                        <TableRow>
+                                          <TableHead>Invoice #</TableHead>
+                                          <TableHead>Date</TableHead>
+                                          <TableHead className="text-right">Amount</TableHead>
+                                          <TableHead>Status</TableHead>
+                                        </TableRow>
+                                      </TableHeader>
+                                      <TableBody>
+                                        <TableRow>
+                                          <TableCell>
+                                            <Skeleton className="h-4 w-32 bg-secondary" />
+                                          </TableCell>
+                                          <TableCell>
+                                            <Skeleton className="h-4 w-24 bg-secondary" />
+                                          </TableCell>
+                                          <TableCell className="text-right">
+                                            <Skeleton className="ml-auto h-4 w-24 bg-secondary" />
+                                          </TableCell>
+                                          <TableCell>
+                                            <Skeleton className="h-6 w-20 rounded-full bg-secondary" />
+                                          </TableCell>
+                                        </TableRow>
+                                      </TableBody>
+                                    </Table>
+                                  </div>
+                                </div>
+                              ) : null}
+
+                              {detailError ? (
+                                <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive">
+                                  {detailError}
+                                </div>
+                              ) : null}
+
+                              {!detailLoading && !detailError && detailInvoices.length === 0 ? (
+                                <p className="text-xs text-muted-foreground">
+                                  No invoices match the selected customer/project and month range.
+                                </p>
+                              ) : null}
+
+                              {!detailLoading && !detailError && detailInvoices.length > 0 ? (
+                                <div className="rounded-md border bg-background">
+                                  <div className="overflow-x-auto">
+                                    <Table>
+                                      <TableHeader>
+                                        <TableRow>
+                                          <TableHead>Invoice #</TableHead>
+                                          <TableHead>Date</TableHead>
+                                          <TableHead className="text-right">Amount</TableHead>
+                                          <TableHead>Status</TableHead>
+                                        </TableRow>
+                                      </TableHeader>
+                                      <TableBody>
+                                        {detailInvoices.map((invoice) => {
+                                          const invoiceId = resolveInvoiceId(invoice);
+
+                                          return (
+                                            <TableRow key={invoice.id || invoice.invoice_number}>
+                                              <TableCell className="font-medium">
+                                                {invoiceId ? (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => navigate(`/invoices/${invoiceId}`)}
+                                                    className="font-medium text-az-primary hover:underline"
+                                                  >
+                                                    {invoice.invoice_number || invoiceId}
+                                                  </button>
+                                                ) : (
+                                                  invoice.invoice_number || '-'
+                                                )}
+                                              </TableCell>
+                                            <TableCell>
+                                              <DateDisplay date={invoice.invoice_date} />
+                                            </TableCell>
+                                            <TableCell className="text-right">
+                                              <CurrencyDisplay
+                                                amount={
+                                                  invoice.total_amount ??
+                                                  invoice.total_invoice_value ??
+                                                  0
+                                                }
+                                                currency={invoice.currency || reportCurrency}
+                                              />
+                                            </TableCell>
+                                            <TableCell>
+                                              <InvoiceStatusBadge status={invoice.status} />
+                                            </TableCell>
+                                          </TableRow>
+                                        );
+                                      })}
+                                      </TableBody>
+                                    </Table>
+                                  </div>
+                                </div>
+                              ) : null}
+                            </div>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ) : null}
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>
