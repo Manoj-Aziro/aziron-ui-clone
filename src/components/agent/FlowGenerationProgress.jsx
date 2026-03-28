@@ -39,16 +39,67 @@ const MILESTONE_ACTIONS = [
   'create_flow_completed',
 ];
 
+const FLOW_GENERATION_ERROR_MESSAGES = {
+  PROMPT_INJECTION_DETECTED: {
+    title: 'Prompt rejected',
+    description:
+      'Your prompt was flagged as a prompt injection attempt. Please rephrase it and try again.',
+    retryLabel: 'Rephrase the prompt and retry.',
+  },
+  FLOW_CREATION_ESCALATED: {
+    title: 'Flow creation failed',
+    description: 'Flow creation could not be completed after multiple internal attempts.',
+    retryLabel: 'You can retry with the same prompt or update it and try again.',
+  },
+  FLOW_GENERATION_FAILED: {
+    title: 'Flow generation failed',
+    description: 'The workflow draft could not be generated successfully.',
+    retryLabel: 'Please retry, or adjust the prompt and try again.',
+  },
+};
+
+function getFlowGenerationError(ev) {
+  const errorCode = ev?.event?.error?.code || ev?.message?.metadata?.error_code || null;
+  const eventType = ev?.event?.type || ev?.event_type || ev?.type || '';
+  const failedStatus = ev?.status?.flow_status === 'failed';
+
+  if (eventType !== 'error' && !failedStatus && !errorCode) {
+    return null;
+  }
+
+  const mapped = errorCode ? FLOW_GENERATION_ERROR_MESSAGES[errorCode] : null;
+  const fallbackMessage =
+    ev?.event?.error?.message ||
+    ev?.message?.content ||
+    'Flow generation failed. Please update the prompt and try again.';
+
+  return {
+    code: errorCode,
+    retryable: ev?.event?.error?.retryable === true,
+    title: mapped?.title ?? 'Flow generation failed',
+    description: mapped?.description ?? fallbackMessage,
+    retryLabel:
+      mapped?.retryLabel ?? (ev?.event?.error?.retryable === true ? 'Please try again.' : null),
+  };
+}
+
 function buildSteps(events) {
   const steps = [];
   let isDone = false;
   let hasFailed = false;
+  let failure = null;
 
   for (const ev of events) {
     const action = ev?.event?.action;
     const type = ev?.event?.type;
+    const nextFailure = getFlowGenerationError(ev);
 
-    if (type === 'done' || ev?.status?.flow_status === 'completed') {
+    if (nextFailure && !failure) {
+      failure = nextFailure;
+      hasFailed = true;
+    }
+
+    if (!hasFailed && (type === 'done' || ev?.status?.flow_status === 'completed')) {
       isDone = true;
     }
 
@@ -75,7 +126,7 @@ function buildSteps(events) {
     });
   }
 
-  return { steps, isDone, hasFailed };
+  return { steps, isDone: hasFailed ? false : isDone, hasFailed, failure };
 }
 
 function StepIcon({ isLast, isDone, isFailed, isStreaming }) {
@@ -94,11 +145,15 @@ StepIcon.propTypes = {
 };
 
 export function FlowGenerationProgress({ events = [], isStreaming = false, onExecute }) {
-  const { steps, isDone } = buildSteps(events);
+  const { steps, isDone, hasFailed, failure } = buildSteps(events);
 
   if (events.length === 0) return null;
 
-  const headerLabel = isDone ? 'Flow generated' : 'Generating flow...';
+  const headerLabel = hasFailed
+    ? 'Flow generation failed'
+    : isDone
+      ? 'Flow generated'
+      : 'Generating flow...';
   const createdFlow = steps.find((s) => s.action === 'create_flow_completed');
 
   return (
@@ -113,7 +168,9 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
               '[&[data-state=open]_.chevron-icon]:rotate-180'
             )}
           >
-            {isStreaming && !isDone ? (
+            {hasFailed ? (
+              <XCircle className="h-5 w-5 text-destructive stroke-[2.5]" />
+            ) : isStreaming && !isDone ? (
               <img src={AgentLoadingSvg} alt="Loading" className="h-6 w-6" aria-hidden="true" />
             ) : (
               <Workflow className="h-5 w-5 text-purple-500 dark:text-purple-400 stroke-[2.5]" />
@@ -151,7 +208,7 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
               })}
 
               {/* In-progress placeholder when streaming but no milestone yet */}
-              {isStreaming && steps.length === 0 && (
+              {isStreaming && steps.length === 0 && !hasFailed && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin shrink-0" />
                   <span>Starting flow generation...</span>
@@ -159,8 +216,23 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
               )}
             </div>
 
+            {hasFailed && failure && (
+              <div className="ml-9 mt-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+                <div className="flex items-start gap-2">
+                  <XCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground">{failure.title}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{failure.description}</p>
+                    {failure.retryLabel && (
+                      <p className="text-xs text-muted-foreground mt-1">{failure.retryLabel}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Final card when flow is created */}
-            {isDone && createdFlow && (
+            {isDone && !hasFailed && createdFlow && (
               <div className="ml-9 mt-4 rounded-lg border border-purple-200 dark:border-purple-900 bg-purple-50 dark:bg-purple-950/30 p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2 min-w-0">
