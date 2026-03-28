@@ -17,8 +17,7 @@ const PREVIEW_VIEW_TYPE = 'preview';
 const DEFAULT_DOCUMENT_TYPE = 'application/pdf';
 const DEFAULT_DOCUMENT_NAME = 'document.pdf';
 const FLOW_GENERATION_ENDPOINT = '/api/v1/flows/generate-flow-dynamic';
-const HARDCODED_FLOW_GENERATION_PAYLOAD = {
-  prompt: 'fetch the issue from github and provide a short summary report.',
+const FLOW_GENERATION_PAYLOAD_TEMPLATE = {
   createOnly: true,
   execution_input: {
     agent_id: '1628e939-cba2-4a83-9c5b-13aaf527d233',
@@ -606,7 +605,10 @@ export const sendAgentMessage = createAsyncThunk(
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify(HARDCODED_FLOW_GENERATION_PAYLOAD),
+          body: JSON.stringify({
+            ...FLOW_GENERATION_PAYLOAD_TEMPLATE,
+            prompt: apiMessage,
+          }),
           signal,
         });
 
