@@ -192,7 +192,18 @@ export function BaseNode({ id, data, selected }) {
           <span className="flow-node__type-chip">{nodeTypeLabel}</span>
           <span className="flow-node__status">
             <span className="flow-node__status-indicator" />
-            {statusLabel}
+            {statusLabel === 'Executing' ? (
+              <span className="flow-node__status-text">
+                Executing
+                <span className="flow-node__status-dots" aria-hidden="true">
+                  <span className="flow-node__status-dot" />
+                  <span className="flow-node__status-dot" />
+                  <span className="flow-node__status-dot" />
+                </span>
+              </span>
+            ) : (
+              statusLabel
+            )}
           </span>
         </div>
       </div>
