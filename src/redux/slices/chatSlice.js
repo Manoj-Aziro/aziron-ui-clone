@@ -28,8 +28,35 @@ const FLOW_GENERATION_PAYLOAD_TEMPLATE = {
     repo_owner: 'facebook',
     repo_name: 'react',
     github_token: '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',
-    issue_number: "36057",
   },
+};
+
+const FLOW_GENERATION_ERROR_MESSAGES = {
+  PROMPT_INJECTION_DETECTED: 'Your prompt was flagged as unsafe. Please rephrase it and try again.',
+  FLOW_CREATION_ESCALATED:
+    'Flow creation could not be completed after multiple internal attempts. Please retry.',
+  FLOW_GENERATION_FAILED:
+    'The workflow draft could not be generated successfully. Please retry or adjust the prompt.',
+};
+
+const getFlowGenerationErrorDetails = (event) => {
+  const errorCode = event?.event?.error?.code || event?.message?.metadata?.error_code || null;
+  const eventType = event?.event?.type || event?.event_type || event?.type || '';
+  const failedStatus = event?.status?.flow_status === 'failed';
+
+  if (eventType !== 'error' && !failedStatus && !errorCode) {
+    return null;
+  }
+
+  return {
+    code: errorCode,
+    retryable: event?.event?.error?.retryable === true,
+    message:
+      FLOW_GENERATION_ERROR_MESSAGES[errorCode] ||
+      event?.message?.content ||
+      event?.event?.error?.message ||
+      'Flow generation failed. Please try again.',
+  };
 };
 
 const initialState = {
@@ -612,20 +639,27 @@ export const sendAgentMessage = createAsyncThunk(
           signal,
         });
 
-        if (!genResponse.ok) {
-          throw new Error(`Flow generation failed: ${genResponse.statusText}`);
-        }
-
-        const genReader = genResponse.body.getReader();
+        const genReader = genResponse.body?.getReader?.();
         const genDecoder = new TextDecoder();
         let genBuffer = '';
         let createdFlowId = null;
         let createdFlowName = null;
+        let flowGenerationError = null;
+        let genRawResponse = '';
+
+        if (!genReader) {
+          return rejectWithValue({
+            agentId,
+            error: `Flow generation failed: ${genResponse.statusText || 'Unable to read response'}`,
+          });
+        }
 
         while (true) {
           const { done, value } = await genReader.read();
           if (done) break;
-          genBuffer += genDecoder.decode(value, { stream: true });
+          const decodedChunk = genDecoder.decode(value, { stream: true });
+          genRawResponse += decodedChunk;
+          genBuffer += decodedChunk;
           const lines = genBuffer.split('\n');
           genBuffer = lines.pop() || '';
 
@@ -635,6 +669,10 @@ export const sendAgentMessage = createAsyncThunk(
             try {
               const parsed = JSON.parse(raw);
               dispatch(recordFlowGenerationEvent({ agentId, event: parsed }));
+              const parsedError = getFlowGenerationErrorDetails(parsed);
+              if (parsedError && !flowGenerationError) {
+                flowGenerationError = parsedError;
+              }
               if (parsed.event?.action === 'create_flow_completed') {
                 createdFlowId = parsed.event?.details?.flow_id ?? null;
                 createdFlowName = parsed.event?.details?.name ?? null;
@@ -643,6 +681,30 @@ export const sendAgentMessage = createAsyncThunk(
               // skip malformed lines
             }
           }
+        }
+
+        if (flowGenerationError) {
+          return rejectWithValue({
+            error: flowGenerationError.message,
+            code: flowGenerationError.code,
+            retryable: flowGenerationError.retryable,
+            isFlowGenerationError: true,
+          });
+        }
+
+        if (!genResponse.ok) {
+          let fallbackMessage = genResponse.statusText || 'Request failed';
+          try {
+            const parsedBody = JSON.parse(genRawResponse);
+            fallbackMessage = parsedBody?.message || parsedBody?.error?.message || fallbackMessage;
+          } catch {
+            // Ignore JSON parse failures and keep the HTTP status text fallback.
+          }
+
+          return rejectWithValue({
+            agentId,
+            error: `Flow generation failed: ${fallbackMessage}`,
+          });
         }
 
         return {
@@ -1763,7 +1825,8 @@ const chatSlice = createSlice({
         }
         const isCreateFlow = agent?.isFlow === true && agent?.flowChatMode === 'create';
         if (isCreateFlow) {
-          if (!agentState.flowExecution) agentState.flowExecution = createInitialFlowExecutionState();
+          if (!agentState.flowExecution)
+            agentState.flowExecution = createInitialFlowExecutionState();
           agentState.flowExecution.flowGenerationEvents = [];
         }
 
@@ -1930,17 +1993,24 @@ const chatSlice = createSlice({
 
         const errorMessage =
           payload?.error ?? error?.message ?? 'Something went wrong. Please try again.';
+        const isCreateFlowGenerationError =
+          action.meta?.arg?.agent?.isFlow === true &&
+          action.meta?.arg?.agent?.flowChatMode === 'create' &&
+          payload?.isFlowGenerationError === true;
 
         agentState.currentUploadMessageId = null; // Clear upload tracking
-        agentState.messages.push({
-          id: generateId(),
-          sender: 'agent',
-          data: errorMessage,
-          model: undefined,
-          error: true,
-        });
         agentState.status = 'failed';
         agentState.error = errorMessage;
+
+        if (!isCreateFlowGenerationError) {
+          agentState.messages.push({
+            id: generateId(),
+            sender: 'agent',
+            data: errorMessage,
+            model: undefined,
+            error: true,
+          });
+        }
       })
       .addCase(resumeFlowExecution.pending, (state, action) => {
         const { agentId, inputValue } = action.meta.arg;
