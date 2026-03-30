@@ -62,6 +62,11 @@ export const API_ENDPOINTS = {
   SEARCH: {
     MESSAGE: '/api/v1/search',
   },
+  VOICE: {
+    SYNTHESIZE: '/api/v1/voice/synthesize',
+    TRANSCRIBE: '/api/v1/voice/transcribe',
+    SESSION: '/api/v1/voice/session',
+  },
   CONVERSATIONS: {
     LIST: '/api/v1/conversations',
     GET_ONE: (conversationId) => `/api/v1/conversations/${conversationId}`,

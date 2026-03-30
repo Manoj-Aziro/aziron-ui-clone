@@ -1,4 +1,4 @@
-import { Loader2, Send, Square } from 'lucide-react';
+import { Send, Square } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useMemo, useState } from 'react';
 
@@ -6,6 +6,8 @@ import citySafariIllustration from '@/assets/svg/city-safari.svg';
 import cityIllustration from '@/assets/svg/city.svg';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { Button } from '@/components/ui/button';
+import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
+import { VoiceOverlay } from '@/components/voice/VoiceOverlay';
 
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
@@ -49,6 +51,13 @@ function LandingView({
   isDatabaseLoading,
   vaultVariables,
   onVaultCreated,
+  isVoiceActive,
+  onVoiceActivate,
+  onVoiceDeactivate,
+  isVoiceListening,
+  isVoiceSpeaking,
+  voiceTranscript,
+  voiceInterimTranscript,
 }) {
   const mentionData = (vaultVariables || []).map((vault) => ({
     id: vault.key,
@@ -68,6 +77,15 @@ function LandingView({
 
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-4 lg:px-8">
+      {/* Voice overlay — covers the whole landing area */}
+      <VoiceOverlay
+        isOpen={isVoiceActive}
+        isListening={isVoiceListening}
+        isSpeaking={isVoiceSpeaking}
+        transcript={voiceTranscript}
+        interimTranscript={voiceInterimTranscript}
+      />
+
       <div className="relative z-10 flex w-full max-w-4xl flex-col items-center gap-4 text-center">
         <div className="space-y-4">
           <img src={azironGroupedLogo} alt="Aziron logo" className="h-[100px] w-[100px] mx-auto" />
@@ -113,20 +131,57 @@ function LandingView({
                 />
               </div>
 
-              <Button
-                type={isSubmitting ? 'button' : 'submit'}
-                onClick={isSubmitting ? onStopMessage : undefined}
-                variant="primary"
-                className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0  sm:h-10 sm:w-10"
-                disabled={!isSubmitting && !inputValue.trim()}
-                aria-label={isSubmitting ? 'Stop message' : 'Send message'}
-              >
-                {isSubmitting ? (
-                  <Square className="h-4 w-4" fill="currentColor" />
+              <div className="flex flex-shrink-0 items-center gap-2">
+                {isVoiceActive ? (
+                  /* ── Voice-active controls ── */
+                  <Button
+                    type="button"
+                    onClick={onVoiceDeactivate}
+                    className="flex items-center gap-1.5 rounded-full bg-primary px-3 h-10 sm:h-8 text-primary-foreground hover:bg-primary/90"
+                    aria-label="End voice session"
+                  >
+                    {/* Animated sound bars */}
+                    <span className="flex items-end gap-px h-3.5">
+                      {[0.6, 1.0, 0.7, 0.9, 0.5].map((h, i) => (
+                        <span
+                          key={i}
+                          style={{
+                            animationDelay: `${i * 80}ms`,
+                            height: `${Math.round(h * 14)}px`,
+                          }}
+                          className="w-[2px] rounded-full bg-primary-foreground animate-bounce"
+                        />
+                      ))}
+                    </span>
+                    <span className="text-sm font-medium">End</span>
+                  </Button>
                 ) : (
-                  <Send className="h-4 w-4" />
+                  /* ── Normal mic + send controls ── */
+                  <>
+                    <VoiceMicButton
+                      isActive={false}
+                      isListening={false}
+                      isProcessing={false}
+                      onClick={onVoiceActivate}
+                      className="h-10 w-10 sm:h-8 sm:w-8"
+                    />
+                    <Button
+                      type={isSubmitting ? 'button' : 'submit'}
+                      onClick={isSubmitting ? onStopMessage : undefined}
+                      variant="primary"
+                      className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
+                      disabled={!isSubmitting && !inputValue.trim()}
+                      aria-label={isSubmitting ? 'Stop message' : 'Send message'}
+                    >
+                      {isSubmitting ? (
+                        <Square className="h-4 w-4" fill="currentColor" />
+                      ) : (
+                        <Send className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </>
                 )}
-              </Button>
+              </div>
             </div>
           </div>
         </form>
@@ -154,6 +209,13 @@ LandingView.propTypes = {
   onKeyDown: PropTypes.func,
   isSubmitting: PropTypes.bool.isRequired,
   onStopMessage: PropTypes.func.isRequired,
+  isVoiceActive: PropTypes.bool,
+  onVoiceActivate: PropTypes.func,
+  onVoiceDeactivate: PropTypes.func,
+  isVoiceListening: PropTypes.bool,
+  isVoiceSpeaking: PropTypes.bool,
+  voiceTranscript: PropTypes.string,
+  voiceInterimTranscript: PropTypes.string,
   selectedModel: PropTypes.string.isRequired,
   onSelectModel: PropTypes.func.isRequired,
   modelSections: PropTypes.arrayOf(
@@ -186,6 +248,13 @@ LandingView.defaultProps = {
   fullName: '',
   vaultVariables: [],
   onVaultCreated: undefined,
+  isVoiceActive: false,
+  onVoiceActivate: undefined,
+  onVoiceDeactivate: undefined,
+  isVoiceListening: false,
+  isVoiceSpeaking: false,
+  voiceTranscript: '',
+  voiceInterimTranscript: '',
 };
 
 export default LandingView;

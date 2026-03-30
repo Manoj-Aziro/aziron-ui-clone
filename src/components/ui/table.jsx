@@ -48,7 +48,7 @@ const TableHead = React.forwardRef(({ className, ...props }, ref) => (
   <th
     ref={ref}
     className={cn(
-      'h-12 px-4 py-3 align-middle text-foreground bg-background whitespace-nowrap text-sm font-normal',
+      'h-12 px-4 py-3 align-middle text-foreground bg-background whitespace-nowrap text-sm font-normal text-center',
       'first:text-left last:text-right last:justify-end',
       className
     )}
@@ -61,8 +61,8 @@ const TableCell = React.forwardRef(({ className, ...props }, ref) => (
   <td
     ref={ref}
     className={cn(
-      'p-4 align-middle px-4 py-3 font-light',
-      'first:justify-start last:justify-end',
+      'p-4 align-middle px-4 py-3 font-light text-center',
+      'first:text-left last:text-right first:justify-start last:justify-end',
       className
     )}
     {...props}

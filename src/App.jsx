@@ -234,7 +234,7 @@ function App() {
           </Routes>
         </Suspense>
       </BrowserRouter>
-      <Toaster />
+      <Toaster closeButton />
     </ErrorBoundary>
   );
 }

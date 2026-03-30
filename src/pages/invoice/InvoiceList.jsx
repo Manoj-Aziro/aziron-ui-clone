@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Filter, X, Upload, Loader2, Download } from 'lucide-react';
+import { Plus, Filter, X, Upload, Loader2, Download, Search } from 'lucide-react';
 import {
   createColumnHelper,
   flexRender,
@@ -143,14 +143,6 @@ const getInvoiceAgeDays = (invoice) => {
   return Math.max(0, Math.floor((today - invoiceDate) / msPerDay));
 };
 
-const getCreatedAtTimestamp = (invoice) => {
-  const createdAtValue = invoice?.created_at;
-  if (!createdAtValue) return 0;
-
-  const timestamp = new Date(createdAtValue).getTime();
-  return Number.isNaN(timestamp) ? 0 : timestamp;
-};
-
 const renderAgingValue = (ageDays) => {
   if (ageDays == null) {
     return <span className="text-muted-foreground">-</span>;
@@ -201,6 +193,8 @@ export default function InvoiceList() {
   const [showFilters, setShowFilters] = useState(false);
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
   const [exportCsvLoading, setExportCsvLoading] = useState(false);
+  const [invoiceSearch, setInvoiceSearch] = useState('');
+  const [debouncedInvoiceSearch, setDebouncedInvoiceSearch] = useState('');
   const {
     filters: localFilters,
     setFilter,
@@ -237,15 +231,45 @@ export default function InvoiceList() {
     if (needsSanitizing) {
       dispatch(setFilters(sanitizedReduxFilters));
     }
-
-    dispatch(
-      fetchInvoices(withInvoiceListSort({ ...sanitizedReduxFilters, page: 1, limit: 25 }))
-    );
     dispatch(fetchCustomers());
     dispatch(fetchProjects());
     // Initial list load intentionally reuses the persisted Redux filters only once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedInvoiceSearch(invoiceSearch.trim());
+    }, 300);
+
+    return () => clearTimeout(handler);
+  }, [invoiceSearch]);
+
+  useEffect(() => {
+    const searchValue = debouncedInvoiceSearch.trim();
+
+    const baseParams = {
+      ...sanitizedReduxFilters,
+      page: 1,
+      limit: pagination.limit,
+    };
+
+    if (searchValue) {
+      baseParams.invoice_number = searchValue;
+    }
+
+    dispatch(fetchInvoices(withInvoiceListSort(baseParams)));
+    dispatch(
+      setPagination({
+        page: 1,
+        limit: pagination.limit,
+      })
+    );
+    // We intentionally omit sanitizedReduxFilters and pagination from deps to avoid
+    // duplicate fetches when filters or page size change; those flows explicitly
+    // call fetchInvoices with the right params.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedInvoiceSearch, dispatch]);
 
   useEffect(() => {
     if (!localFilters.project_id || !localFilters.customer_id) {
@@ -268,15 +292,41 @@ export default function InvoiceList() {
     const nextFilters = sanitizeInvoiceFilters(localFilters);
     dispatch(setFilters(nextFilters));
     dispatch(
-      fetchInvoices(withInvoiceListSort({ ...nextFilters, page: 1, limit: pagination.limit }))
+      fetchInvoices(
+        withInvoiceListSort({
+          ...nextFilters,
+          page: 1,
+          limit: pagination.limit,
+          invoice_number: hasInvoiceSearch ? debouncedInvoiceSearch : undefined,
+        })
+      )
     );
   };
 
   const handleClearFilters = () => {
+    const wasSearching = Boolean(debouncedInvoiceSearch);
+
     const resetFilters = sanitizeInvoiceFilters(INITIAL_INVOICE_FILTERS);
+    // Clear any active invoice search
+    if (wasSearching) {
+      setInvoiceSearch('');
+      setDebouncedInvoiceSearch('');
+    }
+
     replaceFilters(resetFilters);
     dispatch(setFilters(resetFilters));
-    dispatch(fetchInvoices(withInvoiceListSort({ page: 1, limit: pagination.limit })));
+
+    // Always refetch explicitly using the cleared filters so we don't rely on
+    // the search effect (which intentionally omits filter/pagination deps).
+    dispatch(
+      fetchInvoices(
+        withInvoiceListSort({
+          ...resetFilters,
+          page: 1,
+          limit: pagination.limit,
+        })
+      )
+    );
   };
 
   const handleView = (invoice) => {
@@ -296,22 +346,7 @@ export default function InvoiceList() {
     }
     navigate(`/invoices/${invoiceId}/edit`);
   };
-
-  const sortedInvoices = useMemo(
-    () =>
-      [...invoices].sort((a, b) => {
-        const createdAtDiff = getCreatedAtTimestamp(b) - getCreatedAtTimestamp(a);
-        if (createdAtDiff !== 0) return createdAtDiff;
-
-        const invoiceDateDiff =
-          (parseInvoiceDate(b?.invoice_date)?.getTime() || 0) -
-          (parseInvoiceDate(a?.invoice_date)?.getTime() || 0);
-        if (invoiceDateDiff !== 0) return invoiceDateDiff;
-
-        return String(b?.invoice_number || '').localeCompare(String(a?.invoice_number || ''));
-      }),
-    [invoices]
-  );
+  const hasInvoiceSearch = Boolean(debouncedInvoiceSearch);
 
   const handleExportInvoicesCsv = useCallback(async () => {
     setExportCsvLoading(true);
@@ -401,9 +436,8 @@ export default function InvoiceList() {
       ),
     }),
   ];
-
   const table = useReactTable({
-    data: sortedInvoices,
+    data: invoices,
     columns,
     state: {
       sorting,
@@ -436,7 +470,14 @@ export default function InvoiceList() {
 
       // Fetch invoices with new pagination
       dispatch(
-        fetchInvoices(withInvoiceListSort({ ...sanitizedReduxFilters, page: newPage, limit: newLimit }))
+        fetchInvoices(
+          withInvoiceListSort({
+            ...sanitizedReduxFilters,
+            page: newPage,
+            limit: newLimit,
+            invoice_number: hasInvoiceSearch ? debouncedInvoiceSearch : undefined,
+          })
+        )
       );
     },
     getCoreRowModel: getCoreRowModel(),
@@ -487,6 +528,18 @@ export default function InvoiceList() {
           </>
         }
       />
+
+      <div className="relative mt-2">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id="invoice-search"
+          placeholder="Search by invoice #"
+          aria-label="Search invoices"
+          value={invoiceSearch}
+          onChange={(event) => setInvoiceSearch(event.target.value)}
+          className="pl-9"
+        />
+      </div>
 
       <InvoiceFilterCard
         visible={showFilters}
