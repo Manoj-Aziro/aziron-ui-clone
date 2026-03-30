@@ -29,10 +29,10 @@ export function NotificationPanel({ isOpen, onClose }) {
 
       <div
         className={cn(
-          'fixed right-4 top-[56px] z-50 w-[369px] max-w-[calc(100vw-2rem)] bg-card border border-border rounded-xl',
+          'fixed right-4 top-[53px] z-50 w-[33vw] min-w-[369px] max-w-[500px] bg-card border border-border rounded-xl',
           'shadow-[0px_1px_2px_-3px_rgba(0,0,0,0.10),0px_5px_10px_-2px_rgba(0,0,0,0.10)] pt-4',
           'animate-in fade-in-0 zoom-in-95 slide-in-from-top-2 duration-200',
-          'flex flex-col h-[calc(100vh-70px)] max-h-[640px]'
+          'flex flex-col h-[calc(100vh-61px)]'
         )}
         role="region"
         aria-label="Notifications panel"
@@ -71,7 +71,7 @@ export function NotificationPanel({ isOpen, onClose }) {
           )}
         </div>
 
-        <div className="flex-shrink-0 border-t border-border px-6 py-6">
+        <div className="flex-shrink-0 border-t border-border px-6 py-2">
           <div className="flex items-center justify-between gap-3">
             <p className="flex items-center gap-1.5 text-sm leading-5 text-muted-foreground">
               <span>{totalCount} Total</span>
