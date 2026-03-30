@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { Loader2, Send, Square } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { Button } from '@/components/ui/button';
@@ -178,6 +179,7 @@ function ChatView({
   onShareMessage,
   onResendMessage,
 }) {
+  const { t } = useTranslation('dashboard');
   const endRef = useRef(null);
   const lastStreamingScrollAtRef = useRef(0);
 
@@ -277,11 +279,11 @@ function ChatView({
                   value={inputValue}
                   onChange={onInputChange}
                   onKeyDown={handleKeyDown}
-                  placeholder="Type your next message..."
+                  placeholder={t('chatPlaceholder')}
                   className="border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
                   mentionData={mentionData}
                   mentionTriggers={['/', '{{']}
-                  menuHeader="Vault Variables"
+                  menuHeader={t('chatVaultVariables')}
                   onVaultCreated={onVaultCreated}
                 />
               </div>
@@ -316,7 +318,7 @@ function ChatView({
                   variant="primary"
                   className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
                   disabled={!isSubmitting && !inputValue.trim()}
-                  aria-label={isSubmitting ? 'Stop message' : 'Send message'}
+                  aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
                 >
                   {isSubmitting ? (
                     <Square className="h-4 w-4" fill="currentColor" />

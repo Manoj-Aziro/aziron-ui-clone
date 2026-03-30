@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Edit, DollarSign, FileMinus, Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -39,6 +40,7 @@ import {
 const roundCurrencyAmount = (value) => Math.round(value * 100) / 100;
 
 export default function InvoiceDetail() {
+  const { t } = useTranslation(['invoice-detail', 'invoice-common']);
   const { invoiceId: routeInvoiceId } = useParams();
   const id = isValidInvoiceId(routeInvoiceId) ? String(routeInvoiceId).trim() : null;
   const dispatch = useDispatch();
@@ -199,7 +201,7 @@ export default function InvoiceDetail() {
       setDeletingCreditNote(null);
       dispatch(fetchInvoice(id));
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to cancel credit note'));
+      toast.error(getErrorMessage(err, t('detail.creditNotes.cancelError')));
     } finally {
       setDeleteCreditNoteLoading(false);
     }
@@ -241,17 +243,18 @@ export default function InvoiceDetail() {
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => navigate('/invoices/list')}>
             <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Invoices
+            {t('detail.backToList')}
           </Button>
         </div>
 
         <div className="flex items-start justify-between">
           <div>
             <h1 className="text-3xl font-semibold text-foreground">
-              Invoice {invoice.invoice_number}
+              {t('detail.title', { number: invoice.invoice_number })}
             </h1>
             <p className="text-muted-foreground mt-1">
-              {customer?.name || 'Unknown'} • {project?.name || 'Unknown'}
+              {customer?.name || t('invoice-common:common.unknown')} •{' '}
+              {project?.name || t('invoice-common:common.unknown')}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -264,7 +267,7 @@ export default function InvoiceDetail() {
                 onClick={() => navigate(`/invoices/${invoice.id}/edit`)}
               >
                 <Edit className="h-4 w-4 mr-2" />
-                Edit
+                {t('detail.editButton')}
               </Button>
             )}
           </div>
@@ -275,7 +278,7 @@ export default function InvoiceDetail() {
           {canCreateCreditNote && userIsArAdmin && (
             <Button variant="outline" onClick={() => setCreditNoteDialogOpen(true)}>
               <FileMinus className="h-4 w-4 mr-2" />
-              Create Credit Note
+              {t('detail.creditNotes.createButton')}
             </Button>
           )}
 
@@ -286,7 +289,7 @@ export default function InvoiceDetail() {
               className="bg-green-600 hover:bg-green-700"
             >
               <DollarSign className="h-4 w-4 mr-2" />
-              Record Payment
+              {t('detail.payments.recordButton')}
             </Button>
           )}
         </div>
@@ -323,21 +326,25 @@ export default function InvoiceDetail() {
         open={!!deletingCreditNote}
         onClose={() => setDeletingCreditNote(null)}
         onConfirm={handleDeleteCreditNote}
-        title="Cancel Credit Note"
-        description={`Are you sure you want to cancel credit note ${deletingCreditNote?.credit_note_number ?? ''}? It will be marked as cancelled and excluded from outstanding calculations.`}
-        confirmText="Cancel Note"
+        title={t('detail.creditNotes.cancelTitle')}
+        description={t('detail.creditNotes.cancelDescription', {
+          number: deletingCreditNote?.credit_note_number ?? '',
+        })}
+        confirmText={t('detail.creditNotes.cancelConfirm')}
         loading={deleteCreditNoteLoading}
       />
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="overview">{t('detail.tabs.overview')}</TabsTrigger>
           <TabsTrigger value="payments">
-            Payments {invoicePayments.length > 0 && `(${invoicePayments.length})`}
+            {t('detail.tabs.payments')}{' '}
+            {invoicePayments.length > 0 && `(${invoicePayments.length})`}
           </TabsTrigger>
           <TabsTrigger value="credit-notes">
-            Credit Notes {invoiceCreditNotes.length > 0 && `(${invoiceCreditNotes.length})`}
+            {t('detail.tabs.creditNotes')}{' '}
+            {invoiceCreditNotes.length > 0 && `(${invoiceCreditNotes.length})`}
           </TabsTrigger>
         </TabsList>
 
@@ -346,26 +353,40 @@ export default function InvoiceDetail() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Basic Information */}
             <div className="rounded-lg border bg-card p-6 space-y-4">
-              <h2 className="text-lg font-semibold">Basic Information</h2>
+              <h2 className="text-lg font-semibold">{t('detail.overview.basicInfo.title')}</h2>
               <div className="space-y-3 text-sm">
                 <div>
-                  <span className="text-muted-foreground">Invoice Number</span>
+                  <span className="text-muted-foreground">
+                    {t('detail.overview.basicInfo.invoiceNumber')}
+                  </span>
                   <p className="font-medium">{invoice.invoice_number}</p>
                 </div>
                 <div>
-                  <span className="text-muted-foreground">Customer</span>
-                  <p className="font-medium">{customer?.name || 'Unknown'}</p>
+                  <span className="text-muted-foreground">
+                    {t('detail.overview.basicInfo.customer')}
+                  </span>
+                  <p className="font-medium">
+                    {customer?.name || t('invoice-common:common.unknown')}
+                  </p>
                 </div>
                 <div>
-                  <span className="text-muted-foreground">Project</span>
-                  <p className="font-medium">{project?.name || 'Unknown'}</p>
+                  <span className="text-muted-foreground">
+                    {t('detail.overview.basicInfo.project')}
+                  </span>
+                  <p className="font-medium">
+                    {project?.name || t('invoice-common:common.unknown')}
+                  </p>
                 </div>
                 <div>
-                  <span className="text-muted-foreground">Billing Book</span>
+                  <span className="text-muted-foreground">
+                    {t('detail.overview.basicInfo.billingBook')}
+                  </span>
                   <p className="font-medium">{billingBook}</p>
                 </div>
                 <div>
-                  <span className="text-muted-foreground">Team</span>
+                  <span className="text-muted-foreground">
+                    {t('detail.overview.basicInfo.team')}
+                  </span>
                   <p className="font-medium">{teamName}</p>
                 </div>
               </div>
@@ -373,7 +394,7 @@ export default function InvoiceDetail() {
 
             {/* Date Information */}
             <div className="rounded-lg border bg-card p-6 space-y-4">
-              <h2 className="text-lg font-semibold">Date Information</h2>
+              <h2 className="text-lg font-semibold">{t('detail.overview.dateInfo.title')}</h2>
               <div className="space-y-3 text-sm">
                 <div>
                   <span className="text-muted-foreground">Service Month</span>
@@ -490,16 +511,22 @@ export default function InvoiceDetail() {
                       </div>
                     )}
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground dark:text-slate-300">Revised Gross Revenue</span>
+                      <span className="text-muted-foreground dark:text-slate-300">
+                        Revised Gross Revenue
+                      </span>
                       <CurrencyDisplay amount={revisedGrossRevenue} currency={invoice.currency} />
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground dark:text-slate-300">Revised Subtotal Before GST</span>
+                      <span className="text-muted-foreground dark:text-slate-300">
+                        Revised Subtotal Before GST
+                      </span>
                       <CurrencyDisplay amount={revisedTaxableValue} currency={invoice.currency} />
                     </div>
                     {originalGst > 0 && (
                       <div className="flex justify-between">
-                        <span className="text-muted-foreground dark:text-slate-300">Revised GST ({gstPct}%)</span>
+                        <span className="text-muted-foreground dark:text-slate-300">
+                          Revised GST ({gstPct}%)
+                        </span>
                         <CurrencyDisplay amount={revisedGst} currency={invoice.currency} />
                       </div>
                     )}

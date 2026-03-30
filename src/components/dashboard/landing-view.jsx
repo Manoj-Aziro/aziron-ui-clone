@@ -1,6 +1,7 @@
 import { Loader2, Send, Square } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import citySafariIllustration from '@/assets/svg/city-safari.svg';
 import cityIllustration from '@/assets/svg/city.svg';
@@ -49,6 +50,7 @@ function LandingView({
   vaultVariables,
   onVaultCreated,
 }) {
+  const { t } = useTranslation('dashboard');
   const mentionData = (vaultVariables || []).map((vault) => ({
     id: vault.key,
     value: vault.key,
@@ -69,7 +71,9 @@ function LandingView({
     <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-4 lg:px-8">
       <div className="relative z-10 flex w-full max-w-4xl flex-col items-center gap-4 text-center">
         <div className="space-y-4">
-          <h1 className="text-3xl text-foreground">{`Good Day, ${fullName || 'there'}`}</h1>
+          <h1 className="text-3xl text-foreground">
+            {fullName ? t('landingGreeting', { name: fullName }) : t('landingGreetingDefault')}
+          </h1>
         </div>
 
         <form onSubmit={onSubmit} className="w-full max-w-2xl">
@@ -79,11 +83,11 @@ function LandingView({
                 value={inputValue}
                 onChange={onInputChange}
                 onKeyDown={onKeyDown}
-                placeholder="Hi there! I'm your internal AI assistant. How can I make your day easier?"
+                placeholder={t('landingPlaceholder')}
                 className="border-0 bg-transparent text-base text-left placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
                 mentionData={mentionData}
                 mentionTriggers={['/', '{{']}
-                menuHeader="Vault Variables"
+                menuHeader={t('landingVaultVariables')}
                 onVaultCreated={onVaultCreated}
               />
             </div>
@@ -118,7 +122,7 @@ function LandingView({
                 variant="primary"
                 className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0  sm:h-10 sm:w-10"
                 disabled={!isSubmitting && !inputValue.trim()}
-                aria-label={isSubmitting ? 'Stop message' : 'Send message'}
+                aria-label={isSubmitting ? t('landingStopMessage') : t('landingSendMessage')}
               >
                 {isSubmitting ? (
                   <Square className="h-4 w-4" fill="currentColor" />

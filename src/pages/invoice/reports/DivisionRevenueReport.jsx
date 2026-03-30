@@ -1,5 +1,6 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 
 import { fetchInvoices } from '@/redux/slices/invoiceSlice';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
@@ -97,6 +98,7 @@ function RevenueValue({ amount, currency }) {
 
 export default function DivisionRevenueReport() {
   const dispatch = useDispatch();
+  const { t } = useTranslation('invoice-reports');
   const initialFilters = useMemo(() => buildInitialFilters(), []);
   const { filters, setFilter, replaceFilters } = useFilterState(initialFilters);
   const [appliedFilters, setAppliedFilters] = useState(initialFilters);
@@ -245,26 +247,26 @@ export default function DivisionRevenueReport() {
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <InvoicePageHeader
-        title="Month on Month Revenue Report"
-        description="Revenue grouped by customer with project-wise breakdown across the selected month range"
+        title={t('divisionRevenue.title')}
+        description={t('divisionRevenue.description')}
         backHref="/invoice-reports"
-        backLabel="Back to Reports"
+        backLabel={t('common.backToReports')}
         actions={<CsvExportButton data={csvData} filename="month_on_month_revenue_report.csv" />}
       />
 
       <InvoiceFilterCard
         actions={
           <>
-            <Button onClick={handleApplyFilters}>Apply</Button>
+            <Button onClick={handleApplyFilters}>{t('common.apply')}</Button>
             <Button variant="outline" onClick={handleClearFilters}>
-              Clear
+              {t('common.clear')}
             </Button>
           </>
         }
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <label className="text-sm font-medium">From Month</label>
+            <label className="text-sm font-medium">{t('divisionRevenue.fromMonth')}</label>
             <MonthSelect
               value={filters.start_month}
               onChange={(value) => setFilter('start_month', value)}
@@ -272,7 +274,7 @@ export default function DivisionRevenueReport() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">To Month</label>
+            <label className="text-sm font-medium">{t('divisionRevenue.toMonth')}</label>
             <MonthSelect
               value={filters.end_month}
               onChange={(value) => setFilter('end_month', value)}
@@ -283,7 +285,7 @@ export default function DivisionRevenueReport() {
 
       {error ? (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
-          <p className="font-medium">Error loading month on month revenue</p>
+          <p className="font-medium">{t('divisionRevenue.errorTitle')}</p>
           <p className="text-sm text-destructive/80">
             {getErrorMessage(error, 'Failed to load invoice data')}
           </p>
@@ -293,21 +295,19 @@ export default function DivisionRevenueReport() {
       {customerRows.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
-            <EmptyTitle>No revenue data</EmptyTitle>
-            <EmptyDescription>
-              No customer revenue was found for the selected month range.
-            </EmptyDescription>
+            <EmptyTitle>{t('divisionRevenue.emptyTitle')}</EmptyTitle>
+            <EmptyDescription>{t('divisionRevenue.emptyDescription')}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
         <>
           <div className="overflow-hidden rounded-lg border bg-card">
             <div className="grid grid-cols-[minmax(0,1.8fr)_140px_140px_140px_180px] gap-4 border-b bg-muted/40 px-4 py-3 text-sm font-medium text-muted-foreground">
-              <div>Customer</div>
-              <div>Project Count</div>
-              <div>Invoice Count</div>
-              <div className="text-right">Contribution %</div>
-              <div className="text-right">Total Revenue</div>
+              <div>{t('divisionRevenue.customer')}</div>
+              <div>{t('divisionRevenue.projectCount')}</div>
+              <div>{t('divisionRevenue.invoiceCount')}</div>
+              <div className="text-right">{t('divisionRevenue.contributionPercent')}</div>
+              <div className="text-right">{t('divisionRevenue.totalRevenue')}</div>
             </div>
 
             <Accordion type="single" collapsible className="w-full">
@@ -324,7 +324,7 @@ export default function DivisionRevenueReport() {
                           {customer.customerName}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          Expand to view project revenue
+                          {t('divisionRevenue.expandToViewProject')}
                         </p>
                       </div>
                       <div>{customer.projectCount}</div>
@@ -346,10 +346,14 @@ export default function DivisionRevenueReport() {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>Project</TableHead>
-                            <TableHead>Invoice Count</TableHead>
-                            <TableHead className="text-right">Contribution %</TableHead>
-                            <TableHead className="text-right">Revenue</TableHead>
+                            <TableHead>{t('divisionRevenue.project')}</TableHead>
+                            <TableHead>{t('divisionRevenue.invoiceCount')}</TableHead>
+                            <TableHead className="text-right">
+                              {t('divisionRevenue.contributionPercent')}
+                            </TableHead>
+                            <TableHead className="text-right">
+                              {t('divisionRevenue.revenue')}
+                            </TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -380,15 +384,19 @@ export default function DivisionRevenueReport() {
           <div className="rounded-lg border bg-card p-6">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-lg font-semibold text-foreground">Grand Total Revenue</h2>
+                <h2 className="text-lg font-semibold text-foreground">
+                  {t('divisionRevenue.grandTotalRevenue')}
+                </h2>
                 <p className="text-sm text-muted-foreground">
-                  Total revenue across all visible customers for the selected period
+                  {t('divisionRevenue.grandTotalDescription')}
                 </p>
               </div>
               <div className="text-right">
                 <RevenueValue amount={grandTotalRevenue} currency={reportCurrency} />
                 {!reportCurrency && filteredInvoices.length > 0 ? (
-                  <p className="text-xs text-muted-foreground">Mixed currencies</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('divisionRevenue.mixedCurrencies')}
+                  </p>
                 ) : null}
               </div>
             </div>

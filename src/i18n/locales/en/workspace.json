@@ -1,0 +1,9 @@
+{
+  "title": "Pulse IDE",
+  "workspaceLabel": "Workspace",
+  "activeFile": "Active file",
+  "noWorkspaceTitle": "No Workspace Selected",
+  "noWorkspaceDescription": "Select a workspace from the sidebar or create a new one to get started.",
+  "createWorkspace": "Create New Workspace",
+  "workspacesTitle": "Workspaces"
+}

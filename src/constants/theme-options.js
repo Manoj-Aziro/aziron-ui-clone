@@ -42,43 +42,15 @@ export const THEME_COLORS = [
   },
 ];
 
+export const LANGUAGES = [
+  { code: 'en', name: 'English', nativeName: 'English', flag: '🇺🇸' },
+  { code: 'ja', name: 'Japanese', nativeName: '日本語', flag: '🇯🇵' },
+];
+
 export const THEME_COLOR_MAP = THEME_COLORS.reduce((acc, option) => {
   acc[option.id] = option;
   return acc;
 }, {});
-
-export const THEME_MODES = [
-  {
-    id: 'light',
-    name: 'Light',
-    description: 'Bright backgrounds and crisp surfaces.',
-    preview: {
-      background: 'bg-white',
-      barPrimary: 'bg-slate-200',
-      barSecondary: 'bg-slate-100',
-    },
-  },
-  {
-    id: 'dark',
-    name: 'Dark',
-    description: 'Low-light friendly, high-contrast UI.',
-    preview: {
-      background: 'bg-slate-900',
-      barPrimary: 'bg-slate-700',
-      barSecondary: 'bg-slate-600',
-    },
-  },
-  {
-    id: 'system',
-    name: 'System',
-    description: 'Match your device preference automatically.',
-    preview: {
-      background: 'bg-gradient-to-br from-white via-slate-400 to-slate-900',
-      barPrimary: 'bg-white/70',
-      barSecondary: 'bg-white/70',
-    },
-  },
-];
 
 const DEFAULT_LABELS = {
   light: 'Light',

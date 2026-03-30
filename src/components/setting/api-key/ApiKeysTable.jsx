@@ -24,6 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { useTranslation } from 'react-i18next';
 
 // ActionMenu for actions
 function ActionMenu({ row, onView, onAssignUser, onEdit, onDisable, onDelete }) {
@@ -169,6 +170,7 @@ function ApiKeysTable({
 }) {
   const [rowSelection, setRowSelection] = useState({});
   const tableContainerRef = useRef(null);
+  const { t } = useTranslation('settings', { keyPrefix: 'apiKey.table' });
 
   // Use dummy data only when apiKeys is undefined/null (development fallback),
   // but respect an empty array so search/filter can show "no results".
@@ -199,7 +201,7 @@ function ApiKeysTable({
         minSize: 5,
       },
       {
-        header: 'Key Name',
+        header: t('thead.keyName', 'Key Name'),
         accessorKey: 'key_name',
         enableSorting: true,
         size: 4,
@@ -217,7 +219,7 @@ function ApiKeysTable({
         ),
       },
       {
-        header: 'Created On',
+        header: t('thead.createdOn', 'Created On'),
         accessorKey: 'created_at',
         enableSorting: true,
         sortingFn: 'datetime',
@@ -226,7 +228,7 @@ function ApiKeysTable({
         minSize: 120,
       },
       {
-        header: 'Updated On',
+        header: t('thead.updatedOn', 'Updated On'),
         accessorKey: 'updated_at',
         enableSorting: true,
         sortingFn: 'datetime',
@@ -235,7 +237,7 @@ function ApiKeysTable({
         minSize: 120,
       },
       {
-        header: 'Action',
+        header: t('thead.action', 'Action'),
         cell: ({ row }) => (
           <ActionMenu
             row={row}
@@ -297,20 +299,22 @@ function ApiKeysTable({
 
   // Show empty state when there is truly no data
   // (including after filtering/search).
-  if (!loading && tableData.length === 0) {
-    return (
-      <div
-        className="rounded-xl border border-border bg-transparent"
-        style={{
-          minHeight: 'calc(100vh - 280px)',
-        }}
-      >
-        <div className="flex flex-col items-center justify-center py-12">
-          <div className="text-muted-foreground text-sm">No API keys found</div>
-        </div>
-      </div>
-    );
-  }
+  // if (!loading && tableData.length === 0) {
+  //   return (
+  //     <div
+  //       className="rounded-xl border border-border bg-transparent"
+  //       style={{
+  //         minHeight: 'calc(100vh - 280px)',
+  //       }}
+  //     >
+  //       <div className="flex flex-col items-center justify-center py-12">
+  //         <div className="text-muted-foreground text-sm">
+  //           {t('noDataFoundMsg', 'No API keys found')}
+  //         </div>
+  //       </div>
+  //     </div>
+  //   );
+  // }
 
   return (
     <div className="space-y-4">

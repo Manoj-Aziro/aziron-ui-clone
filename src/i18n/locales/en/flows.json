@@ -1,0 +1,80 @@
+{
+  "list": {
+    "title": "Flows",
+    "subtitle": "Create and manage your automation workflows",
+    "noFlows": "No flows found",
+    "createFirst": "Create your first flow to get started",
+    "searchPlaceholder": "Search flows..."
+  },
+  "create": {
+    "title": "Create Flow",
+    "newFlow": "New Flow",
+    "successMessage": "Flow created successfully.",
+    "errorMessage": "Unable to create flow. Please try again.",
+    "button": "Create Flow"
+  },
+  "edit": {
+    "title": "Edit Flow",
+    "successMessage": "Flow updated successfully.",
+    "errorMessage": "Unable to update flow. Please try again.",
+    "unsavedChanges": "You have unsaved changes in this flow."
+  },
+  "details": {
+    "name": "Flow Name",
+    "description": "Description",
+    "status": "Status",
+    "version": "Version",
+    "lastRun": "Last Run",
+    "executions": "Executions",
+    "createdAt": "Created At",
+    "updatedAt": "Updated At"
+  },
+  "actions": {
+    "createFlow": "Create Flow",
+    "editFlow": "Edit Flow",
+    "deleteFlow": "Delete Flow",
+    "duplicateFlow": "Duplicate Flow",
+    "runFlow": "Run Flow",
+    "stopFlow": "Stop Flow",
+    "viewExecutions": "View Executions",
+    "viewVersions": "View Versions",
+    "exportFlow": "Export Flow",
+    "importFlow": "Import Flow"
+  },
+  "builder": {
+    "addNode": "Add Node",
+    "deleteNode": "Delete Node",
+    "connectNodes": "Connect Nodes",
+    "saveFlow": "Save Flow",
+    "runFlow": "Run Flow",
+    "nodes": "Nodes",
+    "edges": "Connections",
+    "canvas": "Canvas",
+    "zoom": "Zoom",
+    "fit": "Fit to Screen"
+  },
+  "execution": {
+    "running": "Running...",
+    "completed": "Completed",
+    "failed": "Failed",
+    "cancelled": "Cancelled",
+    "viewLogs": "View Logs",
+    "viewDetails": "View Details",
+    "duration": "Duration",
+    "startTime": "Start Time",
+    "endTime": "End Time"
+  },
+  "validation": {
+    "nameRequired": "Flow name is required",
+    "invalidFlow": "Flow configuration is invalid",
+    "noNodes": "Flow must have at least one node"
+  },
+  "card": {
+    "execute": "Execute",
+    "delete": "Delete",
+    "updated": "Updated",
+    "stepsCount": "{{count}} steps",
+    "startNode": "Start Node"
+  },
+  "moreOptions": "More options"
+}

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import { Download } from 'lucide-react';
 import {
   LineChart,
@@ -48,6 +49,7 @@ const INITIAL_PAYMENT_TRENDS_FILTERS = {
 
 export default function PaymentTrends() {
   const dispatch = useDispatch();
+  const { t } = useTranslation('invoice-reports');
   const { paymentTrends, loading } = useSelector((state) => state.report);
   const [sorting, setSorting] = useState([]);
   const { filters, setFilter, replaceFilters } = useFilterState(INITIAL_PAYMENT_TRENDS_FILTERS);
@@ -69,7 +71,7 @@ export default function PaymentTrends() {
 
   const handleExport = () => {
     // TODO: Implement CSV export
-    toast.info('Export feature coming soon');
+    toast.info(t('paymentTrends.exportComingSoon'));
   };
 
   const trendsData = Array.isArray(paymentTrends?.data)
@@ -101,20 +103,20 @@ export default function PaymentTrends() {
 
   const columns = [
     columnHelper.accessor('period', {
-      header: 'Month',
+      header: t('paymentTrends.month'),
       cell: (info) => <span className="font-medium">{info.getValue()}</span>,
     }),
     columnHelper.accessor('total_payments', {
-      header: '# of Payments',
+      header: t('paymentTrends.numberOfPayments'),
       cell: (info) => <span className="text-center w-full block">{info.getValue()}</span>,
     }),
     columnHelper.accessor('total_amount', {
-      header: 'Total Amount',
+      header: t('paymentTrends.totalAmount'),
       cell: (info) => <CurrencyDisplay amount={info.getValue()} currency="INR" />,
     }),
     columnHelper.display({
       id: 'average',
-      header: 'Average Payment',
+      header: t('paymentTrends.averagePayment'),
       cell: (props) => {
         const avg =
           props.row.original.total_payments > 0
@@ -147,14 +149,14 @@ export default function PaymentTrends() {
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <InvoicePageHeader
-        title="Payment Trends"
-        description="Visualize payment collection trends over time"
+        title={t('paymentTrends.title')}
+        description={t('paymentTrends.description')}
         backHref="/invoice-reports"
-        backLabel="Back to Reports"
+        backLabel={t('common.backToReports')}
         actions={
           <Button variant="outline" onClick={handleExport}>
             <Download className="h-4 w-4 mr-2" />
-            Export CSV
+            {t('common.exportCsv')}
           </Button>
         }
       />
@@ -162,16 +164,16 @@ export default function PaymentTrends() {
       <InvoiceFilterCard
         actions={
           <>
-            <Button onClick={handleApplyFilters}>Apply Filters</Button>
+            <Button onClick={handleApplyFilters}>{t('common.applyFilters')}</Button>
             <Button variant="outline" onClick={handleClearFilters}>
-              Clear
+              {t('common.clear')}
             </Button>
           </>
         }
       >
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="space-y-2">
-            <label className="text-sm font-medium">Date From</label>
+            <label className="text-sm font-medium">{t('paymentTrends.dateFrom')}</label>
             <Input
               type="date"
               value={filters.date_from}
@@ -180,7 +182,7 @@ export default function PaymentTrends() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">Date To</label>
+            <label className="text-sm font-medium">{t('paymentTrends.dateTo')}</label>
             <Input
               type="date"
               value={filters.date_to}
@@ -192,9 +194,12 @@ export default function PaymentTrends() {
 
       <ReportMetricCards
         items={[
-          { label: 'Total Payments', value: totalPayments },
-          { label: 'Total Amount', value: `₹${totalAmount.toLocaleString()}` },
-          { label: 'Average Payment', value: `₹${averagePayment.toLocaleString()}` },
+          { label: t('paymentTrends.totalPayments'), value: totalPayments },
+          { label: t('paymentTrends.totalAmount'), value: `₹${totalAmount.toLocaleString()}` },
+          {
+            label: t('paymentTrends.averagePayment'),
+            value: `₹${averagePayment.toLocaleString()}`,
+          },
         ]}
       />
 
@@ -202,16 +207,18 @@ export default function PaymentTrends() {
       {trendsData.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
-            <EmptyTitle>No payment data</EmptyTitle>
-            <EmptyDescription>No payment data available for the selected period</EmptyDescription>
+            <EmptyTitle>{t('paymentTrends.emptyTitle')}</EmptyTitle>
+            <EmptyDescription>{t('paymentTrends.emptyDescription')}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
         <>
           <div className="rounded-lg border bg-card p-6 space-y-4">
             <div>
-              <h2 className="text-lg font-semibold">Payment Trend</h2>
-              <p className="text-sm text-muted-foreground">Payments received over time</p>
+              <h2 className="text-lg font-semibold">{t('paymentTrends.paymentTrend')}</h2>
+              <p className="text-sm text-muted-foreground">
+                {t('paymentTrends.paymentsReceivedOverTime')}
+              </p>
             </div>
             <ResponsiveContainer width="100%" height={320}>
               <LineChart data={trendsData}>
@@ -239,8 +246,10 @@ export default function PaymentTrends() {
           {/* Detailed Table */}
           <div className="rounded-lg border bg-card p-6 space-y-4">
             <div>
-              <h2 className="text-lg font-semibold">Monthly Breakdown</h2>
-              <p className="text-sm text-muted-foreground">Detailed payment information by month</p>
+              <h2 className="text-lg font-semibold">{t('paymentTrends.monthlyBreakdown')}</h2>
+              <p className="text-sm text-muted-foreground">
+                {t('paymentTrends.detailedPaymentInfo')}
+              </p>
             </div>
 
             <Table>

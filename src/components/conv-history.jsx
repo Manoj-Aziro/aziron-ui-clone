@@ -5,10 +5,11 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, History } from 'lucide-react';
 import { useDispatch } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useAgentSidebar } from './app-layout';
+import { useTranslation } from 'react-i18next';
 import StateRenderer from './state-renderer';
 import {
   SidebarGroup,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -18,8 +19,10 @@ import {
   useSidebar,
 } from './ui/sidebar';
 import { getAndProcessConvHistory, handleHistorySelect } from '@/lib/conv-hist-utils';
+import { useAgentSidebar } from './app-layout/useAgentSidebar';
 
 export default function ConvHistory() {
+  const { t } = useTranslation('common');
   const dispatch = useDispatch();
 
   const { selectAgent } = useAgentSidebar();
@@ -73,13 +76,18 @@ export default function ConvHistory() {
 
   return (
     <SidebarGroup className={cn('p-0')}>
+      <SidebarGroupLabel>{t('history.title')}</SidebarGroupLabel>
+
       <SidebarMenu>
         <Collapsible asChild defaultOpen={false} className="group/collapsible">
           <SidebarMenuItem>
             <CollapsibleTrigger asChild>
-              <SidebarMenuButton tooltip="Recent Conversations">
+              <SidebarMenuButton
+                tooltip={t('history.recentConversations')}
+                onClick={handleCollapsedClick}
+              >
                 <History />
-                <span>Recent</span>
+                <span>{t('history.recentConversations')}</span>
                 <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
               </SidebarMenuButton>
             </CollapsibleTrigger>
