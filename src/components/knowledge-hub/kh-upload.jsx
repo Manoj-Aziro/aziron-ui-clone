@@ -7,15 +7,26 @@ import { CloudUpload, Upload } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import DropZone from '../drop-zone';
 import { handleInput } from './utils/form-utils';
+import { DialogTitle, DialogDescription } from '../ui/dialog';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 import { useTranslation } from 'react-i18next';
 
 export function KHubUpload() {
   const dispatch = useDispatch();
-  const { tableData, fileValidationError } = useSelector((state) => state.kHub);
+  const { tableData, fileValidationError, isModalOpen: mode } = useSelector((state) => state.kHub);
   const { t } = useTranslation('knowledgeHub', { keyPrefix: 'upload' });
-
   return (
     <div className="flex flex-col gap-2 px-6">
+      {mode === FILE_UPLOAD_MODE.ADD && (
+        <>
+          <DialogTitle>Create Knowledge Hub</DialogTitle>
+          <DialogDescription>
+            Store the files and knowledge your AI agents will use for answering questions,
+            reasoning, and workflows.
+          </DialogDescription>
+        </>
+      )}
+
       <div className="py-14">
         <main className="md:flex gap-2 ">
           <DropZone

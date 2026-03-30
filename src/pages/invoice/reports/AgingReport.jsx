@@ -35,6 +35,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { DataTablePagination } from '@/components/ui/pagination';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import CsvExportButton from '@/components/ui/CSVExportButton';
+import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 
 const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
@@ -165,24 +166,26 @@ export default function AgingReport() {
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-semibold">{t('aging.title')}</h1>
-          <p className="text-muted-foreground mt-1">{t('aging.description')}</p>
-        </div>
-        <div className="flex gap-2 items-center">
-          <CurrencySelector
-            value={filters.currency}
-            onChange={(value) => {
-              setSelectedCurrency(value);
-              const nextFilters = { ...filters, currency: value };
-              setFilters(nextFilters);
-              fetchReportData(nextFilters, viewMode, agingPagination);
-            }}
-          />
-          <CsvExportButton data={csvData} filename="aging_report.csv" />
-        </div>
-      </header>
+      <InvoicePageHeader
+        title={t('aging.title')}
+        description={t('aging.description')}
+        backHref="/invoice-reports"
+        backLabel="Back to Reports"
+        actions={
+          <div className="flex items-center gap-2">
+            <CurrencySelector
+              value={filters.currency}
+              onChange={(value) => {
+                setSelectedCurrency(value);
+                const nextFilters = { ...filters, currency: value };
+                setFilters(nextFilters);
+                fetchReportData(nextFilters, viewMode, agingPagination);
+              }}
+            />
+            <CsvExportButton data={csvData} filename="aging_report.csv" />
+          </div>
+        }
+      />
 
       {/* Filters */}
       <Card>
@@ -364,11 +367,11 @@ function SummaryView({ data, loading, currency = 'USD', t }) {
               <TableHeader>
                 <TableRow>
                   <TableHead>{t('aging.agingPeriod')}</TableHead>
-                  <TableHead className="text-right">{t('aging.invoiceCount')}</TableHead>
+                  <TableHead>{t('aging.invoiceCount')}</TableHead>
                   <TableHead className="text-right">
                     {t('aging.totalAmount', { currency: reportCurrency })}
                   </TableHead>
-                  <TableHead className="text-right">{t('aging.percentOfTotal')}</TableHead>
+                  <TableHead>{t('aging.percentOfTotal')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -382,7 +385,7 @@ function SummaryView({ data, loading, currency = 'USD', t }) {
                     return (
                       <TableRow key={index}>
                         <TableCell className="font-medium">{bucket.bucket}</TableCell>
-                        <TableCell className="text-right">{bucket.count}</TableCell>
+                        <TableCell>{bucket.count}</TableCell>
                         <TableCell className="text-right">
                           {formatCurrency(bucket.total_amount || 0, reportCurrency)}
                         </TableCell>

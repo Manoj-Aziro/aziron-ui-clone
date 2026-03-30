@@ -138,16 +138,16 @@ export default function Payments() {
 
   const columns = [
     columnHelper.accessor('payment_date', {
-      header: () => <div className="w-[120px]">Date</div>,
+      header: () => <div>Date</div>,
       cell: (info) => <DateDisplay date={info.getValue()} />,
     }),
     columnHelper.accessor('reference_number', {
-      header: () => <div className="w-[140px]">Reference #</div>,
+      header: () => <div>Reference #</div>,
       cell: (info) => <span className="font-medium">{info.getValue() || '-'}</span>,
     }),
     columnHelper.display({
       id: 'customer',
-      header: () => <div className="w-[260px]">Customer</div>,
+      header: () => <div>Customer</div>,
       cell: (info) => (
         <span className="block truncate text-muted-foreground">
           {getPaymentCustomerName(info.row.original)}
@@ -156,7 +156,7 @@ export default function Payments() {
     }),
     columnHelper.display({
       id: 'invoice_number',
-      header: () => <div className="w-[140px]">Invoice #</div>,
+      header: () => <div>Invoice #</div>,
       cell: (info) => {
         const payment = info.row.original;
         const normalizedInvoiceId = getPaymentInvoiceId(payment);
@@ -176,9 +176,9 @@ export default function Payments() {
       },
     }),
     columnHelper.accessor('payment_amount', {
-      header: () => <div className="w-[140px] text-right">Amount</div>,
+      header: () => <div className="text-center">Amount</div>,
       cell: (info) => (
-        <div className="text-right">
+        <div className="text-center">
           <CurrencyDisplay
             amount={info.getValue()}
             currency={getPaymentCurrency(info.row.original)}
@@ -187,7 +187,7 @@ export default function Payments() {
       ),
     }),
     columnHelper.accessor('payment_method', {
-      header: () => <div className="w-[150px] text-center">Method</div>,
+      header: () => <div className="text-center">Method</div>,
       cell: (info) => (
         <div className="flex justify-center">
           <PaymentMethodBadge method={info.getValue()} />

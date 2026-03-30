@@ -15,8 +15,14 @@ import { useTranslation } from 'react-i18next';
 
 export default function KhubForm() {
   const dispatch = useDispatch();
-  const { tableData, resource, isLoading, isModalOpen: mode } = useSelector((state) => state.kHub);
   const { t } = useTranslation('knowledgeHub', { keyPrefix: 'form' });
+  const {
+    tableData,
+    resource,
+    isLoading,
+    isModalOpen: mode,
+    tabValue,
+  } = useSelector((state) => state.kHub);
 
   const [formErrors, setFormErrors] = useState({
     nameErr: '',
@@ -64,7 +70,9 @@ export default function KhubForm() {
             type="button"
             className="flex items-center justify-center gap-1"
             onClick={() => {
-              dispatch(setTabValue(tabsList[2].val));
+              const currentTabIndex = tabsList.findIndex((tab) => tab.val === tabValue);
+              const previousTabIndex = currentTabIndex > 0 ? currentTabIndex - 1 : 0;
+              dispatch(setTabValue(tabsList[previousTabIndex].val));
             }}
           >
             <ArrowLeft size={16} strokeWidth={3} className="mt-0.5" />

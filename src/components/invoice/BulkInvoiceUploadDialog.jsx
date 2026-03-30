@@ -69,16 +69,30 @@ async function parseErrorPayload(blob) {
     }
   }
 
+  // Detect whether the CSV has the "Status" column (6-column format) or the legacy 5-column format
+  const hasStatusCol = header.includes('status');
+
   return {
     rows: lines.slice(1).map((line) => {
       // Split on comma but respect quoted fields
       const cols = line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);
       const clean = (s) => (s ?? '').replace(/^"|"$/g, '').trim();
+      if (hasStatusCol) {
+        return {
+          row: clean(cols[0]),
+          invoiceNumber: clean(cols[1]),
+          customer: clean(cols[2]),
+          project: clean(cols[3]),
+          status: clean(cols[4]),   // 'failed' | 'skipped'
+          errors: clean(cols[5]),
+        };
+      }
       return {
         row: clean(cols[0]),
         invoiceNumber: clean(cols[1]),
         customer: clean(cols[2]),
         project: clean(cols[3]),
+        status: 'failed',
         errors: clean(cols[4]),
       };
     }),
@@ -194,7 +208,8 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
               stopPolling();
               setPhase('done');
 
-              if (status.status === 'completed' && !status.has_errors) {
+              const hasSkipped = (status.progress?.skipped ?? 0) > 0;
+              if (status.status === 'completed' && !status.has_errors && !hasSkipped) {
                 toast.success(
                   `Bulk upload complete — ${status.created_invoice_count} invoice(s) created.`
                 );
@@ -203,6 +218,9 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
                 const hasErrorDetails = await loadErrorDetails(jobId);
                 if (!hasErrorDetails && status.error_message?.trim()) {
                   setUploadError(status.error_message.trim());
+                }
+                if (status.status === 'completed' && !status.has_errors && hasSkipped) {
+                  onSuccess?.();
                 }
               }
             } else {
@@ -245,13 +263,15 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
   const isDone = phase === 'done';
   const progress = jobStatus?.progress;
   const hasErrors = jobStatus?.has_errors;
-  const createdCount = Math.max(progress?.succeeded ?? 0, jobStatus?.created_invoice_count ?? 0);
-  const showDetailedErrors = isDone && (hasErrors || errorRows.length > 0);
+  const createdCount = progress?.succeeded ?? jobStatus?.created_invoice_count ?? 0;
+  const failedRows = errorRows.filter((r) => r.status !== 'skipped');
+  const skippedRows = errorRows.filter((r) => r.status === 'skipped');
+  const showDetailedErrors = isDone && (hasErrors || failedRows.length > 0);
   const isSystemFailure = isDone && jobStatus?.status === 'failed' && !showDetailedErrors;
 
   // Wider dialog when showing error table
   const dialogWidth =
-    showDetailedErrors && errorRows.length > 0 ? 'sm:max-w-3xl' : 'sm:max-w-[500px]';
+    showDetailedErrors && failedRows.length > 0 ? 'sm:max-w-3xl' : 'sm:max-w-[500px]';
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -391,20 +411,32 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
                     <div className="flex-1 text-sm text-foreground">
                       <span className="font-medium">Completed with errors — </span>
                       <span className="text-muted-foreground">
-                        {createdCount} created, {progress?.failed ?? errorRows.length} failed
+                        {createdCount} created, {progress?.failed ?? failedRows.length} failed
+                        {skippedRows.length > 0 && `, ${skippedRows.length} skipped`}
                       </span>
                     </div>
                   </div>
 
-                  {uploadError && errorRows.length === 0 && (
+                  {/* Skipped invoices warning */}
+                  {skippedRows.length > 0 && (
+                    <div className="flex items-start gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                      <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5 text-amber-500" />
+                      <span>
+                        <span className="font-medium">{skippedRows.length} invoice(s) already exist</span> and were skipped:{' '}
+                        {skippedRows.map((r) => r.invoiceNumber).filter(Boolean).join(', ')}
+                      </span>
+                    </div>
+                  )}
+
+                  {uploadError && failedRows.length === 0 && (
                     <Alert variant="destructive">
                       <AlertCircle className="h-4 w-4" />
                       <AlertDescription>{uploadError}</AlertDescription>
                     </Alert>
                   )}
 
-                  {/* Error rows table */}
-                  {errorRows.length > 0 && (
+                  {/* Failed rows table */}
+                  {failedRows.length > 0 && (
                     <div className="rounded-md border overflow-hidden">
                       <div className="max-h-72 overflow-y-auto">
                         <Table>
@@ -418,7 +450,7 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
                             </TableRow>
                           </TableHeader>
                           <TableBody>
-                            {errorRows.map((row, i) => (
+                            {failedRows.map((row, i) => (
                               <TableRow key={i}>
                                 <TableCell className="text-muted-foreground">{row.row}</TableCell>
                                 <TableCell>
@@ -466,6 +498,15 @@ export function BulkInvoiceUploadDialog({ open, onOpenChange, onSuccess }) {
                       {createdCount} invoice(s) created successfully
                     </p>
                   </div>
+                  {skippedRows.length > 0 && (
+                    <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 text-left w-full">
+                      <AlertCircle className="h-4 w-4 flex-shrink-0 mt-0.5 text-amber-500" />
+                      <span>
+                        <span className="font-medium">{skippedRows.length} invoice(s) already exist</span> and were skipped:{' '}
+                        {skippedRows.map((r) => r.invoiceNumber).filter(Boolean).join(', ')}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

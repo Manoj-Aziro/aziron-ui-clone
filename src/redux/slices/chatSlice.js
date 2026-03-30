@@ -308,6 +308,7 @@ export const convertFilesToBase64 = createAsyncThunk(
             data: base64Data,
             uploadStatus: 'completed',
             uploadProgress: 100,
+            fileRefId: f.fileRefId, // Keep fileRefId for accessing File object from registry
           };
         } catch {
           return {
@@ -335,8 +336,13 @@ export const uploadAgentFiles = createAsyncThunk(
         return rejectWithValue({ agentId, error: 'Agent not found' });
       }
 
-      // Import file upload service dynamically
+      // Import file upload service and preview generator dynamically
       const fileUploadService = await import('@/services/fileUploadService');
+      const { generateFilePreview } = await import('@/lib/filePreviewGenerator');
+
+      // Generate previews for all files before upload
+      const previewPromises = files.map((file) => generateFilePreview(file));
+      const previews = await Promise.all(previewPromises);
 
       // Create simple file info for result mapping (files already registered in pending reducer)
       const fileEntries = files.map((file, index) => ({
@@ -344,6 +350,7 @@ export const uploadAgentFiles = createAsyncThunk(
         size: file.size,
         type: file.type,
         index,
+        preview: previews[index], // Store preview data
       }));
 
       // Real-time upload progress tracking using axios onUploadProgress
@@ -398,6 +405,7 @@ export const uploadAgentFiles = createAsyncThunk(
           fileMetadataId: result.file_metadata_id,
           progress: 100,
           error: result?.status !== 'uploaded' ? 'Upload failed' : null,
+          preview: entry.preview, // Include preview data from generation
         };
       });
 
@@ -1692,6 +1700,7 @@ const chatSlice = createSlice({
               uploadStatus: 'completed',
               uploadProgress: 100,
               fileRefId: f.fileRefId, // Keep fileRefId for lazy loading
+              preview: f.preview, // Include preview data for sent messages
             }));
         }
 
@@ -1721,17 +1730,19 @@ const chatSlice = createSlice({
         // Clear the upload message ID tracking
         agentState.currentUploadMessageId = null;
 
-        // Clean up file registry now that message was successfully sent
-        if (
-          agentState.lastUploadedFilesSnapshot &&
-          agentState.lastUploadedFilesSnapshot.length > 0
-        ) {
-          agentState.lastUploadedFilesSnapshot.forEach((file) => {
-            if (file.fileRefId) {
-              fileRegistry.remove(file.fileRefId);
-            }
-          });
-        }
+        // Keep files in registry for preview in sent messages
+        // Files will be automatically cleaned up when needed (e.g., on page refresh)
+        // This allows FilePreviewThumbnail to work for sent messages
+        // if (
+        //   agentState.lastUploadedFilesSnapshot &&
+        //   agentState.lastUploadedFilesSnapshot.length > 0
+        // ) {
+        //   agentState.lastUploadedFilesSnapshot.forEach((file) => {
+        //     if (file.fileRefId) {
+        //       fileRegistry.remove(file.fileRefId);
+        //     }
+        //   });
+        // }
 
         // Clear the snapshot since message was successful
         agentState.lastUploadedFilesSnapshot = [];
@@ -1923,6 +1934,7 @@ const chatSlice = createSlice({
               fileMetadataId: uploadedFile.fileMetadataId,
               progress: 100,
               error: uploadedFile.error,
+              preview: uploadedFile.preview, // Store preview data
               // fileRefId is already set from pending reducer
             };
           }
