@@ -16,8 +16,10 @@ import ToolSelector from './tool-selector';
 import LoadingMessage from '../LoadingMessage';
 
 // Walks the messages array and collapses consecutive stream-event messages into
-// grouped accordion items inline, preserving the arrival order of all entries.
-// Returns a mixed array of regular messages and accordion group descriptors.
+// grouped accordion items inline. Regular messages (user/assistant) are emitted
+// in exact arrival order. Within each stream-event block, REASONING is emitted
+// before TOOL_CALL groups (matching agent chat ordering), with tool groups in
+// consecutive execution order. Returns a mixed array of messages and group descriptors.
 function processMessagesForRender(messages) {
   const result = [];
   let i = 0;
