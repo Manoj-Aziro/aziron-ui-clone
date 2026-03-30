@@ -455,29 +455,37 @@ export default function ReceivablesReport() {
       </div>
 
       {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Total Revenue ({reportCurrency})</p>
-          <div className="mt-2 text-3xl font-bold">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-6">
+        <div className="rounded-lg border bg-card p-5 xl:col-span-2">
+          <p className="text-sm font-medium text-muted-foreground whitespace-nowrap">
+            Total Revenue ({reportCurrency})
+          </p>
+          <div className="mt-2 text-2xl font-bold sm:text-3xl">
             <CurrencyDisplay amount={totalRevenue} currency={reportCurrency} />
           </div>
         </div>
 
-        <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Total Outstanding ({reportCurrency})</p>
-          <div className="mt-2 text-3xl font-bold">
+        <div className="rounded-lg border bg-card p-5 xl:col-span-2">
+          <p className="text-sm font-medium text-muted-foreground whitespace-nowrap">
+            Total Outstanding ({reportCurrency})
+          </p>
+          <div className="mt-2 text-2xl font-bold sm:text-3xl">
             <CurrencyDisplay amount={totalOutstanding} currency={reportCurrency} />
           </div>
         </div>
 
-        <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Total Customers</p>
-          <p className="text-3xl font-bold mt-2">{receivablesData.length}</p>
+        <div className="rounded-lg border bg-card p-5 xl:col-span-1">
+          <p className="text-sm font-medium text-muted-foreground whitespace-nowrap">
+            Total Customers
+          </p>
+          <p className="mt-2 text-2xl font-bold sm:text-3xl">{receivablesData.length}</p>
         </div>
 
-        <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Total Invoices</p>
-          <p className="text-3xl font-bold mt-2">{totalInvoices}</p>
+        <div className="rounded-lg border bg-card p-5 xl:col-span-1">
+          <p className="text-sm font-medium text-muted-foreground whitespace-nowrap">
+            Total Invoices
+          </p>
+          <p className="mt-2 text-2xl font-bold sm:text-3xl">{totalInvoices}</p>
         </div>
       </div>
 
@@ -495,57 +503,59 @@ export default function ReceivablesReport() {
         </Empty>
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
-          <div className="grid grid-cols-[minmax(0,1.8fr)_140px_180px_180px_180px] gap-4 border-b bg-muted/40 px-4 py-3 text-sm font-medium text-muted-foreground">
-            <div>Customer</div>
-            <div className="text-center">Invoice Count</div>
-            <div className="text-center">Oldest Invoice</div>
-            <div className="text-right">Outstanding</div>
-            <div className="text-right">Revenue</div>
-          </div>
+          <div className="overflow-x-auto">
+            <div className="min-w-[900px] md:min-w-[1100px]">
+              <div className="grid grid-cols-[minmax(0,2.2fr)_minmax(140px,0.8fr)_minmax(180px,1fr)_minmax(180px,1fr)_minmax(180px,1fr)] gap-4 border-b bg-muted/40 px-4 py-3 text-sm font-medium text-muted-foreground">
+                <div>Customer</div>
+                <div className="text-center">Invoice Count</div>
+                <div className="text-center">Oldest Invoice</div>
+                <div className="text-right">Outstanding</div>
+                <div className="text-right">Revenue</div>
+              </div>
 
-          <Accordion type="single" collapsible className="w-full">
-            {receivablesData.map((customer, index) => (
-              <AccordionItem
-                key={customer.customer_id || `customer-${index}`}
-                value={customer.customer_id || `customer-${index}`}
-                className="border-b last:border-b-0"
-              >
-                <AccordionTrigger className="px-4 py-0 hover:no-underline">
-                  <div className="grid flex-1 grid-cols-[minmax(0,1.8fr)_140px_180px_180px_180px] items-center gap-4 py-4 text-left text-sm">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-foreground">
-                        {customer.customer_name}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Expand to view invoice details
-                      </p>
-                    </div>
-                    <div className="text-center">{customer.total_invoices}</div>
-                    <div className="text-center">
-                      {customer.oldest_invoice_date ? (
-                        <DateDisplay date={customer.oldest_invoice_date} />
-                      ) : (
-                        '-'
-                      )}
-                    </div>
-                    <div className="text-right">
-                      <CurrencyDisplay
-                        amount={customer.total_outstanding}
-                        currency={customer.currency || reportCurrency}
-                      />
-                    </div>
-                    <div className="text-right">
-                      <CurrencyDisplay
-                        amount={customer.total_revenue}
-                        currency={customer.currency || reportCurrency}
-                      />
-                    </div>
-                  </div>
-                </AccordionTrigger>
+              <Accordion type="single" collapsible className="w-full">
+                {receivablesData.map((customer, index) => (
+                  <AccordionItem
+                    key={customer.customer_id || `customer-${index}`}
+                    value={customer.customer_id || `customer-${index}`}
+                    className="border-b last:border-b-0"
+                  >
+                    <AccordionTrigger className="px-4 py-0 hover:no-underline">
+                      <div className="grid flex-1 grid-cols-[minmax(0,2.2fr)_minmax(140px,0.8fr)_minmax(180px,1fr)_minmax(180px,1fr)_minmax(180px,1fr)] items-center gap-4 py-4 text-left text-sm">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-foreground">
+                            {customer.customer_name}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            Expand to view invoice details
+                          </p>
+                        </div>
+                        <div className="text-center">{customer.total_invoices}</div>
+                        <div className="text-center">
+                          {customer.oldest_invoice_date ? (
+                            <DateDisplay date={customer.oldest_invoice_date} />
+                          ) : (
+                            '-'
+                          )}
+                        </div>
+                        <div className="text-right">
+                          <CurrencyDisplay
+                            amount={customer.total_outstanding}
+                            currency={customer.currency || reportCurrency}
+                          />
+                        </div>
+                        <div className="text-right">
+                          <CurrencyDisplay
+                            amount={customer.total_revenue}
+                            currency={customer.currency || reportCurrency}
+                          />
+                        </div>
+                      </div>
+                    </AccordionTrigger>
 
-                <AccordionContent className="px-4 pb-4">
-                  <div className="rounded-md border bg-background">
-                    <Table>
+                    <AccordionContent className="px-4 pb-4">
+                      <div className="rounded-md border bg-background">
+                        <Table>
                       <TableHeader>
                         <TableRow>
                           <TableHead>Invoice #</TableHead>
@@ -633,12 +643,14 @@ export default function ReceivablesReport() {
                           </TableRow>
                         )}
                       </TableBody>
-                    </Table>
-                  </div>
-                </AccordionContent>
-              </AccordionItem>
-            ))}
-          </Accordion>
+                        </Table>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                ))}
+              </Accordion>
+            </div>
+          </div>
         </div>
       )}
     </section>
