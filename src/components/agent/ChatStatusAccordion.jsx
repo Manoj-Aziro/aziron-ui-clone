@@ -94,7 +94,9 @@ export function ChatStatusAccordion({
                           <Check className="h-2 w-2 text-background stroke-[3.5]" />
                         </div>
                       </div>
-                      {<div className="w-[0.5px] flex-1 min-h-3 bg-primary" />}
+                      {index < steps.length - 1 && (
+                        <div className="w-[0.5px] flex-1 min-h-3 bg-primary" />
+                      )}
                     </div>
                     {/* Step content */}
                     <div className="text-sm leading-relaxed pb-6 min-w-0 flex-1">
