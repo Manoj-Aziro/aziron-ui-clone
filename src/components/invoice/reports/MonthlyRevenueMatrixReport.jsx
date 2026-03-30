@@ -1,8 +1,16 @@
 import PropTypes from 'prop-types';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { ChevronsUpDown, Search, ChevronDown } from 'lucide-react';
+import {
+  ChevronsUpDown,
+  Search,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { BILLING_BOOK_OPTIONS } from '@/constants';
@@ -33,6 +41,21 @@ import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { MonthSelect } from '@/components/invoice/MonthSelect';
 import { ReportMetricCards } from '@/components/invoice/reports/ReportMetricCards';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 import { useFilterState } from '@/hooks/useFilterState';
 import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
@@ -53,6 +76,9 @@ const buildInitialFilters = () => ({
 
 const toTrimmedText = (value) => String(value ?? '').trim();
 const normalizeSearchText = (value) => toTrimmedText(value).toLowerCase();
+
+const DETAIL_MODAL_PAGE_SIZE_OPTIONS = [5, 10, 20];
+const DEFAULT_DETAIL_PAGE_SIZE = 5;
 
 const toFiniteNumber = (value) => {
   const parsed = Number(value);
@@ -403,6 +429,9 @@ export function MonthlyRevenueMatrixReport({
   const [detailError, setDetailError] = useState('');
   const [detailInvoices, setDetailInvoices] = useState([]);
   const [detailMeta, setDetailMeta] = useState({ heading: '', subheading: '' });
+  const [detailDialogOpen, setDetailDialogOpen] = useState(false);
+  const [detailPage, setDetailPage] = useState(1);
+  const [detailPageSize, setDetailPageSize] = useState(DEFAULT_DETAIL_PAGE_SIZE);
 
   const isMonthRangeInvalid = useMemo(() => {
     const normalizedStart = normalizeMonthValue(filters.start_month);
@@ -441,6 +470,9 @@ export function MonthlyRevenueMatrixReport({
     setDetailInvoices([]);
     setDetailError('');
     setDetailMeta({ heading: '', subheading: '' });
+    setDetailDialogOpen(false);
+    setDetailLoading(false);
+    setDetailPage(1);
   }, [reportPayload]);
 
   const getAllowedCustomerIdsForBillingBooks = (billingBooks, customerIds) => {
@@ -697,7 +729,8 @@ export function MonthlyRevenueMatrixReport({
     const rowKey = row.id;
 
     // Toggle off if the same row is clicked again and not currently loading
-    if (detailRowKey === rowKey && !detailLoading) {
+    if (detailDialogOpen && detailRowKey === rowKey && !detailLoading) {
+      setDetailDialogOpen(false);
       setDetailRowKey(null);
       setDetailInvoices([]);
       setDetailError('');
@@ -717,9 +750,11 @@ export function MonthlyRevenueMatrixReport({
         : '';
 
     setDetailRowKey(rowKey);
+    setDetailDialogOpen(true);
     setDetailLoading(true);
     setDetailError('');
     setDetailInvoices([]);
+    setDetailPage(1);
     setDetailMeta({
       heading: isCustomerMode
         ? `Invoices for ${row.customerName}`
@@ -750,6 +785,36 @@ export function MonthlyRevenueMatrixReport({
       setDetailLoading(false);
     }
   };
+
+  const handleDetailDialogOpenChange = (open) => {
+    if (!open) {
+      setDetailDialogOpen(false);
+      setDetailRowKey(null);
+      setDetailInvoices([]);
+      setDetailError('');
+      setDetailMeta({ heading: '', subheading: '' });
+      setDetailLoading(false);
+      setDetailPage(1);
+    }
+  };
+
+  const handleDetailPageSizeChange = (nextSize) => {
+    setDetailPageSize(Number(nextSize) || DEFAULT_DETAIL_PAGE_SIZE);
+    setDetailPage(1);
+  };
+
+  useEffect(() => {
+    if (detailInvoices.length === 0) {
+      setDetailPage(1);
+      return;
+    }
+
+    setDetailPage((current) => {
+      const effectivePageSize = detailPageSize || DEFAULT_DETAIL_PAGE_SIZE;
+      const maxPage = Math.max(1, Math.ceil(detailInvoices.length / effectivePageSize));
+      return Math.min(current, maxPage);
+    });
+  }, [detailInvoices.length, detailPageSize]);
 
   const csvData = useMemo(() => {
     if (!Array.isArray(rows) || rows.length === 0) {
@@ -784,6 +849,41 @@ export function MonthlyRevenueMatrixReport({
       return record;
     });
   }, [rows, monthColumns, includeProjectFilter]);
+
+  const detailPagination = useMemo(() => {
+    const pageSize = detailPageSize || DEFAULT_DETAIL_PAGE_SIZE;
+    const totalPages = Math.max(1, Math.ceil(detailInvoices.length / pageSize));
+    const currentPage = Math.min(detailPage, totalPages);
+    const start = (currentPage - 1) * pageSize;
+    const end = start + pageSize;
+
+    return {
+      currentPage,
+      totalPages,
+      paginatedInvoices: detailInvoices.slice(start, end),
+      pageSize,
+      totalCount: detailInvoices.length,
+    };
+  }, [detailInvoices, detailPage, detailPageSize]);
+
+  const detailRangeStart = detailPagination.totalCount === 0
+    ? 0
+    : (detailPagination.currentPage - 1) * detailPagination.pageSize + 1;
+  const detailRangeEnd = Math.min(
+    detailPagination.totalCount,
+    detailPagination.currentPage * detailPagination.pageSize
+  );
+  const showDetailPagination =
+    !detailLoading && !detailError && detailPagination.totalCount > 0;
+  const isFirstDetailPage = detailPagination.currentPage === 1;
+  const isLastDetailPage = detailPagination.currentPage === detailPagination.totalPages;
+
+  const goToFirstDetailPage = () => setDetailPage(1);
+  const goToLastDetailPage = () => setDetailPage(detailPagination.totalPages);
+  const goToPreviousDetailPage = () =>
+    setDetailPage((current) => Math.max(1, current - 1));
+  const goToNextDetailPage = () =>
+    setDetailPage((current) => Math.min(detailPagination.totalPages, current + 1));
 
   if (loading) {
     return (
@@ -979,181 +1079,235 @@ export function MonthlyRevenueMatrixReport({
               </TableHeader>
               <TableBody>
                 {rows.map((row) => (
-                  <Fragment key={row.id}>
-                    <TableRow
-                      onClick={() => handleRowClick(row)}
-                      className="cursor-pointer hover:bg-muted/60"
-                    >
-                      <TableCell className="font-medium">
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-foreground">
-                            {row.customerName}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            Expand to view invoices
-                          </p>
-                        </div>
-                      </TableCell>
-                      <TableCell>{row.billingBook || '-'}</TableCell>
-                      {includeProjectFilter ? (
-                        <TableCell className="font-medium">{row.projectName}</TableCell>
-                      ) : null}
-                      {monthColumns.map((month) => (
-                        <TableCell key={`${row.id}-${month}`} className="text-right">
-                          <RevenueValue
-                            amount={row.monthTotals[month] || 0}
-                            currency={reportCurrency}
-                          />
-                        </TableCell>
-                      ))}
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <RevenueValue amount={row.totalRevenue} currency={reportCurrency} />
-                          <ChevronDown
-                            className={`h-4 w-4 text-muted-foreground transition-transform ${
-                              detailRowKey === row.id ? 'rotate-180' : ''
-                            }`}
-                            aria-hidden="true"
-                          />
-                        </div>
-                      </TableCell>
-                    </TableRow>
-
-                    {detailRowKey === row.id ? (
-                      <TableRow>
-                        <TableCell
-                          colSpan={
-                            2 + // customer + billing book
-                            (includeProjectFilter ? 1 : 0) + // project column when present
-                            monthColumns.length +
-                            1 // total revenue
-                          }
-                          className="p-0"
-                        >
-                          <div className="border-t border-border/60 bg-background">
-                            <div className="px-4 py-3">
-                              <h2 className="text-sm font-semibold text-foreground">
-                                {detailMeta.heading}
-                              </h2>
-                              {detailMeta.subheading ? (
-                                <p className="text-xs text-muted-foreground">
-                                  {detailMeta.subheading}
-                                </p>
-                              ) : null}
-                            </div>
-                            <div className="space-y-3 px-4 pb-4">
-                              {detailLoading ? (
-                                <div className="rounded-md border bg-background">
-                                  <div className="overflow-x-auto">
-                                    <Table>
-                                      <TableHeader>
-                                        <TableRow>
-                                          <TableHead>Invoice #</TableHead>
-                                          <TableHead>Date</TableHead>
-                                          <TableHead className="text-right">Amount</TableHead>
-                                          <TableHead>Status</TableHead>
-                                        </TableRow>
-                                      </TableHeader>
-                                      <TableBody>
-                                        <TableRow>
-                                          <TableCell>
-                                            <Skeleton className="h-4 w-32 bg-secondary" />
-                                          </TableCell>
-                                          <TableCell>
-                                            <Skeleton className="h-4 w-24 bg-secondary" />
-                                          </TableCell>
-                                          <TableCell className="text-right">
-                                            <Skeleton className="ml-auto h-4 w-24 bg-secondary" />
-                                          </TableCell>
-                                          <TableCell>
-                                            <Skeleton className="h-6 w-20 rounded-full bg-secondary" />
-                                          </TableCell>
-                                        </TableRow>
-                                      </TableBody>
-                                    </Table>
-                                  </div>
-                                </div>
-                              ) : null}
-
-                              {detailError ? (
-                                <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive">
-                                  {detailError}
-                                </div>
-                              ) : null}
-
-                              {!detailLoading && !detailError && detailInvoices.length === 0 ? (
-                                <p className="text-xs text-muted-foreground">
-                                  No invoices match the selected customer/project and month range.
-                                </p>
-                              ) : null}
-
-                              {!detailLoading && !detailError && detailInvoices.length > 0 ? (
-                                <div className="rounded-md border bg-background">
-                                  <div className="overflow-x-auto">
-                                    <Table>
-                                      <TableHeader>
-                                        <TableRow>
-                                          <TableHead>Invoice #</TableHead>
-                                          <TableHead>Date</TableHead>
-                                          <TableHead className="text-right">Amount</TableHead>
-                                          <TableHead>Status</TableHead>
-                                        </TableRow>
-                                      </TableHeader>
-                                      <TableBody>
-                                        {detailInvoices.map((invoice) => {
-                                          const invoiceId = resolveInvoiceId(invoice);
-
-                                          return (
-                                            <TableRow key={invoice.id || invoice.invoice_number}>
-                                              <TableCell className="font-medium">
-                                                {invoiceId ? (
-                                                  <button
-                                                    type="button"
-                                                    onClick={() => navigate(`/invoices/${invoiceId}`)}
-                                                    className="font-medium text-az-primary hover:underline"
-                                                  >
-                                                    {invoice.invoice_number || invoiceId}
-                                                  </button>
-                                                ) : (
-                                                  invoice.invoice_number || '-'
-                                                )}
-                                              </TableCell>
-                                            <TableCell>
-                                              <DateDisplay date={invoice.invoice_date} />
-                                            </TableCell>
-                                            <TableCell className="text-right">
-                                              <CurrencyDisplay
-                                                amount={
-                                                  invoice.total_amount ??
-                                                  invoice.total_invoice_value ??
-                                                  0
-                                                }
-                                                currency={invoice.currency || reportCurrency}
-                                              />
-                                            </TableCell>
-                                            <TableCell>
-                                              <InvoiceStatusBadge status={invoice.status} />
-                                            </TableCell>
-                                          </TableRow>
-                                        );
-                                      })}
-                                      </TableBody>
-                                    </Table>
-                                  </div>
-                                </div>
-                              ) : null}
-                            </div>
-                          </div>
-                        </TableCell>
-                      </TableRow>
+                  <TableRow
+                    key={row.id}
+                    onClick={() => handleRowClick(row)}
+                    className="cursor-pointer hover:bg-muted/60"
+                  >
+                    <TableCell className="font-medium">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-foreground">{row.customerName}</p>
+                        <p className="text-xs text-muted-foreground">Tap to view invoices</p>
+                      </div>
+                    </TableCell>
+                    <TableCell>{row.billingBook || '-'}</TableCell>
+                    {includeProjectFilter ? (
+                      <TableCell className="font-medium">{row.projectName}</TableCell>
                     ) : null}
-                  </Fragment>
+                    {monthColumns.map((month) => (
+                      <TableCell key={`${row.id}-${month}`} className="text-right">
+                        <RevenueValue amount={row.monthTotals[month] || 0} currency={reportCurrency} />
+                      </TableCell>
+                    ))}
+                    <TableCell className="text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <RevenueValue amount={row.totalRevenue} currency={reportCurrency} />
+                        <ChevronDown
+                          className={`h-4 w-4 text-muted-foreground transition-transform ${
+                            detailDialogOpen && detailRowKey === row.id ? 'rotate-180' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </TableCell>
+                  </TableRow>
                 ))}
               </TableBody>
             </Table>
           </div>
         </div>
       )}
+
+      <Dialog open={detailDialogOpen} onOpenChange={handleDetailDialogOpenChange}>
+        <DialogContent
+          className="max-w-4xl p-0"
+          bodyClassName="flex h-full flex-col gap-5 p-5 sm:p-6"
+        >
+          <DialogHeader className="space-y-1.5">
+            <DialogTitle>{detailMeta.heading || 'Invoice Details'}</DialogTitle>
+            {detailMeta.subheading ? (
+              <DialogDescription>{detailMeta.subheading}</DialogDescription>
+            ) : null}
+          </DialogHeader>
+
+          <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
+            {detailLoading ? (
+              <div className="rounded-md border bg-background">
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Invoice #</TableHead>
+                        <TableHead>Date</TableHead>
+                        <TableHead className="text-right">Amount</TableHead>
+                        <TableHead>Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow>
+                        <TableCell>
+                          <Skeleton className="h-4 w-32 bg-secondary" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="h-4 w-24 bg-secondary" />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Skeleton className="ml-auto h-4 w-24 bg-secondary" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="h-6 w-20 rounded-full bg-secondary" />
+                        </TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            ) : null}
+
+            {detailError ? (
+              <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive">
+                {detailError}
+              </div>
+            ) : null}
+
+            {!detailLoading && !detailError && detailInvoices.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No invoices match the selected customer/project and month range.
+              </p>
+            ) : null}
+
+            {showDetailPagination ? (
+              <div className="rounded-md border bg-background">
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Invoice #</TableHead>
+                        <TableHead>Date</TableHead>
+                        <TableHead className="text-right">Amount</TableHead>
+                        <TableHead>Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {detailPagination.paginatedInvoices.map((invoice) => {
+                        const invoiceId = resolveInvoiceId(invoice);
+
+                        return (
+                          <TableRow key={invoice.id || invoice.invoice_number}>
+                            <TableCell className="font-medium">
+                              {invoiceId ? (
+                                <button
+                                  type="button"
+                                  onClick={() => navigate(`/invoices/${invoiceId}`)}
+                                  className="font-medium text-az-primary hover:underline"
+                                >
+                                  {invoice.invoice_number || invoiceId}
+                                </button>
+                              ) : (
+                                invoice.invoice_number || '-'
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <DateDisplay date={invoice.invoice_date} />
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <CurrencyDisplay
+                                amount={invoice.total_amount ?? invoice.total_invoice_value ?? 0}
+                                currency={invoice.currency || reportCurrency}
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <InvoiceStatusBadge status={invoice.status} />
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            ) : null}
+
+            {showDetailPagination ? (
+              <DialogFooter className="mt-4 flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-2 text-xs text-muted-foreground sm:flex-row sm:items-center sm:gap-4">
+                  <p>
+                    Showing <span className="font-medium text-foreground">{detailRangeStart}</span>
+                    {' - '}
+                    <span className="font-medium text-foreground">{detailRangeEnd}</span> of{' '}
+                    <span className="font-medium text-foreground">{detailPagination.totalCount}</span>{' '}
+                    invoices
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <span className="whitespace-nowrap">Rows per page:</span>
+                    <Select
+                      value={detailPagination.pageSize.toString()}
+                      onValueChange={handleDetailPageSizeChange}
+                    >
+                      <SelectTrigger className="h-8 w-[72px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {DETAIL_MODAL_PAGE_SIZE_OPTIONS.map((size) => (
+                          <SelectItem key={size} value={size.toString()}>
+                            {size}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8"
+                    onClick={goToFirstDetailPage}
+                    disabled={isFirstDetailPage}
+                    aria-label="Go to first page"
+                  >
+                    <ChevronsLeft className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8"
+                    onClick={goToPreviousDetailPage}
+                    disabled={isFirstDetailPage}
+                    aria-label="Go to previous page"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <span className="text-xs text-muted-foreground">
+                    Page {detailPagination.currentPage} of {detailPagination.totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8"
+                    onClick={goToNextDetailPage}
+                    disabled={isLastDetailPage}
+                    aria-label="Go to next page"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8"
+                    onClick={goToLastDetailPage}
+                    disabled={isLastDetailPage}
+                    aria-label="Go to last page"
+                  >
+                    <ChevronsRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </DialogFooter>
+            ) : null}
+          </div>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
