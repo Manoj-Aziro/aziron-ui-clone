@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react';
 
-// Wake word — direct spellings only (no phonetic variants)
-const WAKE_CONTAINS = ['aziron', 'azeron'];
-// Must be the ENTIRE transcript (prevents "hi there" triggering wake)
-const WAKE_EXACT = ['hi', 'hello', 'hey', 'ok', 'okay'];
+// Wake word — direct spellings only (no phonetic variants).
+// Fires on FINAL results only to avoid substring false positives.
+const WAKE_NAMES = ['aziron', 'azeron'];
+
+// Natural address words — fires on the FIRST interim result that matches:
+//   "hey" alone OR "hey <anything>" — gives instant response without
+//   waiting for the full sentence to be finalised.
+// Uses whole-word start: text === word OR text.startsWith(word + ' ')
+const WAKE_STARTS = ['hey', 'hi', 'hello', 'ok', 'okay'];
 
 // Rival AI names — triggers onRivalDetected with a snarky response
 const RIVAL_NAMES = ['siri', 'seri', 'alexa', 'cortana', 'bixby', 'gemini', 'copilot', 'google'];
@@ -77,11 +82,13 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
     };
 
     rec.onresult = (event) => {
-      if (disabledRef.current || sessionRef.current !== mySession) return;
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const text = event.results[i][0].transcript.toLowerCase().trim();
         const isFinal = event.results[i].isFinal;
         console.log(`[WakeWord] heard (${isFinal ? 'final' : 'interim'}):`, JSON.stringify(text));
+
+        // Bail out after logging so we always see what the mic captured.
+        if (disabledRef.current || sessionRef.current !== mySession) continue;
 
         // Rival AI check — notify but don't activate wake.
         // Only fires once per rival per utterance (isFinal) to avoid interim spam.
@@ -89,16 +96,22 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
         if (rivalHit) {
           console.log('[WakeWord] 😤 rival detected:', rivalHit, '— full text:', text);
           onRivalDetectedRef.current?.(rivalHit, text);
-          return;
+          continue;
         }
 
-        // WAKE_EXACT only fires on final results — prevents interim "hey" from
-        // triggering before the full phrase ("hey siri how are you") is known.
-        const isWake =
-          WAKE_CONTAINS.some((phrase) => text.includes(phrase)) ||
-          (isFinal && WAKE_EXACT.includes(text));
-        if (isWake) {
-          console.log('[WakeWord] ✅ WAKE WORD DETECTED:', text);
+        // Wake-name check (aziron / azeron): fire on final results only to
+        // avoid substring false positives from interim partials like "a".
+        const isWakeName = isFinal && WAKE_NAMES.some((name) => text.includes(name));
+
+        // Wake-start check: fire as soon as an interim result starts with a
+        // trigger word so activation feels instant ("hey" → immediate).
+        // Whole-word boundary: text equals the word OR starts with "word ".
+        const isWakeStart = WAKE_STARTS.some(
+          (word) => text === word || text.startsWith(word + ' ')
+        );
+
+        if (isWakeName || isWakeStart) {
+          console.log('[WakeWord] ✅ WAKE WORD DETECTED:', text, isFinal ? '(final)' : '(interim)');
           stop();
           onDetectedRef.current?.();
           return;

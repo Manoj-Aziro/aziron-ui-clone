@@ -369,7 +369,10 @@ export function useVoiceRecognition() {
         const recognition = new SpeechRecognition();
         recognition.continuous = true;
         recognition.interimResults = true;
-        recognition.lang = '';
+        // Use browser/OS locale so Indian English, British English etc. are
+        // recognised correctly. Empty string defaulted to en-US on Chrome
+        // regardless of the user's actual location.
+        recognition.lang = navigator.language || navigator.userLanguage || 'en-US';
 
         recognition.onresult = (event) => {
           let interim = '';

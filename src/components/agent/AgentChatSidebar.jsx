@@ -413,13 +413,11 @@ export function AgentChatSidebar({
   const voice = useVoiceConversation(activeConversationAgent?.id, activeConversationAgent);
 
   // "Hey Aziron" wake word — activates voice session hands-free.
-  // Disabled while the session is already active so it doesn't interfere.
+  // Disabled only while a voice session is already active so the background
+  // listener doesn't fight with the live mic session.
   useWakeWord({
     onDetected: voice.activate,
-    // Do not enable wake-word listening automatically on mount to avoid
-    // prompting for microphone permission. Users should explicitly enable
-    // wake-word in settings if they want always-on listening.
-    disabled: true,
+    disabled: voice.isActive,
     onRivalDetected: (name) => {
       const rival = name.charAt(0).toUpperCase() + name.slice(1);
 

@@ -475,13 +475,11 @@ export default function Dashboard() {
   }, [voice?.error]);
 
   // "Hey Aziron" wake word — activates voice session hands-free.
+  // Disabled only while a voice session is already active so the background
+  // listener doesn't fight with the live mic session.
   useWakeWord({
     onDetected: voice.activateVoice,
-    // Do NOT start wake-word listening automatically on page load —
-    // this prevents immediate mic permission prompts. Wake-word should
-    // be enabled explicitly by the user in settings or when they enable
-    // an always-listen feature. For now keep it disabled by default.
-    disabled: true,
+    disabled: voice.isVoiceActive,
     onRivalDetected: (name, fullText) => {
       const rival = name.charAt(0).toUpperCase() + name.slice(1);
 

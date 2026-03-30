@@ -7,11 +7,8 @@ import { getBackendBaseUrl } from '@/lib/backendUrl';
 import store from '@/redux/store';
 
 const REALTIME_MODEL = 'gpt-4o-realtime-preview-2024-12-17';
-// Voice used for speaking agent responses via Realtime API
-const REALTIME_VOICE = 'coral';
-// Instructions used when waiting (not speaking) — keep minimal to save tokens
-const IDLE_INSTRUCTIONS =
-  'You are Aziron, a warm and professional voice assistant. Speak in a soft, friendly, and calm tone. Wait for instructions. Always respond in the same language the user is speaking.';
+// Voice used for TTS-1-HD playback of agent responses
+const TTS_VOICE = 'nova';
 
 const getAuthHeaders = () => {
   const token = store?.getState()?.auth?.token;
@@ -19,22 +16,22 @@ const getAuthHeaders = () => {
 };
 
 /**
- * useVoiceRealtime — voice input + output via OpenAI Realtime API over WebRTC.
+ * useVoiceRealtime — voice input via OpenAI Realtime WebRTC + TTS-1-HD output.
  *
  * Architecture:
- *   Browser mic ──WebRTC──▶ OpenAI Realtime (VAD + transcription)
- *                                   │ transcript
+ *   Browser mic ──WebRTC──▶ OpenAI Realtime (VAD + Whisper transcription only)
+ *                                   │ transcript (no auto-response)
  *                                   ▼
- *                           dispatch(sendAgentMessage) ──▶ existing agent
+ *                           dispatch(sendAgentMessage) ──▶ Aziron agent (SSE)
  *                                                                │ voice_summary
  *                                                                ▼
- *                               session.update { instructions: summary }
- *                               response.create { modalities: ['audio','text'] }
- *                                                                │ WebRTC audio
+ *                               POST /api/v1/voice/synthesize (tts-1-hd)
+ *                                                                │ audio/mpeg
  *                                                                ▼
- *                                                       Realtime voice plays back
+ *                                                       Audio element plays back
  *
- * One voice, one session. No separate TTS pipeline.
+ * Realtime API is ONLY used for low-latency mic → transcript.
+ * It never generates its own response (create_response: false).
  * Wake word "hey aziron" is handled by the parent via useWakeWord + activate().
  */
 export function useVoiceRealtime(agentId, agent) {
@@ -59,7 +56,8 @@ export function useVoiceRealtime(agentId, agent) {
   const pcRef = useRef(null);
   const dcRef = useRef(null);
   const micStreamRef = useRef(null);
-  const remoteAudioRef = useRef(null);
+  // TTS-1-HD playback — the active Audio element for the agent's spoken response
+  const ttsAudioRef = useRef(null);
 
   const status = useSelector((state) => state.chat?.agentChats?.[agentId]?.status ?? 'idle');
   const voiceSummary = useSelector(
@@ -73,34 +71,51 @@ export function useVoiceRealtime(agentId, agent) {
     isActiveRef.current = isActive;
   }, [isActive]);
 
-  // When the agent emits a voice_summary, inject it into the Realtime session
-  // and trigger audio generation — Realtime's own voice speaks the response.
+  // When the agent emits a voice_summary via SSE, synthesize it with TTS-1-HD
+  // and play it back. Realtime API is NOT involved in the response at all.
   useEffect(() => {
     if (!isActive || !voiceSummary) return;
     if (lastSpokenSummaryRef.current === voiceSummary) return;
-    const dc = dcRef.current;
-    if (!dc || dc.readyState !== 'open') return;
     lastSpokenSummaryRef.current = voiceSummary;
 
-    // Update session instructions to the agent's response text so the model
-    // reads it verbatim when response.create is called.
-    dc.send(
-      JSON.stringify({
-        type: 'session.update',
-        session: {
-          instructions: `You are Aziron. Speak in a soft, warm, and professional tone. Read the following response aloud, word for word, in the language it is written in, with no additions or changes:\n\n${voiceSummary}`,
-          voice: REALTIME_VOICE,
-          modalities: ['audio', 'text'],
-        },
-      })
-    );
-    // Trigger audio generation
-    dc.send(
-      JSON.stringify({
-        type: 'response.create',
-        response: { modalities: ['audio', 'text'] },
-      })
-    );
+    const controller = new AbortController();
+
+    (async () => {
+      try {
+        setIsSpeaking(true);
+        setCurrentSentence(voiceSummary);
+        const resp = await fetch(`${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SYNTHESIZE}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          body: JSON.stringify({ text: voiceSummary, voice: TTS_VOICE }),
+          signal: controller.signal,
+        });
+        if (!resp.ok) throw new Error(`TTS returned ${resp.status}`);
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        ttsAudioRef.current = audio;
+        audio.onended = () => {
+          URL.revokeObjectURL(url);
+          ttsAudioRef.current = null;
+          setIsSpeaking(false);
+          setCurrentSentence('');
+        };
+        audio.onerror = () => {
+          URL.revokeObjectURL(url);
+          ttsAudioRef.current = null;
+          setIsSpeaking(false);
+          setCurrentSentence('');
+        };
+        audio.play().catch((e) => console.warn('[Realtime] TTS play failed:', e));
+      } catch (e) {
+        if (e.name !== 'AbortError') console.warn('[Realtime] TTS fetch failed:', e);
+        setIsSpeaking(false);
+        setCurrentSentence('');
+      }
+    })();
+
+    return () => controller.abort();
   }, [voiceSummary, isActive]);
 
   const teardown = useCallback(() => {
@@ -165,13 +180,14 @@ export function useVoiceRealtime(agentId, agent) {
         micStreamRef.current = null;
       }
 
-      if (remoteAudioRef.current) {
+      // Stop any in-progress TTS playback
+      if (ttsAudioRef.current) {
         try {
-          remoteAudioRef.current.srcObject = null;
+          ttsAudioRef.current.pause();
         } catch (e) {
           /* ignore */
         }
-        remoteAudioRef.current = null;
+        ttsAudioRef.current = null;
       }
     } catch (err) {
       // eslint-disable-next-line no-console
@@ -190,12 +206,12 @@ export function useVoiceRealtime(agentId, agent) {
 
       if (msg.type === 'input_audio_buffer.speech_started') {
         setInterimTranscript('●●●');
-        // Barge-in: cancel any in-progress Realtime audio response
-        const dc = dcRef.current;
-        if (dc?.readyState === 'open') {
-          dc.send(JSON.stringify({ type: 'response.cancel' }));
+        // Barge-in: stop TTS-1-HD playback immediately
+        if (ttsAudioRef.current) {
+          ttsAudioRef.current.pause();
+          ttsAudioRef.current = null;
         }
-        // Cancel in-flight agent stream
+        // Cancel in-flight agent SSE stream
         if (statusRef.current === 'loading') {
           activeThunkRef.current?.abort();
           dispatch(stopMessage({ agentId }));
@@ -204,32 +220,6 @@ export function useVoiceRealtime(agentId, agent) {
         lastSpokenSummaryRef.current = null;
         setIsSpeaking(false);
         setCurrentSentence('');
-      }
-
-      // Realtime started generating our response — audio will play shortly
-      if (msg.type === 'response.created') {
-        setIsSpeaking(true);
-      }
-
-      // Accumulate spoken text for the overlay display
-      if (msg.type === 'response.text.delta' && msg.delta) {
-        setCurrentSentence((prev) => prev + msg.delta);
-      }
-
-      // Response finished — reset speaking state and restore idle instructions
-      if (msg.type === 'response.done' || msg.type === 'response.cancelled') {
-        setIsSpeaking(false);
-        setCurrentSentence('');
-        // Reset instructions so the model doesn't keep re-reading the summary
-        const dc = dcRef.current;
-        if (dc?.readyState === 'open' && msg.type === 'response.done') {
-          dc.send(
-            JSON.stringify({
-              type: 'session.update',
-              session: { instructions: IDLE_INSTRUCTIONS },
-            })
-          );
-        }
       }
 
       if (msg.type === 'conversation.item.input_audio_transcription.completed') {
@@ -310,28 +300,33 @@ export function useVoiceRealtime(agentId, agent) {
       micStreamRef.current = micStream;
       micStream.getTracks().forEach((track) => pc.addTrack(track, micStream));
 
-      // 4. Remote audio — Realtime's voice output plays here (NOT muted)
-      const audioEl = new window.Audio();
-      audioEl.autoplay = true;
-      remoteAudioRef.current = audioEl;
-      pc.ontrack = (e) => {
-        audioEl.srcObject = e.streams[0];
-      };
-
-      // 5. Data channel for Realtime API events
+      // 4. Data channel for Realtime API events
       const dc = pc.createDataChannel('oai-events');
       dcRef.current = dc;
       dc.onmessage = handleDataChannelMessage;
       dc.onopen = () => {
         console.log('[Realtime] data channel open');
-        // Set initial session config: idle instructions, coral voice
+        // Transcription-only session:
+        //   - modalities: ['text'] — Realtime outputs nothing (no audio)
+        //   - create_response: false — VAD never auto-triggers a response
+        //   - input_audio_transcription — Whisper fires
+        //     conversation.item.input_audio_transcription.completed events
         dc.send(
           JSON.stringify({
             type: 'session.update',
             session: {
-              instructions: IDLE_INSTRUCTIONS,
-              voice: REALTIME_VOICE,
-              modalities: ['audio', 'text'],
+              modalities: ['text'],
+              turn_detection: {
+                type: 'server_vad',
+                threshold: 0.5,
+                prefix_padding_ms: 300,
+                silence_duration_ms: 500,
+                create_response: false,
+              },
+              input_audio_transcription: {
+                model: 'whisper-1',
+                language: (navigator.language || 'en').split('-')[0],
+              },
             },
           })
         );
@@ -368,6 +363,11 @@ export function useVoiceRealtime(agentId, agent) {
     activeThunkRef.current?.abort();
     activeThunkRef.current = null;
     lastSpokenSummaryRef.current = null;
+    // Stop any in-progress TTS
+    if (ttsAudioRef.current) {
+      ttsAudioRef.current.pause();
+      ttsAudioRef.current = null;
+    }
     setIsActive(false);
     setIsListening(false);
     setIsSpeaking(false);
