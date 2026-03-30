@@ -1,0 +1,51 @@
+{
+  "page": {
+    "title": "Currency Rates",
+    "subtitle": "Manage monthly currency exchange rates for accurate invoice conversions",
+    "addRate": "Add Rate"
+  },
+  "table": {
+    "month": "Month",
+    "currency": "Currency",
+    "exchangeRate": "Exchange Rate (per 1 USD)",
+    "updatedBy": "Updated By",
+    "lastUpdated": "Last Updated",
+    "actions": "Actions",
+    "system": "System"
+  },
+  "dialog": {
+    "titleAdd": "Add Currency Rate",
+    "titleEdit": "Edit Currency Rate",
+    "description": "Configure the monthly conversion rate used for invoice calculations. All rates represent how many units of the selected currency equal",
+    "oneUsd": "1 USD",
+    "monthLabel": "Month and Year *",
+    "currencyLabel": "Currency *",
+    "currencyPlaceholder": "Select currency",
+    "rateLabel": "Conversion Rate *",
+    "ratePlaceholder": "e.g., 83.5000",
+    "conversionDirection": "Conversion direction:",
+    "cancel": "Cancel",
+    "create": "Create",
+    "update": "Update"
+  },
+  "empty": {
+    "title": "No currency rates yet",
+    "description": "Add currency rates for accurate USD to INR conversions in invoices",
+    "addRate": "Add Rate",
+    "readOnly": "You have read-only access to currency rates."
+  },
+  "messages": {
+    "createSuccess": "Currency rate created successfully",
+    "updateSuccess": "Currency rate updated successfully",
+    "loadError": "Error loading currency rates",
+    "saveError": "Failed to save currency rate",
+    "unauthorized": "Only AR Admin users can manage currency rates"
+  },
+  "validation": {
+    "monthRequired": "Month is required",
+    "yearRequired": "Year is required",
+    "currencyRequired": "Currency is required",
+    "rateRequired": "Exchange rate is required",
+    "ratePositive": "Rate must be a positive number"
+  }
+}

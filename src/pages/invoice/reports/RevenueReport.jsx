@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import { Download } from 'lucide-react';
 import {
   BarChart,
@@ -58,6 +59,7 @@ const INITIAL_REVENUE_FILTERS = {
 
 export default function RevenueReport() {
   const dispatch = useDispatch();
+  const { t } = useTranslation('invoice-reports');
   const { revenue, loading } = useSelector((state) => state.report);
   const [sorting, setSorting] = useState([]);
   const { filters, setFilter, replaceFilters } = useFilterState(INITIAL_REVENUE_FILTERS);
@@ -79,7 +81,7 @@ export default function RevenueReport() {
 
   const handleExport = () => {
     // TODO: Implement CSV export
-    toast.info('Export feature coming soon');
+    toast.info(t('revenue.exportComingSoon'));
   };
   const revenueData = Array.isArray(revenue?.data)
     ? revenue.data
@@ -112,25 +114,26 @@ export default function RevenueReport() {
     columnHelper.accessor('period', {
       header:
         filters.group_by === 'month'
-          ? 'Month'
+          ? t('revenue.month')
           : filters.group_by === 'division'
-            ? 'Division'
-            : 'Team',
+            ? t('revenue.division')
+            : t('revenue.team'),
       cell: (info) => <span className="font-medium">{info.getValue()}</span>,
     }),
     columnHelper.accessor('total_revenue', {
-      header: 'Revenue',
+      header: t('revenue.revenueLabel'),
       cell: (info) => <CurrencyDisplay amount={info.getValue()} currency="INR" />,
     }),
     columnHelper.accessor('total_invoices', {
-      header: '# of Invoices',
+      header: t('revenue.invoicesLabel'),
       cell: (info) => <span className="text-center w-full block">{info.getValue()}</span>,
     }),
     columnHelper.display({
       id: 'percentage',
-      header: '% of Total',
+      header: t('revenue.percentOfTotal'),
       cell: (props) => {
-        const percentage = totalRevenue > 0 ? (props.row.original.total_revenue / totalRevenue) * 100 : 0;
+        const percentage =
+          totalRevenue > 0 ? (props.row.original.total_revenue / totalRevenue) * 100 : 0;
         return <span className="text-muted-foreground">{percentage.toFixed(1)}%</span>;
       },
     }),
@@ -158,14 +161,14 @@ export default function RevenueReport() {
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <InvoicePageHeader
-        title="Revenue Analysis"
-        description="Analyze revenue trends by month, division, or team"
+        title={t('revenue.title')}
+        description={t('revenue.description')}
         backHref="/invoice-reports"
-        backLabel="Back to Reports"
+        backLabel={t('common.backToReports')}
         actions={
           <Button variant="outline" onClick={handleExport}>
             <Download className="h-4 w-4 mr-2" />
-            Export CSV
+            {t('common.exportCsv')}
           </Button>
         }
       />
@@ -173,16 +176,16 @@ export default function RevenueReport() {
       <InvoiceFilterCard
         actions={
           <>
-            <Button onClick={handleApplyFilters}>Apply</Button>
+            <Button onClick={handleApplyFilters}>{t('common.apply')}</Button>
             <Button variant="outline" onClick={handleClearFilters}>
-              Clear
+              {t('common.clear')}
             </Button>
           </>
         }
       >
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div className="space-y-2">
-            <label className="text-sm font-medium">Date From</label>
+            <label className="text-sm font-medium">{t('revenue.dateFrom')}</label>
             <Input
               type="date"
               value={filters.date_from}
@@ -191,7 +194,7 @@ export default function RevenueReport() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">Date To</label>
+            <label className="text-sm font-medium">{t('revenue.dateTo')}</label>
             <Input
               type="date"
               value={filters.date_to}
@@ -200,7 +203,7 @@ export default function RevenueReport() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">Group By</label>
+            <label className="text-sm font-medium">{t('revenue.groupBy')}</label>
             <Select
               value={filters.group_by}
               onValueChange={(value) => setFilter('group_by', value)}
@@ -209,9 +212,9 @@ export default function RevenueReport() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="month">Month</SelectItem>
-                <SelectItem value="division">Division</SelectItem>
-                <SelectItem value="team">Team</SelectItem>
+                <SelectItem value="month">{t('revenue.month')}</SelectItem>
+                <SelectItem value="division">{t('revenue.division')}</SelectItem>
+                <SelectItem value="team">{t('revenue.team')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -220,12 +223,12 @@ export default function RevenueReport() {
 
       <ReportMetricCards
         items={[
-          { label: 'Total Revenue', value: `₹${totalRevenue.toLocaleString()}` },
+          { label: t('revenue.totalRevenue'), value: `₹${totalRevenue.toLocaleString()}` },
           {
-            label: `Average per ${filters.group_by}`,
+            label: t('revenue.averagePer', { groupBy: filters.group_by }),
             value: `₹${averageRevenue.toLocaleString()}`,
           },
-          { label: 'Data Points', value: revenueData.length },
+          { label: t('revenue.dataPoints'), value: revenueData.length },
         ]}
       />
 
@@ -233,16 +236,18 @@ export default function RevenueReport() {
       {revenueData.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
-            <EmptyTitle>No revenue data</EmptyTitle>
-            <EmptyDescription>No revenue data available for the selected period</EmptyDescription>
+            <EmptyTitle>{t('revenue.emptyTitle')}</EmptyTitle>
+            <EmptyDescription>{t('revenue.emptyDescription')}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
         <>
           <div className="rounded-lg border bg-card p-6 space-y-4">
             <div>
-              <h2 className="text-lg font-semibold">Revenue Trend</h2>
-              <p className="text-sm text-muted-foreground">Grouped by {filters.group_by}</p>
+              <h2 className="text-lg font-semibold">{t('revenue.revenueTrend')}</h2>
+              <p className="text-sm text-muted-foreground">
+                {t('revenue.groupedBy', { groupBy: filters.group_by })}
+              </p>
             </div>
             <ResponsiveContainer width="100%" height={320}>
               {filters.group_by === 'month' ? (
@@ -290,9 +295,9 @@ export default function RevenueReport() {
           {/* Detailed Table */}
           <div className="rounded-lg border bg-card p-6 space-y-4">
             <div>
-              <h2 className="text-lg font-semibold">Revenue Breakdown</h2>
+              <h2 className="text-lg font-semibold">{t('revenue.revenueBreakdown')}</h2>
               <p className="text-sm text-muted-foreground">
-                Detailed breakdown by {filters.group_by}
+                {t('revenue.detailedBreakdown', { groupBy: filters.group_by })}
               </p>
             </div>
 

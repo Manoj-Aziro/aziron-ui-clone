@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import {
   Command,
@@ -50,7 +51,6 @@ import { useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { toast } from 'sonner';
-import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 
 const DEFAULT_DATA = {
   teams: [
@@ -201,11 +201,191 @@ const DEFAULT_DATA = {
   },
 };
 
-export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
+export function SidebarLeft({ data, ...props }) {
+  const { t } = useTranslation(['navigation', 'common']);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const authUser = useAuthUser();
+
+  // Build navigation data with translations
+  const translatedData = {
+    teams: [
+      {
+        name: APP_NAME,
+        logo: Command,
+        plan: 'Product',
+      },
+      {
+        name: 'Internal Tools',
+        logo: Sparkles,
+        plan: 'Preview',
+      },
+    ],
+    navMain: [
+      {
+        label: t('navigation:sidebar.groups.home', 'HOME'),
+        items: [
+          {
+            title: t('navigation:sidebar.items.dashboard.label', 'Dashboard'),
+            url: '/dashboard',
+            icon: Sparkles,
+            description: t(
+              'navigation:sidebar.items.dashboard.description',
+              'Overview of your automations and quick actions.'
+            ),
+          },
+          {
+            title: t('navigation:sidebar.items.agents.label', 'Agents'),
+            url: `/agents?${AGNT_CHAT_PAN_STAT}=${encodeURIComponent(ZERO)}`,
+            icon: Bot,
+            description: t(
+              'navigation:sidebar.items.agents.description',
+              'Create and oversee your team of virtual professionals.'
+            ),
+          },
+          {
+            title: t('navigation:sidebar.items.flows.label', 'Flows'),
+            url: '/flows',
+            icon: WorkflowIcon,
+            description: t(
+              'navigation:sidebar.items.flows.description',
+              'Create and manage your flows, run history and run issues'
+            ),
+          },
+        ],
+      },
+      {
+        label: t('navigation:sidebar.groups.platform', 'PLATFORM'),
+        items: [
+          {
+            title: t('navigation:sidebar.items.workspace.label', 'Workspace'),
+            url: '/workspace',
+            icon: Code2,
+            description: t(
+              'navigation:sidebar.items.workspace.description',
+              'Launch your development environment with VS Code'
+            ),
+          },
+          {
+            title: t('navigation:sidebar.items.knowledgeHub.label', 'Knowledge Hub'),
+            url: '/knowledge-hub',
+            icon: StorageIcon,
+          },
+          {
+            title: t('navigation:sidebar.items.logs.label', 'Logs'),
+            url: '/logs',
+            icon: TextFileIcon,
+          },
+          {
+            title: t('navigation:sidebar.items.vaults.label', 'Vaults'),
+            url: '/vaults',
+            icon: Vault,
+          },
+          {
+            title: t('navigation:sidebar.items.connectors.label', 'Connectors'),
+            url: '/connectors',
+            icon: ConnectorsIcon,
+          },
+        ],
+      },
+      {
+        label: t('navigation:sidebar.groups.finance', 'FINANCE'),
+        financeOnly: true,
+        items: [
+          {
+            title: t('navigation:sidebar.items.invoiceManagement.label', 'Invoice Management'),
+            url: '/invoices/dashboard',
+            icon: BookText,
+            description: t(
+              'navigation:sidebar.items.invoiceManagement.description',
+              'Manage invoices, payments, and financial reports'
+            ),
+            financeOnly: true,
+            items: [
+              {
+                title: t(
+                  'navigation:sidebar.items.invoiceManagement.subitems.dashboard',
+                  'Dashboard'
+                ),
+                url: '/invoices/dashboard',
+              },
+              {
+                title: t(
+                  'navigation:sidebar.items.invoiceManagement.subitems.customers',
+                  'Customers'
+                ),
+                url: '/invoice-customers',
+              },
+              {
+                title: t(
+                  'navigation:sidebar.items.invoiceManagement.subitems.projects',
+                  'Projects'
+                ),
+                url: '/invoice-projects',
+              },
+              {
+                title: t(
+                  'navigation:sidebar.items.invoiceManagement.subitems.currencyRates',
+                  'Currency Rates'
+                ),
+                url: '/currency-rates',
+              },
+              {
+                title: t(
+                  'navigation:sidebar.items.invoiceManagement.subitems.invoices',
+                  'Invoices'
+                ),
+                url: '/invoices/list',
+              },
+              {
+                title: t(
+                  'navigation:sidebar.items.invoiceManagement.subitems.payments',
+                  'Payments'
+                ),
+                url: '/payments',
+              },
+              {
+                title: t('navigation:sidebar.items.invoiceManagement.subitems.reports', 'Reports'),
+                url: '/invoice-reports',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        label: t('navigation:sidebar.groups.support', 'SUPPORT'),
+        items: [
+          {
+            title: t('navigation:sidebar.items.support.label', 'Support'),
+            url: 'https://teams.microsoft.com/l/channel/19%3A1cb3afca1d944c14ad5ee7a53de440d0%40thread.tacv2/support?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
+            icon: LifeBuoy,
+            external: true,
+          },
+        ],
+      },
+    ],
+    navSecondary: [
+      {
+        title: t('navigation:header.settings', 'Settings'),
+        url: '#settings',
+        icon: Settings2,
+      },
+      {
+        title: t('navigation:header.support', 'Support'),
+        url: '#support',
+        icon: LifeBuoy,
+      },
+    ],
+    user: {
+      name: 'Hey User',
+      email: 'user@aziron.com',
+    },
+  };
+
+  // Use provided data or translated default data
+  const finalData = data ?? translatedData;
+
   // Use authenticated user if available, otherwise fall back to default
-  const user = authUser ?? data.user ?? DEFAULT_DATA.user;
+  const user = authUser ?? finalData.user ?? DEFAULT_DATA.user;
   const navigate = useNavigate();
   const { logout } = useAuthActions();
   const isAdmin = isAdminUser(user);
@@ -230,7 +410,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
   const handleLogout = () => {
     setShowLogoutConfirm(false);
     logout();
-    toast.success('Signed out successfully.');
+    toast.success(t('common:messages.signedOut', 'Signed out successfully.'));
     navigate('/login', { replace: true });
   };
 
@@ -238,7 +418,7 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
     navigate('/settings');
   };
   // Filter navigation items based on admin-only / finance-only flags
-  const filteredNavMain = data.navMain
+  const filteredNavMain = finalData.navMain
     .filter((section) => {
       if (section.adminOnly) return isAdmin;
       if (section.financeOnly) return isFinance;
@@ -294,12 +474,12 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
                 >
                   <DropdownMenuItem onSelect={handleOpenSettings}>
                     <Settings className="h-4 w-4" />
-                    <span>Settings</span>
+                    <span>{t('navigation:header.settings', 'Settings')}</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={handleLogoutClick}>
                     <LogOut className="h-4 w-4" />
-                    <span>Sign out</span>
+                    <span>{t('navigation:header.logout', 'Sign out')}</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -312,9 +492,12 @@ export function SidebarLeft({ data = DEFAULT_DATA, ...props }) {
         open={showLogoutConfirm}
         onClose={setShowLogoutConfirm}
         onConfirm={handleLogout}
-        title="Sign out?"
-        confirmText="Sign out"
-        description="You will need to sign back in to continue using Aziron."
+        title={t('navigation:header.signOutConfirm', 'Sign out?')}
+        confirmText={t('navigation:header.logout', 'Sign out')}
+        description={t(
+          'navigation:header.signOutDescription',
+          'You will need to sign back in to continue using Aziron.'
+        )}
         icon={LogOut}
       />
     </>

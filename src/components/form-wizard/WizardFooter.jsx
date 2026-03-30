@@ -1,7 +1,8 @@
 import { Button } from '@/components/ui/button';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { clearToolsCat } from '@/redux/slices/createAgentSlice';
@@ -12,9 +13,11 @@ export function WizardFooter({
   onBack,
   onNext,
   isNextDisabled,
-  finalLabel = 'Create Agent',
+  finalLabel,
 }) {
+  const { t } = useTranslation('agent-wizard');
   const loc = useLocation();
+  const finalButtonLabel = finalLabel || t('createAgent');
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
@@ -23,16 +26,14 @@ export function WizardFooter({
       <div className="mx-auto flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-row justify-between flex-1 gap-2">
           <Button
+            onClick={() => {
+              dispatch(clearToolsCat());
+              navigate(new URLSearchParams(loc.search).get('back'));
+            }}
             type="button"
             variant="outline"
-            onClick={() => {
-              navigate(
-                new URLSearchParams(loc.search).get('back')
-              );
-              dispatch(clearToolsCat());
-            }}
           >
-            Cancel
+            {t('cancel')}
           </Button>
 
           <div className="flex flex-row gap-2">
@@ -45,25 +46,13 @@ export function WizardFooter({
                 className="gap-2"
               >
                 <ChevronLeft className="h-4 w-4" />
-                Back
+                {t('back')}
               </Button>
             )}
 
-            <Button
-              type="button"
-              onClick={onNext}
-              disabled={isNextDisabled}
-              className="gap-2"
-            >
-              <span>
-                {isFinalStep ? finalLabel : 'Next'}
-              </span>
-
-              <span>
-                {!isFinalStep ? (
-                  <ChevronRight className="h-4 w-4" />
-                ) : null}
-              </span>
+            <Button type="button" onClick={onNext} disabled={isNextDisabled} className="gap-2">
+              <span>{isFinalStep ? finalButtonLabel : t('next')}</span>
+              <span>{!isFinalStep ? <ChevronRight className="h-4 w-4" /> : null}</span>
             </Button>
           </div>
         </div>

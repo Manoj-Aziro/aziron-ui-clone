@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { IconDotsVertical, IconFolderCode } from '@tabler/icons-react';
 
 import { AgentIcon } from '@/components/agent-icon';
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
-import { useAgentSidebar } from '@/components/app-layout';
+import { useAgentSidebar } from '@/components/app-layout/useAgentSidebar';
 import SuspenseWithErrBry from '@/components/suspense-with-err-bry';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -53,8 +54,9 @@ function formatCreatedDate(value) {
 }
 
 function AgentCard({ agent, isSelected = false, onSelect }) {
-  const agentName = agent.name || 'Untitled agent';
-  const agentDescription = agent.description || 'No description available for this agent yet.';
+  const { t } = useTranslation('agents');
+  const agentName = agent.name || t('untitledAgent');
+  const agentDescription = agent.description || t('noDescription');
   const providerLabel = agent.provider;
   const modelLabel = agent.model?.replace(/-\d{8}$/, '');
   const agentId = agent.id;
@@ -96,7 +98,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
         // include a transparent border by default so hover/selected borders don't shift layout
         'min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary',
         onSelect &&
-          'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         isSelected && 'shadow-lg ring-1 ring-ring bg-sidebar'
       )}
     >
@@ -125,7 +127,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
             <PopoverTrigger asChild>
               <button
                 type="button"
-                aria-label="More options"
+                aria-label={t('moreOptions')}
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground hover:opacity-80"
                 onClick={(e) => e.stopPropagation()}
               >
@@ -145,7 +147,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
                 }}
               >
                 <Edit className="h-4 w-4" />
-                Edit
+                {t('edit')}
               </button>
             </PopoverContent>
           </Popover>
@@ -211,6 +213,7 @@ function AgentsSkeleton() {
 }
 
 function AgentsGrid() {
+  const { t } = useTranslation('agents');
   const { selectedAgent, openCreateAgentDialog, selectAgent } = useAgentSidebar();
 
   const { data: agents } = useSuspenseQuery({
@@ -246,14 +249,12 @@ function AgentsGrid() {
             <EmptyMedia variant="icon">
               <IconFolderCode className="h-10 w-10 text-muted-foreground" />
             </EmptyMedia>
-            <EmptyTitle>No agents yet</EmptyTitle>
-            <EmptyDescription>
-              Create your first agent to start building conversational and workflow experiences.
-            </EmptyDescription>
+            <EmptyTitle>{t('noAgents')}</EmptyTitle>
+            <EmptyDescription>{t('createFirst')}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Button type="button" variant="primary" onClick={openCreateAgentDialog}>
-              Create Agent
+              {t('createButton')}
             </Button>
           </EmptyContent>
         </Empty>
@@ -263,12 +264,13 @@ function AgentsGrid() {
 }
 
 function ErrorFallback({ error }) {
+  const { t } = useTranslation('agents');
   return (
     <Card className="text-destructive">
       <CardHeader className="pb-2">
-        <CardTitle>Unable to load agents</CardTitle>
+        <CardTitle>{t('listTitle')}</CardTitle>
         <CardDescription className="text-destructive">
-          {error?.message ?? error ?? 'An unknown error occurred while fetching agents.'}
+          {error?.message ?? error ?? t('createError')}
         </CardDescription>
       </CardHeader>
     </Card>
@@ -280,6 +282,7 @@ ErrorFallback.propTypes = {
 };
 
 export default function Agents() {
+  const { t } = useTranslation('agents');
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
@@ -325,7 +328,7 @@ export default function Agents() {
         );
       } catch (error) {
         console.error('Failed to open pending conversation history', error);
-        toast.error(error?.message || 'Failed to load conversation history.');
+        toast.error(error?.message || t('agent-chat:errorLoadConversation'));
       }
     };
 
@@ -349,15 +352,13 @@ export default function Agents() {
         <section className="space-y-6 px-4 py-6 lg:px-8">
           <header className="space-y-2 flex justify-between">
             <div>
-              <h1 className="text-3xl font-semibold text-foreground">Agents</h1>
-              <p className="text-muted-foreground">
-                Manage your roster of AI agents and review their configurations in one place.
-              </p>
+              <h1 className="text-3xl font-semibold text-foreground">{t('listTitle')}</h1>
+              <p className="text-muted-foreground">{t('listSubtitle')}</p>
             </div>
             <div>
               <Button variant="primary" onClick={() => openCreateAgentDialog()}>
                 <Plus className="h-4 w-4" />
-                Create Agent
+                {t('createButton')}
               </Button>
             </div>
           </header>

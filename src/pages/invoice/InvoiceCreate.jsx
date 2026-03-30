@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useForm } from 'react-hook-form';
 import { ArrowLeft, ArrowRight, Check, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -40,17 +41,35 @@ import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
 import { resolveInvoiceId } from './shared/invoiceIdentity';
 
-const STEPS = [
-  { number: 1, title: 'Basic Information', description: 'Customer and project details' },
-  { number: 2, title: 'Financial Details', description: 'Revenue and amounts' },
-  { number: 3, title: 'Review Details', description: 'Validate entered invoice data' },
-  { number: 4, title: 'Final Confirmation', description: 'Confirm and create invoice' },
+const getSteps = (t) => [
+  {
+    number: 1,
+    title: t('create.steps.basicInfo.title'),
+    description: t('create.steps.basicInfo.description'),
+  },
+  {
+    number: 2,
+    title: t('create.steps.financialDetails.title'),
+    description: t('create.steps.financialDetails.description'),
+  },
+  {
+    number: 3,
+    title: t('create.steps.review.title'),
+    description: t('create.steps.review.description'),
+  },
+  {
+    number: 4,
+    title: t('create.steps.confirmation.title'),
+    description: t('create.steps.confirmation.description'),
+  },
 ];
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 export default function InvoiceCreate() {
+  const { t } = useTranslation(['invoice-form', 'invoice-common']);
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const STEPS = getSteps(t);
   const { customers } = useSelector((state) => state.customer);
   const { projects } = useSelector((state) => state.project);
   const [currentStep, setCurrentStep] = useState(1);
@@ -243,7 +262,7 @@ export default function InvoiceCreate() {
     const selectedDate = new Date(year, (month || 1) - 1, day || 1);
 
     if (Number.isNaN(selectedDate.getTime())) {
-      return 'Invalid invoice date';
+      return t('create.fields.invoiceDate.invalid');
     }
     return true;
   };
@@ -286,11 +305,11 @@ export default function InvoiceCreate() {
 
   const onSubmit = async (data) => {
     if (currentStep !== STEPS.length) {
-      toast.error('Please complete all steps before creating the invoice');
+      toast.error(t('create.toast.completeSteps'));
       return;
     }
     if (!isFinalConfirmationChecked) {
-      toast.error('Please confirm final review before creating the invoice');
+      toast.error(t('create.toast.confirmReview'));
       return;
     }
 
@@ -314,17 +333,17 @@ export default function InvoiceCreate() {
 
       const result = await dispatch(createInvoice(payload)).unwrap();
       const invoiceId = resolveInvoiceId(result);
-      toast.success('Invoice created successfully');
+      toast.success(t('create.toast.createdSuccess'));
 
       if (!invoiceId) {
-        toast.error('Invoice created but invoice ID is missing');
+        toast.error(t('create.toast.createdButMissingId'));
         navigate('/invoices/list');
         return;
       }
 
       navigate(`/invoices/${invoiceId}`);
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to create invoice'));
+      toast.error(getErrorMessage(err, t('create.error')));
     } finally {
       setIsSubmitting(false);
     }
@@ -336,11 +355,11 @@ export default function InvoiceCreate() {
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => navigate('/invoices/list')}>
             <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Invoices
+            {t('create.backToList')}
           </Button>
         </div>
-        <h1 className="text-3xl font-semibold text-foreground">Create Invoice</h1>
-        <p className="text-muted-foreground">Create invoice with manual invoice number</p>
+        <h1 className="text-3xl font-semibold text-foreground">{t('create.title')}</h1>
+        <p className="text-muted-foreground">{t('create.subtitle')}</p>
       </header>
 
       {/* Progress Steps */}
@@ -385,25 +404,28 @@ export default function InvoiceCreate() {
               {/* Step 1: Basic Information */}
               {currentStep === 1 && (
                 <div className="space-y-4">
-                  <h2 className="text-xl font-semibold">Basic Information</h2>
+                  <h2 className="text-xl font-semibold">{t('create.steps.basicInfo.title')}</h2>
 
                   <FormField
                     control={form.control}
                     name="invoice_number"
                     rules={{
-                      required: 'Invoice number is required',
+                      required: t('create.fields.invoiceNumber.required'),
                       validate: (value) => {
                         if (!value?.trim()) {
-                          return 'Invoice number is required';
+                          return t('create.fields.invoiceNumber.required');
                         }
                         return true;
                       },
                     }}
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Invoice Number *</FormLabel>
+                        <FormLabel>{t('create.fields.invoiceNumber.label')} *</FormLabel>
                         <FormControl>
-                          <Input {...field} placeholder="e.g. INV-2026-0001" />
+                          <Input
+                            {...field}
+                            placeholder={t('create.fields.invoiceNumber.placeholder')}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -413,17 +435,17 @@ export default function InvoiceCreate() {
                   <FormField
                     control={form.control}
                     name="customer_id"
-                    rules={{ required: 'Customer is required' }}
+                    rules={{ required: t('create.fields.customer.required') }}
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Customer *</FormLabel>
+                        <FormLabel>{t('create.fields.customer.label')} *</FormLabel>
                         <FormControl>
                           <EntitySearchSelect
                             value={field.value}
                             onValueChange={field.onChange}
-                            placeholder="Select customer"
-                            searchPlaceholder="Search customer..."
-                            emptyText="No customers found"
+                            placeholder={t('create.fields.customer.placeholder')}
+                            searchPlaceholder={t('create.fields.customer.searchPlaceholder')}
+                            emptyText={t('create.fields.customer.emptyText')}
                             options={customers.map((customer) => ({
                               value: customer.id,
                               label: customer.name,
@@ -438,27 +460,29 @@ export default function InvoiceCreate() {
                   <FormField
                     control={form.control}
                     name="project_id"
-                    rules={{ required: 'Project is required' }}
+                    rules={{ required: t('create.fields.project.required') }}
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Project *</FormLabel>
+                        <FormLabel>{t('create.fields.project.label')} *</FormLabel>
                         <FormControl>
                           <EntitySearchSelect
                             value={field.value}
                             onValueChange={field.onChange}
                             disabled={!watchedValues.customer_id || customerProjectsLoading}
                             placeholder={
-                              customerProjectsLoading ? 'Loading projects...' : 'Select project'
+                              customerProjectsLoading
+                                ? t('create.fields.project.loadingPlaceholder')
+                                : t('create.fields.project.placeholder')
                             }
-                            searchPlaceholder="Search project..."
-                            emptyText="No projects found"
+                            searchPlaceholder={t('create.fields.project.searchPlaceholder')}
+                            emptyText={t('create.fields.project.emptyText')}
                             options={customerProjects.map((project) => ({
                               value: project.id,
                               label: project.name,
                             }))}
                           />
                         </FormControl>
-                        <FormDescription>Projects filtered by selected customer</FormDescription>
+                        <FormDescription>{t('create.fields.project.description')}</FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -468,10 +492,10 @@ export default function InvoiceCreate() {
                     <FormField
                       control={form.control}
                       name="invoice_month"
-                      rules={{ required: 'Service Month is required' }}
+                      rules={{ required: t('create.fields.invoiceMonth.required') }}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Service Month *</FormLabel>
+                          <FormLabel>{t('create.fields.invoiceMonth.label')} *</FormLabel>
                           <FormControl>
                             <Input {...field} type="month" />
                           </FormControl>
@@ -484,12 +508,12 @@ export default function InvoiceCreate() {
                       control={form.control}
                       name="invoice_date"
                       rules={{
-                        required: 'Invoice date is required',
+                        required: t('create.fields.invoiceDate.required'),
                         validate: validateInvoiceDate,
                       }}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Invoice Date *</FormLabel>
+                          <FormLabel>{t('create.fields.invoiceDate.label')} *</FormLabel>
                           <FormControl>
                             <Input {...field} type="date" />
                           </FormControl>
@@ -505,7 +529,7 @@ export default function InvoiceCreate() {
                       name="invoiced_until"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Invoiced Until (Optional)</FormLabel>
+                          <FormLabel>{t('create.fields.invoicedUntil.label')}</FormLabel>
                           <FormControl>
                             <Input {...field} type="date" />
                           </FormControl>
@@ -522,16 +546,22 @@ export default function InvoiceCreate() {
                           if (!value) return true;
                           const num = parseInt(value, 10);
                           if (!Number.isInteger(num) || num < 0) {
-                            return 'No. of resources must be a non-negative integer';
+                            return t('create.fields.numResources.invalid');
                           }
                           return true;
                         },
                       }}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>No. of Resources (Optional)</FormLabel>
+                          <FormLabel>{t('create.fields.numResources.label')}</FormLabel>
                           <FormControl>
-                            <Input {...field} type="number" min="0" step="1" placeholder="0" />
+                            <Input
+                              {...field}
+                              type="number"
+                              min="0"
+                              step="1"
+                              placeholder={t('create.fields.numResources.placeholder')}
+                            />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -544,9 +574,9 @@ export default function InvoiceCreate() {
                     name="po_number"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>PO Number (Optional)</FormLabel>
+                        <FormLabel>{t('create.fields.poNumber.label')}</FormLabel>
                         <FormControl>
-                          <Input {...field} placeholder="Purchase Order Number" />
+                          <Input {...field} placeholder={t('create.fields.poNumber.placeholder')} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -558,9 +588,13 @@ export default function InvoiceCreate() {
                     name="notes"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Notes (Optional)</FormLabel>
+                        <FormLabel>{t('create.fields.notes.label')}</FormLabel>
                         <FormControl>
-                          <Textarea {...field} rows={3} placeholder="Additional notes..." />
+                          <Textarea
+                            {...field}
+                            rows={3}
+                            placeholder={t('create.fields.notes.placeholder')}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -572,7 +606,9 @@ export default function InvoiceCreate() {
               {/* Step 2: Financial Details */}
               {currentStep === 2 && (
                 <div className="space-y-4">
-                  <h2 className="text-xl font-semibold">Financial Details</h2>
+                  <h2 className="text-xl font-semibold">
+                    {t('create.steps.financialDetails.title')}
+                  </h2>
 
                   {/* GST info derived from selected project */}
                   {selectedProject && (
@@ -585,11 +621,13 @@ export default function InvoiceCreate() {
                     >
                       <span className="font-medium">
                         {selectedProject.gst_applicable
-                          ? `GST Applied — ${selectedProject.gst_percentage ?? 0}% on sale value`
-                          : 'No GST on this project'}
+                          ? t('create.gstInfo.applied', {
+                              percentage: selectedProject.gst_percentage ?? 0,
+                            })
+                          : t('create.gstInfo.notApplied')}
                       </span>
                       <span className="ml-auto text-xs opacity-70">
-                        project: {selectedProject.name}
+                        {t('create.gstInfo.project', { name: selectedProject.name })}
                       </span>
                     </div>
                   )}
@@ -597,10 +635,10 @@ export default function InvoiceCreate() {
                   <FormField
                     control={form.control}
                     name="currency"
-                    rules={{ required: 'Currency is required' }}
+                    rules={{ required: t('create.fields.currency.required') }}
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Currency *</FormLabel>
+                        <FormLabel>{t('create.fields.currency.label')} *</FormLabel>
                         <Select
                           onValueChange={field.onChange}
                           value={field.value}
@@ -610,7 +648,9 @@ export default function InvoiceCreate() {
                             <SelectTrigger>
                               <SelectValue
                                 placeholder={
-                                  selectedCustomer ? 'Select currency' : 'Select customer first'
+                                  selectedCustomer
+                                    ? t('create.fields.currency.placeholder')
+                                    : t('create.fields.currency.placeholderNoCustomer')
                                 }
                               />
                             </SelectTrigger>
@@ -632,14 +672,12 @@ export default function InvoiceCreate() {
                               })
                             ) : (
                               <SelectItem value="" disabled>
-                                No currencies configured for this customer
+                                {t('create.fields.currency.noCurrencies')}
                               </SelectItem>
                             )}
                           </SelectContent>
                         </Select>
-                        <FormDescription>
-                          Only currencies supported by the selected customer are shown
-                        </FormDescription>
+                        <FormDescription>{t('create.fields.currency.description')}</FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -649,20 +687,25 @@ export default function InvoiceCreate() {
                     control={form.control}
                     name="gross_revenue"
                     rules={{
-                      required: 'Gross revenue is required',
+                      required: t('create.fields.grossRevenue.required'),
                       validate: (value) => {
                         const num = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
                         if (Number.isNaN(num) || num <= 0) {
-                          return 'Gross revenue must be a positive number';
+                          return t('create.fields.grossRevenue.invalid');
                         }
                         return true;
                       },
                     }}
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Gross Revenue *</FormLabel>
+                        <FormLabel>{t('create.fields.grossRevenue.label')} *</FormLabel>
                         <FormControl>
-                          <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
+                          <Input
+                            {...field}
+                            type="text"
+                            inputMode="decimal"
+                            placeholder={t('create.fields.grossRevenue.placeholder')}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -677,18 +720,25 @@ export default function InvoiceCreate() {
                         if (!value) return true;
                         const num = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
                         if (Number.isNaN(num) || num < 0) {
-                          return 'Reimbursement must be a positive number or zero';
+                          return t('create.fields.reimbursement.invalid');
                         }
                         return true;
                       },
                     }}
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Reimbursement (Optional)</FormLabel>
+                        <FormLabel>{t('create.fields.reimbursement.label')}</FormLabel>
                         <FormControl>
-                          <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
+                          <Input
+                            {...field}
+                            type="text"
+                            inputMode="decimal"
+                            placeholder={t('create.fields.reimbursement.placeholder')}
+                          />
                         </FormControl>
-                        <FormDescription>Additional reimbursable expenses</FormDescription>
+                        <FormDescription>
+                          {t('create.fields.reimbursement.description')}
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -704,24 +754,30 @@ export default function InvoiceCreate() {
 
                   {/* Live Calculation Preview */}
                   <div className="rounded-lg border bg-muted/30 p-4 space-y-2">
-                    <h3 className="font-medium">Calculation Preview</h3>
+                    <h3 className="font-medium">{t('create.calculationPreview.title')}</h3>
                     <div className="space-y-1 text-sm">
                       <div className="flex justify-between">
-                        <span className="text-muted-foreground">Gross Revenue:</span>
+                        <span className="text-muted-foreground">
+                          {t('create.calculationPreview.grossRevenue')}
+                        </span>
                         <CurrencyDisplay
                           amount={totals.grossRevenue}
                           currency={watchedValues.currency}
                         />
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-muted-foreground">Reimbursement:</span>
+                        <span className="text-muted-foreground">
+                          {t('create.calculationPreview.reimbursement')}
+                        </span>
                         <CurrencyDisplay
                           amount={totals.reimbursement}
                           currency={watchedValues.currency}
                         />
                       </div>
                       <div className="flex justify-between font-medium">
-                        <span className="text-muted-foreground">Sale Value:</span>
+                        <span className="text-muted-foreground">
+                          {t('create.calculationPreview.saleValue')}
+                        </span>
                         <CurrencyDisplay
                           amount={totals.saleValue}
                           currency={watchedValues.currency}
@@ -729,7 +785,11 @@ export default function InvoiceCreate() {
                       </div>
                       {totals.applyGst && (
                         <div className="flex justify-between text-sm font-medium text-green-700 bg-green-50 rounded px-2 py-1">
-                          <span>GST ({totals.gstPercentage}%):</span>
+                          <span>
+                            {t('create.calculationPreview.gst', {
+                              percentage: totals.gstPercentage,
+                            })}
+                          </span>
                           <CurrencyDisplay
                             amount={totals.gstAmount}
                             currency={watchedValues.currency}
@@ -737,7 +797,13 @@ export default function InvoiceCreate() {
                         </div>
                       )}
                       <div className="flex justify-between pt-2 border-t font-medium text-base">
-                        <span>Total Invoice Value{totals.applyGst ? ' (incl. GST)' : ''}:</span>
+                        <span>
+                          {t(
+                            totals.applyGst
+                              ? 'create.calculationPreview.totalInvoiceValueInclGst'
+                              : 'create.calculationPreview.totalInvoiceValue'
+                          )}
+                        </span>
                         <CurrencyDisplay
                           amount={totals.totalAmount}
                           currency={watchedValues.currency}
@@ -748,11 +814,16 @@ export default function InvoiceCreate() {
                       {conversionRate && watchedValues.currency !== 'USD' && (
                         <>
                           <div className="flex justify-between pt-2 border-t text-xs text-muted-foreground">
-                            <span>Conversion Rate ({watchedValues.currency} → USD):</span>
+                            <span>
+                              {t('create.calculationPreview.conversionRate', {
+                                from: watchedValues.currency,
+                                to: 'USD',
+                              })}
+                            </span>
                             <span>{conversionRate.toFixed(4)}</span>
                           </div>
                           <div className="flex justify-between text-xs font-medium text-blue-600">
-                            <span>Revenue in USD:</span>
+                            <span>{t('create.calculationPreview.revenueInUsd')}</span>
                             <span>${totals.usdRevenue.toFixed(2)}</span>
                           </div>
                         </>
@@ -765,53 +836,71 @@ export default function InvoiceCreate() {
               {/* Step 3: Review Details */}
               {currentStep === 3 && (
                 <div className="space-y-4">
-                  <h2 className="text-xl font-semibold">Review Details</h2>
+                  <h2 className="text-xl font-semibold">{t('create.review.title')}</h2>
 
                   <div className="rounded-lg border bg-card p-4 space-y-4">
                     <div>
-                      <h3 className="font-medium mb-2">Basic Information</h3>
+                      <h3 className="font-medium mb-2">{t('create.review.basicInfo')}</h3>
                       <div className="grid grid-cols-2 gap-4 text-sm">
                         <div>
-                          <span className="text-muted-foreground">Invoice Number:</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.invoiceNumber')}
+                          </span>
                           <p className="font-medium">{watchedValues.invoice_number}</p>
                         </div>
                         <div>
-                          <span className="text-muted-foreground">Customer:</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.customer')}
+                          </span>
                           <p className="font-medium">{selectedCustomer?.name}</p>
                         </div>
                         <div>
-                          <span className="text-muted-foreground">Project:</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.project')}
+                          </span>
                           <p className="font-medium">{selectedProject?.name}</p>
                         </div>
                         <div>
-                          <span className="text-muted-foreground">Service Month:</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.invoiceMonth')}
+                          </span>
                           <p className="font-medium">{watchedValues.invoice_month}</p>
                         </div>
                         {watchedValues.invoiced_until && (
                           <div>
-                            <span className="text-muted-foreground">Invoiced Until:</span>
+                            <span className="text-muted-foreground">
+                              {t('create.review.invoicedUntil')}
+                            </span>
                             <p className="font-medium">{watchedValues.invoiced_until}</p>
                           </div>
                         )}
                         <div>
-                          <span className="text-muted-foreground">Invoice Date:</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.invoiceDate')}
+                          </span>
                           <p className="font-medium">{watchedValues.invoice_date}</p>
                         </div>
                         {watchedValues.num_resources && (
                           <div>
-                            <span className="text-muted-foreground">No. of Resources:</span>
+                            <span className="text-muted-foreground">
+                              {t('create.review.numResources')}
+                            </span>
                             <p className="font-medium">{watchedValues.num_resources}</p>
                           </div>
                         )}
                         {watchedValues.po_number && (
                           <div>
-                            <span className="text-muted-foreground">PO Number:</span>
+                            <span className="text-muted-foreground">
+                              {t('create.review.poNumber')}
+                            </span>
                             <p className="font-medium">{watchedValues.po_number}</p>
                           </div>
                         )}
                         {watchedValues.notes && (
                           <div className="col-span-2">
-                            <span className="text-muted-foreground">Notes:</span>
+                            <span className="text-muted-foreground">
+                              {t('create.review.notes')}
+                            </span>
                             <p className="font-medium whitespace-pre-wrap">{watchedValues.notes}</p>
                           </div>
                         )}
@@ -819,42 +908,50 @@ export default function InvoiceCreate() {
                     </div>
 
                     <div className="border-t pt-4">
-                      <h3 className="font-medium mb-2">Financial Details</h3>
+                      <h3 className="font-medium mb-2">{t('create.review.financialDetails')}</h3>
                       <div className="space-y-2 text-sm">
                         <div className="flex justify-between">
-                          <span className="text-muted-foreground">Currency:</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.currency')}
+                          </span>
                           <span className="font-medium">{watchedValues.currency}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-muted-foreground">Gross Revenue:</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.grossRevenue')}
+                          </span>
                           <CurrencyDisplay
                             amount={totals.grossRevenue}
                             currency={watchedValues.currency}
                           />
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-muted-foreground">Reimbursement:</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.reimbursement')}
+                          </span>
                           <CurrencyDisplay
                             amount={totals.reimbursement}
                             currency={watchedValues.currency}
                           />
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-muted-foreground">Sale Value:</span>
+                          <span className="text-muted-foreground">
+                            {t('create.review.saleValue')}
+                          </span>
                           <CurrencyDisplay
                             amount={totals.saleValue}
                             currency={watchedValues.currency}
                           />
                         </div>
                         <div className="flex justify-between pt-2 border-t font-medium text-base">
-                          <span>Total Amount:</span>
+                          <span>{t('create.review.totalAmount')}</span>
                           <CurrencyDisplay
                             amount={totals.totalAmount}
                             currency={watchedValues.currency}
                           />
                         </div>
                         <div className="flex justify-between pt-2 border-t font-medium text-base">
-                          <span>Outstanding:</span>
+                          <span>{t('create.review.outstanding')}</span>
                           <CurrencyDisplay
                             amount={totals.totalAmount}
                             currency={watchedValues.currency}
@@ -869,29 +966,35 @@ export default function InvoiceCreate() {
               {/* Step 4: Final Confirmation */}
               {currentStep === 4 && (
                 <div className="space-y-4">
-                  <h2 className="text-xl font-semibold">Final Confirmation</h2>
+                  <h2 className="text-xl font-semibold">{t('create.confirmation.title')}</h2>
                   <Alert>
                     <AlertCircle className="h-4 w-4" />
-                    <AlertDescription>
-                      Review completed. Confirm below to create this invoice.
-                    </AlertDescription>
+                    <AlertDescription>{t('create.confirmation.alert')}</AlertDescription>
                   </Alert>
 
                   <div className="rounded-lg border bg-muted/30 p-4 space-y-2 text-sm">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Invoice Number:</span>
+                      <span className="text-muted-foreground">
+                        {t('create.confirmation.invoiceNumber')}
+                      </span>
                       <span className="font-medium">{watchedValues.invoice_number}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Customer:</span>
+                      <span className="text-muted-foreground">
+                        {t('create.confirmation.customer')}
+                      </span>
                       <span className="font-medium">{selectedCustomer?.name || '-'}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Project:</span>
+                      <span className="text-muted-foreground">
+                        {t('create.confirmation.project')}
+                      </span>
                       <span className="font-medium">{selectedProject?.name || '-'}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Total Amount:</span>
+                      <span className="text-muted-foreground">
+                        {t('create.confirmation.totalAmount')}
+                      </span>
                       <CurrencyDisplay
                         amount={totals.totalAmount}
                         currency={watchedValues.currency}
@@ -909,7 +1012,7 @@ export default function InvoiceCreate() {
                       htmlFor="invoice-final-confirmation"
                       className="text-sm leading-5 text-foreground cursor-pointer"
                     >
-                      I confirm that I reviewed all invoice details and want to create this invoice.
+                      {t('create.confirmation.checkbox')}
                     </label>
                   </div>
                 </div>
@@ -924,7 +1027,7 @@ export default function InvoiceCreate() {
                   disabled={currentStep === 1}
                 >
                   <ArrowLeft className="h-4 w-4 mr-2" />
-                  Back
+                  {t('create.navigation.back')}
                 </Button>
 
                 {currentStep < STEPS.length ? (
@@ -936,12 +1039,16 @@ export default function InvoiceCreate() {
                       currentStep === 2 && conversionRateError ? conversionRateError : undefined
                     }
                   >
-                    {currentStep === STEPS.length - 1 ? 'Proceed to Final Confirmation' : 'Next'}
+                    {currentStep === STEPS.length - 1
+                      ? t('create.navigation.proceedToConfirmation')
+                      : t('create.navigation.next')}
                     <ArrowRight className="h-4 w-4 ml-2" />
                   </Button>
                 ) : (
                   <Button type="submit" disabled={isSubmitting || !isFinalConfirmationChecked}>
-                    {isSubmitting ? 'Creating...' : 'Create Invoice'}
+                    {isSubmitting
+                      ? t('create.navigation.creating')
+                      : t('create.navigation.createInvoice')}
                   </Button>
                 )}
               </div>

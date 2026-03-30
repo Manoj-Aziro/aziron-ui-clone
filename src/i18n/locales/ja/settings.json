@@ -1,0 +1,66 @@
+{
+  "title": "設定",
+  "description": "お好みの設定を管理",
+  "detailsPlaceholder": "の詳細がここに表示されます。",
+  "tabs": {
+    "account": "アカウント",
+    "appearance": "外観",
+    "notification": "通知",
+    "api-keys": "APIキー",
+    "integration": "統合",
+    "support": "サポート"
+  },
+  "language": {
+    "title": "言語",
+    "description": "お好みの言語を選択",
+    "english": "English",
+    "japanese": "日本語"
+  },
+  "appearance": {
+    "title": "外観",
+    "description": "外観設定と設定を管理。",
+    "theme": "テーマ",
+    "themeLight": "ライト",
+    "themeDark": "ダーク",
+    "themeSystem": "システム",
+    "themeColor": "テーマカラー",
+    "themeMode": "テーマモード"
+  },
+  "apiKey": {
+    "title": "APIキー",
+    "description": "API キーと統合トークンを管理します。",
+    "table": {
+      "inputSearchPlaceholder": "APIキーの検索",
+      "noDataFoundMsg": "API キーが見つかりません",
+      "thead": {
+        "keyName": "キー名",
+        "createdOn": "作成日",
+        "updatedOn": "更新日",
+        "action": "アクション"
+      }
+    },
+    "createButton": "APIキーの作成",
+    "deleteButton": "選択したものを削除"
+  },
+  "support": {
+    "title": "サポート",
+    "description": "サポート設定と基本設定を管理します。",
+    "cards": {
+      "documentation": {
+        "title": "ドキュメント",
+        "description": "包括的なガイドで Aziron を最大限に活用する方法を学びましょう",
+        "footerBtn": "ドキュメントを参照する"
+      },
+      "tutorials": {
+        "title": "チュートリアル",
+        "description": "すぐに使い始めるのに役立つステップバイステップのビデオチュートリアル",
+        "footerBtn": "今すぐ見る"
+      },
+      "support": {
+        "title": "サポート",
+        "description": "必要なときはいつでも、24 時間年中無休のサポート チームからサポートを受けてください",
+        "footerBtn": "お問い合わせ"
+      }
+    }
+  }
+}

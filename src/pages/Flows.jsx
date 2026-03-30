@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
 import { useAgentSidebar, useHeaderActions } from '@/components/app-layout';
 import FlowBuilder from '@/components/flow-builder/FlowBuilder';
@@ -155,6 +156,7 @@ function FlowsSkeleton() {
 }
 
 function Flows() {
+  const { t } = useTranslation('flows');
   const navigate = useNavigate();
   const { flowId } = useParams();
   const location = useLocation();
@@ -226,8 +228,8 @@ function Flows() {
 
     return {
       id: String(flowId),
-      name: preloadedFlowData?.name || 'Flow Executor',
-      description: preloadedFlowData?.description || 'Run and monitor this flow',
+      name: preloadedFlowData?.name || t('execution.defaultName'),
+      description: preloadedFlowData?.description || t('execution.defaultDescription'),
       provider: 'flow',
       model: 'flow-stream',
       quick_prompts: [],
@@ -235,7 +237,7 @@ function Flows() {
       flowChatMode: 'execute',
       flowVersion: selectedFlowVersion,
     };
-  }, [flowId, preloadedFlowData?.name, preloadedFlowData?.description, selectedFlowVersion]);
+  }, [flowId, preloadedFlowData?.name, preloadedFlowData?.description, selectedFlowVersion, t]);
 
   useEffect(() => {
     let isMounted = true;
@@ -298,7 +300,7 @@ function Flows() {
         } catch (fetchError) {
           if (isMounted) {
             const message =
-              fetchError instanceof Error ? fetchError.message : 'Unable to load flows right now.';
+              fetchError instanceof Error ? fetchError.message : t('list.error.loadFailed');
             setError(message);
           }
         } finally {
@@ -488,9 +490,7 @@ function Flows() {
             setSelectedFlowVersion(String(nextVersion));
           }
           toast.success(
-            saveAsNewVersion
-              ? 'Flow saved as a new version successfully!'
-              : 'Flow updated successfully!'
+            saveAsNewVersion ? t('builder.saveAsNewVersionSuccess') : t('builder.updateSuccess')
           );
 
           const flowsResponse = await getFlows();
@@ -501,7 +501,7 @@ function Flows() {
           const createdFlowId = createdFlow?.id;
           const createdVersion = createdFlow?.latest_version ?? createdFlow?.latestVersion;
 
-          toast.success('Flow submitted successfully!');
+          toast.success(t('builder.createSuccess'));
 
           if (createdVersion !== undefined && createdVersion !== null) {
             setSelectedFlowVersion(String(createdVersion));
@@ -516,7 +516,7 @@ function Flows() {
         }
       } catch (error) {
         console.error('Submit error:', error);
-        toast.error(error.response?.data?.message || error.message || 'Failed to submit flow');
+        toast.error(error.response?.data?.message || error.message || t('builder.submitFailed'));
       }
     },
     [flowId, isEditPage, navigate]
@@ -543,13 +543,13 @@ function Flows() {
     }
 
     if (!flowId || !flowChatAgent) {
-      toast.error('Please open a saved flow before executing.');
+      toast.error(t('execution.openSavedFlowFirst'));
       return;
     }
 
     selectAgent(flowChatAgent);
     setLeftSidebarOpen(false);
-  }, [flowChatAgent, flowCreatorAgent, flowId, isCreatePage, selectAgent, setLeftSidebarOpen]);
+  }, [flowChatAgent, flowCreatorAgent, flowId, isCreatePage, selectAgent, setLeftSidebarOpen, t]);
 
   // Called from the Execute button inside FlowGenerationProgress after generation completes.
   // Switches the sidebar to execute mode and immediately triggers the flow stream.
@@ -607,8 +607,8 @@ function Flows() {
         <div className="flex items-center gap-6">
           {/* Version Popover */}
           {Array.isArray(flowHeaderConfig.versions) &&
-          flowHeaderConfig.versions.length > 0 &&
-          typeof flowHeaderConfig.onVersionChange === 'function' ? (
+            flowHeaderConfig.versions.length > 0 &&
+            typeof flowHeaderConfig.onVersionChange === 'function' ? (
             <Popover>
               <PopoverTrigger asChild>
                 {/* <p>version</p> */}
@@ -837,11 +837,12 @@ function Flows() {
             Manage your workflows, review execution readiness, and jump back into editing quickly.
           </p>
         </div>
+
         {hasFlows && (
           <div className="flex gap-2">
             <Button variant="primary" className="rounded-xl shadow-sm" onClick={handleCreateFlow}>
               <Plus className="h-4 w-4" />
-              Create Flow
+              {t('create.button')}
             </Button>
           </div>
         )}
@@ -852,10 +853,10 @@ function Flows() {
       {!loading && !hasFlows && !error && (
         <EmptyState
           image={noDataFound}
-          imageAlt="no flows"
-          title="No flows created yet"
-          description="Create your first workflow to automate tasks by connecting nodes and defining execution paths."
-          buttonLabel="Create your first Flow"
+          imageAlt={t('list.empty.imageAlt')}
+          title={t('list.empty.title')}
+          description={t('list.empty.description')}
+          buttonLabel={t('list.empty.buttonLabel')}
           buttonIcon={Plus}
           onButtonClick={handleCreateFlow}
         />
@@ -864,7 +865,7 @@ function Flows() {
       {!loading && error && (
         <Card className="border-destructive/40 bg-destructive/5 text-destructive hover:bg-destructive/5">
           <CardHeader>
-            <CardTitle>Unable to load flows</CardTitle>
+            <CardTitle>{t('list.error.title')}</CardTitle>
             <CardDescription className="text-destructive/80">{error}</CardDescription>
           </CardHeader>
         </Card>
@@ -882,6 +883,7 @@ function Flows() {
 }
 
 function FlowCard({ flow, handleOpenFlow }) {
+  const { t } = useTranslation('flows');
   const [open, setOpen] = useState(false);
   const statusMeta = resolveFlowStatusMeta(flow);
   const startNodeLabel = flow.start_node || flow.startNode || 'Not set';
@@ -914,7 +916,7 @@ function FlowCard({ flow, handleOpenFlow }) {
       <CardHeader className="flex flex-col gap-3 p-4 pb-3">
         <div className="flex flex-row items-start justify-between gap-2">
           <CardTitle className="flex-1 text-base font-semibold tracking-tight">
-            {flow.name || 'Untitled Flow'}
+            {flow.name || t('untitled')}
           </CardTitle>
 
           {/* VERSION AND OPTIONS MENU */}
@@ -931,8 +933,8 @@ function FlowCard({ flow, handleOpenFlow }) {
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  aria-label="More options"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-transparent text-muted-foreground transition-colors hover:border-border/70 hover:bg-accent/60 hover:text-foreground"
+                  aria-label={t('moreOptions')}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground hover:opacity-80"
                   onClick={(event) => event.stopPropagation()}
                 >
                   <IconDotsVertical className="h-4 w-4" />
@@ -947,7 +949,7 @@ function FlowCard({ flow, handleOpenFlow }) {
                   }}
                   className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
                 >
-                  Execute
+                  {t('card.execute')}
                 </button>
 
                 <button
@@ -957,7 +959,7 @@ function FlowCard({ flow, handleOpenFlow }) {
                   }}
                   className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
                 >
-                  Delete
+                  {t('card.delete')}
                 </button>
               </PopoverContent>
             </Popover>
@@ -965,7 +967,7 @@ function FlowCard({ flow, handleOpenFlow }) {
         </div>
 
         <CardDescription className="line-clamp-3 w-full break-words text-sm leading-5 text-muted-foreground">
-          {flow.description || 'No description available'}
+          {flow.description || t('noDescription')}
         </CardDescription>
       </CardHeader>
 

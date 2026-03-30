@@ -1,0 +1,176 @@
+{
+  "create": {
+    "title": "Create Invoice",
+    "subtitle": "Create a new invoice",
+    "backToList": "Back to List",
+    "basicInfo": "Basic Information",
+    "lineItems": "Line Items",
+    "totals": "Totals",
+    "submit": "Create Invoice",
+    "cancel": "Cancel",
+    "success": "Invoice created successfully",
+    "error": "Failed to create invoice",
+    "steps": {
+      "basicInfo": {
+        "title": "Basic Information",
+        "description": "Enter invoice basic details"
+      },
+      "financialDetails": {
+        "title": "Financial Details",
+        "description": "Enter financial information"
+      },
+      "lineItems": {
+        "title": "Line Items",
+        "description": "Add invoice line items"
+      },
+      "review": {
+        "title": "Review",
+        "description": "Review and submit invoice"
+      },
+      "confirmation": {
+        "title": "Confirmation",
+        "description": "Confirm and create"
+      }
+    },
+    "fields": {
+      "invoiceNumber": {
+        "label": "Invoice Number",
+        "placeholder": "e.g. INV-2026-0001",
+        "required": "Invoice number is required"
+      },
+      "customer": {
+        "label": "Customer",
+        "placeholder": "Select customer",
+        "searchPlaceholder": "Search customer...",
+        "emptyText": "No customers found",
+        "required": "Customer is required"
+      },
+      "project": {
+        "label": "Project",
+        "placeholder": "Select project",
+        "loadingPlaceholder": "Loading projects...",
+        "searchPlaceholder": "Search project...",
+        "emptyText": "No projects found",
+        "description": "Projects filtered by selected customer",
+        "required": "Project is required"
+      },
+      "invoiceMonth": {
+        "label": "Invoice Month",
+        "required": "Invoice month is required"
+      },
+      "invoiceDate": {
+        "label": "Invoice Date",
+        "required": "Invoice date is required",
+        "invalid": "Invalid invoice date"
+      },
+      "invoicedUntil": {
+        "label": "Invoiced Until (Optional)"
+      },
+      "numResources": {
+        "label": "No. of Resources (Optional)",
+        "placeholder": "0",
+        "invalid": "No. of resources must be a non-negative integer"
+      },
+      "poNumber": {
+        "label": "PO Number (Optional)",
+        "placeholder": "Purchase Order Number"
+      },
+      "notes": {
+        "label": "Notes (Optional)",
+        "placeholder": "Additional notes..."
+      },
+      "currency": {
+        "label": "Currency",
+        "placeholder": "Select currency",
+        "placeholderNoCustomer": "Select customer first",
+        "description": "Only currencies supported by the selected customer are shown",
+        "noCurrencies": "No currencies configured for this customer",
+        "required": "Currency is required"
+      },
+      "grossRevenue": {
+        "label": "Gross Revenue",
+        "placeholder": "0.00",
+        "required": "Gross revenue is required",
+        "invalid": "Gross revenue must be a positive number"
+      },
+      "reimbursement": {
+        "label": "Reimbursement (Optional)",
+        "placeholder": "0.00",
+        "description": "Additional reimbursable expenses",
+        "invalid": "Reimbursement must be a positive number or zero"
+      }
+    },
+    "gstInfo": {
+      "applied": "GST Applied — {{percentage}}% on sale value",
+      "notApplied": "No GST on this project",
+      "project": "project: {{name}}"
+    },
+    "calculationPreview": {
+      "title": "Calculation Preview",
+      "grossRevenue": "Gross Revenue:",
+      "reimbursement": "Reimbursement:",
+      "saleValue": "Sale Value:",
+      "gst": "GST ({{percentage}}%):",
+      "totalInvoiceValue": "Total Invoice Value",
+      "totalInvoiceValueInclGst": "Total Invoice Value (incl. GST):",
+      "conversionRate": "Conversion Rate ({{from}} → {{to}}):",
+      "revenueInUsd": "Revenue in USD:"
+    },
+    "review": {
+      "title": "Review Details",
+      "basicInfo": "Basic Information",
+      "financialDetails": "Financial Details",
+      "invoiceNumber": "Invoice Number:",
+      "customer": "Customer:",
+      "project": "Project:",
+      "invoiceMonth": "Invoice Month:",
+      "invoicedUntil": "Invoiced Until:",
+      "invoiceDate": "Invoice Date:",
+      "numResources": "No. of Resources:",
+      "poNumber": "PO Number:",
+      "notes": "Notes:",
+      "currency": "Currency:",
+      "grossRevenue": "Gross Revenue:",
+      "reimbursement": "Reimbursement:",
+      "saleValue": "Sale Value:",
+      "totalAmount": "Total Amount:",
+      "outstanding": "Outstanding:"
+    },
+    "confirmation": {
+      "title": "Final Confirmation",
+      "alert": "Review completed. Confirm below to create this invoice.",
+      "invoiceNumber": "Invoice Number:",
+      "customer": "Customer:",
+      "project": "Project:",
+      "totalAmount": "Total Amount:",
+      "checkbox": "I confirm that I reviewed all invoice details and want to create this invoice."
+    },
+    "navigation": {
+      "back": "Back",
+      "next": "Next",
+      "proceedToConfirmation": "Proceed to Final Confirmation",
+      "creating": "Creating...",
+      "createInvoice": "Create Invoice"
+    },
+    "toast": {
+      "completeSteps": "Please complete all steps before creating the invoice",
+      "confirmReview": "Please confirm final review before creating the invoice",
+      "createdSuccess": "Invoice created successfully",
+      "createdButMissingId": "Invoice created but invoice ID is missing"
+    }
+  },
+  "edit": {
+    "title": "Edit Invoice",
+    "subtitle": "Update invoice details",
+    "submit": "Save Changes",
+    "cancel": "Cancel",
+    "success": "Invoice updated successfully",
+    "error": "Failed to update invoice",
+    "backToInvoice": "Back to Invoice",
+    "errors": {
+      "notDraft": "Only draft invoices can be edited",
+      "invalidId": "Invalid invoice ID",
+      "updateFailed": "Failed to update invoice"
+    }
+  }
+}

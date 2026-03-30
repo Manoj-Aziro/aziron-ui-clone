@@ -23,9 +23,11 @@ import PropTypes from 'prop-types';
 import { deleteKnowledgeHub } from './comp/const';
 import { tabsList } from './comp/tabs-list';
 import { handleInput } from './utils/form-utils';
+import { useTranslation } from 'react-i18next';
 
 export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = false }) {
   const dispatch = useDispatch();
+  const { t } = useTranslation('knowledgeHub', { keyPrefix: 'table.actionBtns' });
   const {
     tableData,
     isModalOpen: mode,
@@ -87,9 +89,9 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
           >
             <span>+</span>
 
-            {!isTitleBtn && <span>Add Knowledge Hub</span>}
+            {!isTitleBtn && <span>{t('addKnowlegeHub', 'Add Knowledge Hub')}</span>}
 
-            {isTitleBtn && <span>Create Knowledge Hub</span>}
+            {isTitleBtn && <span>{t('createKnowledgeHub', 'Create Knowledge Hub')}</span>}
           </Button>
         </DialogTrigger>
       )}
@@ -148,7 +150,9 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
       >
         {selectedCount > 0 ? <Trash2 /> : <Plus />}
         <span>
-          {selectedCount > 0 ? `Delete Selected (${selectedCount})` : 'Add Knowledge Hub'}
+          {selectedCount > 0
+            ? `${t('deleteSeclected', 'Delete Selected')} (${selectedCount})`
+            : t('addKnowlegeHub', 'Add Knowledge Hub')}
         </span>
       </Button>
 

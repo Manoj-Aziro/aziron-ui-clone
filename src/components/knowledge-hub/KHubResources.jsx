@@ -25,6 +25,7 @@ import { deleteKnowledgeHub, handleViewOrEdit } from './comp/const';
 import { formatToDDMMYYYY } from './utils';
 import { setSelectedHubs } from '@/redux/slices/kHubSlice';
 import { ArrowDownAZIcon, ArrowDownUpIcon, ArrowDownZAIcon } from '@/components/ui/sort-icons';
+import { useTranslation } from 'react-i18next';
 
 async function getVecDbOrDispatch(dispatch) {
   const {
@@ -47,7 +48,72 @@ export default function KHubResources() {
     queryFn: async () => await getVecDbOrDispatch(dispatch),
     staleTime: 0,
   });
-
+  const { t } = useTranslation('knowledgeHub', { keyPrefix: 'table.thead' });
+  const columns = [
+    {
+      id: 'select',
+      header: ({ table }) => (
+        <Checkbox
+          checked={table.getIsAllPageRowsSelected()}
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+          aria-label="Select all knowledge hubs"
+          className="border-border"
+        />
+      ),
+      cell: ({ row }) => (
+        <Checkbox
+          checked={row.getIsSelected()}
+          onCheckedChange={(value) => row.toggleSelected(!!value)}
+          aria-label="Select knowledge hub"
+          className="border-border"
+        />
+      ),
+      enableSorting: false,
+      enableHiding: false,
+      meta: { flex: 0.5, align: 'center' },
+    },
+    {
+      accessorKey: 'name',
+      cell: (info) => <Text>{info.getValue() || 'N/A'}</Text>,
+      header: t('name', 'knowledge Hub Name'),
+      meta: { flex: 2.4 },
+    },
+    // {
+    //   accessorKey: 'size',
+    //   id: 'size',
+    //   cell: (info) => info.getValue() || 'N/A',
+    //   header: 'Size',
+    // },
+    {
+      accessorKey: 'provider',
+      cell: (info) => info.getValue() || 'N/A',
+      header: t('provider', 'Provider'),
+      meta: { flex: 1.2 },
+    },
+    {
+      accessorKey: 'collections',
+      cell: (info) => info.getValue()?.length || 0,
+      header: t('noOfCollections', 'No of Collections'),
+      meta: { flex: 1 },
+    },
+    // {
+    //   accessorKey: 'totFiles',
+    //   cell: (info) => info.getValue() || 'N/A',
+    //   header: 'No of Files',
+    // },
+    {
+      accessorKey: 'created_at',
+      cell: (info) => formatToDDMMYYYY(info.getValue()) || 'N/A',
+      header: t('createdOn', 'Created On'),
+      meta: { flex: 1.2 },
+    },
+    {
+      cell: (info) => <KHubActions info={info} />,
+      header: t('action', 'Action'),
+      enableSorting: false,
+      meta: { flex: 0.8 },
+    },
+  ];
   const table = useReactTable({
     data: data || [],
     columns,
@@ -244,6 +310,8 @@ function KHubActions({ info }) {
     setConfirmOpen(true);
   };
 
+  const { t } = useTranslation('knowledgeHub', { keyPrefix: 'table.actionBtns' });
+
   return (
     <>
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
@@ -259,7 +327,7 @@ function KHubActions({ info }) {
             onClick={handleEdit}
           >
             <Edit className="h-4 w-4" />
-            Edit
+            {t('edit', 'Edit')}
           </Button>
           <div className="my-1 h-px bg-border" />
           <Button
@@ -268,7 +336,7 @@ function KHubActions({ info }) {
             onClick={handleDelete}
           >
             <Trash2 className="h-4 w-4" />
-            Delete
+            {t('delete', 'Delete')}
           </Button>
         </PopoverContent>
       </Popover>
@@ -277,17 +345,21 @@ function KHubActions({ info }) {
         open={confirmOpen}
         onClose={setConfirmOpen}
         onConfirm={handleConfirmDelete}
-        title="Delete knowledge hub"
+        title={t('deleteDialog.title', 'Delete knowledge hub')}
         description={
           <div className="flex flex-col items-start space-y-2">
             <p className="font-medium text-sm">
-              Are you sure you want to delete this Knowledge Hub?
+              {t('deleteDialog.desc1', 'Are you sure you want to delete this Knowledge Hub?')}
             </p>
-            <p className="font-normal text-sm">This action cannot be undone.</p>
-            <p className="text-foreground">Knowledge Hub Name: {hubName}</p>
+            <p className="font-normal text-sm">
+              {t('deleteDialog.desc2', 'This action cannot be undone.')}
+            </p>
+            <p className="text-foreground">
+              {t('deleteDialog.desc3', 'Knowledge Hub Name')}: {hubName}
+            </p>
           </div>
         }
-        confirmText="Delete"
+        confirmText={t('deleteDialog.deleteBtn', 'Delete')}
         variant="destructive"
         loading={deleteLoading}
         icon={Trash2}
@@ -299,69 +371,3 @@ function KHubActions({ info }) {
 KHubActions.propTypes = {
   info: PropTypes.object.isRequired,
 };
-
-const columns = [
-  {
-    id: 'select',
-    header: ({ table }) => (
-      <Checkbox
-        checked={table.getIsAllPageRowsSelected()}
-        onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-        aria-label="Select all knowledge hubs"
-        className="border-border"
-      />
-    ),
-    cell: ({ row }) => (
-      <Checkbox
-        checked={row.getIsSelected()}
-        onCheckedChange={(value) => row.toggleSelected(!!value)}
-        aria-label="Select knowledge hub"
-        className="border-border"
-      />
-    ),
-    enableSorting: false,
-    enableHiding: false,
-    meta: { flex: 0.5, align: 'center' },
-  },
-  {
-    accessorKey: 'name',
-    cell: (info) => <Text>{info.getValue() || 'N/A'}</Text>,
-    header: () => <h4>Knowledge Hub Name</h4>,
-    meta: { flex: 2.4 },
-  },
-  // {
-  //   accessorKey: 'size',
-  //   id: 'size',
-  //   cell: (info) => info.getValue() || 'N/A',
-  //   header: 'Size',
-  // },
-  {
-    accessorKey: 'provider',
-    cell: (info) => info.getValue() || 'N/A',
-    header: 'Provider',
-    meta: { flex: 1.2 },
-  },
-  {
-    accessorKey: 'collections',
-    cell: (info) => info.getValue()?.length || 0,
-    header: 'No of Collections',
-    meta: { flex: 1 },
-  },
-  // {
-  //   accessorKey: 'totFiles',
-  //   cell: (info) => info.getValue() || 'N/A',
-  //   header: 'No of Files',
-  // },
-  {
-    accessorKey: 'created_at',
-    cell: (info) => formatToDDMMYYYY(info.getValue()) || 'N/A',
-    header: 'Created On',
-    meta: { flex: 1.2 },
-  },
-  {
-    cell: (info) => <KHubActions info={info} />,
-    header: 'Action',
-    enableSorting: false,
-    meta: { flex: 0.8 },
-  },
-];

@@ -1,12 +1,17 @@
 import { TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useTranslation } from 'react-i18next';
 
 export default function SettingsTabList({ tabs }) {
+  const { t } = useTranslation('settings');
+
   return (
     <TabsList className="flex flex-col h-fit w-60 gap-1 bg-transparent p-0">
       <div className="flex items-center justify-start w-[100%] gap-4">
         <div className="flex flex-col">
-          <h1 className="text-[22px] font-semibold text-foreground">Settings</h1>
-          <p className="text-muted-foreground text-sm">Manage your preferences</p>
+          <h1 className="text-[22px] font-semibold text-foreground">{t('title', 'Settings')}</h1>
+          <p className="text-muted-foreground text-sm">
+            {t('description', 'Manage your preferences')}
+          </p>
         </div>
       </div>
       {tabs.map((tab) => {

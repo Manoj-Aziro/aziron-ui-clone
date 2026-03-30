@@ -11,6 +11,7 @@ import { delCollnsNdInvalQry, handleInput } from '../utils/form-utils';
 import Text from '@/components/ui/text';
 import { useMemo, useState } from 'react';
 import { queryClient } from '@/lib/queryUtils';
+import { useTranslation } from 'react-i18next';
 
 export default function FileListHeader() {
   const dispatch = useDispatch();
@@ -39,6 +40,10 @@ export default function FileListHeader() {
     };
   }, [tableData]);
 
+  const { t } = useTranslation('knowledgeHub');
+  const tAction = (key, fallback) => t(`table.actionBtns.${key}`, fallback);
+  const tList = (key, fallback) => t(`filesList.${key}`, fallback);
+
   return (
     <Flex className="justify-between items-center">
       {isDelMany && (
@@ -48,12 +53,17 @@ export default function FileListHeader() {
               <TriangleAlert className="text-destructive" size={16} />
             </span>
 
-            <span>Delete this {isChecked} file(s) selected?</span>
+            <span>
+              {tList('deleteMultipleConfirm', {
+                count: isChecked,
+                defaultValue: 'Delete this {{count}} file(s) selected?',
+              })}
+            </span>
           </Text>
 
           <Flex className="gap-2">
             <Button type="button" variant="outline" onClick={() => setIsDelMany(false)}>
-              Cancel
+              {tAction('cancel', 'Cancel')}
             </Button>
 
             <Button
@@ -102,7 +112,7 @@ export default function FileListHeader() {
                 }
               }}
             >
-              Delete All
+              {tList('deleteAll', 'Delete All')}
             </Button>
           </Flex>
         </Flex>
@@ -111,7 +121,10 @@ export default function FileListHeader() {
       {!isDelMany && (
         <>
           <Text>
-            <span>Total Files: {tableData.length} | Total Size:</span>
+            <span>
+              {tList('totalFiles', 'Total Files')}: {tableData.length} |{' '}
+              {tList('totalSize', 'Total Size')}:
+            </span>
 
             <span>{totSize === null ? '-' : totSize}</span>
           </Text>
@@ -123,7 +136,7 @@ export default function FileListHeader() {
                 variant="destructive"
                 size="sm"
               >
-                <span>Delete Selected</span>
+                <span>{tAction('deleteSeclected', 'Delete Selected')}</span>
               </Button>
             ) : (
               <DropZone
@@ -140,7 +153,7 @@ export default function FileListHeader() {
                 >
                   <Upload />
 
-                  <span>Upload files</span>
+                  <span>{tList('uploadFiles', 'Upload files')}</span>
                 </Button>
               </DropZone>
             )}

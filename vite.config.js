@@ -8,7 +8,10 @@ import fs from 'fs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageJsonPath = path.resolve(__dirname, './package.json');
 const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf-8'));
-const fallbackBuildNumber = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+const fallbackBuildNumber = new Date()
+  .toISOString()
+  .replace(/[-:TZ.]/g, '')
+  .slice(0, 14);
 const buildNumber =
   process.env.VITE_APP_BUILD_NUMBER || process.env.BUILD_NUMBER || fallbackBuildNumber;
 const appVersion = process.env.VITE_APP_VERSION || packageJson.version;
@@ -59,34 +62,58 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      includeAssets: [
+        'pwa-192x192.png',
+        'pwa-512x512.png',
+        'index.html',
+        'favicon.ico',
+        'logo-fav-icon.png',
+      ],
       registerType: 'autoUpdate',
-      includeAssets: ['logo-fav-icon.png', 'pwa-192.png', 'pwa-512.png'],
+      injectRegister: false,
+
+      pwaAssets: {
+        disabled: false,
+        config: true,
+      },
+
       manifest: {
         name: 'Aziron',
         short_name: 'Aziron',
-        description: 'Build Intelligent Automation',
-        theme_color: '#09090b',
-        background_color: '#09090b',
-        display: 'standalone',
-        orientation: 'portrait',
-        start_url: '/',
-        scope: '/',
+        description: 'pwa test',
+        theme_color: '#ffffff',
         icons: [
-          { src: 'pwa-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'pwa-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-        ],
-      },
-      workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        navigateFallback: 'index.html',
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MiB (document-export chunk is ~2.6 MiB)
-        runtimeCaching: [
           {
-            urlPattern: /^\/api\//,
-            handler: 'NetworkOnly',
+            src: 'logo-192x192.png',
+            sizes: '192x192',
+            type: 'image/png',
+          },
+          {
+            src: '/logo-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+          },
+          {
+            src: 'logo-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable',
           },
         ],
+      },
+
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024, // 3 MB
+      },
+
+      devOptions: {
+        enabled: true,
+        navigateFallback: 'index.html',
+        suppressWarnings: true,
+        type: 'module',
       },
     }),
   ],
@@ -98,7 +125,6 @@ export default defineConfig({
   server: {
     port: 3000,
     host: true,
-
   },
   resolve: {
     alias: {

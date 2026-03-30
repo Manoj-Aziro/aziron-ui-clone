@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
 
 import ChatView from '@/components/dashboard/chat-view';
 import LandingView from '@/components/dashboard/landing-view';
@@ -26,6 +27,7 @@ import { useWakeWord } from '@/hooks/use-wake-word';
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 
 export default function Dashboard() {
+  const { t } = useTranslation('dashboard');
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { conversationId: routeConversationId } = useParams();
@@ -571,16 +573,16 @@ export default function Dashboard() {
             setIsSending(false);
           });
 
-          toast.info('Retrying message with original settings...');
+          toast.info(t('retryingMessage'));
         }
       }
     },
-    [conversation, routeConversationId, dispatch, allVaults]
+    [conversation, routeConversationId, dispatch, allVaults, t]
   );
 
   const handleShareMessage = useCallback(() => {
-    toast.success('Share functionality coming soon!');
-  }, []);
+    toast.success(t('shareFunctionalityComingSoon'));
+  }, [t]);
 
   if (!hasConversation) {
     return (

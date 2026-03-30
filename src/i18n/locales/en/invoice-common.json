@@ -1,0 +1,42 @@
+{
+  "common": {
+    "status": {
+      "submitted": "Submitted",
+      "paid": "Paid",
+      "cancelled": "Cancelled",
+      "draft": "Draft",
+      "overdue": "Overdue"
+    },
+    "loading": "Loading...",
+    "saving": "Saving...",
+    "search": "Search...",
+    "filter": "Filter",
+    "clear": "Clear",
+    "apply": "Apply",
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "edit": "Edit",
+    "view": "View",
+    "create": "Create",
+    "update": "Update",
+    "close": "Close",
+    "confirm": "Confirm",
+    "yes": "Yes",
+    "no": "No",
+    "selectDate": "Select date",
+    "selectCurrency": "Select currency",
+    "required": "Required",
+    "optional": "Optional",
+    "total": "Total",
+    "subtotal": "Subtotal",
+    "amount": "Amount",
+    "date": "Date",
+    "status": "Status",
+    "actions": "Actions",
+    "noData": "No data available",
+    "error": "An error occurred",
+    "success": "Operation successful",
+    "unknown": "Unknown"
+  }
+}

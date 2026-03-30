@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import { Plus, Edit, ChevronsUpDown, Search, Download, Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
@@ -186,9 +187,17 @@ const buildCustomerPayload = (formData, { division } = {}) => {
 };
 
 export default function Customers() {
+  const { t } = useTranslation(['invoice-customers', 'invoice-common']);
   const dispatch = useDispatch();
-  const { customers, allCustomers, allCustomersLoading, allCustomersError, loading, error, pagination } =
-    useSelector((state) => state.customer);
+  const {
+    customers,
+    allCustomers,
+    allCustomersLoading,
+    allCustomersError,
+    loading,
+    error,
+    pagination,
+  } = useSelector((state) => state.customer);
   const [sorting, setSorting] = useState([]);
   const [currencyPopoverOpen, setCurrencyPopoverOpen] = useState(false);
   const [customerSearch, setCustomerSearch] = useState('');
@@ -438,10 +447,7 @@ export default function Customers() {
         pageSize: pagination.limit,
       };
   const resolvedPageCount = isClientPagination
-    ? Math.max(
-        Math.ceil(tableData.length / Math.max(tablePaginationState.pageSize, 1)),
-        1
-      )
+    ? Math.max(Math.ceil(tableData.length / Math.max(tablePaginationState.pageSize, 1)), 1)
     : pagination.totalPages;
 
   const table = useReactTable({
@@ -486,13 +492,13 @@ export default function Customers() {
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <InvoicePageHeader
-        title="Customers"
-        description="Manage your customer database for invoicing"
+        title={t('customers.title')}
+        description={t('customers.subtitle')}
         actions={
           <>
             <Button variant="outline" onClick={handleCreate}>
               <Plus className="mr-2 h-4 w-4" />
-              Add Customer
+              {t('customers.addButton')}
             </Button>
             <Button
               variant="outline"
@@ -518,8 +524,8 @@ export default function Customers() {
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           id="customer-search"
-          placeholder="Search by customer name"
-          aria-label="Search customers by name"
+          placeholder={t('customers.searchPlaceholder')}
+          aria-label={t('customers.searchLabel')}
           value={customerSearch}
           onChange={(event) => setCustomerSearch(event.target.value)}
           className="pl-9"
@@ -527,16 +533,14 @@ export default function Customers() {
       </div>
 
       {allCustomersError && hasCustomerSearch && (
-        <p className="text-sm text-destructive">
-          Failed to load the full customer list for search. Showing current page only.
-        </p>
+        <p className="text-sm text-destructive">{t('customers.errors.searchLoadFailed')}</p>
       )}
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
-          <p className="font-medium">Error loading customers</p>
+          <p className="font-medium">{t('customers.errors.loadingTitle')}</p>
           <p className="text-sm text-destructive/80">
-            {getErrorMessage(error, 'Failed to load customers')}
+            {getErrorMessage(error, t('customers.errors.loadingDescription'))}
           </p>
         </div>
       )}
@@ -553,20 +557,20 @@ export default function Customers() {
             <EmptyMedia variant="icon">
               <Plus className="h-10 w-10 text-muted-foreground" />
             </EmptyMedia>
-            <EmptyTitle>No customers yet</EmptyTitle>
+            <EmptyTitle>{t('customers.empty.title')}</EmptyTitle>
             <EmptyDescription>
               {hasCustomerSearch
-                ? 'No customers match your search. Try a different keyword.'
-                : 'Add your first customer to start creating invoices'}
+                ? t('customers.empty.descriptionWithSearch')
+                : t('customers.empty.description')}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             {hasCustomerSearch ? (
               <Button variant="outline" onClick={() => setCustomerSearch('')}>
-                Clear search
+                {t('customers.clearSearch')}
               </Button>
             ) : (
-              <Button onClick={handleCreate}>Add Customer</Button>
+              <Button onClick={handleCreate}>{t('customers.addButton')}</Button>
             )}
           </EmptyContent>
         </Empty>

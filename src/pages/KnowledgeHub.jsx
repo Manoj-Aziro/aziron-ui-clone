@@ -9,6 +9,7 @@ import { Title } from '@/components/ui/title';
 import { cn } from '@/lib/utils';
 import { Plus } from 'lucide-react';
 import { useSelector } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 
 export default function KnowledgeHub() {
   const { isInitialPage } = useSelector((state) => state.kHub);
@@ -31,14 +32,13 @@ export default function KnowledgeHub() {
 }
 
 function KhubHeader() {
+  const { t } = useTranslation('knowledgeHub');
   return (
     <section className="space-y-6 px-4 pt-6 lg:px-8 w-full max-w-[1920px] mx-auto">
       <header className="space-y-2 flex justify-between">
         <div>
-          <h1 className="text-3xl font-semibold text-foreground">Knowledge Hub</h1>
-          <p className="text-muted-foreground">
-            Centralized oversight of all Knowledge Hubs in your workspace.
-          </p>
+          <h1 className="text-3xl font-semibold text-foreground">{t('title')}</h1>
+          <p className="text-muted-foreground">{t('subtitle')}</p>
         </div>
         <KnowledgeHubInitial />
       </header>

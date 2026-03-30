@@ -109,7 +109,7 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
         {isForm && (
           <div className="relative h-full">
             <div className="flex-1 absolute h-full w-full space-y-4 overflow-auto px-2 lg:ml-4 border-l pl-4">
-              <div className="space-y-4 ">
+              <div className="space-y-4">
                 {currentActiveSchema?.map((schema) => {
                   const properties = schema?.schema?.properties || {};
                   if (!Object.keys(properties).length) return null;

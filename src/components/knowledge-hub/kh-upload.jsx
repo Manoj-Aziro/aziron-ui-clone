@@ -9,11 +9,12 @@ import DropZone from '../drop-zone';
 import { handleInput } from './utils/form-utils';
 import { DialogTitle, DialogDescription } from '../ui/dialog';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
+import { useTranslation } from 'react-i18next';
 
 export function KHubUpload() {
   const dispatch = useDispatch();
   const { tableData, fileValidationError, isModalOpen: mode } = useSelector((state) => state.kHub);
-
+  const { t } = useTranslation('knowledgeHub', { keyPrefix: 'upload' });
   return (
     <div className="flex flex-col gap-2 px-6">
       {mode === FILE_UPLOAD_MODE.ADD && (
@@ -35,9 +36,12 @@ export function KHubUpload() {
             <CloudUpload size={48} strokeWidth={1.5} />
 
             <Text className="md:text-xs mb-2">
-              Select one or multiple files or drag and drop here (PDF, CSV, TXT, DOCX, XLSX).
+              {t(
+                'dragDropText',
+                'Select one or multiple files or drag and drop here (PDF, CSV, TXT, DOCX, XLSX).'
+              )}
               <br />
-              Files should not be more than&nbsp;
+              {t('fileSizeLimit', 'Files should not be more than')}&nbsp;
               {MAX_FILE_SIZE_MB} MB
             </Text>
 
@@ -48,14 +52,14 @@ export function KHubUpload() {
             >
               <Upload />
 
-              <span>Upload file</span>
+              <span>{t('uploadFile', 'Upload file')}</span>
             </Button>
           </DropZone>
 
           <div className="flex items-center w-full md:w-fit gap-2 md:flex-col">
             <span className="flex-1 h-px border border-dashed" />
 
-            <Text className="mx-1 md:mx-0">OR</Text>
+            <Text className="mx-1 md:mx-0">{t('or', 'OR')}</Text>
 
             <span className="flex-1 h-px border border-dashed" />
           </div>

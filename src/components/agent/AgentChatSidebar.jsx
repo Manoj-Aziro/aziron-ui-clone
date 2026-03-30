@@ -75,6 +75,7 @@ import {
 import { VITAL_EVENTS_GROUPS } from '../../constants';
 import LoadingMessage from '../LoadingMessage';
 import { useAgentSidebar, useHeaderActions } from '../app-layout';
+import { useTranslation } from 'react-i18next';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -461,6 +462,7 @@ export function AgentChatSidebar({
   const isFlowContext = activeConversationAgent?.isFlow === true;
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const [optimisticVaults, setOptimisticVaults] = useState([]);
+  const { t } = useTranslation('agent-chat', { keyPrefix: 'chatSidebar' });
 
   useEffect(() => {
     if (activeTab === 'execute' && !showExecuteTab && typeof onActiveTabChange === 'function') {
@@ -1456,7 +1458,7 @@ export function AgentChatSidebar({
                                 aria-hidden="true"
                               />
                               <p className="text-sm font-medium">
-                                Start a conversation with {agentName}
+                                {t('panelPlaceholder', { agentName })}
                               </p>
                             </div>
                           ) : (
@@ -1719,8 +1721,14 @@ export function AgentChatSidebar({
                                   isHumanApprovalPending
                                     ? 'Choose approve or reject above to continue...'
                                     : awaitingApproval
-                                      ? 'Respond to the approval request above...'
-                                      : `Ask anything, or describe your task…`
+                                      ? t(
+                                          'placeholder.awaitingApproval',
+                                          'Respond to the approval request above...'
+                                        )
+                                      : t(
+                                          'placeholder.chat',
+                                          `Ask anything, or describe your task…`
+                                        )
                                 }
                                 mentionData={mentionData}
                                 menuHeader={'Vault Variables'}

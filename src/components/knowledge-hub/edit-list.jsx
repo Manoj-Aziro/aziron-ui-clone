@@ -23,9 +23,11 @@ import KhFooter from './kh-footer';
 import { initDB } from './utils';
 import { uploadFiles } from './utils/form-utils';
 import { queryClient } from '@/lib/queryUtils';
+import { useTranslation } from 'react-i18next';
 
 export default function EditList() {
   const dispatch = useDispatch();
+  const { t } = useTranslation('knowledgeHub', { keyPrefix: 'editList' });
   const {
     resource,
     isLoading: reduxLoading,
@@ -118,11 +120,13 @@ export default function EditList() {
         <form className="flex flex-col gap-2" onSubmit={handleSubmit(onSubmit)}>
           {mode === FILE_UPLOAD_MODE.ADD && (
             <>
-              <DialogTitle>Create Knowledge Hub</DialogTitle>
+              <DialogTitle>{t('title', 'Create Knowledge Hub')}</DialogTitle>
 
               <DialogDescription>
-                Store the files and knowledge your AI agents will use for answering questions,
-                reasoning, and workflows.
+                {t(
+                  'description',
+                  'Store the files and knowledge your AI agents will use for answering questions, reasoning, and workflows.'
+                )}
               </DialogDescription>
             </>
           )}
@@ -132,13 +136,13 @@ export default function EditList() {
               <EditableInput
                 id="k-h-edit-input"
                 name="name"
-                placeholder="Enter Knowledge Hub Name"
+                placeholder={t('namePlaceholder', 'Enter Knowledge Hub Name')}
               />
 
               <EditableTextarea
                 id="k-h-edit-textarea"
                 name="description"
-                placeholder="Enter description"
+                placeholder={t('descPlaceholder', 'Enter description')}
               />
             </div>
           )}

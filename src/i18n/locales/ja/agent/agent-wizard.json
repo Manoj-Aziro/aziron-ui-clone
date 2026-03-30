@@ -1,0 +1,22 @@
+{
+  "stepOf": "ステップ {{current}} / {{total}}",
+  "cancel": "キャンセル",
+  "back": "戻る",
+  "next": "次へ",
+  "skip": "スキップ",
+  "createAgent": "エージェント作成",
+  "updateAgent": "エージェント更新",
+  "stepBasic": "基本情報",
+  "stepConfiguration": "設定",
+  "stepTools": "ツールと機能",
+  "stepKnowledge": "ナレッジベース",
+  "stepReview": "確認とデプロイ",
+  "detailsTitle": "エージェント詳細",
+  "detailsDescription": "エージェントの基本情報（名前、説明、目的）を入力してください。",
+  "vectorTitle": "ベクトルDBを接続",
+  "vectorDescription": "ベクトルデータベースに接続し、より良い基盤のためのナレッジソースを設定します。",
+  "toolsTitle": "ツール設定",
+  "toolsDescription": "エージェントが使用する統合やユーティリティなどのツールを選択および設定します。",
+  "summaryTitle": "サマリー",
+  "summaryDescription": "エージェントを作成する前に、起動設定を確認および確定します。"
+}

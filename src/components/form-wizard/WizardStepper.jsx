@@ -1,9 +1,11 @@
 import { Fragment } from 'react';
 import { cn } from '@/lib/utils';
+import { useTranslation } from 'react-i18next';
 
 // const ACTIVE_COLOR = '#4468AE';
 
 export function WizardStepper({ steps, currentStepIndex, title }) {
+  const { t } = useTranslation('agent-wizard');
   const stepCount = steps.length;
   const currentStep = steps[currentStepIndex];
   const stepStates = steps.map((step, index) => {
@@ -19,9 +21,7 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
     <div className="sticky top-0 z-20 border-b border-border/60 bg-background/95 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:px-6 lg:px-8">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
         <div className="flex items-center justify-between text-xs font-medium text-muted-foreground sm:text-sm">
-          <span>
-            Step {currentStepIndex + 1} of {stepCount}
-          </span>
+          <span>{t('stepOf', { current: currentStepIndex + 1, total: stepCount })}</span>
           <span>{title}</span>
         </div>
 
@@ -44,7 +44,7 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
                         : 'text-muted-foreground'
                     )}
                   >
-                    {step.title}
+                    {step.titleKey ? t(step.titleKey) : step.title}
                   </span>
                   <span
                     className={cn(
@@ -80,7 +80,9 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
         </div>
 
         <div className="flex flex-col gap-3 md:hidden">
-          <p className="text-sm font-semibold text-primary">{currentStep.title}</p>
+          <p className="text-sm font-semibold text-primary">
+            {currentStep.titleKey ? t(currentStep.titleKey) : currentStep.title}
+          </p>
           <div className="flex items-center justify-between gap-2">
             {stepStates.map(({ step, status, index }) => {
               // const circleStyle =

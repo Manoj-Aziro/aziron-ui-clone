@@ -98,13 +98,13 @@ const dashboardChatSlice = createSlice({
           ...conversations[key],
           messages: Array.isArray(conversations[key]?.messages)
             ? conversations[key].messages.map((message) => ({
-                id: message.id ?? generateId(),
-                role: message.role ?? 'assistant',
-                content: message.content ?? '',
-                createdAt: message.createdAt ?? new Date().toISOString(),
-                metadata: message.metadata,
-                error: message.error ?? false,
-              }))
+              id: message.id ?? generateId(),
+              role: message.role ?? 'assistant',
+              content: message.content ?? '',
+              createdAt: message.createdAt ?? new Date().toISOString(),
+              metadata: message.metadata,
+              error: message.error ?? false,
+            }))
             : [],
           status: conversations[key]?.status ?? 'idle',
           error: conversations[key]?.error ?? null,
@@ -132,6 +132,7 @@ const dashboardChatSlice = createSlice({
       }
 
       const conversation = getConversation(state, conversationId);
+
       conversation.messages.push({
         id: message.id ?? generateId(),
         role: message.role ?? 'assistant',
@@ -180,6 +181,69 @@ const dashboardChatSlice = createSlice({
       if (!conversationId) return;
       const conversation = getConversation(state, conversationId);
       conversation.voiceSummary = summary ?? null;
+    },
+    addDashboardStreamEvent(state, action) {
+      const { conversationId, event } = action.payload ?? {};
+      if (!conversationId || !event) {
+        return;
+      }
+
+      const conversation = getConversation(state, conversationId);
+      const eventType = event.eventType;
+      let content = event.content || '';
+
+      if (!content) {
+        return;
+      }
+
+      // For thinking events, extract only the reasoning text (strip tool_calls JSON block)
+      if (eventType === 'thinking') {
+        const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+        if (jsonMatch) {
+          try {
+            const parsed = JSON.parse(jsonMatch[1].trim());
+            if (parsed.tool_calls && parsed.reasoning) {
+              content = parsed.reasoning;
+            }
+          } catch {
+            // keep full content if parsing fails
+          }
+        }
+      }
+
+      // Extract tool_name for tool events
+      let tool_name;
+      if (eventType === 'tool_execution_start' || eventType === 'tool_execution_complete') {
+        if (event.metadata?.tool_name) {
+          tool_name = event.metadata.tool_name;
+        } else {
+          try {
+            let contentToParse = content;
+            if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
+              const match = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+              if (match) {
+                contentToParse = match[1].trim();
+              }
+            }
+            const parsed = JSON.parse(contentToParse);
+            tool_name = parsed.tool_name || parsed.metadata?.tool_name || parsed.result?.tool_name;
+          } catch {
+            // tool_name remains undefined
+          }
+        }
+      }
+
+      conversation.messages.push({
+        id: event.id || generateId(),
+        role: 'stream-event',
+        content,
+        createdAt: event.timestamp || new Date().toISOString(),
+        metadata: {
+          eventType,
+          tool_name,
+        },
+        error: false,
+      });
     },
     setConversationStatus(state, action) {
       const { conversationId, status, error = null } = action.payload;
@@ -272,8 +336,8 @@ const dashboardChatSlice = createSlice({
         const streamingMessageIndex =
           streamingMessageId != null
             ? conversation.messages.findIndex(
-                (message) => message.id === streamingMessageId && message.role === 'assistant'
-              )
+              (message) => message.id === streamingMessageId && message.role === 'assistant'
+            )
             : -1;
 
         if (streamingMessageIndex >= 0) {
@@ -377,8 +441,8 @@ export const sendDashboardMessage = createAsyncThunk(
 
     const normalizedToolCategories = Array.isArray(toolCategories)
       ? toolCategories
-          .map((category) => (typeof category === 'string' ? category.trim() : ''))
-          .filter(Boolean)
+        .map((category) => (typeof category === 'string' ? category.trim() : ''))
+        .filter(Boolean)
       : [];
     const normalizedAllowedTools = Array.isArray(allowedTools)
       ? allowedTools.map((tool) => (typeof tool === 'string' ? tool.trim() : '')).filter(Boolean)
@@ -423,7 +487,20 @@ export const sendDashboardMessage = createAsyncThunk(
         onChunk: (chunk) => {
           // voice_summary events are forwarded to Redux for Realtime TTS injection
           if (chunk?.raw?.type === 'voice_summary' && chunk?.raw?.content) {
-            dispatch(setConversationVoiceSummary({ conversationId: id, summary: chunk.raw.content }));
+            dispatch(
+              setConversationVoiceSummary({ conversationId: id, summary: chunk.raw.content })
+            );
+            return;
+          }
+
+          // Stream events (thinking, tool_execution_*) — store separately for accordion rendering
+          if (chunk?.isStreamEvent) {
+            dispatch(
+              addDashboardStreamEvent({
+                conversationId: id,
+                event: chunk,
+              })
+            );
             return;
           }
 
@@ -518,6 +595,7 @@ export const {
   addMessage,
   upsertStreamingAssistantMessage,
   setConversationVoiceSummary,
+  addDashboardStreamEvent,
   setConversationStatus,
   setActiveConversation,
   clearConversation,

@@ -11,9 +11,11 @@ import { Textarea } from '../ui/textarea';
 import { tabsList } from './comp/tabs-list';
 import { handleSubmit } from './utils/form-utils';
 import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
+import { useTranslation } from 'react-i18next';
 
 export default function KhubForm() {
   const dispatch = useDispatch();
+  const { t } = useTranslation('knowledgeHub', { keyPrefix: 'form' });
   const {
     tableData,
     resource,
@@ -34,13 +36,13 @@ export default function KhubForm() {
         className="flex flex-col gap-2"
       >
         <Label htmlFor="k-h-name" className="block text-left">
-          Knowledge Hub Name
+          {t('nameLabel', 'Knowledge Hub Name')}
         </Label>
 
         <Input
           id="k-h-name"
           type="text"
-          placeholder="Enter Knowledge Hub Name"
+          placeholder={t('namePlaceholder', 'Enter Knowledge Hub Name')}
           name="k-h-name"
           defaultValue={resource?.name || ''}
           isError={formErrors.nameErr}
@@ -59,7 +61,7 @@ export default function KhubForm() {
         <DialogFooter className="flex flex-col md:flex-row justify-end">
           <DialogClose asChild>
             <Button type="button" variant="secondary">
-              Cancel
+              {t('cancel', 'Cancel')}
             </Button>
           </DialogClose>
 
@@ -75,7 +77,7 @@ export default function KhubForm() {
           >
             <ArrowLeft size={16} strokeWidth={3} className="mt-0.5" />
 
-            <span>Back</span>
+            <span>{t('back', 'Back')}</span>
           </Button>
 
           <Button disabled={isLoading} type="submit" variant="primary">
@@ -83,13 +85,19 @@ export default function KhubForm() {
               <>
                 <Check size={16} strokeWidth={3} className="mt-0.5" />
 
-                <span>{mode === FILE_UPLOAD_MODE.ADD ? 'Creating...' : 'Updating...'}</span>
+                <span>
+                  {mode === FILE_UPLOAD_MODE.ADD
+                    ? t('creating', 'Creating...')
+                    : t('updating', 'Updating...')}
+                </span>
               </>
             ) : (
               <>
                 <Check size={16} strokeWidth={3} className="mt-0.5" />
 
-                <span>{mode === FILE_UPLOAD_MODE.ADD ? 'Create' : 'Update'}</span>
+                <span>
+                  {mode === FILE_UPLOAD_MODE.ADD ? t('create', 'Create') : t('update', 'Update')}
+                </span>
               </>
             )}
           </Button>

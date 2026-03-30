@@ -20,25 +20,7 @@ import {
 
 import { applyThemePreference } from '@/lib/theme';
 import { Button } from '../ui/button';
-
-/* -------------------------------- */
-/* Tailwind Safe Class Maps         */
-/* -------------------------------- */
-
-const BORDER_CLASSES = {
-  white: 'border-white',
-  black: 'border-black',
-};
-
-const BG_CLASSES = {
-  white: 'bg-white',
-  black: 'bg-black',
-};
-
-const TEXT_CLASSES = {
-  white: 'text-white',
-  black: 'text-black',
-};
+import { useTranslation } from 'react-i18next';
 
 export default function SupportSection() {
   const { theme, setTheme, systemTheme } = useTheme();
@@ -46,6 +28,7 @@ export default function SupportSection() {
   const [mounted, setMounted] = useState(false);
   const [selectedColor, setSelectedColor] = useState(DEFAULT_COLOR_ID);
   const [selectedMode, setSelectedMode] = useState(DEFAULT_MODE_ID);
+  const { t } = useTranslation('settings', { keyPrefix: 'support' });
 
   /* -------------------------------- */
   /* Mount Fix for Next Themes        */
@@ -164,21 +147,30 @@ export default function SupportSection() {
   const supportCards = [
     {
       icon: BookText,
-      title: 'Documentation',
-      description: 'Learn how to make the most of Aziron with our comprehensive guides',
-      btn: 'Browse Docs',
+      title: t('cards.documentation.title', 'Documentation'),
+      description: t(
+        'cards.documentation.description',
+        'Learn how to make the most of Aziron with our comprehensive guides'
+      ),
+      btn: t('cards.documentation.footerBtn', 'Browse Docs'),
     },
     {
       icon: GraduationCap,
-      title: 'Tutorials',
-      description: 'Step-by-step video tutorials to help you get started quickly',
-      btn: 'Watch Now',
+      title: t('cards.tutorials.title', 'Tutorials'),
+      description: t(
+        'cards.tutorials.description',
+        'Step-by-step video tutorials to help you get started quickly'
+      ),
+      btn: t('cards.tutorials.footerBtn', 'Watch Now'),
     },
     {
       icon: Headset,
-      title: 'Support',
-      description: 'Get help from our 24/7 support team whenever you need it',
-      btn: 'Contact Us',
+      title: t('cards.support.title', 'Support'),
+      description: t(
+        'cards.support.description',
+        'Get help from our 24/7 support team whenever you need it'
+      ),
+      btn: t('cards.support.footerBtn', 'Contact Us'),
     },
   ];
 
@@ -188,9 +180,11 @@ export default function SupportSection() {
     <div className="space-y-6">
       <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
         <CardHeader className="py-4 border-b border-secondary space-y-0">
-          <CardTitle className="text-lg text-foreground font-medium">Support</CardTitle>
+          <CardTitle className="text-lg text-foreground font-medium">
+            {t('title', 'Support')}
+          </CardTitle>
           <CardDescription className="text-secondary-foreground">
-            Manage your support settings and preferences.
+            {t('description', 'Manage your support settings and preferences.')}
           </CardDescription>
         </CardHeader>
 
