@@ -70,22 +70,36 @@ function groupStreamEvents(streamEvents) {
     });
   }
 
-  // tool_execution_complete events → one TOOL_CALL accordion per unique tool_name
-  const toolCompleteEvents = streamEvents.filter((e) => e.eventType === 'tool_execution_complete');
-  const toolGroups = [];
-  const toolGroupMap = {};
+  // tool_execution_complete events → one TOOL_CALL accordion per consecutive run of the same tool_name,
+  // preserving stream order (A→B→A produces three groups, not two).
+  const consecutiveToolGroups = [];
+  let currentGroup = null;
 
-  toolCompleteEvents.forEach((e) => {
-    const toolName = e.tool_name || 'tool';
-    if (!toolGroupMap[toolName]) {
-      toolGroupMap[toolName] = [];
-      toolGroups.push(toolName);
+  streamEvents.forEach((e) => {
+    // Skip start markers — they carry no result content
+    if (e.eventType === 'tool_execution_start') {
+      return;
     }
-    toolGroupMap[toolName].push(e);
+    if (e.eventType !== 'tool_execution_complete') {
+      return;
+    }
+    const toolName = e.tool_name || 'tool';
+    if (currentGroup && currentGroup.toolName === toolName) {
+      currentGroup.steps.push(e);
+    } else {
+      if (currentGroup) {
+        consecutiveToolGroups.push(currentGroup);
+      }
+      currentGroup = { toolName, steps: [e] };
+    }
   });
+  if (currentGroup) {
+    consecutiveToolGroups.push(currentGroup);
+  }
 
-  toolGroups.forEach((toolName, groupIndex) => {
-    const steps = toolGroupMap[toolName];
+  consecutiveToolGroups.forEach((group, groupIndex) => {
+    const toolName = group.toolName;
+    const steps = group.steps;
     const combinedData = [];
     let hasNonJsonContent = false;
     const rawContents = [];
