@@ -7,7 +7,7 @@ import store from '@/redux/store';
 
 const REALTIME_MODEL = 'gpt-4o-realtime-preview-2024-12-17';
 const REALTIME_VOICE = 'coral';
-const IDLE_INSTRUCTIONS = 'You are a voice interface. Wait for instructions.';
+const IDLE_INSTRUCTIONS = 'You are Aziron, a warm and professional voice assistant. Speak in a soft, friendly, and calm tone. Wait for instructions. Always respond in the same language the user is speaking.';
 
 const getAuthHeaders = () => {
   const token = store?.getState()?.auth?.token;
@@ -50,9 +50,13 @@ export function useVoiceDashboard({ conversationId, onSend }) {
   const onSendRef = useRef(onSend);
   onSendRef.current = onSend;
 
-  // TTS injection tracking — only speak each final response once
+  // TTS injection tracking — only speak each voice summary once
   const lastSpokenContentRef = useRef('');
-  const spokenForConvRef = useRef(null);
+
+  // Suppress mic transcriptions while Aziron is speaking to prevent echo loop
+  const isSpeakingRef = useRef(false);
+  // Extra cooldown after speech ends before accepting transcriptions (ms)
+  const suppressUntilRef = useRef(0);
 
   // WebRTC refs
   const pcRef = useRef(null);
@@ -60,45 +64,31 @@ export function useVoiceDashboard({ conversationId, onSend }) {
   const micStreamRef = useRef(null);
   const remoteAudioRef = useRef(null);
 
-  // Watch the latest assistant message content for the active conversation
-  const lastAssistantContent = useSelector((state) => {
-    if (!conversationId) return '';
-    const msgs = state.dashboardChat?.conversations?.[conversationId]?.messages;
-    if (!msgs) return '';
-    for (let i = msgs.length - 1; i >= 0; i--) {
-      if (msgs[i].role === 'assistant') return msgs[i].content ?? '';
-    }
-    return '';
-  });
-
-  const conversationStatus = useSelector(
-    (state) => state.dashboardChat?.conversations?.[conversationId]?.status ?? 'idle'
+  // Subscribe to the backend-generated voice summary for the active conversation.
+  // This mirrors exactly what use-voice-realtime.js does for regular agents.
+  const voiceSummary = useSelector(
+    (state) => state.dashboardChat?.conversations?.[conversationId]?.voiceSummary ?? null
   );
 
-  // When the personal assistant finishes its full response, inject the text into
-  // the Realtime session so Realtime's own voice speaks it back.
+  // When the PA backend emits a voice_summary, inject it into the Realtime session
+  // so Realtime's own coral voice speaks it back accurately.
   useEffect(() => {
     if (!isVoiceActive || !conversationId) return;
-    if (conversationStatus !== 'succeeded') return;
-    if (!lastAssistantContent || !lastAssistantContent.trim()) return;
-
-    // New conversation — reset spoken tracker
-    if (spokenForConvRef.current !== conversationId) {
-      spokenForConvRef.current = conversationId;
-      lastSpokenContentRef.current = '';
-    }
-
-    // Only inject if this is new content
-    if (lastSpokenContentRef.current === lastAssistantContent) return;
-    lastSpokenContentRef.current = lastAssistantContent;
+    if (!voiceSummary) return;
+    if (lastSpokenContentRef.current === voiceSummary) return;
 
     const dc = dcRef.current;
+    // If dc isn't open yet (rival detection activated voice mid-response),
+    // isListening will flip to true when it opens — that re-runs this effect.
     if (!dc || dc.readyState !== 'open') return;
+
+    // Mark as spoken only after confirming dc is ready to send
+    lastSpokenContentRef.current = voiceSummary;
 
     dc.send(JSON.stringify({
       type: 'session.update',
       session: {
-        instructions: `Read the following response aloud, word for word, with no additions or changes:\n\n${lastAssistantContent}`,
+        instructions: `You are Aziron. Speak in a soft, warm, and professional tone. Read the following response aloud, word for word, in the language it is written in, with no additions or changes:\n\n${voiceSummary}`,
         voice: REALTIME_VOICE,
         modalities: ['audio', 'text'],
       },
@@ -107,7 +97,7 @@ export function useVoiceDashboard({ conversationId, onSend }) {
       type: 'response.create',
       response: { modalities: ['audio', 'text'] },
     }));
-  }, [conversationStatus, lastAssistantContent, isVoiceActive, conversationId]);
+  }, [voiceSummary, isVoiceActive, conversationId, isListening]);
 
   const teardown = useCallback(() => {
     dcRef.current?.close();
@@ -141,12 +131,14 @@ export function useVoiceDashboard({ conversationId, onSend }) {
       }
       // Reset so the new response can be spoken
       lastSpokenContentRef.current = '';
-      spokenForConvRef.current = null;
+      isSpeakingRef.current = false;
+      suppressUntilRef.current = 0; // user spoke — lift suppression immediately
       setIsSpeaking(false);
       setCurrentSentence('');
     }
 
     if (msg.type === 'response.created') {
+      isSpeakingRef.current = true;
       setIsSpeaking(true);
     }
 
@@ -155,6 +147,9 @@ export function useVoiceDashboard({ conversationId, onSend }) {
     }
 
     if (msg.type === 'response.done' || msg.type === 'response.cancelled') {
+      isSpeakingRef.current = false;
+      // Give AEC 1.5s to flush residual echo before accepting mic input again
+      suppressUntilRef.current = Date.now() + 1500;
       setIsSpeaking(false);
       setCurrentSentence('');
       const dc = dcRef.current;
@@ -169,12 +164,18 @@ export function useVoiceDashboard({ conversationId, onSend }) {
     if (msg.type === 'conversation.item.input_audio_transcription.completed') {
       const text = msg.transcript?.trim();
       if (!text) return;
+
+      // Drop transcription if Aziron is speaking or within the post-speech cooldown
+      if (isSpeakingRef.current || Date.now() < suppressUntilRef.current) {
+        console.log('[VoiceDashboard] transcript suppressed (echo guard):', text);
+        return;
+      }
+
       console.log('[VoiceDashboard] transcript:', text);
       setTranscript(text);
       setInterimTranscript('');
-      // Reset trackers — new response incoming for this new question
+      // Reset tracker — new response incoming for this new question
       lastSpokenContentRef.current = '';
-      spokenForConvRef.current = null;
       onSendRef.current(text);
     }
 
@@ -186,11 +187,16 @@ export function useVoiceDashboard({ conversationId, onSend }) {
   const activate = useCallback(async () => {
     setError(null);
     try {
+      const lang = navigator.language || 'en';
       const sessionResp = await fetch(
         `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SESSION}`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-User-Language': lang,
+            ...getAuthHeaders(),
+          },
         }
       );
       if (!sessionResp.ok) throw new Error(`Session endpoint returned ${sessionResp.status}`);
@@ -266,7 +272,6 @@ export function useVoiceDashboard({ conversationId, onSend }) {
   const deactivate = useCallback(() => {
     teardown();
     lastSpokenContentRef.current = '';
-    spokenForConvRef.current = null;
     setIsVoiceActive(false);
     setIsListening(false);
     setIsSpeaking(false);

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef } from 'react';
 // Wake word — direct spellings only (no phonetic variants)
 const WAKE_CONTAINS = ['aziron', 'azeron'];
 // Must be the ENTIRE transcript (prevents "hi there" triggering wake)
-const WAKE_EXACT = ['hi', 'hello', 'hey'];
+const WAKE_EXACT = ['hi', 'hello', 'hey', 'ok', 'okay'];
 
 // Rival AI names — triggers onRivalDetected with a snarky response
 const RIVAL_NAMES = ['siri', 'seri', 'alexa', 'cortana', 'bixby', 'gemini', 'copilot', 'google'];
