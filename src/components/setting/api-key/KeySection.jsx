@@ -16,6 +16,7 @@ import {
   deleteProviderKey,
 } from '@/services/apiService';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { useTranslation } from 'react-i18next';
 
 function KeySection({ routeAction: _routeAction = null }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -42,6 +43,7 @@ function KeySection({ routeAction: _routeAction = null }) {
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const { tabName, tabAction, tabSubAction } = useParams();
   const [activeKeyName, setActiveKeyName] = useState(null);
+  const { t } = useTranslation('settings');
 
   const resolveKeyIdentifier = useCallback((key) => {
     if (!key) return null;
@@ -390,9 +392,11 @@ function KeySection({ routeAction: _routeAction = null }) {
       ) : (
         <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
           <CardHeader className="py-4 border-b border-secondary space-y-0">
-            <CardTitle className="text-lg text-foreground font-medium">API Keys</CardTitle>
+            <CardTitle className="text-lg text-foreground font-medium">
+              {t('apiKey.title', 'API Key')}
+            </CardTitle>
             <CardDescription className="text-secondary-foreground">
-              Manage your API keys and integration tokens.
+              {t('apiKey.description', 'Manage your API keys and integration tokens.')}
             </CardDescription>
           </CardHeader>
 
@@ -402,7 +406,7 @@ function KeySection({ routeAction: _routeAction = null }) {
                 <div className="relative w-[300px]">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
-                    placeholder="Search API Key"
+                    placeholder={t('apiKey.table.inputSearchPlaceholder', 'Search API Key')}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="pl-9"
@@ -417,12 +421,12 @@ function KeySection({ routeAction: _routeAction = null }) {
                   disabled={isBulkDeleting}
                 >
                   <Trash2 className="h-4 w-4" />
-                  Delete Selected ({selectedKeys.length})
+                  {t('apiKey.deleteButton', 'Delete Selected')} ({selectedKeys.length})
                 </Button>
               ) : (
                 <Button onClick={handleCreateKey} className="gap-2" variant="primary">
                   <Plus className="h-4 w-4" />
-                  Create API Key
+                  {t('apiKey.createButton', 'Create API Key')}
                 </Button>
               )}
             </div>

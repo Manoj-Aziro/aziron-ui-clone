@@ -1,0 +1,20 @@
+{
+  "title": "Month on Month Revenue Report",
+  "description": "Revenue grouped by customer with project-wise breakdown across the selected month range",
+  "fromMonth": "From Month",
+  "toMonth": "To Month",
+  "errorTitle": "Error loading month on month revenue",
+  "customer": "Customer",
+  "projectCount": "Project Count",
+  "invoiceCount": "Invoice Count",
+  "contributionPercent": "Contribution %",
+  "totalRevenue": "Total Revenue",
+  "expandToViewProject": "Expand to view project revenue",
+  "project": "Project",
+  "revenue": "Revenue",
+  "grandTotalRevenue": "Grand Total Revenue",
+  "grandTotalDescription": "Total revenue across all visible customers for the selected period",
+  "mixedCurrencies": "Mixed currencies",
+  "emptyTitle": "No revenue data",
+  "emptyDescription": "No customer revenue was found for the selected month range."
+}

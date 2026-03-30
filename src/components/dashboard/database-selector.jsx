@@ -14,6 +14,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 import { cn } from '@/lib/utils';
+import { useTranslation } from 'react-i18next';
 
 const UNSELECTED_VALUE = '__none__';
 
@@ -21,13 +22,15 @@ function DatabaseSelector({ selectedDatabase, onSelectDatabase, options, isLoadi
   const triggerRef = useRef(null);
   const hasOptions = options.length > 0;
   const selectedEntry = options.find((option) => option.id === selectedDatabase);
+  const { t } = useTranslation('dashboard');
+
   const baseLabel = selectedEntry
     ? selectedEntry.name
     : isLoading
-      ? 'Loading databases...'
+      ? t('LoadingDatabases', 'Loading databases...')
       : hasOptions
-        ? 'Select a database'
-        : 'No databases';
+        ? t('selectorSelectDatabase', 'Select a database')
+        : t('selectorNoDatabases', 'No databases');
   const buttonTitle = selectedEntry ? selectedEntry.name : baseLabel;
 
   const handleSelect = (value) => {
@@ -94,7 +97,9 @@ function DatabaseSelector({ selectedDatabase, onSelectDatabase, options, isLoadi
             ))}
           </DropdownMenuRadioGroup>
         ) : (
-          <div className="px-3 py-2 text-sm text-muted-foreground">No databases available</div>
+          <div className="px-3 py-2 text-sm text-muted-foreground">
+            {t('selectorNoDatabasesAvail', 'No databases available')}
+          </div>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

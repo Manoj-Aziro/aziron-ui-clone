@@ -1,22 +1,10 @@
 import PropTypes from 'prop-types';
+import { useTranslation } from 'react-i18next';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
-const DATA_SOURCE_LABELS = {
-  none: 'Not specified',
-  'knowledge-base': 'Knowledge Base',
-  crm: 'CRM Records',
-  'product-catalog': 'Product Catalog',
-  documents: 'Document Workspace',
-  custom: 'Custom API feed',
-};
-
-const FALLBACK_TEXT = 'Not provided';
-
 const SummaryField = ({ label, value, preserveFormatting = false, fallback }) => {
-  const displayValue = formatDetailValue(value, fallback);
-
   return (
     <div className="space-y-1">
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</p>
@@ -26,7 +14,7 @@ const SummaryField = ({ label, value, preserveFormatting = false, fallback }) =>
           preserveFormatting && 'whitespace-pre-line'
         )}
       >
-        {displayValue}
+        {value || fallback}
       </p>
     </div>
   );
@@ -56,25 +44,6 @@ SummaryCard.propTypes = {
   className: PropTypes.string,
 };
 
-function formatDetailValue(value, fallback = FALLBACK_TEXT) {
-  if (typeof value === 'boolean') {
-    return value ? 'Enabled' : 'Disabled';
-  }
-
-  if (Array.isArray(value)) {
-    return value.length > 0 ? value.join(', ') : fallback;
-  }
-
-  if (value === null || value === undefined) {
-    return fallback;
-  }
-
-  const valueAsString =
-    typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value ?? '').trim();
-
-  return valueAsString.length > 0 ? valueAsString : fallback;
-}
-
 function humanizeKey(value = '') {
   return value
     .replace(/[_-]+/g, ' ')
@@ -90,24 +59,56 @@ function formatModel(provider = '', model = '') {
   return provider || model || '';
 }
 
-function getVectorCollectionsSummary(vectorState = {}) {
+const getVectorCollectionsSummary = (vectorState = {}, t) => {
   if (!vectorState.vectorDbIds || vectorState.vectorDbIds.length === 0) {
-    return 'No database connected';
+    return t('fallbackNoDatabase');
   }
 
   if (vectorState.collectionIds?.length) {
     const count = vectorState.collectionIds.length;
-    return `${count} ${count === 1 ? 'collection' : 'collections'} selected`;
+    return count === 1
+      ? t('fallbackCollectionsSelected', { count })
+      : t('fallbackCollectionsSelectedPlural', { count });
   }
 
   if (vectorState.databaseHasCollections) {
-    return 'Collections available but none selected';
+    return t('fallbackCollectionsAvailable');
   }
 
-  return 'Database has no collections';
-}
+  return t('fallbackNoCollections');
+};
+
+const formatDetailValue = (value, fallback, t) => {
+  if (typeof value === 'boolean') {
+    return value ? t('booleanEnabled') : t('booleanDisabled');
+  }
+
+  if (Array.isArray(value)) {
+    return value.length > 0 ? value.join(', ') : fallback;
+  }
+
+  if (value === null || value === undefined) {
+    return fallback;
+  }
+
+  const valueAsString =
+    typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value ?? '').trim();
+
+  return valueAsString.length > 0 ? valueAsString : fallback;
+};
 
 export function SummaryStep({ wizardState = {} }) {
+  const { t } = useTranslation('agent-wizard-summary');
+
+  const DATA_SOURCE_LABELS = {
+    none: t('dataSourceNone'),
+    'knowledge-base': t('dataSourceKnowledgeBase'),
+    crm: t('dataSourceCrm'),
+    'product-catalog': t('dataSourceProductCatalog'),
+    documents: t('dataSourceDocuments'),
+    custom: t('dataSourceCustom'),
+  };
+
   const agentDetails = wizardState['agent-details'] || {};
   const vectorState = wizardState.vector || {};
   const toolsState = wizardState.tools || {};
@@ -117,80 +118,84 @@ export function SummaryStep({ wizardState = {} }) {
   return (
     <div className="space-y-8">
       <div className="space-y-1">
-        <p className="text-lg font-semibold text-foreground">Review configuration</p>
-        <p className="text-sm text-muted-foreground">
-          Confirm every section looks right before launching this agent.
-        </p>
+        <p className="text-lg font-semibold text-foreground">{t('reviewConfiguration')}</p>
+        <p className="text-sm text-muted-foreground">{t('confirmSection')}</p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <SummaryCard title="Agent Details" className="max-h-[calc(100vh-56vh)] overflow-y-auto">
-          <SummaryField
-            label="Agent Name"
-            value={agentDetails.name}
-            fallback="Add a name in Agent Details."
-          />
-          <SummaryField
-            label="Description"
-            value={agentDetails.description}
-            preserveFormatting
-            fallback="No description yet."
-          />
-          <SummaryField
-            label="Model"
-            value={formatModel(agentDetails.llmProvider, agentDetails.llmModel)}
-            fallback="LLM not configured."
-          />
-          <SummaryField
-            label="System Instructions"
-            value={agentDetails.systemPrompt}
-            preserveFormatting
-            fallback="System prompt missing."
-          />
-        </SummaryCard>
-
         <SummaryCard
-          title="Knowledge & Vectors"
+          title={t('cardAgentDetailsTitle')}
           className="max-h-[calc(100vh-56vh)] overflow-y-auto"
         >
           <SummaryField
-            label="Knowledge Access"
-            value={
-              agentDetails.name
-                ? vectorState.enableKnowledge
-                : 'Enable knowledge in the vector step to ground responses.'
-            }
-            fallback="Not configured"
+            label={t('cardAgentName')}
+            value={agentDetails.name}
+            fallback={t('fallbackAddName')}
           />
           <SummaryField
-            label="Primary Data Source"
-            value={DATA_SOURCE_LABELS[vectorState.primaryDataSource] || FALLBACK_TEXT}
-          />
-          <SummaryField
-            label="Vector Database"
-            value={
-              vectorState.vectorDbIds && vectorState.vectorDbIds.length > 0
-                ? `${vectorState.vectorDbIds.length} ${vectorState.vectorDbIds.length === 1 ? 'database' : 'databases'} connected`
-                : 'No database connected'
-            }
-          />
-          <SummaryField label="Collections" value={getVectorCollectionsSummary(vectorState)} />
-          <SummaryField
-            label="Knowledge Notes"
-            value={vectorState.knowledgeNotes}
+            label={t('cardDescription')}
+            value={agentDetails.description}
             preserveFormatting
-            fallback="No guardrails captured."
+            fallback={t('fallbackNoDescription')}
+          />
+          <SummaryField
+            label={t('cardModel')}
+            value={formatModel(agentDetails.llmProvider, agentDetails.llmModel)}
+            fallback={t('fallbackLlmNotConfigured')}
+          />
+          <SummaryField
+            label={t('cardSystemInstructions')}
+            value={agentDetails.systemPrompt}
+            preserveFormatting
+            fallback={t('fallbackSystemPromptMissing')}
           />
         </SummaryCard>
 
         <SummaryCard
-          title="Tool Configurations"
+          title={t('cardKnowledgeTitle')}
+          className="max-h-[calc(100vh-56vh)] overflow-y-auto"
+        >
+          <SummaryField
+            label={t('cardKnowledgeAccess')}
+            value={
+              agentDetails.name
+                ? formatDetailValue(vectorState.enableKnowledge, t('fallbackNotConfigured'), t)
+                : t('fallbackEnableKnowledge')
+            }
+            fallback={t('fallbackNotConfigured')}
+          />
+          <SummaryField
+            label={t('cardPrimaryDataSource')}
+            value={DATA_SOURCE_LABELS[vectorState.primaryDataSource] || t('fallbackNotProvided')}
+          />
+          <SummaryField
+            label={t('cardVectorDatabase')}
+            value={
+              vectorState.vectorDbIds && vectorState.vectorDbIds.length > 0
+                ? vectorState.vectorDbIds.length === 1
+                  ? t('fallbackDatabaseConnected', { count: vectorState.vectorDbIds.length })
+                  : t('fallbackDatabaseConnectedPlural', { count: vectorState.vectorDbIds.length })
+                : t('fallbackNoDatabaseConnected')
+            }
+          />
+          <SummaryField
+            label={t('cardCollections')}
+            value={getVectorCollectionsSummary(vectorState, t)}
+          />
+          <SummaryField
+            label={t('cardKnowledgeNotes')}
+            value={vectorState.knowledgeNotes}
+            preserveFormatting
+            fallback={t('fallbackNoGuardrails')}
+          />
+        </SummaryCard>
+
+        <SummaryCard
+          title={t('cardToolsTitle')}
           className="lg:col-span-2 max-h-[calc(100vh-56vh)] overflow-y-auto"
         >
           {toolEntries.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No tool categories configured. Add tools to unlock agent actions.
-            </p>
+            <p className="text-sm text-muted-foreground">{t('cardToolsNoTools')}</p>
           ) : (
             <div className="space-y-4">
               {toolEntries.map(([categoryName, entry]) => (
@@ -205,14 +210,14 @@ export function SummaryStep({ wizardState = {} }) {
                     <span className="text-xs text-muted-foreground">
                       {entry.selectedToolIds?.length || 0}{' '}
                       {(entry.selectedToolIds?.length || 0) === 1
-                        ? 'tool enabled'
-                        : 'tools enabled'}
+                        ? t('cardToolEnabled')
+                        : t('cardToolsEnabled')}
                     </span>
                   </div>
                   {entry.selectedToolIds?.length ? (
                     <div className="mt-3">
                       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        Selected tools
+                        {t('cardSelectedTools')}
                       </p>
                       <p className="text-sm text-foreground">
                         {entry.selectedToolIds.map((id) => humanizeKey(id)).join(', ')}
@@ -227,15 +232,13 @@ export function SummaryStep({ wizardState = {} }) {
                             {humanizeKey(fieldName)}
                           </dt>
                           <dd className="text-sm text-foreground whitespace-pre-line">
-                            {formatDetailValue(fieldValue)}
+                            {formatDetailValue(fieldValue, t('fallbackNotProvided'))}
                           </dd>
                         </div>
                       ))}
                     </dl>
                   ) : (
-                    <p className="mt-3 text-sm text-muted-foreground">
-                      No configuration details provided.
-                    </p>
+                    <p className="mt-3 text-sm text-muted-foreground">{t('cardNoConfiguration')}</p>
                   )}
                 </div>
               ))}

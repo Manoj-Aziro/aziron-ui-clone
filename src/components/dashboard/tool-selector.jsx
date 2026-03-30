@@ -17,6 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils';
 
 import { toolCategoryPropType } from './prop-types';
+import { useTranslation } from 'react-i18next';
 
 const findToolByValue = (categories, value) => {
   if (!value) {
@@ -37,13 +38,15 @@ function ToolSelector({ selectedTool, onSelectTool, categories, isLoading }) {
   const triggerRef = useRef(null);
   const hasOptions = categories.some((category) => category.tools.length > 0);
   const selectedToolEntry = findToolByValue(categories, selectedTool);
+  const { t } = useTranslation('dashboard');
+
   const displayLabel = selectedToolEntry
     ? selectedToolEntry.label
     : isLoading
-      ? 'Loading tools...'
+      ? t('LoadingTools', 'Loading tools...')
       : hasOptions
-        ? 'Select a tool'
-        : 'No tools';
+        ? t('selectorSelectTool', 'Select a tool')
+        : t('selectorNoTools', 'No tools');
   const buttonTitle = selectedToolEntry?.description ? selectedToolEntry.label : displayLabel;
 
   return (
@@ -111,7 +114,9 @@ function ToolSelector({ selectedTool, onSelectTool, categories, isLoading }) {
             ))}
           </DropdownMenuRadioGroup>
         ) : (
-          <div className="px-3 py-2 text-sm text-muted-foreground">No tools available</div>
+          <div className="px-3 py-2 text-sm text-muted-foreground">
+            {t('selectorNoToolsAvail', 'No tools available')}
+          </div>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

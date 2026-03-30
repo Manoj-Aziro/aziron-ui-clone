@@ -1,0 +1,72 @@
+{
+  "detail": {
+    "title": "請求書詳細",
+    "subtitle": "請求書を表示および管理",
+    "backToList": "請求書一覧に戻る",
+    "editButton": "編集",
+    "invoiceNumber": "請求書番号",
+    "status": "ステータス",
+    "customer": "顧客",
+    "project": "プロジェクト",
+    "issueDate": "発行日",
+    "dueDate": "支払期日",
+    "currency": "通貨",
+    "division": "部門",
+    "items": "明細項目",
+    "description": "説明",
+    "quantity": "数量",
+    "unitPrice": "単価",
+    "total": "合計",
+    "subtotal": "小計",
+    "tax": "税",
+    "grandTotal": "総計",
+    "amountPaid": "支払済み金額",
+    "outstanding": "未払い",
+    "notes": "備考",
+    "payments": {
+      "title": "支払履歴",
+      "recordButton": "支払記録",
+      "deleteTitle": "支払削除",
+      "deleteConfirm": "この支払を削除してもよろしいですか？",
+      "deleteError": "支払の削除に失敗しました"
+    },
+    "paymentDate": "支払日",
+    "paymentAmount": "支払額",
+    "paymentMethod": "支払方法",
+    "paymentReference": "参照番号",
+    "noPayments": "支払記録がありません",
+    "tabs": {
+      "overview": "概要",
+      "payments": "支払",
+      "creditNotes": "クレジットノート"
+    },
+    "overview": {
+      "basicInfo": {
+        "title": "基本情報",
+        "invoiceNumber": "請求書番号",
+        "customer": "顧客",
+        "project": "プロジェクト",
+        "team": "チーム",
+        "billingBook": "請求帳簿"
+      },
+      "dateInfo": {
+        "title": "日付情報"
+      }
+    },
+    "creditNotes": {
+      "createButton": "クレジットノート作成",
+      "cancelTitle": "クレジットノートキャンセル",
+      "cancelConfirm": "このクレジットノートをキャンセルしてもよろしいですか？",
+      "cancelError": "クレジットノートのキャンセルに失敗しました"
+    },
+    "actions": {
+      "edit": "請求書編集",
+      "delete": "請求書削除",
+      "recordPayment": "支払記録",
+      "downloadPDF": "PDFダウンロード",
+      "sendEmail": "メール送信",
+      "createCreditNote": "クレジットノート作成",
+      "cancel": "請求書キャンセル"
+    }
+  }
+}

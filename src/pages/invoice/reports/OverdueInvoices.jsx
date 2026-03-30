@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Download } from 'lucide-react';
 import {
   createColumnHelper,
@@ -48,6 +49,7 @@ const columnHelper = createColumnHelper();
 export default function OverdueInvoices() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { t } = useTranslation('invoice-reports');
   const { overdue, loading, overduePagination } = useSelector((state) => state.report);
   const { customers } = useSelector((state) => state.customer);
   const [sorting, setSorting] = useState([]);
@@ -114,7 +116,7 @@ export default function OverdueInvoices() {
 
   const handleExport = () => {
     // TODO: Implement CSV export
-    toast.info('Export feature coming soon');
+    toast.info(t('overdue.exportComingSoon'));
   };
 
   const overdueInvoices = Array.isArray(overdue?.overdue_invoices)
@@ -132,29 +134,29 @@ export default function OverdueInvoices() {
 
   const columns = [
     columnHelper.accessor('invoice_number', {
-      header: 'Invoice #',
+      header: t('overdue.invoiceNumber'),
       cell: (info) => <span className="font-medium">{info.getValue()}</span>,
     }),
     columnHelper.accessor('customer_name', {
-      header: 'Customer',
+      header: t('overdue.customer'),
       cell: (info) => info.getValue(),
     }),
     columnHelper.accessor('invoice_date', {
-      header: 'Invoice Date',
+      header: t('overdue.invoiceDate'),
       cell: (info) => (info.getValue() ? <DateDisplay date={info.getValue()} /> : '-'),
     }),
     columnHelper.accessor('due_date', {
-      header: 'Due Date',
+      header: t('overdue.dueDate'),
       cell: (info) => (info.getValue() ? <DateDisplay date={info.getValue()} /> : '-'),
     }),
     columnHelper.accessor('total_amount', {
-      header: 'Total Amount',
+      header: t('overdue.totalAmount'),
       cell: (info) => (
         <CurrencyDisplay amount={info.getValue()} currency={info.row.original.currency || 'INR'} />
       ),
     }),
     columnHelper.accessor('outstanding', {
-      header: 'Outstanding',
+      header: t('overdue.outstanding'),
       cell: (info) => (
         <span className="font-semibold text-red-600">
           <CurrencyDisplay
@@ -165,7 +167,7 @@ export default function OverdueInvoices() {
       ),
     }),
     columnHelper.accessor('overdue_days', {
-      header: 'Days Overdue',
+      header: t('overdue.daysOverdue'),
       cell: (info) => {
         const days = info.getValue();
         const colorClass =
@@ -180,7 +182,7 @@ export default function OverdueInvoices() {
       },
     }),
     columnHelper.accessor('sales_person', {
-      header: 'Sales Person',
+      header: t('overdue.salesPerson'),
       cell: (info) => info.getValue() || '-',
     }),
   ];
@@ -236,20 +238,18 @@ export default function OverdueInvoices() {
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => navigate('/invoice-reports')}>
             <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Reports
+            {t('common.backToReports')}
           </Button>
         </div>
 
         <div className="flex items-start justify-between">
           <div>
-            <h1 className="text-3xl font-semibold text-foreground">Overdue Invoices</h1>
-            <p className="text-muted-foreground mt-1">
-              Track invoices past their due date and identify collection priorities
-            </p>
+            <h1 className="text-3xl font-semibold text-foreground">{t('overdue.title')}</h1>
+            <p className="text-muted-foreground mt-1">{t('overdue.description')}</p>
           </div>
           <Button variant="outline" onClick={handleExport}>
             <Download className="h-4 w-4 mr-2" />
-            Export CSV
+            {t('common.exportCsv')}
           </Button>
         </div>
       </header>
@@ -258,15 +258,15 @@ export default function OverdueInvoices() {
       <div className="rounded-lg border bg-card p-4">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           <div className="space-y-2">
-            <label className="text-sm font-medium">Filter by Customer</label>
+            <label className="text-sm font-medium">{t('overdue.filterByCustomer')}</label>
             <EntitySearchSelect
               value={filters.customer_id}
               onValueChange={(value) => setFilters({ ...filters, customer_id: value })}
-              placeholder="All Customers"
-              searchPlaceholder="Search customer..."
-              emptyText="No customers found"
+              placeholder={t('overdue.allCustomers')}
+              searchPlaceholder={t('overdue.searchCustomer')}
+              emptyText={t('overdue.noCustomersFound')}
               options={[
-                { value: '', label: 'All Customers' },
+                { value: '', label: t('overdue.allCustomers') },
                 ...customers.map((customer) => ({
                   value: customer.id,
                   label: customer.name,
@@ -276,16 +276,16 @@ export default function OverdueInvoices() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">Division</label>
+            <label className="text-sm font-medium">{t('overdue.division')}</label>
             <Select
               value={filters.division}
               onValueChange={(value) => setFilters({ ...filters, division: value })}
             >
               <SelectTrigger>
-                <SelectValue placeholder="All Divisions" />
+                <SelectValue placeholder={t('overdue.allDivisions')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Divisions</SelectItem>
+                <SelectItem value="">{t('overdue.allDivisions')}</SelectItem>
                 <SelectItem value="Aziro India">Aziro India</SelectItem>
                 <SelectItem value="Aziro US">Aziro US</SelectItem>
               </SelectContent>
@@ -293,7 +293,7 @@ export default function OverdueInvoices() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">Min Days Overdue</label>
+            <label className="text-sm font-medium">{t('overdue.minDaysOverdue')}</label>
             <Input
               type="number"
               min="0"
@@ -304,7 +304,7 @@ export default function OverdueInvoices() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">From Date</label>
+            <label className="text-sm font-medium">{t('overdue.fromDate')}</label>
             <Input
               type="date"
               value={filters.date_from}
@@ -313,7 +313,7 @@ export default function OverdueInvoices() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">To Date</label>
+            <label className="text-sm font-medium">{t('overdue.toDate')}</label>
             <Input
               type="date"
               value={filters.date_to}
@@ -323,9 +323,9 @@ export default function OverdueInvoices() {
         </div>
 
         <div className="flex gap-2 mt-4">
-          <Button onClick={handleApplyFilters}>Apply Filters</Button>
+          <Button onClick={handleApplyFilters}>{t('overdue.applyFilters')}</Button>
           <Button variant="outline" onClick={handleClearFilters}>
-            Clear
+            {t('overdue.clear')}
           </Button>
         </div>
       </div>
@@ -333,17 +333,17 @@ export default function OverdueInvoices() {
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Total Overdue Invoices</p>
+          <p className="text-sm text-muted-foreground">{t('overdue.totalOverdueInvoices')}</p>
           <p className="text-3xl font-bold mt-2">{overduePagination.total}</p>
         </div>
 
         <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Total Overdue Amount</p>
+          <p className="text-sm text-muted-foreground">{t('overdue.totalOverdueAmount')}</p>
           <p className="text-3xl font-bold mt-2">₹{totalOverdueAmount.toLocaleString()}</p>
         </div>
 
         <div className="rounded-lg border bg-card p-6">
-          <p className="text-sm text-muted-foreground">Average Days Overdue</p>
+          <p className="text-sm text-muted-foreground">{t('overdue.averageDaysOverdue')}</p>
           <p className="text-3xl font-bold mt-2">{avgOverdueDays}</p>
         </div>
       </div>
@@ -352,11 +352,11 @@ export default function OverdueInvoices() {
       {overdueInvoices.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
-            <EmptyTitle>No overdue invoices!</EmptyTitle>
+            <EmptyTitle>{t('overdue.emptyTitle')}</EmptyTitle>
             <EmptyDescription>
               {filters.customer_id || filters.division || filters.min_days > 0
-                ? 'No invoices match the selected filters'
-                : 'All invoices are paid on time or not yet due'}
+                ? t('overdue.emptyDescriptionFiltered')
+                : t('overdue.emptyDescription')}
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

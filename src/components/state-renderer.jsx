@@ -1,5 +1,6 @@
 import React from 'react';
 import PropTypes from 'prop-types';
+import { useTranslation } from 'react-i18next';
 import { LoadingScreen } from './LoadingScreen';
 import { Button } from './ui/button';
 
@@ -30,13 +31,15 @@ export default function StateRenderer({
   emptyComponent,
   onRetry,
 }) {
+  const { t } = useTranslation('common');
+
   if (isLoading) {
     return loadingComponent ?? <LoadingScreen />;
   }
 
   if (error) {
     const message =
-      typeof error === 'string' ? error : error?.message ?? 'Something went wrong';
+      typeof error === 'string' ? error : (error?.message ?? t('errors.somethingWentWrong'));
 
     if (errorComponent) {
       return errorComponent;
@@ -76,15 +79,17 @@ StateRenderer.defaultProps = {
 };
 
 function DefaultError({ message, onRetry }) {
+  const { t } = useTranslation('common');
+
   return (
     <div className="p-4 text-center">
       <div className="mb-2 text-sm font-medium text-destructive">
-        {message ?? 'Something went wrong'}
+        {message ?? t('errors.somethingWentWrong')}
       </div>
       {onRetry ? (
         <div>
           <Button variant="ghost" size="sm" onClick={onRetry}>
-            Retry
+            {t('errors.retry')}
           </Button>
         </div>
       ) : null}
@@ -98,6 +103,6 @@ DefaultError.propTypes = {
 };
 
 DefaultError.defaultProps = {
-  message: 'Something went wrong',
+  message: undefined,
   onRetry: undefined,
 };

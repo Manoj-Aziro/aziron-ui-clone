@@ -12,16 +12,19 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useTranslation } from 'react-i18next';
 
 function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading }) {
   const hasOptions = modelSections.some((section) => section.models.length > 0);
+  const { t } = useTranslation('dashboard');
+
   const displayLabel = selectedModel
     ? selectedModel
     : isLoading
-      ? 'Loading models...'
+      ? t('LoadingModels', 'Loading models...')
       : hasOptions
-        ? 'Select a model'
-        : 'No models';
+        ? t('selectorSelectModel', 'Select a model')
+        : t('selectorNoModels', 'No models');
   const buttonTitle = selectedModel || displayLabel;
 
   return (
@@ -64,7 +67,9 @@ function ModelSelector({ selectedModel, onSelectModel, modelSections, isLoading 
             ))}
           </DropdownMenuRadioGroup>
         ) : (
-          <div className="px-3 py-2 text-sm text-muted-foreground">No models available</div>
+          <div className="px-3 py-2 text-sm text-muted-foreground">
+            {t('selectorNoModelsAvail', 'No models available')}
+          </div>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

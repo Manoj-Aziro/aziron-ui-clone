@@ -1,0 +1,25 @@
+{
+  "customers": {
+    "title": "顧客",
+    "subtitle": "顧客を管理",
+    "createCustomer": "顧客作成",
+    "addButton": "顧客追加",
+    "name": "顧客名",
+    "email": "メール",
+    "phone": "電話",
+    "address": "住所",
+    "actions": "操作",
+    "searchPlaceholder": "顧客を検索...",
+    "searchLabel": "顧客を検索",
+    "empty": {
+      "title": "顧客が見つかりません",
+      "description": "最初の顧客を追加して開始",
+      "searchTitle": "顧客が見つかりません",
+      "searchDescription": "検索条件を調整してください"
+    },
+    "errors": {
+      "loadFailed": "顧客の読み込みに失敗しました",
+      "searchFailed": "検索に失敗しました"
+    }
+  }
+}

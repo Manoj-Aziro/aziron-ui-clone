@@ -1,0 +1,81 @@
+{
+  "sidebar": {
+    "groups": {
+      "home": "ホーム",
+      "build": "ビルド",
+      "platform": "プラットフォーム",
+      "manage": "管理",
+      "finance": "財務",
+      "support": "サポート"
+    },
+    "items": {
+      "dashboard": {
+        "label": "ダッシュボード",
+        "description": "自動化とクイックアクションの概要"
+      },
+      "flows": {
+        "label": "フロー",
+        "description": "フロー、実行履歴、実行問題を作成・管理"
+      },
+      "agents": {
+        "label": "エージェント",
+        "description": "仮想プロフェッショナルチームを作成・監督。"
+      },
+      "workspace": {
+        "label": "ワークスペース",
+        "description": "VS Codeで開発環境を起動"
+      },
+      "knowledgeHub": {
+        "label": "ナレッジハブ"
+      },
+      "storage": {
+        "label": "ストレージ"
+      },
+      "logs": {
+        "label": "ログ"
+      },
+      "vaults": {
+        "label": "ボールト"
+      },
+      "connectors": {
+        "label": "コネクター"
+      },
+      "templates": {
+        "label": "テンプレート"
+      },
+      "usage": {
+        "label": "使用状況"
+      },
+      "resources": {
+        "label": "リソース"
+      },
+      "support": {
+        "label": "サポート"
+      },
+      "invoiceManagement": {
+        "label": "請求書管理",
+        "description": "請求書、支払い、財務レポートを管理",
+        "subitems": {
+          "dashboard": "ダッシュボード",
+          "customers": "顧客",
+          "projects": "プロジェクト",
+          "currencyRates": "通貨レート",
+          "invoices": "請求書",
+          "payments": "支払い",
+          "reports": "レポート"
+        }
+      }
+    }
+  },
+  "header": {
+    "search": "検索...",
+    "notifications": "通知",
+    "settings": "設定",
+    "support": "サポート",
+    "profile": "プロフィール",
+    "logout": "サインアウト",
+    "theme": "テーマ",
+    "signOutConfirm": "サインアウトしますか？",
+    "signOutDescription": "Azironを引き続き使用するには、再度サインインする必要があります。"
+  }
+}

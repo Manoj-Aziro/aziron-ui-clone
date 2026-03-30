@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   Clock,
   DollarSign,
@@ -10,11 +11,11 @@ import {
   Users,
 } from 'lucide-react';
 
-const REPORTS = [
+const getReports = (t) => [
   {
     id: 'aging',
-    title: 'Invoice Aging',
-    description: 'Analyze outstanding invoices by age buckets (0-30, 31-60, 61-90, 90+ days)',
+    title: t('reports.aging.title'),
+    description: t('reports.aging.description'),
     icon: Clock,
     path: '/invoice-reports/aging',
     color: 'text-blue-500',
@@ -22,8 +23,8 @@ const REPORTS = [
   },
   {
     id: 'receivables',
-    title: 'Outstanding Receivables',
-    description: 'View outstanding amounts grouped by customer with detailed breakdown',
+    title: t('reports.receivables.title'),
+    description: t('reports.receivables.description'),
     icon: DollarSign,
     path: '/invoice-reports/receivables',
     color: 'text-green-500',
@@ -31,9 +32,8 @@ const REPORTS = [
   },
   {
     id: 'division-revenue',
-    title: 'Month on Month Revenue Report',
-    description:
-      'Review customer revenue totals with project-wise breakdown across a selected month range',
+    title: t('reports.divisionRevenue.title'),
+    description: t('reports.divisionRevenue.description'),
     icon: Building2,
     path: '/invoice-reports/division-revenue',
     color: 'text-cyan-600',
@@ -41,8 +41,8 @@ const REPORTS = [
   },
   {
     id: 'customer-revenue',
-    title: 'Customer Revenue Report',
-    description: 'Review customer-wise revenue by billing book across a selected month range',
+    title: t('reports.customerRevenue.title'),
+    description: t('reports.customerRevenue.description'),
     icon: Users,
     path: '/invoice-reports/customer-revenue',
     color: 'text-emerald-600',
@@ -50,27 +50,25 @@ const REPORTS = [
   },
   {
     id: 'project-revenue',
-    title: 'Project Revenue Report',
-    description:
-      'Review project-wise revenue by customer and billing book across a selected month range',
+    title: t('reports.projectRevenue.title'),
+    description: t('reports.projectRevenue.description'),
     icon: BriefcaseBusiness,
     path: '/invoice-reports/project-revenue',
     color: 'text-rose-600',
     bgColor: 'bg-rose-500/10',
   },
-
 ];
 
 export default function Reports() {
+  const { t } = useTranslation(['invoice-reports']);
   const navigate = useNavigate();
+  const REPORTS = getReports(t);
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <header className="space-y-2">
-        <h1 className="text-3xl font-semibold text-foreground">Reports</h1>
-        <p className="text-muted-foreground">
-          Financial reports and analytics for invoice management
-        </p>
+        <h1 className="text-3xl font-semibold text-foreground">{t('reports.title')}</h1>
+        <p className="text-muted-foreground">{t('reports.subtitle')}</p>
       </header>
 
       <div className="grid items-stretch gap-6 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
@@ -88,7 +86,7 @@ export default function Reports() {
                     <Icon className={`h-6 w-6 ${report.color}`} />
                   </div>
                   <div className="text-xs text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity">
-                    View Report →
+                    {t('reports.viewReport')}
                   </div>
                 </div>
 

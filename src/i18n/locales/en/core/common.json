@@ -1,0 +1,91 @@
+{
+  "app": {
+    "name": "Aziron",
+    "description": "Design, deploy, and scale AI agents and workflows with enterprise-grade automation infrastructure.",
+    "title": "Build Intelligent Automation"
+  },
+  "buttons": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "create": "Create",
+    "back": "Back",
+    "submit": "Submit",
+    "close": "Close",
+    "confirm": "Confirm",
+    "next": "Next",
+    "previous": "Previous",
+    "add": "Add",
+    "remove": "Remove",
+    "upload": "Upload",
+    "download": "Download",
+    "export": "Export",
+    "import": "Import",
+    "search": "Search",
+    "filter": "Filter",
+    "reset": "Reset",
+    "apply": "Apply",
+    "retry": "Retry",
+    "refresh": "Refresh",
+    "yes": "Yes",
+    "no": "No",
+    "ok": "OK",
+    "continue": "Continue",
+    "skip": "Skip",
+    "done": "Done"
+  },
+  "status": {
+    "loading": "Loading...",
+    "saving": "Saving...",
+    "saved": "Saved successfully",
+    "success": "Success",
+    "error": "Error",
+    "warning": "Warning",
+    "info": "Information",
+    "processing": "Processing...",
+    "completed": "Completed",
+    "failed": "Failed",
+    "pending": "Pending"
+  },
+  "messages": {
+    "confirmDelete": "Are you sure you want to delete this?",
+    "unsavedChanges": "You have unsaved changes. Are you sure you want to leave?",
+    "noData": "No data found",
+    "noResults": "No results found",
+    "emptyState": "Nothing here yet",
+    "errorOccurred": "An error occurred",
+    "tryAgain": "Please try again later",
+    "signedOut": "Signed out successfully.",
+    "areYouSure": "Are you sure?"
+  },
+  "validation": {
+    "required": "This field is required",
+    "invalidEmail": "Please enter a valid email address",
+    "invalidUrl": "Please enter a valid URL",
+    "tooShort": "This value is too short",
+    "tooLong": "This value is too long",
+    "invalidFormat": "Invalid format"
+  },
+  "time": {
+    "now": "Now",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "tomorrow": "Tomorrow",
+    "thisWeek": "This week",
+    "lastWeek": "Last week",
+    "thisMonth": "This month",
+    "lastMonth": "Last month"
+  },
+  "history": {
+    "title": "HISTORY",
+    "recentConversations": "Recent Conversations",
+    "noConversations": "No conversations yet",
+    "loadingConversations": "Loading conversations..."
+  },
+  "errors": {
+    "somethingWentWrong": "Something went wrong",
+    "pleaseTryAgain": "Please try again",
+    "retry": "Retry"
+  }
+}

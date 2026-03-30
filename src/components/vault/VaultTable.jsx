@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { formatToDDMMYYYY } from '../knowledge-hub/utils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
+import { useTranslation } from 'react-i18next';
 
 // Column sizing
 const TOTAL_COLUMN_SIZE_UNITS = 12;
@@ -38,6 +39,7 @@ function ActionMenu({ row, onEdit, onDelete }) {
     }
     onEdit && onEdit({ key: row.original.key, value });
   };
+  const { t } = useTranslation('vaults', { keyPrefix: 'table.actionBtns' });
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -53,7 +55,7 @@ function ActionMenu({ row, onEdit, onDelete }) {
           onClick={handleEdit}
         >
           <Edit className="h-4 w-4" />
-          Edit
+          {t('edit', 'Edit')}
         </Button>
         <div className="my-1 h-px bg-border" />
         <Button
@@ -62,7 +64,7 @@ function ActionMenu({ row, onEdit, onDelete }) {
           onClick={onDelete}
         >
           <Trash2 className="h-4 w-4" />
-          Delete
+          {t('delete', 'Delete')}
         </Button>
       </PopoverContent>
     </Popover>
@@ -82,6 +84,7 @@ const ValueCell = memo(function ValueCell({ row }) {
   const [loading, setLoading] = useState(false);
   const [isCopying, setIsCopying] = useState(false);
   const isVisible = visibleRowRef.current === row.id;
+  const { t } = useTranslation('vaults', { keyPrefix: 'table' });
 
   const fetchSecretValue = async () => {
     const key = row.original.key;
@@ -111,7 +114,7 @@ const ValueCell = memo(function ValueCell({ row }) {
       const value = await fetchSecretValue();
       setFetchedValue(value);
       await navigator.clipboard.writeText(value || '');
-      toast.success(`${row.original.key} value copied`);
+      toast.success(`${row.original.key} ${t('toast.valueCopied', 'value copied')}`);
     } catch {
       toast.error('Failed to copy value');
     } finally {
@@ -166,25 +169,31 @@ DateCell.propTypes = { getValue: PropTypes.func.isRequired };
 function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
   const [rowSelection, setRowSelection] = useState({});
   const tableContainerRef = useRef(null);
+  const { t } = useTranslation('vaults', { keyPrefix: 'table.thead' });
 
   const columns = useMemo(
     () => [
       {
-        header: 'Key Name',
+        header: t('keyName', 'Key Name'),
         accessorKey: 'key',
         cell: ({ getValue }) => <span className="w-full">{getValue()}</span>,
         size: 2.5,
       },
-      { header: 'Value', accessorKey: 'value', cell: (props) => <ValueCell {...props} />, size: 3 },
       {
-        header: 'Reference Id',
+        header: t('value', 'Value'),
+        accessorKey: 'value',
+        cell: (props) => <ValueCell {...props} />,
+        size: 3,
+      },
+      {
+        header: t('referenceId', 'Reference Id'),
         id: 'referenceId',
         accessorKey: 'key',
         cell: ({ getValue }) => <span className="font-mono w-full">{`{{${getValue()}}}`}</span>,
         size: 2.5,
       },
       {
-        header: 'Secret Type',
+        header: t('secreteType', 'Secret Type'),
         accessorKey: 'type',
         cell: ({ getValue }) => (
           <div className="flex items-center gap-2 w-full">
@@ -196,13 +205,13 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
         size: 1.5,
       },
       {
-        header: 'Created On',
+        header: t('createdOn', 'Created On'),
         accessorKey: 'created_at',
         cell: (props) => <DateCell {...props} />,
         size: 2,
       },
       {
-        header: 'Action',
+        header: t('action', 'Action'),
         cell: ({ row }) => (
           <ActionMenu
             row={row}

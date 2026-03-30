@@ -1,0 +1,86 @@
+{
+  "list": {
+    "title": "請求書",
+    "subtitle": "すべての請求書を管理および追跡",
+    "createInvoice": "請求書作成",
+    "bulkUpload": "一括アップロード",
+    "export": "エクスポート",
+    "actions": {
+      "showFilters": "フィルター表示",
+      "hideFilters": "フィルター非表示",
+      "applyFilters": "フィルター適用",
+      "clearFilters": "フィルタークリア",
+      "bulkUpload": "一括アップロード",
+      "createInvoice": "請求書作成"
+    },
+    "filters": {
+      "title": "フィルター",
+      "status": "ステータス",
+      "customer": "顧客",
+      "project": "プロジェクト",
+      "division": "部門",
+      "dateFrom": "開始日",
+      "dateTo": "終了日",
+      "applyFilters": "フィルター適用",
+      "clearFilters": "フィルタークリア",
+      "allStatuses": "すべてのステータス",
+      "submitted": "提出済み",
+      "paid": "支払済み",
+      "allCustomers": "すべての顧客",
+      "allProjects": "すべてのプロジェクト",
+      "searchCustomer": "顧客を検索...",
+      "searchProject": "プロジェクトを検索...",
+      "selectCustomer": "顧客を選択",
+      "selectProject": "プロジェクトを選択",
+      "noCustomers": "利用可能な顧客がありません",
+      "noProjects": "利用可能なプロジェクトがありません"
+    },
+    "columns": {
+      "invoiceNumber": "請求書番号",
+      "customer": "顧客",
+      "project": "プロジェクト",
+      "amount": "金額",
+      "outstanding": "未払い",
+      "status": "ステータス",
+      "date": "日付",
+      "actions": "操作",
+      "aging": "経過期間"
+    },
+    "table": {
+      "invoiceNumber": "請求書番号",
+      "customer": "顧客",
+      "project": "プロジェクト",
+      "amount": "金額",
+      "outstanding": "未払い",
+      "status": "ステータス",
+      "date": "日付",
+      "actions": "操作",
+      "aging": "経過期間"
+    },
+    "tableActions": {
+      "view": "表示",
+      "edit": "編集",
+      "delete": "削除",
+      "markAsPaid": "支払済みにする",
+      "download": "PDFダウンロード",
+      "recordPayment": "支払記録",
+      "createCreditNote": "クレジットノート作成"
+    },
+    "empty": {
+      "title": "請求書が見つかりません",
+      "description": "最初の請求書を作成して開始",
+      "filteredTitle": "一致する請求書がありません",
+      "filteredDescription": "フィルターを調整してください",
+      "descriptionWithFilters": "現在のフィルターに一致する請求書がありません"
+    },
+    "errors": {
+      "loadingTitle": "請求書の読み込みに失敗しました",
+      "loadingDescription": "請求書リストの読み込み中にエラーが発生しました",
+      "missingId": "請求書IDが必要です"
+    },
+    "pagination": {
+      "showing": "{{total}}件中{{from}}〜{{to}}件を表示",
+      "rowsPerPage": "ページあたりの行数"
+    }
+  }
+}

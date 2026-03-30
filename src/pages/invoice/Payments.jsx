@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Plus, Filter, X } from 'lucide-react';
 import {
   createColumnHelper,
@@ -62,6 +63,7 @@ const INITIAL_PAYMENT_FILTERS = {
 };
 
 export default function Payments() {
+  const { t } = useTranslation(['invoice-payments', 'invoice-common']);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { payments, loading, error, pagination } = useSelector((state) => state.payment);
@@ -242,15 +244,15 @@ export default function Payments() {
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <InvoicePageHeader
-        title="Payments"
-        description="Record and track customer payments"
+        title={t('payments.title')}
+        description={t('payments.subtitle')}
         actions={
           <Button
             variant={showFilters ? 'default' : 'outline'}
             onClick={() => setShowFilters(!showFilters)}
           >
             <Filter className="h-4 w-4 mr-2" />
-            {showFilters ? 'Hide Filters' : 'Show Filters'}
+            {showFilters ? t('payments.hideFilters') : t('payments.showFilters')}
           </Button>
         }
       />
@@ -259,25 +261,25 @@ export default function Payments() {
         visible={showFilters}
         actions={
           <>
-            <Button onClick={handleApplyFilters}>Apply Filters</Button>
+            <Button onClick={handleApplyFilters}>{t('payments.applyFilters')}</Button>
             <Button variant="outline" onClick={handleClearFilters}>
               <X className="h-4 w-4 mr-2" />
-              Clear Filters
+              {t('payments.clearFilters')}
             </Button>
           </>
         }
       >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="space-y-2">
-            <label className="text-sm font-medium">Customer</label>
+            <label className="text-sm font-medium">{t('payments.filters.customer')}</label>
             <EntitySearchSelect
               value={localFilters.customer_id}
               onValueChange={(value) => setFilter('customer_id', value)}
-              placeholder="All Customers"
-              searchPlaceholder="Search customer..."
-              emptyText="No customers found"
+              placeholder={t('payments.filters.allCustomers')}
+              searchPlaceholder={t('payments.filters.searchCustomer')}
+              emptyText={t('payments.filters.noCustomers')}
               options={[
-                { value: '', label: 'All Customers' },
+                { value: '', label: t('payments.filters.allCustomers') },
                 ...customers.map((customer) => ({
                   value: customer.id,
                   label: customer.name,
@@ -287,26 +289,30 @@ export default function Payments() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">Payment Method</label>
+            <label className="text-sm font-medium">
+              {t('payments.filters.paymentMethod')}
+            </label>
             <Select
               value={localFilters.payment_method}
               onValueChange={(value) => setFilter('payment_method', value)}
             >
               <SelectTrigger>
-                <SelectValue placeholder="All Methods" />
+                <SelectValue placeholder={t('payments.filters.allMethods')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Methods</SelectItem>
-                <SelectItem value="Wire Transfer">Wire Transfer</SelectItem>
-                <SelectItem value="ACH">ACH</SelectItem>
-                <SelectItem value="Check">Check</SelectItem>
-                <SelectItem value="Cash">Cash</SelectItem>
+                <SelectItem value="">{t('payments.filters.allMethods')}</SelectItem>
+                <SelectItem value="Wire Transfer">
+                  {t('payments.methods.wireTransfer')}
+                </SelectItem>
+                <SelectItem value="ACH">{t('payments.methods.ach')}</SelectItem>
+                <SelectItem value="Check">{t('payments.methods.check')}</SelectItem>
+                <SelectItem value="Cash">{t('payments.methods.cash')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">Date From</label>
+            <label className="text-sm font-medium">{t('payments.filters.dateFrom')}</label>
             <Input
               type="date"
               value={localFilters.date_from}
@@ -315,7 +321,7 @@ export default function Payments() {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">Date To</label>
+            <label className="text-sm font-medium">{t('payments.filters.dateTo')}</label>
             <Input
               type="date"
               value={localFilters.date_to}
@@ -327,9 +333,9 @@ export default function Payments() {
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
-          <p className="font-medium">Error loading payments</p>
+          <p className="font-medium">{t('payments.errors.loadingTitle')}</p>
           <p className="text-sm text-destructive/80">
-            {getErrorMessage(error, 'Failed to load payments')}
+            {getErrorMessage(error, t('payments.errors.loadingDescription'))}
           </p>
         </div>
       )}

@@ -157,13 +157,16 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
         </div>
       </div>
 
-      {/* Remove button - shows on hover */}
-      {isHovered && fileObj.status !== 'uploading' && (
+      {/* Remove button - shows on hover only when onRemove is provided */}
+      {isHovered && fileObj.status !== 'uploading' && typeof onRemove === 'function' && (
         <Button
           variant="ghost"
           size="icon"
           className="absolute top-1 right-1 h-4 w-4 rounded-full bg-background/80 hover:bg-background opacity-90 hover:opacity-100"
-          onClick={onRemove}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
           aria-label="Remove file"
         >
           <X className="h-2.5 w-2.5" />

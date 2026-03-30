@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useForm } from 'react-hook-form';
 import { Plus, Trash2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -82,6 +83,7 @@ function normalizeValues(values = {}) {
 }
 
 export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
+  const { t } = useTranslation(['agent-wizard-fields', 'agent-wizard']);
   const normalizedValues = useMemo(() => normalizeValues(values), [values]);
   const form = useForm({
     defaultValues: normalizedValues,
@@ -190,15 +192,17 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
           control={form.control}
           name="name"
           rules={{
-            required: 'Agent name is required.',
+            required: t('nameLabel'),
             minLength: {
               value: 3,
-              message: 'Use at least three characters.',
+              message: t('nameLabel'),
             },
           }}
           render={({ field }) => (
             <FormItem className="space-y-2">
-              <FormLabel htmlFor="agent-name">Agent name</FormLabel>
+              <FormLabel htmlFor="agent-name">
+                {t('nameLabel')}
+              </FormLabel>
               <FormControl>
                 <Input
                   id="agent-name"
@@ -215,7 +219,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               <StepFieldHint
                 message={formErrors.name?.message}
                 showValidation={shouldShowValidation('name')}
-                fallback="Give your agent a memorable, action-oriented name."
+                fallback={t('nameHint')}
               />
             </FormItem>
           )}
@@ -225,11 +229,13 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
           control={form.control}
           name="description"
           rules={{
-            required: 'Add a short description of what this agent does.',
+            required: t('descriptionLabel'),
           }}
           render={({ field }) => (
             <FormItem className="space-y-2">
-              <FormLabel htmlFor="agent-description">Description</FormLabel>
+              <FormLabel htmlFor="agent-description">
+                {t('descriptionLabel')}
+              </FormLabel>
               <FormControl>
                 <Textarea
                   id="agent-description"
@@ -247,7 +253,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               <StepFieldHint
                 message={formErrors.description?.message}
                 showValidation={shouldShowValidation('description')}
-                fallback="Help collaborators quickly understand scope and guardrails."
+                fallback={t('descriptionHint')}
               />
             </FormItem>
           )}
@@ -257,11 +263,13 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
           control={form.control}
           name="systemPrompt"
           rules={{
-            required: 'System prompt is required.',
+            required: t('systemPromptLabel'),
           }}
           render={({ field }) => (
             <FormItem className="space-y-2">
-              <FormLabel htmlFor="agent-system-prompt">System prompt</FormLabel>
+              <FormLabel htmlFor="agent-system-prompt">
+                {t('systemPromptLabel')}
+              </FormLabel>
               <FormControl>
                 <Textarea
                   id="agent-system-prompt"
@@ -279,7 +287,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               <StepFieldHint
                 message={formErrors.systemPrompt?.message}
                 showValidation={shouldShowValidation('systemPrompt')}
-                fallback="This sets the default behavior and priorities for the agent."
+                fallback={t('systemPromptHint')}
               />
             </FormItem>
           )}
@@ -290,11 +298,13 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
             control={form.control}
             name="llmProvider"
             rules={{
-              required: 'Select an LLM provider.',
+              required: t('llmProviderLabel'),
             }}
             render={({ field }) => (
               <FormItem className="flex-1 space-y-2">
-                <FormLabel htmlFor="llm-provider">LLM provider</FormLabel>
+                <FormLabel htmlFor="llm-provider">
+                  {t('llmProviderLabel')}
+                </FormLabel>
                 <FormControl>
                   <Select value={field.value || ''} onValueChange={handleProviderChange}>
                     <SelectTrigger
@@ -302,11 +312,15 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                       className="w-full"
                       isError={formErrors.llmProvider}
                     >
-                      <SelectValue placeholder="Select provider" />
+                      <SelectValue
+                        placeholder={t('llmProviderPlaceholder')}
+                      />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
-                        <SelectLabel>Providers</SelectLabel>
+                        <SelectLabel>
+                          {t('llmProvidersLabel')}
+                        </SelectLabel>
                         {providers.map((provider) => (
                           <SelectItem key={provider} value={provider}>
                             {provider}
@@ -319,7 +333,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                 <StepFieldHint
                   message={formErrors.llmProvider?.message}
                   showValidation={shouldShowValidation('llmProvider')}
-                  fallback="Choose the default model provider for this agent."
+                  fallback={t('llmProviderHint')}
                 />
               </FormItem>
             )}
@@ -329,11 +343,13 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
             control={form.control}
             name="llmModel"
             rules={{
-              required: 'Select an LLM model.',
+              required: t('llmModelLabel'),
             }}
             render={({ field }) => (
               <FormItem className="flex-1 space-y-2">
-                <FormLabel htmlFor="llm-model">LLM model</FormLabel>
+                <FormLabel htmlFor="llm-model">
+                  {t('llmModelLabel')}
+                </FormLabel>
                 {/* <FormControl> */}
                 <Select
                   value={field.value || ''}
@@ -345,12 +361,18 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                 >
                   <SelectTrigger id="llm-model" className="w-full" isError={formErrors.llmModel}>
                     <SelectValue
-                      placeholder={provider ? 'Select model' : 'Select provider first'}
+                      placeholder={
+                        provider
+                          ? t('llmModelPlaceholder')
+                          : t('llmModelPlaceholderNoProvider')
+                      }
                     />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectLabel>Models</SelectLabel>
+                      <SelectLabel>
+                        {t('llmModelsLabel')}
+                      </SelectLabel>
                       {models.map((model) => (
                         <SelectItem key={model} value={model}>
                           {model}
@@ -363,7 +385,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                 <StepFieldHint
                   message={formErrors.llmModel?.message}
                   showValidation={shouldShowValidation('llmModel')}
-                  fallback="Models are filtered based on the selected provider."
+                  fallback={t('llmModelHint')}
                 />
               </FormItem>
             )}
@@ -378,14 +400,16 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                     return true;
                   }
                   if (!value) {
-                    return 'Select an API token.';
+                    return t('llmApiTokenLabel');
                   }
                   return true;
                 },
               }}
               render={({ field }) => (
                 <FormItem className="flex-1 space-y-2">
-                  <FormLabel htmlFor="llm-api-token">API token</FormLabel>
+                  <FormLabel htmlFor="llm-api-token">
+                    {t('llmApiTokenLabel')}
+                  </FormLabel>
                   <FormControl>
                     <Select
                       value={field.value || ''}
@@ -399,11 +423,15 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                         className="w-full"
                         isError={formErrors.llmApiToken}
                       >
-                        <SelectValue placeholder="Select token" />
+                        <SelectValue
+                          placeholder={t('llmApiTokenPlaceholder')}
+                        />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectGroup>
-                          <SelectLabel>API tokens</SelectLabel>
+                          <SelectLabel>
+                            {t('llmApiTokensLabel')}
+                          </SelectLabel>
                           {apiTokens.map((token) => {
                             const secondaryText =
                               token.maskedValue ||
@@ -436,7 +464,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                   <StepFieldHint
                     message={formErrors.llmApiToken?.message}
                     showValidation={shouldShowValidation('llmApiToken')}
-                    fallback="Choose the default API token for this agent."
+                    fallback={t('llmApiTokenHint')}
                   />
                 </FormItem>
               )}
@@ -445,7 +473,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
         </div>
 
         <div className="border-t border-border pt-6 mt-6">
-          <h3 className="text-sm font-semibold mb-4">Advanced Configuration</h3>
+          <h3 className="text-sm font-semibold mb-4">{t('advancedConfigTitle')}</h3>
           <div className="space-y-4">
             <div className="flex flex-col gap-4 md:flex-row md:gap-4">
               <FormField
@@ -453,7 +481,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                 name="category"
                 render={({ field }) => (
                   <FormItem className="flex-1 space-y-2">
-                    <FormLabel htmlFor="agent-category">Category</FormLabel>
+                    <FormLabel htmlFor="agent-category">{t('categoryLabel')}</FormLabel>
                     <FormControl>
                       <Input id="agent-category" {...field} disabled className="bg-muted" />
                     </FormControl>
@@ -466,7 +494,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                 name="useCase"
                 render={({ field }) => (
                   <FormItem className="flex-1 space-y-2">
-                    <FormLabel htmlFor="agent-use-case">Use Case</FormLabel>
+                    <FormLabel htmlFor="agent-use-case">{t('useCaseLabel')}</FormLabel>
                     <FormControl>
                       <Input id="agent-use-case" {...field} disabled className="bg-muted" />
                     </FormControl>
@@ -484,9 +512,9 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                     htmlFor="vector-search-switch"
                     className="flex-1 space-y-0.5 cursor-pointer"
                   >
-                    <FormLabel className="text-base cursor-pointer">Vector Search</FormLabel>
+                    <FormLabel className="text-base cursor-pointer">{t('vectorSearchLabel')}</FormLabel>
                     <FormDescription>
-                      Enable vector search capabilities for this agent
+                      {t('vectorSearchDescription')}
                     </FormDescription>
                   </label>
                   <FormControl>
@@ -509,9 +537,9 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               render={({ field }) => (
                 <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                   <label htmlFor="is-rag-switch" className="flex-1 space-y-0.5 cursor-pointer">
-                    <FormLabel className="text-base cursor-pointer">RAG Mode</FormLabel>
+                    <FormLabel className="text-base cursor-pointer">{t('ragModeLabel')}</FormLabel>
                     <FormDescription>
-                      Enable Retrieval-Augmented Generation for enhanced context
+                      {t('ragModeDescription')}
                     </FormDescription>
                   </label>
                   <FormControl>
@@ -532,9 +560,9 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <FormLabel>Quick Prompts</FormLabel>
+                  <FormLabel>{t('quickPromptsLabel')}</FormLabel>
                   <FormDescription>
-                    Add up to 5 quick prompts for common tasks (optional)
+                    {t('quickPromptsHint')}
                   </FormDescription>
                 </div>
                 <Button
@@ -557,7 +585,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                   disabled={(form.getValues('quickPrompts') || []).length >= 5}
                 >
                   <Plus className="h-4 w-4 mr-1" />
-                  Add Prompt
+                  {t('quickPromptsAddButton')}
                 </Button>
               </div>
 
@@ -568,7 +596,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                       <div className="flex flex-col md:flex-row items-start gap-2 relative">
                         <div className="w-full md:w-40 relative">
                           <Input
-                            placeholder="Label"
+                            placeholder={t('quickPromptsLabelPlaceholder')}
                             value={item.label}
                             onChange={(e) => {
                               const prompts = form.getValues('quickPrompts') || [];
@@ -601,13 +629,13 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                           />
                           {quickPromptsTouched[index]?.label && !item.label?.trim() && (
                             <p className="absolute px-1 text-sm text-destructive mt-1">
-                              Label is required
+                              {t('quickPromptsLabelRequired')}
                             </p>
                           )}
                         </div>
                         <div className="flex-1 w-full relative">
                           <Input
-                            placeholder="Prompt text"
+                            placeholder={t('quickPromptsPromptPlaceholder')}
                             value={item.prompt}
                             onChange={(e) => {
                               const prompts = form.getValues('quickPrompts') || [];
@@ -639,7 +667,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                             isError={quickPromptsTouched[index]?.prompt && !item.prompt?.trim()}
                           />
                           {quickPromptsTouched[index]?.prompt && !item.prompt?.trim() && (
-                            <p className="px-1 text-sm text-destructive mt-1">Prompt is required</p>
+                            <p className="px-1 text-sm text-destructive mt-1">{t('quickPromptsPromptRequired')}</p>
                           )}
                         </div>
                         <Button

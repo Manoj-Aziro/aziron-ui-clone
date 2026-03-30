@@ -10,6 +10,7 @@ import { setupTelemetry } from './config/telemetry';
 import './index.css';
 import store from './redux/store';
 import { queryClient } from './lib/queryUtils';
+import './i18n/config'; // Initialize i18n
 
 setApiClientStore(store);
 

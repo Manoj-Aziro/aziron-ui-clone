@@ -1,0 +1,54 @@
+{
+  "payments": {
+    "title": "Payments",
+    "subtitle": "Track all payment records",
+    "recordPayment": "Record Payment",
+    "hideFilters": "Hide Filters",
+    "showFilters": "Show Filters",
+    "applyFilters": "Apply Filters",
+    "clearFilters": "Clear Filters",
+    "invoice": "Invoice",
+    "customer": "Customer",
+    "amount": "Amount",
+    "date": "Payment Date",
+    "method": "Payment Method",
+    "reference": "Reference",
+    "status": "Status",
+    "actions": "Actions",
+    "filters": {
+      "customer": "Customer",
+      "paymentMethod": "Payment Method",
+      "dateFrom": "From Date",
+      "dateTo": "To Date",
+      "allCustomers": "All Customers",
+      "allMethods": "All Methods",
+      "searchCustomer": "Search customer...",
+      "noCustomers": "No customers available"
+    },
+    "table": {
+      "date": "Date",
+      "invoice": "Invoice",
+      "customer": "Customer",
+      "amount": "Amount",
+      "method": "Method",
+      "reference": "Reference"
+    },
+    "methods": {
+      "cash": "Cash",
+      "check": "Check",
+      "wireTransfer": "Wire Transfer",
+      "ach": "ACH",
+      "bankTransfer": "Bank Transfer",
+      "creditCard": "Credit Card",
+      "other": "Other"
+    },
+    "errors": {
+      "loadingTitle": "Failed to load payments",
+      "loadingDescription": "An error occurred while loading the payment list"
+    },
+    "empty": {
+      "title": "No payments recorded",
+      "description": "Record your first payment"
+    }
+  }
+}

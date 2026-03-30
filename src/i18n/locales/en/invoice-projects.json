@@ -1,0 +1,24 @@
+{
+  "projects": {
+    "title": "Projects",
+    "subtitle": "Manage your projects",
+    "createProject": "Create Project",
+    "addButton": "Add Project",
+    "name": "Project Name",
+    "customer": "Customer",
+    "status": "Status",
+    "actions": "Actions",
+    "searchPlaceholder": "Search projects...",
+    "searchLabel": "Search projects",
+    "empty": {
+      "title": "No projects found",
+      "description": "Create your first project to get started",
+      "searchTitle": "No projects found",
+      "searchDescription": "Try adjusting your search"
+    },
+    "errors": {
+      "loadFailed": "Failed to load projects",
+      "searchFailed": "Search failed"
+    }
+  }
+}

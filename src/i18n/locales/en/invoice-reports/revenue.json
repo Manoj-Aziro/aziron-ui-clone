@@ -1,0 +1,23 @@
+{
+  "title": "Revenue Analysis",
+  "description": "Analyze revenue trends by month, division, or team",
+  "dateFrom": "Date From",
+  "dateTo": "Date To",
+  "groupBy": "Group By",
+  "month": "Month",
+  "division": "Division",
+  "team": "Team",
+  "totalRevenue": "Total Revenue",
+  "averagePer": "Average per {{groupBy}}",
+  "dataPoints": "Data Points",
+  "revenueTrend": "Revenue Trend",
+  "groupedBy": "Grouped by {{groupBy}}",
+  "revenueBreakdown": "Revenue Breakdown",
+  "detailedBreakdown": "Detailed breakdown by {{groupBy}}",
+  "revenueLabel": "Revenue",
+  "invoicesLabel": "# of Invoices",
+  "percentOfTotal": "% of Total",
+  "exportComingSoon": "Export feature coming soon",
+  "emptyTitle": "No revenue data",
+  "emptyDescription": "No revenue data available for the selected period"
+}

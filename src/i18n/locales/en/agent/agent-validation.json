@@ -1,0 +1,11 @@
+{
+  "agentNameRequired": "Agent name is required.",
+  "agentNameMinLength": "Use at least three characters.",
+  "descriptionRequired": "Add a short description of what this agent does.",
+  "systemPromptRequired": "System prompt is required.",
+  "llmProviderRequired": "Select an LLM provider.",
+  "llmModelRequired": "Select an LLM model.",
+  "llmApiTokenRequired": "Select an API token.",
+  "vectorDbRequired": "Please select at least one vector database.",
+  "quickPromptsBothRequired": "Quick prompt {{index}}: Both label and prompt are required"
+}

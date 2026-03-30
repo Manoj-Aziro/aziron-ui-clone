@@ -1,6 +1,6 @@
 import {
-  Fragment,
   createContext,
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -12,21 +12,21 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import SidebarCollapseToggle from '@/components/SidebarCollapseToggle';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from '@/components/ui/breadcrumb';
 
 import { SidebarLeft } from '@/components/sidebar-left';
 import KnowledgeHubInitial from '@/components/knowledge-hub/KnowledgeHub';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { useBreadcrumbs } from '@/hooks/useBreadcrumbs';
-
-const AgentSidebarContext = createContext(null);
+import LanguageSelect from './LanguageSelect';
+import { AgentSidebarContext } from './useAgentSidebar';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '../ui/breadcrumb';
 
 const HeaderActionsContext = createContext(null);
 
@@ -237,7 +237,9 @@ export function AppLayout({ children }) {
                       <div className="flex items-center gap-2">{headerRightContent}</div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">{/* <ThemeToggle /> */}</div>
+                  <div className="flex items-center gap-2">
+                    <LanguageSelect />
+                  </div>
                 </header>
               </div>
               <div className="flex flex-1 min-h-0 flex-col overflow-hidden">

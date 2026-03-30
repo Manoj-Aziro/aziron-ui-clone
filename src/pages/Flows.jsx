@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
 import { useAgentSidebar, useHeaderActions } from '@/components/app-layout';
 import FlowBuilder from '@/components/flow-builder/FlowBuilder';
@@ -58,6 +59,7 @@ function FlowsSkeleton() {
 }
 
 function Flows() {
+  const { t } = useTranslation('flows');
   const navigate = useNavigate();
   const { flowId } = useParams();
   const location = useLocation();
@@ -89,15 +91,15 @@ function Flows() {
 
     return {
       id: String(flowId),
-      name: preloadedFlowData?.name || 'Flow Executor',
-      description: preloadedFlowData?.description || 'Run and monitor this flow',
+      name: preloadedFlowData?.name || t('execution.defaultName'),
+      description: preloadedFlowData?.description || t('execution.defaultDescription'),
       provider: 'flow',
       model: 'flow-stream',
       quick_prompts: [],
       isFlow: true,
       flowVersion: selectedFlowVersion,
     };
-  }, [flowId, preloadedFlowData?.name, preloadedFlowData?.description, selectedFlowVersion]);
+  }, [flowId, preloadedFlowData?.name, preloadedFlowData?.description, selectedFlowVersion, t]);
 
   useEffect(() => {
     let isMounted = true;
@@ -118,7 +120,7 @@ function Flows() {
         } catch (fetchError) {
           if (isMounted) {
             const message =
-              fetchError instanceof Error ? fetchError.message : 'Unable to load flows right now.';
+              fetchError instanceof Error ? fetchError.message : t('list.error.loadFailed');
             setError(message);
           }
         } finally {
@@ -219,9 +221,7 @@ function Flows() {
             setSelectedFlowVersion(String(nextVersion));
           }
           toast.success(
-            saveAsNewVersion
-              ? 'Flow saved as a new version successfully!'
-              : 'Flow updated successfully!'
+            saveAsNewVersion ? t('builder.saveAsNewVersionSuccess') : t('builder.updateSuccess')
           );
 
           const flowsResponse = await getFlows();
@@ -232,7 +232,7 @@ function Flows() {
           const createdFlowId = createdFlow?.id;
           const createdVersion = createdFlow?.latest_version ?? createdFlow?.latestVersion;
 
-          toast.success('Flow submitted successfully!');
+          toast.success(t('builder.createSuccess'));
 
           if (createdVersion !== undefined && createdVersion !== null) {
             setSelectedFlowVersion(String(createdVersion));
@@ -247,7 +247,7 @@ function Flows() {
         }
       } catch (error) {
         console.error('Submit error:', error);
-        toast.error(error.response?.data?.message || error.message || 'Failed to submit flow');
+        toast.error(error.response?.data?.message || error.message || t('builder.submitFailed'));
       }
     },
     [flowId, isEditPage, navigate]
@@ -263,13 +263,13 @@ function Flows() {
 
   const handleFlowExecute = useCallback(async () => {
     if (!flowId || !flowChatAgent) {
-      toast.error('Please open a saved flow before executing.');
+      toast.error(t('execution.openSavedFlowFirst'));
       return;
     }
 
     selectAgent(flowChatAgent);
     setLeftSidebarOpen(false);
-  }, [flowChatAgent, flowId, selectAgent, setLeftSidebarOpen]);
+  }, [flowChatAgent, flowId, selectAgent, setLeftSidebarOpen, t]);
 
   const isFlowSidebarOpen = Boolean(
     isBuilderView &&
@@ -501,14 +501,14 @@ function Flows() {
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <header className="space-y-2 flex justify-between">
         <div>
-          <h1 className="text-3xl font-semibold text-foreground">Flows</h1>
-          <p className="text-muted-foreground">Manage your workflows and automation flows.</p>
+          <h1 className="text-3xl font-semibold text-foreground">{t('list.title')}</h1>
+          <p className="text-muted-foreground">{t('list.subtitle')}</p>
         </div>
         {hasFlows && (
           <div className="flex gap-2">
             <Button variant="primary" onClick={handleCreateFlow}>
               <Plus className="h-4 w-4" />
-              Create Flow
+              {t('create.button')}
             </Button>
           </div>
         )}
@@ -519,10 +519,10 @@ function Flows() {
       {!loading && !hasFlows && !error && (
         <EmptyState
           image={noDataFound}
-          imageAlt="no flows"
-          title="No flows created yet"
-          description="Create your first workflow to automate tasks by connecting nodes and defining execution paths."
-          buttonLabel="Create your first Flow"
+          imageAlt={t('list.empty.imageAlt')}
+          title={t('list.empty.title')}
+          description={t('list.empty.description')}
+          buttonLabel={t('list.empty.buttonLabel')}
           buttonIcon={Plus}
           onButtonClick={handleCreateFlow}
         />
@@ -531,7 +531,7 @@ function Flows() {
       {!loading && error && (
         <Card className="border-destructive/40 bg-destructive/5 text-destructive">
           <CardHeader>
-            <CardTitle>Unable to load flows</CardTitle>
+            <CardTitle>{t('list.error.title')}</CardTitle>
             <CardDescription className="text-destructive/80">{error}</CardDescription>
           </CardHeader>
         </Card>
@@ -549,6 +549,7 @@ function Flows() {
 }
 
 function FlowCard({ flow, handleOpenFlow }) {
+  const { t } = useTranslation('flows');
   const [open, setOpen] = useState(false);
   return (
     <Card
@@ -571,7 +572,7 @@ function FlowCard({ flow, handleOpenFlow }) {
       <CardHeader className="flex flex-col gap-3 p-2">
         <div className="flex flex-row items-start justify-between gap-2">
           <CardTitle className="text-lg font-semibold flex-1">
-            {flow.name || 'Untitled Flow'}
+            {flow.name || t('untitled')}
           </CardTitle>
 
           {/* VERSION AND OPTIONS MENU */}
@@ -587,7 +588,7 @@ function FlowCard({ flow, handleOpenFlow }) {
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  aria-label="More options"
+                  aria-label={t('moreOptions')}
                   className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground hover:opacity-80"
                   onClick={(event) => event.stopPropagation()}
                 >
@@ -603,7 +604,7 @@ function FlowCard({ flow, handleOpenFlow }) {
                   }}
                   className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
                 >
-                  Execute
+                  {t('card.execute')}
                 </button>
 
                 <button
@@ -613,7 +614,7 @@ function FlowCard({ flow, handleOpenFlow }) {
                   }}
                   className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
                 >
-                  Delete
+                  {t('card.delete')}
                 </button>
               </PopoverContent>
             </Popover>
@@ -621,19 +622,19 @@ function FlowCard({ flow, handleOpenFlow }) {
         </div>
 
         <CardDescription className="line-clamp-3 leading-5 break-words w-full">
-          {flow.description || 'No description available'}
+          {flow.description || t('noDescription')}
         </CardDescription>
       </CardHeader>
 
       <CardFooter className="flex items-center justify-between border-t border-border p-2 min-w-0">
         <span className="text-xs text-muted-foreground truncate">
-          Start node:{' '}
+          {t('card.startNode')}:{' '}
           <span className="text-foreground font-medium">
-            {flow.start_node || flow.startNode || 'Not set'}
+            {flow.start_node || flow.startNode || t('card.notSet')}
           </span>
         </span>
         <span className="text-xs text-muted-foreground truncate">
-          {flow.nodes?.length || 0} steps • Updated{' '}
+          {t('card.stepsCount', { count: flow.nodes?.length || 0 })} • {t('card.updated')}{' '}
           {flow.updated_at || flow.updatedAt
             ? new Date(flow.updated_at || flow.updatedAt).toLocaleDateString('en-GB', {
                 day: '2-digit',

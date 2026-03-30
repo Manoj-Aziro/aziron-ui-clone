@@ -1,0 +1,23 @@
+{
+  "title": "収益分析",
+  "description": "月別、部門別、チーム別の収益傾向を分析",
+  "dateFrom": "開始日",
+  "dateTo": "終了日",
+  "groupBy": "グループ化",
+  "month": "月",
+  "division": "部門",
+  "team": "チーム",
+  "totalRevenue": "総収益",
+  "averagePer": "{{groupBy}}あたりの平均",
+  "dataPoints": "データポイント",
+  "revenueTrend": "収益トレンド",
+  "groupedBy": "{{groupBy}}でグループ化",
+  "revenueBreakdown": "収益内訳",
+  "detailedBreakdown": "{{groupBy}}ごとの詳細内訳",
+  "revenueLabel": "収益",
+  "invoicesLabel": "請求書数",
+  "percentOfTotal": "合計に対する %",
+  "exportComingSoon": "エクスポート機能は近日公開",
+  "emptyTitle": "収益データがありません",
+  "emptyDescription": "選択した期間の収益データはありません"
+}

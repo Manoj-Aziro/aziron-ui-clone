@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { ChevronsUpDown, Search, ChevronDown } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 import { BILLING_BOOK_OPTIONS } from '@/constants';
 import { fetchCustomers } from '@/redux/slices/customerSlice';
@@ -217,6 +218,7 @@ function MultiSelectFilter({
   emptyText = 'No options found',
   searchPlaceholder = 'Search...',
 }) {
+  const { t } = useTranslation('invoice-reports');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [showImplicitAll, setShowImplicitAll] = useState(true);
@@ -391,6 +393,7 @@ export function MonthlyRevenueMatrixReport({
 }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { t } = useTranslation('invoice-reports');
   const initialFilters = useMemo(() => buildInitialFilters(), []);
   const { filters, setFilter, replaceFilters } = useFilterState(initialFilters);
   const [appliedFilters, setAppliedFilters] = useState(initialFilters);
@@ -793,8 +796,8 @@ export function MonthlyRevenueMatrixReport({
   }
 
   const emptyDescription = includeProjectFilter
-    ? 'No project revenue was found for the selected filters.'
-    : 'No customer revenue was found for the selected filters.';
+    ? t('monthlyMatrix.emptyDescriptionProject')
+    : t('monthlyMatrix.emptyDescriptionCustomer');
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
@@ -802,7 +805,7 @@ export function MonthlyRevenueMatrixReport({
         title={title}
         description={description}
         backHref="/invoice-reports"
-        backLabel="Back to Reports"
+        backLabel={t('common.backToReports')}
         actions={
           <div className="flex flex-wrap items-center gap-3">
             <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
@@ -818,10 +821,10 @@ export function MonthlyRevenueMatrixReport({
         actions={
           <>
             <Button onClick={handleApplyFilters} disabled={isMonthRangeInvalid}>
-              Apply
+              {t('common.apply')}
             </Button>
             <Button variant="outline" onClick={handleClearFilters}>
-              Clear
+              {t('common.clear')}
             </Button>
           </>
         }
@@ -832,11 +835,11 @@ export function MonthlyRevenueMatrixReport({
           }`}
         >
           <MultiSelectFilter
-            label="Billing Book"
-            placeholder="All Billing Books"
+            label={t('monthlyMatrix.billingBook')}
+            placeholder={t('monthlyMatrix.selectBillingBooks')}
             options={billingBookOptions}
             selectedValues={filters.billingBooks}
-            searchPlaceholder="Search billing books..."
+            searchPlaceholder={t('monthlyMatrix.searchBillingBooks')}
             onChange={(value) => {
               const nextCustomerIds = getAllowedCustomerIdsForBillingBooks(
                 value,
@@ -856,11 +859,11 @@ export function MonthlyRevenueMatrixReport({
           />
 
           <MultiSelectFilter
-            label="Customer"
-            placeholder="All Customers"
+            label={t('monthlyMatrix.customer')}
+            placeholder={t('monthlyMatrix.selectCustomers')}
             options={customerOptions}
             selectedValues={filters.customerIds}
-            searchPlaceholder="Search customers..."
+            searchPlaceholder={t('monthlyMatrix.searchCustomers')}
             onChange={(value) => {
               const nextProjectIds = getAllowedProjectIds(
                 filters.billingBooks,
@@ -872,23 +875,23 @@ export function MonthlyRevenueMatrixReport({
                 setFilter('projectIds', nextProjectIds);
               }
             }}
-            emptyText="No customers found"
+            emptyText={t('monthlyMatrix.noCustomersFound')}
           />
 
           {includeProjectFilter ? (
             <MultiSelectFilter
-              label="Project"
-              placeholder="All Projects"
+              label={t('monthlyMatrix.project')}
+              placeholder={t('monthlyMatrix.selectProjects')}
               options={projectOptions}
               selectedValues={filters.projectIds}
-              searchPlaceholder="Search projects..."
+              searchPlaceholder={t('monthlyMatrix.searchProjects')}
               onChange={(value) => setFilter('projectIds', value)}
-              emptyText="No projects found"
+              emptyText={t('monthlyMatrix.noProjectsFound')}
             />
           ) : null}
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">From Month</label>
+            <label className="text-sm font-medium">{t('monthlyMatrix.fromMonth')}</label>
             <MonthSelect
               value={filters.start_month}
               onChange={(value) => setFilter('start_month', value)}
@@ -896,7 +899,7 @@ export function MonthlyRevenueMatrixReport({
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">To Month</label>
+            <label className="text-sm font-medium">{t('monthlyMatrix.toMonth')}</label>
             <MonthSelect
               value={filters.end_month}
               onChange={(value) => setFilter('end_month', value)}
@@ -908,30 +911,34 @@ export function MonthlyRevenueMatrixReport({
       {/* Month Range Validation Restriction */}
       {isMonthRangeInvalid && (
         <div className="mb-2 rounded border border-red-400 bg-red-50 px-4 py-2 text-red-800 text-sm">
-          {`Select a valid range: the "From Month" must come before or match the "To Month".`}
+          {t('monthlyMatrix.invalidMonthRange')}
         </div>
       )}
 
       {reportError ? (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-          Failed to load revenue report data.
+          {t('monthlyMatrix.loadError')}
         </div>
       ) : null}
 
       <ReportMetricCards
         items={[
           {
-            label: 'Total Revenue',
+            label: t('monthlyMatrix.totalRevenue'),
             value: <RevenueValue amount={totalRevenue} currency={reportCurrency} />,
-            helperText: reportCurrency ? `All amounts in ${reportCurrency}` : 'Mixed currencies',
+            helperText: reportCurrency
+              ? t('monthlyMatrix.allAmountsIn', { currency: reportCurrency })
+              : t('monthlyMatrix.mixedCurrencies'),
           },
           {
-            label: includeProjectFilter ? 'Projects Shown' : 'Customers Shown',
+            label: includeProjectFilter
+              ? t('monthlyMatrix.projectsShown')
+              : t('monthlyMatrix.customersShown'),
             value: rows.length,
-            helperText: `${reportRows.length} row(s) included`,
+            helperText: t('monthlyMatrix.rowsIncluded', { count: reportRows.length }),
           },
           {
-            label: 'Month Range',
+            label: t('monthlyMatrix.monthRange'),
             value:
               monthColumns.length > 0
                 ? `${formatMonthLabel(monthColumns[0])} - ${formatMonthLabel(
@@ -945,7 +952,7 @@ export function MonthlyRevenueMatrixReport({
       {rows.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
-            <EmptyTitle>No revenue data</EmptyTitle>
+            <EmptyTitle>{t('monthlyMatrix.emptyTitle')}</EmptyTitle>
             <EmptyDescription>{emptyDescription}</EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -955,15 +962,19 @@ export function MonthlyRevenueMatrixReport({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Billing Book</TableHead>
-                  {includeProjectFilter ? <TableHead>Project</TableHead> : null}
+                  <TableHead>{t('monthlyMatrix.customer')}</TableHead>
+                  <TableHead>{t('monthlyMatrix.billingBookLabel')}</TableHead>
+                  {includeProjectFilter ? (
+                    <TableHead>{t('monthlyMatrix.project')}</TableHead>
+                  ) : null}
                   {monthColumns.map((month) => (
                     <TableHead key={month} className="whitespace-nowrap text-right">
                       {formatMonthLabel(month)}
                     </TableHead>
                   ))}
-                  <TableHead className="text-right">Total Revenue</TableHead>
+                  <TableHead className="text-right">
+                    {t('monthlyMatrix.totalRevenueLabel')}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

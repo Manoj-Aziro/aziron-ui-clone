@@ -1,0 +1,66 @@
+{
+  "dashboard": {
+    "title": "Invoice Dashboard",
+    "subtitle": "Overview of your invoicing metrics",
+    "dateRange": "Date Range",
+    "startDate": "Start Date",
+    "endDate": "End Date",
+    "filters": {
+      "from": "From",
+      "to": "To",
+      "startDatePlaceholder": "Start date",
+      "endDatePlaceholder": "End date",
+      "clearDates": "Clear dates"
+    },
+    "stats": {
+      "totalInvoices": "Total Invoices",
+      "totalValue": "Total Value",
+      "outstanding": "Outstanding",
+      "reimbursement": "Reimbursement",
+      "collectionRate": "Collection Rate",
+      "allTime": "All time",
+      "selectedPeriod": "Selected period",
+      "allInvoices": "All invoices in {{currency}}",
+      "pendingCollection": "Pending collection in {{currency}}",
+      "paymentSuccessRate": "Payment Success Rate"
+    },
+    "charts": {
+      "revenueTrend": {
+        "title": "Revenue Trend",
+        "last6Months": "Last 6 months",
+        "byDivision": "By division",
+        "revenue": "Revenue",
+        "noData": "No revenue data available"
+      },
+      "aging": {
+        "title": "Invoice Aging",
+        "subtitle": "Age distribution of outstanding invoices",
+        "outstanding": "Outstanding",
+        "noData": "No aging data available"
+      },
+      "statusDistribution": "Status Distribution",
+      "topCustomers": "Top Customers",
+      "month": "Month",
+      "amount": "Amount"
+    },
+    "recentInvoices": {
+      "title": "Recent Invoices",
+      "subtitle": "Latest invoice activity",
+      "viewAll": "View all",
+      "table": {
+        "invoiceNumber": "Invoice #",
+        "customer": "Customer",
+        "date": "Date",
+        "amount": "Amount",
+        "outstanding": "Outstanding",
+        "status": "Status"
+      },
+      "empty": {
+        "title": "No recent invoices",
+        "description": "No invoices to display"
+      }
+    },
+    "noData": "No dashboard data available",
+    "loading": "Loading dashboard..."
+  }
+}

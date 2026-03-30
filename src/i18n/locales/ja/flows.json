@@ -1,0 +1,81 @@
+{
+  "list": {
+    "title": "フロー",
+    "subtitle": "自動化ワークフローを作成・管理",
+    "noFlows": "フローが見つかりません",
+    "createFirst": "最初のフローを作成して開始",
+    "searchPlaceholder": "フローを検索..."
+  },
+  "create": {
+    "title": "フロー作成",
+    "newFlow": "新規フロー",
+    "successMessage": "フローが正常に作成されました。",
+    "errorMessage": "フローを作成できませんでした。もう一度お試しください。",
+    "button": "フローの作成  "
+  },
+  "edit": {
+    "title": "フロー編集",
+    "successMessage": "フローが正常に更新されました。",
+    "errorMessage": "フローを更新できませんでした。もう一度お試しください。",
+    "unsavedChanges": "このフローに保存されていない変更があります。"
+  },
+  "details": {
+    "name": "フロー名",
+    "description": "説明",
+    "status": "ステータス",
+    "version": "バージョン",
+    "lastRun": "最終実行",
+    "executions": "実行",
+    "createdAt": "作成日",
+    "updatedAt": "更新日"
+  },
+  "actions": {
+    "createFlow": "フロー作成",
+    "editFlow": "フロー編集",
+    "deleteFlow": "フロー削除",
+    "duplicateFlow": "フロー複製",
+    "runFlow": "フロー実行",
+    "stopFlow": "フロー停止",
+    "viewExecutions": "実行を表示",
+    "viewVersions": "バージョンを表示",
+    "exportFlow": "フローエクスポート",
+    "importFlow": "フローインポート"
+  },
+  "builder": {
+    "addNode": "ノード追加",
+    "deleteNode": "ノード削除",
+    "connectNodes": "ノード接続",
+    "saveFlow": "フロー保存",
+    "runFlow": "フロー実行",
+    "nodes": "ノード",
+    "edges": "接続",
+    "canvas": "キャンバス",
+    "zoom": "ズーム",
+    "fit": "画面に合わせる"
+  },
+  "execution": {
+    "running": "実行中...",
+    "completed": "完了",
+    "failed": "失敗",
+    "cancelled": "キャンセル",
+    "viewLogs": "ログを表示",
+    "viewDetails": "詳細を表示",
+    "duration": "期間",
+    "startTime": "開始時刻",
+    "endTime": "終了時刻"
+  },
+  "validation": {
+    "nameRequired": "フロー名は必須です",
+    "invalidFlow": "フロー設定が無効です",
+    "noNodes": "フローには少なくとも1つのノードが必要です"
+  },
+  "card": {
+    "execute": "実行する",
+    "delete": "消去",
+    "updated": "更新",
+    "stepsCount": "{{count}} ステップ",
+    "startNode": "開始ノード",
+    "notSet": "未設定"
+  },
+  "moreOptions": "その他のオプション"
+}

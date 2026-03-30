@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -42,6 +43,7 @@ export function CreateVaultDialog({
   editKey = null,
   editVault = null,
 }) {
+  const { t } = useTranslation('vault-dialog');
   const onVaultCreated = onSecretCreated ?? onVaultCreatedProp;
   const [form, setForm] = useState(initialFormState);
   const [errors, setErrors] = useState({});
@@ -89,19 +91,19 @@ export function CreateVaultDialog({
     const validationErrors = {};
 
     if (!values.keyName.trim()) {
-      validationErrors.keyName = 'Key name is required.';
+      validationErrors.keyName = t('keyNameRequired');
     }
 
     if (!values.value.trim()) {
-      validationErrors.value = 'Value is required.';
+      validationErrors.value = t('valueRequired');
     }
 
     if (!values.category) {
-      validationErrors.category = 'Please select a category.';
+      validationErrors.category = t('secretTypeRequired');
     }
 
     return validationErrors;
-  }, []);
+  }, [t]);
 
   const handleFieldChange = useCallback((field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -129,14 +131,14 @@ export function CreateVaultDialog({
         response = await updateVault(editKey, payload);
         // Invalidate cache for the updated key
         invalidateVaultCache(editKey);
-        toast.success('Vault updated successfully.');
+        toast.success(t('updateSuccessToast'));
       } else {
         // POST create
         response = await createVault({
           ...payload,
           category: form.category,
         });
-        toast.success('Vault created successfully.');
+        toast.success(t('createSuccessToast'));
       }
       onVaultCreated?.(response.data?.data || payload);
       handleDialogOpenChange(false);
@@ -146,33 +148,37 @@ export function CreateVaultDialog({
         error?.response?.data?.error ||
         error?.message ||
         (isEdit
-          ? 'Unable to update Vault key. Please try again.'
-          : 'Unable to create Vault key. Please try again.');
+          ? t('updateErrorToast')
+          : t('createErrorToast'));
       toast.error(errorMessage);
     } finally {
       setIsCreating(false);
     }
-  }, [form, handleDialogOpenChange, onVaultCreated, validate, isEdit, editKey]);
+  }, [form, handleDialogOpenChange, onVaultCreated, validate, isEdit, editKey, t]);
+
+  const getCategoryLabel = useCallback((category) => {
+    const key = `category${category.charAt(0).toUpperCase() + category.slice(1)}`;
+    return t(key);
+  }, [t]);
 
   return (
     <Dialog open={open} onOpenChange={handleDialogOpenChange} bodyClassName="p-0">
       <DialogContent className="max-w-4xl p-0">
         <DialogHeader className="border-b py-5">
-          <DialogTitle className="px-6">{isEdit ? 'Edit Secret' : 'Add Secret'}</DialogTitle>
+          <DialogTitle className="px-6">{isEdit ? t('dialogTitleEdit') : t('dialogTitleCreate')}</DialogTitle>
           <DialogDescription className="px-6 text-sm">
-            Securely store keys and secret values your AI agents and workflows can reference without
-            exposing sensitive data.
+            {t('dialogDescription')}
           </DialogDescription>
         </DialogHeader>
 
         <div className="px-6 py-4 overflow-y-auto max-h-[65vh] space-y-4">
           {/* Key Name */}
           <div className="space-y-2">
-            <Label htmlFor="vault-key-name">Key Name</Label>
+            <Label htmlFor="vault-key-name">{t('keyNameLabel')}</Label>
             <span className="ml-1 text-destructive">*</span>
             <Input
               id="vault-key-name"
-              placeholder="e.g., stripe_secret_key"
+              placeholder={t('keyNamePlaceholder')}
               value={form.keyName}
               onChange={(e) => handleFieldChange('keyName', e.target.value)}
               disabled={isEdit} // Do not allow editing key name
@@ -185,7 +191,7 @@ export function CreateVaultDialog({
           </div>
 
           <div>
-            <p className="text-sm font-medium">Used as </p>
+            <p className="text-sm font-medium">{t('usedAsLabel')}</p>
             <p className="text-sm text-muted-foreground">
               <code>{`{{${form.keyName?.trim() || 'your_access_key_id'}}}`}</code>
             </p>
@@ -193,7 +199,7 @@ export function CreateVaultDialog({
 
           {/* Category */}
           <div className="space-y-2">
-            <Label>Secret Type</Label>
+            <Label>{t('secretTypeLabel')}</Label>
             <span className="ml-1 text-destructive">*</span>
             <Select
               value={form.category}
@@ -201,12 +207,12 @@ export function CreateVaultDialog({
               disabled={isEdit}
             >
               <SelectTrigger isError={errors.category}>
-                <SelectValue placeholder="Select category" />
+                <SelectValue placeholder={t('secretTypePlaceholder')} />
               </SelectTrigger>
               <SelectContent>
                 {CATEGORY_OPTIONS.map((category) => (
                   <SelectItem key={category} value={category}>
-                    {category.charAt(0).toUpperCase() + category.slice(1)}
+                    {getCategoryLabel(category)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -216,19 +222,19 @@ export function CreateVaultDialog({
               <p className="text-sm text-destructive">{errors.category}</p>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Used to authenticate external services.
+                {t('secretTypeDescription')}
               </p>
             )}
           </div>
 
           {/* Value */}
           <div className="space-y-2">
-            <Label htmlFor="vault-value">Value</Label>
+            <Label htmlFor="vault-value">{t('valueLabel')}</Label>
             <span className="ml-1 text-destructive">*</span>
             <Textarea
               id="vault-value"
               placeholder={
-                isEdit ? 'Enter new value (leave blank to keep unchanged)' : 'Enter Vault value'
+                isEdit ? t('valuePlaceholderEdit') : t('valuePlaceholderCreate')
               }
               value={form.value}
               onChange={(e) => handleFieldChange('value', e.target.value)}
@@ -240,7 +246,7 @@ export function CreateVaultDialog({
               <p className="text-sm text-destructive">{errors.value}</p>
             ) : (
               <p className="text-sm text-muted-foreground">
-                This value will be encrypted immediately after saving.
+                {t('valueEncryptionNote')}
               </p>
             )}
           </div>
@@ -258,18 +264,18 @@ export function CreateVaultDialog({
             onClick={() => handleDialogOpenChange(false)}
             disabled={isCreating}
           >
-            Cancel
+            {t('cancelButton')}
           </Button>
           <Button onClick={handleCreateOrUpdateVault} disabled={isCreating} variant="default">
             {isCreating ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Saving...
+                {t('savingButton')}
               </>
             ) : isEdit ? (
-              'Update vault'
+              t('updateButton')
             ) : (
-              'Add to vault'
+              t('addButton')
             )}
           </Button>
         </DialogFooter>
