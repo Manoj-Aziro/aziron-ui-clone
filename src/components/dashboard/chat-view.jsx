@@ -5,6 +5,8 @@ import { Loader2, Send, Square } from 'lucide-react';
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { Button } from '@/components/ui/button';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
+import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
+import { VITAL_EVENTS_GROUPS } from '@/constants';
 
 import ChatMessage from './chat-message';
 import DatabaseSelector from './database-selector';
@@ -12,6 +14,143 @@ import ModelSelector from './model-selector';
 import { conversationPropType, databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
 import LoadingMessage from '../LoadingMessage';
+
+// Walks the messages array and collapses consecutive stream-event messages into
+// grouped accordion items inline. Regular messages (user/assistant) are emitted
+// in exact arrival order. Within each stream-event block, REASONING is emitted
+// before TOOL_CALL groups (matching agent chat ordering), with tool groups in
+// consecutive execution order. Returns a mixed array of messages and group descriptors.
+function processMessagesForRender(messages) {
+  const result = [];
+  let i = 0;
+  while (i < messages.length) {
+    const msg = messages[i];
+    if (msg.role === 'stream-event') {
+      // Collect all consecutive stream-event messages in this block
+      const block = [];
+      while (i < messages.length && messages[i].role === 'stream-event') {
+        const m = messages[i];
+        block.push({
+          id: m.id,
+          eventType: m.metadata?.eventType,
+          content: m.content,
+          tool_name: m.metadata?.tool_name,
+          timestamp: m.createdAt,
+        });
+        i++;
+      }
+      groupStreamEvents(block).forEach((group) => result.push(group));
+    } else {
+      result.push(msg);
+      i++;
+    }
+  }
+  return result;
+}
+
+// Groups dashboard stream events into REASONING and TOOL_CALL accordion items,
+// mirroring the groupImportantEvents logic used in AgentChatSidebar.
+function groupStreamEvents(streamEvents) {
+  if (!streamEvents || streamEvents.length === 0) {
+    return [];
+  }
+
+  const result = [];
+
+  // Thinking events → single REASONING accordion
+  const thinkingEvents = streamEvents.filter((e) => e.eventType === 'thinking');
+  if (thinkingEvents.length > 0) {
+    result.push({
+      type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
+      eventType: VITAL_EVENTS_GROUPS.REASONING,
+      id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${thinkingEvents[0].id}`,
+      eventGroupSteps: thinkingEvents.map((e) => ({
+        id: e.id,
+        content: e.content,
+        timestamp: e.timestamp,
+      })),
+    });
+  }
+
+  // tool_execution_complete events → one TOOL_CALL accordion per consecutive run of the same tool_name,
+  // preserving stream order (A→B→A produces three groups, not two).
+  const consecutiveToolGroups = [];
+  let currentGroup = null;
+
+  streamEvents.forEach((e) => {
+    // Skip start markers — they carry no result content
+    if (e.eventType === 'tool_execution_start') {
+      return;
+    }
+    if (e.eventType !== 'tool_execution_complete') {
+      return;
+    }
+    const toolName = e.tool_name || 'tool';
+    if (currentGroup && currentGroup.toolName === toolName) {
+      currentGroup.steps.push(e);
+    } else {
+      if (currentGroup) {
+        consecutiveToolGroups.push(currentGroup);
+      }
+      currentGroup = { toolName, steps: [e] };
+    }
+  });
+  if (currentGroup) {
+    consecutiveToolGroups.push(currentGroup);
+  }
+
+  consecutiveToolGroups.forEach((group, groupIndex) => {
+    const toolName = group.toolName;
+    const steps = group.steps;
+    const combinedData = [];
+    let hasNonJsonContent = false;
+    const rawContents = [];
+
+    steps.forEach((step) => {
+      try {
+        let contentToParse = step.content;
+        if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
+          const match = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+          if (match) {
+            contentToParse = match[1].trim();
+          }
+        }
+        combinedData.push(JSON.parse(contentToParse));
+      } catch {
+        hasNonJsonContent = true;
+        rawContents.push(step.content);
+      }
+    });
+
+    let content;
+    if (hasNonJsonContent) {
+      content = rawContents.join('\n\n---\n\n');
+    } else {
+      const formattedJson = JSON.stringify(
+        combinedData.length === 1 ? combinedData[0] : combinedData,
+        null,
+        2
+      );
+      content = `\`\`\`json\n${formattedJson}\n\`\`\``;
+    }
+
+    result.push({
+      type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
+      eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
+      id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${groupIndex}-${steps[0].id}`,
+      eventGroupSteps: [
+        {
+          id: steps[0].id,
+          title: `${toolName} executed`,
+          content,
+          timestamp: steps[0].timestamp,
+        },
+      ],
+    });
+  });
+
+  return result;
+}
 
 function ChatView({
   conversation,
@@ -86,17 +225,35 @@ function ChatView({
     <div className="flex h-full min-h-[calc(100vh-4rem)] flex-col">
       <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-          {conversation.messages.map((message) => (
-            <ChatMessage
-              key={message.id}
-              message={message}
-              vaultKeys={vaultVariables.map((v) => v.key)}
-              onEdit={onEditMessage}
-              onRetry={onRetryMessage}
-              onShare={onShareMessage}
-              onResend={onResendMessage}
-            />
-          ))}
+          {processMessagesForRender(conversation.messages).map((item) => {
+            if (item.type && item.type.endsWith('-group')) {
+              return (
+                <div
+                  key={item.id}
+                  className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out"
+                >
+                  <div className="w-full max-w-full">
+                    <ChatStatusAccordion
+                      steps={item.eventGroupSteps}
+                      eventType={item.eventType}
+                      isStreaming={conversation.status === 'loading'}
+                    />
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <ChatMessage
+                key={item.id}
+                message={item}
+                vaultKeys={vaultVariables.map((v) => v.key)}
+                onEdit={onEditMessage}
+                onRetry={onRetryMessage}
+                onShare={onShareMessage}
+                onResend={onResendMessage}
+              />
+            );
+          })}
           {conversation.status === 'loading' && (
             <div className="flex w-full justify-start" role="status" aria-live="polite">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
