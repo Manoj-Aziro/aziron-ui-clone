@@ -99,6 +99,36 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
       return;
     }
 
+    const eventType = parsedEvent?.type;
+
+    // Route thinking and tool events to onChunk as stream events — do not accumulate their content
+    if (
+      eventType === 'thinking' ||
+      eventType === 'tool_execution_start' ||
+      eventType === 'tool_execution_complete'
+    ) {
+      if (typeof onChunk === 'function') {
+        onChunk({
+          isStreamEvent: true,
+          eventType,
+          id: parsedEvent.id,
+          content: parsedEvent.content || '',
+          metadata: parsedEvent.metadata || {},
+          timestamp: parsedEvent.timestamp,
+          raw: parsedEvent,
+        });
+      }
+      return;
+    }
+
+    // stream_complete is metadata-only — capture conversationId but don't emit a chunk
+    if (eventType === 'stream_complete') {
+      messageId = parsedEvent?.id || messageId;
+      conversationId =
+        parsedEvent?.metadata?.conversation_id || parsedEvent?.conversation_id || conversationId;
+      return;
+    }
+
     const chunkPayload = resolveChunkPayload(parsedEvent);
     const delta = resolveDeltaContent(parsedEvent, chunkPayload);
 

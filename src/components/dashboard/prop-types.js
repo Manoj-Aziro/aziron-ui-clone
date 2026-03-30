@@ -19,7 +19,7 @@ export const databaseOptionPropType = PropTypes.shape({
 
 export const messagePropType = PropTypes.shape({
   id: PropTypes.string,
-  role: PropTypes.oneOf(['user', 'assistant']).isRequired,
+  role: PropTypes.oneOf(['user', 'assistant', 'stream-event']).isRequired,
   content: PropTypes.string.isRequired,
   error: PropTypes.bool,
   aborted: PropTypes.bool,
