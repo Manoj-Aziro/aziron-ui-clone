@@ -302,23 +302,25 @@ export default function DivisionRevenueReport() {
       ) : (
         <>
           <div className="overflow-hidden rounded-lg border bg-card">
-            <div className="grid grid-cols-[minmax(0,1.8fr)_140px_140px_140px_180px] gap-4 border-b bg-muted/40 px-4 py-3 text-sm font-medium text-muted-foreground">
-              <div>Customer</div>
-              <div>Project Count</div>
-              <div>Invoice Count</div>
-              <div className="text-right">Contribution %</div>
-              <div className="text-right">Total Revenue</div>
-            </div>
+            <div className="overflow-x-auto">
+              <div className="min-w-[720px] md:min-w-[960px]">
+                <div className="grid grid-cols-[minmax(0,2fr)_minmax(120px,0.8fr)_minmax(120px,0.8fr)_minmax(140px,0.9fr)_minmax(160px,1fr)] gap-4 border-b bg-muted/40 px-4 py-3 text-sm font-medium text-muted-foreground">
+                  <div>Customer</div>
+                  <div className="text-center">Project Count</div>
+                  <div className="text-center">Invoice Count</div>
+                  <div className="text-right">Contribution %</div>
+                  <div className="text-right">Total Revenue</div>
+                </div>
 
-            <Accordion type="single" collapsible className="w-full">
-              {customerRows.map((customer, index) => (
-                <AccordionItem
-                  key={customer.customerId}
-                  value={customer.customerId || `customer-${index}`}
-                  className="border-b last:border-b-0"
-                >
-                  <AccordionTrigger className="px-4 py-0 hover:no-underline">
-                    <div className="grid flex-1 grid-cols-[minmax(0,1.8fr)_140px_140px_140px_180px] items-center gap-4 py-4 text-left text-sm">
+                <Accordion type="single" collapsible className="w-full">
+                  {customerRows.map((customer, index) => (
+                    <AccordionItem
+                      key={customer.customerId}
+                      value={customer.customerId || `customer-${index}`}
+                      className="border-b last:border-b-0"
+                    >
+                      <AccordionTrigger className="px-4 py-0 hover:no-underline">
+                        <div className="grid flex-1 grid-cols-[minmax(0,2fr)_minmax(120px,0.8fr)_minmax(120px,0.8fr)_minmax(140px,0.9fr)_minmax(160px,1fr)] items-center gap-4 py-4 text-left text-sm">
                       <div className="min-w-0">
                         <p className="truncate font-medium text-foreground">
                           {customer.customerName}
@@ -327,54 +329,56 @@ export default function DivisionRevenueReport() {
                           Expand to view project revenue
                         </p>
                       </div>
-                      <div>{customer.projectCount}</div>
-                      <div>{customer.invoiceCount}</div>
-                      <div className="text-right text-muted-foreground">
-                        {formatDivisionRevenueContributionPercentage(
-                          customer.totalRevenue,
-                          grandTotalRevenue
-                        )}
-                      </div>
-                      <div className="text-right">
-                        <RevenueValue amount={customer.totalRevenue} currency={reportCurrency} />
-                      </div>
-                    </div>
-                  </AccordionTrigger>
+                          <div className="text-center">{customer.projectCount}</div>
+                          <div className="text-center">{customer.invoiceCount}</div>
+                          <div className="text-right text-muted-foreground">
+                            {formatDivisionRevenueContributionPercentage(
+                              customer.totalRevenue,
+                              grandTotalRevenue
+                            )}
+                          </div>
+                          <div className="text-right">
+                            <RevenueValue amount={customer.totalRevenue} currency={reportCurrency} />
+                          </div>
+                        </div>
+                      </AccordionTrigger>
 
-                  <AccordionContent className="px-4 pb-4">
-                    <div className="rounded-md border bg-background">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Project</TableHead>
-                            <TableHead>Invoice Count</TableHead>
-                            <TableHead className="text-right">Contribution %</TableHead>
-                            <TableHead className="text-right">Revenue</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {customer.projects.map((project) => (
-                            <TableRow key={`${customer.customerId}-${project.projectId}`}>
-                              <TableCell className="font-medium">{project.projectName}</TableCell>
-                              <TableCell>{project.invoiceCount}</TableCell>
-                              <TableCell className="text-right text-muted-foreground">
-                                {formatDivisionRevenueContributionPercentage(
-                                  project.revenue,
-                                  customer.totalRevenue
-                                )}
-                              </TableCell>
-                              <TableCell className="text-right">
-                                <RevenueValue amount={project.revenue} currency={reportCurrency} />
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  </AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
+                      <AccordionContent className="px-4 pb-4">
+                        <div className="rounded-md border bg-background overflow-x-auto">
+                          <Table className="min-w-[560px]">
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Project</TableHead>
+                                <TableHead className="text-center">Invoice Count</TableHead>
+                                <TableHead className="text-right">Contribution %</TableHead>
+                                <TableHead className="text-right">Revenue</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {customer.projects.map((project) => (
+                                <TableRow key={`${customer.customerId}-${project.projectId}`}>
+                                  <TableCell className="font-medium">{project.projectName}</TableCell>
+                                  <TableCell className="text-center">{project.invoiceCount}</TableCell>
+                                  <TableCell className="text-right text-muted-foreground">
+                                    {formatDivisionRevenueContributionPercentage(
+                                      project.revenue,
+                                      customer.totalRevenue
+                                    )}
+                                  </TableCell>
+                                  <TableCell className="text-right">
+                                    <RevenueValue amount={project.revenue} currency={reportCurrency} />
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      </AccordionContent>
+                    </AccordionItem>
+                  ))}
+                </Accordion>
+              </div>
+            </div>
           </div>
 
           <div className="rounded-lg border bg-card p-6">
