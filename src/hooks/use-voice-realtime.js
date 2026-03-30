@@ -10,7 +10,8 @@ const REALTIME_MODEL = 'gpt-4o-realtime-preview-2024-12-17';
 // Voice used for speaking agent responses via Realtime API
 const REALTIME_VOICE = 'coral';
 // Instructions used when waiting (not speaking) — keep minimal to save tokens
-const IDLE_INSTRUCTIONS = 'You are Aziron, a warm and professional voice assistant. Speak in a soft, friendly, and calm tone. Wait for instructions. Always respond in the same language the user is speaking.';
+const IDLE_INSTRUCTIONS =
+  'You are Aziron, a warm and professional voice assistant. Speak in a soft, friendly, and calm tone. Wait for instructions. Always respond in the same language the user is speaking.';
 
 const getAuthHeaders = () => {
   const token = store?.getState()?.auth?.token;
@@ -83,27 +84,16 @@ export function useVoiceRealtime(agentId, agent) {
 
     // Update session instructions to the agent's response text so the model
     // reads it verbatim when response.create is called.
-<<<<<<< HEAD
-    dc.send(JSON.stringify({
-      type: 'session.update',
-      session: {
-        instructions: `You are Aziron. Speak in a soft, warm, and professional tone. Read the following response aloud, word for word, in the language it is written in, with no additions or changes:\n\n${voiceSummary}`,
-        voice: REALTIME_VOICE,
-        modalities: ['audio', 'text'],
-      },
-    }));
-=======
     dc.send(
       JSON.stringify({
         type: 'session.update',
         session: {
-          instructions: `Read the following response aloud, word for word, with no additions or changes:\n\n${voiceSummary}`,
+          instructions: `You are Aziron. Speak in a soft, warm, and professional tone. Read the following response aloud, word for word, in the language it is written in, with no additions or changes:\n\n${voiceSummary}`,
           voice: REALTIME_VOICE,
           modalities: ['audio', 'text'],
         },
       })
     );
->>>>>>> origin/feat/create-flow
     // Trigger audio generation
     dc.send(
       JSON.stringify({
@@ -269,19 +259,7 @@ export function useVoiceRealtime(agentId, agent) {
   const activate = useCallback(async () => {
     setError(null);
     try {
-<<<<<<< HEAD
-      // 1. Ephemeral session token from backend
       const lang = navigator.language || 'en';
-      const sessionResp = await fetch(
-        `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SESSION}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-User-Language': lang,
-            ...getAuthHeaders(),
-          },
-=======
       // Check Permissions API to avoid prompting when microphone is blocked
       try {
         if (navigator.permissions && typeof navigator.permissions.query === 'function') {
@@ -289,7 +267,6 @@ export function useVoiceRealtime(agentId, agent) {
           if (perm.state === 'denied') {
             throw new Error('Microphone access is denied in browser settings');
           }
->>>>>>> origin/feat/create-flow
         }
       } catch (permErr) {
         // ignore — continue to getUserMedia and let it surface errors
