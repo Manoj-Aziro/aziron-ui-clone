@@ -22,6 +22,7 @@ const createEmptyConversation = (conversationId) => ({
   messages: [],
   status: 'idle',
   error: null,
+  voiceSummary: null,
 });
 
 const getConversation = (state, conversationId) => {
@@ -173,6 +174,12 @@ const dashboardChatSlice = createSlice({
       }
 
       conversation.updatedAt = new Date().toISOString();
+    },
+    setConversationVoiceSummary(state, action) {
+      const { conversationId, summary } = action.payload;
+      if (!conversationId) return;
+      const conversation = getConversation(state, conversationId);
+      conversation.voiceSummary = summary ?? null;
     },
     setConversationStatus(state, action) {
       const { conversationId, status, error = null } = action.payload;
@@ -348,6 +355,7 @@ export const sendDashboardMessage = createAsyncThunk(
       })
     );
     dispatch(setActiveConversation(id));
+    dispatch(setConversationVoiceSummary({ conversationId: id, summary: null }));
     dispatch(
       setConversationStatus({
         conversationId: id,
@@ -413,6 +421,12 @@ export const sendDashboardMessage = createAsyncThunk(
         token,
         signal,
         onChunk: (chunk) => {
+          // voice_summary events are forwarded to Redux for Realtime TTS injection
+          if (chunk?.raw?.type === 'voice_summary' && chunk?.raw?.content) {
+            dispatch(setConversationVoiceSummary({ conversationId: id, summary: chunk.raw.content }));
+            return;
+          }
+
           const chunkContent =
             typeof chunk?.content === 'string' ? chunk.content : streamedContent || '';
 
@@ -503,6 +517,7 @@ export const {
   ensureConversationExists,
   addMessage,
   upsertStreamingAssistantMessage,
+  setConversationVoiceSummary,
   setConversationStatus,
   setActiveConversation,
   clearConversation,
