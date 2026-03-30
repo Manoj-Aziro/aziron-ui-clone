@@ -62,12 +62,11 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      includes: [
+      includeAssets: [
         'pwa-192x192.png',
         'pwa-512x512.png',
         'index.html',
         'favicon.ico',
-        'manifest.webmanifest',
         'logo-fav-icon.png',
       ],
       registerType: 'autoUpdate',
