@@ -1,14 +1,17 @@
 import { NOTIFICATION_ICONS, NOTIFICATION_TYPE_STYLES } from '@/components/notification/constants';
-import { markAsRead, triggerAction } from '@/redux/slices/notificationSlice';
+import { NotificationActions } from '@/components/notification/actions';
+import { markAsRead } from '@/redux/slices/notificationSlice';
 import { useAppDispatch } from '@/hooks/useRedux';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { formatNotificationTime } from '@/components/notification/time-formatter';
 
 export function NotificationItem({ notification }) {
   const dispatch = useAppDispatch();
   const { type = 'info' } = notification;
   const Icon = NOTIFICATION_ICONS[type];
   const styles = NOTIFICATION_TYPE_STYLES[type];
+  const showStatusBadge = notification.type === 'danger' || notification.type === 'warning';
+  const statusLabel = notification.type === 'danger' ? 'CRITICAL' : 'WARNING';
 
   const handleClick = () => {
     if (!notification.read) {
@@ -20,77 +23,60 @@ export function NotificationItem({ notification }) {
     <div
       onClick={handleClick}
       className={cn(
-        'border-l-4 px-4 py-3 transition-colors cursor-pointer',
-        notification.read ? 'bg-background' : 'bg-muted/40',
-        styles.border,
-        'hover:bg-muted/60'
+        'border-b border-border px-4 py-4 transition-colors cursor-pointer',
+        notification.read ? 'bg-card' : 'bg-card',
+        'hover:bg-muted/20'
       )}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
           handleClick();
         }
       }}
       aria-label={`${notification.title}. ${notification.read ? 'Read' : 'Unread'}`}
     >
-      <div className="flex items-start gap-3">
-        <div className={`flex-shrink-0 mt-1 ${styles.icon}`}>
-          <Icon className="size-4" />
+      <div className="flex items-start gap-[9px]">
+        <div
+          className={cn(
+            'size-11 rounded-lg border flex items-center justify-center shrink-0',
+            styles.iconWrap
+          )}
+        >
+          <Icon className={cn('size-4', styles.icon)} />
         </div>
 
-        <div className="flex-1 min-w-0">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex-1">
+        <div className="min-w-0 flex-1 space-y-[9px]">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-[9px]">
               <p
-                className={`text-sm font-semibold truncate ${notification.read ? 'text-muted-foreground' : 'text-foreground'}`}
+                className={cn(
+                  'text-base leading-4 font-medium break-words',
+                  notification.read ? 'text-muted-foreground' : 'text-foreground'
+                )}
               >
                 {notification.title}
               </p>
-              <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
-                {notification.description}
-              </p>
-            </div>
-
-            {!notification.read && (
-              <div className="flex-shrink-0 h-2 w-2 rounded-full bg-primary mt-2" />
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 mt-2">
-            <span className="text-xs text-muted-foreground">{notification.timestamp}</span>
-            {notification.type === 'error' && (
-              <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${styles.badge}`}>
-                CRITICAL
-              </span>
-            )}
-            {notification.type === 'warning' && (
-              <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${styles.badge}`}>
-                WARNING
-              </span>
-            )}
-          </div>
-
-          {notification.actions && notification.actions.length > 0 && (
-            <div className="flex gap-2 mt-3">
-              {notification.actions.map((action) => (
-                <Button
-                  key={action.actionId}
-                  size="sm"
-                  variant={action.primary ? 'default' : 'outline'}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    dispatch(
-                      triggerAction({ notificationId: notification.id, actionId: action.actionId })
-                    );
-                  }}
-                  className="text-xs h-7"
+              {showStatusBadge && (
+                <span
+                  className={cn(
+                    'inline-flex items-center rounded-lg border px-2 py-0.5 text-xs font-medium leading-4',
+                    styles.badge
+                  )}
                 >
-                  {action.label}
-                </Button>
-              ))}
+                  {statusLabel}
+                </span>
+              )}
             </div>
-          )}
+            <span className="shrink-0 pt-0.5 text-[12px] leading-3 font-medium text-muted-foreground">
+              {formatNotificationTime(notification.timestamp)}
+            </span>
+          </div>
+
+          <p className="text-sm leading-5 text-secondary-foreground">{notification.description}</p>
+
+          <NotificationActions notification={notification} />
         </div>
       </div>
     </div>

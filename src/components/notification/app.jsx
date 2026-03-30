@@ -20,7 +20,7 @@ export function AppNotifications() {
       >
         <Bell className="size-5" />
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 bg-destructive text-white text-xs rounded-full h-5 w-5 flex items-center justify-center font-semibold text-[10px]">
+          <span className="absolute top-1 right-1 bg-destructive text-white rounded-full min-w-[14px] h-[14px] flex items-center justify-center font-semibold text-[9px] px-0.5 leading-none">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}

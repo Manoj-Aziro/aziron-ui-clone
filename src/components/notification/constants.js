@@ -1,36 +1,32 @@
-import { CheckCircle, AlertCircle, AlertTriangle, Bell } from 'lucide-react';
+import { CheckCheck, AlertTriangle, Bell, X } from 'lucide-react';
 
 export const NOTIFICATION_ICONS = {
-  success: CheckCircle,
+  success: CheckCheck,
   warning: AlertTriangle,
-  error: AlertCircle,
+  danger: X,
   info: Bell,
 };
 
 export const NOTIFICATION_TYPE_STYLES = {
   success: {
-    bg: 'bg-success/10',
-    border: 'border-success/20',
+    iconWrap: 'bg-success/10 border-border',
     icon: 'text-success',
-    badge: 'bg-success/20 text-success',
+    badge: 'border-success text-success',
   },
   warning: {
-    bg: 'bg-warning/10',
-    border: 'border-warning/20',
+    iconWrap: 'bg-muted border-border',
     icon: 'text-warning',
-    badge: 'bg-warning/20 text-warning',
+    badge: 'border-warning text-warning',
   },
-  error: {
-    bg: 'bg-destructive/10',
-    border: 'border-destructive/20',
+  danger: {
+    iconWrap: 'bg-destructive/10 border-border',
     icon: 'text-destructive',
-    badge: 'bg-destructive/20 text-destructive',
+    badge: 'border-destructive text-destructive',
   },
   info: {
-    bg: 'bg-info/10',
-    border: 'border-info/20',
+    iconWrap: 'bg-muted border-border',
     icon: 'text-info',
-    badge: 'bg-info/20 text-info',
+    badge: 'border-info text-info',
   },
 };
 
@@ -53,8 +49,8 @@ export const MOCK_NOTIFICATIONS = [
     type: 'warning',
     category: 'approvals',
     actions: [
-      { label: 'Review', primary: true, actionId: 'review' },
-      { label: 'Decline', primary: false, actionId: 'decline' },
+      { label: 'Review and Approve', type: 'success', actionId: 'review' },
+      { label: 'Decline', type: 'danger', actionId: 'decline' },
     ],
   },
   {
@@ -63,8 +59,12 @@ export const MOCK_NOTIFICATIONS = [
     description: 'Unusual login detected from new location: New York, US',
     timestamp: '2 hours ago',
     read: false,
-    type: 'error',
+    type: 'danger',
     category: 'security',
+    actions: [
+      { label: 'Check', type: 'info', actionId: 'check' },
+      { label: 'Snooze Now', type: 'default', actionId: 'snooze' },
+    ],
   },
   {
     id: 4,
