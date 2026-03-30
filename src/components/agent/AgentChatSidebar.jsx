@@ -18,6 +18,7 @@ import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
 import { AddToKnowledgeHubModal } from '@/components/agent/AddToKnowledgeHubModal';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
+import { FlowGenerationProgress } from '@/components/agent/FlowGenerationProgress';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
 import FilePreviewThumbnail from '@/components/agent/FilePreviewThumbnail';
 import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
@@ -309,6 +310,7 @@ function groupImportantEvents(messages) {
 const AUTO_SCROLL_BOTTOM_THRESHOLD_PX = 48;
 const AUTO_SCROLL_GUARD_MS = 400;
 const APPROVAL_CARD_SCROLL_OFFSET_PX = 16;
+const QUICK_PROMPTS_TRANSITION_MS = 180;
 
 const scrollContainerToChild = ({
   container,
@@ -332,15 +334,33 @@ const scrollContainerToChild = ({
   return true;
 };
 
-export function AgentChatSidebar({ agent, onClose, ...props }) {
+export function AgentChatSidebar({
+  agent,
+  executeAgent = null,
+  activeTab = 'chat',
+  onActiveTabChange,
+  enableExecuteTab = false,
+  onClose,
+  selectedNode,
+  currentExecutingNode,
+  handleUpdateNode,
+  onGeneratedFlowExecute,
+  ...props
+}) {
   const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
   const isMob = useIsMobile(1024);
 
   // Use isFullWidth from useResizableLayout context as the source of truth for expansion state
   const isExpanded = isFullWidth || false;
   const dispatch = useAppDispatch();
+  const showExecuteTab =
+    enableExecuteTab &&
+    agent?.isFlow === true &&
+    agent?.flowChatMode === 'create' &&
+    Boolean(executeAgent?.id);
+  const activeConversationAgent = activeTab === 'execute' && showExecuteTab ? executeAgent : agent;
   const chatState = useAppSelector((state) =>
-    agent ? state.chat.agentChats[agent.id] : undefined
+    activeConversationAgent ? state.chat.agentChats[activeConversationAgent.id] : undefined
   );
   const authenticatedUserId = useAppSelector(
     (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
@@ -350,6 +370,12 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const status = chatState?.status ?? 'idle';
   const conversationId = chatState?.conversationId ?? null;
   const awaitingApproval = chatState?.flowExecution?.awaitingApproval ?? null;
+  const flowGenerationEvents = useMemo(
+    () => chatState?.flowExecution?.flowGenerationEvents ?? [],
+    [chatState?.flowExecution?.flowGenerationEvents]
+  );
+  const isCreateFlowAgent =
+    activeTab !== 'execute' && agent?.isFlow === true && agent?.flowChatMode === 'create';
   const awaitingApprovalNodeDetails =
     (awaitingApproval?.nodeId &&
       chatState?.flowExecution?.nodeDetails?.[awaitingApproval.nodeId]) ||
@@ -357,6 +383,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const awaitingApprovalNodeType =
     awaitingApproval?.nodeType || awaitingApprovalNodeDetails?.nodeType || '';
   const isHumanApprovalPending = awaitingApprovalNodeType === 'human_approval';
+  const [dismissedApprovalKey, setDismissedApprovalKey] = useState(null);
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
   const isUploading = useMemo(
@@ -382,13 +409,16 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const [historyError, setHistoryError] = useState(null);
   const [isKBHModalOpen, setIsKBHModalOpen] = useState(false);
   const [voicePanelOpen, setVoicePanelOpen] = useState(false);
-  const voice = useVoiceConversation(agent?.id, agent);
+  const voice = useVoiceConversation(activeConversationAgent?.id, activeConversationAgent);
 
   // "Hey Aziron" wake word — activates voice session hands-free.
   // Disabled while the session is already active so it doesn't interfere.
   useWakeWord({
     onDetected: voice.activate,
-    disabled: voice.isActive,
+    // Do not enable wake-word listening automatically on mount to avoid
+    // prompting for microphone permission. Users should explicitly enable
+    // wake-word in settings if they want always-on listening.
+    disabled: true,
     onRivalDetected: (name) => {
       const rival = name.charAt(0).toUpperCase() + name.slice(1);
 
@@ -409,9 +439,16 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     },
   });
   const quickPrompts = useMemo(
-    () => (Array.isArray(agent?.quick_prompts) ? agent.quick_prompts : []),
-    [agent?.quick_prompts]
+    () =>
+      Array.isArray(activeConversationAgent?.quick_prompts)
+        ? activeConversationAgent.quick_prompts
+        : [],
+    [activeConversationAgent?.quick_prompts]
   );
+  const shouldShowQuickPrompts =
+    quickPrompts.length > 0 && status !== 'loading' && status !== 'streaming';
+  const [isQuickPromptsMounted, setIsQuickPromptsMounted] = useState(shouldShowQuickPrompts);
+  const [isQuickPromptsVisible, setIsQuickPromptsVisible] = useState(shouldShowQuickPrompts);
   const dragCounterRef = useRef(0);
   const activeRequestRef = useRef(null);
   const autoScrollPausedRef = useRef(false);
@@ -421,9 +458,27 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const { setLeftSidebarOpen } = useAgentSidebar();
   const { setHideAppHeader } = useHeaderActions();
-  const isFlowContext = agent?.isFlow === true;
+  const isFlowContext = activeConversationAgent?.isFlow === true;
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const [optimisticVaults, setOptimisticVaults] = useState([]);
+
+  useEffect(() => {
+    if (activeTab === 'execute' && !showExecuteTab && typeof onActiveTabChange === 'function') {
+      onActiveTabChange('chat');
+    }
+  }, [activeTab, onActiveTabChange, showExecuteTab]);
+
+  const currentApprovalKey = useMemo(() => {
+    if (!awaitingApproval || !isHumanApprovalPending) {
+      return null;
+    }
+
+    return [
+      awaitingApproval.executionId || '',
+      awaitingApproval.nodeId || '',
+      awaitingApproval.capturedAt || '',
+    ].join(':');
+  }, [awaitingApproval, isHumanApprovalPending]);
 
   // Merge actual vaults with optimistic vaults (newly created but not yet fetched)
   const allVaults = useMemo(() => {
@@ -447,6 +502,30 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       setHideAppHeader(false);
     };
   }, [isExpanded, isFlowContext, setHideAppHeader]);
+
+  useEffect(() => {
+    if (shouldShowQuickPrompts) {
+      setIsQuickPromptsMounted(true);
+
+      const animationFrame = window.requestAnimationFrame(() => {
+        setIsQuickPromptsVisible(true);
+      });
+
+      return () => {
+        window.cancelAnimationFrame(animationFrame);
+      };
+    }
+
+    setIsQuickPromptsVisible(false);
+
+    const timeoutId = window.setTimeout(() => {
+      setIsQuickPromptsMounted(false);
+    }, QUICK_PROMPTS_TRANSITION_MS);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [shouldShowQuickPrompts]);
 
   // Prepare mention data for lexical-beautiful-mentions
   const mentionData = allVaults.map((vault) => ({
@@ -489,14 +568,14 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   useEffect(() => {
     setHistoryLoadingId(null);
     setHistoryError(null);
-  }, [agent?.id, authenticatedUserId]);
+  }, [activeConversationAgent?.id, authenticatedUserId]);
 
   // Fetch top conversation history for selected agent
   useEffect(() => {
     let isMounted = true;
 
     const fetchHistory = async () => {
-      if (!agent?.id || isFlowContext) {
+      if (!activeConversationAgent?.id || isFlowContext) {
         if (isMounted) {
           setConversationHistory({ items: [], isLoading: false, error: null });
         }
@@ -517,7 +596,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
         const sorted = processConversationHistory(
           conversationsData,
-          agent.id,
+          activeConversationAgent.id,
           authenticatedUserId,
           3
         );
@@ -539,7 +618,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     return () => {
       isMounted = false;
     };
-  }, [agent?.id, authenticatedUserId, isFlowContext, conversationId]);
+  }, [activeConversationAgent?.id, authenticatedUserId, conversationId, isFlowContext]);
 
   useEffect(() => {
     autoScrollPausedRef.current = false;
@@ -549,7 +628,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       clearTimeout(autoScrollTimeoutRef.current);
       autoScrollTimeoutRef.current = null;
     }
-  }, [agent?.id]);
+  }, [activeConversationAgent?.id]);
 
   const resumeAutoScroll = useCallback(() => {
     autoScrollPausedRef.current = false;
@@ -738,7 +817,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         // Extract actual File objects from wrapped file objects
         const filesToUpload = result.validFiles.map((fileObj) => fileObj.file);
         const uploadResult = await dispatch(
-          uploadAgentFiles({ agentId: agent.id, files: filesToUpload })
+          uploadAgentFiles({ agentId: activeConversationAgent.id, files: filesToUpload })
         ).unwrap();
 
         // Check upload results for errors
@@ -780,7 +859,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   // Message action handlers - must be defined before early return
   const handleEditMessage = useCallback(
     (message) => {
-      if (!agent?.id || !message?.id) {
+      if (!activeConversationAgent?.id || !message?.id) {
         return;
       }
 
@@ -788,7 +867,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       const content = message.data || message.content || '';
 
       // Paste the content into the input as a new message
-      dispatch(setCurrentQuery({ agentId: agent.id, query: content }));
+      dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: content }));
 
       // Focus the editor after a short delay to ensure the content is set
       setTimeout(() => {
@@ -797,12 +876,12 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         }
       }, 50);
     },
-    [agent?.id, dispatch, textareaRef]
+    [activeConversationAgent?.id, dispatch, textareaRef]
   );
 
   const handleRetryMessage = useCallback(
     (message) => {
-      if (!agent?.id || !message?.id) return;
+      if (!activeConversationAgent?.id || !message?.id) return;
 
       // Find the user message before this agent message
       const messageIndex = messages.findIndex((m) => m.id === message.id);
@@ -848,9 +927,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
           // Send the previous user message as a new message with files if they existed
           const request = dispatch(
             sendAgentMessage({
-              agentId: agent.id,
+              agentId: activeConversationAgent.id,
               message: content,
-              agent,
+              agent: activeConversationAgent,
               conversationId,
               vaultKeys: allVaults?.map((v) => v.key) || [],
               files: files,
@@ -863,32 +942,36 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         }
       }
     },
-    [agent, messages, dispatch, allVaults, conversationId, resumeAutoScroll]
+    [activeConversationAgent, messages, dispatch, allVaults, conversationId, resumeAutoScroll]
   );
 
   const handleShareMessage = useCallback(() => {
     toast.success('Share functionality coming soon!');
   }, []);
 
-  if (!agent) {
+  if (!activeConversationAgent) {
     return null;
   }
 
-  const agentName = agent.name || 'Untitled agent';
-  const avatar = getAgentAvatar(agent);
+  const agentName = activeConversationAgent.name || 'Untitled agent';
+  const avatar = getAgentAvatar(activeConversationAgent);
   const isSending = status === 'loading';
 
   const submitAwaitingApproval = (inputValue) => {
-    if (!agent?.id || !awaitingApproval) {
+    if (!activeConversationAgent?.id || !awaitingApproval) {
       return;
     }
 
-    dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
+    if (currentApprovalKey) {
+      setDismissedApprovalKey(currentApprovalKey);
+    }
+
+    dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: '' }));
     resumeAutoScroll();
 
     const request = dispatch(
       resumeFlowExecution({
-        agentId: agent.id,
+        agentId: activeConversationAgent.id,
         executionId: awaitingApproval.executionId,
         nodeId: awaitingApproval.nodeId,
         inputValue,
@@ -943,7 +1026,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
         // Verify file status with API
         const statusResult = await dispatch(
-          checkFilesStatus({ agentId: agent.id, fileMetadataIds })
+          checkFilesStatus({ agentId: activeConversationAgent.id, fileMetadataIds })
         ).unwrap();
 
         // Check if all files are completed
@@ -956,19 +1039,19 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
         // Convert files to base64 before sending
         const conversionResult = await dispatch(
-          convertFilesToBase64({ agentId: agent.id, fileMetadataIds })
+          convertFilesToBase64({ agentId: activeConversationAgent.id, fileMetadataIds })
         ).unwrap();
 
         const convertedFileAttachments = conversionResult.convertedFiles;
 
         // Send message with converted file attachments
         resumeAutoScroll();
-        dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
+        dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: '' }));
         const request = dispatch(
           sendAgentMessage({
-            agentId: agent.id,
+            agentId: activeConversationAgent.id,
             message: trimmed,
-            agent,
+            agent: activeConversationAgent,
             conversationId,
             fileAttachments: convertedFileAttachments, // Pass converted files with base64 data
             fileMetadataIds, // Still pass IDs for backend
@@ -978,7 +1061,12 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
         activeRequestRef.current = request;
 
         // Clear uploaded files after sending, but preserve registry for abort recovery
-        dispatch(clearUploadedFiles({ agentId: agent.id, preserveRegistry: true }));
+        dispatch(
+          clearUploadedFiles({
+            agentId: activeConversationAgent.id,
+            preserveRegistry: true,
+          })
+        );
       } catch {
         toast.error('Failed to verify file status. Please try again.');
         return;
@@ -986,12 +1074,12 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     } else {
       // No files - simple text message
       resumeAutoScroll();
-      dispatch(setCurrentQuery({ agentId: agent.id, query: '' }));
+      dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: '' }));
       const request = dispatch(
         sendAgentMessage({
-          agentId: agent.id,
+          agentId: activeConversationAgent.id,
           message: trimmed,
-          agent,
+          agent: activeConversationAgent,
           conversationId,
           vaultKeys: allVaults.map((v) => v.key),
         })
@@ -1075,11 +1163,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       }
     }
 
-    dispatch(setCurrentQuery({ agentId: agent.id, query: promptText }));
+    dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: promptText }));
   };
 
   const handleHistorySelect = async (historyItem) => {
-    if (!agent || !historyItem?.id) {
+    if (!activeConversationAgent || !historyItem?.id) {
       return;
     }
     setHistoryError(null);
@@ -1088,7 +1176,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     try {
       const response = await getConversationDetail(historyItem.id);
       const conversationData = response?.data ?? response;
-      const isAgentMatch = conversationData?.agent_id === agent.id;
+      const isAgentMatch = conversationData?.agent_id === activeConversationAgent.id;
       const isUserMatch = authenticatedUserId
         ? conversationData?.user_id === authenticatedUserId
         : true;
@@ -1098,7 +1186,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       const normalizedMessages = normalizeConversationMessages(conversationData);
       dispatch(
         setAgentConversationHistory({
-          agentId: agent.id,
+          agentId: activeConversationAgent.id,
           messages: normalizedMessages,
           conversationId: conversationData.id,
         })
@@ -1115,11 +1203,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   };
 
   const handleNewConversation = () => {
-    if (!agent) {
+    if (!activeConversationAgent) {
       return;
     }
     resumeAutoScroll();
-    dispatch(resetChat({ agentId: agent.id }));
+    dispatch(resetChat({ agentId: activeConversationAgent.id }));
     revokeBlobUrls(selectedFiles);
     setSelectedFiles([]);
     setPreviewData(null);
@@ -1147,7 +1235,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     // NEW STRATEGY: Upload file immediately
     try {
       const result = await dispatch(
-        uploadAgentFiles({ agentId: agent.id, files: [file] })
+        uploadAgentFiles({ agentId: activeConversationAgent.id, files: [file] })
       ).unwrap();
 
       // Check if the uploaded file has error status
@@ -1178,7 +1266,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const handleFileRemove = (fileId) => {
     // Remove uploaded file from Redux state
     // The useEffect will automatically reset panel size when uploadedFiles.length becomes 0
-    dispatch(removeUploadedFile({ agentId: agent.id, fileId }));
+    dispatch(removeUploadedFile({ agentId: activeConversationAgent.id, fileId }));
   };
 
   const handleDocumentDownload = async (documentData) => {
@@ -1228,7 +1316,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
     setLeftSidebarOpen(false);
   };
 
-  const isPreviewEnabled = Boolean(agent?.isPreview ?? agent?.is_preview);
+  const isPreviewEnabled = Boolean(
+    activeConversationAgent?.isPreview ?? activeConversationAgent?.is_preview
+  );
 
   const headerContent = (
     <>
@@ -1329,6 +1419,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
             headerActions={headerActions}
             showHeader={!isFlowContext}
             floatingCloseIcon={isFlowContext}
+            selectedNode={selectedNode}
+            currentExecutingNode={currentExecutingNode}
+            handleUpdateNode={handleUpdateNode}
+            activeTab={activeTab}
+            onActiveTabChange={onActiveTabChange}
+            chatTabLabel={showExecuteTab ? 'Create / Update' : 'Chat'}
+            showExecuteTab={showExecuteTab}
             {...props}
           >
             <div className="flex h-full [container-type:size] [container-style:height]">
@@ -1340,7 +1437,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                       className="relative flex justify-center items-center flex-col w-full"
                     >
                       <VoiceOverlay
-                        isOpen={voicePanelOpen}
+                        isOpen={voice.isActive}
                         isListening={voice.isListening}
                         isSpeaking={voice.isSpeaking}
                         transcript={voice.transcript}
@@ -1404,35 +1501,50 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                             })
                           )}
 
-                          {awaitingApproval && isHumanApprovalPending && (
-                            <div ref={approvalCardRef} className="w-full">
-                              <HumanApprovalCard
-                                disabled={isSending}
-                                onApprove={handleApprove}
-                                onReject={handleReject}
-                              />
-                            </div>
-                          )}
-
-                          {status === 'loading' && (
-                            <div
-                              className="flex w-full justify-start"
-                              role="status"
-                              aria-live="polite"
-                            >
-                              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <img
-                                  src={AgentLoadingSvg}
-                                  alt="Loading"
-                                  className="h-6 w-6"
-                                  aria-hidden="true"
+                          {isCreateFlowAgent && flowGenerationEvents.length > 0 && (
+                            <div className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out">
+                              <div className="w-full max-w-full">
+                                <FlowGenerationProgress
+                                  events={flowGenerationEvents}
+                                  isStreaming={status === 'loading'}
+                                  onExecute={onGeneratedFlowExecute}
                                 />
-                                <span className="font-medium text-muted-foreground">
-                                  <LoadingMessage userMessageCount={userMessageCount} />
-                                </span>
                               </div>
                             </div>
                           )}
+
+                          {awaitingApproval &&
+                            isHumanApprovalPending &&
+                            currentApprovalKey !== dismissedApprovalKey && (
+                              <div ref={approvalCardRef} className="w-full">
+                                <HumanApprovalCard
+                                  disabled={isSending}
+                                  onApprove={handleApprove}
+                                  onReject={handleReject}
+                                />
+                              </div>
+                            )}
+
+                          {status === 'loading' &&
+                            !(isCreateFlowAgent && flowGenerationEvents.length > 0) && (
+                              <div
+                                className="flex w-full justify-start"
+                                role="status"
+                                aria-live="polite"
+                              >
+                                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                  <img
+                                    src={AgentLoadingSvg}
+                                    alt="Loading"
+                                    className="h-6 w-6"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="font-medium text-muted-foreground">
+                                    <LoadingMessage userMessageCount={userMessageCount} />
+                                  </span>
+                                </div>
+                              </div>
+                            )}
                           <div ref={endRef} />
                         </div>
                       </SidebarContent>
@@ -1464,19 +1576,34 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         </div>
                       )}
 
-                      {quickPrompts.length > 0 && messages.length === 0 && (
-                        <div className={cn(classes.quickPromptsOuter, 'w-full')}>
-                          <div className={classes.quickPromptsInner}>
-                            <div className="flex flex-wrap gap-1">
-                              {quickPrompts.map((prompt) => (
-                                <button
-                                  key={`${agent.id}-${prompt.label}`}
-                                  onClick={() => handleQuickPromptClick(prompt.prompt)}
-                                  className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
-                                >
-                                  {prompt.label}
-                                </button>
-                              ))}
+                      {isQuickPromptsMounted && (
+                        <div
+                          className={cn(
+                            'w-full overflow-hidden transition-[max-height,opacity] duration-200 ease-out motion-reduce:transition-none',
+                            isQuickPromptsVisible ? 'max-h-48 opacity-100' : 'max-h-0 opacity-0'
+                          )}
+                        >
+                          <div
+                            className={cn(
+                              classes.quickPromptsOuter,
+                              'w-full transform transition-[transform,opacity] duration-200 ease-out motion-reduce:transform-none motion-reduce:transition-none',
+                              isQuickPromptsVisible
+                                ? 'translate-y-0 opacity-100'
+                                : 'translate-y-3 opacity-0'
+                            )}
+                          >
+                            <div className={classes.quickPromptsInner}>
+                              <div className="flex flex-wrap gap-2">
+                                {quickPrompts.map((prompt) => (
+                                  <button
+                                    key={`${activeConversationAgent.id}-${prompt.label}`}
+                                    onClick={() => handleQuickPromptClick(prompt.prompt)}
+                                    className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
+                                  >
+                                    {prompt.label}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -1511,7 +1638,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         onDrop={handleDrop}
                       >
                         <div className={cn(classes.footerInner, 'flex flex-col gap-2 h-full')}>
-                          {/* File preview - positioned inside footer/chat input area */}
                           {uploadedFiles.length > 0 && (
                             <div className="w-full flex-shrink-0 pb-3 border-b border-border/40 max-h-[200px] overflow-y-auto">
                               <div className="space-y-2">
@@ -1539,7 +1665,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     variant="ghost"
                                     size="sm"
                                     onClick={() => {
-                                      dispatch(clearUploadedFiles({ agentId: agent.id }));
+                                      dispatch(
+                                        clearUploadedFiles({
+                                          agentId: activeConversationAgent.id,
+                                        })
+                                      );
                                       setUserResizedFooterSize(null);
                                     }}
                                     className={cn(
@@ -1553,7 +1683,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 </div>
                                 <div className="flex gap-3 overflow-x-auto pb-1">
                                   {uploadedFiles.map((fileObj) => {
-                                    // Get File object from registry
                                     const file = fileObj.fileRefId
                                       ? fileRegistry.get(fileObj.fileRefId)
                                       : null;
@@ -1578,23 +1707,25 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 ref={textareaRef}
                                 value={message}
                                 onChange={(event) => {
-                                  // Store display text (with /variable format) for UI consistency
                                   dispatch(
                                     setCurrentQuery({
-                                      agentId: agent.id,
+                                      agentId: activeConversationAgent.id,
                                       query: event.target.value,
                                     })
                                   );
                                 }}
                                 onKeyDown={handleKeyDown}
                                 placeholder={
-                                  awaitingApproval
-                                    ? 'Respond to the approval request above...'
-                                    : `Ask anything, or describe your task…`
+                                  isHumanApprovalPending
+                                    ? 'Choose approve or reject above to continue...'
+                                    : awaitingApproval
+                                      ? 'Respond to the approval request above...'
+                                      : `Ask anything, or describe your task…`
                                 }
                                 mentionData={mentionData}
                                 menuHeader={'Vault Variables'}
-                                mentionTrigger={'{{'}
+                                mentionTriggers={['/', '{{']}
+                                disabled={isHumanApprovalPending}
                                 className={cn('border-0 focus-visible:ring-0')}
                                 onVaultCreated={handleVaultCreated}
                               />
@@ -1602,35 +1733,49 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
                             <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 flex-shrink-0">
                               <div>
-                                <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  onClick={handleNewConversation}
-                                  aria-label="Start new conversation"
-                                >
-                                  <Plus className="h-4 w-4" />
-                                </Button>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      size="icon"
+                                      variant="ghost"
+                                      onClick={handleNewConversation}
+                                      aria-label="Start new conversation"
+                                      className="h-8 w-8"
+                                    >
+                                      <Plus className="h-4 w-4" />
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="top">Start new conversation</TooltipContent>
+                                </Tooltip>
 
-                                {!isFlowContext ? (
-                                  <HistoryPopover
-                                    isHistoryOpen={isHistoryOpen}
-                                    setIsHistoryOpen={setIsHistoryOpen}
-                                    conversationHistory={conversationHistory}
-                                    handleHistorySelect={handleHistorySelect}
-                                    historyLoadingId={historyLoadingId}
-                                    historyError={historyError}
-                                  />
-                                ) : null}
+                                {!isFlowContext &&
+                                  (conversationHistory.items.length > 0 || conversationId) && (
+                                    <HistoryPopover
+                                      isHistoryOpen={isHistoryOpen}
+                                      setIsHistoryOpen={setIsHistoryOpen}
+                                      conversationHistory={conversationHistory}
+                                      handleHistorySelect={handleHistorySelect}
+                                      historyLoadingId={historyLoadingId}
+                                      historyError={historyError}
+                                    />
+                                  )}
                               </div>
 
-                              {voicePanelOpen ? (
-                                /* ── Voice-active button row ── */
+                              {voicePanelOpen && voice.isActive ? (
                                 <div className="flex items-center gap-2">
                                   <VoiceMicButton
-                                    isActive={true}
+                                    isActive={voice.isActive}
                                     isListening={voice.isListening}
                                     isProcessing={voice.isSpeaking && !voice.isListening}
-                                    onClick={() => {}}
+                                    onClick={() => {
+                                      if (voice.isActive) {
+                                        voice.deactivate();
+                                        setVoicePanelOpen(false);
+                                      } else {
+                                        voice.activate();
+                                        setVoicePanelOpen(true);
+                                      }
+                                    }}
                                   />
                                   <Button
                                     onClick={() => {
@@ -1640,12 +1785,14 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     className="flex items-center gap-1.5 rounded-full bg-primary px-3 h-8 text-primary-foreground hover:bg-primary/90"
                                     aria-label="End voice session"
                                   >
-                                    {/* Animated sound bars */}
                                     <span className="flex items-end gap-px h-3.5">
                                       {[0.6, 1.0, 0.7, 0.9, 0.5].map((h, i) => (
                                         <span
                                           key={i}
-                                          style={{ animationDelay: `${i * 80}ms`, height: `${Math.round(h * 14)}px` }}
+                                          style={{
+                                            animationDelay: `${i * 80}ms`,
+                                            height: `${Math.round(h * 14)}px`,
+                                          }}
                                           className="w-[2px] rounded-full bg-primary-foreground animate-bounce"
                                         />
                                       ))}
@@ -1654,15 +1801,19 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   </Button>
                                 </div>
                               ) : (
-                                /* ── Normal button row ── */
                                 <div className="flex gap-2">
                                   <VoiceMicButton
-                                    isActive={false}
-                                    isListening={false}
-                                    isProcessing={false}
+                                    isActive={voice.isActive}
+                                    isListening={voice.isListening}
+                                    isProcessing={voice.isSpeaking && !voice.isListening}
                                     onClick={() => {
-                                      voice.activate();
-                                      setVoicePanelOpen(true);
+                                      if (voice.isActive) {
+                                        voice.deactivate();
+                                        setVoicePanelOpen(false);
+                                      } else {
+                                        voice.activate();
+                                        setVoicePanelOpen(true);
+                                      }
                                     }}
                                   />
                                   <FileUploadPreview
@@ -1673,24 +1824,35 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                     hidePreview={true}
                                   >
                                     {({ onClick, disabled }) => (
-                                      <Button
-                                        onClick={onClick}
-                                        disabled={disabled || isSending || Boolean(awaitingApproval)}
-                                        size="icon"
-                                        variant="ghost"
-                                        className="h-8 w-8"
-                                        aria-label="Attach file"
-                                      >
-                                        <Paperclip className="h-4 w-4" />
-                                      </Button>
+                                      <Tooltip>
+                                        <TooltipTrigger asChild>
+                                          <Button
+                                            onClick={onClick}
+                                            disabled={
+                                              disabled || isSending || Boolean(awaitingApproval)
+                                            }
+                                            size="icon"
+                                            variant="ghost"
+                                            className="h-8 w-8"
+                                            aria-label="Attach file"
+                                          >
+                                            <Paperclip className="h-4 w-4" />
+                                          </Button>
+                                        </TooltipTrigger>
+                                        <TooltipContent side="top">Attach file</TooltipContent>
+                                      </Tooltip>
                                     )}
                                   </FileUploadPreview>
                                   <Button
                                     onClick={isSending ? handleStopMessage : handleSend}
                                     disabled={
                                       isUploading ||
-                                      isHumanApprovalPending ||
-                                      (!isSending && !message.trim() && uploadedFiles.length === 0)
+                                      (!isSending &&
+                                        (isHumanApprovalPending
+                                          ? true
+                                          : awaitingApproval
+                                            ? !message.trim()
+                                            : !message.trim() && uploadedFiles.length === 0))
                                     }
                                     size="icon"
                                     className="h-8 w-8 rounded-full"
@@ -1704,9 +1866,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                   </Button>
                                 </div>
                               )}
+                            </div>
                           </div>
                         </div>
-
                         {/* Drag and drop overlay */}
                         {isDragging && (
                           <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5 backdrop-blur-sm">
@@ -1716,7 +1878,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                             </div>
                           </div>
                         )}
-                        </div>
                       </SidebarFooter>
                     </Panel>
                   </Group>
@@ -1739,13 +1900,28 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
 
 AgentChatSidebar.propTypes = {
   agent: PropTypes.shape({
-    id: PropTypes.string.isRequired,
+    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
     name: PropTypes.string,
     quick_prompts: PropTypes.array,
     isPreview: PropTypes.bool,
     is_preview: PropTypes.bool,
+    isFlow: PropTypes.bool,
+    flowChatMode: PropTypes.string,
   }).isRequired,
+  executeAgent: PropTypes.shape({
+    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+    name: PropTypes.string,
+    quick_prompts: PropTypes.array,
+    isPreview: PropTypes.bool,
+    is_preview: PropTypes.bool,
+    isFlow: PropTypes.bool,
+    flowChatMode: PropTypes.string,
+  }),
+  activeTab: PropTypes.string,
+  onActiveTabChange: PropTypes.func,
+  enableExecuteTab: PropTypes.bool,
   onClose: PropTypes.func.isRequired,
+  onGeneratedFlowExecute: PropTypes.func,
 };
 
 export default AgentChatSidebar;

@@ -76,10 +76,14 @@ const BRANCH_SOURCE_HANDLE_MAP = {
   },
 };
 
+const BRANCH_SOURCE_HANDLES = new Set(['true', 'false', 'approved', 'rejected']);
 const AUTO_SOURCE_HANDLES = new Set(['source', 'source-left', 'source-top', 'source-bottom']);
+const AUTO_TARGET_HANDLES = new Set(['target', 'target-right', 'target-top', 'target-bottom']);
 
 const getNodeType = (node) =>
-  String(node?.data?.nodeType || node?.type || '').trim().toLowerCase();
+  String(node?.data?.nodeType || node?.type || '')
+    .trim()
+    .toLowerCase();
 
 const getConnectionNodePosition = (node) => ({
   x:
@@ -96,6 +100,38 @@ const getConnectionNodePosition = (node) => ({
         : 0,
 });
 
+const getNodeDimensions = (node) => ({
+  width: node?.measured?.width || node?.width || 220,
+  height: node?.measured?.height || node?.height || 72,
+});
+
+const getRenderableNodeCenter = (node) => {
+  const position = getConnectionNodePosition(node);
+  const dimensions = getNodeDimensions(node);
+
+  return {
+    x: position.x + dimensions.width / 2,
+    y: position.y + dimensions.height / 2,
+  };
+};
+
+export function resolveRelativeHandleSide({ sourceNode, targetNode }) {
+  if (!sourceNode || !targetNode) {
+    return 'right';
+  }
+
+  const sourceCenter = getRenderableNodeCenter(sourceNode);
+  const targetCenter = getRenderableNodeCenter(targetNode);
+  const deltaX = targetCenter.x - sourceCenter.x;
+  const deltaY = targetCenter.y - sourceCenter.y;
+
+  if (Math.abs(deltaY) > Math.abs(deltaX)) {
+    return deltaY >= 0 ? 'bottom' : 'top';
+  }
+
+  return deltaX >= 0 ? 'right' : 'left';
+}
+
 const getBranchHandleFromNodes = (sourceNode, targetNode) => {
   const branchConfig = BRANCH_SOURCE_HANDLE_MAP[getNodeType(sourceNode)];
   if (!branchConfig || !targetNode) {
@@ -111,8 +147,14 @@ const getBranchHandleFromNodes = (sourceNode, targetNode) => {
 };
 
 export function resolveConnectionHandles(connection, nodeLookup) {
-  const sourceHandle = normalizeHandlePort(connection?.sourceHandle || connection?.source_port, 'source');
-  const targetHandle = normalizeHandlePort(connection?.targetHandle || connection?.target_port, 'target');
+  const sourceHandle = normalizeHandlePort(
+    connection?.sourceHandle || connection?.source_port,
+    'source'
+  );
+  const targetHandle = normalizeHandlePort(
+    connection?.targetHandle || connection?.target_port,
+    'target'
+  );
   const sourceNode = nodeLookup?.get?.(connection?.source || connection?.source_node);
   const targetNode = nodeLookup?.get?.(connection?.target || connection?.target_node);
   const branchConfig = BRANCH_SOURCE_HANDLE_MAP[getNodeType(sourceNode)];
@@ -142,6 +184,63 @@ export function resolveConnectionHandles(connection, nodeLookup) {
   };
 }
 
+export function resolveRenderableEdgeHandles({
+  sourceNode,
+  targetNode,
+  sourceHandle = 'source',
+  targetHandle = 'target',
+}) {
+  const normalizedSourceHandle = normalizeHandlePort(sourceHandle, 'source');
+  const normalizedTargetHandle = normalizeHandlePort(targetHandle, 'target');
+
+  if (!sourceNode || !targetNode) {
+    return {
+      sourceHandle: normalizedSourceHandle || 'source',
+      targetHandle: normalizedTargetHandle || 'target',
+    };
+  }
+
+  const preferredSide = resolveRelativeHandleSide({ sourceNode, targetNode });
+  const isBranchSourceHandle = BRANCH_SOURCE_HANDLES.has(normalizedSourceHandle);
+  const isAutoSourceHandle =
+    AUTO_SOURCE_HANDLES.has(normalizedSourceHandle) || !normalizedSourceHandle;
+  const isAutoTargetHandle =
+    AUTO_TARGET_HANDLES.has(normalizedTargetHandle) || !normalizedTargetHandle;
+
+  if (isBranchSourceHandle) {
+    return {
+      sourceHandle: normalizedSourceHandle,
+      targetHandle:
+        preferredSide === 'bottom'
+          ? 'target-top'
+          : preferredSide === 'top'
+            ? 'target-bottom'
+            : preferredSide === 'left'
+              ? 'target-right'
+              : 'target',
+    };
+  }
+
+  if (!isAutoSourceHandle && !isAutoTargetHandle) {
+    return {
+      sourceHandle: normalizedSourceHandle || 'source',
+      targetHandle: normalizedTargetHandle || 'target',
+    };
+  }
+
+  if (preferredSide === 'bottom' || preferredSide === 'top') {
+    return {
+      sourceHandle: preferredSide === 'bottom' ? 'source-bottom' : 'source-top',
+      targetHandle: preferredSide === 'bottom' ? 'target-top' : 'target-bottom',
+    };
+  }
+
+  return {
+    sourceHandle: preferredSide === 'left' ? 'source-left' : 'source',
+    targetHandle: preferredSide === 'left' ? 'target-right' : 'target',
+  };
+}
+
 const getConnectionLabel = (connection) => {
   const explicitLabel =
     typeof connection?.label === 'string' && connection.label.trim() ? connection.label.trim() : '';
@@ -150,7 +249,9 @@ const getConnectionLabel = (connection) => {
     return explicitLabel;
   }
 
-  const sourceHandle = String(connection?.sourceHandle || '').trim().toLowerCase();
+  const sourceHandle = String(connection?.sourceHandle || '')
+    .trim()
+    .toLowerCase();
   return SOURCE_HANDLE_LABELS[sourceHandle] || '';
 };
 
@@ -831,7 +932,10 @@ export function convertBackendFlowToReactFlow(backendFlow) {
 function getNormalizedBackendConnections(backendFlow) {
   const connectionsSource = backendFlow.connections || backendFlow.edges || [];
   const nodeLookup = new Map(
-    (Array.isArray(backendFlow.nodes) ? backendFlow.nodes : []).map((node) => [String(node.id), node])
+    (Array.isArray(backendFlow.nodes) ? backendFlow.nodes : []).map((node) => [
+      String(node.id),
+      node,
+    ])
   );
 
   if (!Array.isArray(connectionsSource)) {
@@ -1185,6 +1289,26 @@ export function validateConnection(connection, nodes, edges) {
 
   if (targetNode?.data?.isStarter) {
     return 'starter';
+  }
+
+  const sourceNodeType = String(sourceNode?.data?.nodeType || '')
+    .trim()
+    .toLowerCase();
+  const isExclusiveBranchHandle =
+    (sourceNodeType === 'if_else' && ['true', 'false'].includes(sourceHandle)) ||
+    (sourceNodeType === 'human_approval' && ['approved', 'rejected'].includes(sourceHandle));
+
+  if (isExclusiveBranchHandle) {
+    const existingBranchMapping = edges.some(
+      (edge) =>
+        edge.source === source &&
+        (edge.sourceHandle || 'source') === sourceHandle &&
+        edge.target !== target
+    );
+
+    if (existingBranchMapping) {
+      return 'branch-occupied';
+    }
   }
 
   const duplicateEdge = edges.some(

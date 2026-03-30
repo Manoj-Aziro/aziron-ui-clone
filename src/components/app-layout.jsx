@@ -111,7 +111,10 @@ export function AppLayout({ children }) {
     [handleAgentSidebarClose]
   );
 
-  const canKeepSidebarOpen = pathname.startsWith('/agents') || pathname.startsWith('/flows');
+  const canKeepSidebarOpen =
+    pathname.startsWith('/agents') ||
+    pathname.startsWith('/flows') ||
+    pathname.startsWith('/create-flow');
   const effectiveSelectedAgent = canKeepSidebarOpen ? selectedAgent : null;
   const effectiveIsAgentSidebarOpen = canKeepSidebarOpen ? isAgentSidebarOpen : false;
 

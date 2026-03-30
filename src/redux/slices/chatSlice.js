@@ -16,6 +16,44 @@ const generateId = () =>
 const PREVIEW_VIEW_TYPE = 'preview';
 const DEFAULT_DOCUMENT_TYPE = 'application/pdf';
 const DEFAULT_DOCUMENT_NAME = 'document.pdf';
+const FLOW_GENERATION_ENDPOINT = '/api/v1/flows/generate-flow-dynamic';
+const FLOW_GENERATION_PAYLOAD_TEMPLATE = {
+  createOnly: true,
+  execution_input: {
+    agent_id: '1628e939-cba2-4a83-9c5b-13aaf527d233',
+  },
+  variables: {
+    agent_id: '1628e939-cba2-4a83-9c5b-13aaf527d233',
+  },
+};
+
+const FLOW_GENERATION_ERROR_MESSAGES = {
+  PROMPT_INJECTION_DETECTED: 'Your prompt was flagged as unsafe. Please rephrase it and try again.',
+  FLOW_CREATION_ESCALATED:
+    'Flow creation could not be completed after multiple internal attempts. Please retry.',
+  FLOW_GENERATION_FAILED:
+    'The workflow draft could not be generated successfully. Please retry or adjust the prompt.',
+};
+
+const getFlowGenerationErrorDetails = (event) => {
+  const errorCode = event?.event?.error?.code || event?.message?.metadata?.error_code || null;
+  const eventType = event?.event?.type || event?.event_type || event?.type || '';
+  const failedStatus = event?.status?.flow_status === 'failed';
+
+  if (eventType !== 'error' && !failedStatus && !errorCode) {
+    return null;
+  }
+
+  return {
+    code: errorCode,
+    retryable: event?.event?.error?.retryable === true,
+    message:
+      FLOW_GENERATION_ERROR_MESSAGES[errorCode] ||
+      event?.message?.content ||
+      event?.event?.error?.message ||
+      'Flow generation failed. Please try again.',
+  };
+};
 
 const initialState = {
   agentChats: {}, // { [agentId]: { messages: [], currentQuery: '', status: 'idle', error: null, conversationId: null } }
@@ -32,6 +70,7 @@ const createInitialFlowExecutionState = () => ({
   lastEventType: null,
   updatedAt: null,
   awaitingApproval: null,
+  flowGenerationEvents: [],
 });
 
 const buildAwaitingApprovalState = ({
@@ -262,6 +301,8 @@ export const buildFlowExecuteStreamUrl = (flowId, flowVersion) => {
   const query = versionValue ? `?version=${encodeURIComponent(versionValue)}` : '';
   return joinBackendUrl(`/api/v1/flows/${flowId}/execute/stream${query}`);
 };
+
+export const buildGenerateFlowDynamicUrl = () => joinBackendUrl(FLOW_GENERATION_ENDPOINT);
 
 // Helper function to convert File to base64
 const fileToBase64 = (file) => {
@@ -584,9 +625,105 @@ export const sendAgentMessage = createAsyncThunk(
       const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
       const activeRequestId = state.chat?.agentChats?.[agentId]?.activeRequestId ?? null;
       const isFlowAgent = agent?.isFlow === true;
+      const isCreateFlowAgent = isFlowAgent && agent?.flowChatMode === 'create';
       const flowVersion = agent?.flowVersion ?? null;
       const flowExecuteStreamUrl = buildFlowExecuteStreamUrl(agentId, flowVersion);
       const firstFile = files && files.length > 0 ? files[0] : null;
+
+      if (isCreateFlowAgent) {
+        void activeRequestId;
+        const genResponse = await fetch(buildGenerateFlowDynamicUrl(), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            ...FLOW_GENERATION_PAYLOAD_TEMPLATE,
+            prompt: apiMessage,
+          }),
+          signal,
+        });
+
+        const genReader = genResponse.body?.getReader?.();
+        const genDecoder = new TextDecoder();
+        let genBuffer = '';
+        let createdFlowId = null;
+        let createdFlowName = null;
+        let flowGenerationError = null;
+        let genRawResponse = '';
+
+        if (!genReader) {
+          return rejectWithValue({
+            agentId,
+            error: `Flow generation failed: ${genResponse.statusText || 'Unable to read response'}`,
+          });
+        }
+
+        while (true) {
+          const { done, value } = await genReader.read();
+          if (done) break;
+          const decodedChunk = genDecoder.decode(value, { stream: true });
+          genRawResponse += decodedChunk;
+          genBuffer += decodedChunk;
+          const lines = genBuffer.split('\n');
+          genBuffer = lines.pop() || '';
+
+          for (const line of lines) {
+            if (!line.startsWith('data:')) continue;
+            const raw = line.slice(5).trim();
+            try {
+              const parsed = JSON.parse(raw);
+              dispatch(recordFlowGenerationEvent({ agentId, event: parsed }));
+              const parsedError = getFlowGenerationErrorDetails(parsed);
+              if (parsedError && !flowGenerationError) {
+                flowGenerationError = parsedError;
+              }
+              if (parsed.event?.action === 'create_flow_completed') {
+                createdFlowId = parsed.event?.details?.flow_id ?? null;
+                createdFlowName = parsed.event?.details?.name ?? null;
+              }
+            } catch {
+              // skip malformed lines
+            }
+          }
+        }
+
+        if (flowGenerationError) {
+          return rejectWithValue({
+            error: flowGenerationError.message,
+            code: flowGenerationError.code,
+            retryable: flowGenerationError.retryable,
+            isFlowGenerationError: true,
+          });
+        }
+
+        if (!genResponse.ok) {
+          let fallbackMessage = genResponse.statusText || 'Request failed';
+          try {
+            const parsedBody = JSON.parse(genRawResponse);
+            fallbackMessage = parsedBody?.message || parsedBody?.error?.message || fallbackMessage;
+          } catch {
+            // Ignore JSON parse failures and keep the HTTP status text fallback.
+          }
+
+          return rejectWithValue({
+            agentId,
+            error: `Flow generation failed: ${fallbackMessage}`,
+          });
+        }
+
+        return {
+          agentId,
+          response: {
+            content: null,
+            model: 'flow-generation-done',
+            flowId: createdFlowId,
+            flowName: createdFlowName,
+          },
+          conversationId: existingConversationId,
+        };
+      }
 
       // Handle file uploads through flow execution API
       if (isFlowAgent && files && files.length > 0) {
@@ -1331,6 +1468,18 @@ const chatSlice = createSlice({
 
       agentState.flowExecution = flowExecution;
     },
+    recordFlowGenerationEvent(state, action) {
+      const { agentId, event } = action.payload ?? {};
+      if (!agentId || !event || typeof event !== 'object') return;
+      const agentState = ensureAgentState(state, agentId);
+      if (!agentState.flowExecution) {
+        agentState.flowExecution = createInitialFlowExecutionState();
+      }
+      if (!Array.isArray(agentState.flowExecution.flowGenerationEvents)) {
+        agentState.flowExecution.flowGenerationEvents = [];
+      }
+      agentState.flowExecution.flowGenerationEvents.push(event);
+    },
     addFlowNotification(state, action) {
       const { agentId, notification } = action.payload;
       const agentState = ensureAgentState(state, agentId);
@@ -1698,6 +1847,12 @@ const chatSlice = createSlice({
         if (isFlowAgent) {
           agentState.flowExecution = createInitialFlowExecutionState();
         }
+        const isCreateFlow = agent?.isFlow === true && agent?.flowChatMode === 'create';
+        if (isCreateFlow) {
+          if (!agentState.flowExecution)
+            agentState.flowExecution = createInitialFlowExecutionState();
+          agentState.flowExecution.flowGenerationEvents = [];
+        }
 
         // Store a snapshot of uploadedFiles before clearing (for abort recovery)
         // This preserves fileRefIds so files can still be previewed after abort
@@ -1792,6 +1947,15 @@ const chatSlice = createSlice({
           agentState.flowExecution.awaitingApproval = response.awaitingApproval;
           agentState.status = 'idle';
           agentState.error = null;
+        } else if (response?.model === 'flow-generation-done') {
+          // Flow generation stream complete — progress was dispatched per-event, no chat message needed
+          if (!agentState.flowExecution) {
+            agentState.flowExecution = createInitialFlowExecutionState();
+          }
+          agentState.flowExecution.generatedFlowId = response?.flowId ?? null;
+          agentState.flowExecution.generatedFlowName = response?.flowName ?? null;
+          agentState.status = 'succeeded';
+          agentState.error = null;
         } else {
           agentState.messages.push({
             id: response?.id ?? generateId(),
@@ -1856,17 +2020,24 @@ const chatSlice = createSlice({
 
         const errorMessage =
           payload?.error ?? error?.message ?? 'Something went wrong. Please try again.';
+        const isCreateFlowGenerationError =
+          action.meta?.arg?.agent?.isFlow === true &&
+          action.meta?.arg?.agent?.flowChatMode === 'create' &&
+          payload?.isFlowGenerationError === true;
 
         agentState.currentUploadMessageId = null; // Clear upload tracking
-        agentState.messages.push({
-          id: generateId(),
-          sender: 'agent',
-          data: errorMessage,
-          model: undefined,
-          error: true,
-        });
         agentState.status = 'failed';
         agentState.error = errorMessage;
+
+        if (!isCreateFlowGenerationError) {
+          agentState.messages.push({
+            id: generateId(),
+            sender: 'agent',
+            data: errorMessage,
+            model: undefined,
+            error: true,
+          });
+        }
       })
       .addCase(resumeFlowExecution.pending, (state, action) => {
         const { agentId, inputValue } = action.meta.arg;
@@ -1995,6 +2166,7 @@ export const {
   addUserMessage,
   addAgentMessage,
   recordFlowExecutionEvent,
+  recordFlowGenerationEvent,
   addFlowNotification,
   addAgentStreamEvent,
   updateAgentStreamingMessage,

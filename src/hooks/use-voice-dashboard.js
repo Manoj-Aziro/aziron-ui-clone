@@ -100,17 +100,83 @@ export function useVoiceDashboard({ conversationId, onSend }) {
   }, [voiceSummary, isVoiceActive, conversationId, isListening]);
 
   const teardown = useCallback(() => {
-    dcRef.current?.close();
-    dcRef.current = null;
-    pcRef.current?.close();
-    pcRef.current = null;
-    if (micStreamRef.current) {
-      micStreamRef.current.getTracks().forEach((t) => t.stop());
-      micStreamRef.current = null;
-    }
-    if (remoteAudioRef.current) {
-      remoteAudioRef.current.srcObject = null;
-      remoteAudioRef.current = null;
+    try {
+      // Close data channel first
+      if (dcRef.current) {
+        try {
+          dcRef.current.close();
+        } catch (e) {
+          /* ignore */
+        }
+        dcRef.current = null;
+      }
+
+      // If we have a peer connection, remove senders and close it
+      const pc = pcRef.current;
+      if (pc) {
+        try {
+          const senders = pc.getSenders?.() || [];
+          senders.forEach((s) => {
+            try {
+              if (s.track) {
+                try {
+                  s.track.stop();
+                } catch (e) {
+                  /* ignore */
+                }
+              }
+              if (typeof pc.removeTrack === 'function') {
+                try {
+                  pc.removeTrack(s);
+                } catch (e) {
+                  /* ignore */
+                }
+              }
+            } catch (e) {
+              /* ignore */
+            }
+          });
+        } catch (e) {
+          /* ignore */
+        }
+
+        try {
+          pc.close();
+        } catch (e) {
+          /* ignore */
+        }
+        pcRef.current = null;
+      }
+
+      // Stop any MediaStream tracks we created
+      if (micStreamRef.current) {
+        try {
+          micStreamRef.current.getTracks().forEach((t) => {
+            try {
+              t.stop();
+            } catch (e) {
+              /* ignore */
+            }
+          });
+        } catch (e) {
+          /* ignore */
+        }
+        micStreamRef.current = null;
+      }
+
+      // Release remote audio element
+      if (remoteAudioRef.current) {
+        try {
+          remoteAudioRef.current.srcObject = null;
+        } catch (e) {
+          /* ignore */
+        }
+        remoteAudioRef.current = null;
+      }
+    } catch (err) {
+      // Defensive logging — don't throw from teardown
+      // eslint-disable-next-line no-console
+      console.warn('[VoiceDashboard] teardown error', err);
     }
   }, []);
 
@@ -154,10 +220,12 @@ export function useVoiceDashboard({ conversationId, onSend }) {
       setCurrentSentence('');
       const dc = dcRef.current;
       if (dc?.readyState === 'open' && msg.type === 'response.done') {
-        dc.send(JSON.stringify({
-          type: 'session.update',
-          session: { instructions: IDLE_INSTRUCTIONS },
-        }));
+        dc.send(
+          JSON.stringify({
+            type: 'session.update',
+            session: { instructions: IDLE_INSTRUCTIONS },
+          })
+        );
       }
     }
 
@@ -188,17 +256,27 @@ export function useVoiceDashboard({ conversationId, onSend }) {
     setError(null);
     try {
       const lang = navigator.language || 'en';
-      const sessionResp = await fetch(
-        `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SESSION}`,
-        {
-          method: 'POST',
-          headers: {
+      // Check Permissions API first to avoid triggering a denied prompt
+      try {
+        if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+          // Some browsers use 'microphone' but older ones may not support it.
+          const perm = await navigator.permissions.query({ name: 'microphone' });
+          if (perm.state === 'denied') {
+            throw new Error('Microphone access is denied in browser settings');
+          }
+        }
+      } catch (permErr) {
+        // If Permissions API not supported or query failed, continue to getUserMedia
+        // but still allow getUserMedia to raise a proper NotAllowedError.
+      }
+      const sessionResp = await fetch(`${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SESSION}`, {
+        method: 'POST',
+        headers: {
             'Content-Type': 'application/json',
             'X-User-Language': lang,
             ...getAuthHeaders(),
           },
-        }
-      );
+      });
       if (!sessionResp.ok) throw new Error(`Session endpoint returned ${sessionResp.status}`);
       const sessionData = await sessionResp.json();
       const ephemeralToken = sessionData?.client_secret?.value;
@@ -207,14 +285,28 @@ export function useVoiceDashboard({ conversationId, onSend }) {
       const pc = new window.RTCPeerConnection();
       pcRef.current = pc;
 
-      const micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          sampleRate: 24000,
-        },
-      });
+      let micStream;
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            sampleRate: 24000,
+          },
+        });
+      } catch (err) {
+        // Surfacing a clearer error message for permission-denied cases
+        if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
+          setError(
+            'Microphone permission denied. Please allow microphone access in your browser settings.'
+          );
+        } else {
+          setError(err?.message ?? 'Failed to access microphone');
+        }
+        teardown();
+        throw err;
+      }
       micStreamRef.current = micStream;
       micStream.getTracks().forEach((track) => pc.addTrack(track, micStream));
 
@@ -231,31 +323,30 @@ export function useVoiceDashboard({ conversationId, onSend }) {
       dc.onmessage = handleDataChannelMessage;
       dc.onopen = () => {
         console.log('[VoiceDashboard] channel open');
-        dc.send(JSON.stringify({
-          type: 'session.update',
-          session: {
-            instructions: IDLE_INSTRUCTIONS,
-            voice: REALTIME_VOICE,
-            modalities: ['audio', 'text'],
-          },
-        }));
+        dc.send(
+          JSON.stringify({
+            type: 'session.update',
+            session: {
+              instructions: IDLE_INSTRUCTIONS,
+              voice: REALTIME_VOICE,
+              modalities: ['audio', 'text'],
+            },
+          })
+        );
         setIsListening(true);
       };
       dc.onclose = () => setIsListening(false);
 
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      const sdpResp = await fetch(
-        `https://api.openai.com/v1/realtime?model=${REALTIME_MODEL}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${ephemeralToken}`,
-            'Content-Type': 'application/sdp',
-          },
-          body: offer.sdp,
-        }
-      );
+      const sdpResp = await fetch(`https://api.openai.com/v1/realtime?model=${REALTIME_MODEL}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${ephemeralToken}`,
+          'Content-Type': 'application/sdp',
+        },
+        body: offer.sdp,
+      });
       if (!sdpResp.ok) throw new Error(`SDP exchange returned ${sdpResp.status}`);
       const answerSdp = await sdpResp.text();
       await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
@@ -281,7 +372,9 @@ export function useVoiceDashboard({ conversationId, onSend }) {
   }, [teardown]);
 
   useEffect(() => {
-    return () => { teardown(); };
+    return () => {
+      teardown();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
