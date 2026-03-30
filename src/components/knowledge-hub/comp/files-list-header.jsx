@@ -54,10 +54,10 @@ export default function FileListHeader() {
             </span>
 
             <span>
-              {tList('deleteMultipleConfirm', 'Delete this {{count}} file(s) selected?').replace(
-                '{{count}}',
-                isChecked
-              )}
+              {tList('deleteMultipleConfirm', {
+                count: isChecked,
+                defaultValue: 'Delete this {{count}} file(s) selected?',
+              })}
             </span>
           </Text>
 

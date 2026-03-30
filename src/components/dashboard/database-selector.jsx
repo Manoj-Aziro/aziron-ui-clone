@@ -27,7 +27,7 @@ function DatabaseSelector({ selectedDatabase, onSelectDatabase, options, isLoadi
   const baseLabel = selectedEntry
     ? selectedEntry.name
     : isLoading
-      ? t('selectorSelectDatabase', 'Loading databases...')
+      ? t('LoadingDatabases', 'Loading databases...')
       : hasOptions
         ? t('selectorSelectDatabase', 'Select a database')
         : t('selectorNoDatabases', 'No databases');

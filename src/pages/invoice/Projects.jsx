@@ -595,14 +595,14 @@ export default function Projects() {
       </div>
 
       {allProjectsError && hasProjectSearch && (
-        <p className="text-sm text-destructive">{t('projects.errors.searchLoadFailed')}</p>
+        <p className="text-sm text-destructive">{t('projects.errors.searchFailed')}</p>
       )}
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-destructive">
-          <p className="font-medium">{t('projects.errors.loadingTitle')}</p>
+          <p className="font-medium">{t('projects.errors.loadErrorText')}</p>
           <p className="text-sm text-destructive/80">
-            {getErrorMessage(error, t('projects.errors.loadingDescription'))}
+            {getErrorMessage(error, t('projects.errors.loadFailed'))}
           </p>
         </div>
       )}

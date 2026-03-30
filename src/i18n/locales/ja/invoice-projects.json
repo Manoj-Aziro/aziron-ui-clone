@@ -17,8 +17,9 @@
       "searchDescription": "検索条件を調整してください"
     },
     "errors": {
-      "loadFailed": "プロジェクトの読み込みに失敗しました",
-      "searchFailed": "検索に失敗しました"
+      "loadFailed": "プロジェクトのロードに失敗しました",
+      "searchFailed": "検索用に完全なプロジェクト リストをロードできませんでした。現在のページのみを表示します。",
+      "loadErrorText": "プロジェクトの読み込みエラー"
     }
   }
 }

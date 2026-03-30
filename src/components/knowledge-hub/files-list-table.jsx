@@ -71,7 +71,7 @@ export default function FilesListTable() {
     if (hasFetched.current && resource?.id) return; // Prevent duplicate fetches
 
     // Handle edge case: no collections and no data
-    if (!resource?.collections.length && tableData.length === 0) {
+    if (!resource?.collections?.length && tableData?.length === 0) {
       dispatch(setTabValue(tabsList[0].val));
       return;
     }
@@ -305,7 +305,8 @@ export default function FilesListTable() {
 
 function ExpandedContent({ row, handleDelete, isDeleting, columns, setExpandedRowId }) {
   const { t } = useTranslation('knowledgeHub', { keyPrefix: 'filesList' });
-  const tForm = (key, fallback) => t(`../form.${key}`, fallback);
+  const { t: tForm } = useTranslation('knowledgeHub', { keyPrefix: 'form' });
+  const { t: tTable } = useTranslation('knowledgeHub', { keyPrefix: 'table' });
 
   return (
     <tr key={`${row.id}-expanded`} className="border-x border-b border-border">
@@ -335,9 +336,7 @@ function ExpandedContent({ row, handleDelete, isDeleting, columns, setExpandedRo
               disabled={isDeleting}
               className={cn('py-1 px-3 h-8', isDeleting && 'cursor-not-allowed')}
             >
-              {isDeleting
-                ? t('deleting', 'Deleting...')
-                : t('../table.actionBtns.delete', 'Delete')}
+              {isDeleting ? t('deleting', 'Deleting...') : tTable('actionBtns.delete', 'Delete')}
             </Button>
           </div>
         </div>

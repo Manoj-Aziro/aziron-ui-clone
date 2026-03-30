@@ -17,7 +17,7 @@ import { toast } from 'sonner';
 const EditAgentWizardContext = createContext(null);
 
 export default function EditAgent() {
-  const { t } = useTranslation(['agents', 'agent-wizard']);
+  const { t } = useTranslation(['agents', 'agent-wizard', 'agent-validation']);
   const navigate = useNavigate();
   const { agentId } = useParams();
 
@@ -53,12 +53,12 @@ export default function EditAgent() {
   const currentErrors = useMemo(() => {
     if (!currentStep.validate) return {};
     try {
-      return currentStep.validate(currentValues) || {};
+      return currentStep.validate(currentValues, t) || {};
     } catch (err) {
       console.error('Validation error:', err);
       return {};
     }
-  }, [currentStepIndex, currentValues]);
+  }, [currentStepIndex, currentValues, t]);
 
   const isCurrentValid = Object.keys(currentErrors).length === 0;
   const isFinalStep = currentStepIndex === WIZARD_STEPS.length - 1;
@@ -93,7 +93,7 @@ export default function EditAgent() {
 
     const stepErrors = WIZARD_STEPS.reduce((accumulator, step) => {
       const stepValues = state[step.id];
-      const validation = step.validate ? step.validate(stepValues) : {};
+      const validation = step.validate ? step.validate(stepValues, t) : {};
 
       if (Object.keys(validation).length > 0) {
         accumulator[step.id] = validation;
@@ -164,14 +164,20 @@ export default function EditAgent() {
   );
 
   if (isLoading)
-    return <div className="flex h-full items-center justify-center">{t('agents:loadingAgent')}</div>;
+    return (
+      <div className="flex h-full items-center justify-center">{t('agents:loadingAgent')}</div>
+    );
 
   const StepComponent = currentStep.render;
   const showValidation = !!attemptedSteps[currentStep.id];
   return (
     <EditAgentWizardContext.Provider value={providerValue}>
       <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
-        <StepHeader steps={WIZARD_STEPS} currentStepIndex={currentStepIndex} title={t('agents:editTitle')} />
+        <StepHeader
+          steps={WIZARD_STEPS}
+          currentStepIndex={currentStepIndex}
+          title={t('agents:editTitle')}
+        />
 
         <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
           <div

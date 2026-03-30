@@ -18,7 +18,7 @@ export default function LanguageSelect({ className = '' }) {
   return (
     <div className={`flex items-center gap-2 px-2 ${className}`}>
       <div className="w-24">
-        <Select value={i18n.language} onValueChange={(val) => i18n.changeLanguage(val)}>
+        <Select value={code} onValueChange={(val) => i18n.changeLanguage(val)}>
           <SelectTrigger showChevron className="bg-none">
             <SelectValue>
               <span className="flex items-center gap-2">
