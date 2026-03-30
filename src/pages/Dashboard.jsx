@@ -461,10 +461,25 @@ export default function Dashboard() {
     onSend: handleSend,
   });
 
+  // Surface voice hook errors to the user via toast
+  useEffect(() => {
+    if (voice?.error) {
+      try {
+        toast.error(voice.error);
+      } catch {
+        // ignore
+      }
+    }
+  }, [voice?.error]);
+
   // "Hey Aziron" wake word — activates voice session hands-free.
   useWakeWord({
     onDetected: voice.activateVoice,
-    disabled: voice.isVoiceActive,
+    // Do NOT start wake-word listening automatically on page load —
+    // this prevents immediate mic permission prompts. Wake-word should
+    // be enabled explicitly by the user in settings or when they enable
+    // an always-listen feature. For now keep it disabled by default.
+    disabled: true,
     onRivalDetected: (name, fullText) => {
       const rival = name.charAt(0).toUpperCase() + name.slice(1);
 
@@ -490,16 +505,19 @@ export default function Dashboard() {
 
       const provider =
         modelSections.find((s) => s.models.includes(selectedModel))?.provider ??
-        modelSections[0]?.provider ?? '';
+        modelSections[0]?.provider ??
+        '';
 
-      dispatch(sendDashboardMessage({
-        conversationId: targetConversationId,
-        message: backendPrompt,
-        displayMessage: displayText,
-        provider,
-        model: selectedModel,
-        vaultKeys: allVaults?.map((v) => v.key) || [],
-      }));
+      dispatch(
+        sendDashboardMessage({
+          conversationId: targetConversationId,
+          message: backendPrompt,
+          displayMessage: displayText,
+          provider,
+          model: selectedModel,
+          vaultKeys: allVaults?.map((v) => v.key) || [],
+        })
+      );
     },
   });
 

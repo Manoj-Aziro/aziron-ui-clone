@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
-import {
-  sendAgentMessage,
-  setVoiceSummary,
-  stopMessage,
-} from '@/redux/slices/chatSlice';
+import { sendAgentMessage, setVoiceSummary, stopMessage } from '@/redux/slices/chatSlice';
 import { API_ENDPOINTS } from '@/constants';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 import store from '@/redux/store';
@@ -69,8 +65,12 @@ export function useVoiceRealtime(agentId, agent) {
     (state) => state.chat?.agentChats?.[agentId]?.voiceSummary ?? null
   );
 
-  useEffect(() => { statusRef.current = status; }, [status]);
-  useEffect(() => { isActiveRef.current = isActive; }, [isActive]);
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
+  useEffect(() => {
+    isActiveRef.current = isActive;
+  }, [isActive]);
 
   // When the agent emits a voice_summary, inject it into the Realtime session
   // and trigger audio generation — Realtime's own voice speaks the response.
@@ -83,40 +83,109 @@ export function useVoiceRealtime(agentId, agent) {
 
     // Update session instructions to the agent's response text so the model
     // reads it verbatim when response.create is called.
-    dc.send(JSON.stringify({
-      type: 'session.update',
-      session: {
-        instructions: `Read the following response aloud, word for word, with no additions or changes:\n\n${voiceSummary}`,
-        voice: REALTIME_VOICE,
-        modalities: ['audio', 'text'],
-      },
-    }));
+    dc.send(
+      JSON.stringify({
+        type: 'session.update',
+        session: {
+          instructions: `Read the following response aloud, word for word, with no additions or changes:\n\n${voiceSummary}`,
+          voice: REALTIME_VOICE,
+          modalities: ['audio', 'text'],
+        },
+      })
+    );
     // Trigger audio generation
-    dc.send(JSON.stringify({
-      type: 'response.create',
-      response: { modalities: ['audio', 'text'] },
-    }));
+    dc.send(
+      JSON.stringify({
+        type: 'response.create',
+        response: { modalities: ['audio', 'text'] },
+      })
+    );
   }, [voiceSummary, isActive]);
 
   const teardown = useCallback(() => {
-    dcRef.current?.close();
-    dcRef.current = null;
-    pcRef.current?.close();
-    pcRef.current = null;
-    if (micStreamRef.current) {
-      micStreamRef.current.getTracks().forEach((t) => t.stop());
-      micStreamRef.current = null;
-    }
-    if (remoteAudioRef.current) {
-      remoteAudioRef.current.srcObject = null;
-      remoteAudioRef.current = null;
+    try {
+      if (dcRef.current) {
+        try {
+          dcRef.current.close();
+        } catch (e) {
+          /* ignore */
+        }
+        dcRef.current = null;
+      }
+
+      const pc = pcRef.current;
+      if (pc) {
+        try {
+          const senders = pc.getSenders?.() || [];
+          senders.forEach((s) => {
+            try {
+              if (s.track) {
+                try {
+                  s.track.stop();
+                } catch (e) {
+                  /* ignore */
+                }
+              }
+              if (typeof pc.removeTrack === 'function') {
+                try {
+                  pc.removeTrack(s);
+                } catch (e) {
+                  /* ignore */
+                }
+              }
+            } catch (e) {
+              /* ignore */
+            }
+          });
+        } catch (e) {
+          /* ignore */
+        }
+
+        try {
+          pc.close();
+        } catch (e) {
+          /* ignore */
+        }
+        pcRef.current = null;
+      }
+
+      if (micStreamRef.current) {
+        try {
+          micStreamRef.current.getTracks().forEach((t) => {
+            try {
+              t.stop();
+            } catch (e) {
+              /* ignore */
+            }
+          });
+        } catch (e) {
+          /* ignore */
+        }
+        micStreamRef.current = null;
+      }
+
+      if (remoteAudioRef.current) {
+        try {
+          remoteAudioRef.current.srcObject = null;
+        } catch (e) {
+          /* ignore */
+        }
+        remoteAudioRef.current = null;
+      }
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.warn('[Realtime] teardown error', err);
     }
   }, []);
 
   const handleDataChannelMessage = useCallback(
     (event) => {
       let msg;
-      try { msg = JSON.parse(event.data); } catch { return; }
+      try {
+        msg = JSON.parse(event.data);
+      } catch {
+        return;
+      }
 
       if (msg.type === 'input_audio_buffer.speech_started') {
         setInterimTranscript('●●●');
@@ -153,10 +222,12 @@ export function useVoiceRealtime(agentId, agent) {
         // Reset instructions so the model doesn't keep re-reading the summary
         const dc = dcRef.current;
         if (dc?.readyState === 'open' && msg.type === 'response.done') {
-          dc.send(JSON.stringify({
-            type: 'session.update',
-            session: { instructions: IDLE_INSTRUCTIONS },
-          }));
+          dc.send(
+            JSON.stringify({
+              type: 'session.update',
+              session: { instructions: IDLE_INSTRUCTIONS },
+            })
+          );
         }
       }
 
@@ -187,14 +258,22 @@ export function useVoiceRealtime(agentId, agent) {
   const activate = useCallback(async () => {
     setError(null);
     try {
-      // 1. Ephemeral session token from backend
-      const sessionResp = await fetch(
-        `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SESSION}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      // Check Permissions API to avoid prompting when microphone is blocked
+      try {
+        if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+          const perm = await navigator.permissions.query({ name: 'microphone' });
+          if (perm.state === 'denied') {
+            throw new Error('Microphone access is denied in browser settings');
+          }
         }
-      );
+      } catch (permErr) {
+        // ignore — continue to getUserMedia and let it surface errors
+      }
+      // 1. Ephemeral session token from backend
+      const sessionResp = await fetch(`${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SESSION}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      });
       if (!sessionResp.ok) throw new Error(`Session endpoint returned ${sessionResp.status}`);
       const sessionData = await sessionResp.json();
       const ephemeralToken = sessionData?.client_secret?.value;
@@ -205,9 +284,27 @@ export function useVoiceRealtime(agentId, agent) {
       pcRef.current = pc;
 
       // 3. Mic — OS-level AEC cancels speaker echo
-      const micStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: 24000 },
-      });
+      let micStream;
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            sampleRate: 24000,
+          },
+        });
+      } catch (err) {
+        if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
+          setError(
+            'Microphone permission denied. Please allow microphone access in your browser settings.'
+          );
+        } else {
+          setError(err?.message ?? 'Failed to access microphone');
+        }
+        teardown();
+        throw err;
+      }
       micStreamRef.current = micStream;
       micStream.getTracks().forEach((track) => pc.addTrack(track, micStream));
 
@@ -215,7 +312,9 @@ export function useVoiceRealtime(agentId, agent) {
       const audioEl = new window.Audio();
       audioEl.autoplay = true;
       remoteAudioRef.current = audioEl;
-      pc.ontrack = (e) => { audioEl.srcObject = e.streams[0]; };
+      pc.ontrack = (e) => {
+        audioEl.srcObject = e.streams[0];
+      };
 
       // 5. Data channel for Realtime API events
       const dc = pc.createDataChannel('oai-events');
@@ -224,14 +323,16 @@ export function useVoiceRealtime(agentId, agent) {
       dc.onopen = () => {
         console.log('[Realtime] data channel open');
         // Set initial session config: idle instructions, coral voice
-        dc.send(JSON.stringify({
-          type: 'session.update',
-          session: {
-            instructions: IDLE_INSTRUCTIONS,
-            voice: REALTIME_VOICE,
-            modalities: ['audio', 'text'],
-          },
-        }));
+        dc.send(
+          JSON.stringify({
+            type: 'session.update',
+            session: {
+              instructions: IDLE_INSTRUCTIONS,
+              voice: REALTIME_VOICE,
+              modalities: ['audio', 'text'],
+            },
+          })
+        );
         setIsListening(true);
       };
       dc.onclose = () => {
@@ -242,14 +343,11 @@ export function useVoiceRealtime(agentId, agent) {
       // 6–8. SDP offer/answer
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
-      const sdpResp = await fetch(
-        `https://api.openai.com/v1/realtime?model=${REALTIME_MODEL}`,
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${ephemeralToken}`, 'Content-Type': 'application/sdp' },
-          body: offer.sdp,
-        }
-      );
+      const sdpResp = await fetch(`https://api.openai.com/v1/realtime?model=${REALTIME_MODEL}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${ephemeralToken}`, 'Content-Type': 'application/sdp' },
+        body: offer.sdp,
+      });
       if (!sdpResp.ok) throw new Error(`SDP exchange returned ${sdpResp.status}`);
       const answerSdp = await sdpResp.text();
       await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
@@ -279,7 +377,9 @@ export function useVoiceRealtime(agentId, agent) {
 
   // Clean up on unmount
   useEffect(() => {
-    return () => { teardown(); };
+    return () => {
+      teardown();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

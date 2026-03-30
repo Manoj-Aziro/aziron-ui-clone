@@ -159,10 +159,10 @@ function LandingView({
                   /* ── Normal mic + send controls ── */
                   <>
                     <VoiceMicButton
-                      isActive={false}
-                      isListening={false}
-                      isProcessing={false}
-                      onClick={onVoiceActivate}
+                      isActive={isVoiceActive}
+                      isListening={isVoiceListening}
+                      isProcessing={isVoiceSpeaking}
+                      onClick={isVoiceActive ? onVoiceDeactivate : onVoiceActivate}
                       className="h-10 w-10 sm:h-8 sm:w-8"
                     />
                     <Button

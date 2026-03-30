@@ -415,7 +415,10 @@ export function AgentChatSidebar({
   // Disabled while the session is already active so it doesn't interfere.
   useWakeWord({
     onDetected: voice.activate,
-    disabled: voice.isActive,
+    // Do not enable wake-word listening automatically on mount to avoid
+    // prompting for microphone permission. Users should explicitly enable
+    // wake-word in settings if they want always-on listening.
+    disabled: true,
     onRivalDetected: (name) => {
       const rival = name.charAt(0).toUpperCase() + name.slice(1);
 
@@ -1434,7 +1437,7 @@ export function AgentChatSidebar({
                       className="relative flex justify-center items-center flex-col w-full"
                     >
                       <VoiceOverlay
-                        isOpen={voicePanelOpen}
+                        isOpen={voice.isActive}
                         isListening={voice.isListening}
                         isSpeaking={voice.isSpeaking}
                         transcript={voice.transcript}
@@ -1758,13 +1761,21 @@ export function AgentChatSidebar({
                                   )}
                               </div>
 
-                              {voicePanelOpen ? (
+                              {voicePanelOpen && voice.isActive ? (
                                 <div className="flex items-center gap-2">
                                   <VoiceMicButton
-                                    isActive={true}
+                                    isActive={voice.isActive}
                                     isListening={voice.isListening}
                                     isProcessing={voice.isSpeaking && !voice.isListening}
-                                    onClick={() => {}}
+                                    onClick={() => {
+                                      if (voice.isActive) {
+                                        voice.deactivate();
+                                        setVoicePanelOpen(false);
+                                      } else {
+                                        voice.activate();
+                                        setVoicePanelOpen(true);
+                                      }
+                                    }}
                                   />
                                   <Button
                                     onClick={() => {
@@ -1792,12 +1803,17 @@ export function AgentChatSidebar({
                               ) : (
                                 <div className="flex gap-2">
                                   <VoiceMicButton
-                                    isActive={false}
-                                    isListening={false}
-                                    isProcessing={false}
+                                    isActive={voice.isActive}
+                                    isListening={voice.isListening}
+                                    isProcessing={voice.isSpeaking && !voice.isListening}
                                     onClick={() => {
-                                      voice.activate();
-                                      setVoicePanelOpen(true);
+                                      if (voice.isActive) {
+                                        voice.deactivate();
+                                        setVoicePanelOpen(false);
+                                      } else {
+                                        voice.activate();
+                                        setVoicePanelOpen(true);
+                                      }
                                     }}
                                   />
                                   <FileUploadPreview
