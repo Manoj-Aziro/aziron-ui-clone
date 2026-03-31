@@ -230,10 +230,10 @@ export default function CurrencyRates() {
   }, [selectedMonth, ratesByYearAndMonth]);
 
   const currentYearRates = ratesByYearAndMonth[String(activeYear)] || {};
-  const totalRatesForYear = Object.values(currentYearRates).reduce(
-    (sum, entries) => sum + entries.length,
-    0
-  );
+  // const totalRatesForYear = Object.values(currentYearRates).reduce(
+  //   (sum, entries) => sum + entries.length,
+  //   0
+  // );
   const selectedMonthDisplay = formatMonth(selectedMonth);
 
   const showManageRatesUnauthorizedMessage = () => {
@@ -319,8 +319,7 @@ export default function CurrencyRates() {
       return;
     }
 
-    const prefersStackedLayout = window.innerWidth < 1024; // below lg breakpoint
-    if (prefersStackedLayout && detailPanelRef.current) {
+    if (detailPanelRef.current) {
       detailPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
@@ -330,15 +329,8 @@ export default function CurrencyRates() {
       <header className="space-y-2 flex justify-between items-start">
         <div>
           <h1 className="text-3xl font-semibold text-foreground">{t('page.title')}</h1>
-          <p className="text-muted-foreground">{t('page.subtitle')}</p>
         </div>
         <div className="flex gap-2 items-center">
-          {userIsArAdmin && (
-            <Button variant="outline" onClick={handleCreate}>
-              <Plus className="h-4 w-4 mr-2" />
-              {t('page.addRate')}
-            </Button>
-          )}
           <CsvExportButton data={csvData} filename="currency_rates.csv" />
         </div>
       </header>
@@ -376,52 +368,52 @@ export default function CurrencyRates() {
           </EmptyContent>
         </Empty>
       ) : (
-        <div className="grid gap-4 xl:gap-6 lg:grid-cols-[minmax(320px,_45%),_minmax(0,_55%)] xl:grid-cols-[minmax(380px,_45%),_minmax(0,_55%)]">
-          <div className="rounded-2xl border border-border bg-[radial-gradient(circle_at_top,_hsl(var(--muted)),_hsl(var(--background)))] p-5 text-foreground shadow">
-            <div className="flex items-center justify-between gap-3">
+        <div>
+          <div className="rounded-2xl mb-4 border border-border bg-[radial-gradient(circle_at_top,_hsl(var(--muted)),_hsl(var(--background)))] px-6 py-7 text-foreground shadow">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 text-foreground hover:bg-muted"
+                className="h-8 w-8 rounded-xl border border-border/70 text-foreground hover:bg-muted"
                 onClick={goToPreviousYear}
               >
-                <ChevronLeft className="h-5 w-5" />
+                <ChevronLeft className="h-4 w-4" />
               </Button>
-              <div className="text-center">
-                <p className="text-xs uppercase tracking-[0.4em] text-muted-foreground">
+              <div className="text-center flex-1 min-w-[200px]">
+                {/* <p className="text-[11px] uppercase tracking-[0.4em] text-muted-foreground">
                   {t('calendar.yearLabel', { defaultValue: 'Year' })}
-                </p>
-                <p className="text-3xl font-semibold leading-tight">{activeYear}</p>
-                <p className="text-xs text-muted-foreground">
+                </p> */}
+                <p className="text-2xl font-bold leading-tight tracking-tight">{activeYear}</p>
+                {/* <p className="text-sm text-muted-foreground">
                   {t('calendar.totalRates', {
                     defaultValue: `${totalRatesForYear} rate${totalRatesForYear === 1 ? '' : 's'} tracked`,
                     count: totalRatesForYear,
                   })}
-                </p>
+                </p> */}
               </div>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 text-foreground hover:bg-muted"
+                className="h-8 w-8 rounded-xl border border-border/70 text-foreground hover:bg-muted"
                 onClick={goToNextYear}
               >
-                <ChevronRight className="h-5 w-5" />
+                <ChevronRight className="h-4 w-4" />
               </Button>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {MONTHS.map((month) => {
                 const monthKey = `${activeYear}-${month.value}`;
                 const monthRates = currentYearRates[month.value] || [];
                 const isActive = selectedMonth === monthKey;
                 const hasRates = monthRates.length > 0;
-                const displayRates = monthRates.slice(0, 2);
+                const displayRates = monthRates.slice(0, 4);
                 const remainingCount = monthRates.length - displayRates.length;
 
                 const baseClasses =
-                  'flex min-h-[100px] flex-col justify-between rounded-2xl border px-3 py-3 text-left text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+                  'flex min-h-[120px] flex-col justify-between rounded-2xl border px-4 py-4 text-left text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background';
                 const stateClasses = isActive
                   ? 'border-primary bg-primary/10 text-primary shadow-lg'
                   : hasRates
