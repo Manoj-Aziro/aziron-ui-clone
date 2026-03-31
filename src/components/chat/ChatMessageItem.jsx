@@ -226,7 +226,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
         )}
 
         {/* Message Action Bar - Below abort info */}
-        {shouldShowActions && (isAgentMessage || !isStreaming) && (
+        {shouldShowActions && !isStreaming && (
           <MessageActionBar
             message={message}
             isAgentMessage={isAgentMessage}

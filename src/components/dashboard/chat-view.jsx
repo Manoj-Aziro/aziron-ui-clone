@@ -248,6 +248,7 @@ function ChatView({
               <ChatMessage
                 key={item.id}
                 message={item}
+                isStreaming={conversation.status === 'loading'}
                 vaultKeys={vaultVariables.map((v) => v.key)}
                 onEdit={onEditMessage}
                 onRetry={onRetryMessage}
