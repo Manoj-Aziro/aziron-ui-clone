@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -77,6 +77,8 @@ export default function InvoiceCreate() {
   const [isFinalConfirmationChecked, setIsFinalConfirmationChecked] = useState(false);
   const [conversionRate, setConversionRate] = useState(null);
   const [conversionRateError, setConversionRateError] = useState('');
+  const [isFetchingConversionRate, setIsFetchingConversionRate] = useState(false);
+  const conversionRateCacheRef = useRef({});
   const [usdRevenue, setUsdRevenue] = useState(0);
   const [customerProjects, setCustomerProjects] = useState([]);
   const [customerProjectsLoading, setCustomerProjectsLoading] = useState(false);
@@ -162,65 +164,88 @@ export default function InvoiceCreate() {
     }
   }, [selectedCustomer, watchedValues.currency, form]);
 
-  // Currency conversion effect
+  // Effect 1: Fetch conversion rate ONLY when month or currency changes.
+  // gross_revenue is intentionally excluded — it has no bearing on the rate.
   useEffect(() => {
-    const fetchConversion = async () => {
-      if (watchedValues.invoice_month && watchedValues.currency) {
-        if (watchedValues.currency === 'USD') {
-          setConversionRate(1);
-          setConversionRateError('');
-          const grossRevenue = parseDecimalInputOrZero(
-            watchedValues.gross_revenue,
-            MONEY_INPUT_OPTIONS
-          );
-          setUsdRevenue(grossRevenue);
-          return;
-        }
+    const month = watchedValues.invoice_month;
+    const currency = watchedValues.currency;
 
-        try {
-          setConversionRateError('');
-          const result = await dispatch(
-            fetchCurrencyRate({
-              month: watchedValues.invoice_month,
-              currency: watchedValues.currency,
-            })
-          ).unwrap();
+    if (!month || !currency) {
+      setConversionRate(null);
+      setConversionRateError('');
+      setIsFetchingConversionRate(false);
+      return;
+    }
 
-          if (result.data && result.data.conversion_rate) {
-            setConversionRate(result.data.conversion_rate);
+    if (currency === 'USD') {
+      setConversionRate(1);
+      setConversionRateError('');
+      setIsFetchingConversionRate(false);
+      return;
+    }
 
-            // Calculate USD revenue
-            const grossRevenue = parseDecimalInputOrZero(
-              watchedValues.gross_revenue,
-              MONEY_INPUT_OPTIONS
-            );
-            if (grossRevenue > 0) {
-              const usd = grossRevenue / result.data.conversion_rate;
-              setUsdRevenue(usd);
-            }
-          } else {
-            setConversionRateError(
-              `No conversion rate found for ${watchedValues.currency} in ${watchedValues.invoice_month}`
-            );
-            setConversionRate(null);
-            setUsdRevenue(0);
-          }
-        } catch (err) {
-          setConversionRateError(
-            `Failed to fetch conversion rate: ${err.message || 'Unknown error'}`
-          );
-          setConversionRate(null);
-          setUsdRevenue(0);
-        }
+    const cacheKey = `${currency}-${month}`;
+    const cached = conversionRateCacheRef.current[cacheKey];
+    if (cached !== undefined) {
+      // Already fetched — reuse cached value, no API call needed.
+      if (cached === null) {
+        setConversionRateError(
+          `No conversion rate found for ${currency} in ${month}`
+        );
       } else {
-        setConversionRate(null);
+        setConversionRate(cached);
         setConversionRateError('');
-        setUsdRevenue(0);
       }
-    };
+      setIsFetchingConversionRate(false);
+      return;
+    }
 
-    fetchConversion();
-  }, [watchedValues.invoice_month, watchedValues.currency, watchedValues.gross_revenue, dispatch]);
+    let isActive = true;
+    setIsFetchingConversionRate(true);
+    setConversionRateError('');
+
+    dispatch(fetchCurrencyRate({ month, currency }))
+      .unwrap()
+      .then((result) => {
+        if (!isActive) return;
+        const rate = result?.data?.conversion_rate ?? null;
+        conversionRateCacheRef.current[cacheKey] = rate;
+        if (rate) {
+          setConversionRate(rate);
+        } else {
+          setConversionRate(null);
+          setConversionRateError(
+            `No conversion rate found for ${currency} in ${month}`
+          );
+        }
+      })
+      .catch((err) => {
+        if (!isActive) return;
+        setConversionRate(null);
+        setConversionRateError(`Failed to fetch conversion rate: ${err?.message || err?.error || 'Unknown error'}`);
+      })
+      .finally(() => {
+        if (isActive) setIsFetchingConversionRate(false);
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [dispatch, watchedValues.currency, watchedValues.invoice_month]);
+
+  // Effect 2: Recalculate USD revenue whenever gross_revenue or the cached rate changes.
+  // Pure math — never hits the network.
+  useEffect(() => {
+    const grossRevenue = parseDecimalInputOrZero(
+      watchedValues.gross_revenue,
+      MONEY_INPUT_OPTIONS
+    );
+    if (!grossRevenue || !conversionRate) {
+      setUsdRevenue(0);
+      return;
+    }
+    setUsdRevenue(watchedValues.currency === 'USD' ? grossRevenue : grossRevenue / conversionRate);
+  }, [watchedValues.gross_revenue, watchedValues.currency, conversionRate]);
 
   // Calculate totals
   const calculateTotals = () => {
@@ -289,6 +314,15 @@ export default function InvoiceCreate() {
   const handleNext = async () => {
     const isValid = await validateStep(currentStep);
     if (isValid && currentStep < STEPS.length) {
+      if (currentStep === 2 && (isFetchingConversionRate || conversionRateError)) {
+        toast.error(
+          conversionRateError ||
+            t('create.toast.conversionRateMissing', {
+              defaultValue: 'Conversion rate is not yet available. Please wait.',
+            })
+        );
+        return;
+      }
       const nextStep = currentStep + 1;
       if (nextStep === STEPS.length) {
         setIsFinalConfirmationChecked(false);
@@ -1034,7 +1068,9 @@ export default function InvoiceCreate() {
                   <Button
                     type="button"
                     onClick={handleNext}
-                    disabled={currentStep === 2 && !!conversionRateError}
+                    disabled={
+                      currentStep === 2 && (isFetchingConversionRate || !!conversionRateError)
+                    }
                     title={
                       currentStep === 2 && conversionRateError ? conversionRateError : undefined
                     }
