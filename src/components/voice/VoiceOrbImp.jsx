@@ -11,10 +11,6 @@ export default function VoiceOrbImp({
   isVoiceSpeaking,
   voiceTranscript,
 }) {
-  console.log('voiceState', voiceState);
-  console.log('isVoiceListening', isVoiceListening);
-  console.log('isVoiceSpeaking', isVoiceSpeaking);
-  console.log('voiceTranscript', voiceTranscript);
   return (
     <div
       className="mx-auto w-full max-w-[460px] rounded-[16px] sm:rounded-[18px] px-3 pt-3 pb-2 sm:px-6 sm:pt-4 sm:pb-4 lg:px-8 lg:pt-5"
@@ -63,7 +59,10 @@ export default function VoiceOrbImp({
           <div className="absolute inset-[-20px] rounded-full border border-[#6366f1]/18 sm:inset-[-24px] lg:inset-[-30px]" />
 
           <div className="rounded-full scale-[0.58] sm:scale-[0.84] lg:scale-100 shadow-[0_0_28px_rgba(236,72,153,0.18),0_0_66px_rgba(99,102,241,0.2)]">
-            <VoiceOrb state={voiceState === VS.SENDING ? VS.CONNECTING : voiceState} size={82} />
+            <VoiceOrb
+              state={isVoiceListening ? VS.LISTENING : isVoiceSpeaking ? VS.CONNECTING : null}
+              size={82}
+            />
           </div>
         </div>
       </div>
