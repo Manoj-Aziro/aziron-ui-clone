@@ -194,12 +194,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                       }}
                       aria-label={`Open attachment ${fileAttachment.name || 'file'}`}
                     >
-                      <FilePreviewThumbnail
-                        file={file}
-                        fileObj={fileObj}
-                        onRemove={null}
-                        className="border border-border/40 bg-transparent shadow-sm"
-                      />
+                      <FilePreviewThumbnail file={file} fileObj={fileObj} onRemove={null} />
                     </button>
                   );
                 })}
