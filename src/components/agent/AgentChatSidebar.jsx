@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
 import { AddToKnowledgeHubModal } from '@/components/agent/AddToKnowledgeHubModal';
+import { SaveToKnowledgeHubSection } from '@/components/agent/SaveToKnowledgeHubSection';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
 import FilePreviewThumbnail from '@/components/agent/FilePreviewThumbnail';
@@ -24,7 +25,6 @@ import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
 import ChatMessageItem from '@/components/chat/ChatMessageItem';
 import DocumentViewer from '@/components/document/DocumentViewer';
 import FileUploadPreview from '@/components/file-upload-preview';
-import { StorageIcon } from '@/components/icons/sidebar-icons';
 import { SidebarRight } from '@/components/sidebar-right';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -384,6 +384,13 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   );
   const dragCounterRef = useRef(0);
   const activeRequestRef = useRef(null);
+  const kbSectionRef = useRef(null);
+  const [kbEnabled, setKbEnabled] = useState(false);
+  const [selectedKbFileIds, setSelectedKbFileIds] = useState(new Set());
+  const handleKbEnabledChange = useCallback((enabled) => {
+    setKbEnabled(enabled);
+    if (!enabled) setSelectedKbFileIds(new Set());
+  }, []);
   const autoScrollPausedRef = useRef(false);
   const autoScrollingRef = useRef(false);
   const autoScrollTimeoutRef = useRef(null);
@@ -969,6 +976,9 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
       );
       activeRequestRef.current = request;
     }
+
+    // Fire KB save alongside message dispatch if the toggle is ON
+    kbSectionRef.current?.save();
   };
 
   const handleStopMessage = () => {
@@ -1448,11 +1458,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                     </Panel>
                     <Panel
                       key={uploadedFiles.length === 0 ? 'empty' : 'with-files'}
-                      minSize={uploadedFiles.length > 0 ? '53%' : '25%'}
+                      minSize={uploadedFiles.length > 0 ? '60%' : '25%'}
                       maxSize={'60%'}
                       defaultSize={
                         uploadedFiles.length > 0
-                          ? userResizedFooterSize || '53%'
+                          ? userResizedFooterSize || '60%'
                           : userResizedFooterSize || '25%'
                       }
                       onResize={(size) => {
@@ -1477,7 +1487,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         <div className={cn(classes.footerInner, 'flex flex-col gap-2 h-full')}>
                           {/* File preview - positioned inside footer/chat input area */}
                           {uploadedFiles.length > 0 && (
-                            <div className="w-full flex-shrink-0 pb-3 border-b border-border/40 max-h-[200px] overflow-y-auto">
+                            <div className="w-full flex-shrink-0 pb-3 border-b border-border/40 max-h-[200px] overflow-hidden">
                               <div className="space-y-2">
                                 <div className="flex items-center justify-between sticky top-0 bg-background pb-2 z-10">
                                   <div className="flex items-center gap-2">
@@ -1485,19 +1495,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                       {uploadedFiles.length} file
                                       {uploadedFiles.length > 1 ? 's' : ''}
                                     </span>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => setIsKBHModalOpen(true)}
-                                      className={cn(
-                                        '!h-auto !py-0 !px-1 flex items-center gap-1',
-                                        '!text-xs !font-medium !leading-none'
-                                      )}
-                                      disabled={uploadedFiles.some((f) => f.status === 'uploading')}
-                                    >
-                                      <StorageIcon className="h-3 w-3" />
-                                      Add to Knowledge Hub
-                                    </Button>
                                   </div>
                                   <Button
                                     variant="ghost"
@@ -1517,22 +1514,36 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 </div>
                                 <div className="flex gap-3 overflow-x-auto pb-1">
                                   {uploadedFiles.map((fileObj) => {
-                                    // Get File object from registry
                                     const file = fileObj.fileRefId
                                       ? fileRegistry.get(fileObj.fileRefId)
                                       : null;
-
                                     return (
                                       <FilePreviewThumbnail
                                         key={fileObj.id}
                                         file={file}
                                         fileObj={fileObj}
                                         onRemove={() => handleFileRemove(fileObj.id)}
+                                        showCheckbox={kbEnabled}
+                                        isChecked={selectedKbFileIds.has(fileObj.id)}
+                                        onCheckedChange={(id, checked) =>
+                                          setSelectedKbFileIds((prev) => {
+                                            const next = new Set(prev);
+                                            checked ? next.add(id) : next.delete(id);
+                                            return next;
+                                          })
+                                        }
                                       />
                                     );
                                   })}
                                 </div>
                               </div>
+                              <SaveToKnowledgeHubSection
+                                ref={kbSectionRef}
+                                uploadedFiles={uploadedFiles}
+                                isExpanded={isExpanded}
+                                selectedFileIds={selectedKbFileIds}
+                                onEnabledChange={handleKbEnabledChange}
+                              />
                             </div>
                           )}
 

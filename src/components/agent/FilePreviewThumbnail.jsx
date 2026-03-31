@@ -23,6 +23,9 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
   fileObj,
   onRemove,
   className,
+  showCheckbox,
+  isChecked,
+  onCheckedChange,
 }) {
   const [isHovered, setIsHovered] = useState(false);
 
@@ -120,64 +123,81 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
     // Fallback to icon for DOC and other unsupported file types
     return (
       <div className="flex flex-col items-center justify-center w-full h-full bg-muted">
-        <FileText className="h-6 w-6 text-muted-foreground mb-0.5" strokeWidth={1.5} />
-        <p className="text-[8px] text-muted-foreground px-0.5 text-center truncate max-w-full">
+        <FileText className="h-5 w-5 text-muted-foreground mb-0.5" strokeWidth={1.5} />
+        <p className="text-[7px] text-muted-foreground px-0.5 text-center truncate max-w-full">
           {fileObj.name}
         </p>
         {(previewType === 'doc' || previewType === 'other') && (
-          <p className="text-[7px] text-muted-foreground/70 mt-0.5">No preview</p>
+          <p className="text-[6px] text-muted-foreground/70 mt-0.5">No preview</p>
         )}
       </div>
     );
   };
 
   return (
-    <div
-      className={cn(
-        'relative flex-shrink-0 w-[90px] h-[110px] rounded-md border border-border bg-card overflow-hidden group',
-        className
-      )}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-    >
-      {/* Preview Content */}
-      <div className="w-full h-full flex items-center justify-center">{renderPreview()}</div>
+    <div className={cn('flex-shrink-0 flex flex-col items-center gap-1', className)}>
+      {/* Thumbnail */}
+      <div
+        className="relative w-[72px] h-[86px] rounded-md border border-border bg-card overflow-hidden group"
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
+      >
+        {/* Preview Content */}
+        <div className="w-full h-full flex items-center justify-center">{renderPreview()}</div>
 
-      {/* Overlay with filename and status */}
-      <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-1">
-        <div className="flex items-center gap-1">
-          <div className="flex-1 min-w-0">
-            <p className="text-[9px] text-white font-medium truncate">{fileObj.name}</p>
-            <p className="text-[8px] text-white/70">
-              {(fileObj.size / 1024).toFixed(1)} KB
-              {fileObj.status === 'uploading' && ` • ${fileObj.progress}%`}
-            </p>
+        {/* Overlay with filename and status */}
+        <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-1">
+          <div className="flex items-center gap-1">
+            <div className="flex-1 min-w-0">
+              <p className="text-[8px] text-white font-medium truncate">{fileObj.name}</p>
+              <p className="text-[7px] text-white/70">
+                {(fileObj.size / 1024).toFixed(1)} KB
+                {fileObj.status === 'uploading' && ` • ${fileObj.progress}%`}
+              </p>
+            </div>
+            {getStatusIcon()}
           </div>
-          {getStatusIcon()}
         </div>
+
+        {/* Remove button - shows on hover only when onRemove is provided */}
+        {isHovered && fileObj.status !== 'uploading' && typeof onRemove === 'function' && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="absolute top-1 right-1 h-4 w-4 rounded-full bg-background/80 hover:bg-background opacity-90 hover:opacity-100"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemove();
+            }}
+            aria-label="Remove file"
+          >
+            <X className="h-2.5 w-2.5" />
+          </Button>
+        )}
+
+        {/* Error overlay */}
+        {fileObj.status === 'error' && fileObj.error && (
+          <div className="absolute inset-0 bg-red-500/10 flex items-center justify-center p-1">
+            <p className="text-[7px] text-red-600 text-center">{fileObj.error}</p>
+          </div>
+        )}
       </div>
 
-      {/* Remove button - shows on hover only when onRemove is provided */}
-      {isHovered && fileObj.status !== 'uploading' && typeof onRemove === 'function' && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="absolute top-1 right-1 h-4 w-4 rounded-full bg-background/80 hover:bg-background opacity-90 hover:opacity-100"
-          onClick={(e) => {
-            e.stopPropagation();
-            onRemove();
-          }}
-          aria-label="Remove file"
+      {/* Round checkbox below thumbnail - shown when KB save is enabled */}
+      {showCheckbox && (
+        <button
+          type="button"
+          onClick={() => onCheckedChange?.(fileObj.id, !isChecked)}
+          className={cn(
+            'h-4 w-4 rounded-full border-2 flex items-center justify-center transition-colors flex-shrink-0',
+            isChecked
+              ? 'bg-primary border-primary'
+              : 'border-muted-foreground hover:border-foreground'
+          )}
+          aria-label={isChecked ? 'Deselect file' : 'Select file'}
         >
-          <X className="h-2.5 w-2.5" />
-        </Button>
-      )}
-
-      {/* Error overlay */}
-      {fileObj.status === 'error' && fileObj.error && (
-        <div className="absolute inset-0 bg-red-500/10 flex items-center justify-center p-1">
-          <p className="text-[8px] text-red-600 text-center">{fileObj.error}</p>
-        </div>
+          {isChecked && <Check className="h-2.5 w-2.5 text-primary-foreground" />}
+        </button>
       )}
     </div>
   );
@@ -197,6 +217,9 @@ FilePreviewThumbnail.propTypes = {
   }).isRequired,
   onRemove: PropTypes.func,
   className: PropTypes.string,
+  showCheckbox: PropTypes.bool,
+  isChecked: PropTypes.bool,
+  onCheckedChange: PropTypes.func,
 };
 
 export default FilePreviewThumbnail;
