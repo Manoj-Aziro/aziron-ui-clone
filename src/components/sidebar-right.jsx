@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FlowNodeDetailsSidebar } from './flow-builder/FlowBuilderPanels';
+import { useEffect, useState } from 'react';
 
 export function SidebarRight({
   isExpanded = false,
@@ -32,7 +33,19 @@ export function SidebarRight({
 }) {
   const toggleLabel = isExpanded ? collapseAriaLabel : expandAriaLabel;
   const ToggleIcon = isExpanded ? Minimize2 : Maximize2;
-  const resolvedActiveTab = activeTab || (selectedNode ? 'node' : 'chat');
+
+  // Internal tab state (fallback if not controlled)
+  const [internalTab, setInternalTab] = useState(activeTab ?? (selectedNode ? 'node' : 'chat'));
+
+  // ✅ When selectedNode changes → switch to "node"
+  useEffect(() => {
+    if (selectedNode) {
+      const nextTab = 'node';
+      setInternalTab(nextTab);
+      onActiveTabChange?.(nextTab);
+    }
+  }, [selectedNode]);
+  const resolvedActiveTab = activeTab ?? internalTab;
   return (
     <Sidebar
       collapsible="none"
@@ -46,10 +59,12 @@ export function SidebarRight({
       {showHeader && !floatingCloseIcon && (
         <SidebarHeader className="h-16 flex-shrink-0 border-b border-border/60 px-4 lg:border-sidebar-border">
           <div className="flex h-full items-center justify-between">
-            <div className="flex items-center gap-3">{headerContent}</div>
+            <div className="flex items-center gap-3">
+              {typeof headerContent === 'function' ? headerContent() : headerContent}
+            </div>
 
             <div className="flex items-center gap-2 border-l pl-2">
-              {headerActions}
+              {typeof headerActions === 'function' ? headerActions() : headerActions}
 
               {showExpandToggle && typeof onToggleExpand === 'function' && (
                 <Button
@@ -84,7 +99,10 @@ export function SidebarRight({
       {!showHeader && (selectedNode || showExecuteTab) ? (
         <Tabs
           value={resolvedActiveTab}
-          onValueChange={onActiveTabChange}
+          onValueChange={(val) => {
+            setInternalTab(val);
+            onActiveTabChange?.(val);
+          }}
           className="flex h-full flex-col overflow-hidden"
         >
           <div className="pt-2 flex-shrink-0">
@@ -103,12 +121,14 @@ export function SidebarRight({
                   {executeTabLabel}
                 </TabsTrigger>
               )}
-              <TabsTrigger
-                value="node"
-                className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
-              >
-                Node details
-              </TabsTrigger>
+              {selectedNode && (
+                <TabsTrigger
+                  value="node"
+                  className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+                >
+                  Node Info
+                </TabsTrigger>
+              )}
             </TabsList>
           </div>
           <div className="flex-1 overflow-auto">

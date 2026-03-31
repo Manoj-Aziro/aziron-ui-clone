@@ -607,8 +607,8 @@ function Flows() {
         <div className="flex items-center gap-6">
           {/* Version Popover */}
           {Array.isArray(flowHeaderConfig.versions) &&
-            flowHeaderConfig.versions.length > 0 &&
-            typeof flowHeaderConfig.onVersionChange === 'function' ? (
+          flowHeaderConfig.versions.length > 0 &&
+          typeof flowHeaderConfig.onVersionChange === 'function' ? (
             <Popover>
               <PopoverTrigger asChild>
                 {/* <p>version</p> */}
@@ -705,8 +705,10 @@ function Flows() {
           className={`h-9 w-9 rounded-xl border-border/70 bg-background hover:bg-accent/60 ${isBuilderChatSidebarOpen ? 'border-primary bg-primary text-primary-foreground hover:bg-primary' : ''}`}
           onClick={() => {
             if (isBuilderChatSidebarOpen) {
+              setSelectedNode(null);
               clearAgentSelection();
             } else {
+              setSelectedNode(null);
               flowHeaderConfig.onExecuteFlow();
             }
           }}

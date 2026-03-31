@@ -115,12 +115,6 @@ function FlowBuilderCanvas({
   const [selectedNode, setSelectedNode] = useState(null);
   const [agentSearch, setAgentSearch] = useState('');
 
-  useEffect(() => {
-    if (typeof onSelectedNodeChange === 'function') {
-      onSelectedNodeChange(selectedNode);
-    }
-  }, [selectedNode, onSelectedNodeChange]);
-
   // Use custom hooks for data fetching
   const { agents, isLoading: isLoadingAgents, error: agentError } = useAgents();
   const { toolCategories, isLoading: isLoadingTools, error: toolError } = useDiscoveryTools();
@@ -339,8 +333,9 @@ function FlowBuilderCanvas({
   useEffect(() => {
     if (typeof onSelectedNodeChange === 'function') {
       onSelectedNodeChange(selectedNode);
+      handleExecuteFlow();
     }
-  }, [selectedNode, onSelectedNodeChange]);
+  }, [selectedNode]);
 
   const flowVersionLabel = useMemo(() => {
     if (!flowId) {

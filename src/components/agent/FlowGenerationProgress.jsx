@@ -3,8 +3,8 @@ import PropTypes from 'prop-types';
 import * as AccordionPrimitive from '@radix-ui/react-accordion';
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { cn } from '@/lib/utils';
+import { Button } from '../ui/button';
 
-// Map SSE event actions to human-readable step labels
 const ACTION_LABELS = {
   request_validated: 'Validating request',
   provider_resolved: 'Resolving AI provider',
@@ -27,7 +27,6 @@ const ACTION_LABELS = {
   create_flow_completed: 'Flow created',
 };
 
-// Actions that represent meaningful progress milestones to show as steps
 const MILESTONE_ACTIONS = [
   'request_validated',
   'prompt_rewrite_completed',
@@ -111,7 +110,9 @@ function buildSteps(events) {
     if (action === 'candidate_nodes_selected' && Array.isArray(details?.types)) {
       subtitle = details.types.join(', ');
     } else if (action === 'builder_output_nodes_summarized' && Array.isArray(details?.nodes)) {
-      subtitle = `${details.count} node${details.count !== 1 ? 's' : ''}: ${details.nodes.map((n) => n.name).join(', ')}`;
+      subtitle = `${details.count} node${details.count !== 1 ? 's' : ''}: ${details.nodes
+        .map((n) => n.name)
+        .join(', ')}`;
     } else if (action === 'flow_normalized') {
       subtitle = `${details?.nodes ?? '?'} nodes`;
     } else if (action === 'create_flow_completed') {
@@ -135,7 +136,7 @@ function StepIcon({ isLast, isDone, isFailed, isStreaming }) {
     return (
       <img src={AgentLoadingSvg} alt="" aria-hidden="true" className="h-4 w-4 shrink-0 mt-0.5" />
     );
-  if (isDone || !isLast) return <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0 mt-0.5" />;
+  if (isDone || !isLast) return <CheckCircle2 className="h-4 w-4 text-primary shrink-0 mt-0.5" />;
   return <Circle className="h-4 w-4 text-muted-foreground/40 shrink-0 mt-0.5" />;
 }
 
@@ -164,8 +165,8 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
         <AccordionPrimitive.Header className="flex">
           <AccordionPrimitive.Trigger
             className={cn(
-              'flex items-center gap-2 w-fit py-1.5',
-              'bg-transparent hover:no-underline',
+              'flex items-center gap-2 w-fit py-0 px-2',
+              'bg-transparent hover:no-underline hover:bg-sidebar-accent rounded-xl',
               'text-sm font-medium text-foreground',
               '[&[data-state=open]_.chevron-icon]:rotate-180'
             )}
@@ -175,9 +176,9 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
             ) : isStreaming && !isDone ? (
               <img src={AgentLoadingSvg} alt="" aria-hidden="true" className="h-5 w-5" />
             ) : (
-              <Workflow className="h-5 w-5 text-purple-500 dark:text-purple-400 stroke-[2.5]" />
+              <Workflow className="h-5 w-5 text-primary stroke-[2.5]" />
             )}
-            <div className="py-3 rounded-full flex gap-5 items-center bg-transparent hover:bg-black/5 dark:hover:bg-white/10">
+            <div className="py-3 rounded-full flex gap-5 items-center bg-transparent">
               <span>{headerLabel}</span>
               <ChevronDown className="chevron-icon h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-500 stroke-[2.5]" />
             </div>
@@ -186,7 +187,7 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
 
         <AccordionPrimitive.Content className="overflow-hidden text-sm transition-all duration-500 ease-in-out data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
           <div className="px-0 pt-3 pb-0 animate-in slide-in-from-top-2 duration-500">
-            <div className="ml-9 border-l-2 border-muted-foreground/30 dark:border-muted-foreground/20 pl-4 space-y-3">
+            <div className="ml-4 border-l-2 border-muted-foreground/30 dark:border-muted-foreground/20 pl-4 space-y-3">
               {steps.map((step, i) => {
                 const isLast = i === steps.length - 1;
                 return (
@@ -209,7 +210,6 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
                 );
               })}
 
-              {/* In-progress placeholder when streaming but no milestone yet */}
               {isStreaming && steps.length === 0 && !hasFailed && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <img
@@ -224,7 +224,7 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
             </div>
 
             {hasFailed && failure && (
-              <div className="ml-9 mt-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+              <div className="ml-4 mt-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
                 <div className="flex items-start gap-2">
                   <XCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
                   <div className="min-w-0">
@@ -238,12 +238,11 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
               </div>
             )}
 
-            {/* Final card when flow is created */}
             {isDone && !hasFailed && createdFlow && (
-              <div className="ml-9 mt-4 rounded-lg border border-purple-200 dark:border-purple-900 bg-purple-50 dark:bg-purple-950/30 p-3">
+              <div className="mt-4 rounded-lg border border-border p-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2 min-w-0">
-                    <CheckCircle2 className="h-4 w-4 text-purple-500 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="h-4 w-4 text-primary shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-foreground">
                         {createdFlow.subtitle ?? 'Flow created'}
@@ -252,19 +251,15 @@ export function FlowGenerationProgress({ events = [], isStreaming = false, onExe
                     </div>
                   </div>
                   {typeof onExecute === 'function' && (
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="text-xs font-semibold gap-1.5"
                       onClick={onExecute}
-                      className={cn(
-                        'flex items-center gap-1.5 shrink-0',
-                        'rounded-lg px-3 py-1.5 text-xs font-semibold',
-                        'bg-purple-600 hover:bg-purple-700 text-white',
-                        'transition-colors duration-150'
-                      )}
                     >
-                      <Play className="h-3 w-3 fill-white" />
+                      <Play className="h-3 w-3" />
                       Execute
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
