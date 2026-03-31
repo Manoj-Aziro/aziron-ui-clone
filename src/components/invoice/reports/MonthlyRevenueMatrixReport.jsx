@@ -938,7 +938,7 @@ export function MonthlyRevenueMatrixReport({
         >
           <MultiSelectFilter
             label={t('monthlyMatrix.billingBook')}
-            placeholder={t('monthlyMatrix.selectBillingBooks')}
+            placeholder={t('monthlyMatrix.allBillingBooks')}
             options={billingBookOptions}
             selectedValues={filters.billingBooks}
             searchPlaceholder={t('monthlyMatrix.searchBillingBooks')}
@@ -962,7 +962,7 @@ export function MonthlyRevenueMatrixReport({
 
           <MultiSelectFilter
             label={t('monthlyMatrix.customer')}
-            placeholder={t('monthlyMatrix.selectCustomers')}
+            placeholder={t('monthlyMatrix.allCustomers')}
             options={customerOptions}
             selectedValues={filters.customerIds}
             searchPlaceholder={t('monthlyMatrix.searchCustomers')}
@@ -983,7 +983,7 @@ export function MonthlyRevenueMatrixReport({
           {includeProjectFilter ? (
             <MultiSelectFilter
               label={t('monthlyMatrix.project')}
-              placeholder={t('monthlyMatrix.selectProjects')}
+              placeholder={t('monthlyMatrix.allProjects')}
               options={projectOptions}
               selectedValues={filters.projectIds}
               searchPlaceholder={t('monthlyMatrix.searchProjects')}
