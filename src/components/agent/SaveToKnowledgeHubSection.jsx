@@ -196,39 +196,37 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
   if (uploadedFiles.length === 0) return null;
 
   return (
-    <div className="border-t border-border/40 px-2">
+    <div className="border-t border-border/40 px-2 py-3">
       {/* Toggle + hub selector row */}
-      <div className="flex items-center justify-between gap-2 px-0.5 py-1">
+      <div className="flex items-center justify-between gap-2 px-0.5">
         {/* Left: toggle + label + file count */}
-        <div className="flex flex-col items-center gap-0.5">
-          <div className="flex items-center gap-2">
-            <Switch
-              checked={isEnabled}
-              onCheckedChange={handleToggle}
-              disabled={isUploading}
-              id={toggleId}
-              className={cn(!isExpanded && 'scale-75 origin-left -mr-3')}
-            />
-            <div>
-              <label
-                htmlFor={toggleId}
-                className={cn(
-                  'font-medium cursor-pointer select-none',
-                  isExpanded ? 'text-sm' : 'text-xs'
-                )}
-              >
-                Save to Knowledge Hub
-              </label>
-              {isEnabled && (
-                <p className="text-xs text-muted-foreground">
-                  {selectedFileIds?.size > 0 ? selectedFileIds.size : validFiles.length} file
-                  {(selectedFileIds?.size > 0 ? selectedFileIds.size : validFiles.length) !== 1
-                    ? 's'
-                    : ''}{' '}
-                  will be saved
-                </p>
+        <div className="flex items-center gap-2">
+          <Switch
+            checked={isEnabled}
+            onCheckedChange={handleToggle}
+            disabled={isUploading}
+            id={toggleId}
+            className={cn(!isExpanded && 'scale-75 origin-left -mr-3')}
+          />
+          <div className="flex flex-col">
+            <label
+              htmlFor={toggleId}
+              className={cn(
+                'font-medium cursor-pointer select-none leading-none',
+                isExpanded ? 'text-sm' : 'text-xs'
               )}
-            </div>
+            >
+              Save to Knowledge Hub
+            </label>
+            {isEnabled && (
+              <p className="text-xs text-muted-foreground leading-tight mt-0.5">
+                {selectedFileIds?.size > 0 ? selectedFileIds.size : validFiles.length} file
+                {(selectedFileIds?.size > 0 ? selectedFileIds.size : validFiles.length) !== 1
+                  ? 's'
+                  : ''}{' '}
+                will be saved
+              </p>
+            )}
           </div>
         </div>
 

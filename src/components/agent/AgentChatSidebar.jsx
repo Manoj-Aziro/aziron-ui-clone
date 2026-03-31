@@ -1487,54 +1487,56 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         <div className={cn(classes.footerInner, 'flex flex-col gap-2  h-full')}>
                           {/* File preview - positioned inside footer/chat input area */}
                           {uploadedFiles.length > 0 && (
-                            <div className="w-full flex-shrink-0 border-b border-border/40 max-h-[200px] overflow-hidden">
-                              <div className="space-y-2 px-2 pt-2">
-                                <div className="flex items-center justify-between sticky top-0 bg-background pb-2 z-10">
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-xs font-medium text-muted-foreground">
-                                      {uploadedFiles.length} file
-                                      {uploadedFiles.length > 1 ? 's' : ''}
-                                    </span>
+                            <div className="w-full flex-shrink-0 border-b border-border/40">
+                              <div className="max-h-[200px] overflow-hidden">
+                                <div className="space-y-2 px-2 pt-2">
+                                  <div className="flex items-center justify-between sticky top-0 bg-background pb-2 z-10">
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-xs font-medium text-muted-foreground">
+                                        {uploadedFiles.length} file
+                                        {uploadedFiles.length > 1 ? 's' : ''}
+                                      </span>
+                                    </div>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => {
+                                        dispatch(clearUploadedFiles({ agentId: agent.id }));
+                                        setUserResizedFooterSize(null);
+                                      }}
+                                      className={cn(
+                                        '!h-auto !py-0 !px-1',
+                                        '!text-xs !font-medium !leading-none'
+                                      )}
+                                      disabled={uploadedFiles.some((f) => f.status === 'uploading')}
+                                    >
+                                      Clear all
+                                    </Button>
                                   </div>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => {
-                                      dispatch(clearUploadedFiles({ agentId: agent.id }));
-                                      setUserResizedFooterSize(null);
-                                    }}
-                                    className={cn(
-                                      '!h-auto !py-0 !px-1',
-                                      '!text-xs !font-medium !leading-none'
-                                    )}
-                                    disabled={uploadedFiles.some((f) => f.status === 'uploading')}
-                                  >
-                                    Clear all
-                                  </Button>
-                                </div>
-                                <div className="flex gap-3 overflow-x-auto pb-1">
-                                  {uploadedFiles.map((fileObj) => {
-                                    const file = fileObj.fileRefId
-                                      ? fileRegistry.get(fileObj.fileRefId)
-                                      : null;
-                                    return (
-                                      <FilePreviewThumbnail
-                                        key={fileObj.id}
-                                        file={file}
-                                        fileObj={fileObj}
-                                        onRemove={() => handleFileRemove(fileObj.id)}
-                                        showCheckbox={kbEnabled}
-                                        isChecked={selectedKbFileIds.has(fileObj.id)}
-                                        onCheckedChange={(id, checked) =>
-                                          setSelectedKbFileIds((prev) => {
-                                            const next = new Set(prev);
-                                            checked ? next.add(id) : next.delete(id);
-                                            return next;
-                                          })
-                                        }
-                                      />
-                                    );
-                                  })}
+                                  <div className="flex gap-3 overflow-x-auto pb-1">
+                                    {uploadedFiles.map((fileObj) => {
+                                      const file = fileObj.fileRefId
+                                        ? fileRegistry.get(fileObj.fileRefId)
+                                        : null;
+                                      return (
+                                        <FilePreviewThumbnail
+                                          key={fileObj.id}
+                                          file={file}
+                                          fileObj={fileObj}
+                                          onRemove={() => handleFileRemove(fileObj.id)}
+                                          showCheckbox={kbEnabled}
+                                          isChecked={selectedKbFileIds.has(fileObj.id)}
+                                          onCheckedChange={(id, checked) =>
+                                            setSelectedKbFileIds((prev) => {
+                                              const next = new Set(prev);
+                                              checked ? next.add(id) : next.delete(id);
+                                              return next;
+                                            })
+                                          }
+                                        />
+                                      );
+                                    })}
+                                  </div>
                                 </div>
                               </div>
                               <SaveToKnowledgeHubSection
