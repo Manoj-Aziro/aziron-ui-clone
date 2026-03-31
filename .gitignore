@@ -56,4 +56,4 @@ Thumbs.db
 *.og*
 
 temps/
-dev-dist
+dev-dist/*
