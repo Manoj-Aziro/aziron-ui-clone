@@ -50,8 +50,8 @@ export default function InvoiceDetail() {
   const { currentInvoice: invoice } = useSelector((state) => state.invoice);
   const { payments } = useSelector((state) => state.payment);
   const { creditNotes, loading: creditNotesLoading } = useSelector((state) => state.creditNote);
-  const { customers } = useSelector((state) => state.customer);
-  const { projects } = useSelector((state) => state.project);
+  const { allCustomers } = useSelector((state) => state.customer);
+  const { allProjects } = useSelector((state) => state.project);
 
   const [activeTab, setActiveTab] = useState('overview');
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
@@ -74,15 +74,19 @@ export default function InvoiceDetail() {
 
   // Load customers and projects data
   useEffect(() => {
-    dispatch(fetchCustomers());
-    dispatch(fetchProjects());
+    if (!allCustomers?.length) {
+      dispatch(fetchCustomers());
+    }
+    if (!allProjects?.length) {
+      dispatch(fetchProjects());
+    }
   }, [dispatch]);
 
   const customer =
-    customers.find((c) => c.id === invoice?.customer_id) ?? invoice?.customer ?? null;
-  const project = projects.find((p) => p.id === invoice?.project_id) ?? invoice?.project ?? null;
-  const billingBook = getInvoiceBillingBook(invoice, customers);
-  const teamName = getInvoiceTeamName(invoice, customers);
+    allCustomers.find((c) => c.id === invoice?.customer_id) ?? invoice?.customer ?? null;
+  const project = allProjects.find((p) => p.id === invoice?.project_id) ?? invoice?.project ?? null;
+  const billingBook = getInvoiceBillingBook(invoice, allCustomers);
+  const teamName = getInvoiceTeamName(invoice, allCustomers);
 
   // Get payment allocations for this invoice
   const fetchedInvoicePayments = payments.filter(

@@ -301,13 +301,13 @@ export function SidebarLeft({ data, ...props }) {
             ),
             financeOnly: true,
             items: [
-              {
-                title: t(
-                  'navigation:sidebar.items.invoiceManagement.subitems.dashboard',
-                  'Dashboard'
-                ),
-                url: '/invoices/dashboard',
-              },
+              // {
+              //   title: t(
+              //     'navigation:sidebar.items.invoiceManagement.subitems.dashboard',
+              //     'Dashboard'
+              //   ),
+              //   url: '/invoices/dashboard',
+              // },
               {
                 title: t(
                   'navigation:sidebar.items.invoiceManagement.subitems.customers',

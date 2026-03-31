@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronsUpDown, Search } from 'lucide-react';
 
 import { fetchReceivablesReport } from '@/redux/slices/reportSlice';
-import { fetchCustomers } from '@/redux/slices/customerSlice';
+import { fetchAllCustomers } from '@/redux/slices/customerSlice';
 import { fetchInvoices } from '@/redux/slices/invoiceSlice';
 import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 import { BILLING_BOOK_OPTIONS } from '@/constants';
@@ -279,16 +279,18 @@ export default function ReceivablesReport() {
   const navigate = useNavigate();
   const { t } = useTranslation('invoice-reports');
   const { receivables, loading } = useSelector((state) => state.report);
-  const { customers } = useSelector((state) => state.customer);
+  const { allCustomers } = useSelector((state) => state.customer);
   const { invoices } = useSelector((state) => state.invoice);
   const [draftFilters, setDraftFilters] = useState(createInitialFilters);
   const [appliedFilters, setAppliedFilters] = useState(createInitialFilters);
   const [selectedCurrency, setSelectedCurrency] = useCurrencyPreference('USD');
 
   useEffect(() => {
-    dispatch(fetchCustomers());
+    if (!allCustomers?.length) {
+      dispatch(fetchAllCustomers());
+    }
     dispatch(fetchInvoices({ page: 1, limit: 1000 }));
-  }, [dispatch]);
+  }, [dispatch, allCustomers]);
 
   useEffect(() => {
     dispatch(fetchReceivablesReport(buildReceivablesQueryParams(selectedCurrency, appliedFilters)));
@@ -327,12 +329,12 @@ export default function ReceivablesReport() {
   );
   const customerOptions = useMemo(
     () =>
-      customers.map((customer) => ({
+      allCustomers.map((customer) => ({
         value: customer.id,
         label: customer.name,
         billingBook: resolveCustomerBillingBook(customer),
       })),
-    [customers]
+    [allCustomers]
   );
   const filteredCustomerOptions = useMemo(() => {
     if (draftFilters.billingBooks.length === 0) {
@@ -343,7 +345,7 @@ export default function ReceivablesReport() {
     return customerOptions.filter((customer) => allowedBillingBooks.has(customer.billingBook));
   }, [customerOptions, draftFilters.billingBooks]);
   const billingBookOptions = useMemo(() => {
-    const customerBillingBooks = customers
+    const customerBillingBooks = allCustomers
       .map((customer) => resolveCustomerBillingBook(customer))
       .filter(Boolean);
     const uniqueBillingBooks = Array.from(
@@ -354,7 +356,7 @@ export default function ReceivablesReport() {
       value: billingBook,
       label: billingBook,
     }));
-  }, [customers]);
+  }, [allCustomers]);
   const invoiceIdByNumber = useMemo(() => {
     const map = new Map();
 

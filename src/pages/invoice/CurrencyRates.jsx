@@ -376,7 +376,7 @@ export default function CurrencyRates() {
           </EmptyContent>
         </Empty>
       ) : (
-        <div className="grid gap-4 xl:gap-6 lg:grid-cols-[minmax(320px,_40%),_minmax(0,_60%)] xl:grid-cols-[minmax(380px,_40%),_minmax(0,_60%)]">
+        <div className="grid gap-4 xl:gap-6 lg:grid-cols-[minmax(320px,_45%),_minmax(0,_55%)] xl:grid-cols-[minmax(380px,_45%),_minmax(0,_55%)]">
           <div className="rounded-2xl border border-border bg-[radial-gradient(circle_at_top,_hsl(var(--muted)),_hsl(var(--background)))] p-5 text-foreground shadow">
             <div className="flex items-center justify-between gap-3">
               <Button
