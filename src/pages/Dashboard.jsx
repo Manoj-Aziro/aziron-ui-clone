@@ -363,27 +363,22 @@ export default function Dashboard() {
       activeRequestRef.current.abort();
       activeRequestRef.current = null;
     }
+    setIsSending(false);
   }, []);
 
-  const handleSend = useCallback(
-    async (eventOrMessage) => {
-      // Handle both event objects and direct message strings
-      let messageToSend = inputValue;
-
-      if (typeof eventOrMessage === 'string') {
-        // Called with a message string directly (e.g., from resend)
-        messageToSend = eventOrMessage;
-      } else if (eventOrMessage?.preventDefault) {
-        // Called with an event object
-        eventOrMessage.preventDefault();
+  const submitDashboardMessage = useCallback(
+    async ({ message, voiceMode = false }) => {
+      const trimmed = message?.trim();
+      if (!trimmed) {
+        return;
       }
-
-      const trimmed = messageToSend.trim();
-      if (!trimmed || isSending) {
+      if (!voiceMode && isSending) {
         return;
       }
 
-      setInputValue('');
+      if (!voiceMode) {
+        setInputValue('');
+      }
 
       const targetConversationId = routeConversationId ?? createConversationId();
 
@@ -411,8 +406,9 @@ export default function Dashboard() {
       }
 
       setIsSending(true);
+      let request = null;
       try {
-        const request = dispatch(
+        request = dispatch(
           sendDashboardMessage({
             conversationId: targetConversationId,
             message: trimmed,
@@ -422,18 +418,22 @@ export default function Dashboard() {
             toolCategories: resolvedToolCategories,
             allowedTools: resolvedAllowedTools,
             vaultKeys: allVaults?.map((v) => v.key) || [],
+            voiceMode,
           })
         );
         activeRequestRef.current = request;
         await request;
-        activeRequestRef.current = null;
       } finally {
-        setIsSending(false);
+        if (activeRequestRef.current === request) {
+          activeRequestRef.current = null;
+          setIsSending(false);
+        } else if (!activeRequestRef.current) {
+          setIsSending(false);
+        }
       }
     },
     [
       dispatch,
-      inputValue,
       isSending,
       navigate,
       routeConversationId,
@@ -444,6 +444,36 @@ export default function Dashboard() {
       toolCategories,
       allVaults,
     ]
+  );
+
+  const handleSend = useCallback(
+    async (eventOrMessage) => {
+      let messageToSend = inputValue;
+
+      if (typeof eventOrMessage === 'string') {
+        messageToSend = eventOrMessage;
+      } else if (eventOrMessage?.preventDefault) {
+        eventOrMessage.preventDefault();
+      }
+
+      await submitDashboardMessage({ message: messageToSend, voiceMode: false });
+    },
+    [inputValue, submitDashboardMessage]
+  );
+
+  const handleAbortVoiceTurn = useCallback(() => {
+    if (activeRequestRef.current) {
+      activeRequestRef.current.abort();
+      activeRequestRef.current = null;
+    }
+    setIsSending(false);
+  }, []);
+
+  const handleVoiceTranscript = useCallback(
+    async (text) => {
+      await submitDashboardMessage({ message: text, voiceMode: true });
+    },
+    [submitDashboardMessage]
   );
 
   const handleComposerKeyDown = useCallback(
@@ -459,7 +489,8 @@ export default function Dashboard() {
   // Live voice conversation — WebRTC + Realtime voice for the personal assistant
   const voice = useVoiceDashboard({
     conversationId: routeConversationId ?? null,
-    onSend: handleSend,
+    onUserTranscript: handleVoiceTranscript,
+    onAbortCurrentTurn: handleAbortVoiceTurn,
   });
 
   // Surface voice hook errors to the user via toast

@@ -1,5 +1,6 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
+import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
 import { sendMessage as sendSearchMessage } from '@/services/searchService';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 
@@ -98,13 +99,13 @@ const dashboardChatSlice = createSlice({
           ...conversations[key],
           messages: Array.isArray(conversations[key]?.messages)
             ? conversations[key].messages.map((message) => ({
-              id: message.id ?? generateId(),
-              role: message.role ?? 'assistant',
-              content: message.content ?? '',
-              createdAt: message.createdAt ?? new Date().toISOString(),
-              metadata: message.metadata,
-              error: message.error ?? false,
-            }))
+                id: message.id ?? generateId(),
+                role: message.role ?? 'assistant',
+                content: message.content ?? '',
+                createdAt: message.createdAt ?? new Date().toISOString(),
+                metadata: message.metadata,
+                error: message.error ?? false,
+              }))
             : [],
           status: conversations[key]?.status ?? 'idle',
           error: conversations[key]?.error ?? null,
@@ -336,8 +337,8 @@ const dashboardChatSlice = createSlice({
         const streamingMessageIndex =
           streamingMessageId != null
             ? conversation.messages.findIndex(
-              (message) => message.id === streamingMessageId && message.role === 'assistant'
-            )
+                (message) => message.id === streamingMessageId && message.role === 'assistant'
+              )
             : -1;
 
         if (streamingMessageIndex >= 0) {
@@ -388,6 +389,7 @@ export const sendDashboardMessage = createAsyncThunk(
       maxIterations,
       timeout,
       vaultKeys = null,
+      voiceMode = false,
     },
     thunkAPI
   ) => {
@@ -401,7 +403,8 @@ export const sendDashboardMessage = createAsyncThunk(
 
     // Convert display format (/VARIABLE) to API format ({{VARIABLE}})
     // Only converts valid vault mentions, not URLs or file paths
-    const apiMessage = convertVaultMentions(trimmed, vaultKeys);
+    const rawApiMessage = convertVaultMentions(trimmed, vaultKeys);
+    const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
 
     // displayMessage: what appears in the UI (defaults to trimmed if not provided)
     const uiMessage = displayMessage?.trim() || trimmed;
@@ -441,8 +444,8 @@ export const sendDashboardMessage = createAsyncThunk(
 
     const normalizedToolCategories = Array.isArray(toolCategories)
       ? toolCategories
-        .map((category) => (typeof category === 'string' ? category.trim() : ''))
-        .filter(Boolean)
+          .map((category) => (typeof category === 'string' ? category.trim() : ''))
+          .filter(Boolean)
       : [];
     const normalizedAllowedTools = Array.isArray(allowedTools)
       ? allowedTools.map((tool) => (typeof tool === 'string' ? tool.trim() : '')).filter(Boolean)

@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { joinBackendUrl } from '@/lib/backendUrl';
+import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
 import { sanitizeFileName } from '@/utils';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 
@@ -619,7 +620,8 @@ export const sendAgentMessage = createAsyncThunk(
   ) => {
     try {
       void fileAttachments;
-      const apiMessage = convertVaultMentions(message, vaultKeys);
+      const rawApiMessage = convertVaultMentions(message, vaultKeys);
+      const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
       const state = getState();
       const token = state.auth.token;
       const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
