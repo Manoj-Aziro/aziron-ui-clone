@@ -6,10 +6,10 @@ import { API_ENDPOINTS } from '@/constants';
 // ── VAD constants ────────────────────────────────────────────────────────────
 // Thresholds are adaptive — calibrated to ambient noise on mic open.
 // These multipliers are applied to the measured noise floor.
-const SPEECH_MULTIPLIER = 2.0; // noise floor × 2.0 = speech onset
-const SILENCE_MULTIPLIER = 1.5; // noise floor × 1.5 = back to silence
+const SPEECH_MULTIPLIER = 2.5; // noise floor × 2.0 = speech onset
+const SILENCE_MULTIPLIER = 2.0; // noise floor × 1.5 = back to silence
 const SPEECH_FLOOR = 4;         // absolute minimum noise floor — threshold = SPEECH_FLOOR × SPEECH_MULTIPLIER = 8
-const SPEECH_ONSET_TICKS = 2;  // consecutive ticks above threshold required — prevents single-spike false triggers
+const SPEECH_ONSET_TICKS = 3;  // consecutive ticks above threshold required — prevents single-spike false triggers
 const CALIBRATION_MS = 300;    // short wait — time-domain RMS settles fast
 const SILENCE_DURATION_MS = 1500; // ms of continuous silence before utterance ends
 const MIN_SPEECH_DURATION_MS = 250; // ignore segments shorter than this (clicks, etc.)
@@ -146,9 +146,25 @@ export function useVoiceRecognition() {
       const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       audioCtxRef.current = audioCtx;
       const source = audioCtx.createMediaStreamSource(stream);
+
+      // High-pass filter: removes low-frequency rumble (HVAC, desk vibration) below 80 Hz.
+      const highPass = audioCtx.createBiquadFilter();
+      highPass.type = 'highpass';
+      highPass.frequency.value = 80;
+
+      // Dynamics compressor: evens out volume spikes so VAD thresholds are more stable.
+      const compressor = audioCtx.createDynamicsCompressor();
+      compressor.threshold.value = -24;
+      compressor.knee.value = 10;
+      compressor.ratio.value = 4;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.15;
+
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 2048;
-      source.connect(analyser);
+      source.connect(highPass);
+      highPass.connect(compressor);
+      compressor.connect(analyser);
       analyserRef.current = analyser;
       // Time-domain buffer — measures actual waveform amplitude, not frequency energy.
       // Silence ≈ 0-3, ambient noise ≈ 3-8, speech ≈ 15-60.
@@ -408,7 +424,9 @@ export function useVoiceRecognition() {
       } else if (navigator.mediaDevices?.getUserMedia) {
         // ── MediaRecorder / Whisper fallback ────────────────────────────
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          });
           const mediaRecorder = new MediaRecorder(stream);
           audioChunksRef.current = [];
 

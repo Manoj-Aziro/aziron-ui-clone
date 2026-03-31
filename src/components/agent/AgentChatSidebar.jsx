@@ -34,7 +34,6 @@ import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
 import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
 import { useVoiceRealtime as useVoiceConversation } from '@/hooks/use-voice-realtime';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
-import { VoiceOverlay } from '@/components/voice/VoiceOverlay';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { useVaults } from '@/hooks/useVaults';
@@ -435,6 +434,12 @@ export function AgentChatSidebar({
   const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
   const [optimisticVaults, setOptimisticVaults] = useState([]);
   const { t } = useTranslation('agent-chat', { keyPrefix: 'chatSidebar' });
+
+  useEffect(() => {
+    if (voice?.error) {
+      toast.error(voice.error);
+    }
+  }, [voice?.error]);
 
   useEffect(() => {
     if (activeTab === 'execute' && !showExecuteTab && typeof onActiveTabChange === 'function') {
@@ -1332,6 +1337,7 @@ export function AgentChatSidebar({
 
   const classes = getChatSidebarClasses(isExpanded, previewData, cn);
   const groupedMessages = groupImportantEvents(messages);
+  const isVoiceFocusMode = voicePanelOpen && voice.isActive;
 
   return (
     <Group orientation="horizontal">
@@ -1429,7 +1435,12 @@ export function AgentChatSidebar({
                       {/* /> */}
                       <SidebarContent
                         ref={messagesContainerRef}
-                        className={cn(classes.sidebarContent, 'w-full')}
+                        className={cn(
+                          classes.sidebarContent,
+                          'w-full transition-all duration-200',
+                          isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
+                        )}
+                        aria-hidden={isVoiceFocusMode}
                         onScroll={handleMessagesScroll}
                       >
                         <div className={classes.contentContainer}>
@@ -1534,7 +1545,14 @@ export function AgentChatSidebar({
                       </SidebarContent>
 
                       {(uploadError || fileUploadError) && (
-                        <div className={cn('px-4 pb-2 w-full', isExpanded ? 'lg:px-8' : undefined)}>
+                        <div
+                          className={cn(
+                            'px-4 pb-2 w-full transition-all duration-200',
+                            isExpanded ? 'lg:px-8' : undefined,
+                            isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
+                          )}
+                          aria-hidden={isVoiceFocusMode}
+                        >
                           <div
                             className={cn(
                               'mx-auto w-full max-w-3xl',
@@ -1563,9 +1581,11 @@ export function AgentChatSidebar({
                       {isQuickPromptsMounted && (
                         <div
                           className={cn(
-                            'w-full overflow-hidden transition-[max-height,opacity] duration-200 ease-out motion-reduce:transition-none',
+                            'w-full overflow-hidden transition-[max-height,opacity,filter] duration-200 ease-out motion-reduce:transition-none',
+                            isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35',
                             isQuickPromptsVisible ? 'max-h-48 opacity-100' : 'max-h-0 opacity-0'
                           )}
+                          aria-hidden={isVoiceFocusMode}
                         >
                           <div
                             className={cn(

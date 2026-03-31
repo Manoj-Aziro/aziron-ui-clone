@@ -19,10 +19,28 @@ export function useVoiceDashboard({
   const voiceSummary = useSelector(
     (state) => state.dashboardChat?.conversations?.[resolvedConversationId]?.voiceSummary ?? null
   );
+  const responseAcknowledgementKey = useSelector((state) => {
+    const conversation = state.dashboardChat?.conversations?.[resolvedConversationId] ?? null;
+    if (!conversation) {
+      return 'idle::';
+    }
+
+    const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
+    let lastInboundMessageId = '';
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      if (messages[index]?.role !== 'user') {
+        lastInboundMessageId = messages[index]?.id ?? '';
+        break;
+      }
+    }
+
+    return [conversation.voiceSummary ?? '', lastInboundMessageId].join('::');
+  });
 
   const liveVoice = useLiveVoice({
     conversationKind: 'dashboard',
     voiceSummarySource: voiceSummary,
+    responseAcknowledgementKey,
     onUserTranscript: onUserTranscript ?? onSend,
     onAbortCurrentTurn,
   });

@@ -325,6 +325,15 @@ const dashboardChatSlice = createSlice({
         // If aborted, mark the last user message as aborted
         if (aborted) {
           conversation.status = 'idle';
+          conversation.error = null;
+          conversation.voiceSummary = null;
+
+          if (streamingMessageId != null) {
+            conversation.messages = conversation.messages.filter(
+              (message) => !(message.id === streamingMessageId && message.role === 'assistant')
+            );
+          }
+
           if (conversation.messages.length > 0) {
             const lastMessage = conversation.messages[conversation.messages.length - 1];
             if (lastMessage.role === 'user') {

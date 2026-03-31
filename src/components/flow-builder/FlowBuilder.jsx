@@ -23,7 +23,7 @@ import { useDiscoveryTools } from '@/hooks/useDiscoveryTools';
 import { useVaults } from '@/hooks/useVaults';
 import { useKnowledgeHub } from '@/hooks/useKnowledgeHub';
 import { AddNodeDialog } from './AddNodeDialog';
-import { FlowExecutionSidebar, FlowNodeDetailsSidebar } from './FlowBuilderPanels';
+import { FlowExecutionSidebar } from './FlowBuilderPanels';
 import { FlowExecutionDock } from './FlowExecutionDock';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { defaultEdgeOptions } from './edge-config';
@@ -333,9 +333,8 @@ function FlowBuilderCanvas({
   useEffect(() => {
     if (typeof onSelectedNodeChange === 'function') {
       onSelectedNodeChange(selectedNode);
-      handleExecuteFlow();
     }
-  }, [selectedNode]);
+  }, [onSelectedNodeChange, selectedNode]);
 
   const flowVersionLabel = useMemo(() => {
     if (!flowId) {

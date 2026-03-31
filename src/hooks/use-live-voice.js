@@ -21,6 +21,8 @@ const BARGE_IN_COOLDOWN_MS = 220;
 export function useLiveVoice({
   conversationKind = 'agent',
   voiceSummarySource = null,
+  responseAcknowledgementKey = null,
+  maxPendingUserTurnsBeforeCutoff = 3,
   onUserTranscript,
   onAbortCurrentTurn,
 }) {
@@ -52,6 +54,12 @@ export function useLiveVoice({
   const summaryRetryStateRef = useRef({ summary: null, attempts: 0 });
   const isSpeakingRef = useRef(false);
   const suppressUntilRef = useRef(0);
+  const pendingUserTurnsRef = useRef(0);
+  const deactivateRef = useRef(null);
+
+  useEffect(() => {
+    pendingUserTurnsRef.current = 0;
+  }, [responseAcknowledgementKey]);
 
   const setSpeakingState = useCallback((speaking, { cooldownMs = 0 } = {}) => {
     isSpeakingRef.current = speaking;
@@ -448,6 +456,15 @@ export function useLiveVoice({
         setTranscript(text);
         setInterimTranscript('');
         onUserTranscriptRef.current?.(text);
+
+        pendingUserTurnsRef.current += 1;
+        if (pendingUserTurnsRef.current >= maxPendingUserTurnsBeforeCutoff) {
+          pendingUserTurnsRef.current = 0;
+          deactivateRef.current?.();
+          setError(
+            `Voice input stopped after ${maxPendingUserTurnsBeforeCutoff} messages while waiting for the assistant response.`
+          );
+        }
         return;
       }
 
@@ -455,7 +472,7 @@ export function useLiveVoice({
         console.warn('[LiveVoice] Realtime error event:', message.error);
       }
     },
-    [stopPlayback]
+    [maxPendingUserTurnsBeforeCutoff, stopPlayback]
   );
 
   const activate = useCallback(async () => {
@@ -505,7 +522,7 @@ export function useLiveVoice({
             autoGainControl: false,
             sampleRate: 24000,
             channelCount: 1,
-            latency: 0
+            latency: 0,
           },
         });
       } catch (err) {
@@ -578,7 +595,12 @@ export function useLiveVoice({
     setCurrentSentence('');
     lastPlayedSummaryRef.current = null;
     summaryRetryStateRef.current = { summary: null, attempts: 0 };
+    pendingUserTurnsRef.current = 0;
   }, [teardown]);
+
+  useEffect(() => {
+    deactivateRef.current = deactivate;
+  }, [deactivate]);
 
   useEffect(() => {
     return () => {
@@ -590,7 +612,7 @@ export function useLiveVoice({
     isActive,
     activate,
     deactivate,
-    isListening,
+    isListening: isListening && !isSpeaking,
     isSpeaking,
     transcript,
     interimTranscript,

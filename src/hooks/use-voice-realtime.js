@@ -16,6 +16,23 @@ export function useVoiceRealtime(agentId, agent) {
   const voiceSummary = useSelector(
     (state) => state.chat?.agentChats?.[agentId]?.voiceSummary ?? null
   );
+  const responseAcknowledgementKey = useSelector((state) => {
+    const chatState = state.chat?.agentChats?.[agentId] ?? null;
+    if (!chatState) {
+      return 'idle::';
+    }
+
+    const messages = Array.isArray(chatState.messages) ? chatState.messages : [];
+    let lastInboundMessageId = '';
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      if (messages[index]?.sender === 'agent') {
+        lastInboundMessageId = messages[index]?.id ?? '';
+        break;
+      }
+    }
+
+    return [chatState.voiceSummary ?? '', lastInboundMessageId].join('::');
+  });
 
   const handleUserTranscript = useCallback(
     (text) => {
@@ -47,6 +64,7 @@ export function useVoiceRealtime(agentId, agent) {
   const liveVoice = useLiveVoice({
     conversationKind: 'agent',
     voiceSummarySource: voiceSummary,
+    responseAcknowledgementKey,
     onUserTranscript: handleUserTranscript,
     onAbortCurrentTurn: handleAbortCurrentTurn,
   });

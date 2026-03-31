@@ -1,6 +1,7 @@
 import apiClient from '@/lib/apiClient';
 import { joinBackendUrl } from '@/lib/backendUrl';
 import { API_ENDPOINTS } from '@/constants';
+import { mergeStreamText } from '@/utils/mergeStreamText';
 
 const DEFAULT_SEARCH_PAYLOAD = {
   stream_direct_response: true,
@@ -132,9 +133,7 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
     const chunkPayload = resolveChunkPayload(parsedEvent);
     const delta = resolveDeltaContent(parsedEvent, chunkPayload);
 
-    if (delta) {
-      fullContent += delta;
-    }
+    fullContent = mergeStreamText(fullContent, delta);
 
     messageId = chunkPayload?.id || parsedEvent?.id || messageId;
     model = chunkPayload?.model || parsedEvent?.model || model;

@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { joinBackendUrl } from '@/lib/backendUrl';
 import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
 import { sanitizeFileName } from '@/utils';
+import { mergeStreamText } from '@/utils/mergeStreamText';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 
 import { fileRegistry } from './chat/fileRegistry';
@@ -21,10 +22,10 @@ const FLOW_GENERATION_ENDPOINT = '/api/v1/flows/generate-flow-dynamic';
 const FLOW_GENERATION_PAYLOAD_TEMPLATE = {
   createOnly: true,
   execution_input: {
-    agent_id: '1628e939-cba2-4a83-9c5b-13aaf527d233',
+    agent_id: '092a9a42-ad0e-41ca-a6ae-0ddffec293f9',
   },
   variables: {
-    agent_id: '1628e939-cba2-4a83-9c5b-13aaf527d233',
+    agent_id: '092a9a42-ad0e-41ca-a6ae-0ddffec293f9',
   },
 };
 
@@ -1196,9 +1197,7 @@ export const sendAgentMessage = createAsyncThunk(
                           ? parsed.message
                           : '';
 
-                    if (chunkContent) {
-                      fullResponse += chunkContent;
-                    }
+                    fullResponse = mergeStreamText(fullResponse, chunkContent);
 
                     if (
                       eventType === 'agent_response_complete' ||
@@ -1825,6 +1824,7 @@ const chatSlice = createSlice({
       const { agentId } = action.payload;
       const agentState = ensureAgentState(state, agentId);
       agentState.status = 'idle';
+      agentState.voiceSummary = null;
     },
     setVoiceSummary(state, action) {
       const { agentId, summary } = action.payload;
@@ -1897,6 +1897,7 @@ const chatSlice = createSlice({
 
         agentState.status = 'loading';
         agentState.error = null;
+        agentState.voiceSummary = null;
       })
       .addCase(sendAgentMessage.fulfilled, (state, action) => {
         const { agentId, response, conversationId } = action.payload;
@@ -2000,6 +2001,7 @@ const chatSlice = createSlice({
           agentState.status = 'idle';
           agentState.currentQuery = message || '';
           agentState.currentUploadMessageId = null; // Clear upload tracking
+          agentState.voiceSummary = null;
 
           // Restore uploaded files from snapshot (preserves fileRefIds for preview)
           if (
