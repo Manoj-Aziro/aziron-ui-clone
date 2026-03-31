@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 
 import { useAuth, isFinanceUser } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
+import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
@@ -234,6 +235,7 @@ function App() {
           </Routes>
         </Suspense>
       </BrowserRouter>
+      <PwaInstallPrompt />
       <Toaster closeButton />
     </ErrorBoundary>
   );
