@@ -18,6 +18,7 @@ import ToolSelector from './tool-selector';
 import LoadingMessage from '../LoadingMessage';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 import { VoiceOverlay } from '@/components/voice/VoiceOverlay';
+import VoiceOrbImp, { VS } from '../voice/VoiceOrbImp';
 
 // Walks the messages array and collapses consecutive stream-event messages into
 // grouped accordion items inline. Regular messages (user/assistant) are emitted
@@ -289,80 +290,89 @@ function ChatView({
         </div>
       </div>
 
-      <VoiceOverlay
-        isOpen={isVoiceActive}
-        isListening={isVoiceListening}
-        isSpeaking={isVoiceSpeaking}
-        transcript={voiceTranscript}
-        interimTranscript={voiceInterimTranscript}
-      />
+      {/* <VoiceOverlay */}
+      {/*   isOpen={isVoiceActive} */}
+      {/*   isListening={isVoiceListening} */}
+      {/*   isSpeaking={isVoiceSpeaking} */}
+      {/*   transcript={voiceTranscript} */}
+      {/*   interimTranscript={voiceInterimTranscript} */}
+      {/* /> */}
 
       <div className="sticky bottom-0 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="mx-auto w-full max-w-5xl">
-          <form ref={formRef} onSubmit={onSubmit}>
-            <div className="relative rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm">
-              <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
-                <CustomMentionsEditor
-                  value={inputValue}
-                  onChange={onInputChange}
-                  onKeyDown={handleKeyDown}
-                  placeholder={t('chatPlaceholder')}
-                  className="border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
-                  mentionData={mentionData}
-                  mentionTriggers={['/', '{{']}
-                  menuHeader={t('chatVaultVariables')}
-                  onVaultCreated={onVaultCreated}
-                />
-              </div>
-
-              <div className="mt-4 flex items-center gap-3">
-                <div className="flex flex-1 flex-nowrap items-center gap-3 overflow-x-auto">
-                  <ModelSelector
-                    selectedModel={selectedModel}
-                    onSelectModel={onSelectModel}
-                    modelSections={modelSections}
-                    isLoading={isModelLoading}
-                  />
-
-                  <DatabaseSelector
-                    selectedDatabase={selectedDatabase}
-                    onSelectDatabase={onSelectDatabase}
-                    options={databaseOptions}
-                    isLoading={isDatabaseLoading}
-                  />
-
-                  <ToolSelector
-                    selectedTool={selectedTool}
-                    onSelectTool={onSelectTool}
-                    categories={toolCategories}
-                    isLoading={isToolLoading}
+        <div className="mx-auto w-full max-w-5xl rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm">
+          {!isVoiceActive && (
+            <form ref={formRef} onSubmit={onSubmit}>
+              <div className="relative rounded-2xl">
+                <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
+                  <CustomMentionsEditor
+                    value={inputValue}
+                    onChange={onInputChange}
+                    onKeyDown={handleKeyDown}
+                    placeholder={t('chatPlaceholder')}
+                    className="border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
+                    mentionData={mentionData}
+                    mentionTriggers={['/', '{{']}
+                    menuHeader={t('chatVaultVariables')}
+                    onVaultCreated={onVaultCreated}
                   />
                 </div>
 
-                <VoiceMicButton
-                  isActive={isVoiceActive}
-                  isListening={isVoiceListening}
-                  isProcessing={isVoiceSpeaking && !isVoiceListening}
-                  onClick={handleVoiceToggle}
-                />
+                <div className="mt-4 flex items-center gap-3">
+                  <div className="flex flex-1 flex-nowrap items-center gap-3 overflow-x-auto">
+                    <ModelSelector
+                      selectedModel={selectedModel}
+                      onSelectModel={onSelectModel}
+                      modelSections={modelSections}
+                      isLoading={isModelLoading}
+                    />
 
-                <Button
-                  type={isSubmitting ? 'button' : 'submit'}
-                  onClick={isSubmitting ? onStopMessage : undefined}
-                  variant="primary"
-                  className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
-                  disabled={!isSubmitting && !inputValue.trim()}
-                  aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
-                >
-                  {isSubmitting ? (
-                    <Square className="h-4 w-4" fill="currentColor" />
-                  ) : (
-                    <Send className="h-4 w-4" />
-                  )}
-                </Button>
+                    <DatabaseSelector
+                      selectedDatabase={selectedDatabase}
+                      onSelectDatabase={onSelectDatabase}
+                      options={databaseOptions}
+                      isLoading={isDatabaseLoading}
+                    />
+
+                    <ToolSelector
+                      selectedTool={selectedTool}
+                      onSelectTool={onSelectTool}
+                      categories={toolCategories}
+                      isLoading={isToolLoading}
+                    />
+                  </div>
+
+                  <VoiceMicButton
+                    isActive={isVoiceActive}
+                    isListening={isVoiceListening}
+                    isProcessing={isVoiceSpeaking && !isVoiceListening}
+                    onClick={handleVoiceToggle}
+                  />
+
+                  <Button
+                    type={isSubmitting ? 'button' : 'submit'}
+                    onClick={isSubmitting ? onStopMessage : undefined}
+                    variant="primary"
+                    className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
+                    disabled={!isSubmitting && !inputValue.trim()}
+                    aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
+                  >
+                    {isSubmitting ? (
+                      <Square className="h-4 w-4" fill="currentColor" />
+                    ) : (
+                      <Send className="h-4 w-4" />
+                    )}
+                  </Button>
+                </div>
               </div>
-            </div>
-          </form>
+            </form>
+          )}
+
+          {isVoiceActive && (
+            <VoiceOrbImp
+              voiceState={isVoiceActive ? VS.LISTENING : VS.IDLE}
+              stopVoiceInput={handleVoiceToggle}
+            />
+          )}
         </div>
       </div>
     </div>
