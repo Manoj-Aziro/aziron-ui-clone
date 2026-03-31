@@ -369,8 +369,11 @@ function ChatView({
 
           {isVoiceActive && (
             <VoiceOrbImp
-              voiceState={isVoiceActive ? VS.LISTENING : VS.IDLE}
+              voiceState={isVoiceActive}
               stopVoiceInput={handleVoiceToggle}
+              isVoiceListening={isVoiceListening}
+              isVoiceSpeaking={isVoiceSpeaking}
+              voiceTranscript={voiceTranscript}
             />
           )}
         </div>
