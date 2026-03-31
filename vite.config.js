@@ -66,8 +66,8 @@ export default defineConfig(({ mode }) => {
       react(),
       VitePWA({
         includeAssets: [
-          'pwa-192.png',
-          'pwa-512.png',
+          'logo-192x192.png',
+          'logo-512x512.png',
           'index.html',
           'favicon.ico',
           'logo-fav-icon.png',
