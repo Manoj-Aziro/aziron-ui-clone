@@ -432,6 +432,12 @@ export function MonthlyRevenueMatrixReport({
   const [detailDialogOpen, setDetailDialogOpen] = useState(false);
   const [detailPage, setDetailPage] = useState(1);
   const [detailPageSize, setDetailPageSize] = useState(DEFAULT_DETAIL_PAGE_SIZE);
+  const [detailPaginationMeta, setDetailPaginationMeta] = useState({
+    total: 0,
+    limit: DEFAULT_DETAIL_PAGE_SIZE,
+    totalPages: 0,
+  });
+  const [detailRowData, setDetailRowData] = useState(null);
 
   const isMonthRangeInvalid = useMemo(() => {
     const normalizedStart = normalizeMonthValue(filters.start_month);
@@ -439,8 +445,12 @@ export function MonthlyRevenueMatrixReport({
     return normalizedStart && normalizedEnd && normalizedStart.localeCompare(normalizedEnd) > 0;
   }, [filters.start_month, filters.end_month]);
 
-  const { allCustomers, loading: allCustomerLoading } = useSelector((state) => state.customer);
-  const { allProjects, loading: allProjectLoading } = useSelector((state) => state.project);
+  const { allCustomers, allCustomersLoading } = useSelector(
+    (state) => state.customer
+  );
+  const { allProjects, allProjectsLoading } = useSelector(
+    (state) => state.project
+  );
   const {
     projectTotalRevenue,
     loading: reportLoading,
@@ -467,12 +477,14 @@ export function MonthlyRevenueMatrixReport({
   // Clear any expanded detail state whenever a new report payload is used
   useEffect(() => {
     setDetailRowKey(null);
+    setDetailRowData(null);
     setDetailInvoices([]);
     setDetailError('');
     setDetailMeta({ heading: '', subheading: '' });
     setDetailDialogOpen(false);
     setDetailLoading(false);
     setDetailPage(1);
+    setDetailPaginationMeta({ total: 0, limit: DEFAULT_DETAIL_PAGE_SIZE, totalPages: 0 });
   }, [reportPayload]);
 
   const getAllowedCustomerIdsForBillingBooks = (billingBooks, customerIds) => {
@@ -703,7 +715,7 @@ export function MonthlyRevenueMatrixReport({
     return rowCurrencies[0] || selectedCurrency || '';
   }, [reportRows, responsePayload, selectedCurrency]);
 
-  const loading = reportLoading || allCustomerLoading || (includeProjectFilter && allProjectLoading);
+  const loading = reportLoading || allCustomersLoading || (includeProjectFilter && allProjectsLoading);
 
   const handleApplyFilters = () => {
     setAppliedFilters(resolveMonthRangeFilters(filters, defaultInvoiceMonth));
@@ -734,13 +746,29 @@ export function MonthlyRevenueMatrixReport({
     if (detailDialogOpen && detailRowKey === rowKey && !detailLoading) {
       setDetailDialogOpen(false);
       setDetailRowKey(null);
+      setDetailRowData(null);
       setDetailInvoices([]);
       setDetailError('');
       setDetailMeta({ heading: '', subheading: '' });
+      setDetailPaginationMeta({ total: 0, limit: DEFAULT_DETAIL_PAGE_SIZE, totalPages: 0 });
       return;
     }
 
+    // Validate that we have real entity IDs, not placeholders
     const isCustomerMode = mode === 'customer';
+    const hasValidCustomerId =
+      row.customerId && !row.customerId.startsWith('__unknown_');
+    const hasValidProjectId =
+      !isCustomerMode && row.projectId && !row.projectId.startsWith('__unknown_');
+
+    if (!hasValidCustomerId || (!isCustomerMode && !hasValidProjectId)) {
+      setDetailError(
+        'Cannot view invoices: customer or project information is missing from the report.'
+      );
+      setDetailDialogOpen(true);
+      return;
+    }
+
     const startBoundary = getMonthBoundaryDates(activeFilters.start_month);
     const endBoundary = getMonthBoundaryDates(activeFilters.end_month);
 
@@ -752,10 +780,13 @@ export function MonthlyRevenueMatrixReport({
         : '';
 
     setDetailRowKey(rowKey);
+    setDetailRowData({
+      ...row,
+      isCustomerMode,
+      startBoundary,
+      endBoundary,
+    });
     setDetailDialogOpen(true);
-    setDetailLoading(true);
-    setDetailError('');
-    setDetailInvoices([]);
     setDetailPage(1);
     setDetailMeta({
       heading: isCustomerMode
@@ -763,40 +794,19 @@ export function MonthlyRevenueMatrixReport({
         : `Invoices for ${row.customerName} / ${row.projectName}`,
       subheading: monthRangeLabel ? `Month range: ${monthRangeLabel}` : '',
     });
-
-    try {
-      const params = {
-        customer_id: row.customerId || row.id,
-        date_from: startBoundary.startDate || undefined,
-        date_to: endBoundary.endDate || undefined,
-        page: 1,
-        limit: 1000,
-        sort: '-invoice_date',
-      };
-
-      if (!isCustomerMode && row.projectId) {
-        params.project_id = row.projectId;
-      }
-
-      const response = await invoiceApi.getInvoices(params);
-      const invoices = Array.isArray(response?.data) ? response.data : [];
-      setDetailInvoices(invoices);
-    } catch (error) {
-      setDetailError(getErrorMessage(error, 'Failed to load invoices for the selection'));
-    } finally {
-      setDetailLoading(false);
-    }
   };
 
   const handleDetailDialogOpenChange = (open) => {
     if (!open) {
       setDetailDialogOpen(false);
       setDetailRowKey(null);
+      setDetailRowData(null);
       setDetailInvoices([]);
       setDetailError('');
       setDetailMeta({ heading: '', subheading: '' });
       setDetailLoading(false);
       setDetailPage(1);
+      setDetailPaginationMeta({ total: 0, limit: DEFAULT_DETAIL_PAGE_SIZE, totalPages: 0 });
     }
   };
 
@@ -805,18 +815,85 @@ export function MonthlyRevenueMatrixReport({
     setDetailPage(1);
   };
 
+  // Fetch invoices for the detail modal when row data or pagination params change
   useEffect(() => {
-    if (detailInvoices.length === 0) {
+    if (!detailRowData) {
+      return;
+    }
+
+    // Safety check: don't fetch if IDs are placeholders
+    if (
+      detailRowData.customerId?.startsWith('__unknown_') ||
+      (!detailRowData.isCustomerMode && detailRowData.projectId?.startsWith('__unknown_'))
+    ) {
+      setDetailLoading(false);
+      setDetailError(
+        'Cannot load invoices: customer or project information is incomplete.'
+      );
+      return;
+    }
+
+    const fetchDetailInvoices = async () => {
+      setDetailLoading(true);
+      setDetailError('');
+      setDetailInvoices([]);
+
+      try {
+        const effectivePageSize = detailPageSize || DEFAULT_DETAIL_PAGE_SIZE;
+        const params = {
+          customer_id: detailRowData.customerId,
+          page: detailPage,
+          limit: effectivePageSize,
+          sort: '-invoice_date',
+        };
+
+        if (detailRowData.startBoundary?.startDate) {
+          params.date_from = detailRowData.startBoundary.startDate;
+        }
+
+        if (detailRowData.endBoundary?.endDate) {
+          params.date_to = detailRowData.endBoundary.endDate;
+        }
+
+        if (!detailRowData.isCustomerMode && detailRowData.projectId) {
+          params.project_id = detailRowData.projectId;
+        }
+
+        const response = await invoiceApi.getInvoices(params);
+        const invoices = Array.isArray(response?.data) ? response.data : [];
+        const pagination = response?.pagination || {};
+
+        setDetailInvoices(invoices);
+        setDetailPaginationMeta({
+          total: pagination.total || 0,
+          limit: pagination.limit || effectivePageSize,
+          totalPages:
+            pagination.totalPages ||
+            Math.ceil((pagination.total || 0) / (pagination.limit || effectivePageSize)),
+        });
+      } catch (error) {
+        setDetailError(getErrorMessage(error, 'Failed to load invoices for the selection'));
+        setDetailInvoices([]);
+        setDetailPaginationMeta({ total: 0, limit: DEFAULT_DETAIL_PAGE_SIZE, totalPages: 0 });
+      } finally {
+        setDetailLoading(false);
+      }
+    };
+
+    fetchDetailInvoices();
+  }, [detailRowData, detailPage, detailPageSize]);
+
+  useEffect(() => {
+    if (detailPaginationMeta.total === 0) {
       setDetailPage(1);
       return;
     }
 
     setDetailPage((current) => {
-      const effectivePageSize = detailPageSize || DEFAULT_DETAIL_PAGE_SIZE;
-      const maxPage = Math.max(1, Math.ceil(detailInvoices.length / effectivePageSize));
+      const maxPage = Math.max(1, detailPaginationMeta.totalPages);
       return Math.min(current, maxPage);
     });
-  }, [detailInvoices.length, detailPageSize]);
+  }, [detailPaginationMeta.total, detailPaginationMeta.totalPages]);
 
   const csvData = useMemo(() => {
     if (!Array.isArray(rows) || rows.length === 0) {
@@ -854,19 +931,17 @@ export function MonthlyRevenueMatrixReport({
 
   const detailPagination = useMemo(() => {
     const pageSize = detailPageSize || DEFAULT_DETAIL_PAGE_SIZE;
-    const totalPages = Math.max(1, Math.ceil(detailInvoices.length / pageSize));
+    const totalPages = detailPaginationMeta.totalPages || 1;
     const currentPage = Math.min(detailPage, totalPages);
-    const start = (currentPage - 1) * pageSize;
-    const end = start + pageSize;
 
     return {
       currentPage,
       totalPages,
-      paginatedInvoices: detailInvoices.slice(start, end),
+      paginatedInvoices: detailInvoices,
       pageSize,
-      totalCount: detailInvoices.length,
+      totalCount: detailPaginationMeta.total || 0,
     };
-  }, [detailInvoices, detailPage, detailPageSize]);
+  }, [detailInvoices, detailPage, detailPageSize, detailPaginationMeta]);
 
   const detailRangeStart = detailPagination.totalCount === 0
     ? 0
@@ -1084,6 +1159,8 @@ export function MonthlyRevenueMatrixReport({
                   <TableRow
                     key={row.id}
                     onClick={() => handleRowClick(row)}
+                    role="button"
+                    tabIndex={0}
                     className="cursor-pointer hover:bg-muted/60"
                   >
                     <TableCell className="font-medium">
@@ -1191,11 +1268,11 @@ export function MonthlyRevenueMatrixReport({
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {detailPagination.paginatedInvoices.map((invoice) => {
+                      {detailPagination.paginatedInvoices.map((invoice, index) => {
                         const invoiceId = resolveInvoiceId(invoice);
 
                         return (
-                          <TableRow key={invoice.id || invoice.invoice_number}>
+                          <TableRow key={invoiceId || `invoice-${index}`}>
                             <TableCell className="font-medium">
                               {invoiceId ? (
                                 <button

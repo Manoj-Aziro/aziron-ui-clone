@@ -189,6 +189,8 @@ export default function InvoiceCreate() {
     if (cached !== undefined) {
       // Already fetched — reuse cached value, no API call needed.
       if (cached === null) {
+        setConversionRate(null);
+        setUsdRevenue(0);
         setConversionRateError(
           `No conversion rate found for ${currency} in ${month}`
         );

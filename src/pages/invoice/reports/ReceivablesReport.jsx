@@ -289,8 +289,11 @@ export default function ReceivablesReport() {
     if (!allCustomers?.length) {
       dispatch(fetchAllCustomers());
     }
+  }, [dispatch, allCustomers?.length]);
+
+  useEffect(() => {
     dispatch(fetchInvoices({ page: 1, limit: 1000 }));
-  }, [dispatch, allCustomers]);
+  }, [dispatch]);
 
   useEffect(() => {
     dispatch(fetchReceivablesReport(buildReceivablesQueryParams(selectedCurrency, appliedFilters)));
@@ -510,7 +513,7 @@ export default function ReceivablesReport() {
           <div className="overflow-x-auto">
             <div className="min-w-[900px] md:min-w-[1100px]">
               <div className="grid grid-cols-[minmax(0,2.2fr)_minmax(140px,0.8fr)_minmax(180px,1fr)_minmax(180px,1fr)_minmax(180px,1fr)] gap-4 border-b bg-muted/40 px-4 py-3 text-sm font-medium text-muted-foreground">
-                <div>Customer</div>
+                <div>{t('receivables.customer')}</div>
                 <div className="text-center">{t('receivables.invoiceCount')}</div>
                 <div className="text-center">{t('receivables.oldestInvoice')}</div>
                 <div className="text-right">{t('receivables.outstanding')}</div>

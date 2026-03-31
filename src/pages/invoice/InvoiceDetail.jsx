@@ -10,8 +10,8 @@ import { getErrorMessage } from '@/lib/getErrorMessage';
 import { fetchInvoice } from '@/redux/slices/invoiceSlice';
 import { fetchPayments } from '@/redux/slices/paymentSlice';
 import { fetchCreditNotesByInvoice, deleteCreditNote } from '@/redux/slices/creditNoteSlice';
-import { fetchCustomers } from '@/redux/slices/customerSlice';
-import { fetchProjects } from '@/redux/slices/projectSlice';
+import { fetchAllCustomers } from '@/redux/slices/customerSlice';
+import { fetchAllProjects } from '@/redux/slices/projectSlice';
 import { PaymentRecordDialog } from '@/components/invoice/PaymentRecordDialog';
 import { CreditNoteCreateDialog } from '@/components/invoice/CreditNoteCreateDialog';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -75,12 +75,12 @@ export default function InvoiceDetail() {
   // Load customers and projects data
   useEffect(() => {
     if (!allCustomers?.length) {
-      dispatch(fetchCustomers());
+      dispatch(fetchAllCustomers());
     }
     if (!allProjects?.length) {
-      dispatch(fetchProjects());
+      dispatch(fetchAllProjects());
     }
-  }, [dispatch]);
+  }, [dispatch, allCustomers, allProjects]);
 
   const customer =
     allCustomers.find((c) => c.id === invoice?.customer_id) ?? invoice?.customer ?? null;
