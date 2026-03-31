@@ -1354,7 +1354,10 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 <ChatMessageItem
                                   key={msg.id}
                                   message={msg}
-                                  isStreaming={status === 'streaming'}
+                                  isStreaming={
+                                    (status === 'loading' || status === 'streaming') &&
+                                    index === groupedMessages.length - 1
+                                  }
                                   onDocumentDownload={handleDocumentDownload}
                                   onDocumentPreview={handleDocumentPreview}
                                   onFileAttachmentClick={handleFileAttachmentClick}

@@ -227,7 +227,9 @@ function ChatView({
     <div className="flex h-full min-h-[calc(100vh-4rem)] flex-col">
       <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-          {processMessagesForRender(conversation.messages).map((item) => {
+          {processMessagesForRender(conversation.messages).map((item, index, arr) => {
+            const isLastItem = index === arr.length - 1;
+            const isActivelyStreaming = conversation.status === 'loading' && isLastItem;
             if (item.type && item.type.endsWith('-group')) {
               return (
                 <div
@@ -238,7 +240,7 @@ function ChatView({
                     <ChatStatusAccordion
                       steps={item.eventGroupSteps}
                       eventType={item.eventType}
-                      isStreaming={conversation.status === 'loading'}
+                      isStreaming={isActivelyStreaming}
                     />
                   </div>
                 </div>
@@ -248,7 +250,7 @@ function ChatView({
               <ChatMessage
                 key={item.id}
                 message={item}
-                isStreaming={conversation.status === 'loading'}
+                isStreaming={isActivelyStreaming}
                 vaultKeys={vaultVariables.map((v) => v.key)}
                 onEdit={onEditMessage}
                 onRetry={onRetryMessage}
