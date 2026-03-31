@@ -22,7 +22,6 @@ import {
 import { useAuthUser } from '@/hooks/use-auth';
 import { useVaults } from '@/hooks/useVaults';
 import { useVoiceDashboard } from '@/hooks/use-voice-dashboard';
-import { useWakeWord } from '@/hooks/use-wake-word';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 
@@ -473,53 +472,6 @@ export default function Dashboard() {
       }
     }
   }, [voice?.error]);
-
-  // "Hey Aziron" wake word — activates voice session hands-free.
-  // Disabled only while a voice session is already active so the background
-  // listener doesn't fight with the live mic session.
-  useWakeWord({
-    onDetected: voice.activateVoice,
-    disabled: voice.isVoiceActive,
-    onRivalDetected: (name, fullText) => {
-      const rival = name.charAt(0).toUpperCase() + name.slice(1);
-
-      // Extract actual query by stripping wake prefix + rival name
-      const query = fullText
-        .replace(/^(hey|hi|ok|okay)\s+/i, '')
-        .replace(new RegExp(name, 'gi'), '')
-        .trim();
-
-      // Activate voice session so the response gets spoken aloud via Realtime
-      voice.activateVoice();
-
-      // Send with separate display vs backend message:
-      // - UI shows only the clean query
-      // - Backend gets system context so it responds sarcastically then answers
-      const backendPrompt = query
-        ? `[The user accidentally called "${rival}" instead of you. Open with a short sarcastic quip about that, then answer:] ${query}`
-        : `The user just called "${rival}" instead of you. Give them a short snarky roast about it.`;
-      const displayText = query || `Hey ${rival}... I mean, Aziron`;
-
-      const targetConversationId = routeConversationId ?? createConversationId();
-      if (!routeConversationId) navigate(`/dashboard/${targetConversationId}`, { replace: false });
-
-      const provider =
-        modelSections.find((s) => s.models.includes(selectedModel))?.provider ??
-        modelSections[0]?.provider ??
-        '';
-
-      dispatch(
-        sendDashboardMessage({
-          conversationId: targetConversationId,
-          message: backendPrompt,
-          displayMessage: displayText,
-          provider,
-          model: selectedModel,
-          vaultKeys: allVaults?.map((v) => v.key) || [],
-        })
-      );
-    },
-  });
 
   // Message action handlers for Dashboard chat
   const handleEditMessage = useCallback((message) => {
