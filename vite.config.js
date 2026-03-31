@@ -66,16 +66,19 @@ export default defineConfig(({ mode }) => {
       react(),
       VitePWA({
         includeAssets: [
-          'logo-192x192.png',
-          'logo-512x512.png',
           'index.html',
           'favicon.ico',
           'logo-fav-icon.png',
+          'aziron-icon-192.png',
+          'aziron-icon-512.png',
+          'aziron-favicon-32.png',
+          'aziron-favicon-16.png',
+          'tlogo-192.png',
         ],
         registerType: 'autoUpdate',
         injectRegister: false,
         pwaAssets: {
-          image: 'public/logo-512x512.png',
+          image: 'public/aziron-icon-512.png',
           includeHtmlHeadLinks: false,
           injectThemeColor: false,
         },
@@ -87,17 +90,17 @@ export default defineConfig(({ mode }) => {
           theme_color: '#ffffff',
           icons: [
             {
-              src: 'logo-192x192.png',
+              src: 'aziron-icon-192.png',
               sizes: '192x192',
               type: 'image/png',
             },
             {
-              src: '/logo-512x512.png',
+              src: '/aziron-icon-512.png',
               sizes: '512x512',
               type: 'image/png',
             },
             {
-              src: 'logo-512x512.png',
+              src: 'aziron-icon-512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any maskable',
