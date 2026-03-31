@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { VITAL_EVENTS_GROUPS } from '@/constants';
+import { cn } from '@/lib/utils';
 
 import ChatMessage from './chat-message';
 import DatabaseSelector from './database-selector';
@@ -17,7 +18,6 @@ import { conversationPropType, databaseOptionPropType, toolCategoryPropType } fr
 import ToolSelector from './tool-selector';
 import LoadingMessage from '../LoadingMessage';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
-import { VoiceOverlay } from '@/components/voice/VoiceOverlay';
 import VoiceOrbImp from '../voice/VoiceOrbImp';
 
 // Walks the messages array and collapses consecutive stream-event messages into
@@ -188,7 +188,6 @@ function ChatView({
   isVoiceListening,
   isVoiceSpeaking,
   voiceTranscript,
-  voiceInterimTranscript,
 }) {
   const { t } = useTranslation('dashboard');
   const endRef = useRef(null);
@@ -207,6 +206,7 @@ function ChatView({
   const userMessageCount = conversation.messages.filter(
     (message) => message.role === 'user'
   ).length;
+  const isVoiceFocusMode = isVoiceActive;
 
   useEffect(() => {
     if (conversation.status === 'loading') {
@@ -245,7 +245,13 @@ function ChatView({
 
   return (
     <div className="relative flex h-full min-h-[calc(100vh-4rem)] flex-col">
-      <div className="flex-1 overflow-y-auto px-4 py-6 lg:px-8">
+      <div
+        className={cn(
+          'flex-1 overflow-y-auto px-4 py-6 lg:px-8 transition-all duration-200',
+          isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
+        )}
+        aria-hidden={isVoiceFocusMode}
+      >
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
           {processMessagesForRender(conversation.messages).map((item) => {
             if (item.type && item.type.endsWith('-group')) {
@@ -423,7 +429,6 @@ ChatView.propTypes = {
   isVoiceListening: PropTypes.bool,
   isVoiceSpeaking: PropTypes.bool,
   voiceTranscript: PropTypes.string,
-  voiceInterimTranscript: PropTypes.string,
 };
 
 export default ChatView;
