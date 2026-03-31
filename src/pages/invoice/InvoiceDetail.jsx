@@ -10,8 +10,8 @@ import { getErrorMessage } from '@/lib/getErrorMessage';
 import { fetchInvoice } from '@/redux/slices/invoiceSlice';
 import { fetchPayments } from '@/redux/slices/paymentSlice';
 import { fetchCreditNotesByInvoice, deleteCreditNote } from '@/redux/slices/creditNoteSlice';
-import { fetchCustomers } from '@/redux/slices/customerSlice';
-import { fetchProjects } from '@/redux/slices/projectSlice';
+import { fetchAllCustomers } from '@/redux/slices/customerSlice';
+import { fetchAllProjects } from '@/redux/slices/projectSlice';
 import { PaymentRecordDialog } from '@/components/invoice/PaymentRecordDialog';
 import { CreditNoteCreateDialog } from '@/components/invoice/CreditNoteCreateDialog';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -50,8 +50,8 @@ export default function InvoiceDetail() {
   const { currentInvoice: invoice } = useSelector((state) => state.invoice);
   const { payments } = useSelector((state) => state.payment);
   const { creditNotes, loading: creditNotesLoading } = useSelector((state) => state.creditNote);
-  const { customers } = useSelector((state) => state.customer);
-  const { projects } = useSelector((state) => state.project);
+  const { allCustomers } = useSelector((state) => state.customer);
+  const { allProjects } = useSelector((state) => state.project);
 
   const [activeTab, setActiveTab] = useState('overview');
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
@@ -74,15 +74,19 @@ export default function InvoiceDetail() {
 
   // Load customers and projects data
   useEffect(() => {
-    dispatch(fetchCustomers());
-    dispatch(fetchProjects());
-  }, [dispatch]);
+    if (!allCustomers?.length) {
+      dispatch(fetchAllCustomers());
+    }
+    if (!allProjects?.length) {
+      dispatch(fetchAllProjects());
+    }
+  }, [dispatch, allCustomers, allProjects]);
 
   const customer =
-    customers.find((c) => c.id === invoice?.customer_id) ?? invoice?.customer ?? null;
-  const project = projects.find((p) => p.id === invoice?.project_id) ?? invoice?.project ?? null;
-  const billingBook = getInvoiceBillingBook(invoice, customers);
-  const teamName = getInvoiceTeamName(invoice, customers);
+    allCustomers.find((c) => c.id === invoice?.customer_id) ?? invoice?.customer ?? null;
+  const project = allProjects.find((p) => p.id === invoice?.project_id) ?? invoice?.project ?? null;
+  const billingBook = getInvoiceBillingBook(invoice, allCustomers);
+  const teamName = getInvoiceTeamName(invoice, allCustomers);
 
   // Get payment allocations for this invoice
   const fetchedInvoicePayments = payments.filter(

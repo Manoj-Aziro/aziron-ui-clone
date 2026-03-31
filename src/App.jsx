@@ -28,7 +28,7 @@ const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
 
 // Invoice Management Pages (Admin Only)
-const InvoiceDashboard = lazy(() => import('@/pages/invoice/Dashboard'));
+// const InvoiceDashboard = lazy(() => import('@/pages/invoice/Dashboard'));
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
 const ProjectsPage = lazy(() => import('@/pages/invoice/Projects'));
 const CurrencyRatesPage = lazy(() => import('@/pages/invoice/CurrencyRates'));
@@ -206,6 +206,7 @@ function App() {
                 <Route path="invoices">
                   <Route index element={<Navigate to="/invoices/list" replace />} />
                   {/* <Route path="dashboard" element={<InvoiceDashboard />} /> */}
+                  <Route path="dashboard" element={<Navigate to="/invoices/list" replace />} />
                   <Route path="list" element={<InvoiceListPage />} />
                   <Route path="create" element={<InvoiceCreatePage />} />
                   <Route path=":invoiceId/edit" element={<InvoiceEditPage />} />

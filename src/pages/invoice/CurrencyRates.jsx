@@ -1,18 +1,11 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
-import { Plus, Edit } from 'lucide-react';
+import { Plus, Edit, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
 import { useForm } from 'react-hook-form';
-import {
-  createColumnHelper,
-  flexRender,
-  getCoreRowModel,
-  getSortedRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
 import { toast } from 'sonner';
-import { CURRENCY_RATE_OPTIONS, CURRENCY_CONFIG } from '@/constants';
+import { CURRENCY_RATE_OPTIONS } from '@/constants';
 import { parseDecimalInput, parseDecimalInputOrZero } from '@/lib/decimalInput';
 
 import {
@@ -49,14 +42,6 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
   Empty,
   EmptyHeader,
   EmptyTitle,
@@ -67,8 +52,22 @@ import {
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import CsvExportButton from '@/components/ui/CSVExportButton';
 
-const columnHelper = createColumnHelper();
 const RATE_INPUT_OPTIONS = { maxFractionDigits: 4 };
+
+const MONTHS = [
+  { label: 'Jan', value: '01' },
+  { label: 'Feb', value: '02' },
+  { label: 'Mar', value: '03' },
+  { label: 'Apr', value: '04' },
+  { label: 'May', value: '05' },
+  { label: 'Jun', value: '06' },
+  { label: 'Jul', value: '07' },
+  { label: 'Aug', value: '08' },
+  { label: 'Sep', value: '09' },
+  { label: 'Oct', value: '10' },
+  { label: 'Nov', value: '11' },
+  { label: 'Dec', value: '12' },
+];
 
 const toMonthInputValue = (monthValue) => {
   if (!monthValue) return '';
@@ -106,11 +105,14 @@ export default function CurrencyRates() {
   const { rates, loading, error } = useSelector((state) => state.currency);
   const authUser = useAuthUser();
   const userIsArAdmin = isArAdmin(authUser);
-  const [sorting, setSorting] = useState([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [selectedRate, setSelectedRate] = useState(null);
   const [monthSelection, setMonthSelection] = useState({ month: '', year: '' });
+  const [activeYear, setActiveYear] = useState(() => new Date().getFullYear());
+  const [selectedMonth, setSelectedMonth] = useState('');
+  const [calendarInitialized, setCalendarInitialized] = useState(false);
+  const detailPanelRef = useRef(null);
 
   const form = useForm({
     defaultValues: {
@@ -123,6 +125,47 @@ export default function CurrencyRates() {
   useEffect(() => {
     dispatch(fetchCurrencyRates());
   }, [dispatch]);
+
+  // Initialize the calendar selection when rates first load so the latest month is highlighted by default.
+  useEffect(() => {
+    if (calendarInitialized || !rates?.length) {
+      return;
+    }
+
+    const sortedMonths = rates
+      .map((rate) => toMonthInputValue(rate.month))
+      .filter(Boolean)
+      .sort();
+
+    const latestMonth = sortedMonths[sortedMonths.length - 1];
+
+    if (latestMonth) {
+      const [year] = latestMonth.split('-');
+      setActiveYear(Number(year));
+      setSelectedMonth(latestMonth);
+    } else {
+      const fallbackMonth = `${new Date().getFullYear()}-${String(
+        new Date().getMonth() + 1
+      ).padStart(2, '0')}`;
+      setSelectedMonth(fallbackMonth);
+    }
+
+    setCalendarInitialized(true);
+  }, [rates, calendarInitialized]);
+
+  // Keep the selected month aligned with the currently active year when users navigate the calendar.
+  useEffect(() => {
+    if (!selectedMonth) {
+      return;
+    }
+
+    const [yearPart, monthPart = '01'] = selectedMonth.split('-');
+    if (Number(yearPart) === activeYear) {
+      return;
+    }
+
+    setSelectedMonth(`${activeYear}-${monthPart}`);
+  }, [activeYear, selectedMonth]);
 
   const formatMonth = (month) => {
     if (!month) return 'Unknown';
@@ -159,24 +202,60 @@ export default function CurrencyRates() {
     }));
   }, [rates]);
 
+  const ratesByYearAndMonth = useMemo(() => {
+    return (rates || []).reduce((acc, rate) => {
+      const normalized = toMonthInputValue(rate.month);
+      if (!normalized) {
+        return acc;
+      }
+
+      const [year, month] = normalized.split('-');
+      if (!acc[year]) {
+        acc[year] = {};
+      }
+      if (!acc[year][month]) {
+        acc[year][month] = [];
+      }
+      acc[year][month].push(rate);
+      return acc;
+    }, {});
+  }, [rates]);
+
+  const selectedMonthRates = useMemo(() => {
+    if (!selectedMonth) {
+      return [];
+    }
+    const [year, month] = selectedMonth.split('-');
+    return ratesByYearAndMonth[String(year)]?.[month] || [];
+  }, [selectedMonth, ratesByYearAndMonth]);
+
+  const currentYearRates = ratesByYearAndMonth[String(activeYear)] || {};
+  // const totalRatesForYear = Object.values(currentYearRates).reduce(
+  //   (sum, entries) => sum + entries.length,
+  //   0
+  // );
+  const selectedMonthDisplay = formatMonth(selectedMonth);
+
   const showManageRatesUnauthorizedMessage = () => {
     toast.error(t('messages.unauthorized'));
   };
 
-  const handleCreate = () => {
+  const handleCreate = (preselectedMonth) => {
     if (!userIsArAdmin) {
       showManageRatesUnauthorizedMessage();
       return;
     }
 
+    const normalizedMonth = toMonthInputValue(preselectedMonth);
+
     setIsEditMode(false);
     setSelectedRate(null);
     form.reset({
-      month: '',
+      month: normalizedMonth || '',
       currency_code: 'INR',
       conversion_rate: '',
     });
-    setMonthSelection({ month: '', year: '' });
+    setMonthSelection(parseMonthParts(normalizedMonth));
     setIsDialogOpen(true);
   };
 
@@ -211,10 +290,16 @@ export default function CurrencyRates() {
       };
 
       if (isEditMode) {
+        if (!selectedRate?.id) {
+          toast.error(t('messages.saveError'));
+          return;
+        }
         await dispatch(updateCurrencyRate({ id: selectedRate.id, data: payload })).unwrap();
+        dispatch(fetchCurrencyRates());
         toast.success(t('messages.updateSuccess'));
       } else {
         await dispatch(createCurrencyRate(payload)).unwrap();
+        dispatch(fetchCurrencyRates());
         toast.success(t('messages.createSuccess'));
       }
       setIsDialogOpen(false);
@@ -225,92 +310,27 @@ export default function CurrencyRates() {
     }
   };
 
-  const columns = [
-    columnHelper.accessor('month', {
-      header: t('table.month'),
-      cell: (info) => <span className="font-medium">{formatMonth(info.getValue())}</span>,
-    }),
-    columnHelper.accessor((row) => row.currency_code || row.currency || '-', {
-      id: 'currency_code',
-      header: t('table.currency'),
-      cell: (info) => (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-blue-500 text-white">
-          {info.getValue()}
-        </span>
-      ),
-    }),
-    columnHelper.accessor((row) => row.conversion_rate ?? row.rate ?? 0, {
-      id: 'conversion_rate',
-      header: t('table.exchangeRate'),
-      cell: (info) => {
-        const currency = info.row.original.currency_code || info.row.original.currency || '';
-        const symbol = CURRENCY_CONFIG[currency]?.symbol || currency;
-        const rate = parseDecimalInputOrZero(info.getValue(), RATE_INPUT_OPTIONS).toFixed(2);
-        return (
-          <span className="font-medium">
-            {symbol} {rate}
-          </span>
-        );
-      },
-    }),
-    columnHelper.accessor('updated_by', {
-      header: t('table.updatedBy'),
-      cell: (info) => (
-        <span className="text-muted-foreground">{info.getValue() || t('table.system')}</span>
-      ),
-    }),
-    columnHelper.accessor('updated_at', {
-      header: t('table.lastUpdated'),
-      cell: (info) => (
-        <span className="text-muted-foreground">
-          {info.getValue()
-            ? new Date(info.getValue()).toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-              })
-            : '-'}
-        </span>
-      ),
-    }),
-    ...(userIsArAdmin
-      ? [
-          columnHelper.display({
-            id: 'actions',
-            header: t('table.actions'),
-            cell: (props) => (
-              <Button variant="ghost" size="sm" onClick={() => handleEdit(props.row.original)}>
-                <Edit className="h-4 w-4" />
-              </Button>
-            ),
-          }),
-        ]
-      : []),
-  ];
+  const goToPreviousYear = () => setActiveYear((prev) => prev - 1);
+  const goToNextYear = () => setActiveYear((prev) => prev + 1);
+  const handleMonthCardClick = (monthValue) => {
+    setSelectedMonth(`${activeYear}-${monthValue}`);
 
-  const table = useReactTable({
-    data: rates,
-    columns,
-    state: { sorting },
-    onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-  });
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    if (detailPanelRef.current) {
+      detailPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
       <header className="space-y-2 flex justify-between items-start">
         <div>
           <h1 className="text-3xl font-semibold text-foreground">{t('page.title')}</h1>
-          <p className="text-muted-foreground">{t('page.subtitle')}</p>
         </div>
         <div className="flex gap-2 items-center">
-          {userIsArAdmin && (
-            <Button variant="outline" onClick={handleCreate}>
-              <Plus className="h-4 w-4 mr-2" />
-              {t('page.addRate')}
-            </Button>
-          )}
           <CsvExportButton data={csvData} filename="currency_rates.csv" />
         </div>
       </header>
@@ -341,40 +361,174 @@ export default function CurrencyRates() {
           </EmptyHeader>
           <EmptyContent>
             {userIsArAdmin ? (
-              <Button onClick={handleCreate}>{t('empty.addRate')}</Button>
+              <Button onClick={() => handleCreate()}>{t('empty.addRate')}</Button>
             ) : (
               <p className="text-sm text-muted-foreground">{t('empty.readOnly')}</p>
             )}
           </EmptyContent>
         </Empty>
       ) : (
-        <div className="rounded-md border">
-          <Table>
-            <TableHeader>
-              {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => (
-                    <TableHead key={header.id}>
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <div>
+          <div className="rounded-2xl mb-4 border border-border bg-[radial-gradient(circle_at_top,_hsl(var(--muted)),_hsl(var(--background)))] px-6 py-7 text-foreground shadow">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 rounded-xl border border-border/70 text-foreground hover:bg-muted"
+                onClick={goToPreviousYear}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <div className="text-center flex-1 min-w-[200px]">
+                {/* <p className="text-[11px] uppercase tracking-[0.4em] text-muted-foreground">
+                  {t('calendar.yearLabel', { defaultValue: 'Year' })}
+                </p> */}
+                <p className="text-2xl font-bold leading-tight tracking-tight">{activeYear}</p>
+                {/* <p className="text-sm text-muted-foreground">
+                  {t('calendar.totalRates', {
+                    defaultValue: `${totalRatesForYear} rate${totalRatesForYear === 1 ? '' : 's'} tracked`,
+                    count: totalRatesForYear,
+                  })}
+                </p> */}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 rounded-xl border border-border/70 text-foreground hover:bg-muted"
+                onClick={goToNextYear}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {MONTHS.map((month) => {
+                const monthKey = `${activeYear}-${month.value}`;
+                const monthRates = currentYearRates[month.value] || [];
+                const isActive = selectedMonth === monthKey;
+                const hasRates = monthRates.length > 0;
+                const displayRates = monthRates.slice(0, 4);
+                const remainingCount = monthRates.length - displayRates.length;
+
+                const baseClasses =
+                  'flex min-h-[120px] flex-col justify-between rounded-2xl border px-4 py-4 text-left text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+                const stateClasses = isActive
+                  ? 'border-primary bg-primary/10 text-primary shadow-lg'
+                  : hasRates
+                    ? 'border-border bg-card/80 text-foreground hover:border-primary'
+                    : 'border-dashed border-border text-muted-foreground hover:border-border';
+
+                return (
+                  <button
+                    key={month.value}
+                    type="button"
+                    className={`${baseClasses} ${stateClasses}`}
+                    onClick={() => handleMonthCardClick(month.value)}
+                    aria-pressed={isActive}
+                  >
+                    <div className="text-lg font-semibold leading-tight">{month.label}</div>
+                    {hasRates ? (
+                      <div className="mt-1 flex min-h-[40px] flex-col gap-0.5 text-xs font-medium text-muted-foreground">
+                        {displayRates.map((rate, index) => {
+                          const currency = rate.currency_code || rate.currency || '-';
+                          const value = parseDecimalInputOrZero(
+                            rate.conversion_rate ?? rate.rate ?? 0,
+                            RATE_INPUT_OPTIONS
+                          ).toFixed(2);
+                          return (
+                            <p key={`${currency}-${month.value}-${index}`}>
+                              {value} {currency}
+                            </p>
+                          );
+                        })}
+                        {remainingCount > 0 && <p>+{remainingCount} more</p>}
+                      </div>
+                    ) : (
+                      <p className="mt-1 min-h-[40px] text-xs font-normal text-muted-foreground">
+                        {t('calendar.emptyState', { defaultValue: 'No rate yet' })}
+                      </p>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div ref={detailPanelRef} className="rounded-2xl border bg-card/80 p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                  {t('calendar.selectedMonthLabel', { defaultValue: 'Selected month' })}
+                </p>
+                <h3 className="text-2xl font-semibold text-foreground">{selectedMonthDisplay}</h3>
+              </div>
+              {userIsArAdmin && (
+                <Button variant="outline" size="sm" onClick={() => handleCreate(selectedMonth)}>
+                  <Plus className="mr-2 h-4 w-4" />
+                  {t('page.addRate')}
+                </Button>
+              )}
+            </div>
+
+            <div className="mt-5 space-y-3">
+              {selectedMonthRates.length > 0 ? (
+                selectedMonthRates.map((rate, index) => {
+                  const currency = rate.currency_code || rate.currency || '-';
+                  const value = parseDecimalInputOrZero(
+                    rate.conversion_rate ?? rate.rate ?? 0,
+                    RATE_INPUT_OPTIONS
+                  ).toFixed(2);
+                  const updatedAt = rate.updated_at
+                    ? new Date(rate.updated_at).toLocaleDateString('en-US', {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric',
+                      })
+                    : '-';
+
+                  return (
+                    <div
+                      key={`${currency}-${selectedMonth}-${rate.id ?? index}`}
+                      className="flex items-center justify-between rounded-2xl border bg-card px-4 py-3 shadow-sm"
+                    >
+                      <div className="w-full space-y-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="text-base font-semibold text-foreground">{currency}</p>
+                        </div>
+                        <p className="text-xs text-muted-foreground/80">
+                          {t('table.lastUpdated')}: {updatedAt} · {t('table.updatedBy')}{' '}
+                          {rate.updated_by || t('table.system')}
+                        </p>
+                      </div>
+                      <div className="flex-none w-fit ml-8 text-right">
+                        <p className="text-sm font-semibold text-muted-foreground text-right">
+                          {value} {currency}
+                        </p>
+                      </div>
+                      {userIsArAdmin && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="ml-3 flex-shrink-0"
+                          onClick={() => handleEdit(rate)}
+                        >
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="rounded-2xl border border-dashed border-border/70 bg-muted/40 p-5 text-sm text-muted-foreground">
+                  {t('calendar.noRatesForMonth', {
+                    defaultValue: 'No rates recorded for this month yet.',
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -454,9 +608,9 @@ export default function CurrencyRates() {
                     </Select>
                     {field.value && (
                       <p className="text-sm text-muted-foreground">
-                        {t('dialog.conversionDirection')}{' '}
+                        {t('dialog.conversionDirection', { defaultValue: 'Rate' })}{' '}
                         <span className="font-medium text-foreground">
-                          1 USD = {form.watch('conversion_rate') || '...'} {field.value}
+                          {form.watch('conversion_rate') || '...'} {field.value}
                         </span>
                       </p>
                     )}
