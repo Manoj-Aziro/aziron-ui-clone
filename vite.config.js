@@ -63,8 +63,8 @@ export default defineConfig({
     react(),
     VitePWA({
       includeAssets: [
-        'pwa-192x192.png',
-        'pwa-512x512.png',
+        'pwa-192.png',
+        'pwa-512.png',
         'index.html',
         'favicon.ico',
         'logo-fav-icon.png',
@@ -73,8 +73,9 @@ export default defineConfig({
       injectRegister: false,
 
       pwaAssets: {
-        disabled: false,
-        config: true,
+        image: 'public/pwa-512.png',
+        includeHtmlHeadLinks: false,
+        injectThemeColor: false,
       },
 
       manifest: {
