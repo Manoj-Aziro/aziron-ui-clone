@@ -46,6 +46,14 @@ export function useVoiceRealtime(agentId, agent) {
     return [chatState.voiceSummary ?? '', lastInboundMessageId].join('::');
   });
 
+  // Ref so flushPending can stop live voice without closing the just-dispatched turn.
+  const deactivateLiveVoiceRef = useRef(null);
+  const isCreateFlowChatRef = useRef(agent?.isFlow === true && agent?.flowChatMode === 'create');
+
+  useEffect(() => {
+    isCreateFlowChatRef.current = agent?.isFlow === true && agent?.flowChatMode === 'create';
+  }, [agent]);
+
   const flushPending = useCallback(() => {
     clearTimeout(combineTimerRef.current);
     combineTimerRef.current = null;
@@ -69,6 +77,11 @@ export function useVoiceRealtime(agentId, agent) {
         voiceMode: true,
       })
     );
+
+    // On create-flow screen voice talkback is not supported — stop mic after send.
+    if (isCreateFlowChatRef.current) {
+      deactivateLiveVoiceRef.current?.();
+    }
   }, [dispatch, agentId]);
 
   const handleUserTranscript = useCallback(
@@ -125,6 +138,10 @@ export function useVoiceRealtime(agentId, agent) {
       dispatch(setVoiceSummary({ agentId, summary: null }));
     }
   }, [agentId, deactivateLiveVoice, dispatch, handleAbortCurrentTurn]);
+
+  useEffect(() => {
+    deactivateLiveVoiceRef.current = deactivateLiveVoice;
+  }, [deactivateLiveVoice]);
 
   return {
     ...liveVoiceState,

@@ -90,13 +90,15 @@ function LandingView({
       {/* /> */}
 
       <div className="relative z-10 flex w-full max-w-4xl flex-col items-center gap-4 text-center">
-        <div className="space-y-4">
-          <img src={azironGroupedLogo} alt="Aziron logo" className="h-[100px] w-[100px] mx-auto" />
+        {!isVoiceActive && (
+          <div className="space-y-4">
+            <img src={azironGroupedLogo} alt="Aziron logo" className="h-[100px] w-[100px] mx-auto" />
 
-          <h1 className="text-3xl text-foreground">
-            {fullName ? t('landingGreeting', { name: fullName }) : t('landingGreetingDefault')}
-          </h1>
-        </div>
+            <h1 className="text-3xl text-foreground">
+              {fullName ? t('landingGreeting', { name: fullName }) : t('landingGreetingDefault')}
+            </h1>
+          </div>
+        )}
         <div className="rounded-2xl gradient-border-ring bg-background/50 w-full max-w-2xl backdrop-blur-sm focus-within:ring-1 focus-within:ring-ring">
           {!isVoiceActive && (
             <form onSubmit={onSubmit} className="w-full max-w-2xl">
@@ -204,6 +206,7 @@ function LandingView({
               isVoiceListening={isVoiceListening}
               isVoiceSpeaking={isVoiceSpeaking}
               voiceTranscript={voiceTranscript}
+              voiceInterimTranscript={voiceInterimTranscript}
             />
           )}
         </div>

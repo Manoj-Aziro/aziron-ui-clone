@@ -17,6 +17,34 @@ const getAuthHeaders = () => {
 
 const TTS_ECHO_COOLDOWN_MS = 1500;
 const BARGE_IN_COOLDOWN_MS = 220;
+const SILENT_AUDIO_DATA_URI =
+  'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=';
+
+const isLikelyIosDevice = () => {
+  if (typeof navigator === 'undefined') {
+    return false;
+  }
+
+  const ua = navigator.userAgent || '';
+  const platform = navigator.platform || '';
+  const maxTouchPoints = navigator.maxTouchPoints || 0;
+
+  return /iPad|iPhone|iPod/i.test(ua) || (platform === 'MacIntel' && maxTouchPoints > 1);
+};
+
+const canUseStreamingTtsPlayback = (response) => {
+  if (typeof window === 'undefined' || isLikelyIosDevice()) {
+    return false;
+  }
+
+  return Boolean(
+    typeof window.MediaSource !== 'undefined' &&
+    typeof window.MediaSource.isTypeSupported === 'function' &&
+    window.MediaSource.isTypeSupported('audio/mpeg') &&
+    response?.body &&
+    typeof response.body.getReader === 'function'
+  );
+};
 
 export function useLiveVoice({
   conversationKind = 'agent',
@@ -50,12 +78,63 @@ export function useLiveVoice({
   const activeTtsAbortRef = useRef(null);
   const activeAudioRef = useRef(null);
   const activeAudioUrlRef = useRef(null);
+  const playbackAudioRef = useRef(null);
   const lastPlayedSummaryRef = useRef(null);
   const summaryRetryStateRef = useRef({ summary: null, attempts: 0 });
   const isSpeakingRef = useRef(false);
   const suppressUntilRef = useRef(0);
   const pendingUserTurnsRef = useRef(0);
   const deactivateRef = useRef(null);
+
+  const ensurePlaybackAudio = useCallback(() => {
+    if (typeof window === 'undefined' || typeof window.Audio === 'undefined') {
+      return null;
+    }
+
+    let audio = playbackAudioRef.current;
+    if (!audio) {
+      audio = new window.Audio();
+      audio.preload = 'auto';
+      audio.playsInline = true;
+      audio.setAttribute('playsinline', '');
+      audio.setAttribute('webkit-playsinline', '');
+      playbackAudioRef.current = audio;
+    }
+
+    return audio;
+  }, []);
+
+  const unlockPlaybackAudio = useCallback(async () => {
+    const audio = ensurePlaybackAudio();
+    if (!audio) {
+      return;
+    }
+
+    try {
+      audio.muted = true;
+      audio.src = SILENT_AUDIO_DATA_URI;
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        await playPromise;
+      }
+      audio.pause();
+      audio.currentTime = 0;
+    } catch {
+      // Best effort only. Playback may still work on browsers that don't need unlocking.
+    } finally {
+      audio.muted = false;
+      audio.onended = null;
+      audio.onerror = null;
+      if (audio.src === SILENT_AUDIO_DATA_URI) {
+        audio.removeAttribute('src');
+        try {
+          audio.load();
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }, [ensurePlaybackAudio]);
 
   useEffect(() => {
     pendingUserTurnsRef.current = 0;
@@ -82,6 +161,8 @@ export function useLiveVoice({
 
       if (activeAudioRef.current) {
         try {
+          activeAudioRef.current.onended = null;
+          activeAudioRef.current.onerror = null;
           activeAudioRef.current.pause();
         } catch {
           /* ignore */
@@ -186,175 +267,21 @@ export function useLiveVoice({
           throw new Error(`TTS returned ${response.status}`);
         }
 
-        const canStreamMse =
-          typeof window.MediaSource !== 'undefined' &&
-          response.body &&
-          typeof response.body.getReader === 'function';
-
-        if (canStreamMse) {
-          // Stream MP3 chunks into MediaSource so playback can start as soon as
-          // the first bytes arrive, instead of waiting for full-file download.
-          await new Promise((resolve, reject) => {
-            const mediaSource = new window.MediaSource();
-            const audio = new window.Audio();
-            const audioUrl = URL.createObjectURL(mediaSource);
-            let reader = null;
-            let settled = false;
-            let sourceBuffer = null;
-            let playbackStarted = false;
-
-            activeAudioRef.current = audio;
-            activeAudioUrlRef.current = audioUrl;
-            audio.src = audioUrl;
-
-            const cleanup = () => {
-              audio.onended = null;
-              audio.onerror = null;
-            };
-
-            const finish = () => {
-              if (settled) return;
-              settled = true;
-              cleanup();
-              resolve();
-            };
-
-            const fail = (err) => {
-              if (settled) return;
-              settled = true;
-              cleanup();
-              reject(err);
-            };
-
-            const endStream = () => {
-              try {
-                if (mediaSource.readyState === 'open') {
-                  mediaSource.endOfStream();
-                }
-              } catch {
-                /* ignore */
-              }
-            };
-
-            const pump = async () => {
-              if (!reader || settled) return;
-
-              if (cancelled || controller.signal.aborted) {
-                try {
-                  await reader.cancel();
-                } catch {
-                  /* ignore */
-                }
-                endStream();
-                finish();
-                return;
-              }
-
-              let packet;
-              try {
-                packet = await reader.read();
-              } catch (err) {
-                fail(err);
-                return;
-              }
-
-              const { done, value } = packet;
-              if (done) {
-                if (sourceBuffer?.updating) {
-                  sourceBuffer.addEventListener(
-                    'updateend',
-                    () => {
-                      endStream();
-                    },
-                    { once: true }
-                  );
-                } else {
-                  endStream();
-                }
-                return;
-              }
-
-              const appendChunk = () => {
-                if (settled || !sourceBuffer) return;
-                try {
-                  sourceBuffer.appendBuffer(value);
-                } catch (err) {
-                  fail(err);
-                  return;
-                }
-
-                sourceBuffer.addEventListener(
-                  'updateend',
-                  () => {
-                    if (!playbackStarted) {
-                      playbackStarted = true;
-                      const playPromise = audio.play();
-                      if (playPromise && typeof playPromise.then === 'function') {
-                        playPromise.catch((err) => fail(err));
-                      }
-                    }
-                    pump();
-                  },
-                  { once: true }
-                );
-              };
-
-              if (sourceBuffer?.updating) {
-                sourceBuffer.addEventListener('updateend', appendChunk, { once: true });
-              } else {
-                appendChunk();
-              }
-            };
-
-            mediaSource.addEventListener(
-              'sourceopen',
-              () => {
-                try {
-                  sourceBuffer = mediaSource.addSourceBuffer('audio/mpeg');
-                } catch {
-                  fail(new Error('MSE: cannot add audio/mpeg source buffer'));
-                  return;
-                }
-
-                reader = response.body.getReader();
-                pump();
-              },
-              { once: true }
-            );
-
-            controller.signal.addEventListener(
-              'abort',
-              () => {
-                if (settled) return;
-                try {
-                  reader?.cancel();
-                } catch {
-                  /* ignore */
-                }
-                endStream();
-                finish();
-              },
-              { once: true }
-            );
-
-            audio.onended = () => {
-              finish();
-            };
-            audio.onerror = () => {
-              fail(new Error('Audio playback error'));
-            };
-          });
-        } else {
-          // Fallback for environments without MSE support.
-          const blob = await response.blob();
+        const playBufferedAudio = async (blob) => {
           if (cancelled || controller.signal.aborted) {
             return;
           }
 
           const url = URL.createObjectURL(blob);
-          const audio = new window.Audio(url);
+          const audio = ensurePlaybackAudio();
+          if (!audio) {
+            URL.revokeObjectURL(url);
+            throw new Error('Audio playback is not supported in this browser');
+          }
+
           activeAudioRef.current = audio;
           activeAudioUrlRef.current = url;
+          audio.src = url;
 
           await new Promise((resolve, reject) => {
             audio.onended = resolve;
@@ -364,6 +291,183 @@ export function useLiveVoice({
               playPromise.catch(reject);
             }
           });
+        };
+
+        let didStartStreamingPlayback = false;
+        const canStreamMse = canUseStreamingTtsPlayback(response);
+        const streamingResponse = canStreamMse ? response.clone() : null;
+
+        if (streamingResponse) {
+          // Stream MP3 chunks into MediaSource so playback can start as soon as
+          // the first bytes arrive, instead of waiting for full-file download.
+          try {
+            await new Promise((resolve, reject) => {
+              const audio = ensurePlaybackAudio();
+              if (!audio) {
+                reject(new Error('Audio playback is not supported in this browser'));
+                return;
+              }
+
+              const mediaSource = new window.MediaSource();
+              const audioUrl = URL.createObjectURL(mediaSource);
+              let reader = null;
+              let settled = false;
+              let sourceBuffer = null;
+              let playbackStarted = false;
+
+              activeAudioRef.current = audio;
+              activeAudioUrlRef.current = audioUrl;
+              audio.src = audioUrl;
+
+              const cleanup = () => {
+                audio.onended = null;
+                audio.onerror = null;
+              };
+
+              const finish = () => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                resolve();
+              };
+
+              const fail = (err) => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                reject(err);
+              };
+
+              const endStream = () => {
+                try {
+                  if (mediaSource.readyState === 'open') {
+                    mediaSource.endOfStream();
+                  }
+                } catch {
+                  /* ignore */
+                }
+              };
+
+              const pump = async () => {
+                if (!reader || settled) return;
+
+                if (cancelled || controller.signal.aborted) {
+                  try {
+                    await reader.cancel();
+                  } catch {
+                    /* ignore */
+                  }
+                  endStream();
+                  finish();
+                  return;
+                }
+
+                let packet;
+                try {
+                  packet = await reader.read();
+                } catch (err) {
+                  fail(err);
+                  return;
+                }
+
+                const { done, value } = packet;
+                if (done) {
+                  if (sourceBuffer?.updating) {
+                    sourceBuffer.addEventListener(
+                      'updateend',
+                      () => {
+                        endStream();
+                      },
+                      { once: true }
+                    );
+                  } else {
+                    endStream();
+                  }
+                  return;
+                }
+
+                const appendChunk = () => {
+                  if (settled || !sourceBuffer) return;
+                  try {
+                    sourceBuffer.appendBuffer(value);
+                  } catch (err) {
+                    fail(err);
+                    return;
+                  }
+
+                  sourceBuffer.addEventListener(
+                    'updateend',
+                    () => {
+                      if (!playbackStarted) {
+                        playbackStarted = true;
+                        const playPromise = audio.play();
+                        if (playPromise && typeof playPromise.then === 'function') {
+                          playPromise.catch((err) => fail(err));
+                        }
+                      }
+                      pump();
+                    },
+                    { once: true }
+                  );
+                };
+
+                if (sourceBuffer?.updating) {
+                  sourceBuffer.addEventListener('updateend', appendChunk, { once: true });
+                } else {
+                  appendChunk();
+                }
+              };
+
+              mediaSource.addEventListener(
+                'sourceopen',
+                () => {
+                  try {
+                    sourceBuffer = mediaSource.addSourceBuffer('audio/mpeg');
+                  } catch {
+                    fail(new Error('MSE: cannot add audio/mpeg source buffer'));
+                    return;
+                  }
+
+                  reader = streamingResponse.body.getReader();
+                  pump();
+                },
+                { once: true }
+              );
+
+              controller.signal.addEventListener(
+                'abort',
+                () => {
+                  if (settled) return;
+                  try {
+                    reader?.cancel();
+                  } catch {
+                    /* ignore */
+                  }
+                  endStream();
+                  finish();
+                },
+                { once: true }
+              );
+
+              audio.onended = () => {
+                finish();
+              };
+              audio.onerror = () => {
+                fail(new Error('Audio playback error'));
+              };
+            });
+            didStartStreamingPlayback = true;
+          } catch (streamErr) {
+            console.warn(
+              '[LiveVoice] Streaming TTS playback failed, falling back to buffered audio:',
+              streamErr
+            );
+          }
+        }
+
+        if (!didStartStreamingPlayback) {
+          const blob = await response.blob();
+          await playBufferedAudio(blob);
         }
 
         if (cancelled || controller.signal.aborted) {
@@ -401,6 +505,7 @@ export function useLiveVoice({
     };
   }, [
     conversationKind,
+    ensurePlaybackAudio,
     isActive,
     setSpeakingState,
     stopPlayback,
@@ -479,6 +584,8 @@ export function useLiveVoice({
     setError(null);
 
     try {
+      await unlockPlaybackAudio();
+
       if (navigator.permissions && typeof navigator.permissions.query === 'function') {
         try {
           const permission = await navigator.permissions.query({ name: 'microphone' });
@@ -583,7 +690,7 @@ export function useLiveVoice({
       setIsActive(false);
       setIsListening(false);
     }
-  }, [conversationKind, handleDataChannelMessage, teardown]);
+  }, [conversationKind, handleDataChannelMessage, teardown, unlockPlaybackAudio]);
 
   const deactivate = useCallback(() => {
     teardown();
@@ -605,6 +712,16 @@ export function useLiveVoice({
   useEffect(() => {
     return () => {
       teardown();
+      if (playbackAudioRef.current) {
+        try {
+          playbackAudioRef.current.pause();
+          playbackAudioRef.current.removeAttribute('src');
+          playbackAudioRef.current.load();
+        } catch {
+          /* ignore */
+        }
+        playbackAudioRef.current = null;
+      }
     };
   }, [teardown]);
 

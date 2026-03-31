@@ -188,6 +188,7 @@ function ChatView({
   isVoiceListening,
   isVoiceSpeaking,
   voiceTranscript,
+  voiceInterimTranscript,
 }) {
   const { t } = useTranslation('dashboard');
   const endRef = useRef(null);
@@ -380,6 +381,7 @@ function ChatView({
               isVoiceListening={isVoiceListening}
               isVoiceSpeaking={isVoiceSpeaking}
               voiceTranscript={voiceTranscript}
+              voiceInterimTranscript={voiceInterimTranscript}
             />
           )}
         </div>

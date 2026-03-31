@@ -10,6 +10,7 @@ export default function VoiceOrbImp({
   isVoiceListening,
   isVoiceSpeaking,
   voiceTranscript,
+  voiceInterimTranscript,
 }) {
   return (
     <div
@@ -25,20 +26,9 @@ export default function VoiceOrbImp({
       {/* Transcript */}
       <div className="text-center">
         <p
-          className="
-            mx-auto max-w-[380px] overflow-hidden
-            text-[12px] leading-[1.45]
-            text-white/96 font-medium
-            @sm:text-[13px] @sm:leading-[1.5]
-            @lg:text-[15px] @lg:leading-[1.55]
-          "
-          style={{
-            display: '-webkit-box',
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: 'vertical',
-          }}
+          className="mx-auto max-w-[380px] text-[12px] font-medium leading-[1.45] text-white/96 sm:text-[13px] sm:leading-[1.5] lg:text-[15px] lg:leading-[1.55]"
         >
-          {voiceTranscript}
+          {voiceTranscript || voiceInterimTranscript}
         </p>
       </div>
 
