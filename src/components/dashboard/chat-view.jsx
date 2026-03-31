@@ -18,7 +18,7 @@ import ToolSelector from './tool-selector';
 import LoadingMessage from '../LoadingMessage';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 import { VoiceOverlay } from '@/components/voice/VoiceOverlay';
-import VoiceOrbImp, { VS } from '../voice/VoiceOrbImp';
+import VoiceOrbImp from '../voice/VoiceOrbImp';
 
 // Walks the messages array and collapses consecutive stream-event messages into
 // grouped accordion items inline. Regular messages (user/assistant) are emitted
