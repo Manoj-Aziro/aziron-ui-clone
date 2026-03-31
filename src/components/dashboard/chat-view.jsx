@@ -305,7 +305,7 @@ function ChatView({
       {/* /> */}
 
       <div className="sticky bottom-0 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="mx-auto w-full max-w-5xl rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm">
+        <div className="mx-auto w-full max-w-5xl rounded-2xl border border-border bg-background/50 p-4 backdrop-blur-sm @container">
           {!isVoiceActive && (
             <form ref={formRef} onSubmit={onSubmit}>
               <div className="relative rounded-2xl">

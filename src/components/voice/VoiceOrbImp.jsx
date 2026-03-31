@@ -13,23 +13,25 @@ export default function VoiceOrbImp({
 }) {
   return (
     <div
-      className="mx-auto w-full max-w-[460px] rounded-[16px] sm:rounded-[18px] px-3 pt-3 pb-2 sm:px-6 sm:pt-4 sm:pb-4 lg:px-8 lg:pt-5"
+      className="
+        mx-auto w-full max-w-[460px]
+        rounded-[16px] px-3 pt-3 pb-2
+        [container-type:inline-size]
+        @sm:rounded-[18px] @sm:px-6 @sm:pt-4 @sm:pb-4
+        @lg:px-8 @lg:pt-5
+      "
       style={{ animation: 'voiceReferenceFade .24s ease-out' }}
     >
-      {/* {voiceState === VS.LISTENING && ( */}
-      {/*   <div className="mb-2 flex justify-center"> */}
-      {/*     <span */}
-      {/*       className="text-[11px] sm:text-[12px] font-medium tracking-[0.02em] text-[#c4b5fd] drop-shadow-[0_0_10px_rgba(196,181,253,.28)] dark:text-white/80" */}
-      {/*       style={{ animation: 'voiceListeningFade 2.2s ease-in-out infinite' }} */}
-      {/*     > */}
-      {/*       Listening... */}
-      {/*     </span> */}
-      {/*   </div> */}
-      {/* )} */}
-
+      {/* Transcript */}
       <div className="text-center">
         <p
-          className="mx-auto max-w-[380px] overflow-hidden text-[12px] font-medium leading-[1.45] text-white/96 sm:text-[13px] sm:leading-[1.5] lg:text-[15px] lg:leading-[1.55]"
+          className="
+            mx-auto max-w-[380px] overflow-hidden
+            text-[12px] leading-[1.45]
+            text-white/96 font-medium
+            @sm:text-[13px] @sm:leading-[1.5]
+            @lg:text-[15px] @lg:leading-[1.55]
+          "
           style={{
             display: '-webkit-box',
             WebkitLineClamp: 2,
@@ -40,8 +42,17 @@ export default function VoiceOrbImp({
         </p>
       </div>
 
-      <div className="relative mt-4 sm:mt-6 flex items-center justify-center">
-        <div className="absolute inset-x-[-18px] top-1/2 -translate-y-1/2 sm:inset-x-[-56px] lg:inset-x-[-92px]">
+      {/* Wave + Orb */}
+      <div className="relative mt-4 flex items-center justify-center @sm:mt-6">
+        {/* Wave container */}
+        <div
+          className="
+            absolute top-1/2 -translate-y-1/2
+            inset-x-[-18px]
+            @sm:inset-x-[-56px]
+            @lg:inset-x-[-92px]
+          "
+        >
           <div className="relative">
             <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-white/20" />
             <div className="opacity-95">
@@ -50,15 +61,39 @@ export default function VoiceOrbImp({
           </div>
         </div>
 
+        {/* Orb */}
         <div className="relative z-10">
+          {/* Inner animated ring */}
           <div
-            className="absolute inset-[-12px] rounded-full border border-[#8b5cf6]/28 sm:inset-[-14px] lg:inset-[-18px]"
+            className="
+              absolute rounded-full border border-[#8b5cf6]/28
+              inset-[-12px]
+              @sm:inset-[-14px]
+              @lg:inset-[-18px]
+            "
             style={{ animation: 'voiceReferenceRing 2.8s ease-in-out infinite' }}
           />
 
-          <div className="absolute inset-[-20px] rounded-full border border-[#6366f1]/18 sm:inset-[-24px] lg:inset-[-30px]" />
+          {/* Outer ring */}
+          <div
+            className="
+              absolute rounded-full border border-[#6366f1]/18
+              inset-[-20px]
+              @sm:inset-[-24px]
+              @lg:inset-[-30px]
+            "
+          />
 
-          <div className="rounded-full scale-[0.58] sm:scale-[0.84] lg:scale-100 shadow-[0_0_28px_rgba(236,72,153,0.18),0_0_66px_rgba(99,102,241,0.2)]">
+          {/* Orb scale */}
+          <div
+            className="
+              rounded-full
+              scale-[0.58]
+              @sm:scale-[0.84]
+              @lg:scale-100
+              shadow-[0_0_28px_rgba(236,72,153,0.18),0_0_66px_rgba(99,102,241,0.2)]
+            "
+          >
             <VoiceOrb
               state={isVoiceListening ? VS.LISTENING : isVoiceSpeaking ? VS.CONNECTING : null}
               size={82}
@@ -67,16 +102,19 @@ export default function VoiceOrbImp({
         </div>
       </div>
 
-      <div className="mt-2 sm:mt-4 flex justify-center">
+      {/* Stop Button */}
+      <div className="mt-2 flex justify-center @sm:mt-4">
         <Button
           onClick={stopVoiceInput}
           aria-label="Stop voice mode"
           variant="outline"
           size="sm"
-          className="flex items-center gap-1 z-10 backdrop-blur-md rounded-full bg-opacity-5"
+          className="
+            flex items-center gap-1 z-10
+            backdrop-blur-md rounded-full bg-opacity-5
+          "
         >
           <Square size={14} className="fill-current" />
-
           <span>Stop</span>
         </Button>
       </div>
