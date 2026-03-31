@@ -71,9 +71,8 @@ export default defineConfig({
       ],
       registerType: 'autoUpdate',
       injectRegister: false,
-
       pwaAssets: {
-        image: 'public/pwa-512.png',
+        image: 'public/logo-512x512.png',
         includeHtmlHeadLinks: false,
         injectThemeColor: false,
       },
