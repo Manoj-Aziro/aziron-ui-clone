@@ -1484,11 +1484,11 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                         onDragOver={handleDragOver}
                         onDrop={handleDrop}
                       >
-                        <div className={cn(classes.footerInner, 'flex flex-col gap-2 h-full')}>
+                        <div className={cn(classes.footerInner, 'flex flex-col gap-2  h-full')}>
                           {/* File preview - positioned inside footer/chat input area */}
                           {uploadedFiles.length > 0 && (
-                            <div className="w-full flex-shrink-0 pb-3 border-b border-border/40 max-h-[200px] overflow-hidden">
-                              <div className="space-y-2">
+                            <div className="w-full flex-shrink-0 border-b border-border/40 max-h-[200px] overflow-hidden">
+                              <div className="space-y-2 px-2 pt-2">
                                 <div className="flex items-center justify-between sticky top-0 bg-background pb-2 z-10">
                                   <div className="flex items-center gap-2">
                                     <span className="text-xs font-medium text-muted-foreground">
@@ -1548,7 +1548,7 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                           )}
 
                           <div className="flex flex-col h-full overflow-hidden">
-                            <div className="flex-1 overflow-y-auto">
+                            <div className="flex-1 overflow-y-auto pt-1">
                               <CustomMentionsEditor
                                 ref={textareaRef}
                                 value={message}

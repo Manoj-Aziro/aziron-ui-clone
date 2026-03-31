@@ -351,7 +351,7 @@ export function getChatSidebarClasses(isExpanded, shouldShowPreviewPanel, cn) {
       isExpanded && 'px-2'
     ),
     footer: cn(
-      'border-t border-b border-l border-r border-border/60 rounded-lg lg:border-sidebar-border m-2'
+      'border-t border-b border-l border-r p-0 border-border/60 rounded-lg lg:border-sidebar-border m-2'
     ),
     footerInner: cn(
       'relative flex items-stretch gap-2 mx-auto w-full max-w-5xl h-full',

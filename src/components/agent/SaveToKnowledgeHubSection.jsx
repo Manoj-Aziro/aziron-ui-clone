@@ -196,11 +196,11 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
   if (uploadedFiles.length === 0) return null;
 
   return (
-    <div className="border-t border-border/40">
+    <div className="border-t border-border/40 px-2">
       {/* Toggle + hub selector row */}
-      <div className="flex items-center justify-between gap-4 px-0.5 py-1">
+      <div className="flex items-center justify-between gap-2 px-0.5 py-1">
         {/* Left: toggle + label + file count */}
-        <div className="flex flex-col gap-0.5">
+        <div className="flex flex-col items-center gap-0.5">
           <div className="flex items-center gap-2">
             <Switch
               checked={isEnabled}
@@ -241,7 +241,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
                   type="button"
                   disabled={isUploading}
                   className={cn(
-                    'flex items-center gap-2 rounded-md border border-border px-3 py-1.5 justify-between',
+                    'flex items-center gap-1 rounded-md border border-border px-2.5 py-1.5 justify-between',
                     isExpanded ? 'text-sm min-w-[170px]' : 'text-xs min-w-[140px]',
                     'bg-background hover:bg-accent transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isUploading && 'opacity-50 cursor-not-allowed'
