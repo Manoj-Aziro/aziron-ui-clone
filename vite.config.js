@@ -66,16 +66,14 @@ export default defineConfig(({ mode }) => {
       react(),
       VitePWA({
         includeAssets: [
-          'logo-192x192.png',
-          'logo-512x512.png',
           'index.html',
           'favicon.ico',
           'logo-fav-icon.png',
           'aziron-icon-192.png',
           'aziron-icon-512.png',
-          'aziron-apple-touch-icon.png',
           'aziron-favicon-32.png',
           'aziron-favicon-16.png',
+          'tlogo-192.png',
         ],
         registerType: 'autoUpdate',
         injectRegister: false,
