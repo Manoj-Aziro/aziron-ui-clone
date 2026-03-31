@@ -13,7 +13,9 @@ import store from './redux/store';
 import { queryClient } from './lib/queryUtils';
 import './i18n/config'; // Initialize i18n
 
-registerSW({ immediate: true });
+if (import.meta.env.PROD) {
+  registerSW({ immediate: true });
+}
 
 setApiClientStore(store);
 
