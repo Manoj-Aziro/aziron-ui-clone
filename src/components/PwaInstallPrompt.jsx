@@ -49,6 +49,7 @@ export function PwaInstallPrompt() {
   const [dismissedAt, setDismissedAt] = useState(() => getDismissedAt());
   const [isInstalled, setIsInstalled] = useState(() => isStandaloneMode());
   const [isInstalling, setIsInstalling] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
 
   const canShowPrompt = useMemo(() => {
     if (isInstalled) {
@@ -122,13 +123,27 @@ export function PwaInstallPrompt() {
   const showIosInstallHint =
     canShowPrompt && !deferredPrompt && !isInstalled && isIosSafari() && !shouldRespectDismissal();
 
+  useEffect(() => {
+    if (!showNativeInstallPrompt && !showIosInstallHint && isHovered) {
+      return;
+    }
+
+    const timer = setTimeout(dismissPrompt, 30_000);
+
+    return () => clearTimeout(timer);
+  }, [isHovered, showNativeInstallPrompt, showIosInstallHint]);
+
   if (!showNativeInstallPrompt && !showIosInstallHint) {
     return null;
   }
 
   return (
-    <div className="pointer-events-none fixed inset-x-4 bottom-4 z-[220] flex justify-center sm:justify-end">
-      <Card className="pointer-events-auto w-full max-w-sm border-border/80 bg-background/95 shadow-xl backdrop-blur supports-[backdrop-filter]:bg-background/85">
+    <div
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      className="pointer-events-none fixed inset-x-4 bottom-4 z-[220] flex justify-center sm:justify-end"
+    >
+      <Card className="pointer-events-auto w-full max-w-sm border-border/80 bg-background shadow-xl backdrop-blur supports-[backdrop-filter]:bg-background/85">
         <CardHeader className="space-y-3 p-4 pb-3">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">

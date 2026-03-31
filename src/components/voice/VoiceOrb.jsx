@@ -211,17 +211,17 @@ export default function VoiceOrb({ state = 'idle', size = 40 }) {
   const isError = state === 'error';
   const theme = isDark ? ORB_THEME.dark : ORB_THEME.light;
 
-  useEffect(() => {
-    if (typeof document === 'undefined') return undefined;
-
-    const root = document.documentElement;
-    const update = () => setIsDark(root.classList.contains('dark'));
-    update();
-
-    const observer = new MutationObserver(update);
-    observer.observe(root, { attributes: true, attributeFilter: ['class'] });
-    return () => observer.disconnect();
-  }, []);
+  // useEffect(() => {
+  //   if (typeof document === 'undefined') return undefined;
+  //
+  //   const root = document.documentElement;
+  //   const update = () => setIsDark(root.classList.contains('dark'));
+  //   update();
+  //
+  //   const observer = new MutationObserver(update);
+  //   observer.observe(root, { attributes: true, attributeFilter: ['class'] });
+  //   return () => observer.disconnect();
+  // }, []);
 
   return (
     <div
@@ -231,6 +231,7 @@ export default function VoiceOrb({ state = 'idle', size = 40 }) {
         alignItems: 'center',
         gap: size * 0.25,
         flexShrink: 0,
+        justifyContent: 'center',
       }}
     >
       <style>{KF}</style>
@@ -241,6 +242,9 @@ export default function VoiceOrb({ state = 'idle', size = 40 }) {
           position: 'relative',
           width: size,
           height: size,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
           animation:
             !isListening && !isSpeaking ? 'vO-breathe 3.4s ease-in-out infinite' : undefined,
         }}

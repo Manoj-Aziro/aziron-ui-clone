@@ -879,23 +879,23 @@ export function AgentChatSidebar({
           // Reconstruct File objects from file attachments if they exist
           const files = hasFiles
             ? fileAttachments
-              .map((attachment) => {
-                // If we have base64 data, convert it back to a File object
-                if (attachment.data) {
-                  // Convert base64 to blob
-                  const byteString = window.atob(attachment.data.split(',')[1]);
-                  const mimeString = attachment.data.split(',')[0].split(':')[1].split(';')[0];
-                  const ab = new ArrayBuffer(byteString.length);
-                  const ia = new Uint8Array(ab);
-                  for (let i = 0; i < byteString.length; i++) {
-                    ia[i] = byteString.charCodeAt(i);
+                .map((attachment) => {
+                  // If we have base64 data, convert it back to a File object
+                  if (attachment.data) {
+                    // Convert base64 to blob
+                    const byteString = window.atob(attachment.data.split(',')[1]);
+                    const mimeString = attachment.data.split(',')[0].split(':')[1].split(';')[0];
+                    const ab = new ArrayBuffer(byteString.length);
+                    const ia = new Uint8Array(ab);
+                    for (let i = 0; i < byteString.length; i++) {
+                      ia[i] = byteString.charCodeAt(i);
+                    }
+                    const blob = new Blob([ab], { type: mimeString });
+                    return new File([blob], attachment.name, { type: attachment.type });
                   }
-                  const blob = new Blob([ab], { type: mimeString });
-                  return new File([blob], attachment.name, { type: attachment.type });
-                }
-                return null;
-              })
-              .filter(Boolean)
+                  return null;
+                })
+                .filter(Boolean)
             : null;
 
           // Send the previous user message as a new message with files if they existed
@@ -1609,6 +1609,7 @@ export function AgentChatSidebar({
                         }
                       }}
                       className="pb-4 px-2"
+                      style={{ overflow: 'hidden' }}
                     >
                       {/* Upload error message */}
                       <SidebarFooter
@@ -1707,13 +1708,13 @@ export function AgentChatSidebar({
                                       ? 'Choose approve or reject above to continue...'
                                       : awaitingApproval
                                         ? t(
-                                          'placeholder.awaitingApproval',
-                                          'Respond to the approval request above...'
-                                        )
+                                            'placeholder.awaitingApproval',
+                                            'Respond to the approval request above...'
+                                          )
                                         : t(
-                                          'placeholder.chat',
-                                          `Ask anything, or describe your task…`
-                                        )
+                                            'placeholder.chat',
+                                            `Ask anything, or describe your task…`
+                                          )
                                   }
                                   mentionData={mentionData}
                                   menuHeader={'Vault Variables'}
