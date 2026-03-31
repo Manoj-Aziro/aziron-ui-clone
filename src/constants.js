@@ -149,6 +149,13 @@ export const API_ENDPOINTS = {
     REPORTS_OVERDUE: '/api/v1/ar/reports/overdue',
     REPORTS_PAYMENT_TRENDS: '/api/v1/ar/reports/payment-trends',
   },
+  PULSE: {
+    GENERATE: '/api/v1/pulse/generate',
+    DASHBOARDS: '/api/v1/pulse/dashboards',
+    DASHBOARD: (id) => `/api/v1/pulse/dashboards/${id}`,
+    RUN: (id) => `/api/v1/pulse/dashboards/${id}/run`,
+    VISUAL_QA: (id) => `/api/v1/pulse/dashboards/${id}/visual-qa`,
+  },
 };
 
 const CURRENCY_METADATA = {

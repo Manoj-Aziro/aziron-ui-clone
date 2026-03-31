@@ -28,6 +28,11 @@ const SettingsPage = lazy(() => import('@/pages/Settings'));
 const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
 
+// Pulse AI Dashboard Builder
+const PulseHomePage = lazy(() => import('@/pages/pulse/PulseHome'));
+const PulseBuilderPage = lazy(() => import('@/pages/pulse/PulseBuilder'));
+const PulseDashboardPage = lazy(() => import('@/pages/pulse/PulseDashboard'));
+
 // Invoice Management Pages (Admin Only)
 const InvoiceDashboard = lazy(() => import('@/pages/invoice/Dashboard'));
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
@@ -197,6 +202,9 @@ function App() {
                   element={<SettingsPage />}
                 />
                 <Route path="workspace" element={<WorkspacePage />} />
+                <Route path="pulse" element={<PulseHomePage />} />
+                <Route path="pulse/new" element={<PulseBuilderPage />} />
+                <Route path="pulse/:id" element={<PulseDashboardPage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Route>

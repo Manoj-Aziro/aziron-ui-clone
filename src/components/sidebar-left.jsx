@@ -14,6 +14,7 @@ import {
   Vault,
   Bot,
   BookText,
+  LayoutDashboard,
 } from 'lucide-react';
 
 import {
@@ -86,6 +87,12 @@ const DEFAULT_DATA = {
           url: '/flows',
           icon: WorkflowIcon,
           description: 'Create and manage your flows, run history and run issues',
+        },
+        {
+          title: 'Pulse',
+          url: '/pulse',
+          icon: LayoutDashboard,
+          description: 'AI-generated dashboards from any data source',
         },
       ],
     },
@@ -249,6 +256,15 @@ export function SidebarLeft({ data, ...props }) {
             description: t(
               'navigation:sidebar.items.flows.description',
               'Create and manage your flows, run history and run issues'
+            ),
+          },
+          {
+            title: t('navigation:sidebar.items.pulse.label', 'Pulse'),
+            url: '/pulse',
+            icon: LayoutDashboard,
+            description: t(
+              'navigation:sidebar.items.pulse.description',
+              'AI-generated dashboards from any data source'
             ),
           },
         ],
