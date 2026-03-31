@@ -8,7 +8,7 @@ import { API_ENDPOINTS } from '@/constants';
 // These multipliers are applied to the measured noise floor.
 const SPEECH_MULTIPLIER = 2.5; // noise floor × 2.0 = speech onset
 const SILENCE_MULTIPLIER = 2.0; // noise floor × 1.5 = back to silence
-const SPEECH_FLOOR = 4;         // absolute minimum noise floor — threshold = SPEECH_FLOOR × SPEECH_MULTIPLIER = 8
+const SPEECH_FLOOR = 6;         // absolute minimum noise floor — threshold = SPEECH_FLOOR × SPEECH_MULTIPLIER = 15
 const SPEECH_ONSET_TICKS = 3;  // consecutive ticks above threshold required — prevents single-spike false triggers
 const CALIBRATION_MS = 300;    // short wait — time-domain RMS settles fast
 const SILENCE_DURATION_MS = 1500; // ms of continuous silence before utterance ends
@@ -147,23 +147,30 @@ export function useVoiceRecognition() {
       audioCtxRef.current = audioCtx;
       const source = audioCtx.createMediaStreamSource(stream);
 
-      // High-pass filter: removes low-frequency rumble (HVAC, desk vibration) below 80 Hz.
+      // High-pass filter: removes low-frequency rumble (HVAC, desk vibration) below 120 Hz.
       const highPass = audioCtx.createBiquadFilter();
       highPass.type = 'highpass';
-      highPass.frequency.value = 80;
+      highPass.frequency.value = 120;
 
-      // Dynamics compressor: evens out volume spikes so VAD thresholds are more stable.
+      // Low-pass filter: removes high-frequency hiss (fans, AC, electronics) above 8 kHz.
+      // Speech intelligibility lives in 100 Hz–8 kHz so this is safe.
+      const lowPass = audioCtx.createBiquadFilter();
+      lowPass.type = 'lowpass';
+      lowPass.frequency.value = 8000;
+
+      // Dynamics compressor: squashes quiet background noise harder relative to speech peaks.
       const compressor = audioCtx.createDynamicsCompressor();
-      compressor.threshold.value = -24;
+      compressor.threshold.value = -30;
       compressor.knee.value = 10;
-      compressor.ratio.value = 4;
+      compressor.ratio.value = 8;
       compressor.attack.value = 0.003;
       compressor.release.value = 0.15;
 
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 2048;
       source.connect(highPass);
-      highPass.connect(compressor);
+      highPass.connect(lowPass);
+      lowPass.connect(compressor);
       compressor.connect(analyser);
       analyserRef.current = analyser;
       // Time-domain buffer — measures actual waveform amplitude, not frequency energy.
