@@ -17,6 +17,8 @@ const getAuthHeaders = () => {
 
 const TTS_ECHO_COOLDOWN_MS = 1500;
 const BARGE_IN_COOLDOWN_MS = 220;
+const INITIAL_SPEECH_STARTED_GRACE_MS = 900;
+const POST_TRANSCRIPT_SPEECH_STARTED_GRACE_MS = 1200;
 const SILENT_AUDIO_DATA_URI =
   'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=';
 
@@ -44,6 +46,23 @@ const canUseStreamingTtsPlayback = (response) => {
     response?.body &&
     typeof response.body.getReader === 'function'
   );
+};
+
+export const shouldIgnoreLiveVoiceSpeechStarted = ({
+  now,
+  ignoreSpeechStartedUntil = 0,
+  suppressUntil = 0,
+  isSpeaking = false,
+}) => {
+  if (!isSpeaking && now < suppressUntil) {
+    return true;
+  }
+
+  if (!isSpeaking && now < ignoreSpeechStartedUntil) {
+    return true;
+  }
+
+  return false;
 };
 
 export function useLiveVoice({
@@ -83,8 +102,24 @@ export function useLiveVoice({
   const summaryRetryStateRef = useRef({ summary: null, attempts: 0 });
   const isSpeakingRef = useRef(false);
   const suppressUntilRef = useRef(0);
+  const ignoreSpeechStartedUntilRef = useRef(0);
   const pendingUserTurnsRef = useRef(0);
   const deactivateRef = useRef(null);
+
+  const setMicInputEnabled = useCallback((enabled) => {
+    const stream = micStreamRef.current;
+    if (!stream) {
+      return;
+    }
+
+    try {
+      stream.getAudioTracks().forEach((track) => {
+        track.enabled = enabled;
+      });
+    } catch {
+      /* ignore */
+    }
+  }, []);
 
   const ensurePlaybackAudio = useCallback(() => {
     if (typeof window === 'undefined' || typeof window.Audio === 'undefined') {
@@ -245,6 +280,9 @@ export function useLiveVoice({
 
     const playVoiceSummary = async () => {
       stopPlayback();
+      // Mute the outgoing mic while assistant audio plays so the realtime
+      // session does not hear its own TTS and immediately cut itself off.
+      setMicInputEnabled(false);
       activeTtsAbortRef.current = controller;
       setSpeakingState(true);
       setCurrentSentence(voiceSummarySource);
@@ -490,6 +528,7 @@ export function useLiveVoice({
         if (activeTtsAbortRef.current === controller) {
           activeTtsAbortRef.current = null;
         }
+        setMicInputEnabled(true);
         if (!cancelled && !controller.signal.aborted) {
           setSpeakingState(false, { cooldownMs: TTS_ECHO_COOLDOWN_MS });
           setCurrentSentence('');
@@ -507,6 +546,7 @@ export function useLiveVoice({
     conversationKind,
     ensurePlaybackAudio,
     isActive,
+    setMicInputEnabled,
     setSpeakingState,
     stopPlayback,
     summaryRetryToken,
@@ -523,8 +563,15 @@ export function useLiveVoice({
       }
 
       if (message.type === 'input_audio_buffer.speech_started') {
-        const isInCooldown = Date.now() < suppressUntilRef.current;
-        if (isInCooldown && !isSpeakingRef.current) {
+        const now = Date.now();
+        if (
+          shouldIgnoreLiveVoiceSpeechStarted({
+            now,
+            ignoreSpeechStartedUntil: ignoreSpeechStartedUntilRef.current,
+            suppressUntil: suppressUntilRef.current,
+            isSpeaking: isSpeakingRef.current,
+          })
+        ) {
           return;
         }
 
@@ -560,6 +607,7 @@ export function useLiveVoice({
 
         setTranscript(text);
         setInterimTranscript('');
+        ignoreSpeechStartedUntilRef.current = Date.now() + POST_TRANSCRIPT_SPEECH_STARTED_GRACE_MS;
         onUserTranscriptRef.current?.(text);
 
         pendingUserTurnsRef.current += 1;
@@ -648,6 +696,7 @@ export function useLiveVoice({
       dcRef.current = dc;
       dc.onmessage = handleDataChannelMessage;
       dc.onopen = () => {
+        ignoreSpeechStartedUntilRef.current = Date.now() + INITIAL_SPEECH_STARTED_GRACE_MS;
         dc.send(
           JSON.stringify({
             type: 'session.update',
@@ -702,6 +751,7 @@ export function useLiveVoice({
     setCurrentSentence('');
     lastPlayedSummaryRef.current = null;
     summaryRetryStateRef.current = { summary: null, attempts: 0 };
+    ignoreSpeechStartedUntilRef.current = 0;
     pendingUserTurnsRef.current = 0;
   }, [teardown]);
 

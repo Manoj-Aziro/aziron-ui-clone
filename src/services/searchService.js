@@ -23,6 +23,9 @@ const createSearchUrl = () => joinBackendUrl(API_ENDPOINTS.SEARCH.MESSAGE);
 const resolveChunkPayload = (event) =>
   event?.chunk && typeof event.chunk === 'object' ? event.chunk : event;
 
+const resolveEventType = (event, chunkPayload) =>
+  chunkPayload?.event_type || chunkPayload?.type || event?.event_type || event?.type || '';
+
 const resolveDeltaContent = (event, chunkPayload) => {
   if (typeof chunkPayload?.content === 'string') {
     return chunkPayload.content;
@@ -100,7 +103,8 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
       return;
     }
 
-    const eventType = parsedEvent?.type;
+    const chunkPayload = resolveChunkPayload(parsedEvent);
+    const eventType = resolveEventType(parsedEvent, chunkPayload);
 
     // Route thinking and tool events to onChunk as stream events — do not accumulate their content
     if (
@@ -122,6 +126,26 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
       return;
     }
 
+    // voice_summary is meant for talk-back/TTS only and should not pollute the
+    // accumulated final assistant response content.
+    if (eventType === 'voice_summary') {
+      if (typeof onChunk === 'function') {
+        onChunk({
+          id: chunkPayload?.id || parsedEvent?.id || messageId,
+          delta: resolveDeltaContent(parsedEvent, chunkPayload),
+          content: resolveDeltaContent(parsedEvent, chunkPayload),
+          model: chunkPayload?.model || parsedEvent?.model || model,
+          conversationId:
+            chunkPayload?.conversation_id || parsedEvent?.conversation_id || conversationId,
+          usage: chunkPayload?.usage || parsedEvent?.usage || usage,
+          metadata: chunkPayload?.metadata || parsedEvent?.metadata || metadata,
+          eventType,
+          raw: parsedEvent,
+        });
+      }
+      return;
+    }
+
     // stream_complete is metadata-only — capture conversationId but don't emit a chunk
     if (eventType === 'stream_complete') {
       messageId = parsedEvent?.id || messageId;
@@ -130,7 +154,6 @@ const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => 
       return;
     }
 
-    const chunkPayload = resolveChunkPayload(parsedEvent);
     const delta = resolveDeltaContent(parsedEvent, chunkPayload);
 
     fullContent = mergeStreamText(fullContent, delta);

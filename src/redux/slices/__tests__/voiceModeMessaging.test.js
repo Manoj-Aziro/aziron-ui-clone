@@ -105,4 +105,87 @@ describe('voice mode messaging', () => {
     expect(conversation.messages[0].role).toBe('user');
     expect(conversation.messages[0].content).toBe('Need project status update');
   });
+
+  it('uses streamed voice_summary events for agent talk-back without mixing them into the final reply', async () => {
+    global.fetch.mockResolvedValue(
+      createStreamResponse([
+        'data: {"content":"We have a total of 40 customers in our system.","type":"voice_summary","id":"voice-1"}\n',
+        'data: {"content":"We have a total of **40 customers** in our system.","type":"final_response","id":"assistant-3","model":"gpt-test","conversation_id":"conv-voice","done":true}\n',
+        'data: {"content":"Stream completed successfully","type":"stream_complete","metadata":{"conversation_id":"conv-voice"}}\n',
+      ])
+    );
+
+    const store = configureStore({
+      reducer: {
+        chat: chatReducer,
+        auth: () => ({ token: 'test-token' }),
+      },
+    });
+
+    await store.dispatch(
+      sendAgentMessage({
+        agentId: 'agent-voice',
+        message: 'How many customers do we have?',
+        agent: { id: 'agent-voice' },
+        voiceMode: true,
+      })
+    );
+
+    const chatState = store.getState().chat.agentChats['agent-voice'];
+    const assistantMessage = chatState.messages.find((message) => message.sender === 'agent');
+
+    expect(chatState.voiceSummary).toBe('We have a total of 40 customers in our system.');
+    expect(assistantMessage.data).toBe('We have a total of **40 customers** in our system.');
+    expect(chatState.conversationId).toBe('conv-voice');
+  });
+
+  it('stores dashboard voice summaries from streamed search events separately from the final message', async () => {
+    sendSearchMessage.mockImplementation(async (_payload, options) => {
+      options?.onChunk?.({
+        eventType: 'voice_summary',
+        raw: {
+          event_type: 'voice_summary',
+          content: 'We have a total of 40 customers in our system.',
+        },
+      });
+      options?.onChunk?.({
+        eventType: 'final_response',
+        raw: {
+          event_type: 'final_response',
+          content: 'We have a total of **40 customers** in our system.',
+        },
+        content: 'We have a total of **40 customers** in our system.',
+      });
+
+      return {
+        id: 'assistant-4',
+        content: 'We have a total of **40 customers** in our system.',
+        model: 'gpt-test',
+        conversation_id: 'conv-search',
+      };
+    });
+
+    const store = configureStore({
+      reducer: {
+        dashboardChat: dashboardChatReducer,
+        auth: () => ({ token: 'test-token', user: { id: 'user-1' } }),
+      },
+    });
+
+    await store.dispatch(
+      sendDashboardMessage({
+        conversationId: 'conv-search',
+        message: 'How many customers do we have?',
+        model: 'gpt-test',
+        provider: 'openai',
+        voiceMode: true,
+      })
+    );
+
+    const conversation = store.getState().dashboardChat.conversations['conv-search'];
+    const assistantMessage = conversation.messages.find((message) => message.role === 'assistant');
+
+    expect(conversation.voiceSummary).toBe('We have a total of 40 customers in our system.');
+    expect(assistantMessage.content).toBe('We have a total of **40 customers** in our system.');
+  });
 });

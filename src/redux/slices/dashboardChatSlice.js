@@ -497,10 +497,19 @@ export const sendDashboardMessage = createAsyncThunk(
         token,
         signal,
         onChunk: (chunk) => {
+          const chunkEventType =
+            chunk?.eventType || chunk?.raw?.event_type || chunk?.raw?.type || '';
+          const chunkVoiceContent =
+            typeof chunk?.raw?.content === 'string'
+              ? chunk.raw.content
+              : typeof chunk?.content === 'string'
+                ? chunk.content
+                : '';
+
           // voice_summary events are forwarded to Redux for Realtime TTS injection
-          if (chunk?.raw?.type === 'voice_summary' && chunk?.raw?.content) {
+          if (chunkEventType === 'voice_summary' && chunkVoiceContent) {
             dispatch(
-              setConversationVoiceSummary({ conversationId: id, summary: chunk.raw.content })
+              setConversationVoiceSummary({ conversationId: id, summary: chunkVoiceContent })
             );
             return;
           }

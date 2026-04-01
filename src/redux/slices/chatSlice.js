@@ -184,6 +184,28 @@ const extractJsonSubstring = (content) => {
   return content.slice(start, end + 1);
 };
 
+const resolveAgentStreamPayload = (event) =>
+  event?.chunk && typeof event.chunk === 'object' ? event.chunk : event;
+
+const resolveAgentStreamEventType = (event, payload = resolveAgentStreamPayload(event)) =>
+  payload?.event_type || payload?.type || event?.event_type || event?.type || '';
+
+const resolveAgentStreamContent = (event, payload = resolveAgentStreamPayload(event)) => {
+  if (typeof payload?.content === 'string') {
+    return payload.content;
+  }
+  if (typeof event?.content === 'string') {
+    return event.content;
+  }
+  if (typeof payload?.message === 'string') {
+    return payload.message;
+  }
+  if (typeof event?.message === 'string') {
+    return event.message;
+  }
+  return '';
+};
+
 const normalizePreviewContent = (rawContent) => {
   if (!rawContent) return { documentData: null, cleanedContent: '' };
   const candidates = [];
@@ -1142,25 +1164,42 @@ export const sendAgentMessage = createAsyncThunk(
 
                   try {
                     const parsed = JSON.parse(data);
-                    const eventType = parsed.event_type;
+                    const chunkPayload = resolveAgentStreamPayload(parsed);
+                    const eventType = resolveAgentStreamEventType(parsed, chunkPayload);
 
                     // Capture conversation_id from metadata events (create_conversation, stream_complete)
-                    if (eventType === 'create_conversation' && parsed.conversation_id) {
-                      newConversationId = parsed.conversation_id;
+                    const streamConversationId =
+                      chunkPayload?.conversation_id ||
+                      parsed?.conversation_id ||
+                      parsed?.metadata?.conversation_id ||
+                      null;
+
+                    if (streamConversationId) {
+                      newConversationId = streamConversationId;
+                    }
+
+                    if (eventType === 'create_conversation' && streamConversationId) {
                       continue; // Skip displaying metadata events
                     }
-                    if (eventType === 'stream_complete' && parsed.conversation_id) {
-                      if (!newConversationId) newConversationId = parsed.conversation_id;
+                    if (eventType === 'stream_complete' && streamConversationId) {
                       continue; // Skip displaying metadata events
                     }
 
-                    if (parsed.id) lastMessageId = parsed.id;
-                    if (parsed.model) lastModel = parsed.model;
-                    if (parsed.usage) usageData = parsed.usage;
+                    if (chunkPayload?.id || parsed?.id) {
+                      lastMessageId = chunkPayload?.id || parsed.id;
+                    }
+                    if (chunkPayload?.model || parsed?.model) {
+                      lastModel = chunkPayload?.model || parsed.model;
+                    }
+                    if (chunkPayload?.usage || parsed?.usage) {
+                      usageData = chunkPayload?.usage || parsed.usage;
+                    }
 
                     // Capture voice summary and store in agent state
-                    if (eventType === 'voice_summary' && parsed.content) {
-                      dispatch(setVoiceSummary({ agentId, summary: parsed.content }));
+                    const chunkContent = resolveAgentStreamContent(parsed, chunkPayload);
+
+                    if (eventType === 'voice_summary' && chunkContent) {
+                      dispatch(setVoiceSummary({ agentId, summary: chunkContent }));
                       continue;
                     }
 
@@ -1189,13 +1228,6 @@ export const sendAgentMessage = createAsyncThunk(
                       // Don't add these events to fullResponse - they're handled by the reducer
                       continue;
                     }
-
-                    const chunkContent =
-                      typeof parsed.content === 'string'
-                        ? parsed.content
-                        : typeof parsed.message === 'string'
-                          ? parsed.message
-                          : '';
 
                     fullResponse = mergeStreamText(fullResponse, chunkContent);
 
@@ -1237,8 +1269,7 @@ export const sendAgentMessage = createAsyncThunk(
                           content:
                             fullResponse ||
                             chunkContent ||
-                            parsed.content ||
-                            parsed.message ||
+                            resolveAgentStreamContent(parsed, chunkPayload) ||
                             EMPTY_RESPONSE_FALLBACK,
                           model: lastModel,
                           usage: usageData,
@@ -1248,7 +1279,7 @@ export const sendAgentMessage = createAsyncThunk(
                     }
 
                     if (eventType === 'error' || parsed.error) {
-                      throw new Error(parsed.error || parsed.content || 'Agent streaming failed');
+                      throw new Error(parsed.error || chunkContent || 'Agent streaming failed');
                     }
                   } catch (parseError) {
                     console.error('Failed to parse agent stream data:', parseError, data);
