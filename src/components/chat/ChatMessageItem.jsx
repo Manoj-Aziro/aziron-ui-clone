@@ -91,7 +91,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
   const messageAlignment = isAgentMessage ? 'justify-start' : 'justify-end';
   const wrapperClass = cn(
-    'text-sm break-words',
+    'text-sm break-words max-w-[80%]',
     isAgentMessage
       ? isError
         ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
