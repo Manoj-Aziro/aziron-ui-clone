@@ -4,7 +4,10 @@
     "subtitle": "Create and manage your automation workflows",
     "noFlows": "No flows found",
     "createFirst": "Create your first flow to get started",
-    "searchPlaceholder": "Search flows..."
+    "searchPlaceholder": "Search flows...",
+    "empty": {
+      "buttonLabel": "Create Flow"
+    }
   },
   "create": {
     "title": "Create Flow",
