@@ -139,6 +139,7 @@ export const API_ENDPOINTS = {
     REPORTS_DASHBOARD: '/api/v1/ar/reports/dashboard',
     REPORTS_AGING: '/api/v1/ar/reports/aging',
     REPORTS_RECEIVABLES: '/api/v1/ar/reports/receivables',
+    REPORTS_RECEIVABLES_OVERDUE: '/api/v1/ar/invoice-reports/receivables-plain',
     REPORTS_REVENUE: '/api/v1/ar/reports/revenue',
     REPORTS_PROJECT_TOTAL_REVENUE: '/api/v1/ar/reports/project_total_revenue',
     REPORTS_OVERDUE: '/api/v1/ar/reports/overdue',

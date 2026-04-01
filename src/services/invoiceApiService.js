@@ -336,6 +336,31 @@ export const getReceivablesReport = async (params = {}) => {
   return response.data;
 };
 
+export const getReceivablesOverdueReport = async (params = {}) => {
+  const payload = {
+    customers: Array.isArray(params.customers) ? params.customers : [],
+    billing_books: Array.isArray(params.billing_books) ? params.billing_books : [],
+    as_of_date: params.as_of_date,
+  };
+
+  if (params.page != null) {
+    const normalizedPage = Number(params.page);
+    if (Number.isFinite(normalizedPage) && normalizedPage > 0) {
+      payload.page = normalizedPage;
+    }
+  }
+
+  if (params.limit != null) {
+    const normalizedLimit = Number(params.limit);
+    if (Number.isFinite(normalizedLimit) && normalizedLimit > 0) {
+      payload.limit = normalizedLimit;
+    }
+  }
+
+  const response = await apiClient.post(API_ENDPOINTS.INVOICE.REPORTS_RECEIVABLES_OVERDUE, payload);
+  return response.data;
+};
+
 export const getRevenueReport = async (params = {}) => {
   const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_REVENUE, {
     params: { ...params, currency: params.currency || 'USD' },

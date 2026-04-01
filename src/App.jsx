@@ -40,7 +40,7 @@ const PaymentsPage = lazy(() => import('@/pages/invoice/Payments'));
 const AdvancePaymentsPage = lazy(() => import('@/pages/invoice/AdvancePayments'));
 const ReportsPage = lazy(() => import('@/pages/invoice/Reports'));
 const AgingReportPage = lazy(() => import('@/pages/invoice/reports/AgingReport'));
-const ReceivablesReportPage = lazy(() => import('@/pages/invoice/reports/ReceivablesReport'));
+const ReceivablesReportPage = lazy(() => import('@/pages/invoice/reports/ReceivablesOverdueReport'));
 const RevenueReportPage = lazy(() => import('@/pages/invoice/reports/RevenueReport'));
 const CustomerRevenueReportPage = lazy(
   () => import('@/pages/invoice/reports/CustomerRevenueReport')
