@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Check, Loader2, X } from 'lucide-react';
 
+const FLOW_ACTION_TYPES = new Set(['approve_flow', 'reject_flow']);
+
 const ACTION_TYPE_STYLES = {
   success: { variant: 'primary', className: 'bg-success hover:bg-success/90 text-white' },
   danger: { variant: 'destructive', className: '' },
@@ -41,6 +43,18 @@ function getActionVisualType(action) {
 export function NotificationActions({ notification }) {
   const dispatch = useAppDispatch();
   const pendingActions = useAppSelector(selectPendingActions);
+  const matchingFlowApprovalState = useAppSelector((state) => {
+    const agentChats = state.chat?.agentChats || {};
+    return Object.values(agentChats).find((agentState) => {
+      const awaitingApproval = agentState?.flowExecution?.awaitingApproval;
+      return (
+        String(awaitingApproval?.executionId || '').trim() ===
+          String(notification?.execution_id || notification?.executionId || '').trim() &&
+        String(awaitingApproval?.nodeId || '').trim() ===
+          String(notification?.node_id || notification?.nodeId || '').trim()
+      );
+    })?.flowExecution;
+  });
   const hasActions = notification.actions?.length > 0;
   const isUnread = notification.status === 'unread';
 
@@ -57,13 +71,21 @@ export function NotificationActions({ notification }) {
             const status = pendingActions[key];
             const isLoading = status === 'loading';
             const isError = status === 'error';
+            const isFlowApprovalAction = FLOW_ACTION_TYPES.has(actionType);
+            const isMatchingFlowActionPending =
+              isFlowApprovalAction &&
+              matchingFlowApprovalState?.approvalActionPending &&
+              String(matchingFlowApprovalState.approvalActionPending.executionId || '').trim() ===
+                String(notification?.execution_id || notification?.executionId || '').trim() &&
+              String(matchingFlowApprovalState.approvalActionPending.nodeId || '').trim() ===
+                String(notification?.node_id || notification?.nodeId || '').trim();
 
             return (
               <Button
                 key={actionType}
                 size="sm"
                 variant={variant}
-                disabled={isLoading}
+                disabled={isLoading || isMatchingFlowActionPending}
                 onClick={(e) => {
                   e.stopPropagation();
                   dispatch(
@@ -76,12 +98,12 @@ export function NotificationActions({ notification }) {
                 }}
                 className={cn(
                   'h-8 px-3 text-xs font-medium transition-opacity',
-                  isLoading && 'opacity-70 cursor-not-allowed',
+                  (isLoading || isMatchingFlowActionPending) && 'opacity-70 cursor-not-allowed',
                   isError && 'border-destructive text-destructive',
                   className
                 )}
               >
-                {isLoading ? (
+                {isLoading || isMatchingFlowActionPending ? (
                   <>
                     <Loader2 className="size-3 animate-spin mr-1.5" />
                     {action.label}

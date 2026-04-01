@@ -57,6 +57,9 @@ const getFlowGenerationErrorDetails = (event) => {
   };
 };
 
+const FLOW_APPROVAL_ACTION_TYPES = new Set(['approve_flow', 'reject_flow']);
+const activeExecutionConversationStreams = new Map();
+
 const initialState = {
   agentChats: {}, // { [agentId]: { messages: [], currentQuery: '', status: 'idle', error: null, conversationId: null } }
 };
@@ -73,7 +76,295 @@ const createInitialFlowExecutionState = () => ({
   updatedAt: null,
   awaitingApproval: null,
   flowGenerationEvents: [],
+  approvalActionPending: null,
+  resolvedApproval: null,
 });
+
+const isFlowApprovalActionType = (actionType) => FLOW_APPROVAL_ACTION_TYPES.has(actionType);
+
+const normalizeApprovalActionType = ({ actionType = '', inputValue = '' }) => {
+  const normalizedActionType = String(actionType || '')
+    .trim()
+    .toLowerCase();
+  if (isFlowApprovalActionType(normalizedActionType)) {
+    return normalizedActionType;
+  }
+
+  const normalizedInputValue = String(inputValue || '')
+    .trim()
+    .toLowerCase();
+  if (!normalizedInputValue) {
+    return '';
+  }
+
+  if (normalizedInputValue.includes('reject') || normalizedInputValue.includes('decline')) {
+    return 'reject_flow';
+  }
+
+  if (normalizedInputValue.includes('approve')) {
+    return 'approve_flow';
+  }
+
+  return '';
+};
+
+const buildApprovalActionMessage = ({ actionType = '', inputValue = '' }) => {
+  const resolvedActionType = normalizeApprovalActionType({ actionType, inputValue });
+  if (resolvedActionType === 'reject_flow') {
+    return 'reject';
+  }
+  if (resolvedActionType === 'approve_flow') {
+    return 'approve';
+  }
+  return String(inputValue || '').trim();
+};
+
+const toIsoTimestamp = (value) => {
+  if (!value) {
+    return new Date().toISOString();
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return new Date().toISOString();
+  }
+
+  return parsed.toISOString();
+};
+
+const toEpoch = (value) => {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? 0 : parsed.getTime();
+};
+
+export const findMatchingFlowApprovalAgentId = (agentChats = {}, executionId, nodeId) => {
+  const normalizedExecutionId = String(executionId || '').trim();
+  const normalizedNodeId = String(nodeId || '').trim();
+
+  if (!normalizedExecutionId || !normalizedNodeId) {
+    return null;
+  }
+
+  return (
+    Object.entries(agentChats).find(([, agentState]) => {
+      const awaitingApproval = agentState?.flowExecution?.awaitingApproval;
+      return (
+        String(awaitingApproval?.executionId || '').trim() === normalizedExecutionId &&
+        String(awaitingApproval?.nodeId || '').trim() === normalizedNodeId
+      );
+    })?.[0] || null
+  );
+};
+
+const buildApprovalPendingState = ({
+  executionId,
+  nodeId,
+  actionType,
+  source,
+  notificationId,
+}) => ({
+  executionId: String(executionId || '').trim(),
+  nodeId: String(nodeId || '').trim(),
+  actionType: String(actionType || '').trim(),
+  source: String(source || '').trim() || 'inline',
+  notificationId: notificationId ? String(notificationId) : null,
+  startedAt: new Date().toISOString(),
+});
+
+const buildResolvedApprovalState = ({ executionId, nodeId, actionType, notificationId }) => ({
+  executionId: String(executionId || '').trim(),
+  nodeId: String(nodeId || '').trim(),
+  actionType: String(actionType || '').trim(),
+  notificationId: notificationId ? String(notificationId) : null,
+  resolvedAt: new Date().toISOString(),
+});
+
+const buildAwaitingApprovalStateFromExecutionMessage = (message = {}) => {
+  const metadata =
+    message?.metadata && typeof message.metadata === 'object' ? message.metadata : {};
+
+  return {
+    executionId: message?.execution_id || message?.executionId || '',
+    nodeId: message?.node_id || message?.nodeId || '',
+    nodeType: metadata.node_type || '',
+    nodeName: message?.node_name || message?.nodeName || '',
+    inputRequest: {
+      prompt: message?.message || '',
+      input_type: metadata.input_type || 'text',
+      custom_fields: metadata.custom_fields || null,
+      default_value: metadata.default_value || null,
+      options: Array.isArray(metadata.options) ? metadata.options : [],
+    },
+    capturedAt: Date.now(),
+  };
+};
+
+const shouldIgnoreExecutionConversationMessage = (flowExecution, executionMessage) => {
+  if (!flowExecution || !executionMessage) {
+    return false;
+  }
+
+  const resolvedApproval = flowExecution.resolvedApproval;
+  if (!resolvedApproval) {
+    return false;
+  }
+
+  const messageNodeId = String(executionMessage?.node_id || executionMessage?.nodeId || '').trim();
+  const messageExecutionId = String(
+    executionMessage?.execution_id || executionMessage?.executionId || ''
+  ).trim();
+
+  if (
+    messageNodeId !== String(resolvedApproval.nodeId || '').trim() ||
+    messageExecutionId !== String(resolvedApproval.executionId || '').trim()
+  ) {
+    return false;
+  }
+
+  if (
+    String(executionMessage?.event_type || executionMessage?.eventType || '').trim() !==
+    'input_required'
+  ) {
+    return false;
+  }
+
+  return (
+    toEpoch(executionMessage?.created_at || executionMessage?.createdAt) <=
+    toEpoch(resolvedApproval.resolvedAt)
+  );
+};
+
+export const watchExecutionConversationStream = createAsyncThunk(
+  'chat/watchExecutionConversationStream',
+  async ({ agentId, executionId }, { dispatch, getState, rejectWithValue, signal }) => {
+    const normalizedAgentId = String(agentId || '').trim();
+    const normalizedExecutionId = String(executionId || '').trim();
+
+    if (!normalizedAgentId || !normalizedExecutionId) {
+      return rejectWithValue({
+        agentId: normalizedAgentId,
+        executionId: normalizedExecutionId,
+        error: 'Execution stream requires agentId and executionId',
+      });
+    }
+
+    const streamKey = `${normalizedAgentId}:${normalizedExecutionId}`;
+    if (activeExecutionConversationStreams.has(streamKey)) {
+      return { agentId: normalizedAgentId, executionId: normalizedExecutionId, reused: true };
+    }
+
+    const state = getState();
+    const token = state.auth?.token;
+    // eslint-disable-next-line no-undef
+    const controller = new AbortController();
+    activeExecutionConversationStreams.set(streamKey, controller);
+
+    if (signal) {
+      signal.addEventListener('abort', () => {
+        controller.abort();
+      });
+    }
+
+    try {
+      const streamUrl = joinBackendUrl(`/api/v1/executions/${normalizedExecutionId}/stream`);
+      const response = await fetch(streamUrl, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to watch execution: ${response.statusText}`);
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let currentEventType = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          if (!line.trim()) {
+            currentEventType = '';
+            continue;
+          }
+
+          if (line.startsWith('event:')) {
+            currentEventType = line.slice(6).trim();
+            continue;
+          }
+
+          if (!line.startsWith('data:')) {
+            continue;
+          }
+
+          const rawData = line.slice(5).trim();
+          if (!rawData) {
+            continue;
+          }
+
+          try {
+            const parsed = JSON.parse(rawData);
+
+            if (currentEventType === 'message') {
+              dispatch(
+                addExecutionConversationMessage({
+                  agentId: normalizedAgentId,
+                  message: parsed,
+                })
+              );
+            }
+
+            if (currentEventType === 'done') {
+              dispatch(
+                completeExecutionConversationStream({
+                  agentId: normalizedAgentId,
+                  executionId: normalizedExecutionId,
+                  status: parsed?.status || 'completed',
+                })
+              );
+            }
+          } catch (parseError) {
+            console.error('Failed to parse execution conversation event:', parseError, rawData);
+          }
+        }
+      }
+
+      return { agentId: normalizedAgentId, executionId: normalizedExecutionId, reused: false };
+    } catch (error) {
+      if (controller.signal.aborted || error?.name === 'AbortError') {
+        return { agentId: normalizedAgentId, executionId: normalizedExecutionId, aborted: true };
+      }
+
+      console.error('Execution conversation stream error:', error);
+      dispatch(
+        completeExecutionConversationStream({
+          agentId: normalizedAgentId,
+          executionId: normalizedExecutionId,
+          status: 'failed',
+        })
+      );
+      return rejectWithValue({
+        agentId: normalizedAgentId,
+        executionId: normalizedExecutionId,
+        error: error?.message || 'Execution conversation stream failed',
+      });
+    } finally {
+      activeExecutionConversationStreams.delete(streamKey);
+    }
+  }
+);
 
 const buildAwaitingApprovalState = ({
   parsedEvent,
@@ -1379,6 +1670,81 @@ const chatSlice = createSlice({
         agentState.conversationId = nextConversationId;
       }
     },
+    addExecutionConversationMessage(state, action) {
+      const { agentId, message } = action.payload ?? {};
+      if (!agentId || !message || typeof message !== 'object') {
+        return;
+      }
+
+      const agentState = ensureAgentState(state, agentId);
+      const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
+
+      if (shouldIgnoreExecutionConversationMessage(flowExecution, message)) {
+        return;
+      }
+
+      const executionMessageId = String(message?.id || '').trim();
+      const messageContent = String(message?.message || '').trim();
+      const executionMessageTimestamp = toIsoTimestamp(message?.created_at || message?.createdAt);
+      const messageNodeId = String(message?.node_id || message?.nodeId || '').trim();
+      const messageExecutionId = String(message?.execution_id || message?.executionId || '').trim();
+
+      const alreadyExists = agentState.messages.some((existingMessage) => {
+        const metadata = existingMessage?.metadata || {};
+        if (executionMessageId && metadata.executionMessageId === executionMessageId) {
+          return true;
+        }
+
+        return (
+          existingMessage.sender === 'agent' &&
+          String(existingMessage.data || '').trim() === messageContent &&
+          String(metadata.executionId || '').trim() === messageExecutionId &&
+          String(metadata.nodeId || '').trim() === messageNodeId &&
+          toIsoTimestamp(metadata.timestamp) === executionMessageTimestamp
+        );
+      });
+
+      if (!alreadyExists) {
+        agentState.messages.push({
+          id: executionMessageId || generateId(),
+          sender: 'agent',
+          data: messageContent,
+          model: 'flow',
+          error: false,
+          metadata: {
+            eventType: message?.event_type || message?.eventType || 'message',
+            executionId: messageExecutionId || null,
+            nodeId: messageNodeId || null,
+            nodeName: message?.node_name || message?.nodeName || '',
+            executionMessageId: executionMessageId || null,
+            timestamp: executionMessageTimestamp,
+          },
+        });
+      }
+
+      if (String(message?.event_type || message?.eventType || '').trim() === 'input_required') {
+        const nextAwaitingApproval = buildAwaitingApprovalStateFromExecutionMessage(message);
+        flowExecution.awaitingApproval = nextAwaitingApproval;
+        flowExecution.currentNode = nextAwaitingApproval.nodeId || flowExecution.currentNode;
+        flowExecution.nodeStatuses[nextAwaitingApproval.nodeId] = 'Executing';
+        flowExecution.nodeDetails[nextAwaitingApproval.nodeId] = {
+          ...(flowExecution.nodeDetails[nextAwaitingApproval.nodeId] || {}),
+          executionId: nextAwaitingApproval.executionId || flowExecution.executionId,
+          nodeId: nextAwaitingApproval.nodeId,
+          nodeName: nextAwaitingApproval.nodeName,
+          nodeType: nextAwaitingApproval.nodeType,
+          eventType: 'input_required',
+          flowStatus: flowExecution.flowStatus || 'running',
+          timestamp: executionMessageTimestamp,
+          message: messageContent,
+        };
+        flowExecution.lastEventType = 'input_required';
+        flowExecution.updatedAt = executionMessageTimestamp;
+        agentState.status = 'idle';
+      }
+
+      agentState.flowExecution = flowExecution;
+    },
     recordFlowExecutionEvent(state, action) {
       const { agentId, event } = action.payload ?? {};
       if (!agentId || !event || typeof event !== 'object') {
@@ -1511,6 +1877,139 @@ const chatSlice = createSlice({
         agentState.flowExecution.flowGenerationEvents = [];
       }
       agentState.flowExecution.flowGenerationEvents.push(event);
+    },
+    setFlowApprovalActionPending(state, action) {
+      const { agentId, executionId, nodeId, actionType, source, notificationId } =
+        action.payload ?? {};
+      if (!agentId || !executionId || !nodeId || !isFlowApprovalActionType(actionType)) {
+        return;
+      }
+
+      const agentState = ensureAgentState(state, agentId);
+      const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
+      flowExecution.approvalActionPending = buildApprovalPendingState({
+        executionId,
+        nodeId,
+        actionType,
+        source,
+        notificationId,
+      });
+      agentState.flowExecution = flowExecution;
+    },
+    clearFlowApprovalActionPending(state, action) {
+      const { agentId, executionId, nodeId } = action.payload ?? {};
+      if (!agentId) {
+        return;
+      }
+
+      const agentState = ensureAgentState(state, agentId);
+      const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
+      const pendingApproval = flowExecution.approvalActionPending;
+
+      if (!pendingApproval) {
+        return;
+      }
+
+      if (
+        executionId &&
+        String(pendingApproval.executionId || '').trim() !== String(executionId || '').trim()
+      ) {
+        return;
+      }
+
+      if (nodeId && String(pendingApproval.nodeId || '').trim() !== String(nodeId || '').trim()) {
+        return;
+      }
+
+      flowExecution.approvalActionPending = null;
+      agentState.flowExecution = flowExecution;
+    },
+    syncFlowApprovalFromNotification(state, action) {
+      const { agentId, executionId, nodeId, actionType, notificationId } = action.payload ?? {};
+      if (!agentId || !executionId || !nodeId || !isFlowApprovalActionType(actionType)) {
+        return;
+      }
+
+      const agentState = ensureAgentState(state, agentId);
+      const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
+      const approvalMessage = buildApprovalActionMessage({ actionType });
+      const approvalMessageId = `notification-action:${executionId}:${nodeId}:${actionType}`;
+      const hasApprovalMessage = agentState.messages.some(
+        (message) => message.id === approvalMessageId
+      );
+
+      if (!hasApprovalMessage) {
+        agentState.messages.push({
+          id: approvalMessageId,
+          sender: 'user',
+          data: approvalMessage,
+          model: null,
+          error: false,
+          metadata: {
+            notificationId: notificationId ? String(notificationId) : null,
+            executionId,
+            nodeId,
+            approvalActionType: actionType,
+            timestamp: new Date().toISOString(),
+          },
+        });
+      }
+
+      if (
+        String(flowExecution.awaitingApproval?.executionId || '').trim() ===
+          String(executionId).trim() &&
+        String(flowExecution.awaitingApproval?.nodeId || '').trim() === String(nodeId).trim()
+      ) {
+        flowExecution.awaitingApproval = null;
+      }
+
+      flowExecution.executionId = String(executionId).trim() || flowExecution.executionId;
+      flowExecution.currentNode = String(nodeId).trim() || flowExecution.currentNode;
+      flowExecution.nodeStatuses[nodeId] = 'Completed';
+      flowExecution.approvalActionPending = null;
+      flowExecution.resolvedApproval = buildResolvedApprovalState({
+        executionId,
+        nodeId,
+        actionType,
+        notificationId,
+      });
+      flowExecution.lastEventType = actionType;
+      flowExecution.updatedAt = flowExecution.resolvedApproval.resolvedAt;
+      agentState.flowExecution = flowExecution;
+      agentState.status = 'loading';
+      agentState.error = null;
+    },
+    completeExecutionConversationStream(state, action) {
+      const { agentId, executionId, status } = action.payload ?? {};
+      if (!agentId) {
+        return;
+      }
+
+      const agentState = ensureAgentState(state, agentId);
+      const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
+
+      if (
+        executionId &&
+        String(flowExecution.executionId || '').trim() !== String(executionId || '').trim()
+      ) {
+        return;
+      }
+
+      flowExecution.approvalActionPending = null;
+      flowExecution.updatedAt = new Date().toISOString();
+      if (status) {
+        flowExecution.flowStatus = String(status).trim() || flowExecution.flowStatus;
+      }
+      agentState.flowExecution = flowExecution;
+
+      if (status === 'failed' || status === 'cancelled') {
+        agentState.status = 'failed';
+      } else if (!flowExecution.awaitingApproval) {
+        agentState.status = 'succeeded';
+      } else {
+        agentState.status = 'idle';
+      }
+    },
     },
     addFlowNotification(state, action) {
       const { agentId, notification } = action.payload;
@@ -2093,6 +2592,16 @@ const chatSlice = createSlice({
       .addCase(resumeFlowExecution.pending, (state, action) => {
         const { agentId, inputValue } = action.meta.arg;
         const agentState = ensureAgentState(state, agentId);
+        const flowExecution = agentState.flowExecution || createInitialFlowExecutionState();
+
+        flowExecution.approvalActionPending = buildApprovalPendingState({
+          executionId: action.meta.arg.executionId,
+          nodeId: action.meta.arg.nodeId,
+          actionType: normalizeApprovalActionType({ inputValue }),
+          source: 'inline',
+        });
+        agentState.flowExecution = flowExecution;
+
         agentState.messages.push({
           id: generateId(),
           sender: 'user',
@@ -2109,6 +2618,12 @@ const chatSlice = createSlice({
         const agentState = ensureAgentState(state, agentId);
         if (agentState.flowExecution) {
           agentState.flowExecution.awaitingApproval = awaitingApproval;
+          agentState.flowExecution.approvalActionPending = null;
+          agentState.flowExecution.resolvedApproval = buildResolvedApprovalState({
+            executionId: action.meta.arg.executionId,
+            nodeId,
+            actionType: normalizeApprovalActionType({ inputValue: action.meta.arg.inputValue }),
+          });
           if (nodeId && agentState.flowExecution.nodeStatuses?.[nodeId] === 'Executing') {
             agentState.flowExecution.nodeStatuses[nodeId] = 'Completed';
           }
@@ -2119,6 +2634,9 @@ const chatSlice = createSlice({
         const { agentId } = action.meta.arg;
         const { aborted } = action.meta;
         const agentState = ensureAgentState(state, agentId);
+        if (agentState.flowExecution) {
+          agentState.flowExecution.approvalActionPending = null;
+        }
         if (aborted) {
           agentState.status = 'idle';
           return;
@@ -2216,8 +2734,13 @@ const chatSlice = createSlice({
 export const {
   addUserMessage,
   addAgentMessage,
+  addExecutionConversationMessage,
   recordFlowExecutionEvent,
   recordFlowGenerationEvent,
+  setFlowApprovalActionPending,
+  clearFlowApprovalActionPending,
+  syncFlowApprovalFromNotification,
+  completeExecutionConversationStream,
   addFlowNotification,
   addAgentStreamEvent,
   updateAgentStreamingMessage,

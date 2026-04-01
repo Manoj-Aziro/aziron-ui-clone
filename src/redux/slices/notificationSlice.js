@@ -1,6 +1,13 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import * as notificationApi from '@/services/notificationApiService';
 import { MOCK_NOTIFICATIONS } from '@/components/notification/constants';
+import {
+  clearFlowApprovalActionPending,
+  findMatchingFlowApprovalAgentId,
+  setFlowApprovalActionPending,
+  syncFlowApprovalFromNotification,
+  watchExecutionConversationStream,
+} from '@/redux/slices/chatSlice';
 
 // Initialize with mock data in development mode if VITE_ENABLE_MOCK_NOTIFICATIONS is set
 const shouldUseMockData =
@@ -128,11 +135,68 @@ export const markAllRead = createAsyncThunk(
  */
 export const executeAction = createAsyncThunk(
   'notifications/executeAction',
-  async ({ notificationId, actionType, payload }, { rejectWithValue }) => {
+  async ({ notificationId, actionType, payload }, { dispatch, getState, rejectWithValue }) => {
+    const normalizedActionType = String(actionType || '').trim();
+    const executionId = payload?.execution_id || payload?.executionId || null;
+    const nodeId = payload?.node_id || payload?.nodeId || null;
+    const matchedAgentId = findMatchingFlowApprovalAgentId(
+      getState()?.chat?.agentChats,
+      executionId,
+      nodeId
+    );
+
+    if (
+      matchedAgentId &&
+      (normalizedActionType === 'approve_flow' || normalizedActionType === 'reject_flow')
+    ) {
+      dispatch(
+        setFlowApprovalActionPending({
+          agentId: matchedAgentId,
+          executionId,
+          nodeId,
+          actionType: normalizedActionType,
+          source: 'notification',
+          notificationId,
+        })
+      );
+    }
+
     try {
       const result = await notificationApi.takeAction(notificationId, actionType, payload);
-      return { notificationId, actionType, result };
+
+      if (
+        matchedAgentId &&
+        (normalizedActionType === 'approve_flow' || normalizedActionType === 'reject_flow')
+      ) {
+        dispatch(
+          syncFlowApprovalFromNotification({
+            agentId: matchedAgentId,
+            executionId,
+            nodeId,
+            actionType: normalizedActionType,
+            notificationId,
+          })
+        );
+        void dispatch(
+          watchExecutionConversationStream({
+            agentId: matchedAgentId,
+            executionId,
+          })
+        );
+      }
+
+      return { notificationId, actionType, result, executionId, nodeId, matchedAgentId };
     } catch (error) {
+      if (matchedAgentId) {
+        dispatch(
+          clearFlowApprovalActionPending({
+            agentId: matchedAgentId,
+            executionId,
+            nodeId,
+          })
+        );
+      }
+
       console.error('[Notifications] Execute action error:', error);
       const errorMessage =
         error?.response?.data?.message || error?.message || 'Failed to execute action';

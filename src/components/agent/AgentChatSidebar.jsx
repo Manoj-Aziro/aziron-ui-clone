@@ -376,6 +376,7 @@ export function AgentChatSidebar({
   );
   const isCreateFlowAgent =
     activeTab !== 'execute' && agent?.isFlow === true && agent?.flowChatMode === 'create';
+  const approvalActionPending = chatState?.flowExecution?.approvalActionPending ?? null;
   const awaitingApprovalNodeDetails =
     (awaitingApproval?.nodeId &&
       chatState?.flowExecution?.nodeDetails?.[awaitingApproval.nodeId]) ||
@@ -383,7 +384,12 @@ export function AgentChatSidebar({
   const awaitingApprovalNodeType =
     awaitingApproval?.nodeType || awaitingApprovalNodeDetails?.nodeType || '';
   const isHumanApprovalPending = awaitingApprovalNodeType === 'human_approval';
-  const [dismissedApprovalKey, setDismissedApprovalKey] = useState(null);
+  const isApprovalActionPending =
+    Boolean(approvalActionPending) &&
+    String(approvalActionPending?.executionId || '').trim() ===
+      String(awaitingApproval?.executionId || '').trim() &&
+    String(approvalActionPending?.nodeId || '').trim() ===
+      String(awaitingApproval?.nodeId || '').trim();
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
   const isUploading = useMemo(
@@ -967,8 +973,8 @@ setTimeout(()=>{
       return;
     }
 
-    if (currentApprovalKey) {
-      setDismissedApprovalKey(currentApprovalKey);
+    if (isApprovalActionPending) {
+      return;
     }
 
     dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: '' }));
@@ -1111,10 +1117,16 @@ setTimeout(()=>{
   };
 
   const handleApprove = () => {
+    if (isApprovalActionPending) {
+      return;
+    }
     submitAwaitingApproval('approve');
   };
 
   const handleReject = () => {
+    if (isApprovalActionPending) {
+      return;
+    }
     submitAwaitingApproval('reject');
   };
 
@@ -1528,39 +1540,36 @@ setTimeout(()=>{
                             </div>
                           )}
 
-                          {awaitingApproval &&
-                            isHumanApprovalPending &&
-                            currentApprovalKey !== dismissedApprovalKey &&
-                            !isSending && (
-                              <div ref={approvalCardRef} className="w-full">
-                                <HumanApprovalCard
-                                  disabled={isSending}
-                                  onApprove={handleApprove}
-                                  onReject={handleReject}
-                                />
-                              </div>
-                            )}
+                          {awaitingApproval && isHumanApprovalPending && (
+                            <div ref={approvalCardRef} className="w-full">
+                              <HumanApprovalCard
+                                disabled={isSending || isApprovalActionPending}
+                                onApprove={handleApprove}
+                                onReject={handleReject}
+                              />
+                            </div>
+                          )}
 
                           {status === 'loading' &&
                             !(isCreateFlowAgent && flowGenerationEvents.length > 0) && (
-                              <div
-                                className="flex w-full justify-start"
-                                role="status"
-                                aria-live="polite"
-                              >
-                                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                  <img
-                                    src={AgentLoadingSvg}
-                                    alt="Loading"
-                                    className="h-6 w-6"
-                                    aria-hidden="true"
-                                  />
-                                  <span className="font-medium text-muted-foreground">
-                                    <LoadingMessage userMessageCount={userMessageCount} />
-                                  </span>
-                                </div>
+                            <div
+                              className="flex w-full justify-start"
+                              role="status"
+                              aria-live="polite"
+                            >
+                              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                <img
+                                  src={AgentLoadingSvg}
+                                  alt="Loading"
+                                  className="h-6 w-6"
+                                  aria-hidden="true"
+                                />
+                                <span className="font-medium text-muted-foreground">
+                                  <LoadingMessage userMessageCount={userMessageCount} />
+                                </span>
                               </div>
-                            )}
+                            </div>
+                          )}
                           <div ref={endRef} />
                         </div>
                       </SidebarContent>
@@ -1665,176 +1674,243 @@ setTimeout(()=>{
                         onDragOver={handleDragOver}
                         onDrop={handleDrop}
                       >
-                        <Activity mode={!voicePanelOpen && !voice.isActive ? 'visible' : 'hidden'}>
-                          <div className={cn(classes.footerInner, 'flex flex-col gap-2 h-full')}>
-                            {uploadedFiles.length > 0 && (
-                              <div className="w-full flex-shrink-0 pb-3 border-b border-border/40 max-h-[200px] overflow-y-auto">
-                                <div className="space-y-2">
-                                  <div className="flex items-center justify-between sticky top-0 bg-background pb-2 z-10">
-                                    <div className="flex items-center gap-2">
-                                      <span className="text-xs font-medium text-muted-foreground">
-                                        {uploadedFiles.length} file
-                                        {uploadedFiles.length > 1 ? 's' : ''}
-                                      </span>
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => setIsKBHModalOpen(true)}
-                                        className={cn(
-                                          '!h-auto !py-0 !px-1 flex items-center gap-1',
-                                          '!text-xs !font-medium !leading-none'
-                                        )}
-                                        disabled={uploadedFiles.some(
-                                          (f) => f.status === 'uploading'
-                                        )}
-                                      >
-                                        <StorageIcon className="h-3 w-3" />
-                                        Add to Knowledge Hub
-                                      </Button>
-                                    </div>
+                        <div className={cn(classes.footerInner, 'flex flex-col gap-2 h-full')}>
+                          {uploadedFiles.length > 0 && (
+                            <div className="w-full flex-shrink-0 pb-3 border-b border-border/40 max-h-[200px] overflow-y-auto">
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between sticky top-0 bg-background pb-2 z-10">
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-xs font-medium text-muted-foreground">
+                                      {uploadedFiles.length} file
+                                      {uploadedFiles.length > 1 ? 's' : ''}
+                                    </span>
                                     <Button
                                       variant="ghost"
                                       size="sm"
-                                      onClick={() => {
-                                        dispatch(
-                                          clearUploadedFiles({
-                                            agentId: activeConversationAgent.id,
-                                          })
-                                        );
-                                        setUserResizedFooterSize(null);
-                                      }}
+                                      onClick={() => setIsKBHModalOpen(true)}
                                       className={cn(
-                                        '!h-auto !py-0 !px-1',
+                                        '!h-auto !py-0 !px-1 flex items-center gap-1',
                                         '!text-xs !font-medium !leading-none'
                                       )}
-                                      disabled={uploadedFiles.some((f) => f.status === 'uploading')}
+                                      disabled={uploadedFiles.some(
+                                        (f) => f.status === 'uploading'
+                                      )}
                                     >
-                                      Clear all
+                                      <StorageIcon className="h-3 w-3" />
+                                      Add to Knowledge Hub
                                     </Button>
                                   </div>
-                                  <div className="flex gap-3 overflow-x-auto pb-1">
-                                    {uploadedFiles.map((fileObj) => {
-                                      const file = fileObj.fileRefId
-                                        ? fileRegistry.get(fileObj.fileRefId)
-                                        : null;
-
-                                      return (
-                                        <FilePreviewThumbnail
-                                          key={fileObj.id}
-                                          file={file}
-                                          fileObj={fileObj}
-                                          onRemove={() => handleFileRemove(fileObj.id)}
-                                        />
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                      dispatch(
+                                        clearUploadedFiles({
+                                          agentId: activeConversationAgent.id,
+                                        })
                                       );
-                                    })}
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-
-                            <div className="flex flex-col h-full overflow-hidden">
-                              <div className="flex-1 overflow-y-auto">
-                                <CustomMentionsEditor
-                                  ref={textareaRef}
-                                  value={message}
-                                  onChange={(event) => {
-                                    dispatch(
-                                      setCurrentQuery({
-                                        agentId: activeConversationAgent.id,
-                                        query: event.target.value,
-                                      })
-                                    );
-                                  }}
-                                  onKeyDown={handleKeyDown}
-                                  placeholder={
-                                    isHumanApprovalPending
-                                      ? 'Choose approve or reject above to continue...'
-                                      : awaitingApproval
-                                        ? t(
-                                            'placeholder.awaitingApproval',
-                                            'Respond to the approval request above...'
-                                          )
-                                        : t(
-                                            'placeholder.chat',
-                                            `Ask anything, or describe your task…`
-                                          )
-                                  }
-                                  mentionData={mentionData}
-                                  menuHeader={'Vault Variables'}
-                                  mentionTriggers={['/', '{{']}
-                                  disabled={isHumanApprovalPending}
-                                  className={cn('border-0 focus-visible:ring-0')}
-                                  onVaultCreated={handleVaultCreated}
-                                />
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 flex-shrink-0">
-                                <div>
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        onClick={handleNewConversation}
-                                        aria-label="Start new conversation"
-                                        className="h-8 w-8"
-                                      >
-                                        <Plus className="h-4 w-4" />
-                                      </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent side="top">
-                                      Start new conversation
-                                    </TooltipContent>
-                                  </Tooltip>
-
-                                  {!isFlowContext &&
-                                    (conversationHistory.items.length > 0 || conversationId) && (
-                                      <HistoryPopover
-                                        isHistoryOpen={isHistoryOpen}
-                                        setIsHistoryOpen={setIsHistoryOpen}
-                                        conversationHistory={conversationHistory}
-                                        handleHistorySelect={handleHistorySelect}
-                                        historyLoadingId={historyLoadingId}
-                                        historyError={historyError}
-                                      />
+                                      setUserResizedFooterSize(null);
+                                    }}
+                                    className={cn(
+                                      '!h-auto !py-0 !px-1',
+                                      '!text-xs !font-medium !leading-none'
                                     )}
+                                    disabled={uploadedFiles.some((f) => f.status === 'uploading')}
+                                  >
+                                    Clear all
+                                  </Button>
                                 </div>
+                                <div className="flex gap-3 overflow-x-auto pb-1">
+                                  {uploadedFiles.map((fileObj) => {
+                                    const file = fileObj.fileRefId
+                                      ? fileRegistry.get(fileObj.fileRefId)
+                                      : null;
+                                    return (
+                                      <FilePreviewThumbnail
+                                        key={fileObj.id}
+                                        file={file}
+                                        fileObj={fileObj}
+                                        onRemove={() => handleFileRemove(fileObj.id)}
+                                      />
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          )}
 
-                                {voicePanelOpen && voice.isActive ? (
-                                  <div className="flex items-center gap-2">
-                                    <VoiceMicButton
-                                      isActive={voice.isActive}
-                                      isListening={voice.isListening}
-                                      isProcessing={voice.isSpeaking && !voice.isListening}
-                                      onClick={handleVoiceToggle}
-                                    />
+                          <div className="flex flex-col h-full overflow-hidden">
+                            <div className="flex-1 overflow-y-auto">
+                              <CustomMentionsEditor
+                                ref={textareaRef}
+                                value={message}
+                                onChange={(event) => {
+                                  dispatch(
+                                    setCurrentQuery({
+                                      agentId: activeConversationAgent.id,
+                                      query: event.target.value,
+                                    })
+                                  );
+                                }}
+                                onKeyDown={handleKeyDown}
+                                placeholder={
+                                  isHumanApprovalPending
+                                    ? isApprovalActionPending
+                                      ? 'Approval is being submitted...'
+                                      : 'Choose approve or reject above to continue...'
+                                    : awaitingApproval
+                                      ? t(
+                                          'placeholder.awaitingApproval',
+                                          'Respond to the approval request above...'
+                                        )
+                                      : t(
+                                          'placeholder.chat',
+                                          `Ask anything, or describe your task…`
+                                        )
+                                }
+                                mentionData={mentionData}
+                                menuHeader={'Vault Variables'}
+                                mentionTriggers={['/', '{{']}
+                                disabled={isHumanApprovalPending || isApprovalActionPending}
+                                className={cn('border-0 focus-visible:ring-0')}
+                                onVaultCreated={handleVaultCreated}
+                              />
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 flex-shrink-0">
+                              <div>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
                                     <Button
-                                      onClick={() => {
+                                      size="icon"
+                                      variant="ghost"
+                                      onClick={handleNewConversation}
+                                      aria-label="Start new conversation"
+                                      className="h-8 w-8"
+                                    >
+                                      <Plus className="h-4 w-4" />
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="top">
+                                    Start new conversation
+                                  </TooltipContent>
+                                </Tooltip>
+
+                                {!isFlowContext &&
+                                  (conversationHistory.items.length > 0 || conversationId) && (
+                                    <HistoryPopover
+                                      isHistoryOpen={isHistoryOpen}
+                                      setIsHistoryOpen={setIsHistoryOpen}
+                                      conversationHistory={conversationHistory}
+                                      handleHistorySelect={handleHistorySelect}
+                                      historyLoadingId={historyLoadingId}
+                                      historyError={historyError}
+                                    />
+                                  )}
+                              </div>
+
+                              {voicePanelOpen && voice.isActive ? (
+                                <div className="flex items-center gap-2">
+                                  <VoiceMicButton
+                                    isActive={voice.isActive}
+                                    isListening={voice.isListening}
+                                    isProcessing={voice.isSpeaking && !voice.isListening}
+                                    onClick={handleVoiceToggle}
+                                  />
+                                  <Button
+                                    onClick={() => {
+                                      voice.deactivate();
+                                      setVoicePanelOpen(false);
+                                    }}
+                                    className="flex items-center gap-1.5 rounded-full bg-primary px-3 h-8 text-primary-foreground hover:bg-primary/90"
+                                    aria-label="End voice session"
+                                  >
+                                    <span className="flex items-end gap-px h-3.5">
+                                      {[0.6, 1.0, 0.7, 0.9, 0.5].map((h, i) => (
+                                        <span
+                                          key={i}
+                                          style={{
+                                            animationDelay: `${i * 80}ms`,
+                                            height: `${Math.round(h * 14)}px`,
+                                          }}
+                                          className="w-[2px] rounded-full bg-primary-foreground animate-bounce"
+                                        />
+                                      ))}
+                                    </span>
+                                    <span className="text-sm font-medium">End</span>
+                                  </Button>
+                                </div>
+                              ) : (
+                                <div className="flex gap-2">
+                                  <VoiceMicButton
+                                    isActive={voice.isActive}
+                                    isListening={voice.isListening}
+                                    isProcessing={voice.isSpeaking && !voice.isListening}
+                                    onClick={() => {
+                                      if (voice.isActive) {
                                         voice.deactivate();
                                         setVoicePanelOpen(false);
-                                      }}
-                                      className="flex items-center gap-1.5 rounded-full bg-primary px-3 h-8 text-primary-foreground hover:bg-primary/90"
-                                      aria-label="End voice session"
-                                    >
-                                      <span className="flex items-end gap-px h-3.5">
-                                        {[0.6, 1.0, 0.7, 0.9, 0.5].map((h, i) => (
-                                          <span
-                                            key={i}
-                                            style={{
-                                              animationDelay: `${i * 80}ms`,
-                                              height: `${Math.round(h * 14)}px`,
-                                            }}
-                                            className="w-[2px] rounded-full bg-primary-foreground animate-bounce"
-                                          />
-                                        ))}
-                                      </span>
-                                      <span className="text-sm font-medium">End</span>
-                                    </Button>
-                                  </div>
-                                ) : (
-                                  <div className="flex gap-2">
-                                    <VoiceMicButton
-                                      isActive={voice.isActive}
+                                      } else {
+                                        voice.activate();
+                                        setVoicePanelOpen(true);
+                                      }
+                                    }}
+                                  />
+                                  <FileUploadPreview
+                                    onFileSelect={handleFileSelect}
+                                    onFileRemove={handleFileRemove}
+                                    onValidationError={handleValidationError}
+                                    disabled={isSending}
+                                    hidePreview={true}
+                                  >
+                                    {({ onClick, disabled }) => (
+                                      <Tooltip>
+                                        <TooltipTrigger asChild>
+                                          <Button
+                                            onClick={onClick}
+                                            disabled={
+                                              disabled || isSending || Boolean(awaitingApproval)
+                                            }
+                                            size="icon"
+                                            variant="ghost"
+                                            className="h-8 w-8"
+                                            aria-label="Attach file"
+                                          >
+                                            <Paperclip className="h-4 w-4" />
+                                          </Button>
+                                        </TooltipTrigger>
+                                        <TooltipContent side="top">Attach file</TooltipContent>
+                                      </Tooltip>
+                                    )}
+                                  </FileUploadPreview>
+                                  <Button
+                                    onClick={isSending || isUploading ? handleStopMessage : handleSend}
+                                    disabled={
+                                      !isSending &&
+                                      !isUploading &&
+                                      (isHumanApprovalPending
+                                        ? true
+                                        : awaitingApproval
+                                          ? !message.trim() || isApprovalActionPending
+                                          : !message.trim() && uploadedFiles.length === 0)
+                                    }
+                                    size="icon"
+                                    className="h-8 w-8 rounded-full"
+                                    aria-label={
+                                      isSending || isUploading ? 'Stop message' : 'Send message'
+                                    }
+                                  >
+                                    {isSending || isUploading ? (
+                                      <Square className="h-4 w-4" fill="currentColor" />
+                                    ) : (
+                                      <Send className="h-4 w-4" />
+                                    )}
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
                                       isListening={voice.isListening}
                                       isProcessing={voice.isSpeaking && !voice.isListening}
                                       onClick={() => {
