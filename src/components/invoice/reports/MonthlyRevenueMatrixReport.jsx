@@ -1,13 +1,23 @@
 import PropTypes from 'prop-types';
 import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
+import {
+  ChevronsUpDown,
+  Search,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { ChevronsUpDown, Search } from 'lucide-react';
 
 import { BILLING_BOOK_OPTIONS } from '@/constants';
-import { fetchCustomers } from '@/redux/slices/customerSlice';
-import { fetchProjects } from '@/redux/slices/projectSlice';
+import { fetchAllCustomers } from '@/redux/slices/customerSlice';
+import { fetchAllProjects } from '@/redux/slices/projectSlice';
 import { fetchProjectTotalRevenueReport } from '@/redux/slices/reportSlice';
+import * as invoiceApi from '@/services/invoiceApiService';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -24,15 +34,33 @@ import {
 } from '@/components/ui/table';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
+import { DateDisplay } from '@/components/invoice/DateDisplay';
+import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencySelector } from '@/components/invoice/CurrencySelector';
 import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { MonthSelect } from '@/components/invoice/MonthSelect';
 import { ReportMetricCards } from '@/components/invoice/reports/ReportMetricCards';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 import { useFilterState } from '@/hooks/useFilterState';
 import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
-import { normalizeEntityId } from '@/pages/invoice/shared/invoiceIdentity';
+import { getErrorMessage } from '@/lib/getErrorMessage';
+import { normalizeEntityId, resolveInvoiceId } from '@/pages/invoice/shared/invoiceIdentity';
 import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const MONTH_VALUE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -48,6 +76,9 @@ const buildInitialFilters = () => ({
 
 const toTrimmedText = (value) => String(value ?? '').trim();
 const normalizeSearchText = (value) => toTrimmedText(value).toLowerCase();
+
+const DETAIL_MODAL_PAGE_SIZE_OPTIONS = [5, 10, 20];
+const DEFAULT_DETAIL_PAGE_SIZE = 5;
 
 const toFiniteNumber = (value) => {
   const parsed = Number(value);
@@ -387,11 +418,26 @@ export function MonthlyRevenueMatrixReport({
   reportVariant = 'project-total-revenue',
 }) {
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const { t } = useTranslation('invoice-reports');
   const initialFilters = useMemo(() => buildInitialFilters(), []);
   const { filters, setFilter, replaceFilters } = useFilterState(initialFilters);
   const [appliedFilters, setAppliedFilters] = useState(initialFilters);
   const [selectedCurrency, setSelectedCurrency] = useCurrencyPreference('USD');
+  const [detailRowKey, setDetailRowKey] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [detailInvoices, setDetailInvoices] = useState([]);
+  const [detailMeta, setDetailMeta] = useState({ heading: '', subheading: '' });
+  const [detailDialogOpen, setDetailDialogOpen] = useState(false);
+  const [detailPage, setDetailPage] = useState(1);
+  const [detailPageSize, setDetailPageSize] = useState(DEFAULT_DETAIL_PAGE_SIZE);
+  const [detailPaginationMeta, setDetailPaginationMeta] = useState({
+    total: 0,
+    limit: DEFAULT_DETAIL_PAGE_SIZE,
+    totalPages: 0,
+  });
+  const [detailRowData, setDetailRowData] = useState(null);
 
   const isMonthRangeInvalid = useMemo(() => {
     const normalizedStart = normalizeMonthValue(filters.start_month);
@@ -399,8 +445,12 @@ export function MonthlyRevenueMatrixReport({
     return normalizedStart && normalizedEnd && normalizedStart.localeCompare(normalizedEnd) > 0;
   }, [filters.start_month, filters.end_month]);
 
-  const { customers, loading: customerLoading } = useSelector((state) => state.customer);
-  const { projects, loading: projectLoading } = useSelector((state) => state.project);
+  const { allCustomers, allCustomersLoading } = useSelector(
+    (state) => state.customer
+  );
+  const { allProjects, allProjectsLoading } = useSelector(
+    (state) => state.project
+  );
   const {
     projectTotalRevenue,
     loading: reportLoading,
@@ -418,11 +468,24 @@ export function MonthlyRevenueMatrixReport({
       buildProjectTotalRevenuePayload(
         selectedCurrency,
         activeFilters,
-        customers,
+        allCustomers,
         includeProjectFilter
       ),
-    [activeFilters, customers, includeProjectFilter, selectedCurrency]
+    [activeFilters, allCustomers, includeProjectFilter, selectedCurrency]
   );
+
+  // Clear any expanded detail state whenever a new report payload is used
+  useEffect(() => {
+    setDetailRowKey(null);
+    setDetailRowData(null);
+    setDetailInvoices([]);
+    setDetailError('');
+    setDetailMeta({ heading: '', subheading: '' });
+    setDetailDialogOpen(false);
+    setDetailLoading(false);
+    setDetailPage(1);
+    setDetailPaginationMeta({ total: 0, limit: DEFAULT_DETAIL_PAGE_SIZE, totalPages: 0 });
+  }, [reportPayload]);
 
   const getAllowedCustomerIdsForBillingBooks = (billingBooks, customerIds) => {
     if (billingBooks.length === 0) {
@@ -431,7 +494,7 @@ export function MonthlyRevenueMatrixReport({
 
     const allowedBillingBooks = new Set(billingBooks);
     const allowedCustomerIds = new Set(
-      customers
+      allCustomers
         .filter((customer) => allowedBillingBooks.has(resolveCustomerBillingBook(customer)))
         .map((customer) => normalizeEntityId(customer?.id))
         .filter(Boolean)
@@ -448,13 +511,13 @@ export function MonthlyRevenueMatrixReport({
     const allowedBillingBooks = billingBooks.length > 0 ? new Set(billingBooks) : null;
     const allowedCustomerIds = customerIds.length > 0 ? new Set(customerIds) : null;
     const customerBillingBookById = new Map(
-      customers.map((customer) => [
+      allCustomers.map((customer) => [
         normalizeEntityId(customer?.id),
         resolveCustomerBillingBook(customer),
       ])
     );
     const allowedProjectIds = new Set(
-      projects
+      allProjects
         .filter((project) => {
           const customerId = resolveProjectCustomerId(project);
           const customerBillingBook = resolveProjectBillingBook(project, customerBillingBookById);
@@ -477,10 +540,12 @@ export function MonthlyRevenueMatrixReport({
   };
 
   useEffect(() => {
-    dispatch(fetchCustomers());
+    if (!allCustomers?.length) {
+      dispatch(fetchAllCustomers());
+    }
 
-    if (includeProjectFilter) {
-      dispatch(fetchProjects());
+    if (includeProjectFilter && !allProjects?.length) {
+      dispatch(fetchAllProjects());
     }
   }, [dispatch, includeProjectFilter]);
 
@@ -489,7 +554,7 @@ export function MonthlyRevenueMatrixReport({
   }, [dispatch, reportPayload, reportVariant]);
 
   const billingBookOptions = useMemo(() => {
-    const customerBillingBooks = customers
+    const customerBillingBooks = allCustomers
       .map((customer) => resolveCustomerBillingBook(customer))
       .filter(Boolean);
 
@@ -499,13 +564,13 @@ export function MonthlyRevenueMatrixReport({
       value: billingBook,
       label: billingBook,
     }));
-  }, [customers]);
+  }, [allCustomers]);
 
   const customerOptions = useMemo(() => {
     const allowedBillingBooks =
       filters.billingBooks.length > 0 ? new Set(filters.billingBooks) : null;
 
-    return customers
+    return allCustomers
       .filter((customer) => {
         if (!allowedBillingBooks) {
           return true;
@@ -518,7 +583,7 @@ export function MonthlyRevenueMatrixReport({
         label: toTrimmedText(customer?.name) || 'Unknown Customer',
       }))
       .filter((option) => option.value);
-  }, [customers, filters.billingBooks]);
+  }, [allCustomers, filters.billingBooks]);
 
   const projectOptions = useMemo(() => {
     if (!includeProjectFilter) {
@@ -529,13 +594,13 @@ export function MonthlyRevenueMatrixReport({
       filters.billingBooks.length > 0 ? new Set(filters.billingBooks) : null;
     const allowedCustomerIds = filters.customerIds.length > 0 ? new Set(filters.customerIds) : null;
     const customerBillingBookById = new Map(
-      customers.map((customer) => [
+      allCustomers.map((customer) => [
         normalizeEntityId(customer?.id),
         resolveCustomerBillingBook(customer),
       ])
     );
 
-    return projects
+    return allProjects
       .filter((project) => {
         const customerId = resolveProjectCustomerId(project);
         const customerBillingBook = resolveProjectBillingBook(project, customerBillingBookById);
@@ -555,7 +620,7 @@ export function MonthlyRevenueMatrixReport({
         label: toTrimmedText(project?.name) || 'Unknown Project',
       }))
       .filter((option) => option.value);
-  }, [customers, filters.billingBooks, filters.customerIds, includeProjectFilter, projects]);
+  }, [allCustomers, filters.billingBooks, filters.customerIds, includeProjectFilter, allProjects]);
 
   const responsePayload = projectTotalRevenue;
   const monthColumns = useMemo(
@@ -580,6 +645,7 @@ export function MonthlyRevenueMatrixReport({
         if (!buckets.has(customerId)) {
           buckets.set(customerId, {
             id: customerId,
+            customerId,
             customerName,
             billingBook,
             totalRevenue: 0,
@@ -611,6 +677,8 @@ export function MonthlyRevenueMatrixReport({
 
         return {
           id: `${customerId}::${projectId}`,
+          customerId,
+          projectId,
           customerName: toTrimmedText(row?.customer) || 'Unknown Customer',
           billingBook: toTrimmedText(row?.billing_book) || '-',
           projectName: toTrimmedText(row?.project) || 'Unknown Project',
@@ -647,7 +715,7 @@ export function MonthlyRevenueMatrixReport({
     return rowCurrencies[0] || selectedCurrency || '';
   }, [reportRows, responsePayload, selectedCurrency]);
 
-  const loading = reportLoading || customerLoading || (includeProjectFilter && projectLoading);
+  const loading = reportLoading || allCustomersLoading || (includeProjectFilter && allProjectsLoading);
 
   const handleApplyFilters = () => {
     setAppliedFilters(resolveMonthRangeFilters(filters, defaultInvoiceMonth));
@@ -669,7 +737,163 @@ export function MonthlyRevenueMatrixReport({
     if (!includeProjectFilter && filters.projectIds.length > 0) {
       setFilter('projectIds', []);
     }
-  }, [filters.projectIds.length, includeProjectFilter, setFilter]);
+  }, [filters.projectIds, includeProjectFilter, setFilter]);
+
+  const handleRowClick = async (row) => {
+    const rowKey = row.id;
+
+    // Toggle off if the same row is clicked again and not currently loading
+    if (detailDialogOpen && detailRowKey === rowKey && !detailLoading) {
+      setDetailDialogOpen(false);
+      setDetailRowKey(null);
+      setDetailRowData(null);
+      setDetailInvoices([]);
+      setDetailError('');
+      setDetailMeta({ heading: '', subheading: '' });
+      setDetailPaginationMeta({ total: 0, limit: DEFAULT_DETAIL_PAGE_SIZE, totalPages: 0 });
+      return;
+    }
+
+    // Validate that we have real entity IDs, not placeholders
+    const isCustomerMode = mode === 'customer';
+    const hasValidCustomerId =
+      row.customerId && !row.customerId.startsWith('__unknown_');
+    const hasValidProjectId =
+      !isCustomerMode && row.projectId && !row.projectId.startsWith('__unknown_');
+
+    if (!hasValidCustomerId || (!isCustomerMode && !hasValidProjectId)) {
+      setDetailError(
+        'Cannot view invoices: customer or project information is missing from the report.'
+      );
+      setDetailDialogOpen(true);
+      return;
+    }
+
+    const startBoundary = getMonthBoundaryDates(activeFilters.start_month);
+    const endBoundary = getMonthBoundaryDates(activeFilters.end_month);
+
+    const monthRangeLabel =
+      activeFilters.start_month && activeFilters.end_month
+        ? `${formatMonthLabel(activeFilters.start_month)} - ${formatMonthLabel(
+            activeFilters.end_month
+          )}`
+        : '';
+
+    setDetailRowKey(rowKey);
+    setDetailRowData({
+      ...row,
+      isCustomerMode,
+      startBoundary,
+      endBoundary,
+    });
+    setDetailDialogOpen(true);
+    setDetailPage(1);
+    setDetailMeta({
+      heading: isCustomerMode
+        ? `Invoices for ${row.customerName}`
+        : `Invoices for ${row.customerName} / ${row.projectName}`,
+      subheading: monthRangeLabel ? `Month range: ${monthRangeLabel}` : '',
+    });
+  };
+
+  const handleDetailDialogOpenChange = (open) => {
+    if (!open) {
+      setDetailDialogOpen(false);
+      setDetailRowKey(null);
+      setDetailRowData(null);
+      setDetailInvoices([]);
+      setDetailError('');
+      setDetailMeta({ heading: '', subheading: '' });
+      setDetailLoading(false);
+      setDetailPage(1);
+      setDetailPaginationMeta({ total: 0, limit: DEFAULT_DETAIL_PAGE_SIZE, totalPages: 0 });
+    }
+  };
+
+  const handleDetailPageSizeChange = (nextSize) => {
+    setDetailPageSize(Number(nextSize) || DEFAULT_DETAIL_PAGE_SIZE);
+    setDetailPage(1);
+  };
+
+  // Fetch invoices for the detail modal when row data or pagination params change
+  useEffect(() => {
+    if (!detailRowData) {
+      return;
+    }
+
+    // Safety check: don't fetch if IDs are placeholders
+    if (
+      detailRowData.customerId?.startsWith('__unknown_') ||
+      (!detailRowData.isCustomerMode && detailRowData.projectId?.startsWith('__unknown_'))
+    ) {
+      setDetailLoading(false);
+      setDetailError(
+        'Cannot load invoices: customer or project information is incomplete.'
+      );
+      return;
+    }
+
+    const fetchDetailInvoices = async () => {
+      setDetailLoading(true);
+      setDetailError('');
+      setDetailInvoices([]);
+
+      try {
+        const effectivePageSize = detailPageSize || DEFAULT_DETAIL_PAGE_SIZE;
+        const params = {
+          customer_id: detailRowData.customerId,
+          page: detailPage,
+          limit: effectivePageSize,
+          sort: '-invoice_date',
+        };
+
+        if (detailRowData.startBoundary?.startDate) {
+          params.date_from = detailRowData.startBoundary.startDate;
+        }
+
+        if (detailRowData.endBoundary?.endDate) {
+          params.date_to = detailRowData.endBoundary.endDate;
+        }
+
+        if (!detailRowData.isCustomerMode && detailRowData.projectId) {
+          params.project_id = detailRowData.projectId;
+        }
+
+        const response = await invoiceApi.getInvoices(params);
+        const invoices = Array.isArray(response?.data) ? response.data : [];
+        const pagination = response?.pagination || {};
+
+        setDetailInvoices(invoices);
+        setDetailPaginationMeta({
+          total: pagination.total || 0,
+          limit: pagination.limit || effectivePageSize,
+          totalPages:
+            pagination.totalPages ||
+            Math.ceil((pagination.total || 0) / (pagination.limit || effectivePageSize)),
+        });
+      } catch (error) {
+        setDetailError(getErrorMessage(error, 'Failed to load invoices for the selection'));
+        setDetailInvoices([]);
+        setDetailPaginationMeta({ total: 0, limit: DEFAULT_DETAIL_PAGE_SIZE, totalPages: 0 });
+      } finally {
+        setDetailLoading(false);
+      }
+    };
+
+    fetchDetailInvoices();
+  }, [detailRowData, detailPage, detailPageSize]);
+
+  useEffect(() => {
+    if (detailPaginationMeta.total === 0) {
+      setDetailPage(1);
+      return;
+    }
+
+    setDetailPage((current) => {
+      const maxPage = Math.max(1, detailPaginationMeta.totalPages);
+      return Math.min(current, maxPage);
+    });
+  }, [detailPaginationMeta.total, detailPaginationMeta.totalPages]);
 
   const csvData = useMemo(() => {
     if (!Array.isArray(rows) || rows.length === 0) {
@@ -704,6 +928,39 @@ export function MonthlyRevenueMatrixReport({
       return record;
     });
   }, [rows, monthColumns, includeProjectFilter]);
+
+  const detailPagination = useMemo(() => {
+    const pageSize = detailPageSize || DEFAULT_DETAIL_PAGE_SIZE;
+    const totalPages = detailPaginationMeta.totalPages || 1;
+    const currentPage = Math.min(detailPage, totalPages);
+
+    return {
+      currentPage,
+      totalPages,
+      paginatedInvoices: detailInvoices,
+      pageSize,
+      totalCount: detailPaginationMeta.total || 0,
+    };
+  }, [detailInvoices, detailPage, detailPageSize, detailPaginationMeta]);
+
+  const detailRangeStart = detailPagination.totalCount === 0
+    ? 0
+    : (detailPagination.currentPage - 1) * detailPagination.pageSize + 1;
+  const detailRangeEnd = Math.min(
+    detailPagination.totalCount,
+    detailPagination.currentPage * detailPagination.pageSize
+  );
+  const showDetailPagination =
+    !detailLoading && !detailError && detailPagination.totalCount > 0;
+  const isFirstDetailPage = detailPagination.currentPage === 1;
+  const isLastDetailPage = detailPagination.currentPage === detailPagination.totalPages;
+
+  const goToFirstDetailPage = () => setDetailPage(1);
+  const goToLastDetailPage = () => setDetailPage(detailPagination.totalPages);
+  const goToPreviousDetailPage = () =>
+    setDetailPage((current) => Math.max(1, current - 1));
+  const goToNextDetailPage = () =>
+    setDetailPage((current) => Math.min(detailPagination.totalPages, current + 1));
 
   if (loading) {
     return (
@@ -756,7 +1013,7 @@ export function MonthlyRevenueMatrixReport({
         >
           <MultiSelectFilter
             label={t('monthlyMatrix.billingBook')}
-            placeholder={t('monthlyMatrix.selectBillingBooks')}
+            placeholder={t('monthlyMatrix.allBillingBooks')}
             options={billingBookOptions}
             selectedValues={filters.billingBooks}
             searchPlaceholder={t('monthlyMatrix.searchBillingBooks')}
@@ -780,7 +1037,7 @@ export function MonthlyRevenueMatrixReport({
 
           <MultiSelectFilter
             label={t('monthlyMatrix.customer')}
-            placeholder={t('monthlyMatrix.selectCustomers')}
+            placeholder={t('monthlyMatrix.allCustomers')}
             options={customerOptions}
             selectedValues={filters.customerIds}
             searchPlaceholder={t('monthlyMatrix.searchCustomers')}
@@ -801,7 +1058,7 @@ export function MonthlyRevenueMatrixReport({
           {includeProjectFilter ? (
             <MultiSelectFilter
               label={t('monthlyMatrix.project')}
-              placeholder={t('monthlyMatrix.selectProjects')}
+              placeholder={t('monthlyMatrix.allProjects')}
               options={projectOptions}
               selectedValues={filters.projectIds}
               searchPlaceholder={t('monthlyMatrix.searchProjects')}
@@ -899,22 +1156,38 @@ export function MonthlyRevenueMatrixReport({
               </TableHeader>
               <TableBody>
                 {rows.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell className="font-medium">{row.customerName}</TableCell>
+                  <TableRow
+                    key={row.id}
+                    onClick={() => handleRowClick(row)}
+                    role="button"
+                    tabIndex={0}
+                    className="cursor-pointer hover:bg-muted/60"
+                  >
+                    <TableCell className="font-medium">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-foreground">{row.customerName}</p>
+                        <p className="text-xs text-muted-foreground">Tap to view invoices</p>
+                      </div>
+                    </TableCell>
                     <TableCell>{row.billingBook || '-'}</TableCell>
                     {includeProjectFilter ? (
                       <TableCell className="font-medium">{row.projectName}</TableCell>
                     ) : null}
                     {monthColumns.map((month) => (
                       <TableCell key={`${row.id}-${month}`} className="text-right">
-                        <RevenueValue
-                          amount={row.monthTotals[month] || 0}
-                          currency={reportCurrency}
-                        />
+                        <RevenueValue amount={row.monthTotals[month] || 0} currency={reportCurrency} />
                       </TableCell>
                     ))}
                     <TableCell className="text-right">
-                      <RevenueValue amount={row.totalRevenue} currency={reportCurrency} />
+                      <div className="flex items-center justify-end gap-2">
+                        <RevenueValue amount={row.totalRevenue} currency={reportCurrency} />
+                        <ChevronDown
+                          className={`h-4 w-4 text-muted-foreground transition-transform ${
+                            detailDialogOpen && detailRowKey === row.id ? 'rotate-180' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -923,6 +1196,197 @@ export function MonthlyRevenueMatrixReport({
           </div>
         </div>
       )}
+
+      <Dialog open={detailDialogOpen} onOpenChange={handleDetailDialogOpenChange}>
+        <DialogContent
+          className="max-w-4xl p-0"
+          bodyClassName="flex h-full flex-col gap-5 p-5 sm:p-6"
+        >
+          <DialogHeader className="space-y-1.5">
+            <DialogTitle>{detailMeta.heading || 'Invoice Details'}</DialogTitle>
+            {detailMeta.subheading ? (
+              <DialogDescription>{detailMeta.subheading}</DialogDescription>
+            ) : null}
+          </DialogHeader>
+
+          <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
+            {detailLoading ? (
+              <div className="rounded-md border bg-background">
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Invoice #</TableHead>
+                        <TableHead>Date</TableHead>
+                        <TableHead className="text-right">Amount</TableHead>
+                        <TableHead>Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <TableRow>
+                        <TableCell>
+                          <Skeleton className="h-4 w-32 bg-secondary" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="h-4 w-24 bg-secondary" />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Skeleton className="ml-auto h-4 w-24 bg-secondary" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="h-6 w-20 rounded-full bg-secondary" />
+                        </TableCell>
+                      </TableRow>
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            ) : null}
+
+            {detailError ? (
+              <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive">
+                {detailError}
+              </div>
+            ) : null}
+
+            {!detailLoading && !detailError && detailInvoices.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No invoices match the selected customer/project and month range.
+              </p>
+            ) : null}
+
+            {showDetailPagination ? (
+              <div className="rounded-md border bg-background">
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Invoice #</TableHead>
+                        <TableHead>Date</TableHead>
+                        <TableHead className="text-right">Amount</TableHead>
+                        <TableHead>Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {detailPagination.paginatedInvoices.map((invoice, index) => {
+                        const invoiceId = resolveInvoiceId(invoice);
+
+                        return (
+                          <TableRow key={invoiceId || `invoice-${index}`}>
+                            <TableCell className="font-medium">
+                              {invoiceId ? (
+                                <button
+                                  type="button"
+                                  onClick={() => navigate(`/invoices/${invoiceId}`)}
+                                  className="font-medium text-az-primary hover:underline"
+                                >
+                                  {invoice.invoice_number || invoiceId}
+                                </button>
+                              ) : (
+                                invoice.invoice_number || '-'
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <DateDisplay date={invoice.invoice_date} />
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <CurrencyDisplay
+                                amount={invoice.total_amount ?? invoice.total_invoice_value ?? 0}
+                                currency={invoice.currency || reportCurrency}
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <InvoiceStatusBadge status={invoice.status} />
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            ) : null}
+
+            {showDetailPagination ? (
+              <DialogFooter className="mt-4 flex flex-col gap-3 border-t border-border/60 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-2 text-xs text-muted-foreground sm:flex-row sm:items-center sm:gap-4">
+                  <p>
+                    Showing <span className="font-medium text-foreground">{detailRangeStart}</span>
+                    {' - '}
+                    <span className="font-medium text-foreground">{detailRangeEnd}</span> of{' '}
+                    <span className="font-medium text-foreground">{detailPagination.totalCount}</span>{' '}
+                    invoices
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <span className="whitespace-nowrap">Rows per page:</span>
+                    <Select
+                      value={detailPagination.pageSize.toString()}
+                      onValueChange={handleDetailPageSizeChange}
+                    >
+                      <SelectTrigger className="h-8 w-[72px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {DETAIL_MODAL_PAGE_SIZE_OPTIONS.map((size) => (
+                          <SelectItem key={size} value={size.toString()}>
+                            {size}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8"
+                    onClick={goToFirstDetailPage}
+                    disabled={isFirstDetailPage}
+                    aria-label="Go to first page"
+                  >
+                    <ChevronsLeft className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8"
+                    onClick={goToPreviousDetailPage}
+                    disabled={isFirstDetailPage}
+                    aria-label="Go to previous page"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <span className="text-xs text-muted-foreground">
+                    Page {detailPagination.currentPage} of {detailPagination.totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8"
+                    onClick={goToNextDetailPage}
+                    disabled={isLastDetailPage}
+                    aria-label="Go to next page"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8"
+                    onClick={goToLastDetailPage}
+                    disabled={isLastDetailPage}
+                    aria-label="Go to last page"
+                  >
+                    <ChevronsRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </DialogFooter>
+            ) : null}
+          </div>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

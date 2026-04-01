@@ -1,9 +1,10 @@
 import PropTypes from 'prop-types';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { ToolCategoryModalContent } from './ToolCategoryModalContent';
 import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import { useMemo } from 'react';
 import { formId } from '@/constants/agents-constants';
+import { Button } from '@/components/ui/button';
 
 export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
   const memoizedActiveTile = useMemo(() => {
@@ -43,7 +44,7 @@ export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
         <DialogHeader>
           <DialogTitle>{formatLabel(activeTile?.category_name)}</DialogTitle>
         </DialogHeader>
-        <div className="py-4 overflow-y-auto max-h-[65vh] space-y-4">
+        <div className="py-4 h-[65vh] space-y-4">
           <ToolCategoryModalContent
             activeTile={memoizedActiveTile}
             onFieldChange={onFieldChange}
@@ -51,6 +52,15 @@ export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
             formId={formId}
           />
         </div>
+
+        <DialogFooter className="pt-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId}>
+            Save configuration
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

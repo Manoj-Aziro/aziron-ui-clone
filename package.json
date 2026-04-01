@@ -13,7 +13,8 @@
     "test:ui": "vitest --ui",
     "test:coverage": "vitest --coverage",
     "dup:check": "jscpd --min-lines 5 --min-tokens 50 --threshold 6 src",
-    "dup:invoice": "jscpd --min-lines 5 --min-tokens 50 src/pages/invoice src/components/invoice"
+    "dup:invoice": "jscpd --min-lines 5 --min-tokens 50 src/pages/invoice src/components/invoice",
+    "watch": "vite build --watch --outDir dist-watch"
   },
   "dependencies": {
     "@lexical/react": "^0.40.0",
@@ -124,6 +125,7 @@
     "prettier": "^3.3.3",
     "tailwindcss": "^3.4.15",
     "vite": "^5.4.11",
+    "vite-plugin-pwa": "^1.2.0",
     "vitest": "^4.0.16"
   },
   "packageManager": "pnpm@10.28.0+sha512.05df71d1421f21399e053fde567cea34d446fa02c76571441bfc1c7956e98e363088982d940465fd34480d4d90a0668bc12362f8aa88000a64e83d0b0e47be48"
