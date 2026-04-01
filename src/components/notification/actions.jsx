@@ -21,27 +21,46 @@ function getActionStyle(type) {
   return ACTION_TYPE_STYLES[type] ?? ACTION_TYPE_STYLES.default;
 }
 
+function getActionVisualType(action) {
+  switch (action.action_type) {
+    case 'approve_flow':
+    case 'rotate_vault':
+      return 'success';
+    case 'reject_flow':
+    case 'dismiss':
+      return 'danger';
+    case 'snooze':
+      return 'warning';
+    case 'external_url':
+      return 'info';
+    default:
+      return 'default';
+  }
+}
+
 export function NotificationActions({ notification }) {
   const dispatch = useAppDispatch();
   const pendingActions = useAppSelector(selectPendingActions);
   const hasActions = notification.actions?.length > 0;
+  const isUnread = notification.status === 'unread';
 
-  if (!hasActions && notification.read) return null;
+  if (!hasActions && !isUnread) return null;
 
   return (
     <div className="flex items-start justify-between gap-3">
       {hasActions ? (
         <div className="flex flex-row items-center gap-[9px] flex-wrap">
           {notification.actions.map((action) => {
-            const { variant, className } = getActionStyle(action.type);
-            const key = `${notification.id}:${action.action_type}`;
+            const actionType = action.action_type;
+            const { variant, className } = getActionStyle(getActionVisualType(action));
+            const key = `${notification.id}:${actionType}`;
             const status = pendingActions[key];
             const isLoading = status === 'loading';
             const isError = status === 'error';
 
             return (
               <Button
-                key={action.action_type}
+                key={actionType}
                 size="sm"
                 variant={variant}
                 disabled={isLoading}
@@ -50,8 +69,7 @@ export function NotificationActions({ notification }) {
                   dispatch(
                     executeAction({
                       notificationId: notification.id,
-                      actionId: action.action_type,
-                      actionType: action.action_type,
+                      actionType,
                       payload: action.action_payload || {},
                     })
                   );
@@ -82,7 +100,7 @@ export function NotificationActions({ notification }) {
       )}
 
       <div className="flex items-center gap-1">
-        {!notification.read && (
+        {isUnread && (
           <button
             type="button"
             aria-label="Mark as read"

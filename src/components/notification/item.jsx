@@ -9,17 +9,17 @@ import { getNotificationStatusBadge } from '@/components/notification/status-bad
 export function NotificationItem({ notification }) {
   const dispatch = useAppDispatch();
 
-  // Map backend fields to component fields
-  // Backend: category, type, priority, message, created_at
-  // Component: type as icon/styling, priority/category for badge
-  const displayType = notification.category || notification.type || 'info';
-  const Icon = NOTIFICATION_ICONS[displayType];
-  const styles = NOTIFICATION_TYPE_STYLES[displayType];
+  const displayType =
+    notification.type || (notification.category === 'security' ? 'security' : 'info');
+  const Icon = NOTIFICATION_ICONS[displayType] || NOTIFICATION_ICONS.info;
+  const styles = NOTIFICATION_TYPE_STYLES[displayType] || NOTIFICATION_TYPE_STYLES.info;
 
   const { show: showStatusBadge, label: statusLabel } = getNotificationStatusBadge(notification);
+  const isUnread = notification.status === 'unread';
+  const createdAt = notification.created_at;
 
   const handleClick = () => {
-    if (!notification.read) {
+    if (isUnread) {
       dispatch(markNotificationRead(notification.id));
     }
   };
@@ -29,7 +29,7 @@ export function NotificationItem({ notification }) {
       onClick={handleClick}
       className={cn(
         'border-b border-border px-4 py-4 transition-colors cursor-pointer',
-        notification.read ? 'bg-card' : 'bg-muted/20',
+        isUnread ? 'bg-muted/20' : 'bg-card',
         'hover:bg-muted/30'
       )}
       role="button"
@@ -40,7 +40,7 @@ export function NotificationItem({ notification }) {
           handleClick();
         }
       }}
-      aria-label={`${notification.title}. ${notification.read ? 'Read' : 'Unread'}`}
+      aria-label={`${notification.title}. ${isUnread ? 'Unread' : 'Read'}`}
     >
       <div className="flex items-start gap-[9px]">
         <div
@@ -58,7 +58,7 @@ export function NotificationItem({ notification }) {
               <p
                 className={cn(
                   'text-base leading-4 font-medium break-words',
-                  notification.read ? 'text-muted-foreground' : 'text-foreground'
+                  isUnread ? 'text-foreground' : 'text-muted-foreground'
                 )}
               >
                 {notification.title}
@@ -75,7 +75,7 @@ export function NotificationItem({ notification }) {
               )}
             </div>
             <span className="shrink-0 pt-0.5 text-[12px] leading-3 font-medium text-muted-foreground">
-              {formatNotificationTime(notification.created_at)}
+              {formatNotificationTime(createdAt)}
             </span>
           </div>
 

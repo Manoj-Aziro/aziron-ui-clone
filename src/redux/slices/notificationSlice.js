@@ -6,9 +6,37 @@ import { MOCK_NOTIFICATIONS } from '@/components/notification/constants';
 const shouldUseMockData =
   import.meta.env.DEV && import.meta.env.VITE_ENABLE_MOCK_NOTIFICATIONS === 'true';
 
+const isNotificationUnread = (notification) => {
+  return notification?.status === 'unread';
+};
+
+const normalizeAction = (action = {}) => {
+  return {
+    label: action.label || '',
+    action_type: action.action_type || '',
+    action_payload: action.action_payload || {},
+  };
+};
+
+const normalizeNotification = (notification = {}) => {
+  return {
+    ...notification,
+    message: notification.message || notification.title || '',
+    priority: notification.priority || 'medium',
+    category: notification.category || 'all',
+    type: notification.type || 'info',
+    status: notification.status || 'unread',
+    actions: Array.isArray(notification.actions)
+      ? notification.actions.map((action) => normalizeAction(action))
+      : [],
+  };
+};
+
 const initialState = {
-  notifications: shouldUseMockData ? MOCK_NOTIFICATIONS.slice(0, 5) : [],
-  unreadCount: shouldUseMockData ? MOCK_NOTIFICATIONS.filter((n) => !n.read).length : 0,
+  notifications: shouldUseMockData ? MOCK_NOTIFICATIONS.slice(0, 5).map(normalizeNotification) : [],
+  unreadCount: shouldUseMockData
+    ? MOCK_NOTIFICATIONS.filter((n) => isNotificationUnread(n)).length
+    : 0,
   activeTab: 'all',
   currentPage: 1,
   hasMore: true,
@@ -25,7 +53,10 @@ const initialState = {
  */
 export const fetchNotifications = createAsyncThunk(
   'notifications/fetchNotifications',
-  async ({ limit = 20, offset = 0, category = '', type = '' } = {}, { rejectWithValue }) => {
+  async (
+    { limit = 20, offset = 0, category = '', type = '', status = '' } = {},
+    { rejectWithValue }
+  ) => {
     try {
       const params = {
         limit,
@@ -33,6 +64,7 @@ export const fetchNotifications = createAsyncThunk(
       };
       if (category) params.category = category;
       if (type) params.type = type;
+      if (status) params.status = status;
 
       const result = await notificationApi.getNotifications(params);
       return result;
@@ -51,7 +83,7 @@ export const fetchUnreadCount = createAsyncThunk(
   async (_, { rejectWithValue }) => {
     try {
       const result = await notificationApi.getUnreadCount();
-      return result.unread_count || result.count || 0;
+      return result.unread_count || 0;
     } catch (error) {
       console.error('[Notifications] Fetch unread count error:', error);
       return rejectWithValue(error.message || 'Failed to fetch unread count');
@@ -96,14 +128,10 @@ export const markAllRead = createAsyncThunk(
  */
 export const executeAction = createAsyncThunk(
   'notifications/executeAction',
-  async ({ notificationId, actionId, actionType, payload }, { rejectWithValue }) => {
+  async ({ notificationId, actionType, payload }, { rejectWithValue }) => {
     try {
-      const result = await notificationApi.takeAction(
-        notificationId,
-        actionType || actionId,
-        payload
-      );
-      return { notificationId, actionId, result };
+      const result = await notificationApi.takeAction(notificationId, actionType, payload);
+      return { notificationId, actionType, result };
     } catch (error) {
       console.error('[Notifications] Execute action error:', error);
       return rejectWithValue(error.message || 'Failed to execute action');
@@ -127,7 +155,7 @@ export const dismissNotification = createAsyncThunk(
   }
 );
 
-const pendingKey = (notificationId, actionId) => `${notificationId}:${actionId}`;
+const pendingKey = (notificationId, actionType) => `${notificationId}:${actionType}`;
 
 const notificationSlice = createSlice({
   name: 'notifications',
@@ -141,12 +169,20 @@ const notificationSlice = createSlice({
      * Optimistically prepends to list and increments unread count
      */
     sseNotificationReceived(state, action) {
-      const notification = action.payload;
-      // Prepend new notification to the list
+      const notification = normalizeNotification(action.payload);
+      const existingIndex = state.notifications.findIndex((item) => item.id === notification.id);
+      const isExisting = existingIndex !== -1;
+
+      if (isExisting) {
+        state.notifications.splice(existingIndex, 1);
+      }
+
       state.notifications.unshift(notification);
-      state.totalCount = (state.totalCount || 0) + 1;
-      // Increment unread count if notification is unread
-      if (!notification.read) {
+      if (!isExisting) {
+        state.totalCount = (state.totalCount || 0) + 1;
+      }
+
+      if (isNotificationUnread(notification)) {
         state.unreadCount += 1;
       }
     },
@@ -166,10 +202,14 @@ const notificationSlice = createSlice({
       })
       .addCase(fetchNotifications.fulfilled, (state, action) => {
         state.loading = false;
-        const { notifications, total_count } = action.payload;
-        state.notifications = notifications || [];
-        state.totalCount = total_count || 0;
-        state.hasMore = (notifications || []).length >= state.limit;
+        const notifications = Array.isArray(action.payload?.notifications)
+          ? action.payload.notifications.map((notification) => normalizeNotification(notification))
+          : [];
+        const total = action.payload?.total ?? notifications.length;
+
+        state.notifications = notifications;
+        state.totalCount = total;
+        state.hasMore = notifications.length + (action.meta.arg?.offset || 0) < total;
       })
       .addCase(fetchNotifications.rejected, (state, action) => {
         state.loading = false;
@@ -187,9 +227,11 @@ const notificationSlice = createSlice({
 
     // Mark notification as read
     builder.addCase(markNotificationRead.fulfilled, (state, action) => {
-      const notification = state.notifications.find((n) => n.id === action.payload.id);
-      if (notification && !notification.read) {
-        notification.read = true;
+      const notificationId = action.payload?.id || action.meta.arg;
+      const notification = state.notifications.find((n) => n.id === notificationId);
+
+      if (notification && isNotificationUnread(notification)) {
+        notification.status = 'read';
         state.unreadCount = Math.max(0, state.unreadCount - 1);
       }
     });
@@ -197,7 +239,7 @@ const notificationSlice = createSlice({
     // Mark all as read
     builder.addCase(markAllRead.fulfilled, (state) => {
       state.notifications.forEach((n) => {
-        n.read = true;
+        n.status = 'read';
       });
       state.unreadCount = 0;
     });
@@ -205,33 +247,44 @@ const notificationSlice = createSlice({
     // Execute action
     builder
       .addCase(executeAction.pending, (state, action) => {
-        const { notificationId, actionId } = action.meta.arg;
-        state.pendingActions[pendingKey(notificationId, actionId)] = 'loading';
+        const { notificationId, actionType } = action.meta.arg;
+        state.pendingActions[pendingKey(notificationId, actionType)] = 'loading';
       })
       .addCase(executeAction.fulfilled, (state, action) => {
-        const { notificationId, actionId } = action.payload;
-        delete state.pendingActions[pendingKey(notificationId, actionId)];
-        // Mark notification as read/actioned after successful action
+        const { notificationId, actionType, result } = action.payload;
+        delete state.pendingActions[pendingKey(notificationId, actionType)];
+
         const notification = state.notifications.find((n) => n.id === notificationId);
-        if (notification && !notification.read) {
-          notification.read = true;
-          notification.status = 'actioned';
+
+        if (notification && isNotificationUnread(notification)) {
+          const nextStatus =
+            result?.notification_status ||
+            (actionType === 'snooze'
+              ? 'snoozed'
+              : actionType === 'dismiss'
+                ? 'dismissed'
+                : 'actioned');
+
+          notification.status = nextStatus;
           state.unreadCount = Math.max(0, state.unreadCount - 1);
         }
       })
       .addCase(executeAction.rejected, (state, action) => {
-        const { notificationId, actionId } = action.meta.arg;
-        state.pendingActions[pendingKey(notificationId, actionId)] = 'error';
+        const { notificationId, actionType } = action.meta.arg;
+        state.pendingActions[pendingKey(notificationId, actionType)] = 'error';
         state.error = action.payload;
       });
 
     // Dismiss notification
     builder.addCase(dismissNotification.fulfilled, (state, action) => {
-      const { notificationId } = action.payload;
+      const notificationId =
+        action.payload?.notificationId || action.payload?.id || action.meta.arg;
       const index = state.notifications.findIndex((n) => n.id === notificationId);
+
       if (index !== -1) {
         const notification = state.notifications[index];
-        if (!notification.read) {
+
+        if (isNotificationUnread(notification)) {
           state.unreadCount = Math.max(0, state.unreadCount - 1);
         }
         state.notifications.splice(index, 1);
@@ -256,7 +309,9 @@ export const selectError = (state) => state.notifications.error;
 export const selectFilteredNotifications = (state) => {
   const { notifications, activeTab } = state.notifications;
   if (activeTab === 'all') return notifications;
-  if (activeTab === 'approvals') return notifications.filter((n) => n.type === 'approval');
+  if (activeTab === 'approvals') {
+    return notifications.filter((n) => n.category === 'approvals' || n.type === 'approval');
+  }
   if (activeTab === 'security') return notifications.filter((n) => n.category === 'security');
   return notifications;
 };

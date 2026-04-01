@@ -1,6 +1,11 @@
 import { CheckCheck, AlertTriangle, Bell, X } from 'lucide-react';
 
 export const NOTIFICATION_ICONS = {
+  approval: CheckCheck,
+  security: AlertTriangle,
+  agent_event: X,
+  flow_event: Bell,
+  custom: Bell,
   success: CheckCheck,
   warning: AlertTriangle,
   danger: X,
@@ -8,6 +13,31 @@ export const NOTIFICATION_ICONS = {
 };
 
 export const NOTIFICATION_TYPE_STYLES = {
+  approval: {
+    iconWrap: 'bg-success/10 border-border',
+    icon: 'text-success',
+    badge: 'border-success text-success',
+  },
+  security: {
+    iconWrap: 'bg-muted border-border',
+    icon: 'text-warning',
+    badge: 'border-warning text-warning',
+  },
+  agent_event: {
+    iconWrap: 'bg-destructive/10 border-border',
+    icon: 'text-destructive',
+    badge: 'border-destructive text-destructive',
+  },
+  flow_event: {
+    iconWrap: 'bg-muted border-border',
+    icon: 'text-info',
+    badge: 'border-info text-info',
+  },
+  custom: {
+    iconWrap: 'bg-muted border-border',
+    icon: 'text-info',
+    badge: 'border-info text-info',
+  },
   success: {
     iconWrap: 'bg-success/10 border-border',
     icon: 'text-success',
@@ -36,9 +66,9 @@ export const MOCK_NOTIFICATIONS = [
     title: 'New Agent Created',
     message: 'Your AI agent "Support Bot" has been successfully deployed',
     created_at: '2024-03-31T10:30:00Z',
-    read: false,
-    category: 'system',
-    priority: 'normal',
+    status: 'unread',
+    category: 'all',
+    priority: 'medium',
     type: 'success',
   },
   {
@@ -46,13 +76,17 @@ export const MOCK_NOTIFICATIONS = [
     title: 'Approval Required',
     message: 'Review and approve the new "Customer Onboarding" flow',
     created_at: '2024-03-31T09:00:00Z',
-    read: false,
+    status: 'unread',
     category: 'approvals',
     priority: 'high',
-    type: 'warning',
+    type: 'approval',
     actions: [
-      { label: 'Review and Approve', type: 'success', action_type: 'review', action_payload: {} },
-      { label: 'Decline', type: 'danger', action_type: 'decline', action_payload: {} },
+      {
+        label: 'Review and Approve',
+        action_type: 'approve_flow',
+        action_payload: {},
+      },
+      { label: 'Decline', action_type: 'reject_flow', action_payload: {} },
     ],
   },
   {
@@ -60,15 +94,14 @@ export const MOCK_NOTIFICATIONS = [
     title: 'Security Alert',
     message: 'Unusual login detected from new location: New York, US',
     created_at: '2024-03-31T08:00:00Z',
-    read: false,
+    status: 'unread',
     category: 'security',
     priority: 'critical',
-    type: 'danger',
+    type: 'security',
     actions: [
-      { label: 'Check', type: 'info', action_type: 'check_security', action_payload: {} },
+      { label: 'Check', action_type: 'external_url', action_payload: {} },
       {
         label: 'Snooze Now',
-        type: 'default',
         action_type: 'snooze',
         action_payload: { duration_hours: 4 },
       },
@@ -79,9 +112,9 @@ export const MOCK_NOTIFICATIONS = [
     title: 'Invoice Generated',
     message: 'Monthly invoice #INV-2024-03 is ready for download',
     created_at: '2024-03-30T14:00:00Z',
-    read: true,
-    category: 'billing',
-    priority: 'normal',
+    status: 'read',
+    category: 'all',
+    priority: 'medium',
     type: 'info',
   },
   {
@@ -89,9 +122,9 @@ export const MOCK_NOTIFICATIONS = [
     title: 'System Update',
     message: 'Platform maintenance completed successfully',
     created_at: '2024-03-29T22:00:00Z',
-    read: true,
-    category: 'system',
-    priority: 'normal',
+    status: 'read',
+    category: 'all',
+    priority: 'medium',
     type: 'success',
   },
 ];

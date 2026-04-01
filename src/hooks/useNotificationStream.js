@@ -1,11 +1,12 @@
-import { useEffect } from 'react';
+import { useAuthToken, useIsAuthenticated } from '@/hooks/use-auth';
 import { useAppDispatch } from '@/hooks/useRedux';
-import { useIsAuthenticated, useAuthToken } from '@/hooks/use-auth';
+import { getBackendBaseUrl } from '@/lib/backendUrl';
 import {
-  sseNotificationReceived,
-  setSseConnected,
   fetchUnreadCount,
+  setSseConnected,
+  sseNotificationReceived,
 } from '@/redux/slices/notificationSlice';
+import { useEffect } from 'react';
 
 /**
  * Hook to manage SSE (Server-Sent Events) connection for real-time notifications
@@ -31,8 +32,10 @@ export function useNotificationStream() {
       return;
     }
 
-    const baseUrl = import.meta.env.VITE_API_BASE_URL || '';
-    const streamUrl = `${baseUrl}/api/v1/notifications/stream`;
+    const baseUrl = getBackendBaseUrl();
+    // Pass the JWT as a query parameter because the browser's native EventSource
+    // API does not support custom request headers.
+    const streamUrl = `${baseUrl}/api/v1/notifications/stream?token=${encodeURIComponent(token)}`;
 
     let eventSource = null;
     let reconnectTimer = null;
@@ -44,17 +47,10 @@ export function useNotificationStream() {
       }
 
       try {
-        // Create EventSource with Authorization header via fetch-like API
-        // Note: EventSource doesn't support custom headers directly, so we pass token as header
-        // The backend SSE handler is configured to accept tokens from either:
-        // 1. Authorization header (if browser supports it)
-        // 2. Query parameter fallback
+        // The native EventSource API does not support custom headers.
+        // Authentication is handled via the ?token= query parameter in the URL.
         // eslint-disable-next-line no-undef
-        eventSource = new EventSource(streamUrl, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
+        eventSource = new EventSource(streamUrl);
 
         eventSource.addEventListener('connected', (_event) => {
           console.log('[Notifications] SSE connected');

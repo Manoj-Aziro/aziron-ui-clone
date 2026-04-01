@@ -9,7 +9,7 @@ const BASE_PATH = '/api/v1/notifications';
  * @param {string} [params.type] - Filter by type (approval, security, agent_event, flow_event, custom)
  * @param {number} [params.limit] - Number of items per page (default: 20)
  * @param {number} [params.offset] - Pagination offset (default: 0)
- * @returns {Promise<Object>} { notifications, total_count }
+ * @returns {Promise<Object>} { notifications, total }
  */
 export const getNotifications = (params = {}) => {
   return apiClient.get(BASE_PATH, { params }).then((r) => r.data);
@@ -26,7 +26,7 @@ export const getUnreadCount = () => {
 /**
  * Mark a single notification as read
  * @param {string} id - Notification ID
- * @returns {Promise<Object>} Updated notification
+ * @returns {Promise<Object>} { status, id, notification_status }
  */
 export const markRead = (id) => {
   return apiClient.post(`${BASE_PATH}/${id}/read`).then((r) => r.data);
@@ -34,7 +34,7 @@ export const markRead = (id) => {
 
 /**
  * Mark all notifications as read for authenticated user
- * @returns {Promise<Object>} { marked_count }
+ * @returns {Promise<Object>} { status, marked_all, notification_status }
  */
 export const markAllRead = () => {
   return apiClient.post(`${BASE_PATH}/read-all`).then((r) => r.data);
@@ -45,7 +45,7 @@ export const markAllRead = () => {
  * @param {string} id - Notification ID
  * @param {string} actionType - Action type (approve_flow, reject_flow, snooze, dismiss, rotate_vault, external_url)
  * @param {Object} [payload] - Action-specific payload
- * @returns {Promise<Object>} Updated notification or action result
+ * @returns {Promise<Object>} { status, id, action_executed, notification_status }
  */
 export const takeAction = (id, actionType, payload = {}) => {
   return apiClient
@@ -59,7 +59,7 @@ export const takeAction = (id, actionType, payload = {}) => {
 /**
  * Delete/dismiss a notification
  * @param {string} id - Notification ID
- * @returns {Promise<Object>} Deletion confirmation
+ * @returns {Promise<Object>} { status, id }
  */
 export const dismissNotification = (id) => {
   return apiClient.delete(`${BASE_PATH}/${id}`).then((r) => r.data);
