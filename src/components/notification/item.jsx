@@ -4,6 +4,7 @@ import { markNotificationRead } from '@/redux/slices/notificationSlice';
 import { useAppDispatch } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import { formatNotificationTime } from '@/components/notification/time-formatter';
+import { getNotificationStatusBadge } from '@/components/notification/status-badge';
 
 export function NotificationItem({ notification }) {
   const dispatch = useAppDispatch();
@@ -15,21 +16,7 @@ export function NotificationItem({ notification }) {
   const Icon = NOTIFICATION_ICONS[displayType];
   const styles = NOTIFICATION_TYPE_STYLES[displayType];
 
-  // Show priority badge for high/critical
-  const showStatusBadge =
-    notification.priority === 'critical' ||
-    notification.priority === 'high' ||
-    notification.type === 'danger' ||
-    notification.type === 'warning';
-
-  const statusLabel =
-    notification.priority === 'critical'
-      ? 'CRITICAL'
-      : notification.priority === 'high'
-        ? 'WARNING'
-        : notification.type === 'danger'
-          ? 'CRITICAL'
-          : 'WARNING';
+  const { show: showStatusBadge, label: statusLabel } = getNotificationStatusBadge(notification);
 
   const handleClick = () => {
     if (!notification.read) {
