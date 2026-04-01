@@ -16,7 +16,6 @@ import { toast } from 'sonner';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { AgentIcon } from '@/components/agent-icon';
-import { AddToKnowledgeHubModal } from '@/components/agent/AddToKnowledgeHubModal';
 import { SaveToKnowledgeHubSection } from '@/components/agent/SaveToKnowledgeHubSection';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
@@ -373,7 +372,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   });
   const [historyLoadingId, setHistoryLoadingId] = useState(null);
   const [historyError, setHistoryError] = useState(null);
-  const [isKBHModalOpen, setIsKBHModalOpen] = useState(false);
   const quickPrompts = useMemo(
     () => (Array.isArray(agent?.quick_prompts) ? agent.quick_prompts : []),
     [agent?.quick_prompts]
@@ -1660,13 +1658,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
           </SidebarRight>
         </Panel>
       )}
-
-      {/* Add to Knowledge Hub Modal */}
-      <AddToKnowledgeHubModal
-        open={isKBHModalOpen}
-        onOpenChange={setIsKBHModalOpen}
-        uploadedFiles={uploadedFiles}
-      />
     </Group>
   );
 }
