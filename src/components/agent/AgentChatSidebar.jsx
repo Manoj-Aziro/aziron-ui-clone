@@ -356,10 +356,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
   const isHumanApprovalPending = awaitingApprovalNodeType === 'human_approval';
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
-  const isUploading = useMemo(
-    () => uploadedFiles.some((f) => f.status === 'uploading'),
-    [uploadedFiles]
-  );
   const endRef = useRef(null);
   const approvalCardRef = useRef(null);
   const messagesContainerRef = useRef(null);
@@ -1628,7 +1624,6 @@ export function AgentChatSidebar({ agent, onClose, ...props }) {
                                 <Button
                                   onClick={isSending ? handleStopMessage : handleSend}
                                   disabled={
-                                    isUploading ||
                                     isHumanApprovalPending ||
                                     (!isSending && !message.trim() && uploadedFiles.length === 0)
                                   }

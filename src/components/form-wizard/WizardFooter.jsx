@@ -3,9 +3,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
-import { useDispatch } from 'react-redux';
-import { clearToolsCat } from '@/redux/slices/createAgentSlice';
 
 export function WizardFooter({
   isFirstStep,
@@ -18,15 +15,13 @@ export function WizardFooter({
   const { t } = useTranslation('agent-wizard');
   const loc = useLocation();
   const finalButtonLabel = finalLabel || t('createAgent');
-  const navigate = useNavigate();
-  const dispatch = useDispatch();
-
   return (
     <footer className="sticky bottom-0 border-t border-border/60 bg-background/95 px-4 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:px-6 lg:px-8">
       <div className="mx-auto flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-row justify-between flex-1 gap-2">
           <Button type="button" variant="outline" asChild>
             <Link to={new URLSearchParams(loc.search).get('back')}>{t('cancel')}</Link>
+          </Button>
 
           <div className="flex flex-row gap-2">
             {!isFirstStep && (

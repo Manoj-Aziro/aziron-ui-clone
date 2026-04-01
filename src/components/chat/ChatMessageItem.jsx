@@ -229,6 +229,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             onRetry={onRetry}
             onShare={onShare}
             allMessages={allMessages}
+            fileAttachments={fileAttachments}
           />
         )}
       </div>

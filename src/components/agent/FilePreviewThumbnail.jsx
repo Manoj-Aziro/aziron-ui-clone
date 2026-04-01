@@ -334,12 +334,12 @@ export const FilePreviewThumbnail = memo(function FilePreviewThumbnail({
           className={cn(
             'h-4 w-4 rounded-full border-2 flex items-center justify-center transition-colors flex-shrink-0',
             isChecked
-              ? 'bg-primary border-primary'
+              ? 'bg-[var(--color-emerald-500)] border-[var(--color-emerald-500)]'
               : 'border-muted-foreground hover:border-foreground'
           )}
           aria-label={isChecked ? 'Deselect file' : 'Select file'}
         >
-          {isChecked && <Check className="h-2.5 w-2.5 text-primary-foreground" />}
+          {isChecked && <Check className="h-2.5 w-2.5 text-white" />}
         </button>
       )}
     </div>
