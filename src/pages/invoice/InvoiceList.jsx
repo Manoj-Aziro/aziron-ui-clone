@@ -240,8 +240,16 @@ export default function InvoiceList() {
   }, [dispatch]);
 
   useEffect(() => {
+    const trimmed = invoiceSearch.trim();
+
+    // Allow clearing the search to reset results, but
+    // avoid firing invoice_number searches for 1-2 chars.
     const handler = setTimeout(() => {
-      setDebouncedInvoiceSearch(invoiceSearch.trim());
+      if (trimmed.length < 3) {
+        setDebouncedInvoiceSearch('');
+      } else {
+        setDebouncedInvoiceSearch(trimmed);
+      }
     }, 300);
 
     return () => clearTimeout(handler);

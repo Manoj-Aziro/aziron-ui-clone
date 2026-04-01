@@ -206,6 +206,7 @@ function App() {
                 <Route path="invoices">
                   <Route index element={<Navigate to="/invoices/list" replace />} />
                   {/* <Route path="dashboard" element={<InvoiceDashboard />} /> */}
+                  <Route path="dashboard" element={<Navigate to="/invoices/list" replace />} />
                   <Route path="list" element={<InvoiceListPage />} />
                   <Route path="create" element={<InvoiceCreatePage />} />
                   <Route path=":invoiceId/edit" element={<InvoiceEditPage />} />

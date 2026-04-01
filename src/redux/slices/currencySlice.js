@@ -8,6 +8,13 @@ export const initialCurrencyState = {
   error: null,
 };
 
+const extractPayloadData = (payload) => {
+  if (payload && typeof payload === 'object' && 'data' in payload) {
+    return payload.data;
+  }
+  return payload;
+};
+
 export const fetchCurrencyRates = createAsyncThunk(
   'currency/fetchRates',
   async (params, { rejectWithValue }) => {
@@ -75,22 +82,38 @@ const currencySlice = createSlice({
       })
       .addCase(fetchCurrencyRates.fulfilled, (state, action) => {
         state.loading = false;
-        state.rates = action.payload.data || [];
+        state.rates = extractPayloadData(action.payload) || [];
       })
       .addCase(fetchCurrencyRates.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload;
       })
       .addCase(fetchCurrencyRate.fulfilled, (state, action) => {
-        state.currentRate = action.payload.data;
+        state.currentRate = extractPayloadData(action.payload);
       })
       .addCase(createCurrencyRate.fulfilled, (state, action) => {
-        state.rates.push(action.payload.data);
+        const newRate = extractPayloadData(action.payload);
+        if (newRate) {
+          state.rates.push(newRate);
+        }
       })
       .addCase(updateCurrencyRate.fulfilled, (state, action) => {
-        const index = state.rates.findIndex((r) => r.id === action.payload.data.id);
+        let updatedRate = extractPayloadData(action.payload);
+        if (!updatedRate?.id && action.meta?.arg?.id) {
+          updatedRate = {
+            id: action.meta.arg.id,
+            ...(action.meta.arg.data || {}),
+          };
+        }
+        if (!updatedRate?.id) {
+          return;
+        }
+        const index = state.rates.findIndex((r) => r.id === updatedRate.id);
         if (index !== -1) {
-          state.rates[index] = action.payload.data;
+          state.rates[index] = {
+            ...state.rates[index],
+            ...updatedRate,
+          };
         }
       });
   },
