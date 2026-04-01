@@ -1,5 +1,7 @@
+import { useCallback, useState } from 'react';
 import { NOTIFICATION_ICONS, NOTIFICATION_TYPE_STYLES } from '@/components/notification/constants';
 import { NotificationActions } from '@/components/notification/actions';
+import { NotificationMessage } from '@/components/notification/message';
 import { markNotificationRead } from '@/redux/slices/notificationSlice';
 import { useAppDispatch } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
@@ -8,6 +10,8 @@ import { getNotificationStatusBadge } from '@/components/notification/status-bad
 
 export function NotificationItem({ notification }) {
   const dispatch = useAppDispatch();
+  const [isMessageExpandable, setIsMessageExpandable] = useState(false);
+  const [isMessageExpanded, setIsMessageExpanded] = useState(false);
 
   const displayType =
     notification.type || (notification.category === 'security' ? 'security' : 'info');
@@ -18,9 +22,21 @@ export function NotificationItem({ notification }) {
   const isUnread = notification.status === 'unread';
   const createdAt = notification.created_at;
 
+  const handleExpandableChange = useCallback((nextIsExpandable) => {
+    setIsMessageExpandable(nextIsExpandable);
+
+    if (!nextIsExpandable) {
+      setIsMessageExpanded(false);
+    }
+  }, []);
+
   const handleClick = () => {
     if (isUnread) {
       dispatch(markNotificationRead(notification.id));
+    }
+
+    if (isMessageExpandable) {
+      setIsMessageExpanded((prevIsExpanded) => !prevIsExpanded);
     }
   };
 
@@ -34,6 +50,7 @@ export function NotificationItem({ notification }) {
       )}
       role="button"
       tabIndex={0}
+      aria-expanded={isMessageExpandable ? isMessageExpanded : undefined}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -79,7 +96,11 @@ export function NotificationItem({ notification }) {
             </span>
           </div>
 
-          <p className="text-sm leading-5 text-secondary-foreground">{notification.message}</p>
+          <NotificationMessage
+            message={notification.message}
+            expanded={isMessageExpanded}
+            onExpandableChange={handleExpandableChange}
+          />
 
           <NotificationActions notification={notification} />
         </div>

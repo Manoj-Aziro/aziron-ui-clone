@@ -3,10 +3,7 @@ export function getNotificationStatusBadge(notification) {
     notification?.priority === 'critical' ||
     notification?.type === 'danger' ||
     notification?.type === 'agent_event';
-  const isWarning =
-    notification?.priority === 'high' ||
-    notification?.type === 'warning' ||
-    notification?.type === 'security';
+  const isWarning = notification?.type === 'warning' || notification?.type === 'security';
 
   if (isCritical) {
     return { show: true, label: 'CRITICAL' };

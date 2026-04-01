@@ -134,7 +134,9 @@ export const executeAction = createAsyncThunk(
       return { notificationId, actionType, result };
     } catch (error) {
       console.error('[Notifications] Execute action error:', error);
-      return rejectWithValue(error.message || 'Failed to execute action');
+      const errorMessage =
+        error?.response?.data?.message || error?.message || 'Failed to execute action';
+      return rejectWithValue(errorMessage);
     }
   }
 );
