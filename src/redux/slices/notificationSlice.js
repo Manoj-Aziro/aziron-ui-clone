@@ -13,8 +13,16 @@ import {
 const shouldUseMockData =
   import.meta.env.DEV && import.meta.env.VITE_ENABLE_MOCK_NOTIFICATIONS === 'true';
 
+const hasReadMarker = (notification = {}) => {
+  if (typeof notification?.is_read === 'boolean') {
+    return notification.is_read;
+  }
+
+  return Boolean(notification?.read_at || notification?.readAt);
+};
+
 const isNotificationUnread = (notification) => {
-  return notification?.status === 'unread';
+  return !hasReadMarker(notification);
 };
 
 const normalizeAction = (action = {}) => {
@@ -26,6 +34,9 @@ const normalizeAction = (action = {}) => {
 };
 
 const normalizeNotification = (notification = {}) => {
+  const readAt = notification.read_at || notification.readAt || null;
+  const isRead = hasReadMarker(notification);
+
   return {
     ...notification,
     message: notification.message || notification.title || '',
@@ -33,6 +44,8 @@ const normalizeNotification = (notification = {}) => {
     category: notification.category || 'all',
     type: notification.type || 'info',
     status: notification.status || 'unread',
+    read_at: readAt,
+    is_read: isRead,
     actions: Array.isArray(notification.actions)
       ? notification.actions.map((action) => normalizeAction(action))
       : [],
@@ -297,7 +310,8 @@ const notificationSlice = createSlice({
       const notification = state.notifications.find((n) => n.id === notificationId);
 
       if (notification && isNotificationUnread(notification)) {
-        notification.status = 'read';
+        notification.read_at = action.payload?.read_at || new Date().toISOString();
+        notification.is_read = true;
         state.unreadCount = Math.max(0, state.unreadCount - 1);
       }
     });
@@ -305,7 +319,8 @@ const notificationSlice = createSlice({
     // Mark all as read
     builder.addCase(markAllRead.fulfilled, (state) => {
       state.notifications.forEach((n) => {
-        n.status = 'read';
+        n.read_at = n.read_at || new Date().toISOString();
+        n.is_read = true;
       });
       state.unreadCount = 0;
     });
@@ -323,7 +338,8 @@ const notificationSlice = createSlice({
         const notification = state.notifications.find((n) => n.id === notificationId);
 
         if (notification && isNotificationUnread(notification)) {
-          const nextStatus =
+          const nextActionStatus =
+            result?.action_status ||
             result?.notification_status ||
             (actionType === 'snooze'
               ? 'snoozed'
@@ -331,8 +347,24 @@ const notificationSlice = createSlice({
                 ? 'dismissed'
                 : 'actioned');
 
-          notification.status = nextStatus;
+          notification.status = nextActionStatus;
+          notification.read_at = result?.read_at || new Date().toISOString();
+          notification.is_read = true;
           state.unreadCount = Math.max(0, state.unreadCount - 1);
+        } else if (notification) {
+          const nextActionStatus =
+            result?.action_status ||
+            result?.notification_status ||
+            (actionType === 'snooze'
+              ? 'snoozed'
+              : actionType === 'dismiss'
+                ? 'dismissed'
+                : 'actioned');
+
+          notification.status = nextActionStatus;
+          notification.read_at =
+            notification.read_at || result?.read_at || new Date().toISOString();
+          notification.is_read = true;
         }
       })
       .addCase(executeAction.rejected, (state, action) => {

@@ -56,7 +56,10 @@ export function NotificationActions({ notification }) {
     })?.flowExecution;
   });
   const hasActions = notification.actions?.length > 0;
-  const isUnread = notification.status === 'unread';
+  const isUnread =
+    typeof notification?.is_read === 'boolean'
+      ? !notification.is_read
+      : !(notification?.read_at || notification?.readAt);
 
   if (!hasActions && !isUnread) return null;
 

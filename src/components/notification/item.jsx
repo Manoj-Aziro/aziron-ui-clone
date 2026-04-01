@@ -19,7 +19,10 @@ export function NotificationItem({ notification }) {
   const styles = NOTIFICATION_TYPE_STYLES[displayType] || NOTIFICATION_TYPE_STYLES.info;
 
   const { show: showStatusBadge, label: statusLabel } = getNotificationStatusBadge(notification);
-  const isUnread = notification.status === 'unread';
+  const isUnread =
+    typeof notification?.is_read === 'boolean'
+      ? !notification.is_read
+      : !(notification?.read_at || notification?.readAt);
   const createdAt = notification.created_at;
 
   const handleExpandableChange = useCallback((nextIsExpandable) => {
