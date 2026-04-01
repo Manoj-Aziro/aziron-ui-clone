@@ -4,8 +4,12 @@ import { Bell } from 'lucide-react';
 import { NotificationPanel } from '@/components/notification/panel';
 import { selectUnreadCount } from '@/redux/slices/notificationSlice';
 import { useAppSelector } from '@/hooks/useRedux';
+import { useNotificationStream } from '@/hooks/useNotificationStream';
 
 export function AppNotifications() {
+  // Initialize SSE notification stream on authenticated app load
+  useNotificationStream();
+
   const [isOpen, setIsOpen] = useState(false);
   const unreadCount = useAppSelector(selectUnreadCount);
   const panel = <NotificationPanel isOpen={isOpen} onClose={() => setIsOpen(false)} />;

@@ -1,8 +1,13 @@
-import { executeAction, markAsRead, selectPendingActions } from '@/redux/slices/notificationSlice';
+import {
+  executeAction,
+  markNotificationRead,
+  selectPendingActions,
+  dismissNotification,
+} from '@/redux/slices/notificationSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { Check, Loader2 } from 'lucide-react';
+import { Check, Loader2, X } from 'lucide-react';
 
 const ACTION_TYPE_STYLES = {
   success: { variant: 'primary', className: 'bg-success hover:bg-success/90 text-white' },
@@ -26,24 +31,29 @@ export function NotificationActions({ notification }) {
   return (
     <div className="flex items-start justify-between gap-3">
       {hasActions ? (
-        <div className="flex flex-row items-center gap-[9px]">
+        <div className="flex flex-row items-center gap-[9px] flex-wrap">
           {notification.actions.map((action) => {
             const { variant, className } = getActionStyle(action.type);
-            const key = `${notification.id}:${action.actionId}`;
+            const key = `${notification.id}:${action.action_type}`;
             const status = pendingActions[key];
             const isLoading = status === 'loading';
             const isError = status === 'error';
 
             return (
               <Button
-                key={action.actionId}
+                key={action.action_type}
                 size="sm"
                 variant={variant}
                 disabled={isLoading}
                 onClick={(e) => {
                   e.stopPropagation();
                   dispatch(
-                    executeAction({ notificationId: notification.id, actionId: action.actionId })
+                    executeAction({
+                      notificationId: notification.id,
+                      actionId: action.action_type,
+                      actionType: action.action_type,
+                      payload: action.action_payload || {},
+                    })
                   );
                 }}
                 className={cn(
@@ -71,19 +81,35 @@ export function NotificationActions({ notification }) {
         <span />
       )}
 
-      {!notification.read && (
+      <div className="flex items-center gap-1">
+        {!notification.read && (
+          <button
+            type="button"
+            aria-label="Mark as read"
+            onClick={(e) => {
+              e.stopPropagation();
+              dispatch(markNotificationRead(notification.id));
+            }}
+            className="size-8 rounded-md flex items-center justify-center text-primary hover:bg-muted transition-colors"
+            title="Mark as read"
+          >
+            <Check className="size-4" />
+          </button>
+        )}
+
         <button
           type="button"
-          aria-label="Mark as read"
+          aria-label="Dismiss"
           onClick={(e) => {
             e.stopPropagation();
-            dispatch(markAsRead(notification.id));
+            dispatch(dismissNotification(notification.id));
           }}
-          className="size-8 rounded-md flex items-center justify-center text-primary hover:bg-muted transition-colors"
+          className="size-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          title="Dismiss"
         >
-          <Check className="size-4" />
+          <X className="size-4" />
         </button>
-      )}
+      </div>
     </div>
   );
 }

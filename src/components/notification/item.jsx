@@ -1,21 +1,39 @@
 import { NOTIFICATION_ICONS, NOTIFICATION_TYPE_STYLES } from '@/components/notification/constants';
 import { NotificationActions } from '@/components/notification/actions';
-import { markAsRead } from '@/redux/slices/notificationSlice';
+import { markNotificationRead } from '@/redux/slices/notificationSlice';
 import { useAppDispatch } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import { formatNotificationTime } from '@/components/notification/time-formatter';
 
 export function NotificationItem({ notification }) {
   const dispatch = useAppDispatch();
-  const { type = 'info' } = notification;
-  const Icon = NOTIFICATION_ICONS[type];
-  const styles = NOTIFICATION_TYPE_STYLES[type];
-  const showStatusBadge = notification.type === 'danger' || notification.type === 'warning';
-  const statusLabel = notification.type === 'danger' ? 'CRITICAL' : 'WARNING';
+
+  // Map backend fields to component fields
+  // Backend: category, type, priority, message, created_at
+  // Component: type as icon/styling, priority/category for badge
+  const displayType = notification.category || notification.type || 'info';
+  const Icon = NOTIFICATION_ICONS[displayType];
+  const styles = NOTIFICATION_TYPE_STYLES[displayType];
+
+  // Show priority badge for high/critical
+  const showStatusBadge =
+    notification.priority === 'critical' ||
+    notification.priority === 'high' ||
+    notification.type === 'danger' ||
+    notification.type === 'warning';
+
+  const statusLabel =
+    notification.priority === 'critical'
+      ? 'CRITICAL'
+      : notification.priority === 'high'
+        ? 'WARNING'
+        : notification.type === 'danger'
+          ? 'CRITICAL'
+          : 'WARNING';
 
   const handleClick = () => {
     if (!notification.read) {
-      dispatch(markAsRead(notification.id));
+      dispatch(markNotificationRead(notification.id));
     }
   };
 
@@ -24,8 +42,8 @@ export function NotificationItem({ notification }) {
       onClick={handleClick}
       className={cn(
         'border-b border-border px-4 py-4 transition-colors cursor-pointer',
-        notification.read ? 'bg-card' : 'bg-card',
-        'hover:bg-muted/20'
+        notification.read ? 'bg-card' : 'bg-muted/20',
+        'hover:bg-muted/30'
       )}
       role="button"
       tabIndex={0}
@@ -70,11 +88,11 @@ export function NotificationItem({ notification }) {
               )}
             </div>
             <span className="shrink-0 pt-0.5 text-[12px] leading-3 font-medium text-muted-foreground">
-              {formatNotificationTime(notification.timestamp)}
+              {formatNotificationTime(notification.created_at)}
             </span>
           </div>
 
-          <p className="text-sm leading-5 text-secondary-foreground">{notification.description}</p>
+          <p className="text-sm leading-5 text-secondary-foreground">{notification.message}</p>
 
           <NotificationActions notification={notification} />
         </div>
