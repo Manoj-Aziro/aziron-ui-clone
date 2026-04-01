@@ -858,7 +858,7 @@ function Flows() {
           imageAlt={t('list.empty.imageAlt')}
           title={t('list.empty.title')}
           description={t('list.empty.description')}
-          buttonLabel={t('list.empty.buttonLabel')}
+          buttonLabel={t('list.empty.buttonLabel', { defaultValue: 'Create Flow' })}
           buttonIcon={Plus}
           onButtonClick={handleCreateFlow}
         />
