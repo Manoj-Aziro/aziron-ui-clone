@@ -323,6 +323,7 @@ function FlowBuilderCanvas({
     executionHistoryError,
     selectedExecutionId,
     isExecutionConversationLoading,
+    fetchExecutionHistory,
     handleExecutionSelect,
   } = useFlowExecutionHistory({ flowId, nodes, flowExecution });
 
@@ -1519,6 +1520,7 @@ function FlowBuilderCanvas({
           isLoading={isExecutionHistoryLoading}
           isConversationLoading={isExecutionConversationLoading}
           error={executionHistoryError}
+          onRefresh={fetchExecutionHistory}
           onSelectExecution={handleExecutionSelect}
           view={executionDockView}
           open={isExecutionHistoryOpen}

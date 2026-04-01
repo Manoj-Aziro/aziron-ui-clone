@@ -29,7 +29,6 @@ const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
 
 // Invoice Management Pages (Admin Only)
-const InvoiceDashboard = lazy(() => import('@/pages/invoice/Dashboard'));
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
 const ProjectsPage = lazy(() => import('@/pages/invoice/Projects'));
 const CurrencyRatesPage = lazy(() => import('@/pages/invoice/CurrencyRates'));
