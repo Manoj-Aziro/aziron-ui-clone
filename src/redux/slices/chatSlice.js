@@ -22,10 +22,10 @@ const FLOW_GENERATION_ENDPOINT = '/api/v1/flows/generate-flow-dynamic';
 const FLOW_GENERATION_PAYLOAD_TEMPLATE = {
   createOnly: true,
   execution_input: {
-    agent_id: '5e0d6d5e-dda9-4714-8156-48d060cbee76',
+    agent_id: '6aad74db-11fa-4413-ad48-8d5eb89058ac',
   },
   variables: {
-    agent_id: '5e0d6d5e-dda9-4714-8156-48d060cbee76',
+    agent_id: '6aad74db-11fa-4413-ad48-8d5eb89058ac',
   },
 };
 
