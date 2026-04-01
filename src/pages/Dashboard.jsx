@@ -469,22 +469,11 @@ export default function Dashboard() {
     setIsSending(false);
   }, []);
 
-  // Ref so handleVoiceTranscript can call deactivateVoice without a circular dep
-  const deactivateVoiceRef = useRef(null);
-
   const handleVoiceTranscript = useCallback(
     (text) => {
-      // Capture create-flow state BEFORE submitDashboardMessage fires navigate()
-      // which would change routeConversationId before the check runs.
-      const isCreateFlow = !routeConversationId;
-      // Don't await — deactivate mic immediately after dispatch, not after API response.
       submitDashboardMessage({ message: text, voiceMode: true });
-      // On the create-flow screen voice talkback is not supported — stop mic immediately.
-      if (isCreateFlow) {
-        deactivateVoiceRef.current?.();
-      }
     },
-    [submitDashboardMessage, routeConversationId]
+    [submitDashboardMessage]
   );
 
   const handleComposerKeyDown = useCallback(
@@ -503,7 +492,6 @@ export default function Dashboard() {
     onUserTranscript: handleVoiceTranscript,
     onAbortCurrentTurn: handleAbortVoiceTurn,
   });
-  deactivateVoiceRef.current = voice.deactivateVoice;
 
   // Surface voice hook errors to the user via toast
   useEffect(() => {
