@@ -96,7 +96,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
       ? isError
         ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
         : 'text-foreground'
-      : ' text-primary-foreground max-w-[80%]'
+      : ' text-primary-foreground w-full'
   );
 
   const containerMaxWidth = isAgentMessage ? (documentData ? 'max-w-md' : 'w-full') : 'max-w-[80%]';
