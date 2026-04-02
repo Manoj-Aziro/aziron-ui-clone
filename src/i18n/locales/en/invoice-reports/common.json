@@ -10,5 +10,6 @@
   "filters": "Filters",
   "noOptionsFound": "No options found",
   "search": "Search...",
-  "loading": "Loading..."
+  "loading": "Loading...",
+  "errorLoadingData": "Error loading data"
 }

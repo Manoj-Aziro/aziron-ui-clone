@@ -1,6 +1,6 @@
 {
   "title": "Outstanding Receivables",
-  "description": "Outstanding amounts grouped by customer in {{currency}}",
+  "description": "View and manage outstanding receivables filtered by billing book, customer, and date.",
   "billingBook": "Billing Book",
   "allBillingBooks": "All Billing Books",
   "searchBillingBooks": "Search billing books...",

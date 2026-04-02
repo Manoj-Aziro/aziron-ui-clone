@@ -1,26 +1,12 @@
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  Clock,
   DollarSign,
-  TrendingUp,
-  AlertCircle,
-  CreditCard,
-  Building2,
   BriefcaseBusiness,
   Users,
 } from 'lucide-react';
 
 const getReports = (t) => [
-  {
-    id: 'aging',
-    title: t('reports.aging.title'),
-    description: t('reports.aging.description'),
-    icon: Clock,
-    path: '/invoice-reports/aging',
-    color: 'text-blue-500',
-    bgColor: 'bg-blue-500/10',
-  },
   {
     id: 'receivables',
     title: t('reports.receivables.title'),
@@ -29,15 +15,6 @@ const getReports = (t) => [
     path: '/invoice-reports/receivables',
     color: 'text-green-500',
     bgColor: 'bg-green-500/10',
-  },
-  {
-    id: 'division-revenue',
-    title: t('reports.divisionRevenue.title'),
-    description: t('reports.divisionRevenue.description'),
-    icon: Building2,
-    path: '/invoice-reports/division-revenue',
-    color: 'text-cyan-600',
-    bgColor: 'bg-cyan-500/10',
   },
   {
     id: 'customer-revenue',

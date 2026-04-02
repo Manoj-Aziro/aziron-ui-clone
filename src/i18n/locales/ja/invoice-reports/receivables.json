@@ -1,6 +1,6 @@
 {
   "title": "未収金",
-  "description": "{{currency}}で顧客別にグループ化された未収金",
+  "description": "請求書帳、顧客、日付でフィルタリングされた未収金を表示および管理します。",
   "billingBook": "請求書帳",
   "allBillingBooks": "すべての請求書帳",
   "searchBillingBooks": "請求書帳を検索...",
