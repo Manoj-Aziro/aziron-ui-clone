@@ -268,7 +268,7 @@ function MultiSelectFilter({
   );
 }
 
-export default function ReceivablesReport() {
+export default function ReceivablesOverdueReport() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { t } = useTranslation('invoice-reports');
@@ -459,7 +459,7 @@ export default function ReceivablesReport() {
         id: 'invoice_no',
         header: 'Invoice #',
         cell: ({ row }) => {
-          const invoiceId = resolveInvoiceId(row.original.invoice_no);
+          const invoiceId = resolveInvoiceId(row.original);
           const label = row.original.invoice_no || row.original.invoice_number || '-';
           return invoiceId ? (
             <button
