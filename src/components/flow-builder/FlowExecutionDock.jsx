@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { Loader2 } from 'lucide-react';
+import { Loader2, RefreshCw } from 'lucide-react';
 
 import {
   Accordion,
@@ -52,6 +52,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   isLoading,
   isConversationLoading,
   error,
+  onRefresh,
   onSelectExecution,
   open,
   onOpenChange,
@@ -86,22 +87,29 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
           value="execution-history"
           className="flow-builder__execution-history-item flex flex-col flex-1 h-2"
         >
-          {/* Entire header clickable */}
-          <AccordionTrigger className="flex items-center justify-between cursor-pointer px-2 py-0 hover:no-underline bg-card">
-            <div className="flex items-center gap-4 text-[11px]">
-              <span
-                type="button"
-                onClick={(e) => e.stopPropagation()} // prevent click on label affecting accordion
-                className="pointer-events-none hover:no-underline"
-              >
-                {activeView === 'logs' ? 'Logs' : 'History'}
-              </span>
-            </div>
+          <div className="flow-builder__execution-history-header">
+            <AccordionTrigger className="cursor-pointer px-2 py-0 hover:no-underline bg-card flow-builder__execution-history-trigger">
+              <div className="flex items-center gap-4 text-[11px]">
+                <span className="hover:no-underline">
+                  {activeView === 'logs' ? 'Logs' : 'History'}
+                </span>
+              </div>
+            </AccordionTrigger>
 
-            <span className="flow-builder__execution-history-trigger shrink-0 px-2 py-2">
-              <span className="sr-only">Toggle execution panel</span>
-            </span>
-          </AccordionTrigger>
+            {activeView === 'history' ? (
+              <button
+                type="button"
+                className="flow-builder__execution-history-action"
+                onClick={onRefresh}
+                disabled={isLoading}
+                aria-label="Refresh execution history"
+                title="Refresh execution history"
+              >
+                <RefreshCw className={cn('h-3.5 w-3.5', isLoading && 'animate-spin')} />
+                <span>Refresh</span>
+              </button>
+            ) : null}
+          </div>
 
           <AccordionContent className="flow-builder__execution-history-content">
             {activeView === 'history' ? (
@@ -203,7 +211,6 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                         const createdAtLabel = formatExecutionTimestamp(logEvent.timestamp);
                         const eventTypeLabel = logEvent.eventType || 'event';
                         const nodeLabel = logEvent.nodeName || logEvent.nodeId || 'flow';
-                        const priorityLabel = (logEvent.priority || 'info').toLowerCase();
                         const messageText =
                           logEvent.message ||
                           (logEvent.nodeOutput && logEvent.nodeOutput.message) ||
@@ -270,6 +277,7 @@ FlowExecutionDock.propTypes = {
   isLoading: PropTypes.bool,
   isConversationLoading: PropTypes.bool,
   error: PropTypes.string,
+  onRefresh: PropTypes.func,
   onSelectExecution: PropTypes.func.isRequired,
   view: PropTypes.oneOf(['logs', 'history']),
   open: PropTypes.bool,
@@ -283,6 +291,7 @@ FlowExecutionDock.defaultProps = {
   isLoading: false,
   isConversationLoading: false,
   error: null,
+  onRefresh: undefined,
   view: 'logs',
   open: false,
   onOpenChange: undefined,

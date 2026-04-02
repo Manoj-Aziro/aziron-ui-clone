@@ -12,9 +12,9 @@ import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
 
 /**
  * Node Configuration Panel Component
- * Displays and edits node inputs, outputs, dependencies, and configuration
+ * Displays and edits node inputs, outputs, and configuration
  */
-export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
+export function NodeConfigPanel({ node, onUpdateNode }) {
   const { resolvedTheme } = useTheme();
   const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
   const [showConfig, setShowConfig] = useState(true);
@@ -128,7 +128,7 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
   };
 
   return (
-    <div className="space-y-3 p-3">
+    <div className="space-y-3 p-3 w-full">
       {/* Node Info */}
       <div>
         <h3 className="text-lg font-semibold">
@@ -304,7 +304,5 @@ export function NodeConfigPanel({ node, nodes, edges, onUpdateNode }) {
 
 NodeConfigPanel.propTypes = {
   node: PropTypes.object,
-  nodes: PropTypes.array.isRequired,
-  edges: PropTypes.array.isRequired,
   onUpdateNode: PropTypes.func.isRequired,
 };

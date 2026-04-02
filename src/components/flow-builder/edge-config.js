@@ -5,7 +5,7 @@ export const defaultEdgeOptions = {
   style: { stroke: 'var(--flow-edge-color)', strokeWidth: 2 },
   markerEnd: {
     type: MarkerType.ArrowClosed,
-    color: 'hsl(120, 70%, 50%)',
+    color: 'var(--flow-edge-color)',
     width: 16,
     height: 16,
   },

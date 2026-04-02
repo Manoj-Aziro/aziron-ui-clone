@@ -1,4 +1,4 @@
-import { Loader2, Send, Square } from 'lucide-react';
+import { Send, Square } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,11 +7,15 @@ import citySafariIllustration from '@/assets/svg/city-safari.svg';
 import cityIllustration from '@/assets/svg/city.svg';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { Button } from '@/components/ui/button';
+import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
+import { VoiceOverlay } from '@/components/voice/VoiceOverlay';
 
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
+import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
+import VoiceOrbImp from '../voice/VoiceOrbImp';
 
 const SAFARI_UA_EXCLUSION_PATTERN = /(Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|SamsungBrowser)/i;
 
@@ -49,6 +53,13 @@ function LandingView({
   isDatabaseLoading,
   vaultVariables,
   onVaultCreated,
+  isVoiceActive,
+  onVoiceActivate,
+  onVoiceDeactivate,
+  isVoiceListening,
+  isVoiceSpeaking,
+  voiceTranscript,
+  voiceInterimTranscript,
 }) {
   const { t } = useTranslation('dashboard');
   const mentionData = (vaultVariables || []).map((vault) => ({
@@ -69,70 +80,136 @@ function LandingView({
 
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-4 lg:px-8">
+      {/* Voice overlay — covers the whole landing area */}
+      {/* <VoiceOverlay */}
+      {/*   isOpen={isVoiceActive} */}
+      {/*   isListening={isVoiceListening} */}
+      {/*   isSpeaking={isVoiceSpeaking} */}
+      {/*   transcript={voiceTranscript} */}
+      {/*   interimTranscript={voiceInterimTranscript} */}
+      {/* /> */}
+
       <div className="relative z-10 flex w-full max-w-4xl flex-col items-center gap-4 text-center">
-        <div className="space-y-4">
-          <h1 className="text-3xl text-foreground">
-            {fullName ? t('landingGreeting', { name: fullName }) : t('landingGreetingDefault')}
-          </h1>
-        </div>
+        {!isVoiceActive && (
+          <div className="space-y-4">
+            <img src={azironGroupedLogo} alt="Aziron logo" className="h-[100px] w-[100px] mx-auto" />
 
-        <form onSubmit={onSubmit} className="w-full max-w-2xl">
-          <div className="relative rounded-2xl gradient-border-ring bg-background/50 p-4 backdrop-blur-sm focus-within:ring-1 focus-within:ring-ring">
-            <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
-              <CustomMentionsEditor
-                value={inputValue}
-                onChange={onInputChange}
-                onKeyDown={onKeyDown}
-                placeholder={t('landingPlaceholder')}
-                className="border-0 bg-transparent text-base text-left placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
-                mentionData={mentionData}
-                mentionTriggers={['/', '{{']}
-                menuHeader={t('landingVaultVariables')}
-                onVaultCreated={onVaultCreated}
-              />
-            </div>
-
-            <div className="mt-4 flex items-center gap-3">
-              <div className="flex flex-1 flex-nowrap items-center gap-3 overflow-x-auto">
-                <ModelSelector
-                  selectedModel={selectedModel}
-                  onSelectModel={onSelectModel}
-                  modelSections={modelSections}
-                  isLoading={isModelLoading}
-                />
-
-                <DatabaseSelector
-                  selectedDatabase={selectedDatabase}
-                  onSelectDatabase={onSelectDatabase}
-                  options={databaseOptions}
-                  isLoading={isDatabaseLoading}
-                />
-
-                <ToolSelector
-                  selectedTool={selectedTool}
-                  onSelectTool={onSelectTool}
-                  categories={toolCategories}
-                  isLoading={isToolLoading}
-                />
-              </div>
-
-              <Button
-                type={isSubmitting ? 'button' : 'submit'}
-                onClick={isSubmitting ? onStopMessage : undefined}
-                variant="primary"
-                className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0  sm:h-10 sm:w-10"
-                disabled={!isSubmitting && !inputValue.trim()}
-                aria-label={isSubmitting ? t('landingStopMessage') : t('landingSendMessage')}
-              >
-                {isSubmitting ? (
-                  <Square className="h-4 w-4" fill="currentColor" />
-                ) : (
-                  <Send className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
+            <h1 className="text-3xl text-foreground">
+              {fullName ? t('landingGreeting', { name: fullName }) : t('landingGreetingDefault')}
+            </h1>
           </div>
-        </form>
+        )}
+        <div className="rounded-2xl gradient-border-ring bg-background/50 w-full max-w-2xl backdrop-blur-sm focus-within:ring-1 focus-within:ring-ring">
+          {!isVoiceActive && (
+            <form onSubmit={onSubmit} className="w-full max-w-2xl">
+              <div className="relative p-4">
+                <div className="min-h-[3.5rem] max-h-32 overflow-y-auto">
+                  <CustomMentionsEditor
+                    value={inputValue}
+                    onChange={onInputChange}
+                    onKeyDown={onKeyDown}
+                    placeholder={t('landingPlaceholder')}
+                    className="border-0 bg-transparent text-base text-left placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
+                    mentionData={mentionData}
+                    mentionTriggers={['/', '{{']}
+                    menuHeader={t('landingVaultVariables')}
+                    onVaultCreated={onVaultCreated}
+                  />
+                </div>
+
+                <div className="mt-4 flex items-center gap-3">
+                  <div className="flex flex-1 flex-nowrap items-center gap-3 overflow-x-auto">
+                    <ModelSelector
+                      selectedModel={selectedModel}
+                      onSelectModel={onSelectModel}
+                      modelSections={modelSections}
+                      isLoading={isModelLoading}
+                    />
+
+                    <DatabaseSelector
+                      selectedDatabase={selectedDatabase}
+                      onSelectDatabase={onSelectDatabase}
+                      options={databaseOptions}
+                      isLoading={isDatabaseLoading}
+                    />
+
+                    <ToolSelector
+                      selectedTool={selectedTool}
+                      onSelectTool={onSelectTool}
+                      categories={toolCategories}
+                      isLoading={isToolLoading}
+                    />
+                  </div>
+
+                  <div className="flex flex-shrink-0 items-center gap-2">
+                    {isVoiceActive ? (
+                      /* ── Voice-active controls ── */
+                      <Button
+                        type="button"
+                        onClick={onVoiceDeactivate}
+                        className="flex items-center gap-1.5 rounded-full bg-primary px-3 h-10 sm:h-8 text-primary-foreground hover:bg-primary/90"
+                        aria-label="End voice session"
+                      >
+                        {/* Animated sound bars */}
+                        <span className="flex items-end gap-px h-3.5">
+                          {[0.6, 1.0, 0.7, 0.9, 0.5].map((h, i) => (
+                            <span
+                              key={i}
+                              style={{
+                                animationDelay: `${i * 80}ms`,
+                                height: `${Math.round(h * 14)}px`,
+                              }}
+                              className="w-[2px] rounded-full bg-primary-foreground animate-bounce"
+                            />
+                          ))}
+                        </span>
+                        <span className="text-sm font-medium">End</span>
+                      </Button>
+                    ) : (
+                      /* ── Normal mic + send controls ── */
+                      <>
+                        <VoiceMicButton
+                          isActive={isVoiceActive}
+                          isListening={isVoiceListening}
+                          isProcessing={isVoiceSpeaking}
+                          onClick={isVoiceActive ? onVoiceDeactivate : onVoiceActivate}
+                          className="h-10 w-10 sm:h-8 sm:w-8"
+                        />
+                        <Button
+                          type={isSubmitting ? 'button' : 'submit'}
+                          onClick={isSubmitting ? onStopMessage : undefined}
+                          variant="primary"
+                          className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
+                          disabled={!isSubmitting && !inputValue.trim()}
+                          aria-label={
+                            isSubmitting ? t('landingStopMessage') : t('landingSendMessage')
+                          }
+                        >
+                          {isSubmitting ? (
+                            <Square className="h-4 w-4" fill="currentColor" />
+                          ) : (
+                            <Send className="h-4 w-4" />
+                          )}
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </form>
+          )}
+
+          {isVoiceActive && (
+            <VoiceOrbImp
+              voiceState={isVoiceActive}
+              stopVoiceInput={isVoiceActive ? onVoiceDeactivate : onVoiceActivate}
+              isVoiceListening={isVoiceListening}
+              isVoiceSpeaking={isVoiceSpeaking}
+              voiceTranscript={voiceTranscript}
+              voiceInterimTranscript={voiceInterimTranscript}
+            />
+          )}
+        </div>
       </div>
 
       <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-0 flex w-full justify-center overflow-hidden">
@@ -157,6 +234,13 @@ LandingView.propTypes = {
   onKeyDown: PropTypes.func,
   isSubmitting: PropTypes.bool.isRequired,
   onStopMessage: PropTypes.func.isRequired,
+  isVoiceActive: PropTypes.bool,
+  onVoiceActivate: PropTypes.func,
+  onVoiceDeactivate: PropTypes.func,
+  isVoiceListening: PropTypes.bool,
+  isVoiceSpeaking: PropTypes.bool,
+  voiceTranscript: PropTypes.string,
+  voiceInterimTranscript: PropTypes.string,
   selectedModel: PropTypes.string.isRequired,
   onSelectModel: PropTypes.func.isRequired,
   modelSections: PropTypes.arrayOf(
@@ -189,6 +273,13 @@ LandingView.defaultProps = {
   fullName: '',
   vaultVariables: [],
   onVaultCreated: undefined,
+  isVoiceActive: false,
+  onVoiceActivate: undefined,
+  onVoiceDeactivate: undefined,
+  isVoiceListening: false,
+  isVoiceSpeaking: false,
+  voiceTranscript: '',
+  voiceInterimTranscript: '',
 };
 
 export default LandingView;

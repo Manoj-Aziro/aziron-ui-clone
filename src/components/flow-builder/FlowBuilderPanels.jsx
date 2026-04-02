@@ -5,12 +5,7 @@ import { X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-} from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 
 import { NodeConfigPanel } from './NodeConfigPanel';
@@ -35,7 +30,7 @@ export const FlowBuilderTopBar = memo(function FlowBuilderTopBar({
   onFlowNameCancel,
   onFlowNameEdit,
   onExecuteFlow,
-  onSubmit,
+  onSubmit: _onSubmit,
   onSaveVersion,
   isSaveVersionDisabled,
   versions,
@@ -230,27 +225,35 @@ export const FlowExecutionSidebar = memo(function FlowExecutionSidebar({
       className="flow-builder__sidebar"
       style={{
         left: 0,
-        width: '280px',
         borderRight: '1px solid var(--flow-border-color)',
         overflowY: 'auto',
         maxHeight: '100vh',
       }}
       ref={sidebarRef}
     >
-      <div className="space-y-4">
+      <div className="space-y-4 p-4">
+        <div className="space-y-1">
+          <p className="flow-builder__sidebar-label">
+            {isDebugMode ? 'Debug Trace' : 'Execution Trace'}
+          </p>
+          <h2 className="flow-builder__sidebar-title">Run activity</h2>
+        </div>
+
         {executedNodes.map((node, idx) => (
           <div key={node.id} className="flow-builder__sidebar-response">
-            <label className="text-sm font-medium text-white">
+            <label className="flow-builder__sidebar-label">
               {isDebugMode ? `Debugged Node ${idx + 1}` : `Executed Node ${idx + 1}`}
             </label>
-            <p className="text-lg mt-2 font-semibold">{node.data?.label || 'Untitled'}</p>
-            <p className="text-sm mt-1 text-muted-foreground">{node.data?.description || ''}</p>
-            <p className="text-xs mt-1 text-muted-foreground">
+            <p className="mt-2 text-base font-semibold text-foreground">
+              {node.data?.label || 'Untitled'}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">{node.data?.description || ''}</p>
+            <p className="mt-2 text-xs font-medium text-muted-foreground">
               Status: {node.data?.status || 'Completed'}
             </p>
 
             {node.data?.inputs && Object.keys(node.data.inputs).length > 0 && (
-              <div className="mt-3 p-2 bg-secondary/50 rounded text-xs">
+              <div className="mt-3 rounded-xl border border-border/70 bg-muted/35 p-3 text-xs">
                 <p className="font-medium mb-1">Inputs:</p>
                 {Object.entries(node.data.inputs)
                   .filter(([, input]) => shouldRenderInput(input))
@@ -269,19 +272,19 @@ export const FlowExecutionSidebar = memo(function FlowExecutionSidebar({
             )}
 
             {node.data?.config?.formula && (
-              <div className="mt-2 p-2 bg-primary/10 rounded text-xs">
+              <div className="mt-3 rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs">
                 <p className="font-medium mb-1">Formula:</p>
                 <p className="font-mono text-[10px] break-all">{node.data.config.formula}</p>
               </div>
             )}
 
             {node.data?.outputs && Object.keys(node.data.outputs).length > 0 && (
-              <div className="mt-2 p-2 bg-green-500/10 rounded text-xs">
+              <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs">
                 <p className="font-medium mb-1">Outputs:</p>
                 {Object.entries(node.data.outputs).map(([key, output]) => (
                   <div key={key} className="ml-2 mb-1">
                     <span className="text-muted-foreground">{key}:</span>{' '}
-                    <span className="font-mono font-semibold text-green-400">
+                    <span className="font-mono font-semibold text-emerald-700">
                       {formatNodeValue(output.value)}
                     </span>
                   </div>
@@ -293,16 +296,16 @@ export const FlowExecutionSidebar = memo(function FlowExecutionSidebar({
 
         {showCurrentExecutingNode && (
           <div className="flow-builder__sidebar-response">
-            <label className="text-sm font-medium text-white">
+            <label className="flow-builder__sidebar-label">
               {isDebugMode ? 'Debugging Node' : 'Currently Executing'}
             </label>
-            <p className="text-lg mt-2 font-semibold">
+            <p className="mt-2 text-base font-semibold text-foreground">
               {currentExecutingNode.data?.label || 'Untitled'}
             </p>
-            <p className="text-sm mt-1 text-muted-foreground">
+            <p className="mt-1 text-sm text-muted-foreground">
               {currentExecutingNode.data?.description || ''}
             </p>
-            <p className="text-xs mt-1 text-muted-foreground">
+            <p className="mt-2 text-xs font-medium text-muted-foreground">
               Status: {currentExecutingNode.data?.status || 'Executing'}
             </p>
           </div>
@@ -328,9 +331,6 @@ FlowExecutionSidebar.defaultProps = {
 export const FlowNodeDetailsSidebar = memo(function FlowNodeDetailsSidebar({
   selectedNode,
   currentExecutingNode,
-  onClose,
-  nodes,
-  edges,
   onUpdateNode,
 }) {
   if (!selectedNode && !currentExecutingNode) {
@@ -347,22 +347,7 @@ export const FlowNodeDetailsSidebar = memo(function FlowNodeDetailsSidebar({
     >
       {selectedNode ? (
         <>
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            className="absolute right-3 top-3 z-20 h-7 w-7 rounded-full bg-background/80 backdrop-blur"
-            onClick={onClose}
-            aria-label="Close node details"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-          <NodeConfigPanel
-            node={selectedNode}
-            nodes={nodes}
-            edges={edges}
-            onUpdateNode={onUpdateNode}
-          />
+          <NodeConfigPanel node={selectedNode} onUpdateNode={onUpdateNode} />
         </>
       ) : (
         <div className="p-4">
@@ -377,9 +362,6 @@ export const FlowNodeDetailsSidebar = memo(function FlowNodeDetailsSidebar({
 FlowNodeDetailsSidebar.propTypes = {
   selectedNode: PropTypes.object,
   currentExecutingNode: PropTypes.object,
-  onClose: PropTypes.func.isRequired,
-  nodes: PropTypes.array.isRequired,
-  edges: PropTypes.array.isRequired,
   onUpdateNode: PropTypes.func.isRequired,
 };
 

@@ -21,6 +21,7 @@ import {
 } from '@/utils/dashboard-data';
 import { useAuthUser } from '@/hooks/use-auth';
 import { useVaults } from '@/hooks/useVaults';
+import { useVoiceDashboard } from '@/hooks/use-voice-dashboard';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 
@@ -362,27 +363,22 @@ export default function Dashboard() {
       activeRequestRef.current.abort();
       activeRequestRef.current = null;
     }
+    setIsSending(false);
   }, []);
 
-  const handleSend = useCallback(
-    async (eventOrMessage) => {
-      // Handle both event objects and direct message strings
-      let messageToSend = inputValue;
-
-      if (typeof eventOrMessage === 'string') {
-        // Called with a message string directly (e.g., from resend)
-        messageToSend = eventOrMessage;
-      } else if (eventOrMessage?.preventDefault) {
-        // Called with an event object
-        eventOrMessage.preventDefault();
+  const submitDashboardMessage = useCallback(
+    async ({ message, voiceMode = false }) => {
+      const trimmed = message?.trim();
+      if (!trimmed) {
+        return;
       }
-
-      const trimmed = messageToSend.trim();
-      if (!trimmed || isSending) {
+      if (!voiceMode && isSending) {
         return;
       }
 
-      setInputValue('');
+      if (!voiceMode) {
+        setInputValue('');
+      }
 
       const targetConversationId = routeConversationId ?? createConversationId();
 
@@ -410,8 +406,9 @@ export default function Dashboard() {
       }
 
       setIsSending(true);
+      let request = null;
       try {
-        const request = dispatch(
+        request = dispatch(
           sendDashboardMessage({
             conversationId: targetConversationId,
             message: trimmed,
@@ -421,18 +418,22 @@ export default function Dashboard() {
             toolCategories: resolvedToolCategories,
             allowedTools: resolvedAllowedTools,
             vaultKeys: allVaults?.map((v) => v.key) || [],
+            voiceMode,
           })
         );
         activeRequestRef.current = request;
         await request;
-        activeRequestRef.current = null;
       } finally {
-        setIsSending(false);
+        if (activeRequestRef.current === request) {
+          activeRequestRef.current = null;
+          setIsSending(false);
+        } else if (!activeRequestRef.current) {
+          setIsSending(false);
+        }
       }
     },
     [
       dispatch,
-      inputValue,
       isSending,
       navigate,
       routeConversationId,
@@ -445,6 +446,36 @@ export default function Dashboard() {
     ]
   );
 
+  const handleSend = useCallback(
+    async (eventOrMessage) => {
+      let messageToSend = inputValue;
+
+      if (typeof eventOrMessage === 'string') {
+        messageToSend = eventOrMessage;
+      } else if (eventOrMessage?.preventDefault) {
+        eventOrMessage.preventDefault();
+      }
+
+      await submitDashboardMessage({ message: messageToSend, voiceMode: false });
+    },
+    [inputValue, submitDashboardMessage]
+  );
+
+  const handleAbortVoiceTurn = useCallback(() => {
+    if (activeRequestRef.current) {
+      activeRequestRef.current.abort();
+      activeRequestRef.current = null;
+    }
+    setIsSending(false);
+  }, []);
+
+  const handleVoiceTranscript = useCallback(
+    (text) => {
+      submitDashboardMessage({ message: text, voiceMode: true });
+    },
+    [submitDashboardMessage]
+  );
+
   const handleComposerKeyDown = useCallback(
     (event) => {
       if (event.key === 'Enter' && !event.shiftKey) {
@@ -454,6 +485,24 @@ export default function Dashboard() {
     },
     [handleSend]
   );
+
+  // Live voice conversation — WebRTC + Realtime voice for the personal assistant
+  const voice = useVoiceDashboard({
+    conversationId: routeConversationId ?? null,
+    onUserTranscript: handleVoiceTranscript,
+    onAbortCurrentTurn: handleAbortVoiceTurn,
+  });
+
+  // Surface voice hook errors to the user via toast
+  useEffect(() => {
+    if (voice?.error) {
+      try {
+        toast.error(voice.error);
+      } catch {
+        // ignore
+      }
+    }
+  }, [voice?.error]);
 
   // Message action handlers for Dashboard chat
   const handleEditMessage = useCallback((message) => {
@@ -540,6 +589,13 @@ export default function Dashboard() {
         fullName={fullName}
         vaultVariables={allVaults}
         onVaultCreated={handleVaultCreated}
+        isVoiceActive={voice.isVoiceActive}
+        onVoiceActivate={voice.activateVoice}
+        onVoiceDeactivate={voice.deactivateVoice}
+        isVoiceListening={voice.isListening}
+        isVoiceSpeaking={voice.isSpeaking}
+        voiceTranscript={voice.transcript}
+        voiceInterimTranscript={voice.interimTranscript}
       />
     );
   }
@@ -569,6 +625,13 @@ export default function Dashboard() {
       onEditMessage={handleEditMessage}
       onRetryMessage={handleRetryMessage}
       onShareMessage={handleShareMessage}
+      isVoiceActive={voice.isVoiceActive}
+      onVoiceActivate={voice.activateVoice}
+      onVoiceDeactivate={voice.deactivateVoice}
+      isVoiceListening={voice.isListening}
+      isVoiceSpeaking={voice.isSpeaking}
+      voiceTranscript={voice.transcript}
+      voiceInterimTranscript={voice.interimTranscript}
     />
   );
 }

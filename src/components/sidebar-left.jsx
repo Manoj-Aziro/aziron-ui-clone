@@ -293,7 +293,7 @@ export function SidebarLeft({ data, ...props }) {
         items: [
           {
             title: t('navigation:sidebar.items.invoiceManagement.label', 'Invoice Management'),
-            url: '/invoices/dashboard',
+            url: '/invoices/list',
             icon: BookText,
             description: t(
               'navigation:sidebar.items.invoiceManagement.description',
@@ -301,13 +301,6 @@ export function SidebarLeft({ data, ...props }) {
             ),
             financeOnly: true,
             items: [
-              // {
-              //   title: t(
-              //     'navigation:sidebar.items.invoiceManagement.subitems.dashboard',
-              //     'Dashboard'
-              //   ),
-              //   url: '/invoices/dashboard',
-              // },
               {
                 title: t(
                   'navigation:sidebar.items.invoiceManagement.subitems.customers',
