@@ -153,9 +153,27 @@ export function MessageActionBar({
 
   const handleSaveAllToKb = useCallback(
     async (hubId, hub) => {
-      const filesToSave = fileAttachments
-        .map((fa) => (fa.fileRefId ? fileRegistry.get(fa.fileRefId) : null))
-        .filter(Boolean);
+      const resolved = await Promise.all(
+        fileAttachments.map(async (fa) => {
+          // Prefer in-memory File object from registry
+          if (fa.fileRefId) {
+            const file = fileRegistry.get(fa.fileRefId);
+            if (file) return file;
+          }
+          // Fall back to reconstructing from base64 data (present after abort)
+          if (fa.data && fa.data.startsWith('data:')) {
+            try {
+              const res = await fetch(fa.data);
+              const blob = await res.blob();
+              return new File([blob], fa.name || 'file', { type: fa.type || blob.type });
+            } catch {
+              return null;
+            }
+          }
+          return null;
+        })
+      );
+      const filesToSave = resolved.filter(Boolean);
 
       if (filesToSave.length === 0) {
         toast.error('Files are no longer available for saving');

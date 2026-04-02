@@ -45,6 +45,9 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
   const handleToggle = (val) => {
     setIsEnabled(val);
     onEnabledChange?.(val);
+    if (val) {
+      toast.error('Please select at least one file to save to Knowledge Hub');
+    }
     if (!val) {
       setSelectedHubId(null);
       setSelectedHubName(null);
@@ -62,16 +65,15 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
     if (!isEnabled || !selectedHubId) return;
 
     const targetFiles =
-      selectedFileIds?.size > 0 ? validFiles.filter((f) => selectedFileIds.has(f.id)) : validFiles;
+      selectedFileIds instanceof Set
+        ? validFiles.filter((f) => selectedFileIds.has(f.id))
+        : validFiles;
 
     const filesToUpload = targetFiles
       .map((f) => (f.fileRefId ? fileRegistry.get(f.fileRefId) : null))
       .filter(Boolean);
 
-    if (filesToUpload.length === 0) {
-      toast.error('No valid files to save');
-      return;
-    }
+    if (filesToUpload.length === 0) return;
 
     setIsUploading(true);
     try {
@@ -123,7 +125,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
   if (uploadedFiles.length === 0) return null;
 
   const displayName = selectedHubName ?? null;
-  const fileCount = selectedFileIds?.size > 0 ? selectedFileIds.size : validFiles.length;
+  const fileCount = selectedFileIds instanceof Set ? selectedFileIds.size : validFiles.length;
 
   return (
     <div className="border-t border-border/40 px-2 py-3">
