@@ -13,7 +13,7 @@ import {
 } from '@tanstack/react-table';
 
 import { fetchAgingReport, setAgingPagination, setAgingPage } from '@/redux/slices/reportSlice';
-import { fetchCustomers } from '@/redux/slices/customerSlice';
+import { fetchAllCustomers } from '@/redux/slices/customerSlice';
 import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 import { CurrencySelector } from '@/components/invoice/CurrencySelector';
 import { formatCurrency } from '@/services/invoiceApiService';
@@ -57,12 +57,14 @@ export default function AgingReport() {
     include_details: false,
   });
 
-  const { customers } = useSelector((state) => state.customer);
+  const { allCustomers } = useSelector((state) => state.customer);
   const { agingPagination } = useSelector((state) => state.report);
 
   useEffect(() => {
-    dispatch(fetchCustomers());
-  }, [dispatch]);
+    if (!allCustomers?.length) {
+      dispatch(fetchAllCustomers());
+    }
+  }, [dispatch, allCustomers]);
 
   const fetchReportData = useCallback(
     async (activeFilters, activeViewMode, activePagination) => {
@@ -207,7 +209,7 @@ export default function AgingReport() {
                 emptyText={t('aging.noCustomersFound')}
                 options={[
                   { value: '', label: t('aging.allCustomers') },
-                  ...customers.map((customer) => ({
+                  ...allCustomers.map((customer) => ({
                     value: customer.id,
                     label: customer.name,
                   })),

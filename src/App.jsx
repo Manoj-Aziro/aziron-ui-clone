@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 
 import { useAuth, isFinanceUser } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
+import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
@@ -28,7 +29,6 @@ const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
 
 // Invoice Management Pages (Admin Only)
-const InvoiceDashboard = lazy(() => import('@/pages/invoice/Dashboard'));
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
 const ProjectsPage = lazy(() => import('@/pages/invoice/Projects'));
 const CurrencyRatesPage = lazy(() => import('@/pages/invoice/CurrencyRates'));
@@ -206,6 +206,7 @@ function App() {
                 <Route path="invoices">
                   <Route index element={<Navigate to="/invoices/list" replace />} />
                   {/* <Route path="dashboard" element={<InvoiceDashboard />} /> */}
+                  <Route path="dashboard" element={<Navigate to="/invoices/list" replace />} />
                   <Route path="list" element={<InvoiceListPage />} />
                   <Route path="create" element={<InvoiceCreatePage />} />
                   <Route path=":invoiceId/edit" element={<InvoiceEditPage />} />
@@ -234,6 +235,7 @@ function App() {
           </Routes>
         </Suspense>
       </BrowserRouter>
+      <PwaInstallPrompt />
       <Toaster closeButton />
     </ErrorBoundary>
   );

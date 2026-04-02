@@ -9,7 +9,7 @@ import {
   UsageIcon,
   WorkflowIcon,
 } from '@/components/icons/sidebar-icons';
-import { Brain, Wrench } from 'lucide-react';
+import { Brain, Workflow, Wrench } from 'lucide-react';
 
 import professionalTemplate from './templates/resume/preview/professionalTemplate';
 import { User, Palette, Bell, Grid3x3, HelpCircle, KeySquare } from 'lucide-react';
@@ -61,6 +61,11 @@ export const API_ENDPOINTS = {
   },
   SEARCH: {
     MESSAGE: '/api/v1/search',
+  },
+  VOICE: {
+    SYNTHESIZE: '/api/v1/voice/synthesize',
+    TRANSCRIBE: '/api/v1/voice/transcribe',
+    SESSION: '/api/v1/voice/session',
   },
   CONVERSATIONS: {
     LIST: '/api/v1/conversations',
@@ -415,6 +420,7 @@ export const VITAL_EVENTS_GROUPS = {
   REASONING: 'REASONING',
   TOOL_CALL: 'TOOL_CALL',
   AGENT_ANSWER: 'AGENT_ANSWER',
+  FLOW_GENERATION: 'FLOW_GENERATION',
 };
 
 export const EVENT_CONFIG = {
@@ -427,6 +433,12 @@ export const EVENT_CONFIG = {
     icon: Wrench,
     label: 'Tool execution(s)',
     iconColor: 'text-blue-600 dark:text-blue-400',
+  },
+  FLOW_GENERATION: {
+    icon: Workflow,
+    label: 'Generating flow',
+    labelDone: 'Flow generated',
+    iconColor: 'text-purple-500 dark:text-purple-400',
   },
 };
 

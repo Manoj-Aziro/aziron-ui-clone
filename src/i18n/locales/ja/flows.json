@@ -4,7 +4,10 @@
     "subtitle": "自動化ワークフローを作成・管理",
     "noFlows": "フローが見つかりません",
     "createFirst": "最初のフローを作成して開始",
-    "searchPlaceholder": "フローを検索..."
+    "searchPlaceholder": "フローを検索...",
+    "empty": {
+      "buttonLabel": "フローの作成"
+    }
   },
   "create": {
     "title": "フロー作成",

@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react-swc';
+import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
@@ -7,7 +8,10 @@ import fs from 'fs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageJsonPath = path.resolve(__dirname, './package.json');
 const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf-8'));
-const fallbackBuildNumber = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+const fallbackBuildNumber = new Date()
+  .toISOString()
+  .replace(/[-:TZ.]/g, '')
+  .slice(0, 14);
 const buildNumber =
   process.env.VITE_APP_BUILD_NUMBER || process.env.BUILD_NUMBER || fallbackBuildNumber;
 const appVersion = process.env.VITE_APP_VERSION || packageJson.version;
@@ -54,29 +58,94 @@ const getManualChunkName = (id) => {
   return undefined;
 };
 
-export default defineConfig({
-  plugins: [react()],
-  define: {
-    'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
-    'import.meta.env.VITE_APP_BUILD_NUMBER': JSON.stringify(buildNumber),
-    'import.meta.env.VITE_APP_RELEASE': JSON.stringify(appRelease),
-  },
-  server: {
-    port: 3000,
-    host: true,
-  },
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
+export default defineConfig(({ mode }) => {
+  const isProfilingBuild = mode === 'profiling' || process.env.VITE_REACT_PROFILING === 'true';
+
+  return {
+    plugins: [
+      react(),
+      VitePWA({
+        includeAssets: [
+          'index.html',
+          'favicon.ico',
+          'logo-fav-icon.png',
+          'aziron-icon-192.png',
+          'aziron-icon-512.png',
+          'aziron-favicon-32.png',
+          'aziron-favicon-16.png',
+          'tlogo-192.png',
+        ],
+        registerType: 'autoUpdate',
+        injectRegister: false,
+        pwaAssets: {
+          image: 'public/aziron-icon-512.png',
+          includeHtmlHeadLinks: false,
+          injectThemeColor: false,
+        },
+
+        manifest: {
+          name: 'Aziron',
+          short_name: 'Aziron',
+          description: 'pwa test',
+          theme_color: '#ffffff',
+          icons: [
+            {
+              src: 'aziron-icon-192.png',
+              sizes: '192x192',
+              type: 'image/png',
+            },
+            {
+              src: '/aziron-icon-512.png',
+              sizes: '512x512',
+              type: 'image/png',
+            },
+            {
+              src: 'aziron-icon-512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any maskable',
+            },
+          ],
+        },
+
+        workbox: {
+          globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          maximumFileSizeToCacheInBytes: 3 * 1024 * 1024, // 3 MB
+        },
+
+        devOptions: {
+          enabled: true,
+          navigateFallback: 'index.html',
+          suppressWarnings: true,
+          type: 'module',
+        },
+      }),
+    ],
+    define: {
+      'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
+      'import.meta.env.VITE_APP_BUILD_NUMBER': JSON.stringify(buildNumber),
+      'import.meta.env.VITE_APP_RELEASE': JSON.stringify(appRelease),
     },
-  },
-  build: {
-    target: 'es2020',
-    reportCompressedSize: false,
-    rollupOptions: {
-      output: {
-        manualChunks: getManualChunkName,
+    server: {
+      port: 3000,
+      host: true,
+    },
+    resolve: {
+      alias: {
+        '@': path.resolve(__dirname, './src'),
+        ...(isProfilingBuild ? { 'react-dom/client': 'react-dom/profiling' } : {}),
       },
     },
-  },
+    build: {
+      target: 'es2020',
+      reportCompressedSize: false,
+      rollupOptions: {
+        output: {
+          manualChunks: getManualChunkName,
+        },
+      },
+    },
+  };
 });

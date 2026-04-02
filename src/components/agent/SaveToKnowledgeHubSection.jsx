@@ -128,7 +128,7 @@ export const SaveToKnowledgeHubSection = forwardRef(function SaveToKnowledgeHubS
   const fileCount = selectedFileIds instanceof Set ? selectedFileIds.size : validFiles.length;
 
   return (
-    <div className="border-t border-border/40 px-2 py-3">
+    <div className="px-2 py-3">
       {/* Toggle + hub selector row */}
       <div className="flex items-center justify-between gap-2 px-0.5">
         {/* Left: toggle + label + file count */}

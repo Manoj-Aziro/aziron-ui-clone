@@ -23,7 +23,7 @@ import { useDiscoveryTools } from '@/hooks/useDiscoveryTools';
 import { useVaults } from '@/hooks/useVaults';
 import { useKnowledgeHub } from '@/hooks/useKnowledgeHub';
 import { AddNodeDialog } from './AddNodeDialog';
-import { FlowExecutionSidebar, FlowNodeDetailsSidebar } from './FlowBuilderPanels';
+import { FlowExecutionSidebar } from './FlowBuilderPanels';
 import { FlowExecutionDock } from './FlowExecutionDock';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { defaultEdgeOptions } from './edge-config';
@@ -42,6 +42,8 @@ import {
   evaluateFormulaExpression,
   buildNodeDataFromSelection,
   MIN_HORIZONTAL_NODE_GAP,
+  resolveRelativeHandleSide,
+  resolveRenderableEdgeHandles,
   WRAP_ROW_GAP,
   WRAP_AFTER_COLUMNS,
 } from './utils';
@@ -93,6 +95,8 @@ function FlowBuilderCanvas({
   onExecute,
   onSelectedVersionChange,
   onHeaderConfigChange,
+  onSelectedNodeChange,
+  onFlowContextChange,
 }) {
   // Debug refs to avoid stale closure
   const debugNodesRef = useRef([]);
@@ -319,12 +323,19 @@ function FlowBuilderCanvas({
     executionHistoryError,
     selectedExecutionId,
     isExecutionConversationLoading,
+    fetchExecutionHistory,
     handleExecutionSelect,
   } = useFlowExecutionHistory({ flowId, nodes, flowExecution });
 
   // Node status sync hook
   const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
     useFlowNodeSync({ flowExecution, setNodes, setSelectedNode });
+
+  useEffect(() => {
+    if (typeof onSelectedNodeChange === 'function') {
+      onSelectedNodeChange(selectedNode);
+    }
+  }, [onSelectedNodeChange, selectedNode]);
 
   const flowVersionLabel = useMemo(() => {
     if (!flowId) {
@@ -602,6 +613,7 @@ function FlowBuilderCanvas({
         const messages = {
           self: 'You cannot connect a node to itself.',
           duplicate: 'This connection already exists.',
+          'branch-occupied': 'This branch is already mapped. Remove the existing connection first.',
           terminal: 'RCA Complete cannot have outgoing edges.',
           starter: 'Trigger API cannot accept incoming edges.',
         };
@@ -718,6 +730,17 @@ function FlowBuilderCanvas({
     },
     [setNodes]
   );
+
+  useEffect(() => {
+    if (typeof onFlowContextChange !== 'function') {
+      return;
+    }
+
+    onFlowContextChange({
+      currentExecutingNode,
+      onUpdateNode: handleUpdateNode,
+    });
+  }, [currentExecutingNode, handleUpdateNode, onFlowContextChange]);
 
   const handleAddBranchSelection = useCallback(
     (type, itemData = null) => {
@@ -1153,10 +1176,6 @@ function FlowBuilderCanvas({
         .map((edgePathKey) => edgePathKey.split('::')[1] || '')
         .filter(Boolean)
     );
-    const autoSourceHandles = new Set(['source', 'source-left', 'source-top', 'source-bottom']);
-    const autoTargetHandles = new Set(['target', 'target-right', 'target-top', 'target-bottom']);
-    const rowBreakThreshold = Math.max(72, Math.round(WRAP_ROW_GAP * 0.48));
-
     edges.forEach((edge) => {
       const targetNodeId = String(edge?.target || '').trim();
       if (!targetNodeId) {
@@ -1169,18 +1188,9 @@ function FlowBuilderCanvas({
       );
     });
 
-    const getNodeCenter = (node) => {
-      const width = node?.measured?.width || node?.width || 220;
-      const height = node?.measured?.height || node?.height || 72;
-      return {
-        x: (Number(node?.position?.x) || 0) + width / 2,
-        y: (Number(node?.position?.y) || 0) + height / 2,
-      };
-    };
-
     return edges.map((edge) => {
       const sourceNode = nodeById.get(edge.source);
-      const targetNode = nodes.find((n) => n.id === edge.target);
+      const targetNode = nodeById.get(edge.target);
       const edgePathKey = `${String(edge?.source || '').trim()}::${String(edge?.target || '').trim()}`;
       const targetNodeId = String(edge?.target || '').trim();
       const hasTrackedIncomingPath = targetsWithTrackedPath.has(targetNodeId);
@@ -1191,34 +1201,12 @@ function FlowBuilderCanvas({
           ? 'idle'
           : getFlowEdgeStatus(targetNode?.data?.status));
 
-      let sourceHandle = edge.sourceHandle || 'source';
-      let targetHandle = edge.targetHandle || 'target';
-
-      const isSourceAutoHandle = autoSourceHandles.has(sourceHandle);
-      const isTargetAutoHandle = autoTargetHandles.has(targetHandle);
-
-      if (sourceNode && targetNode && isSourceAutoHandle && isTargetAutoHandle) {
-        const sourceCenter = getNodeCenter(sourceNode);
-        const targetCenter = getNodeCenter(targetNode);
-        const deltaX = targetCenter.x - sourceCenter.x;
-        const deltaY = targetCenter.y - sourceCenter.y;
-
-        if (Math.abs(deltaY) >= rowBreakThreshold) {
-          if (deltaY >= 0) {
-            sourceHandle = 'source-bottom';
-            targetHandle = 'target-top';
-          } else {
-            sourceHandle = 'source-top';
-            targetHandle = 'target-bottom';
-          }
-        } else if (deltaX >= 0) {
-          sourceHandle = 'source';
-          targetHandle = 'target';
-        } else {
-          sourceHandle = 'source-left';
-          targetHandle = 'target-right';
-        }
-      }
+      const { sourceHandle, targetHandle } = resolveRenderableEdgeHandles({
+        sourceNode,
+        targetNode,
+        sourceHandle: edge.sourceHandle,
+        targetHandle: edge.targetHandle,
+      });
 
       return {
         ...edge,
@@ -1237,11 +1225,16 @@ function FlowBuilderCanvas({
   }, [edges, nodes, isExecuting, handleOpenAddNodeModal, flowExecution?.events]);
 
   const decoratedNodes = useMemo(() => {
+    const nodeById = new Map(nodes.map((node) => [String(node.id), node]));
     const connectedSourceHandlesByNode = new Map();
+    const branchSourceHandlePositionsByNode = new Map();
 
     edges.forEach((edge) => {
       const sourceNodeId = String(edge?.source || '');
       const sourceHandle = String(edge?.sourceHandle || '').trim();
+      const sourceNode = nodeById.get(sourceNodeId);
+      const targetNodeId = String(edge?.target || '').trim();
+      const targetNode = nodeById.get(targetNodeId);
 
       if (!sourceNodeId || !sourceHandle) {
         return;
@@ -1252,13 +1245,27 @@ function FlowBuilderCanvas({
       }
 
       connectedSourceHandlesByNode.get(sourceNodeId).add(sourceHandle);
+
+      if (['true', 'false', 'approved', 'rejected'].includes(sourceHandle)) {
+        if (!branchSourceHandlePositionsByNode.has(sourceNodeId)) {
+          branchSourceHandlePositionsByNode.set(sourceNodeId, {});
+        }
+
+        branchSourceHandlePositionsByNode.get(sourceNodeId)[sourceHandle] =
+          resolveRelativeHandleSide({
+            sourceNode,
+            targetNode,
+          });
+      }
     });
 
-    return nodes.map((node) => ({
+    return nodes.map((node, index) => ({
       ...node,
       data: {
         ...node.data,
+        nodeIndex: index, // Add index to help avoid consecutive icon repeats
         connectedSourceHandles: Array.from(connectedSourceHandlesByNode.get(String(node.id)) || []),
+        branchSourceHandlePositions: branchSourceHandlePositionsByNode.get(String(node.id)) || {},
         onDelete: () => handleDeleteNode(node.id),
         onCopy: () => handleCopyNode(node.id),
         onPlay: () => handlePlayNode(node.id),
@@ -1422,22 +1429,13 @@ function FlowBuilderCanvas({
 
   return (
     <div className="flow-builder-shell">
-      <div className="flow-builder">
+      <div className={isDarkFlowTheme ? 'flow-builder flow-builder--dark' : 'flow-builder'}>
         <FlowExecutionSidebar
           isOpen={isExecutingSidebarOpen}
           sidebarRef={executedSidebarRef}
           executedNodes={executedNodes}
           currentExecutingNode={currentExecutingNode}
           isDebugMode={isDebugMode}
-        />
-
-        <FlowNodeDetailsSidebar
-          selectedNode={selectedNode}
-          currentExecutingNode={currentExecutingNode}
-          onClose={() => setSelectedNode(null)}
-          nodes={nodes}
-          edges={edges}
-          onUpdateNode={handleUpdateNode}
         />
 
         <section className="flow-builder__workspace">
@@ -1487,9 +1485,9 @@ function FlowBuilderCanvas({
               <Background
                 id="flow-background"
                 variant={BackgroundVariant.Dots}
-                gap={30}
-                size={2}
-                color={isDarkFlowTheme ? 'rgba(148, 163, 184, 0.34)' : 'rgba(100, 116, 139, 0.28)'}
+                gap={36}
+                size={3}
+                color={isDarkFlowTheme ? 'rgba(148, 163, 184, 0.34)' : 'rgb(203,213,225)'}
               />
               <MiniMap
                 className="flow-builder__minimap"
@@ -1522,6 +1520,7 @@ function FlowBuilderCanvas({
           isLoading={isExecutionHistoryLoading}
           isConversationLoading={isExecutionConversationLoading}
           error={executionHistoryError}
+          onRefresh={fetchExecutionHistory}
           onSelectExecution={handleExecutionSelect}
           view={executionDockView}
           open={isExecutionHistoryOpen}
@@ -1570,6 +1569,8 @@ export default function FlowBuilder({
   onExecute,
   onSelectedVersionChange,
   onHeaderConfigChange,
+  setSelectedNode,
+  onFlowContextChange,
 }) {
   return (
     <ReactFlowProvider>
@@ -1582,6 +1583,8 @@ export default function FlowBuilder({
         onExecute={onExecute}
         onSelectedVersionChange={onSelectedVersionChange}
         onHeaderConfigChange={onHeaderConfigChange}
+        onSelectedNodeChange={setSelectedNode}
+        onFlowContextChange={onFlowContextChange}
       />
     </ReactFlowProvider>
   );
