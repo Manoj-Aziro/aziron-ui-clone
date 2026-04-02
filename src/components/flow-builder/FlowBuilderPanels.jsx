@@ -362,15 +362,10 @@ export const FlowNodeDetailsSidebar = memo(function FlowNodeDetailsSidebar({
 FlowNodeDetailsSidebar.propTypes = {
   selectedNode: PropTypes.object,
   currentExecutingNode: PropTypes.object,
-  onClose: PropTypes.func.isRequired,
-  nodes: PropTypes.array,
-  edges: PropTypes.array,
   onUpdateNode: PropTypes.func.isRequired,
 };
 
 FlowNodeDetailsSidebar.defaultProps = {
   selectedNode: null,
   currentExecutingNode: null,
-  nodes: [],
-  edges: [],
 };

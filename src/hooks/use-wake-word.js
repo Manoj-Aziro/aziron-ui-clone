@@ -44,20 +44,28 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
 
   const stop = useCallback(() => {
     sessionRef.current += 1; // invalidate any pending onend restart
-    console.log('[WakeWord] stop() — session now', sessionRef.current);
+    if (import.meta.env.DEV) {
+      console.log('[WakeWord] stop() — session now', sessionRef.current);
+    }
     try {
       recognitionRef.current?.stop();
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     recognitionRef.current = null;
   }, []);
 
   const start = useCallback(() => {
     if (disabledRef.current) {
-      console.log('[WakeWord] start() skipped — disabled');
+      if (import.meta.env.DEV) {
+        console.log('[WakeWord] start() skipped — disabled');
+      }
       return;
     }
     if (recognitionRef.current) {
-      console.log('[WakeWord] start() skipped — already running');
+      if (import.meta.env.DEV) {
+        console.log('[WakeWord] start() skipped — already running');
+      }
       return;
     }
 
@@ -69,7 +77,9 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
 
     const mySession = sessionRef.current;
     const lang = navigator.language || navigator.userLanguage || 'en-US';
-    console.log('[WakeWord] starting session', mySession, '— lang:', lang);
+    if (import.meta.env.DEV) {
+      console.log('[WakeWord] starting session', mySession, '— lang:', lang);
+    }
 
     const rec = new SR();
     rec.continuous = true;
@@ -78,23 +88,29 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
     recognitionRef.current = rec;
 
     rec.onstart = () => {
-      console.log('[WakeWord] listening — session', mySession, '— lang:', lang);
+      if (import.meta.env.DEV) {
+        console.log('[WakeWord] listening — session', mySession, '— lang:', lang);
+      }
     };
 
     rec.onresult = (event) => {
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const text = event.results[i][0].transcript.toLowerCase().trim();
         const isFinal = event.results[i].isFinal;
-        console.log(`[WakeWord] heard (${isFinal ? 'final' : 'interim'}):`, JSON.stringify(text));
+        if (import.meta.env.DEV) {
+          console.log(`[WakeWord] heard (${isFinal ? 'final' : 'interim'}):`, JSON.stringify(text));
+        }
 
-        // Bail out after logging so we always see what the mic captured.
+        // Bail out so we don't process stale sessions
         if (disabledRef.current || sessionRef.current !== mySession) continue;
 
         // Rival AI check — notify but don't activate wake.
         // Only fires once per rival per utterance (isFinal) to avoid interim spam.
         const rivalHit = isFinal && RIVAL_NAMES.find((name) => text.includes(name));
         if (rivalHit) {
-          console.log('[WakeWord] 😤 rival detected:', rivalHit, '— full text:', text);
+          if (import.meta.env.DEV) {
+            console.log('[WakeWord] 😤 rival detected:', rivalHit);
+          }
           onRivalDetectedRef.current?.(rivalHit, text);
           continue;
         }
@@ -111,7 +127,9 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
         );
 
         if (isWakeName || isWakeStart) {
-          console.log('[WakeWord] ✅ WAKE WORD DETECTED:', text, isFinal ? '(final)' : '(interim)');
+          if (import.meta.env.DEV) {
+            console.log('[WakeWord] ✅ WAKE WORD DETECTED', isFinal ? '(final)' : '(interim)');
+          }
           stop();
           onDetectedRef.current?.();
           return;
@@ -121,23 +139,36 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
 
     rec.onerror = (e) => {
       if (e.error === 'no-speech' || e.error === 'aborted') {
-        console.log('[WakeWord] session', mySession, 'error (expected):', e.error);
+        if (import.meta.env.DEV) {
+          console.log('[WakeWord] session', mySession, 'error (expected):', e.error);
+        }
       } else {
-        console.warn('[WakeWord] session', mySession, 'error:', e.error);
+        console.warn('[WakeWord] recognition error:', e.error);
       }
     };
 
     rec.onend = () => {
-      console.log('[WakeWord] session', mySession, 'ended — current session:', sessionRef.current);
+      if (import.meta.env.DEV) {
+        console.log(
+          '[WakeWord] session',
+          mySession,
+          'ended — current session:',
+          sessionRef.current
+        );
+      }
       if (recognitionRef.current === rec) recognitionRef.current = null;
 
       // Only restart if this is still the current session and not disabled
       if (sessionRef.current !== mySession) {
-        console.log('[WakeWord] stale session — not restarting');
+        if (import.meta.env.DEV) {
+          console.log('[WakeWord] stale session — not restarting');
+        }
         return;
       }
       if (!disabledRef.current) {
-        console.log('[WakeWord] restarting in 500ms...');
+        if (import.meta.env.DEV) {
+          console.log('[WakeWord] restarting in 500ms...');
+        }
         window.setTimeout(start, 500);
       }
     };
@@ -151,7 +182,9 @@ export function useWakeWord({ onDetected, onRivalDetected, disabled = false }) {
   }, [stop]);
 
   useEffect(() => {
-    console.log('[WakeWord] effect — disabled:', disabled);
+    if (import.meta.env.DEV) {
+      console.log('[WakeWord] effect — disabled:', disabled);
+    }
     if (disabled) {
       stop();
     } else {

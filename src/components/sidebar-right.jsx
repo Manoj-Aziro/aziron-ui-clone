@@ -44,7 +44,8 @@ export function SidebarRight({
       setInternalTab(nextTab);
       onActiveTabChange?.(nextTab);
     }
-  }, [selectedNode]);
+  }, [selectedNode, onActiveTabChange]);
+
   const resolvedActiveTab = activeTab ?? internalTab;
   return (
     <Sidebar
