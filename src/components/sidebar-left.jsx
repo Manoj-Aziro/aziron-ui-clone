@@ -309,6 +309,24 @@ export function SidebarLeft({ data, ...props }) {
               //   url: '/invoices/dashboard',
               // },
               {
+                title: t('navigation:sidebar.items.invoiceManagement.subitems.reports', 'Reports'),
+                url: '/invoice-reports',
+              },
+              {
+                title: t(
+                  'navigation:sidebar.items.invoiceManagement.subitems.invoices',
+                  'Invoices'
+                ),
+                url: '/invoices/list',
+              },
+              {
+                title: t(
+                  'navigation:sidebar.items.invoiceManagement.subitems.payments',
+                  'Payments'
+                ),
+                url: '/payments',
+              },
+              {
                 title: t(
                   'navigation:sidebar.items.invoiceManagement.subitems.customers',
                   'Customers'
@@ -328,24 +346,6 @@ export function SidebarLeft({ data, ...props }) {
                   'Currency Rates'
                 ),
                 url: '/currency-rates',
-              },
-              {
-                title: t(
-                  'navigation:sidebar.items.invoiceManagement.subitems.invoices',
-                  'Invoices'
-                ),
-                url: '/invoices/list',
-              },
-              {
-                title: t(
-                  'navigation:sidebar.items.invoiceManagement.subitems.payments',
-                  'Payments'
-                ),
-                url: '/payments',
-              },
-              {
-                title: t('navigation:sidebar.items.invoiceManagement.subitems.reports', 'Reports'),
-                url: '/invoice-reports',
               },
             ],
           },
