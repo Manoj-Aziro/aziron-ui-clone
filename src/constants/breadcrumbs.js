@@ -97,6 +97,20 @@ export const ROUTE_BREADCRUMBS = [
     breadcrumbs: [{ title: 'Reports', href: '/invoice-reports' }, { title: 'Revenue Report' }],
   },
   {
+    path: '/invoice-reports/customer-revenue',
+    breadcrumbs: [
+      { title: 'Reports', href: '/invoice-reports' },
+      { title: 'Customer Revenue Report' },
+    ],
+  },
+  {
+    path: '/invoice-reports/project-revenue',
+    breadcrumbs: [
+      { title: 'Reports', href: '/invoice-reports' },
+      { title: 'Project Revenue Report' },
+    ],
+  },
+  {
     path: '/invoice-reports/overdue',
     breadcrumbs: [{ title: 'Reports', href: '/invoice-reports' }, { title: 'Overdue Report' }],
   },
