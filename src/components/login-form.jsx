@@ -203,7 +203,6 @@ export function LoginForm({
                     {t('login.continueWithMicrosoft')}
                     {/* Remove copyright from inside the card, align below */}
                   </Button>
-                  <p className="text-xs mx-auto">🔒 {t('login.secureLogin')}</p>
                 </form>
               </CardContent>
             </>

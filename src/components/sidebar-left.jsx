@@ -311,13 +311,6 @@ export function SidebarLeft({ data, ...props }) {
             ),
             invoiceAccessOnly: true,
             items: [
-              // {
-              //   title: t(
-              //     'navigation:sidebar.items.invoiceManagement.subitems.dashboard',
-              //     'Dashboard'
-              //   ),
-              //   url: '/invoices/dashboard',
-              // },
               {
                 title: t('navigation:sidebar.items.invoiceManagement.subitems.reports', 'Reports'),
                 url: '/invoice-reports',

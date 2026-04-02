@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildBackendFlowPayload, unwrapFlowResponse } from '../utils';
+import {
+  buildBackendFlowPayload,
+  resolveRelativeHandleSide,
+  resolveRenderableEdgeHandles,
+  unwrapFlowResponse,
+} from '../utils';
 
 describe('flow contract adapters', () => {
   it('unwraps nested flow payloads', () => {
@@ -209,6 +214,84 @@ describe('flow contract adapters', () => {
     expect(payload.variables).toEqual([]);
     expect(payload.executionGraph).toBeUndefined();
     expect(payload.startNode).toBeUndefined();
+  });
+
+  it('recomputes regular edge anchors from live node positions', () => {
+    const sourceNode = {
+      id: 'source',
+      position: { x: 300, y: 200 },
+      width: 220,
+      height: 72,
+    };
+
+    const targetOnLeft = {
+      id: 'target-left',
+      position: { x: 20, y: 220 },
+      width: 220,
+      height: 72,
+    };
+
+    const targetAbove = {
+      id: 'target-top',
+      position: { x: 320, y: 20 },
+      width: 220,
+      height: 72,
+    };
+
+    expect(
+      resolveRenderableEdgeHandles({
+        sourceNode,
+        targetNode: targetOnLeft,
+        sourceHandle: 'source',
+        targetHandle: 'target',
+      })
+    ).toEqual({
+      sourceHandle: 'source-left',
+      targetHandle: 'target-right',
+    });
+
+    expect(
+      resolveRenderableEdgeHandles({
+        sourceNode,
+        targetNode: targetAbove,
+        sourceHandle: 'source',
+        targetHandle: 'target',
+      })
+    ).toEqual({
+      sourceHandle: 'source-top',
+      targetHandle: 'target-bottom',
+    });
+
+    expect(resolveRelativeHandleSide({ sourceNode, targetNode: targetOnLeft })).toBe('left');
+    expect(resolveRelativeHandleSide({ sourceNode, targetNode: targetAbove })).toBe('top');
+  });
+
+  it('keeps branch source handles fixed while still adapting the target anchor', () => {
+    const sourceNode = {
+      id: 'approval',
+      position: { x: 120, y: 120 },
+      width: 220,
+      height: 72,
+    };
+
+    const targetNode = {
+      id: 'notify',
+      position: { x: 160, y: 360 },
+      width: 220,
+      height: 72,
+    };
+
+    expect(
+      resolveRenderableEdgeHandles({
+        sourceNode,
+        targetNode,
+        sourceHandle: 'approved',
+        targetHandle: 'target',
+      })
+    ).toEqual({
+      sourceHandle: 'approved',
+      targetHandle: 'target-top',
+    });
   });
 
   it('serializes inferred human approval handles when edges use generic source ports', () => {

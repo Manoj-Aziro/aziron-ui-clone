@@ -91,12 +91,12 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
   const messageAlignment = isAgentMessage ? 'justify-start' : 'justify-end';
   const wrapperClass = cn(
-    'text-sm break-words',
+    'text-sm break-words ',
     isAgentMessage
       ? isError
         ? 'rounded-lg bg-destructive/10 px-4 py-2 text-destructive'
         : 'text-foreground'
-      : ' text-primary-foreground'
+      : ' text-primary-foreground w-full'
   );
 
   const containerMaxWidth = isAgentMessage ? (documentData ? 'max-w-md' : 'w-full') : 'max-w-[80%]';

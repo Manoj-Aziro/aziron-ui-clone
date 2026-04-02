@@ -1,5 +1,6 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
+import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
 import { sendMessage as sendSearchMessage } from '@/services/searchService';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 
@@ -22,6 +23,7 @@ const createEmptyConversation = (conversationId) => ({
   messages: [],
   status: 'idle',
   error: null,
+  voiceSummary: null,
 });
 
 const getConversation = (state, conversationId) => {
@@ -175,6 +177,12 @@ const dashboardChatSlice = createSlice({
 
       conversation.updatedAt = new Date().toISOString();
     },
+    setConversationVoiceSummary(state, action) {
+      const { conversationId, summary } = action.payload;
+      if (!conversationId) return;
+      const conversation = getConversation(state, conversationId);
+      conversation.voiceSummary = summary ?? null;
+    },
     addDashboardStreamEvent(state, action) {
       const { conversationId, event } = action.payload ?? {};
       if (!conversationId || !event) {
@@ -219,10 +227,7 @@ const dashboardChatSlice = createSlice({
               }
             }
             const parsed = JSON.parse(contentToParse);
-            tool_name =
-              parsed.tool_name ||
-              parsed.metadata?.tool_name ||
-              parsed.result?.tool_name;
+            tool_name = parsed.tool_name || parsed.metadata?.tool_name || parsed.result?.tool_name;
           } catch {
             // tool_name remains undefined
           }
@@ -320,6 +325,15 @@ const dashboardChatSlice = createSlice({
         // If aborted, mark the last user message as aborted
         if (aborted) {
           conversation.status = 'idle';
+          conversation.error = null;
+          conversation.voiceSummary = null;
+
+          if (streamingMessageId != null) {
+            conversation.messages = conversation.messages.filter(
+              (message) => !(message.id === streamingMessageId && message.role === 'assistant')
+            );
+          }
+
           if (conversation.messages.length > 0) {
             const lastMessage = conversation.messages[conversation.messages.length - 1];
             if (lastMessage.role === 'user') {
@@ -375,6 +389,7 @@ export const sendDashboardMessage = createAsyncThunk(
     {
       conversationId,
       message,
+      displayMessage,
       provider,
       model,
       databaseId = '',
@@ -383,6 +398,7 @@ export const sendDashboardMessage = createAsyncThunk(
       maxIterations,
       timeout,
       vaultKeys = null,
+      voiceMode = false,
     },
     thunkAPI
   ) => {
@@ -396,7 +412,11 @@ export const sendDashboardMessage = createAsyncThunk(
 
     // Convert display format (/VARIABLE) to API format ({{VARIABLE}})
     // Only converts valid vault mentions, not URLs or file paths
-    const apiMessage = convertVaultMentions(trimmed, vaultKeys);
+    const rawApiMessage = convertVaultMentions(trimmed, vaultKeys);
+    const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
+
+    // displayMessage: what appears in the UI (defaults to trimmed if not provided)
+    const uiMessage = displayMessage?.trim() || trimmed;
 
     dispatch(ensureConversationExists({ conversationId: id }));
     dispatch(
@@ -405,12 +425,13 @@ export const sendDashboardMessage = createAsyncThunk(
         message: {
           id: generateId(),
           role: 'user',
-          content: trimmed,
+          content: uiMessage,
           createdAt: new Date().toISOString(),
         },
       })
     );
     dispatch(setActiveConversation(id));
+    dispatch(setConversationVoiceSummary({ conversationId: id, summary: null }));
     dispatch(
       setConversationStatus({
         conversationId: id,
@@ -476,6 +497,23 @@ export const sendDashboardMessage = createAsyncThunk(
         token,
         signal,
         onChunk: (chunk) => {
+          const chunkEventType =
+            chunk?.eventType || chunk?.raw?.event_type || chunk?.raw?.type || '';
+          const chunkVoiceContent =
+            typeof chunk?.raw?.content === 'string'
+              ? chunk.raw.content
+              : typeof chunk?.content === 'string'
+                ? chunk.content
+                : '';
+
+          // voice_summary events are forwarded to Redux for Realtime TTS injection
+          if (chunkEventType === 'voice_summary' && chunkVoiceContent) {
+            dispatch(
+              setConversationVoiceSummary({ conversationId: id, summary: chunkVoiceContent })
+            );
+            return;
+          }
+
           // Stream events (thinking, tool_execution_*) — store separately for accordion rendering
           if (chunk?.isStreamEvent) {
             dispatch(
@@ -577,6 +615,7 @@ export const {
   ensureConversationExists,
   addMessage,
   upsertStreamingAssistantMessage,
+  setConversationVoiceSummary,
   addDashboardStreamEvent,
   setConversationStatus,
   setActiveConversation,

@@ -57,16 +57,12 @@ export const ROUTE_BREADCRUMBS = [
 
   // Invoice module
   {
-    path: '/invoices/dashboard',
-    breadcrumbs: [{ title: 'Invoices', href: '/invoices/dashboard' }, { title: 'Dashboard' }],
-  },
-  {
     path: '/invoices/list',
-    breadcrumbs: [{ title: 'Invoices', href: '/invoices/dashboard' }, { title: 'List' }],
+    breadcrumbs: [{ title: 'Invoices', href: '/invoices/list' }, { title: 'List' }],
   },
   {
     path: '/invoices/create',
-    breadcrumbs: [{ title: 'Invoices', href: '/invoices/dashboard' }, { title: 'Create Invoice' }],
+    breadcrumbs: [{ title: 'Invoices', href: '/invoices/list' }, { title: 'Create Invoice' }],
   },
   {
     path: '/invoices/:invoiceId',

@@ -1,11 +1,12 @@
 import { Maximize2, Minimize2, X } from 'lucide-react';
-
 import { Button } from '@/components/ui/button';
 import { Sidebar, SidebarHeader } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { FlowNodeDetailsSidebar } from './flow-builder/FlowBuilderPanels';
+import { useEffect, useState } from 'react';
 
-// Generic right sidebar wrapper that owns width + expand/collapse controls.
 export function SidebarRight({
   isExpanded = false,
   onToggleExpand,
@@ -20,11 +21,32 @@ export function SidebarRight({
   expandAriaLabel = 'Expand panel',
   collapseAriaLabel = 'Collapse panel',
   floatingCloseIcon = false,
+  selectedNode = null,
+  currentExecutingNode = null,
+  handleUpdateNode,
+  activeTab,
+  onActiveTabChange,
+  chatTabLabel = 'Chat',
+  showExecuteTab = false,
+  executeTabLabel = 'Execute',
   ...props
 }) {
   const toggleLabel = isExpanded ? collapseAriaLabel : expandAriaLabel;
   const ToggleIcon = isExpanded ? Minimize2 : Maximize2;
 
+  // Internal tab state (fallback if not controlled)
+  const [internalTab, setInternalTab] = useState(activeTab ?? (selectedNode ? 'node' : 'chat'));
+
+  // ✅ When selectedNode changes → switch to "node"
+  useEffect(() => {
+    if (selectedNode) {
+      const nextTab = 'node';
+      setInternalTab(nextTab);
+      onActiveTabChange?.(nextTab);
+    }
+  }, [selectedNode, onActiveTabChange]);
+
+  const resolvedActiveTab = activeTab ?? internalTab;
   return (
     <Sidebar
       collapsible="none"
@@ -36,12 +58,14 @@ export function SidebarRight({
       {...props}
     >
       {showHeader && !floatingCloseIcon && (
-        <SidebarHeader className="h-16 border-b border-border/60 px-4 lg:border-sidebar-border">
+        <SidebarHeader className="h-16 flex-shrink-0 border-b border-border/60 px-4 lg:border-sidebar-border">
           <div className="flex h-full items-center justify-between">
-            <div className="flex items-center gap-3">{headerContent}</div>
+            <div className="flex items-center gap-3">
+              {typeof headerContent === 'function' ? headerContent() : headerContent}
+            </div>
 
             <div className="flex items-center gap-2 border-l pl-2">
-              {headerActions}
+              {typeof headerActions === 'function' ? headerActions() : headerActions}
 
               {showExpandToggle && typeof onToggleExpand === 'function' && (
                 <Button
@@ -73,37 +97,57 @@ export function SidebarRight({
         </SidebarHeader>
       )}
 
-      {!showHeader && !floatingCloseIcon && (
-        <div className="flex h-11 items-center justify-end gap-2 border-b border-border/60 px-3 lg:border-sidebar-border">
-          {showExpandToggle && typeof onToggleExpand === 'function' && (
-            <Button
-              variant="outline"
-              size="icon"
-              type="button"
-              onClick={onToggleExpand}
-              aria-label={toggleLabel}
-              className="hidden h-8 w-8 lg:inline-flex"
-            >
-              <ToggleIcon className="h-4 w-4" />
-            </Button>
-          )}
-
-          {showCloseButton && typeof onClose === 'function' && (
-            <Button
-              variant="outline"
-              size="icon"
-              type="button"
-              onClick={onClose}
-              aria-label="Close panel"
-              className="h-8 w-8"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
+      {!showHeader && (selectedNode || showExecuteTab) ? (
+        <Tabs
+          value={resolvedActiveTab}
+          onValueChange={(val) => {
+            setInternalTab(val);
+            onActiveTabChange?.(val);
+          }}
+          className="flex h-full flex-col overflow-hidden"
+        >
+          <div className="pt-2 flex-shrink-0">
+            <TabsList variant="line" className="w-full">
+              <TabsTrigger
+                value="chat"
+                className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+              >
+                {chatTabLabel}
+              </TabsTrigger>
+              {showExecuteTab && (
+                <TabsTrigger
+                  value="execute"
+                  className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+                >
+                  {executeTabLabel}
+                </TabsTrigger>
+              )}
+              {selectedNode && (
+                <TabsTrigger
+                  value="node"
+                  className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+                >
+                  Node Info
+                </TabsTrigger>
+              )}
+            </TabsList>
+          </div>
+          <div className="flex-1 overflow-auto">
+            {resolvedActiveTab === 'node' ? (
+              <FlowNodeDetailsSidebar
+                selectedNode={selectedNode}
+                currentExecutingNode={currentExecutingNode}
+                onClose={onClose}
+                onUpdateNode={handleUpdateNode}
+              />
+            ) : (
+              children
+            )}
+          </div>
+        </Tabs>
+      ) : (
+        <div className="flex-1 overflow-auto">{children}</div>
       )}
-
-      {children}
     </Sidebar>
   );
 }
@@ -123,4 +167,12 @@ SidebarRight.propTypes = {
   showHeader: PropTypes.bool,
   expandAriaLabel: PropTypes.string,
   collapseAriaLabel: PropTypes.string,
+  selectedNode: PropTypes.object,
+  currentExecutingNode: PropTypes.object,
+  handleUpdateNode: PropTypes.func,
+  activeTab: PropTypes.string,
+  onActiveTabChange: PropTypes.func,
+  chatTabLabel: PropTypes.string,
+  showExecuteTab: PropTypes.bool,
+  executeTabLabel: PropTypes.string,
 };
