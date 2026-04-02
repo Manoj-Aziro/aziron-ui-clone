@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, Outlet, useLocation } from 'rea
 import { ErrorBoundary } from 'react-error-boundary';
 import { Toaster } from 'sonner';
 
-import { useAuth, isFinanceUser } from '@/hooks/use-auth';
+import { useAuth, isFinanceUser, isStakeholdersUser } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 
 const AppLayout = lazy(() =>
@@ -91,6 +91,21 @@ function RequireFinance() {
   }
 
   if (!isFinanceUser(user)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
+function RequireInvoiceReportsAccess() {
+  const { isAuthenticated, user } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (!isFinanceUser(user) && !isStakeholdersUser(user)) {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -193,6 +208,18 @@ function App() {
               </Route>
             </Route>
 
+            {/* Invoice Reports Routes */}
+            <Route element={<RequireInvoiceReportsAccess />}>
+              <Route path="/" element={<AppLayout />}>
+                <Route path="invoice-reports">
+                  <Route index element={<ReportsPage />} />
+                  <Route path="receivables" element={<ReceivablesReportPage />} />
+                  <Route path="customer-revenue" element={<CustomerRevenueReportPage />} />
+                  <Route path="project-revenue" element={<ProjectRevenueReportPage />} />
+                </Route>
+              </Route>
+            </Route>
+
             {/* Finance Invoice Management Routes */}
             <Route element={<RequireFinance />}>
               <Route path="/" element={<AppLayout />}>
@@ -211,12 +238,6 @@ function App() {
                 <Route path="payments">
                   <Route index element={<PaymentsPage />} />
                   <Route path="advance" element={<AdvancePaymentsPage />} />
-                </Route>
-                <Route path="invoice-reports">
-                  <Route index element={<ReportsPage />} />
-                  <Route path="receivables" element={<ReceivablesReportPage />} />
-                  <Route path="customer-revenue" element={<CustomerRevenueReportPage />} />
-                  <Route path="project-revenue" element={<ProjectRevenueReportPage />} />
                 </Route>
               </Route>
             </Route>

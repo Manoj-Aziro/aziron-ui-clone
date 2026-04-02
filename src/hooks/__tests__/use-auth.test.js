@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isAdminUser, isArAdmin, isFinanceUser } from '../use-auth';
+import { isAdminUser, isArAdmin, isFinanceUser, isStakeholdersUser } from '../use-auth';
 
 describe('use-auth access helpers', () => {
   it('still detects admin users separately from finance access', () => {
@@ -21,19 +21,26 @@ describe('use-auth access helpers', () => {
   it('accepts finance access from normalized group strings', () => {
     expect(isFinanceUser({ groups: [' AR_ADMIN '] })).toBe(true);
     expect(isFinanceUser({ groups: ['ar_user'] })).toBe(true);
-    expect(isFinanceUser({ groups: ['aziron_eng_stakeholders_infra_engg'] })).toBe(true);
-    expect(isFinanceUser({ groups: ['aziron_eng_stakeholders_infra_engg_gs'] })).toBe(true);
-    expect(isFinanceUser({ groups: ['aziron_eng_stakeholders_digital'] })).toBe(true);
-    expect(isFinanceUser({ groups: ['aziron_eng_stakeholders_digital_gs'] })).toBe(true);
-    expect(isFinanceUser({ groups: ['aziron_eng_stakeholders_gb_staffing'] })).toBe(true);
+    expect(isFinanceUser({ groups: ['aziron_eng_stakeholders_infra_engg'] })).toBe(false);
   });
 
   it('accepts finance access from group objects', () => {
     expect(isFinanceUser({ groups: [{ name: 'AR_USER' }] })).toBe(true);
     expect(isFinanceUser({ groups: [{ code: 'ar_admin' }] })).toBe(true);
     expect(isFinanceUser({ groups: [{ slug: 'ar_user' }] })).toBe(true);
+    expect(isFinanceUser({ groups: [{ name: 'AZIRON_ENG_STAKEHOLDERS_DIGITAL_GS' }] })).toBe(
+      false
+    );
+  });
+
+  it('accepts stakeholder access from stakeholder groups', () => {
+    expect(isStakeholdersUser({ groups: ['aziron_eng_stakeholders_infra_engg'] })).toBe(true);
+    expect(isStakeholdersUser({ groups: ['aziron_eng_stakeholders_infra_engg_gs'] })).toBe(true);
+    expect(isStakeholdersUser({ groups: ['aziron_eng_stakeholders_digital'] })).toBe(true);
+    expect(isStakeholdersUser({ groups: ['aziron_eng_stakeholders_digital_gs'] })).toBe(true);
+    expect(isStakeholdersUser({ groups: ['aziron_eng_stakeholders_gb_staffing'] })).toBe(true);
     expect(
-      isFinanceUser({ groups: [{ name: 'AZIRON_ENG_STAKEHOLDERS_DIGITAL_GS' }] })
+      isStakeholdersUser({ groups: [{ name: 'AZIRON_ENG_STAKEHOLDERS_DIGITAL_GS' }] })
     ).toBe(true);
   });
 

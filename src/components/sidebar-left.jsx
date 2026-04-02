@@ -46,7 +46,13 @@ import {
 
 import { APP_NAME } from '@/constants';
 import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
-import { isAdminUser, isFinanceUser, useAuthActions, useAuthUser } from '@/hooks/use-auth';
+import {
+  isAdminUser,
+  isFinanceUser,
+  isStakeholdersUser,
+  useAuthActions,
+  useAuthUser,
+} from '@/hooks/use-auth';
 import { useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -126,15 +132,11 @@ const DEFAULT_DATA = {
       items: [
         {
           title: 'Invoice Management',
-          url: '/invoices/list',
+          url: '/invoice-reports',
           icon: BookText,
           description: 'Manage invoices, payments, and financial reports',
           financeOnly: true,
           items: [
-            // {
-            //   title: 'Dashboard',
-            //   url: '/invoices/dashboard',
-            // },
             {
               title: 'Customers',
               url: '/invoice-customers',
@@ -205,6 +207,14 @@ export function SidebarLeft({ data, ...props }) {
   const { t } = useTranslation(['navigation', 'common']);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const authUser = useAuthUser();
+  const fallbackUser = data?.user ?? DEFAULT_DATA.user;
+  const user = authUser ?? fallbackUser;
+  const isAdmin = isAdminUser(user);
+  const sidebar = useSidebar();
+  const isCollapsed = sidebar?.state === 'collapsed';
+  const isFinance = isFinanceUser(user);
+  const isStakeholder = isStakeholdersUser(user);
+  const canAccessInvoiceManagement = isFinance || isStakeholder;
 
   // Build navigation data with translations
   const translatedData = {
@@ -289,17 +299,17 @@ export function SidebarLeft({ data, ...props }) {
       },
       {
         label: t('navigation:sidebar.groups.finance', 'FINANCE'),
-        financeOnly: true,
+        invoiceAccessOnly: true,
         items: [
           {
             title: t('navigation:sidebar.items.invoiceManagement.label', 'Invoice Management'),
-            url: '/invoices/dashboard',
+            url: '/invoice-reports',
             icon: BookText,
             description: t(
               'navigation:sidebar.items.invoiceManagement.description',
               'Manage invoices, payments, and financial reports'
             ),
-            financeOnly: true,
+            invoiceAccessOnly: true,
             items: [
               // {
               //   title: t(
@@ -311,6 +321,7 @@ export function SidebarLeft({ data, ...props }) {
               {
                 title: t('navigation:sidebar.items.invoiceManagement.subitems.reports', 'Reports'),
                 url: '/invoice-reports',
+                invoiceAccessOnly: true,
               },
               {
                 title: t(
@@ -318,6 +329,7 @@ export function SidebarLeft({ data, ...props }) {
                   'Invoices'
                 ),
                 url: '/invoices/list',
+                financeOnly: true,
               },
               {
                 title: t(
@@ -325,6 +337,7 @@ export function SidebarLeft({ data, ...props }) {
                   'Payments'
                 ),
                 url: '/payments',
+                financeOnly: true,
               },
               {
                 title: t(
@@ -332,6 +345,7 @@ export function SidebarLeft({ data, ...props }) {
                   'Customers'
                 ),
                 url: '/invoice-customers',
+                financeOnly: true,
               },
               {
                 title: t(
@@ -339,6 +353,7 @@ export function SidebarLeft({ data, ...props }) {
                   'Projects'
                 ),
                 url: '/invoice-projects',
+                financeOnly: true,
               },
               {
                 title: t(
@@ -346,6 +361,7 @@ export function SidebarLeft({ data, ...props }) {
                   'Currency Rates'
                 ),
                 url: '/currency-rates',
+                financeOnly: true,
               },
             ],
           },
@@ -383,15 +399,8 @@ export function SidebarLeft({ data, ...props }) {
 
   // Use provided data or translated default data
   const finalData = data ?? translatedData;
-
-  // Use authenticated user if available, otherwise fall back to default
-  const user = authUser ?? finalData.user ?? DEFAULT_DATA.user;
   const navigate = useNavigate();
   const { logout } = useAuthActions();
-  const isAdmin = isAdminUser(user);
-  const sidebar = useSidebar();
-  const isCollapsed = sidebar?.state === 'collapsed';
-  const isFinance = isFinanceUser(user);
 
   const getUserLogo = (user) => {
     const { first_name, last_name } = user || {};
@@ -417,20 +426,29 @@ export function SidebarLeft({ data, ...props }) {
   const handleOpenSettings = () => {
     navigate('/settings');
   };
+
+  const hasAccess = (entry) => {
+    if (entry.adminOnly) return isAdmin;
+    if (entry.financeOnly) return isFinance;
+    if (entry.invoiceAccessOnly) return canAccessInvoiceManagement;
+    return true;
+  };
+
+  const filterNavItems = (items = []) =>
+    items
+      .filter(hasAccess)
+      .map((item) => ({
+        ...item,
+        items: Array.isArray(item.items) ? filterNavItems(item.items) : item.items,
+      }))
+      .filter((item) => !Array.isArray(item.items) || item.items.length > 0);
+
   // Filter navigation items based on admin-only / finance-only flags
   const filteredNavMain = finalData.navMain
-    .filter((section) => {
-      if (section.adminOnly) return isAdmin;
-      if (section.financeOnly) return isFinance;
-      return true;
-    })
+    .filter(hasAccess)
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => {
-        if (item.adminOnly) return isAdmin;
-        if (item.financeOnly) return isFinance;
-        return true;
-      }),
+      items: filterNavItems(section.items),
     }))
     .filter((section) => section.items.length > 0);
 
