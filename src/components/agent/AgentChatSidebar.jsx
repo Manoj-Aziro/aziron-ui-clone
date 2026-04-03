@@ -647,7 +647,9 @@ export function AgentChatSidebar({
     };
 
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-      idleId = window.requestIdleCallback(runScroll);
+      timeoutId = window.setTimeout(() => {
+        idleId = window.requestIdleCallback(runScroll);
+      }, 1000);
     } else if (typeof window !== 'undefined') {
       timeoutId = window.setTimeout(runScroll, 0);
     } else {
@@ -1536,7 +1538,8 @@ export function AgentChatSidebar({
 
                           {awaitingApproval &&
                             isHumanApprovalPending &&
-                            currentApprovalKey !== dismissedApprovalKey && !isSending &&(
+                            currentApprovalKey !== dismissedApprovalKey &&
+                            !isSending && (
                               <div ref={approvalCardRef} className="w-full">
                                 <HumanApprovalCard
                                   disabled={isSending}
