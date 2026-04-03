@@ -178,8 +178,8 @@ export default function SupportSection() {
 
   return (
     <div className="space-y-6">
-      <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
-        <CardHeader className="py-4 border-b border-secondary space-y-0">
+      <Card className="border-none md:border-secondary bg-card hover:bg-card shadow-none hover:shadow-none md:min-h-[calc(100vh-100px)]">
+        <CardHeader className="py-4 border-b border-secondary space-y-0 hidden md:d-flex">
           <CardTitle className="text-lg text-foreground font-medium">
             {t('title', 'Support')}
           </CardTitle>
