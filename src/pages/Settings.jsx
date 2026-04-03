@@ -122,7 +122,9 @@ export default function Settings() {
           >
             {translatedTabs.map((tab) => (
               <AccordionItem key={tab.value} value={tab.value}>
-                <AccordionTrigger className='cursor-pointer hover:no-underline'>{tab.label}</AccordionTrigger>
+                <AccordionTrigger className="cursor-pointer hover:no-underline">
+                  {tab.label}
+                </AccordionTrigger>
                 <AccordionContent>{renderTabContent(tab.value)}</AccordionContent>
               </AccordionItem>
             ))}

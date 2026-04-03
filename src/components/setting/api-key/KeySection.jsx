@@ -391,7 +391,7 @@ function KeySection({ routeAction: _routeAction = null }) {
         />
       ) : (
         <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
-          <CardHeader className="py-4 border-b border-secondary space-y-0 hidden md:d-flex">
+          <CardHeader className="py-4 border-b border-secondary space-y-0 hidden md:flex">
             <CardTitle className="text-lg text-foreground font-medium">
               {t('apiKey.title', 'API Key')}
             </CardTitle>
