@@ -156,15 +156,19 @@ function AuthCallbackRedirect() {
   return <Navigate to={`/login${location.search}`} replace />;
 }
 
+function getDisabledFeatures() {
+  return (import.meta.env.VITE_DISABLE_FEATURE || '')
+    .split(',')
+    .map((feature) => feature.trim())
+    .filter(Boolean);
+}
+function isFeatureEnabled(featureKey, disabledFeatures = getDisabledFeatures()) {
+  return !featureKey || !disabledFeatures.includes(featureKey);
+}
 function App() {
   // Feature flags from environment (comma-separated string)
-  const disabledFeatures = (import.meta.env.VITE_DISABLE_FEATURE || '')
-    .split(',')
-    .map((f) => f.trim())
-    .filter(Boolean);
-
-  const isRouteEnabled = (featureKey) => !featureKey || !disabledFeatures.includes(featureKey);
-
+  const disabledFeatures = getDisabledFeatures();
+  const isRouteEnabled = (featureKey) => isFeatureEnabled(featureKey, disabledFeatures);
   return (
     <ErrorBoundary
       onError={handleGlobalAppError}

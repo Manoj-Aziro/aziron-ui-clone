@@ -162,10 +162,11 @@ export function AppLayout({ children }) {
     ? 'flex h-full min-h-0 flex-shrink-0'
     : 'hidden';
 
-  const enabledFeatures = (import.meta.env.VITE_DISABLE_FEATURE || '')
+  const disabledFeatures = (import.meta.env.VITE_DISABLE_FEATURE || '')
     .split(',')
-    .map((f) => f.trim());
-  const showLanguageSelector = !enabledFeatures.includes('multi-language');
+    .map((f) => f.trim())
+    .filter(Boolean);
+  const showLanguageSelector = !disabledFeatures.includes('multi-language');
 
   return (
     <AgentSidebarContext.Provider value={agentSidebarContextValue}>

@@ -80,7 +80,10 @@ export default function Settings() {
   const displayUser = profile ?? authUser ?? {};
 
   const { tabName } = useParams();
-  const availableTabValues = translatedTabs.map((tab) => tab.value);
+  const availableTabValues = useMemo(
+    () => translatedTabs.map((tab) => tab.value),
+    [translatedTabs]
+  );
   const fallbackTab = 'account';
   const activeTab = availableTabValues.includes(tabName) ? tabName : fallbackTab;
 
