@@ -32,6 +32,13 @@ export function NavMain({ items }) {
   const isCollapsed = !isMobile && sidebar?.state === 'collapsed';
   const showLabels = !isCollapsed || isMobile;
 
+  // Function to close sidebar on mobile when clicking menu items
+  const handleMobileMenuClick = () => {
+    if (isMobile && sidebar?.setOpenMobile) {
+      sidebar.setOpenMobile(false);
+    }
+  };
+
   const isPathActive = (item) => {
     if (typeof item.isActive === 'boolean') return item.isActive;
 
@@ -119,9 +126,10 @@ export function NavMain({ items }) {
                           <SidebarMenuButton asChild isActive={isActive}>
                             <Link
                               to={item.url}
-                              onClick={() =>
-                                setOpenItems((current) => ({ ...current, [itemKey]: true }))
-                              }
+                              onClick={() => {
+                                setOpenItems((current) => ({ ...current, [itemKey]: true }));
+                                handleMobileMenuClick();
+                              }}
                             >
                               {icon}
                               <span>{item.title}</span>
@@ -146,7 +154,7 @@ export function NavMain({ items }) {
                               return (
                                 <SidebarMenuSubItem key={subItem.title}>
                                   <SidebarMenuSubButton asChild isActive={subIsActive}>
-                                    <Link to={subItem.url}>
+                                    <Link to={subItem.url} onClick={handleMobileMenuClick}>
                                       <span>{subItem.title}</span>
                                     </Link>
                                   </SidebarMenuSubButton>
@@ -167,7 +175,11 @@ export function NavMain({ items }) {
                   {showLabels && <span>{item.title}</span>}
                 </a>
               ) : (
-                <Link to={item.url} aria-current={isActive ? 'page' : undefined}>
+                <Link
+                  to={item.url}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={handleMobileMenuClick}
+                >
                   {icon}
                   {showLabels && <span>{item.title}</span>}
                 </Link>
