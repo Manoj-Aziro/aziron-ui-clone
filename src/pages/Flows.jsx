@@ -675,17 +675,6 @@ function Flows() {
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-32 p-1" style={{ zIndex: 200 }}>
-            <button
-              type="button"
-              className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
-              onClick={() => {
-                flowHeaderConfig.onExecuteFlow();
-                setExecuteMenuOpen(false);
-              }}
-              disabled={flowHeaderConfig.isExecuteDisabled}
-            >
-              Execute
-            </button>
             {flowHeaderConfig.isEditMode && (
               <button
                 type="button"
@@ -702,7 +691,7 @@ function Flows() {
           variant="outline"
           size="icon"
           type="button"
-          className={`h-9 w-9 rounded-xl border-border/70 bg-background hover:bg-accent/60 ${isBuilderChatSidebarOpen ? 'border-primary bg-primary text-primary-foreground hover:bg-primary' : ''}`}
+          className={`h-9 w-9 rounded-xl border-border/70 bg-background hover:bg-accent/60 ${isBuilderChatSidebarOpen ? 'border-primary bg-primary text-primary-foreground hover:bg-primary hover:text-none' : ''}`}
           onClick={() => {
             if (isBuilderChatSidebarOpen) {
               setSelectedNode(null);

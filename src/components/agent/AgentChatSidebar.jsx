@@ -309,7 +309,7 @@ function groupImportantEvents(messages) {
 
 const AUTO_SCROLL_BOTTOM_THRESHOLD_PX = 48;
 const AUTO_SCROLL_GUARD_MS = 400;
-const APPROVAL_CARD_SCROLL_OFFSET_PX = 16;
+const APPROVAL_CARD_SCROLL_OFFSET_PX = 70;
 const QUICK_PROMPTS_TRANSITION_MS = 180;
 
 const scrollContainerToChild = ({
@@ -636,9 +636,34 @@ export function AgentChatSidebar({
     if (autoScrollPausedRef.current) {
       return;
     }
+    let idleId = null;
+    let timeoutId = null;
 
-    scrollToBottom();
-  }, [messages.length, scrollToBottom]);
+    const runScroll = () => {
+      if (autoScrollPausedRef.current) {
+        return;
+      }
+      scrollToBottom();
+    };
+
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      idleId = window.requestIdleCallback(runScroll);
+    } else if (typeof window !== 'undefined') {
+      timeoutId = window.setTimeout(runScroll, 0);
+    } else {
+      // Fallback for non-browser environments (shouldn't normally happen in UI)
+      runScroll();
+    }
+
+    return () => {
+      if (idleId !== null && typeof window !== 'undefined' && 'cancelIdleCallback' in window) {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timeoutId !== null && typeof window !== 'undefined') {
+        window.clearTimeout(timeoutId);
+      }
+    };
+  }, [messages.length, awaitingApproval, scrollToBottom]);
 
   useEffect(() => {
     if (!awaitingApproval || !isHumanApprovalPending) {
@@ -1438,7 +1463,8 @@ export function AgentChatSidebar({
                         className={cn(
                           classes.sidebarContent,
                           'w-full transition-all duration-200',
-                          isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
+                          isVoiceFocusMode &&
+                            'pointer-events-none select-none blur-[3px] opacity-35'
                         )}
                         aria-hidden={isVoiceFocusMode}
                         onScroll={handleMessagesScroll}
@@ -1510,7 +1536,7 @@ export function AgentChatSidebar({
 
                           {awaitingApproval &&
                             isHumanApprovalPending &&
-                            currentApprovalKey !== dismissedApprovalKey && (
+                            currentApprovalKey !== dismissedApprovalKey && !isSending &&(
                               <div ref={approvalCardRef} className="w-full">
                                 <HumanApprovalCard
                                   disabled={isSending}
@@ -1549,7 +1575,8 @@ export function AgentChatSidebar({
                           className={cn(
                             'px-4 pb-2 w-full transition-all duration-200',
                             isExpanded ? 'lg:px-8' : undefined,
-                            isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
+                            isVoiceFocusMode &&
+                              'pointer-events-none select-none blur-[3px] opacity-35'
                           )}
                           aria-hidden={isVoiceFocusMode}
                         >
@@ -1582,7 +1609,8 @@ export function AgentChatSidebar({
                         <div
                           className={cn(
                             'w-full overflow-hidden transition-[max-height,opacity,filter] duration-200 ease-out motion-reduce:transition-none',
-                            isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35',
+                            isVoiceFocusMode &&
+                              'pointer-events-none select-none blur-[3px] opacity-35',
                             isQuickPromptsVisible ? 'max-h-48 opacity-100' : 'max-h-0 opacity-0'
                           )}
                           aria-hidden={isVoiceFocusMode}

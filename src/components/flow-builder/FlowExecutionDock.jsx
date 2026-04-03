@@ -27,9 +27,15 @@ const formatExecutionTimestamp = (value) => {
 
 const formatExecutionStatus = (status) => {
   if (!status) return 'Unknown';
-  return String(status)
-    .replace(/[_-]/g, ' ')
-    .replace(/\b\w/g, (char) => char.toUpperCase());
+  const raw = String(status).trim();
+  const normalized = raw.toLowerCase();
+
+  // Show cancelled executions as a red "Stopped" state
+  if (normalized.includes('cancel')) {
+    return 'Stopped';
+  }
+
+  return raw.replace(/[_-]/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
 };
 
 const getExecutionStatusClassName = (status) => {
