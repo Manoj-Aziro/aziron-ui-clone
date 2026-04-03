@@ -176,12 +176,12 @@ export const markInvoicePaid = async (id) => {
 export const lockInvoice = async (id, data = {}) => {
   const response = await apiClient.post(API_ENDPOINTS.INVOICE.INVOICE_LOCK(id), data);
   return response.data;
-}
+};
 
 export const unlockInvoice = async (id, data = {}) => {
   const response = await apiClient.post(API_ENDPOINTS.INVOICE.INVOICE_UNLOCK(id), data);
   return response.data;
-}
+};
 
 // Invoice Bulk Upload
 export const bulkUploadInvoices = async (file) => {

@@ -10,7 +10,6 @@ import {
   Lock,
   LockOpen,
   Pencil,
-  Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -340,7 +339,7 @@ export default function InvoiceDetail() {
           <div className="flex items-center gap-2">
             <InvoiceStatusBadge status={invoice.status} />
 
-            {userIsArAdmin && (
+            {userIsArAdmin && invoicePayments.length === 0 && invoiceCreditNotes.length === 0 && (
               <>
                 {canEdit && (
                   <Button
@@ -368,7 +367,9 @@ export default function InvoiceDetail() {
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
+                    size="icon"
+                    aria-label={t('detail.unlock.button')}
+                    title={t('detail.unlock.button')}
                     onClick={() => openLockDialog('unlock')}
                     disabled={lockSubmitting}
                   >
@@ -402,7 +403,7 @@ export default function InvoiceDetail() {
         </div>
       </header>
 
-      {/* Payment Recording Dialog */}
+      {/* Invoice Lock/Unlock Dialog */}
       <Dialog open={lockDialogOpen} onOpenChange={handleLockDialogChange}>
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -1031,15 +1032,6 @@ export default function InvoiceDetail() {
                                       title="Edit credit note"
                                     >
                                       <Pencil className="h-3.5 w-3.5" />
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-7 w-7 text-destructive hover:text-destructive"
-                                      onClick={() => setDeletingCreditNote(creditNote)}
-                                      title="Cancel credit note"
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5" />
                                     </Button>
                                   </>
                                 )}

@@ -56,6 +56,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { isFinanceUser, useAuth } from '@/hooks/use-auth';
 import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 import { useFilterState } from '@/hooks/useFilterState';
 import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
@@ -244,7 +245,6 @@ function MultiSelectFilter({
   emptyText = 'No options found',
   searchPlaceholder = 'Search...',
 }) {
-  const { t } = useTranslation('invoice-reports');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [showImplicitAll, setShowImplicitAll] = useState(true);
@@ -419,6 +419,7 @@ export function MonthlyRevenueMatrixReport({
 }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { t } = useTranslation('invoice-reports');
   const initialFilters = useMemo(() => buildInitialFilters(), []);
   const { filters, setFilter, replaceFilters } = useFilterState(initialFilters);
@@ -1274,7 +1275,7 @@ export function MonthlyRevenueMatrixReport({
                         return (
                           <TableRow key={invoiceId || `invoice-${index}`}>
                             <TableCell className="font-medium">
-                              {invoiceId ? (
+                              {invoiceId && isFinanceUser(user) ? (
                                 <button
                                   type="button"
                                   onClick={() => navigate(`/invoices/${invoiceId}`)}
