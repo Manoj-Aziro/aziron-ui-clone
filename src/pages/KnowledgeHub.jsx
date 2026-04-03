@@ -8,8 +8,10 @@ import Text from '@/components/ui/text';
 import { Title } from '@/components/ui/title';
 import { cn } from '@/lib/utils';
 import { Plus } from 'lucide-react';
-import { useSelector } from 'react-redux';
+import { useSelector, useDispatch } from 'react-redux';
 import { useTranslation } from 'react-i18next';
+import { toggleModal, setTabValue } from '@/redux/slices/kHubSlice';
+import { FILE_UPLOAD_MODE } from '@/constants/khub-constants';
 
 export default function KnowledgeHub() {
   const { isInitialPage } = useSelector((state) => state.kHub);
@@ -33,15 +35,28 @@ export default function KnowledgeHub() {
 
 function KhubHeader() {
   const { t } = useTranslation('knowledgeHub');
+  const dispatch = useDispatch();
+
+  const handleCreateClick = () => {
+    dispatch(toggleModal(FILE_UPLOAD_MODE.ADD));
+    dispatch(setTabValue('upload'));
+  };
+
   return (
     <section className="space-y-6 px-4 pt-6 lg:px-8 w-full max-w-[1920px] mx-auto">
-      <header className="space-y-2 flex justify-between">
-        <div>
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="space-y-2">
           <h1 className="text-3xl font-semibold text-foreground">{t('title')}</h1>
           <p className="text-muted-foreground">{t('subtitle')}</p>
         </div>
-        <KnowledgeHubInitial />
+        <div className="flex-shrink-0">
+          <Button variant="primary" onClick={handleCreateClick}>
+            <Plus className="h-4 w-4" />
+            {t('table.actionBtns.addKnowlegeHub', 'Add Knowledge Hub')}
+          </Button>
+        </div>
       </header>
+      <KnowledgeHubInitial modalOnly={true} />
     </section>
   );
 }
