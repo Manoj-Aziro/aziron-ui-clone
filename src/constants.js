@@ -122,6 +122,8 @@ export const API_ENDPOINTS = {
     INVOICE_BULK_UPLOAD: '/api/v1/ar/invoices/bulk-upload',
     INVOICE_BULK_UPLOAD_STATUS: (jobId) => `/api/v1/ar/invoices/bulk-upload/${jobId}`,
     INVOICE_BULK_UPLOAD_ERRORS: (jobId) => `/api/v1/ar/invoices/bulk-upload/${jobId}/errors`,
+    INVOICE_LOCK: (id) => `/api/v1/ar/invoices/${id}/lock`,
+    INVOICE_UNLOCK: (id) => `/api/v1/ar/invoices/${id}/unlock`,
     // Payments
     PAYMENTS: '/api/v1/ar/payments',
     PAYMENT: (id) => `/api/v1/ar/payments/${id}`,

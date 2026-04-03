@@ -149,6 +149,30 @@ export const voidInvoice = createAsyncThunk(
   }
 );
 
+export const lockInvoice = createAsyncThunk(
+  'invoice/lockInvoice',
+  async ({ id, data }, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.lockInvoice(id, data);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const unlockInvoice = createAsyncThunk(
+  'invoice/unlockInvoice',
+  async ({ id, data }, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.unlockInvoice(id, data);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
 export const bulkUploadInvoices = createAsyncThunk(
   'invoice/bulkUploadInvoices',
   async (file, { rejectWithValue }) => {
