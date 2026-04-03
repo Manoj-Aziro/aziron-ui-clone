@@ -405,6 +405,12 @@ export function SidebarLeft({ data, ...props }) {
   const userName = getUserLogo(user);
 
   const handleLogoutClick = (event) => {
+    // Close sidebar on both mobile (sheet) and desktop
+    if (sidebar?.isMobile && sidebar?.setOpenMobile) {
+      sidebar.setOpenMobile(false);
+    } else if (sidebar?.setOpen) {
+      sidebar.setOpen(false);
+    }
     event.preventDefault();
     setShowLogoutConfirm(true);
   };

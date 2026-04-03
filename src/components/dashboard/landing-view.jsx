@@ -8,13 +8,12 @@ import cityIllustration from '@/assets/svg/city.svg';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { Button } from '@/components/ui/button';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
-import { VoiceOverlay } from '@/components/voice/VoiceOverlay';
 
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
-import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
+import azironLogoAnimated from '@/assets/gif/aziron-logo.gif';
 import VoiceOrbImp from '../voice/VoiceOrbImp';
 
 const SAFARI_UA_EXCLUSION_PATTERN = /(Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|SamsungBrowser)/i;
@@ -80,20 +79,11 @@ function LandingView({
 
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-4 lg:px-8 pb-16 sm:pb-0">
-      {/* Voice overlay — covers the whole landing area */}
-      {/* <VoiceOverlay */}
-      {/*   isOpen={isVoiceActive} */}
-      {/*   isListening={isVoiceListening} */}
-      {/*   isSpeaking={isVoiceSpeaking} */}
-      {/*   transcript={voiceTranscript} */}
-      {/*   interimTranscript={voiceInterimTranscript} */}
-      {/* /> */}
-
-      <div className="relative z-10 flex w-full max-w-4xl flex-col items-center gap-4 text-center">
+      <div className="relative z-10 flex w-full max-w-4xl flex-col items-center gap-4 text-center pb-14">
         {!isVoiceActive && (
           <div className="space-y-4">
             <img
-              src={azironGroupedLogo}
+              src={azironLogoAnimated}
               alt="Aziron logo"
               className="h-[100px] w-[100px] mx-auto"
             />
