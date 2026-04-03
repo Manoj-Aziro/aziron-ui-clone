@@ -410,7 +410,7 @@ describe('invoice route smoke tests', () => {
     expect(screen.getAllByText('₹88,500.00').length).toBeGreaterThan(0);
   });
 
-  it('shows the invoice edit button only for AR admin users on draft invoices', () => {
+  it('shows the invoice edit button only for AR admin users on unlocked invoices', () => {
     mockState.invoice.currentInvoice = {
       id: 'draft-invoice-1',
       invoice_number: 'INV-DRAFT-001',
@@ -427,6 +427,7 @@ describe('invoice route smoke tests', () => {
       total_invoice_value: 1180,
       received_amount: 0,
       outstanding_amount: 1180,
+      is_locked: false,
       status: 'draft',
       customer: { id: 'cust-1', name: 'Acme Corp' },
       project: { id: 'proj-1', name: 'Platform Revamp' },
@@ -461,6 +462,70 @@ describe('invoice route smoke tests', () => {
 
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Lock Invoice' })).not.toBeInTheDocument();
+  });
+
+  it('shows the edit action in invoice list for unlocked submitted invoices', async () => {
+    const user = userEvent.setup();
+
+    mockState.invoice.invoices = [
+      {
+        id: 'submitted-unlocked-1',
+        invoice_number: 'INV-SUB-001',
+        invoice_date: '2026-03-01',
+        customer_id: 'cust-1',
+        project_id: 'proj-1',
+        customer: { id: 'cust-1', name: 'Acme Corp' },
+        project: { id: 'proj-1', name: 'Platform Revamp' },
+        total_amount: 1000,
+        outstanding_amount: 250,
+        gross_revenue: 850,
+        month: 'March',
+        year: 2026,
+        division: 'Aziro India',
+        status: 'submitted',
+        is_locked: false,
+        currency: 'USD',
+        created_at: '2026-03-02T00:00:00Z',
+      },
+    ];
+
+    renderWithRouter(<InvoiceList />, '/invoices/list');
+
+    await user.click(screen.getByRole('button', { name: 'Open menu' }));
+
+    expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+  });
+
+  it('hides the edit action in invoice list for locked invoices', async () => {
+    const user = userEvent.setup();
+
+    mockState.invoice.invoices = [
+      {
+        id: 'submitted-locked-1',
+        invoice_number: 'INV-SUB-LOCK-001',
+        invoice_date: '2026-03-01',
+        customer_id: 'cust-1',
+        project_id: 'proj-1',
+        customer: { id: 'cust-1', name: 'Acme Corp' },
+        project: { id: 'proj-1', name: 'Platform Revamp' },
+        total_amount: 1000,
+        outstanding_amount: 250,
+        gross_revenue: 850,
+        month: 'March',
+        year: 2026,
+        division: 'Aziro India',
+        status: 'submitted',
+        is_locked: true,
+        currency: 'USD',
+        created_at: '2026-03-02T00:00:00Z',
+      },
+    ];
+
+    renderWithRouter(<InvoiceList />, '/invoices/list');
+
+    await user.click(screen.getByRole('button', { name: 'Open menu' }));
+
+    expect(screen.queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
   it('opens the unlock dialog for locked invoices for AR admins', async () => {
@@ -512,6 +577,7 @@ describe('invoice route smoke tests', () => {
     mockState.invoice.currentInvoice = {
       id: 'edit-invoice-1',
       invoice_number: 'INV-EDIT-001',
+      is_locked: false,
       customer_id: 'cust-1',
       project_id: 'proj-1',
       invoice_month: '2026-03',
@@ -538,6 +604,39 @@ describe('invoice route smoke tests', () => {
     expect(screen.getByLabelText(/service month/i)).toHaveValue('2026-03');
     expect(screen.getByLabelText(/invoice date/i)).toHaveValue('2026-03-12');
     expect(screen.getByLabelText(/invoiced until/i)).toHaveValue('2026-03-31');
+  });
+
+  it('redirects locked invoices away from the edit route', () => {
+    mockState.invoice.currentInvoice = {
+      id: 'locked-edit-invoice-1',
+      invoice_number: 'INV-LOCKED-EDIT-001',
+      is_locked: true,
+      customer_id: 'cust-1',
+      project_id: 'proj-1',
+      invoice_month: '2026-03',
+      invoice_date: '2026-03-12T00:00:00Z',
+      invoiced_until: '2026-03-31T00:00:00Z',
+      num_resources: 3,
+      currency: 'USD',
+      gross_revenue: 1000,
+      reimbursement_amount: 50,
+      gst_amount: 189,
+      status: 'submitted',
+      customer: { id: 'cust-1', name: 'Acme Corp' },
+      project: { id: 'proj-1', name: 'Platform Revamp' },
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/invoices/locked-edit-invoice-1/edit']}>
+        <Routes>
+          <Route path="/invoices/:invoiceId/edit" element={<InvoiceEdit />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(mockNavigate).toHaveBeenCalledWith('/invoices/locked-edit-invoice-1', {
+      replace: true,
+    });
   });
 
   it('renders revenue report route shell and summary cards', () => {

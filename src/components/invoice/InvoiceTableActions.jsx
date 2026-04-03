@@ -6,9 +6,10 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
+import { canEditInvoice } from '@/pages/invoice/shared/invoicePresentation';
 
 export function InvoiceTableActions({ invoice, onView, onEdit }) {
-  const canEdit = invoice.status === 'draft';
+  const canEdit = canEditInvoice(invoice);
 
   return (
     <DropdownMenu>

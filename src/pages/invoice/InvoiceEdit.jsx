@@ -36,8 +36,8 @@ import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
-import { isValidInvoiceId } from './shared/invoiceIdentity';
-import { getInvoiceMonthValue } from './shared/invoicePresentation';
+import { isValidInvoiceId, resolveInvoiceId } from './shared/invoiceIdentity';
+import { canEditInvoice, getInvoiceMonthValue } from './shared/invoicePresentation';
 
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
@@ -126,6 +126,21 @@ export default function InvoiceEdit() {
     }
   }, [invoice, form, navigate, invoiceId]);
 
+  useEffect(() => {
+    if (loading || !invoiceId || !invoice) {
+      return;
+    }
+
+    const loadedInvoiceId = resolveInvoiceId(invoice);
+    if (loadedInvoiceId !== invoiceId) {
+      return;
+    }
+
+    if (!canEditInvoice(invoice)) {
+      navigate(`/invoices/${invoiceId}`, { replace: true });
+    }
+  }, [invoice, invoiceId, loading, navigate]);
+
   // Keep project selection valid when customer changes.
   useEffect(() => {
     if (!watchedValues.project_id) return;
@@ -160,6 +175,11 @@ export default function InvoiceEdit() {
       const targetInvoiceId = invoice?.id || invoiceId;
       if (!isValidInvoiceId(targetInvoiceId)) {
         throw new Error(t('edit.errors.invalidId'));
+      }
+
+      if (!canEditInvoice(invoice)) {
+        navigate(`/invoices/${targetInvoiceId}`, { replace: true });
+        return;
       }
 
       const payload = {

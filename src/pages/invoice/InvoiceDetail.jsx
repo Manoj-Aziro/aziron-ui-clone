@@ -51,6 +51,7 @@ import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { isValidInvoiceId, resolveInvoiceId } from './shared/invoiceIdentity';
 import {
+  canEditInvoice,
   getInvoiceBillingBook,
   getInvoiceMonthLabel,
   getInvoiceTeamName,
@@ -201,7 +202,7 @@ export default function InvoiceDetail() {
       ? backendOutstandingAmount
       : Math.max(revisedInvoiceTotal - totalReceived, 0);
 
-  const canEdit = !invoice?.is_locked;
+  const canEdit = canEditInvoice(invoice);
   const normalizedInvoiceStatus = String(invoice?.status || '').toLowerCase();
   const isVoided = normalizedInvoiceStatus === 'void' || normalizedInvoiceStatus === 'voided';
   const canCreateCreditNote = outstandingAmount > 0 && !isVoided;
