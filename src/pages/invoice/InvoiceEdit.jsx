@@ -36,9 +36,36 @@ import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { EntitySearchSelect } from '@/components/invoice/EntitySearchSelect';
-import { isValidInvoiceId } from './shared/invoiceIdentity';
+import { isValidInvoiceId, resolveInvoiceId } from './shared/invoiceIdentity';
+import { canEditInvoice, getInvoiceMonthValue } from './shared/invoicePresentation';
 
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
+
+const normalizeDateInputValue = (value) => {
+  const rawValue = String(value ?? '').trim();
+
+  if (!rawValue) {
+    return '';
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rawValue)) {
+    return rawValue;
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}T/.test(rawValue)) {
+    return rawValue.slice(0, 10);
+  }
+
+  const parsed = new Date(rawValue);
+  if (Number.isNaN(parsed.getTime())) {
+    return '';
+  }
+
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, '0');
+  const day = String(parsed.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
 
 export default function InvoiceEdit() {
   const { t } = useTranslation(['invoice-form', 'invoice-common']);
@@ -83,19 +110,12 @@ export default function InvoiceEdit() {
   // Pre-fill form when invoice data is loaded
   useEffect(() => {
     if (invoice) {
-      // Check if invoice is draft
-      if (invoice.status !== 'draft') {
-        toast.error(t('edit.errors.notDraft'));
-        navigate(`/invoices/${invoice.id || invoiceId}`);
-        return;
-      }
-
       form.reset({
         customer_id: invoice.customer_id,
         project_id: invoice.project_id,
-        invoice_month: invoice.invoice_month || invoice.month || '',
-        invoice_date: invoice.invoice_date,
-        invoiced_until: invoice.invoiced_until || '',
+        invoice_month: getInvoiceMonthValue(invoice),
+        invoice_date: normalizeDateInputValue(invoice.invoice_date),
+        invoiced_until: normalizeDateInputValue(invoice.invoiced_until),
         num_resources: invoice.num_resources != null ? String(invoice.num_resources) : '',
         currency: invoice.currency,
         gross_revenue: invoice.gross_revenue.toString(),
@@ -105,6 +125,21 @@ export default function InvoiceEdit() {
       });
     }
   }, [invoice, form, navigate, invoiceId]);
+
+  useEffect(() => {
+    if (loading || !invoiceId || !invoice) {
+      return;
+    }
+
+    const loadedInvoiceId = resolveInvoiceId(invoice);
+    if (loadedInvoiceId !== invoiceId) {
+      return;
+    }
+
+    if (!canEditInvoice(invoice)) {
+      navigate(`/invoices/${invoiceId}`, { replace: true });
+    }
+  }, [invoice, invoiceId, loading, navigate]);
 
   // Keep project selection valid when customer changes.
   useEffect(() => {
@@ -140,6 +175,11 @@ export default function InvoiceEdit() {
       const targetInvoiceId = invoice?.id || invoiceId;
       if (!isValidInvoiceId(targetInvoiceId)) {
         throw new Error(t('edit.errors.invalidId'));
+      }
+
+      if (!canEditInvoice(invoice)) {
+        navigate(`/invoices/${targetInvoiceId}`, { replace: true });
+        return;
       }
 
       const payload = {
@@ -203,7 +243,7 @@ export default function InvoiceEdit() {
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
               {/* Basic Information */}
               <div className="space-y-4">
-                <h2 className="text-lg font-semibold">{t('edit.sections.basicInfo')}</h2>
+                <h2 className="text-lg font-semibold">{t('edit.basicInfo')}</h2>
 
                 <FormField
                   control={form.control}

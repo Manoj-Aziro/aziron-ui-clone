@@ -108,3 +108,5 @@ export const getInvoiceTotalAmount = (invoice) =>
 
 export const getInvoiceOutstandingAmount = (invoice) =>
   toFiniteNumber(invoice?.outstanding_amount ?? invoice?.outstanding);
+
+export const canEditInvoice = (invoice) => Boolean(invoice) && !invoice.is_locked;

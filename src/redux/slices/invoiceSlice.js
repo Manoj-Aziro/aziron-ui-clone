@@ -149,6 +149,30 @@ export const voidInvoice = createAsyncThunk(
   }
 );
 
+export const lockInvoice = createAsyncThunk(
+  'invoice/lockInvoice',
+  async ({ id, data }, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.lockInvoice(id, data);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const unlockInvoice = createAsyncThunk(
+  'invoice/unlockInvoice',
+  async ({ id, data }, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.unlockInvoice(id, data);
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
 export const bulkUploadInvoices = createAsyncThunk(
   'invoice/bulkUploadInvoices',
   async (file, { rejectWithValue }) => {
@@ -214,9 +238,7 @@ const invoiceSlice = createSlice({
           toPositiveInt(apiPagination.total ?? apiPagination.total_items) ?? state.pagination.total;
 
         const nextTotalPagesRaw =
-          apiPagination.totalPages ??
-          apiPagination.total_pages ??
-          apiPagination.page_count ??
+          apiPagination.totalPages ?? apiPagination.total_pages ?? apiPagination.page_count ??
           null;
         const derivedTotalPages = Math.ceil(nextTotal / nextLimit) || 0;
         const nextTotalPages = toPositiveInt(nextTotalPagesRaw) ?? derivedTotalPages;
@@ -286,6 +308,30 @@ const invoiceSlice = createSlice({
         state.error = action.payload;
       })
       // Workflow Actions
+      .addCase(lockInvoice.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(lockInvoice.fulfilled, (state, action) => {
+        state.loading = false;
+        state.currentInvoice = action.payload.data;
+      })
+      .addCase(lockInvoice.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(unlockInvoice.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(unlockInvoice.fulfilled, (state, action) => {
+        state.loading = false;
+        state.currentInvoice = action.payload.data;
+      })
+      .addCase(unlockInvoice.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
       .addCase(submitInvoice.fulfilled, (state, action) => {
         state.currentInvoice = action.payload.data;
       })

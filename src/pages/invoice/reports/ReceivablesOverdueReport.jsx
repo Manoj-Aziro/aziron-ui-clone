@@ -36,6 +36,7 @@ import { DataTablePagination } from '@/components/ui/pagination';
 import { downloadCsv, generateCsv } from '@/utils/csvHelper';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { resolveInvoiceId } from '../shared/invoiceIdentity';
+import { isFinanceUser, useAuth } from '@/hooks/use-auth';
 
 const normalizeSearchText = (value) =>
   String(value ?? '')
@@ -271,6 +272,7 @@ function MultiSelectFilter({
 export default function ReceivablesOverdueReport() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { t } = useTranslation('invoice-reports');
   const { allCustomers } = useSelector((state) => state.customer);
   const [draftFilters, setDraftFilters] = useState(createInitialFilters);
@@ -461,7 +463,7 @@ export default function ReceivablesOverdueReport() {
         cell: ({ row }) => {
           const invoiceId = resolveInvoiceId(row.original);
           const label = row.original.invoice_no || row.original.invoice_number || '-';
-          return invoiceId ? (
+          return invoiceId && isFinanceUser(user) ? (
             <button
               type="button"
               onClick={() => navigate(`/invoices/${invoiceId}`)}
@@ -557,7 +559,7 @@ export default function ReceivablesOverdueReport() {
           row.original.overdue_by ?? row.original.overdue_days ?? row.original.days_overdue ?? 0,
       }),
     ],
-    [navigate]
+    [navigate, user]
   );
   const tablePageIndex = Math.max(pagination.page - 1, 0);
   const tablePageSize = pagination.limit || DEFAULT_PAGE_SIZE;
