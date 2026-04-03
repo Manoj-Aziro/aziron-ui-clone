@@ -90,11 +90,11 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
     <form id={formId} className="h-full relative" onSubmit={form.handleSubmit(onSubmit)}>
       <div
         className={cn(
-          'grid h-full absolute w-full grid-cols-1',
-          isForm ? 'lg:grid-cols-2' : 'lg:grid-cols-1'
+          'grid h-full absolute w-full grid-cols-1 gap-4',
+          isForm ? 'lg:grid-cols-2 lg:gap-0' : 'lg:grid-cols-1'
         )}
       >
-        <div className="space-y-3">
+        <div className="space-y-3 overflow-hidden pb-4 lg:pb-0">
           <p className="text-sm font-semibold text-foreground">Selected tools</p>
 
           <ToolsList
@@ -107,8 +107,8 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
         </div>
 
         {isForm && (
-          <div className="relative h-full">
-            <div className="flex-1 absolute h-full w-full space-y-4 overflow-auto px-2 lg:ml-4 border-l pl-4">
+          <div className="relative h-full min-h-0">
+            <div className="flex-1 absolute h-full w-full space-y-4 overflow-auto px-2 lg:ml-4 border-t lg:border-t-0 lg:border-l pt-4 lg:pt-0 lg:pl-4">
               <div className="space-y-4">
                 {currentActiveSchema?.map((schema) => {
                   const properties = schema?.schema?.properties || {};
