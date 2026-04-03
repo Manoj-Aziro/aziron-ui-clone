@@ -691,7 +691,7 @@ function Flows() {
           variant="outline"
           size="icon"
           type="button"
-          className={`h-9 w-9 rounded-xl border-border/70 bg-background hover:bg-accent/60 ${isBuilderChatSidebarOpen ? 'border-primary bg-primary text-primary-foreground hover:bg-primary hover:text-none' : ''}`}
+          className={`h-9 w-9 rounded-xl border-border/70 bg-background hover:bg-accent/60 ${isBuilderChatSidebarOpen ? 'border-primary bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground' : ''}`}
           onClick={() => {
             if (isBuilderChatSidebarOpen) {
               setSelectedNode(null);
@@ -904,72 +904,74 @@ function FlowCard({ flow, handleOpenFlow }) {
       }}
     >
       <div className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,rgba(68,104,174,0.95),rgba(68,104,174,0.08))] opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
-      <CardHeader className="flex flex-col gap-3 p-4 pb-3">
-        <div className="flex flex-row items-start justify-between gap-2">
-          <CardTitle className="flex-1 text-base font-semibold tracking-tight">
-            {flow.name || t('untitled')}
-          </CardTitle>
+      <div className="flex flex-col h-full justify-between">
+        <CardHeader className="flex flex-col gap-3 p-4 pb-3 h-full justify-between">
+          <div className="flex flex-row items-start justify-between gap-2">
+            <CardTitle className="flex-1 text-base font-semibold tracking-tight">
+              {flow.name || t('untitled')}
+            </CardTitle>
 
-          {/* VERSION AND OPTIONS MENU */}
-          <div className="flex items-start gap-2">
-            <span
-              className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusMeta.className}`}
-            >
-              {statusMeta.label}
-            </span>
-            <span className="rounded-full border border-border/70 bg-muted/35 px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
-              {versionLabel}
-            </span>
-            <Popover open={open} onOpenChange={setOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={t('moreOptions')}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground hover:opacity-80"
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  <IconDotsVertical className="h-4 w-4" />
-                </button>
-              </PopoverTrigger>
+            {/* VERSION AND OPTIONS MENU */}
+            <div className="flex items-start gap-2">
+              <span
+                className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusMeta.className}`}
+              >
+                {statusMeta.label}
+              </span>
+              <span className="rounded-full border border-border/70 bg-muted/35 px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
+                {versionLabel}
+              </span>
+              <Popover open={open} onOpenChange={setOpen}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={t('moreOptions')}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground hover:opacity-80"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <IconDotsVertical className="h-4 w-4" />
+                  </button>
+                </PopoverTrigger>
 
-              <PopoverContent align="end" className="w-36 p-1" style={{ zIndex: 200 }}>
-                <button
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    handleOpenFlow(flow);
-                  }}
-                  className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
-                >
-                  {t('card.execute')}
-                </button>
+                <PopoverContent align="end" className="w-36 p-1" style={{ zIndex: 200 }}>
+                  <button
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      handleOpenFlow(flow);
+                    }}
+                    className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+                  >
+                    {t('card.execute')}
+                  </button>
 
-                <button
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    // TODO: Add delete functionality
-                  }}
-                  className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
-                >
-                  {t('card.delete')}
-                </button>
-              </PopoverContent>
-            </Popover>
+                  <button
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      // TODO: Add delete functionality
+                    }}
+                    className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+                  >
+                    {t('card.delete')}
+                  </button>
+                </PopoverContent>
+              </Popover>
+            </div>
           </div>
-        </div>
 
-        <CardDescription className="line-clamp-3 w-full break-words text-sm leading-5 text-muted-foreground">
-          {flow.description || t('noDescription')}
-        </CardDescription>
-      </CardHeader>
+          <CardDescription className="line-clamp-3 w-full break-words text-sm leading-5 text-muted-foreground">
+            {flow.description || t('noDescription')}
+          </CardDescription>
+        </CardHeader>
 
-      <CardFooter className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border/70 px-4 py-3">
-        <span className="truncate text-xs font-medium text-muted-foreground">
-          Start node: <span className="text-foreground">{startNodeLabel}</span>
-        </span>
-        <span className="truncate text-xs font-medium text-muted-foreground">
-          {flow.nodes?.length || 0} steps • Updated {updatedLabel}
-        </span>
-      </CardFooter>
+        <CardFooter className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border/70 px-4 py-3">
+          <span className="truncate text-xs font-medium text-muted-foreground">
+            Start node: <span className="text-foreground">{startNodeLabel}</span>
+          </span>
+          <span className="truncate text-xs font-medium text-muted-foreground">
+            {flow.nodes?.length || 0} steps • Updated {updatedLabel}
+          </span>
+        </CardFooter>
+      </div>
     </Card>
   );
 }

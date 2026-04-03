@@ -15,15 +15,14 @@ const normalizeAccessKey = (value) =>
     .trim()
     .toLowerCase();
 
-const FINANCE_ACCESS_KEYS = new Set([
-  'ar_admin',
-  'ar_user',
+const STAKEHOLDERS_ACCESS_KEYS = new Set([
   'aziron_eng_stakeholders_infra_engg',
   'aziron_eng_stakeholders_infra_engg_gs',
   'aziron_eng_stakeholders_digital',
   'aziron_eng_stakeholders_digital_gs',
   'aziron_eng_stakeholders_gb_staffing',
 ]);
+const FINANCE_ACCESS_KEYS = new Set(['ar_admin', 'ar_user']);
 
 const getUserGroupAccessKeys = (user) => {
   const groups = Array.isArray(user?.groups) ? user.groups : [];
@@ -48,6 +47,11 @@ export function isAdminUser(user) {
 
 export function isArAdmin(user) {
   return getUserGroupAccessKeys(user).has('ar_admin');
+}
+
+export function isStakeholdersUser(user) {
+  const groupAccessKeys = getUserGroupAccessKeys(user);
+  return [...groupAccessKeys].some((accessKey) => STAKEHOLDERS_ACCESS_KEYS.has(accessKey));
 }
 
 export function isFinanceUser(user) {

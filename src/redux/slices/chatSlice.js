@@ -2038,7 +2038,7 @@ const chatSlice = createSlice({
           // flow canvas stops showing nodes as still running.
           const flowExecution = agentState.flowExecution;
           if (flowExecution) {
-            flowExecution.flowStatus = 'stopped';
+            flowExecution.flowStatus = 'cancelled';
             flowExecution.currentNode = '';
 
             if (flowExecution.nodeStatuses && typeof flowExecution.nodeStatuses === 'object') {

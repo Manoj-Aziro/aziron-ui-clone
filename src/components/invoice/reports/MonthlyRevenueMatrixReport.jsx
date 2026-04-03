@@ -848,11 +848,11 @@ export function MonthlyRevenueMatrixReport({
         };
 
         if (detailRowData.startBoundary?.startDate) {
-          params.date_from = detailRowData.startBoundary.startDate;
+          params.service_date_from = detailRowData.startBoundary.startDate;
         }
 
         if (detailRowData.endBoundary?.endDate) {
-          params.date_to = detailRowData.endBoundary.endDate;
+          params.service_date_to = detailRowData.endBoundary.endDate;
         }
 
         if (!detailRowData.isCustomerMode && detailRowData.projectId) {
