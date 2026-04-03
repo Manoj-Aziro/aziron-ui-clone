@@ -162,6 +162,11 @@ export function AppLayout({ children }) {
     ? 'flex h-full min-h-0 flex-shrink-0'
     : 'hidden';
 
+  const enabledFeatures = (import.meta.env.VITE_DISABLE_FEATURE || '')
+    .split(',')
+    .map((f) => f.trim());
+  const showLanguageSelector = !enabledFeatures.includes('multi-language');
+
   return (
     <AgentSidebarContext.Provider value={agentSidebarContextValue}>
       <HeaderActionsContext.Provider
@@ -240,9 +245,11 @@ export function AppLayout({ children }) {
                       <div className="flex items-center gap-2">{headerRightContent}</div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <LanguageSelect />
-                  </div>
+                  {showLanguageSelector && (
+                    <div className="flex items-center gap-2">
+                      <LanguageSelect />
+                    </div>
+                  )}
                 </header>
               </div>
               <div className="flex flex-1 min-h-0 flex-col overflow-hidden">

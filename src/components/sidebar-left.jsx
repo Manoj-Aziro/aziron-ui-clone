@@ -103,6 +103,7 @@ const DEFAULT_DATA = {
           url: '/workspace',
           icon: Code2,
           description: 'Launch your development environment with VS Code',
+          featureKey: 'workspace',
         },
         {
           title: 'Knowledge Hub',
@@ -113,6 +114,7 @@ const DEFAULT_DATA = {
           title: 'Logs',
           url: '/logs',
           icon: TextFileIcon,
+          featureKey: 'logs',
         },
         {
           title: 'Vaults',
@@ -123,6 +125,7 @@ const DEFAULT_DATA = {
           title: 'Connectors',
           url: '/connectors',
           icon: ConnectorsIcon,
+          featureKey: 'connectors',
         },
       ],
     },
@@ -216,6 +219,14 @@ export function SidebarLeft({ data, ...props }) {
   const isStakeholder = isStakeholdersUser(user);
   const canAccessInvoiceManagement = isFinance || isStakeholder;
 
+  // Feature flags from environment (comma-separated string)
+  const disabledFeatures = (import.meta.env.VITE_DISABLE_FEATURE || '')
+    .split(',')
+    .map((f) => f.trim())
+    .filter(Boolean);
+
+  const isFeatureEnabled = (featureKey) => !featureKey || !disabledFeatures.includes(featureKey);
+
   // Build navigation data with translations
   const translatedData = {
     teams: [
@@ -274,6 +285,7 @@ export function SidebarLeft({ data, ...props }) {
               'navigation:sidebar.items.workspace.description',
               'Launch your development environment with VS Code'
             ),
+            featureKey: 'workspace',
           },
           {
             title: t('navigation:sidebar.items.knowledgeHub.label', 'Knowledge Hub'),
@@ -284,6 +296,7 @@ export function SidebarLeft({ data, ...props }) {
             title: t('navigation:sidebar.items.logs.label', 'Logs'),
             url: '/logs',
             icon: TextFileIcon,
+            featureKey: 'logs',
           },
           {
             title: t('navigation:sidebar.items.vaults.label', 'Vaults'),
@@ -294,6 +307,7 @@ export function SidebarLeft({ data, ...props }) {
             title: t('navigation:sidebar.items.connectors.label', 'Connectors'),
             url: '/connectors',
             icon: ConnectorsIcon,
+            featureKey: 'connectors',
           },
         ],
       },
@@ -421,6 +435,7 @@ export function SidebarLeft({ data, ...props }) {
   };
 
   const hasAccess = (entry) => {
+    if (entry.featureKey && !isFeatureEnabled(entry.featureKey)) return false;
     if (entry.adminOnly) return isAdmin;
     if (entry.financeOnly) return isFinance;
     if (entry.invoiceAccessOnly) return canAccessInvoiceManagement;

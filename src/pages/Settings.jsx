@@ -23,14 +23,33 @@ export default function Settings() {
   const userId = useMemo(() => getUserId(authUser), [authUser]);
   const [profile, setProfile] = useState(null);
 
+  // Feature flags from environment (comma-separated string)
+  const disabledFeatures = (import.meta.env.VITE_DISABLE_FEATURE || '')
+    .split(',')
+    .map((f) => f.trim())
+    .filter(Boolean);
+  const isNotificationEnabled = !disabledFeatures.includes('notification');
+  const isApiKeysEnabled =
+    !disabledFeatures.includes('api-key') && !disabledFeatures.includes('api-keys');
+  const isIntegrationEnabled = !disabledFeatures.includes('integration');
+  const isSupportEnabled = !disabledFeatures.includes('support');
   // Translate PROFILE_TABS
   const translatedTabs = useMemo(
     () =>
-      PROFILE_TABS.map((tab) => ({
-        ...tab,
-        label: t(`tabs.${tab.value}`, tab.label),
-      })),
-    [t]
+      PROFILE_TABS
+        // Hide tabs when corresponding feature flags are disabled
+        .filter((tab) => {
+          if (tab.value === 'notification' && !isNotificationEnabled) return false;
+          if (tab.value === 'api-keys' && !isApiKeysEnabled) return false;
+          if (tab.value === 'integration' && !isIntegrationEnabled) return false;
+          if (tab.value === 'support' && !isSupportEnabled) return false;
+          return true;
+        })
+        .map((tab) => ({
+          ...tab,
+          label: t(`tabs.${tab.value}`, tab.label),
+        })),
+    [t, isNotificationEnabled, isApiKeysEnabled, isIntegrationEnabled, isSupportEnabled]
   );
 
   useEffect(() => {
@@ -61,8 +80,9 @@ export default function Settings() {
   const displayUser = profile ?? authUser ?? {};
 
   const { tabName } = useParams();
-  // const [activeTab, setActiveTab] = useState(tabName || 'account');
-  const activeTab = tabName || 'account';
+  const availableTabValues = translatedTabs.map((tab) => tab.value);
+  const fallbackTab = 'account';
+  const activeTab = availableTabValues.includes(tabName) ? tabName : fallbackTab;
 
   const handleTabChange = (newTab) => {
     navigate(`/settings/${newTab}`, { replace: true });
@@ -70,8 +90,10 @@ export default function Settings() {
 
   // Redirect /settings to /settings/account
   useEffect(() => {
-    if (!tabName) navigate('/settings/account', { replace: true });
-  }, [tabName, navigate]);
+    if (!tabName || !availableTabValues.includes(tabName)) {
+      navigate(`/settings/${fallbackTab}`, { replace: true });
+    }
+  }, [tabName, navigate, availableTabValues, fallbackTab]);
 
   return (
     <div className="flex flex-col gap-4 p-4 items-center overflow-x-hidden w-full max-w-[1920px] mx-auto">
