@@ -162,6 +162,12 @@ export function AppLayout({ children }) {
     ? 'flex h-full min-h-0 flex-shrink-0'
     : 'hidden';
 
+  const disabledFeatures = (import.meta.env.VITE_DISABLE_FEATURE || '')
+    .split(',')
+    .map((f) => f.trim())
+    .filter(Boolean);
+  const showLanguageSelector = !disabledFeatures.includes('multi-language');
+
   return (
     <AgentSidebarContext.Provider value={agentSidebarContextValue}>
       <HeaderActionsContext.Provider
@@ -236,16 +242,18 @@ export function AppLayout({ children }) {
                         </Breadcrumb>
                       </div>
                     </div>
-                    {!headerRightContent && <LanguageSelect />}
+                    {!headerRightContent && showLanguageSelector && <LanguageSelect />}
                   </div>
 
                   {/* Right-aligned slot for per-page header controls (e.g. flow header) */}
                   {headerRightContent && (
                     <div className="flex items-center gap-2 flex-wrap justify-between">
                       {headerRightContent}
-                      <div className="-mr-2">
-                        <LanguageSelect />
-                      </div>
+                      {showLanguageSelector && (
+                        <div className="-mr-2">
+                          <LanguageSelect />
+                        </div>
+                      )}
                     </div>
                   )}
                 </header>

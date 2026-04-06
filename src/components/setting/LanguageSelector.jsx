@@ -10,6 +10,8 @@ export default function LanguageSelector() {
     i18n.changeLanguage(languageCode);
   };
 
+  console.log(i18n.resolvedLanguage);
+
   return (
     <div className="space-y-4">
       <div>
@@ -18,7 +20,11 @@ export default function LanguageSelector() {
         <p className="text-sm text-muted-foreground mt-1">{t('language.description')}</p>
       </div>
 
-      <RadioGroup value={i18n.language} onValueChange={handleLanguageChange} className="grid gap-3">
+      <RadioGroup
+        value={i18n.resolvedLanguage}
+        onValueChange={handleLanguageChange}
+        className="grid gap-3"
+      >
         {LANGUAGES.map((language) => (
           <div key={language.code} className="flex items-center space-x-2">
             <RadioGroupItem value={language.code} id={language.code} />

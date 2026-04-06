@@ -192,7 +192,14 @@ export default function AppearanceSection() {
       },
     },
   ];
-  const enableLanguageSelector = import.meta.env.VITE_ENABLE_LANGUAGE_SELECTOR === 'true';
+
+  // Use comma-separated env for disabled features
+  const disabledFeatures = (import.meta.env.VITE_DISABLE_FEATURE || '')
+    .split(',')
+    .map((f) => f.trim())
+    .filter(Boolean);
+  const showLanguageSelector = !disabledFeatures.includes('multi-language');
+
   return (
     <div className="space-y-6">
       <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none md:min-h-[calc(100vh-100px)]">
@@ -205,8 +212,7 @@ export default function AppearanceSection() {
 
         <CardContent className="space-y-8 pt-4 md:max-h-[calc(100vh-200px)] overflow-y-auto">
           {/* ---------------- Language Selector ---------------- */}
-
-          {enableLanguageSelector && <LanguageSelector />}
+          {showLanguageSelector && <LanguageSelector />}
 
           {/* ---------------- Theme Colors ---------------- */}
 

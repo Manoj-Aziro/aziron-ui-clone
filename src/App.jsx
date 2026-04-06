@@ -39,7 +39,9 @@ const InvoiceDetailPage = lazy(() => import('@/pages/invoice/InvoiceDetail'));
 const PaymentsPage = lazy(() => import('@/pages/invoice/Payments'));
 const AdvancePaymentsPage = lazy(() => import('@/pages/invoice/AdvancePayments'));
 const ReportsPage = lazy(() => import('@/pages/invoice/Reports'));
-const ReceivablesReportPage = lazy(() => import('@/pages/invoice/reports/ReceivablesOverdueReport'));
+const ReceivablesReportPage = lazy(
+  () => import('@/pages/invoice/reports/ReceivablesOverdueReport')
+);
 const CustomerRevenueReportPage = lazy(
   () => import('@/pages/invoice/reports/CustomerRevenueReport')
 );
@@ -154,7 +156,19 @@ function AuthCallbackRedirect() {
   return <Navigate to={`/login${location.search}`} replace />;
 }
 
+function getDisabledFeatures() {
+  return (import.meta.env.VITE_DISABLE_FEATURE || '')
+    .split(',')
+    .map((feature) => feature.trim())
+    .filter(Boolean);
+}
+function isFeatureEnabled(featureKey, disabledFeatures = getDisabledFeatures()) {
+  return !featureKey || !disabledFeatures.includes(featureKey);
+}
 function App() {
+  // Feature flags from environment (comma-separated string)
+  const disabledFeatures = getDisabledFeatures();
+  const isRouteEnabled = (featureKey) => isFeatureEnabled(featureKey, disabledFeatures);
   return (
     <ErrorBoundary
       onError={handleGlobalAppError}
@@ -189,9 +203,11 @@ function App() {
                 <Route path="flows" element={<FlowsPage />} />
                 <Route path="create-flow" element={<FlowsPage />} />
                 <Route path="flows/:flowId" element={<FlowsPage />} />
-                <Route path="logs" element={<LogsPage />} />
+                {isRouteEnabled('logs') && <Route path="logs" element={<LogsPage />} />}
                 <Route path="vaults" element={<VaultsPage />} />
-                <Route path="connectors" element={<ConnectorsPage />} />
+                {isRouteEnabled('connectors') && (
+                  <Route path="connectors" element={<ConnectorsPage />} />
+                )}
                 <Route path="templates" element={<TemplatesPage />} />
                 <Route path="usage" element={<UsagePage />} />
                 <Route path="resources" element={<ResourcesPage />} />
@@ -203,7 +219,9 @@ function App() {
                   path="settings/:tabName/:tabAction/:tabSubAction"
                   element={<SettingsPage />}
                 />
-                <Route path="workspace" element={<WorkspacePage />} />
+                {isRouteEnabled('workspace') && (
+                  <Route path="workspace" element={<WorkspacePage />} />
+                )}
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Route>
