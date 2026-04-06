@@ -44,7 +44,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 
-import { APP_NAME, PROD_DISABLE_FEATURES } from '@/constants';
+import { APP_NAME, ENV_VALUE, DISABLE_FEATURES } from '@/constants';
 import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
 import {
   isAdminUser,
@@ -219,10 +219,10 @@ export function SidebarLeft({ data, ...props }) {
   const isStakeholder = isStakeholdersUser(user);
   const canAccessInvoiceManagement = isFinance || isStakeholder;
 
-  const isProd = import.meta.env.VITE_ENV === 'prod';
+  const isProd = import.meta.env.VITE_ENV === ENV_VALUE;
 
   // Disable features only in production; enable all in other modes
-  const disabledFeatures = isProd ? PROD_DISABLE_FEATURES : [];
+  const disabledFeatures = isProd ? DISABLE_FEATURES : [];
 
   const isFeatureEnabled = (featureKey) => !featureKey || !disabledFeatures.includes(featureKey);
 

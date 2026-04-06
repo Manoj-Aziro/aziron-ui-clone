@@ -17,7 +17,7 @@ import KeySection from '@/components/setting/api-key/KeySection';
 import { useAuthUser } from '@/hooks/use-auth';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { fetchUserProfile } from '@/services/userService';
-import { PROFILE_TABS } from '@/constants';
+import { ENV_VALUE, PROFILE_TABS } from '@/constants';
 import SupportSection from '@/components/setting/SupportSection';
 
 const getUserId = (user) =>
@@ -31,7 +31,7 @@ export default function Settings() {
   const [profile, setProfile] = useState(null);
   const isMobile = useIsMobile(1000);
 
-  const featureDisable = import.meta.env.VITE_ENV === 'prod';
+  const featureDisable = import.meta.env.VITE_ENV === ENV_VALUE;
 
   // Translate PROFILE_TABS
   const translatedTabs = useMemo(
