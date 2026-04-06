@@ -2034,6 +2034,22 @@ const chatSlice = createSlice({
           agentState.currentUploadMessageId = null; // Clear upload tracking
           agentState.voiceSummary = null;
 
+          // Mark any in-progress flow execution as cancelled so the
+          // flow canvas stops showing nodes as still running.
+          const flowExecution = agentState.flowExecution;
+          if (flowExecution) {
+            flowExecution.flowStatus = 'cancelled';
+            flowExecution.currentNode = '';
+
+            if (flowExecution.nodeStatuses && typeof flowExecution.nodeStatuses === 'object') {
+              Object.keys(flowExecution.nodeStatuses).forEach((nodeId) => {
+                if (flowExecution.nodeStatuses[nodeId] === 'Executing') {
+                  flowExecution.nodeStatuses[nodeId] = 'Stopped';
+                }
+              });
+            }
+          }
+
           // Restore uploaded files from snapshot (preserves fileRefIds for preview)
           if (
             agentState.lastUploadedFilesSnapshot &&
