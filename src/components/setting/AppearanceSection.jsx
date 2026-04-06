@@ -193,12 +193,7 @@ export default function AppearanceSection() {
     },
   ];
 
-  // Use comma-separated env for disabled features
-  const disabledFeatures = (import.meta.env.VITE_DISABLE_FEATURE || '')
-    .split(',')
-    .map((f) => f.trim())
-    .filter(Boolean);
-  const showLanguageSelector = !disabledFeatures.includes('multi-language');
+  const showLanguageSelector = import.meta.env.VITE_MODE !== 'prod';
 
   return (
     <div className="space-y-6">
