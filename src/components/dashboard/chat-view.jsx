@@ -254,7 +254,9 @@ function ChatView({
         aria-hidden={isVoiceFocusMode}
       >
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-          {processMessagesForRender(conversation.messages).map((item) => {
+          {processMessagesForRender(conversation.messages).map((item, index, arr) => {
+            const isLastItem = index === arr.length - 1;
+            const isActivelyStreaming = conversation.status === 'loading' && isLastItem;
             if (item.type && item.type.endsWith('-group')) {
               return (
                 <div
@@ -265,7 +267,7 @@ function ChatView({
                     <ChatStatusAccordion
                       steps={item.eventGroupSteps}
                       eventType={item.eventType}
-                      isStreaming={conversation.status === 'loading'}
+                      isStreaming={isActivelyStreaming}
                     />
                   </div>
                 </div>
@@ -275,6 +277,7 @@ function ChatView({
               <ChatMessage
                 key={item.id}
                 message={item}
+                isStreaming={isActivelyStreaming}
                 vaultKeys={vaultVariables.map((v) => v.key)}
                 onEdit={onEditMessage}
                 onRetry={onRetryMessage}

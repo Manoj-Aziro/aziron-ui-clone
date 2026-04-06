@@ -29,8 +29,16 @@ export default function ConvHistory() {
 
   const sidebar = useSidebar();
   const isCollapsed = sidebar?.state === 'collapsed';
+  const isMobile = sidebar?.isMobile ?? false;
   const navigate = useNavigate();
   const { pathname } = useLocation();
+
+  // Function to close sidebar on mobile when clicking menu items
+  const handleMobileMenuClick = () => {
+    if (isMobile && sidebar?.setOpenMobile) {
+      sidebar.setOpenMobile(false);
+    }
+  };
 
   const {
     data: agntHist,
@@ -99,9 +107,10 @@ export default function ConvHistory() {
                     <SidebarMenuSubItem key={hist.id}>
                       <SidebarMenuSubButton
                         className={cn('justify-start cursor-pointer')}
-                        onClick={() =>
-                          handleHistorySelect(hist, dispatch, selectAgent, navigate, pathname)
-                        }
+                        onClick={() => {
+                          handleHistorySelect(hist, dispatch, selectAgent, navigate, pathname);
+                          handleMobileMenuClick();
+                        }}
                       >
                         <span className="truncate text-sm">{hist.title}</span>
                       </SidebarMenuSubButton>

@@ -69,15 +69,15 @@ export default function AccountSection({ user }) {
 
   return (
     <>
-      <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
-        <CardHeader className="py-4 border-b border-secondary space-y-0">
+      <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none md:min-h-[calc(100vh-100px)]">
+        <CardHeader className="py-4 border-b border-secondary space-y-0 hidden md:flex">
           <CardTitle className="text-lg text-foreground font-medium">Profile Information</CardTitle>
           <CardDescription className="text-secondary-foreground">
             Update your profile details and public information.
           </CardDescription>
         </CardHeader>
 
-        <CardContent className="space-y-3 max-h-[calc(100vh-23vh)] overflow-y-auto pt-4">
+        <CardContent className="space-y-3 md:max-h-[calc(100vh-23vh)] overflow-y-auto pt-4">
           {/* Avatar Upload Section */}
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-center gap-4">

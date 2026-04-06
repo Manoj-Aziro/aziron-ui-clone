@@ -2,12 +2,20 @@ import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Edit, DollarSign, FileMinus, Pencil, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  DollarSign,
+  Edit,
+  FileMinus,
+  Lock,
+  LockOpen,
+  Pencil,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useAuthUser, isArAdmin } from '@/hooks/use-auth';
 import { getErrorMessage } from '@/lib/getErrorMessage';
-import { fetchInvoice } from '@/redux/slices/invoiceSlice';
+import { fetchInvoice, lockInvoice, unlockInvoice } from '@/redux/slices/invoiceSlice';
 import { fetchPayments } from '@/redux/slices/paymentSlice';
 import { fetchCreditNotesByInvoice, deleteCreditNote } from '@/redux/slices/creditNoteSlice';
 import { fetchAllCustomers } from '@/redux/slices/customerSlice';
@@ -15,8 +23,18 @@ import { fetchAllProjects } from '@/redux/slices/projectSlice';
 import { PaymentRecordDialog } from '@/components/invoice/PaymentRecordDialog';
 import { CreditNoteCreateDialog } from '@/components/invoice/CreditNoteCreateDialog';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
@@ -27,11 +45,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { isValidInvoiceId, resolveInvoiceId } from './shared/invoiceIdentity';
 import {
+  canEditInvoice,
   getInvoiceBillingBook,
   getInvoiceMonthLabel,
   getInvoiceTeamName,
@@ -60,6 +80,10 @@ export default function InvoiceDetail() {
   const [editingCreditNote, setEditingCreditNote] = useState(null);
   const [deletingCreditNote, setDeletingCreditNote] = useState(null);
   const [deleteCreditNoteLoading, setDeleteCreditNoteLoading] = useState(false);
+  const [lockDialogOpen, setLockDialogOpen] = useState(false);
+  const [lockDialogMode, setLockDialogMode] = useState('lock');
+  const [lockReason, setLockReason] = useState('');
+  const [lockSubmitting, setLockSubmitting] = useState(false);
 
   useEffect(() => {
     if (!id) {
@@ -178,10 +202,62 @@ export default function InvoiceDetail() {
       ? backendOutstandingAmount
       : Math.max(revisedInvoiceTotal - totalReceived, 0);
 
-  const canEdit = invoice?.status === 'draft';
+  const canEdit = canEditInvoice(invoice);
   const normalizedInvoiceStatus = String(invoice?.status || '').toLowerCase();
   const isVoided = normalizedInvoiceStatus === 'void' || normalizedInvoiceStatus === 'voided';
   const canCreateCreditNote = outstandingAmount > 0 && !isVoided;
+  const trimmedLockReason = lockReason.trim();
+  const isUnlockDialog = lockDialogMode === 'unlock';
+  const dialogTranslationKey = isUnlockDialog ? 'detail.unlock' : 'detail.lock';
+
+  const openLockDialog = (mode) => {
+    setLockDialogMode(mode);
+    setLockDialogOpen(true);
+  };
+
+  const handleLockDialogChange = (open) => {
+    setLockDialogOpen(open);
+    if (!open) {
+      setLockReason('');
+      setLockSubmitting(false);
+      setLockDialogMode('lock');
+    }
+  };
+
+  const handleInvoiceLockStateSubmit = async (event) => {
+    event.preventDefault();
+    if (!invoice?.id || !trimmedLockReason) return;
+
+    setLockSubmitting(true);
+    try {
+      const action = isUnlockDialog ? unlockInvoice : lockInvoice;
+      const actionPayload = isUnlockDialog
+        ? {
+            invoice_number: invoice.invoice_number,
+            reason: trimmedLockReason,
+            unlock_reason: trimmedLockReason,
+          }
+        : {
+            invoice_number: invoice.invoice_number,
+            reason: trimmedLockReason,
+            lock_reason: trimmedLockReason,
+          };
+
+      await dispatch(
+        action({
+          id: invoice.id,
+          data: actionPayload,
+        })
+      ).unwrap();
+
+      toast.success(t(`${dialogTranslationKey}.success`));
+      handleLockDialogChange(false);
+      await dispatch(fetchInvoice(id));
+    } catch (err) {
+      toast.error(getErrorMessage(err, t(`${dialogTranslationKey}.error`)));
+      setLockSubmitting(false);
+    }
+  };
 
   const getCreditNoteFinancials = (creditNote) => {
     const normalizedStatus = String(creditNote?.status || '').toLowerCase();
@@ -264,15 +340,44 @@ export default function InvoiceDetail() {
           <div className="flex items-center gap-2">
             <InvoiceStatusBadge status={invoice.status} />
 
-            {canEdit && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => navigate(`/invoices/${invoice.id}/edit`)}
-              >
-                <Edit className="h-4 w-4 mr-2" />
-                {t('detail.editButton')}
-              </Button>
+            {userIsArAdmin && invoicePayments.length === 0 && invoiceCreditNotes.length === 0 && (
+              <>
+                {canEdit && (
+                  <Button
+                    onClick={() => navigate(`/invoices/${invoice.id}/edit`)}
+                    variant="outline"
+                    size="sm"
+                  >
+                    <Edit className="h-4 w-4" />
+                    {t('detail.editButton')}
+                  </Button>
+                )}
+
+                {canEdit ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label={t('detail.lock.button')}
+                    title={t('detail.lock.button')}
+                    onClick={() => openLockDialog('lock')}
+                  >
+                    <LockOpen className="h-4 w-4" />
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label={t('detail.unlock.button')}
+                    title={t('detail.unlock.button')}
+                    onClick={() => openLockDialog('unlock')}
+                    disabled={lockSubmitting}
+                  >
+                    <Lock className="h-4 w-4" />
+                  </Button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -299,7 +404,60 @@ export default function InvoiceDetail() {
         </div>
       </header>
 
-      {/* Payment Recording Dialog */}
+      {/* Invoice Lock/Unlock Dialog */}
+      <Dialog open={lockDialogOpen} onOpenChange={handleLockDialogChange}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t(`${dialogTranslationKey}.title`)}</DialogTitle>
+            <DialogDescription>{t(`${dialogTranslationKey}.description`)}</DialogDescription>
+          </DialogHeader>
+
+          <form className="space-y-4" onSubmit={handleInvoiceLockStateSubmit}>
+            <div className="space-y-2">
+              <Label htmlFor="invoice-lock-number">
+                {t(`${dialogTranslationKey}.invoiceNumberLabel`)}
+              </Label>
+              <Input
+                id="invoice-lock-number"
+                value={invoice?.invoice_number ?? ''}
+                readOnly
+                aria-readonly="true"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="invoice-lock-reason">
+                {t(`${dialogTranslationKey}.reasonLabel`)}
+              </Label>
+              <Textarea
+                id="invoice-lock-reason"
+                value={lockReason}
+                onChange={(event) => setLockReason(event.target.value)}
+                placeholder={t(`${dialogTranslationKey}.reasonPlaceholder`)}
+                disabled={lockSubmitting}
+              />
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => handleLockDialogChange(false)}
+                disabled={lockSubmitting}
+              >
+                {t(`${dialogTranslationKey}.cancel`)}
+              </Button>
+              <Button type="submit" disabled={!trimmedLockReason || lockSubmitting}>
+                {isUnlockDialog ? <LockOpen className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                {lockSubmitting
+                  ? t(`${dialogTranslationKey}.submitting`)
+                  : t(`${dialogTranslationKey}.confirm`)}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <PaymentRecordDialog
         invoice={invoice}
         open={paymentDialogOpen || !!editingPayment}
@@ -875,15 +1033,6 @@ export default function InvoiceDetail() {
                                       title="Edit credit note"
                                     >
                                       <Pencil className="h-3.5 w-3.5" />
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-7 w-7 text-destructive hover:text-destructive"
-                                      onClick={() => setDeletingCreditNote(creditNote)}
-                                      title="Cancel credit note"
-                                    >
-                                      <Trash2 className="h-3.5 w-3.5" />
                                     </Button>
                                   </>
                                 )}

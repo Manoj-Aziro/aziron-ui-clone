@@ -167,6 +167,7 @@
     "success": "請求書が正常に更新されました",
     "error": "請求書の更新に失敗しました",
     "backToInvoice": "請求書に戻る",
+    "basicInfo": "基本情報",
     "errors": {
       "notDraft": "下書き請求書のみ編集できます",
       "invalidId": "無効な請求書ID",

@@ -1170,6 +1170,7 @@ function FlowBuilderCanvas({
       edges,
       events: flowExecution?.events,
     });
+    const globalFlowStatus = String(flowExecution?.flowStatus || '').trim().toLowerCase();
     const incomingEdgeCountByTarget = new Map();
     const targetsWithTrackedPath = new Set(
       Object.keys(edgeStatusByPath)
@@ -1195,11 +1196,22 @@ function FlowBuilderCanvas({
       const targetNodeId = String(edge?.target || '').trim();
       const hasTrackedIncomingPath = targetsWithTrackedPath.has(targetNodeId);
       const hasMultipleIncomingEdges = (incomingEdgeCountByTarget.get(targetNodeId) || 0) > 1;
-      const edgeStatus =
+      let edgeStatus =
         edgeStatusByPath[edgePathKey] ||
         (hasTrackedIncomingPath && hasMultipleIncomingEdges
           ? 'idle'
           : getFlowEdgeStatus(targetNode?.data?.status));
+
+      // If the overall flow is no longer running, stop animating
+      // "executing" edges. Treat cancelled executions as completed
+      // (green edge) instead of failed (red).
+      if (globalFlowStatus && globalFlowStatus !== 'running' && edgeStatus === 'executing') {
+        if (['failed', 'error'].includes(globalFlowStatus)) {
+          edgeStatus = 'failed';
+        } else {
+          edgeStatus = 'completed';
+        }
+      }
 
       const { sourceHandle, targetHandle } = resolveRenderableEdgeHandles({
         sourceNode,
@@ -1222,7 +1234,14 @@ function FlowBuilderCanvas({
         },
       };
     });
-  }, [edges, nodes, isExecuting, handleOpenAddNodeModal, flowExecution?.events]);
+  }, [
+    edges,
+    nodes,
+    isExecuting,
+    handleOpenAddNodeModal,
+    flowExecution?.events,
+    flowExecution?.flowStatus,
+  ]);
 
   const decoratedNodes = useMemo(() => {
     const nodeById = new Map(nodes.map((node) => [String(node.id), node]));

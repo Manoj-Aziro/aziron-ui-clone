@@ -153,14 +153,14 @@ export default function KHubResources() {
   }, [dispatch, selectedHubs]);
 
   return (
-    <div className="px-8 flex flex-col gap-4 mt-6  w-full max-w-[1920px] mx-auto">
+    <div className="px-4 sm:px-8 flex flex-col gap-4 mt-6 mb-6 w-full max-w-[1920px] mx-auto">
       <div
-        className="rounded-xl border border-border/50 bg-transparent shadow-sm"
-        style={{ maxHeight: 'calc(100vh - 180px)', overflow: 'hidden' }}
+        className="rounded-xl border border-border/50 bg-transparent shadow-sm overflow-hidden"
+        style={{ maxHeight: 'calc(100vh - 180px)' }}
       >
         <div
           ref={tableContainerRef}
-          className="overflow-auto"
+          className="overflow-x-auto overflow-y-auto"
           style={{ maxHeight: 'calc(100vh - 180px)' }}
         >
           <Table className="w-full min-w-[900px]">

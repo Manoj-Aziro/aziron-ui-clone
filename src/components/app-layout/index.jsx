@@ -197,10 +197,10 @@ export function AppLayout({ children }) {
                     : 'max-h-24 translate-y-0 opacity-100'
                 )}
               >
-                <header className="flex items-center gap-2 border-b px-4 py-2">
-                  <div className="flex flex-1 items-center gap-3">
-                    <SidebarCollapseToggle />
-                    <div className="flex flex-1 items-center justify-between gap-3">
+                <header className="flex flex-col sm:flex-row sm:justify-between gap-1 border-b px-2 sm:pr-4 py-2">
+                  <div className="flex flex-1 items-center gap-3 justify-between">
+                    <div className="flex flex-1 items-center gap-3">
+                      <SidebarCollapseToggle />
                       <div className="flex flex-col gap-1">
                         <Breadcrumb>
                           <BreadcrumbList>
@@ -241,14 +241,19 @@ export function AppLayout({ children }) {
                           </BreadcrumbList>
                         </Breadcrumb>
                       </div>
-
-                      {/* Right-aligned slot for per-page header controls (e.g. flow header) */}
-                      <div className="flex items-center gap-2">{headerRightContent}</div>
                     </div>
+                    {!headerRightContent && showLanguageSelector && <LanguageSelect />}
                   </div>
-                  {showLanguageSelector && (
-                    <div className="flex items-center gap-2">
-                      <LanguageSelect />
+
+                  {/* Right-aligned slot for per-page header controls (e.g. flow header) */}
+                  {headerRightContent && (
+                    <div className="flex items-center gap-2 flex-wrap justify-between">
+                      {headerRightContent}
+                      {showLanguageSelector && (
+                        <div className="-mr-2">
+                          <LanguageSelect />
+                        </div>
+                      )}
                     </div>
                   )}
                 </header>

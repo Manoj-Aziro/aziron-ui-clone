@@ -419,6 +419,12 @@ export function SidebarLeft({ data, ...props }) {
   const userName = getUserLogo(user);
 
   const handleLogoutClick = (event) => {
+    // Close sidebar on both mobile (sheet) and desktop
+    if (sidebar?.isMobile && sidebar?.setOpenMobile) {
+      sidebar.setOpenMobile(false);
+    } else if (sidebar?.setOpen) {
+      sidebar.setOpen(false);
+    }
     event.preventDefault();
     setShowLogoutConfirm(true);
   };
@@ -432,6 +438,13 @@ export function SidebarLeft({ data, ...props }) {
 
   const handleOpenSettings = () => {
     navigate('/settings');
+
+    // Close sidebar on both mobile (sheet) and desktop
+    if (sidebar?.isMobile && sidebar?.setOpenMobile) {
+      sidebar.setOpenMobile(false);
+    } else if (sidebar?.setOpen) {
+      sidebar.setOpen(false);
+    }
   };
 
   const hasAccess = (entry) => {
@@ -494,9 +507,11 @@ export function SidebarLeft({ data, ...props }) {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   side="top"
-                  align="end"
                   sideOffset={8}
-                  className={cn('min-w-[10rem]', isCollapsed && 'translate-x-4')}
+                  className={cn(
+                    'min-w-[10rem] translate-x-1/3 md:translate-x-4 ',
+                    isCollapsed && 'translate-x-0'
+                  )}
                 >
                   <DropdownMenuItem onSelect={handleOpenSettings}>
                     <Settings className="h-4 w-4" />

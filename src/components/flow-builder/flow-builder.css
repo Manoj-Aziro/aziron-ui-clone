@@ -595,6 +595,17 @@
   gap: 0.14rem;
 }
 
+/* Node status text colors */
+.flow-node[data-status='Completed'] .flow-node__status,
+.flow-node[data-status='Completed'] .flow-node__status-text {
+  color: #067647;
+}
+
+.flow-node[data-status='Stopped'] .flow-node__status,
+.flow-node[data-status='Stopped'] .flow-node__status-text {
+  color: var(--destructive);
+}
+
 .flow-node__status-dots {
   display: inline-flex;
   align-items: center;
@@ -659,6 +670,11 @@
 .flow-node[data-status='Failed'] .flow-node__status-indicator {
   background: hsl(0, 75%, 58%);
   box-shadow: 0 0 8px hsla(0, 75%, 58%, 0.65);
+}
+
+.flow-node[data-status='Stopped'] .flow-node__status-indicator {
+  background: var(--destructive);
+  box-shadow: 0 0 8px var(--destructive);
 }
 
 .flow-node[data-status='Idle'] .flow-node__status-indicator {
@@ -1164,7 +1180,7 @@
 }
 
 .flow-builder__execution-history-error {
-  color: hsl(var(--destructive));
+  color: var(--destructive);
 }
 
 .flow-builder__execution-history-loading {

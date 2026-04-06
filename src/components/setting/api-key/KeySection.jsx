@@ -391,7 +391,7 @@ function KeySection({ routeAction: _routeAction = null }) {
         />
       ) : (
         <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
-          <CardHeader className="py-4 border-b border-secondary space-y-0">
+          <CardHeader className="py-4 border-b border-secondary space-y-0 hidden md:flex">
             <CardTitle className="text-lg text-foreground font-medium">
               {t('apiKey.title', 'API Key')}
             </CardTitle>
@@ -401,9 +401,9 @@ function KeySection({ routeAction: _routeAction = null }) {
           </CardHeader>
 
           <CardContent className="space-y-4 pt-4">
-            <div className="flex items-center gap-3 justify-between">
-              <div className="flex items-center gap-3 flex-wrap">
-                <div className="relative w-[300px]">
+            <div className="flex items-center gap-3 justify-between flex-col-reverse sm:flex-row">
+              <div className="flex items-center gap-3 flex-wrap w-full">
+                <div className="relative sm:w-[300px]">
                   <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
                     placeholder={t('apiKey.table.inputSearchPlaceholder', 'Search API Key')}
@@ -416,7 +416,7 @@ function KeySection({ routeAction: _routeAction = null }) {
               {selectedKeys.length > 0 ? (
                 <Button
                   onClick={() => setBulkDeleteDialogOpen(true)}
-                  className="gap-2"
+                  className="gap-2 self-end"
                   variant="destructive"
                   disabled={isBulkDeleting}
                 >
@@ -424,7 +424,7 @@ function KeySection({ routeAction: _routeAction = null }) {
                   {t('apiKey.deleteButton', 'Delete Selected')} ({selectedKeys.length})
                 </Button>
               ) : (
-                <Button onClick={handleCreateKey} className="gap-2" variant="primary">
+                <Button onClick={handleCreateKey} className="gap-2 self-end" variant="primary">
                   <Plus className="h-4 w-4" />
                   {t('apiKey.createButton', 'Create API Key')}
                 </Button>

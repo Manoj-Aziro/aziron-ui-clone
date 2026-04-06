@@ -110,14 +110,12 @@ function Vaults() {
 
   return (
     <section className="space-y-6 px-4 pt-6 lg:px-8 w-full max-w-[1920px] mx-auto">
-      <header className="space-y-2 flex justify-between">
-        <div>
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="space-y-2">
           <h1 className="text-3xl font-semibold text-foreground">{t('pageTitle')}</h1>
-          <p className="text-muted-foreground">
-            {t('pageSubtitle')}
-          </p>
+          <p className="text-muted-foreground">{t('pageSubtitle')}</p>
         </div>
-        <div>
+        <div className="flex-shrink-0">
           <Button variant="primary" onClick={() => openCreateVaultDialog()}>
             <Plus className="h-4 w-4" />
             {t('addSecretButton')}
@@ -177,7 +175,9 @@ function Vaults() {
           <div className="flex flex-col items-start space-y-1">
             <p className="font-medium text-sm">{t('deleteDialogDescription')}</p>
             <p className="font-normal text-sm">{t('deleteDialogWarning')}</p>
-            <p className="text-foreground">{t('deleteDialogSecretKey', { key: deleteDialog.key })}</p>
+            <p className="text-foreground">
+              {t('deleteDialogSecretKey', { key: deleteDialog.key })}
+            </p>
           </div>
         }
         confirmText={t('deleteDialogConfirm')}

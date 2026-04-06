@@ -98,7 +98,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
         // include a transparent border by default so hover/selected borders don't shift layout
         'min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary',
         onSelect &&
-        'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         isSelected && 'shadow-lg ring-1 ring-ring bg-sidebar'
       )}
     >
@@ -350,12 +350,12 @@ export default function Agents() {
     <ResizableLayout>
       <ResizableLayout.LeftPanel>
         <section className="space-y-6 px-4 py-6 lg:px-8">
-          <header className="space-y-2 flex justify-between">
-            <div>
+          <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="space-y-2">
               <h1 className="text-3xl font-semibold text-foreground">{t('listTitle')}</h1>
               <p className="text-muted-foreground">{t('listSubtitle')}</p>
             </div>
-            <div>
+            <div className="flex-shrink-0">
               <Button variant="primary" onClick={() => openCreateAgentDialog()}>
                 <Plus className="h-4 w-4" />
                 {t('createButton')}

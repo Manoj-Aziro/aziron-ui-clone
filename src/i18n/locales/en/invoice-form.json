@@ -167,6 +167,7 @@
     "success": "Invoice updated successfully",
     "error": "Failed to update invoice",
     "backToInvoice": "Back to Invoice",
+    "basicInfo": "Basic Information",
     "errors": {
       "notDraft": "Only draft invoices can be edited",
       "invalidId": "Invalid invoice ID",
