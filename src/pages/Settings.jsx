@@ -31,33 +31,25 @@ export default function Settings() {
   const [profile, setProfile] = useState(null);
   const isMobile = useIsMobile(1000);
 
-  // Feature flags from environment (comma-separated string)
-  const disabledFeatures = (import.meta.env.VITE_DISABLE_FEATURE || '')
-    .split(',')
-    .map((f) => f.trim())
-    .filter(Boolean);
-  const isNotificationEnabled = !disabledFeatures.includes('notification');
-  const isApiKeysEnabled =
-    !disabledFeatures.includes('api-key') && !disabledFeatures.includes('api-keys');
-  const isIntegrationEnabled = !disabledFeatures.includes('integration');
-  const isSupportEnabled = !disabledFeatures.includes('support');
+  const featureDisable = import.meta.env.VITE_ENV === 'prod';
+
   // Translate PROFILE_TABS
   const translatedTabs = useMemo(
     () =>
       PROFILE_TABS
         // Hide tabs when corresponding feature flags are disabled
         .filter((tab) => {
-          if (tab.value === 'notification' && !isNotificationEnabled) return false;
-          if (tab.value === 'api-keys' && !isApiKeysEnabled) return false;
-          if (tab.value === 'integration' && !isIntegrationEnabled) return false;
-          if (tab.value === 'support' && !isSupportEnabled) return false;
+          if (tab.value === 'notification' && featureDisable) return false;
+          if (tab.value === 'api-keys' && featureDisable) return false;
+          if (tab.value === 'integration' && featureDisable) return false;
+          if (tab.value === 'support' && featureDisable) return false;
           return true;
         })
         .map((tab) => ({
           ...tab,
           label: t(`tabs.${tab.value}`, tab.label),
         })),
-    [t, isNotificationEnabled, isApiKeysEnabled, isIntegrationEnabled, isSupportEnabled]
+    [t, featureDisable]
   );
 
   useEffect(() => {

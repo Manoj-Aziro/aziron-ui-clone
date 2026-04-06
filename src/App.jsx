@@ -6,6 +6,7 @@ import { Toaster } from 'sonner';
 import { useAuth, isFinanceUser, isStakeholdersUser } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
+import { PROD_DISABLE_FEATURES } from '@/constants';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
@@ -157,20 +158,10 @@ function AuthCallbackRedirect() {
 
   return <Navigate to={`/login${location.search}`} replace />;
 }
-
-function getDisabledFeatures() {
-  return (import.meta.env.VITE_DISABLE_FEATURE || '')
-    .split(',')
-    .map((feature) => feature.trim())
-    .filter(Boolean);
-}
-function isFeatureEnabled(featureKey, disabledFeatures = getDisabledFeatures()) {
-  return !featureKey || !disabledFeatures.includes(featureKey);
-}
 function App() {
-  // Feature flags from environment (comma-separated string)
-  const disabledFeatures = getDisabledFeatures();
-  const isRouteEnabled = (featureKey) => isFeatureEnabled(featureKey, disabledFeatures);
+  const isProd = import.meta.env.VITE_ENV === 'prod';
+  const disabledFeatures = isProd ? PROD_DISABLE_FEATURES : [];
+  const isRouteEnabled = (featureKey) => !featureKey || !disabledFeatures.includes(featureKey);
   return (
     <ErrorBoundary
       onError={handleGlobalAppError}
