@@ -330,7 +330,7 @@ export function CreateApiKeyCard({
   return (
     <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none">
       <form onSubmit={handleSubmit} className="flex flex-col h-full" autoComplete="off">
-        <CardHeader className="py-4 border-b border-secondary space-y-0">
+        <CardHeader className="py-4 border-b border-secondary space-y-0 hidden md:flex">
           <CardTitle className="text-lg text-foreground font-medium">
             {mode === 'edit' ? 'Update API Key' : 'Create API Key'}
           </CardTitle>

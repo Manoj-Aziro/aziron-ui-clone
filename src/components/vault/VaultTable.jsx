@@ -256,16 +256,17 @@ function VaultTableInner({ vaults, loading, onEdit, onDelete }) {
     );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 mb-6">
       <div
-        className="rounded-xl border border-border/50 bg-transparent"
-        style={{ maxHeight: 'calc(100vh - 180px)', position: 'relative', overflow: 'hidden' }}
+        className="rounded-xl border border-border/50 bg-transparent overflow-hidden"
+        style={{ maxHeight: 'calc(100vh - 180px)', position: 'relative' }}
       >
         <div
           ref={tableContainerRef}
-          style={{ maxHeight: 'calc(100vh - 180px)', overflowY: 'auto', overflowX: 'auto' }}
+          className="overflow-x-auto overflow-y-auto"
+          style={{ maxHeight: 'calc(100vh - 180px)' }}
         >
-          <Table className="w-full">
+          <Table className="w-full min-w-[960px]">
             <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow key={headerGroup.id} style={{ display: 'flex', width: '100%' }}>

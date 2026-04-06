@@ -572,19 +572,19 @@ function Flows() {
 
   const isBuilderChatSidebarOpen = Boolean(
     isBuilderView &&
-    isAgentSidebarOpen &&
-    selectedAgent &&
-    ((isCreatePage && selectedAgent.flowChatMode === 'create') ||
-      (isCreatePage &&
-        selectedAgent.isFlow &&
-        selectedAgent.flowChatMode === 'execute' &&
-        generatedFlowIdLocal &&
-        String(selectedAgent.id) === String(generatedFlowIdLocal)) ||
-      (isEditPage &&
-        flowId &&
-        selectedAgent.isFlow &&
-        selectedAgent.flowChatMode !== 'create' &&
-        String(selectedAgent.id) === String(flowId)))
+      isAgentSidebarOpen &&
+      selectedAgent &&
+      ((isCreatePage && selectedAgent.flowChatMode === 'create') ||
+        (isCreatePage &&
+          selectedAgent.isFlow &&
+          selectedAgent.flowChatMode === 'execute' &&
+          generatedFlowIdLocal &&
+          String(selectedAgent.id) === String(generatedFlowIdLocal)) ||
+        (isEditPage &&
+          flowId &&
+          selectedAgent.isFlow &&
+          selectedAgent.flowChatMode !== 'create' &&
+          String(selectedAgent.id) === String(flowId)))
   );
 
   const hasFlows = flows.length > 0;

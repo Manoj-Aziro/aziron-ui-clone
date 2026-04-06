@@ -8,13 +8,12 @@ import cityIllustration from '@/assets/svg/city.svg';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { Button } from '@/components/ui/button';
 import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
-import { VoiceOverlay } from '@/components/voice/VoiceOverlay';
 
 import DatabaseSelector from './database-selector';
 import ModelSelector from './model-selector';
 import { databaseOptionPropType, toolCategoryPropType } from './prop-types';
 import ToolSelector from './tool-selector';
-import azironGroupedLogo from '@/assets/gif/aziron-logo.gif';
+import azironLogoAnimated from '@/assets/gif/aziron-logo.gif';
 import VoiceOrbImp from '../voice/VoiceOrbImp';
 
 const SAFARI_UA_EXCLUSION_PATTERN = /(Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS|SamsungBrowser)/i;
@@ -79,20 +78,15 @@ function LandingView({
   };
 
   return (
-    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-4 lg:px-8">
-      {/* Voice overlay — covers the whole landing area */}
-      {/* <VoiceOverlay */}
-      {/*   isOpen={isVoiceActive} */}
-      {/*   isListening={isVoiceListening} */}
-      {/*   isSpeaking={isVoiceSpeaking} */}
-      {/*   transcript={voiceTranscript} */}
-      {/*   interimTranscript={voiceInterimTranscript} */}
-      {/* /> */}
-
-      <div className="relative z-10 flex w-full max-w-4xl flex-col items-center gap-4 text-center">
+    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden px-4 lg:px-8 pb-16 sm:pb-0">
+      <div className="relative z-10 flex w-full max-w-4xl flex-col items-center gap-4 text-center pb-14">
         {!isVoiceActive && (
           <div className="space-y-4">
-            <img src={azironGroupedLogo} alt="Aziron logo" className="h-[100px] w-[100px] mx-auto" />
+            <img
+              src={azironLogoAnimated}
+              alt="Aziron logo"
+              className="h-[100px] w-[100px] mx-auto"
+            />
 
             <h1 className="text-3xl text-foreground">
               {fullName ? t('landingGreeting', { name: fullName }) : t('landingGreetingDefault')}
@@ -213,13 +207,12 @@ function LandingView({
       </div>
 
       <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-0 flex w-full justify-center overflow-hidden">
-        <div className="w-full translate-y-1/3">
+        <div className="w-[180%] sm:w-full h-[120px] sm:h-auto  sm:translate-y-1/3">
           <img
             src={backgroundImageSrc}
             alt="City skyline"
-            className="h-auto w-full opacity-70"
+            className="w-full h-full object-cover opacity-70"
             onError={handleBackgroundImageError}
-            decoding="async"
           />
         </div>
       </div>

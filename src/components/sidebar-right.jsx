@@ -87,7 +87,7 @@ export function SidebarRight({
                   type="button"
                   onClick={onClose}
                   aria-label="Close panel"
-                  className="h-8 w-8 hidden lg:inline-flex border-0 bg-transparent shadow-none hover:bg-background"
+                  className="h-8 w-8 border-0 bg-transparent shadow-none hover:bg-background"
                 >
                   <X className="h-4 w-4" />
                 </Button>
@@ -95,6 +95,19 @@ export function SidebarRight({
             </div>
           </div>
         </SidebarHeader>
+      )}
+
+      {floatingCloseIcon && showCloseButton && typeof onClose === 'function' && (
+        <Button
+          variant="ghost"
+          size="icon"
+          type="button"
+          onClick={onClose}
+          aria-label="Close panel"
+          className="absolute top-4 right-4 z-50 h-8 w-8 rounded-full bg-background/80 backdrop-blur-sm border border-border/60 shadow-sm hover:bg-background"
+        >
+          <X className="h-4 w-4" />
+        </Button>
       )}
 
       {!showHeader && (selectedNode || showExecuteTab) ? (

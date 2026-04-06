@@ -195,15 +195,15 @@ export default function AppearanceSection() {
   const enableLanguageSelector = import.meta.env.VITE_ENABLE_LANGUAGE_SELECTOR === 'true';
   return (
     <div className="space-y-6">
-      <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none min-h-[calc(100vh-100px)]">
-        <CardHeader className="py-4 border-b border-secondary space-y-0">
+      <Card className="border-secondary bg-card hover:bg-card shadow-none hover:shadow-none md:min-h-[calc(100vh-100px)]">
+        <CardHeader className="py-4 border-b border-secondary space-y-0 hidden md:flex">
           <CardTitle className="text-lg text-foreground font-medium">{t('title')}</CardTitle>
           <CardDescription className="text-secondary-foreground">
             {t('description')}
           </CardDescription>
         </CardHeader>
 
-        <CardContent className="space-y-8 pt-4 max-h-[calc(100vh-200px)] overflow-y-auto">
+        <CardContent className="space-y-8 pt-4 md:max-h-[calc(100vh-200px)] overflow-y-auto">
           {/* ---------------- Language Selector ---------------- */}
 
           {enableLanguageSelector && <LanguageSelector />}
@@ -265,7 +265,7 @@ export default function AppearanceSection() {
           <div className="space-y-4">
             <h3 className="text-xl font-medium text-foreground">{t('themeMode', 'Theme Mode')}</h3>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 grid-cols-2 sm:grid-cols-3">
               {THEME_MODES.map((mode) => {
                 const isSelected = selectedMode === mode.id;
 

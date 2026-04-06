@@ -827,7 +827,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
               />
             }
             placeholder={
-              <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none text-sm">
+              <div className="absolute top-2 left-3 text-muted-foreground pointer-events-none select-none text-sm text-left">
                 {placeholder}
               </div>
             }
