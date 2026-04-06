@@ -7,7 +7,6 @@ import { useAppSelector } from '@/hooks/useRedux';
 import { useNotificationStream } from '@/hooks/useNotificationStream';
 
 export function AppNotifications() {
-  // Initialize SSE notification stream on authenticated app load
   useNotificationStream();
 
   const [isOpen, setIsOpen] = useState(false);
@@ -18,15 +17,13 @@ export function AppNotifications() {
     <>
       <button
         onClick={() => setIsOpen((prev) => !prev)}
-        className="relative p-2 hover:bg-muted rounded-lg transition-colors"
+        className="relative flex size-9 items-center justify-center rounded-full text-[#64748b] transition-colors hover:bg-[#f1f5f9] hover:text-[#0f172a] dark:text-[#94a3b8] dark:hover:bg-[#334155] dark:hover:text-[#f8fafc]"
         aria-label="Notifications"
         aria-expanded={isOpen}
       >
-        <Bell className="size-5" />
+        <Bell className="size-[18px]" />
         {unreadCount > 0 && (
-          <span className="absolute top-1 right-1 bg-destructive text-white rounded-full min-w-[14px] h-[14px] flex items-center justify-center font-semibold text-[9px] px-0.5 leading-none">
-            {unreadCount > 9 ? '9+' : unreadCount}
-          </span>
+          <span className="absolute right-2.5 top-2 size-2 rounded-full bg-[#ef4444] shadow-sm" />
         )}
       </button>
       {typeof document !== 'undefined' ? createPortal(panel, document.body) : panel}

@@ -3,9 +3,9 @@ import { cn } from '@/lib/utils';
 
 const COLLAPSED_LINE_COUNT = 3;
 
-export function NotificationMessage({ message, expanded = false, onExpandableChange, className }) {
+export function NotificationMessage({ message, className }) {
   const messageRef = useRef(null);
-  const [isExpandable, setIsExpandable] = useState(false);
+  const [isTruncated, setIsTruncated] = useState(false);
 
   useEffect(() => {
     const element = messageRef.current;
@@ -19,20 +19,11 @@ export function NotificationMessage({ message, expanded = false, onExpandableCha
       const lineHeight = Number.parseFloat(styles.lineHeight);
 
       if (!Number.isFinite(lineHeight) || lineHeight <= 0) {
-        setIsExpandable(false);
-        onExpandableChange?.(false);
+        setIsTruncated(false);
         return;
       }
 
-      const nextIsExpandable = element.scrollHeight > lineHeight * COLLAPSED_LINE_COUNT + 1;
-
-      setIsExpandable((prevIsExpandable) => {
-        if (prevIsExpandable !== nextIsExpandable) {
-          onExpandableChange?.(nextIsExpandable);
-        }
-
-        return nextIsExpandable;
-      });
+      setIsTruncated(element.scrollHeight > lineHeight * COLLAPSED_LINE_COUNT + 1);
     };
 
     measureOverflow();
@@ -48,14 +39,14 @@ export function NotificationMessage({ message, expanded = false, onExpandableCha
       resizeObserver.disconnect();
       window.removeEventListener('resize', measureOverflow);
     };
-  }, [message, onExpandableChange]);
+  }, [message]);
 
   return (
     <p
       ref={messageRef}
       className={cn(
         'text-sm leading-5 text-secondary-foreground break-words',
-        !expanded && isExpandable && 'line-clamp-3',
+        isTruncated && 'line-clamp-3',
         className
       )}
     >

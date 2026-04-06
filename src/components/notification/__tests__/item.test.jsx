@@ -24,7 +24,11 @@ vi.mock('@/redux/slices/notificationSlice', () => ({
 }));
 
 vi.mock('@/components/notification/actions', () => ({
-  NotificationActions: () => <div>Actions</div>,
+  NotificationActions: ({ expanded }) => (
+    <div data-testid="notification-actions" data-expanded={expanded ? 'true' : 'false'}>
+      Actions
+    </div>
+  ),
 }));
 
 vi.mock('@/components/notification/constants', () => ({
@@ -33,11 +37,16 @@ vi.mock('@/components/notification/constants', () => ({
   },
   NOTIFICATION_TYPE_STYLES: {
     info: {
-      iconWrap: '',
-      icon: '',
+      accent: '#64748b',
+      dot: '#64748b',
+      badgeBg: '#64748b',
+      avatarBg: '#475569',
       badge: '',
     },
   },
+  getNotificationDisplayTag: () => ['GENERAL', 'AGENT'],
+  getNotificationInitials: () => 'AZ',
+  getNotificationVisualType: () => 'info',
 }));
 
 vi.mock('@/components/notification/time-formatter', () => ({
@@ -84,17 +93,18 @@ describe('NotificationItem', () => {
     vi.restoreAllMocks();
   });
 
-  it('toggles the message when clicking an item with more than three lines', async () => {
+  it('expands actions only when clicking an item and keeps the message truncated', async () => {
     const user = userEvent.setup();
     const notification = {
       id: 'notification-1',
       title: 'Build finished',
-      message: 'This is a long notification message that should expand and collapse.',
+      message:
+        'This is a long notification message that should remain truncated even when the row is expanded.',
       type: 'info',
       category: 'all',
       status: 'unread',
       created_at: '2026-04-01T12:00:00Z',
-      actions: [],
+      actions: [{ label: 'Review', action_type: 'external_url', action_payload: {} }],
     };
 
     render(<NotificationItem notification={notification} />);
@@ -113,7 +123,7 @@ describe('NotificationItem', () => {
       type: 'notifications/markNotificationRead',
       payload: notification.id,
     });
-    expect(message).not.toHaveClass('line-clamp-3');
+    expect(message).toHaveClass('line-clamp-3');
     expect(item).toHaveAttribute('aria-expanded', 'true');
 
     await user.click(item);
@@ -122,14 +132,14 @@ describe('NotificationItem', () => {
     expect(item).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('does not toggle when the message fits within three lines', async () => {
+  it('does not expand when a notification has no actions', async () => {
     const user = userEvent.setup();
-    measurementState.scrollHeight = 60;
 
     const notification = {
       id: 'notification-2',
       title: 'Short update',
-      message: 'Short message.',
+      message:
+        'This is another long notification message that should stay truncated with no expandable actions.',
       type: 'info',
       category: 'all',
       status: 'unread',
@@ -142,10 +152,14 @@ describe('NotificationItem', () => {
     const item = screen.getByRole('button', { name: /short update\. unread/i });
     const message = screen.getByText(notification.message);
 
+    await waitFor(() => {
+      expect(message).toHaveClass('line-clamp-3');
+    });
+
     await user.click(item);
 
     expect(markNotificationRead).toHaveBeenCalledWith(notification.id);
-    expect(message).not.toHaveClass('line-clamp-3');
+    expect(message).toHaveClass('line-clamp-3');
     expect(item).not.toHaveAttribute('aria-expanded');
   });
 });

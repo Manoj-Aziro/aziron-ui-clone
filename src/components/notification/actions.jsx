@@ -2,26 +2,24 @@ import {
   executeAction,
   markNotificationRead,
   selectPendingActions,
-  dismissNotification,
 } from '@/redux/slices/notificationSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { Check, Loader2, X } from 'lucide-react';
+import { Check, ChevronRight, Clock3, ExternalLink, Loader2, X } from 'lucide-react';
 
 const FLOW_ACTION_TYPES = new Set(['approve_flow', 'reject_flow']);
 
 const ACTION_TYPE_STYLES = {
-  success: { variant: 'primary', className: 'bg-success hover:bg-success/90 text-white' },
-  danger: { variant: 'destructive', className: '' },
-  warning: { variant: 'outline', className: 'border-warning text-warning hover:bg-warning/10' },
-  info: { variant: 'outline', className: 'border-info text-info hover:bg-info/10' },
-  default: { variant: 'outline', className: '' },
+  success:
+    'border border-transparent bg-[#22c55e] text-white hover:bg-[#16a34a] dark:bg-[#22c55e] dark:text-white dark:hover:bg-[#16a34a]',
+  danger:
+    'border border-[#ef4444] bg-white text-[#ef4444] hover:bg-[#fef2f2] dark:bg-[#1e293b] dark:text-[#fca5a5] dark:hover:bg-[#7f1d1d]',
+  warning:
+    'border border-[#f59e0b] bg-white text-[#d97706] hover:bg-[#fff7ed] dark:bg-[#1e293b] dark:text-[#fdba74] dark:hover:bg-[#78350f]',
+  info: 'border border-[#2563eb] bg-white text-[#2563eb] hover:bg-[#eff6ff] dark:bg-[#1e293b] dark:text-[#60a5fa] dark:hover:bg-[#1e3a8a]',
+  default:
+    'border border-[#cbd5e1] bg-white text-[#475569] hover:bg-[#f8fafc] dark:border-[#334155] dark:bg-[#1e293b] dark:text-[#cbd5e1] dark:hover:bg-[#0f172a]',
 };
-
-function getActionStyle(type) {
-  return ACTION_TYPE_STYLES[type] ?? ACTION_TYPE_STYLES.default;
-}
 
 function getActionVisualType(action) {
   switch (action.action_type) {
@@ -29,7 +27,6 @@ function getActionVisualType(action) {
     case 'rotate_vault':
       return 'success';
     case 'reject_flow':
-    case 'dismiss':
       return 'danger';
     case 'snooze':
       return 'warning';
@@ -40,7 +37,23 @@ function getActionVisualType(action) {
   }
 }
 
-export function NotificationActions({ notification }) {
+function getActionIcon(actionType) {
+  switch (actionType) {
+    case 'approve_flow':
+    case 'rotate_vault':
+      return Check;
+    case 'reject_flow':
+      return X;
+    case 'snooze':
+      return Clock3;
+    case 'external_url':
+      return ExternalLink;
+    default:
+      return ChevronRight;
+  }
+}
+
+export function NotificationActions({ notification, expanded = false }) {
   const dispatch = useAppDispatch();
   const pendingActions = useAppSelector(selectPendingActions);
   const matchingFlowApprovalState = useAppSelector((state) => {
@@ -55,76 +68,86 @@ export function NotificationActions({ notification }) {
       );
     })?.flowExecution;
   });
-  const hasActions = notification.actions?.length > 0;
+
+  const visibleActions = (notification.actions || []).filter(
+    (action) => action?.action_type !== 'dismiss'
+  );
+  const hasActions = visibleActions.length > 0;
   const isUnread =
     typeof notification?.is_read === 'boolean'
       ? !notification.is_read
       : !(notification?.read_at || notification?.readAt);
 
-  if (!hasActions && !isUnread) return null;
+  if (!hasActions && !isUnread) {
+    return null;
+  }
 
   return (
-    <div className="flex items-start justify-between gap-3">
-      {hasActions ? (
-        <div className="flex flex-row items-center gap-[9px] flex-wrap">
-          {notification.actions.map((action) => {
-            const actionType = action.action_type;
-            const { variant, className } = getActionStyle(getActionVisualType(action));
-            const key = `${notification.id}:${actionType}`;
-            const status = pendingActions[key];
-            const isLoading = status === 'loading';
-            const isError = status === 'error';
-            const isFlowApprovalAction = FLOW_ACTION_TYPES.has(actionType);
-            const isMatchingFlowActionPending =
-              isFlowApprovalAction &&
-              matchingFlowApprovalState?.approvalActionPending &&
-              String(matchingFlowApprovalState.approvalActionPending.executionId || '').trim() ===
-                String(notification?.execution_id || notification?.executionId || '').trim() &&
-              String(matchingFlowApprovalState.approvalActionPending.nodeId || '').trim() ===
-                String(notification?.node_id || notification?.nodeId || '').trim();
+    <div className="mt-3 flex items-start justify-between gap-3">
+      <div
+        className={cn(
+          'overflow-hidden transition-all duration-200',
+          expanded && hasActions ? 'max-w-full opacity-100' : 'max-w-0 opacity-0'
+        )}
+      >
+        {hasActions && (
+          <div className="flex flex-wrap items-center gap-2">
+            {visibleActions.map((action) => {
+              const actionType = action.action_type;
+              const key = `${notification.id}:${actionType}`;
+              const status = pendingActions[key];
+              const isLoading = status === 'loading';
+              const isError = status === 'error';
+              const isFlowApprovalAction = FLOW_ACTION_TYPES.has(actionType);
+              const isMatchingFlowActionPending =
+                isFlowApprovalAction &&
+                matchingFlowApprovalState?.approvalActionPending &&
+                String(matchingFlowApprovalState.approvalActionPending.executionId || '').trim() ===
+                  String(notification?.execution_id || notification?.executionId || '').trim() &&
+                String(matchingFlowApprovalState.approvalActionPending.nodeId || '').trim() ===
+                  String(notification?.node_id || notification?.nodeId || '').trim();
+              const ActionIcon = getActionIcon(actionType);
 
-            return (
-              <Button
-                key={actionType}
-                size="sm"
-                variant={variant}
-                disabled={isLoading || isMatchingFlowActionPending}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  dispatch(
-                    executeAction({
-                      notificationId: notification.id,
-                      actionType,
-                      payload: action.action_payload || {},
-                    })
-                  );
-                }}
-                className={cn(
-                  'h-8 px-3 text-xs font-medium transition-opacity',
-                  (isLoading || isMatchingFlowActionPending) && 'opacity-70 cursor-not-allowed',
-                  isError && 'border-destructive text-destructive',
-                  className
-                )}
-              >
-                {isLoading || isMatchingFlowActionPending ? (
-                  <>
-                    <Loader2 className="size-3 animate-spin mr-1.5" />
-                    {action.label}
-                  </>
-                ) : isError ? (
-                  <>{action.label} (Retry)</>
-                ) : (
-                  action.label
-                )}
-              </Button>
-            );
-          })}
-        </div>
-      ) : (
-        <span />
-      )}
+              return (
+                <button
+                  key={actionType}
+                  type="button"
+                  disabled={isLoading || isMatchingFlowActionPending}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    dispatch(
+                      executeAction({
+                        notificationId: notification.id,
+                        actionType,
+                        payload: action.action_payload || {},
+                      })
+                    );
+                  }}
+                  className={cn(
+                    'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-70',
+                    ACTION_TYPE_STYLES[getActionVisualType(action)],
+                    isError && 'border-[#ef4444] text-[#ef4444]'
+                  )}
+                >
+                  {isLoading || isMatchingFlowActionPending ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <ActionIcon className="size-3" />
+                  )}
+                  <span>{action.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
-      <div className="flex items-center gap-1">
+      <div
+        className={cn(
+          'ml-auto flex shrink-0 items-center gap-1 transition-opacity',
+          expanded || !hasActions ? 'opacity-100' : 'pointer-events-none opacity-0'
+        )}
+      >
         {isUnread && (
           <button
             type="button"
@@ -133,25 +156,12 @@ export function NotificationActions({ notification }) {
               e.stopPropagation();
               dispatch(markNotificationRead(notification.id));
             }}
-            className="size-8 rounded-md flex items-center justify-center text-primary hover:bg-muted transition-colors"
+            className="flex size-8 items-center justify-center rounded-full bg-[#f8fafc] text-[#2563eb] transition-colors hover:bg-[#eff6ff] dark:bg-[#0f172a] dark:text-[#60a5fa] dark:hover:bg-[#1e3a8a]"
             title="Mark as read"
           >
             <Check className="size-4" />
           </button>
         )}
-
-        <button
-          type="button"
-          aria-label="Dismiss"
-          onClick={(e) => {
-            e.stopPropagation();
-            dispatch(dismissNotification(notification.id));
-          }}
-          className="size-8 rounded-md flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-          title="Dismiss"
-        >
-          <X className="size-4" />
-        </button>
       </div>
     </div>
   );

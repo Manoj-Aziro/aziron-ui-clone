@@ -1,5 +1,11 @@
-import { useCallback, useState } from 'react';
-import { NOTIFICATION_ICONS, NOTIFICATION_TYPE_STYLES } from '@/components/notification/constants';
+import { useState } from 'react';
+import {
+  getNotificationDisplayTag,
+  getNotificationInitials,
+  getNotificationVisualType,
+  NOTIFICATION_ICONS,
+  NOTIFICATION_TYPE_STYLES,
+} from '@/components/notification/constants';
 import { NotificationActions } from '@/components/notification/actions';
 import { NotificationMessage } from '@/components/notification/message';
 import { markNotificationRead } from '@/redux/slices/notificationSlice';
@@ -8,38 +14,50 @@ import { cn } from '@/lib/utils';
 import { formatNotificationTime } from '@/components/notification/time-formatter';
 import { getNotificationStatusBadge } from '@/components/notification/status-badge';
 
-export function NotificationItem({ notification }) {
+export function NotificationItem({ notification, selected, onSelect }) {
   const dispatch = useAppDispatch();
-  const [isMessageExpandable, setIsMessageExpandable] = useState(false);
-  const [isMessageExpanded, setIsMessageExpanded] = useState(false);
+  const [internalExpanded, setInternalExpanded] = useState(false);
 
+  const rawType = String(notification?.type || '').toLowerCase();
   const displayType =
-    notification.type || (notification.category === 'security' ? 'security' : 'info');
-  const Icon = NOTIFICATION_ICONS[displayType] || NOTIFICATION_ICONS.info;
-  const styles = NOTIFICATION_TYPE_STYLES[displayType] || NOTIFICATION_TYPE_STYLES.info;
+    rawType ||
+    (String(notification?.category || '').toLowerCase() === 'security' ? 'security' : 'info');
+  const visualType = getNotificationVisualType(notification);
+  const Icon =
+    NOTIFICATION_ICONS[displayType] || NOTIFICATION_ICONS[visualType] || NOTIFICATION_ICONS.info;
+  const styles = NOTIFICATION_TYPE_STYLES[visualType] || NOTIFICATION_TYPE_STYLES.info;
 
   const { show: showStatusBadge, label: statusLabel } = getNotificationStatusBadge(notification);
   const isUnread =
     typeof notification?.is_read === 'boolean'
       ? !notification.is_read
       : !(notification?.read_at || notification?.readAt);
-  const createdAt = notification.created_at;
-
-  const handleExpandableChange = useCallback((nextIsExpandable) => {
-    setIsMessageExpandable(nextIsExpandable);
-
-    if (!nextIsExpandable) {
-      setIsMessageExpanded(false);
-    }
-  }, []);
+  const createdAt = notification?.created_at || notification?.createdAt;
+  const tagLabels = getNotificationDisplayTag(notification);
+  const avatarInitials = getNotificationInitials(notification);
+  const visibleActionCount = (notification?.actions || []).filter(
+    (action) => action?.action_type !== 'dismiss'
+  ).length;
+  const isPersistent = Boolean(
+    notification?.persistent ||
+    notification?.status === 'pending' ||
+    notification?.status === 'snoozed'
+  );
+  const hasExpandableContent = visibleActionCount > 0;
+  const isControlled = typeof selected === 'boolean';
+  const isExpanded = isControlled ? selected && hasExpandableContent : internalExpanded;
 
   const handleClick = () => {
     if (isUnread) {
       dispatch(markNotificationRead(notification.id));
     }
 
-    if (isMessageExpandable) {
-      setIsMessageExpanded((prevIsExpanded) => !prevIsExpanded);
+    if (hasExpandableContent) {
+      if (isControlled) {
+        onSelect?.(isExpanded ? null : notification.id);
+      } else {
+        setInternalExpanded((prevIsExpanded) => !prevIsExpanded);
+      }
     }
   };
 
@@ -47,13 +65,14 @@ export function NotificationItem({ notification }) {
     <div
       onClick={handleClick}
       className={cn(
-        'border-b border-border px-4 py-4 transition-colors cursor-pointer',
-        isUnread ? 'bg-muted/20' : 'bg-card',
-        'hover:bg-muted/30'
+        'group cursor-pointer border-b border-[#f1f5f9] transition-colors last:border-b-0 dark:border-[#334155]',
+        isExpanded
+          ? 'bg-[#f8fafc] dark:bg-[#0f172a]'
+          : 'bg-white hover:bg-[#f8fafc] dark:bg-[#1e293b] dark:hover:bg-[#0f172a]'
       )}
       role="button"
       tabIndex={0}
-      aria-expanded={isMessageExpandable ? isMessageExpanded : undefined}
+      aria-expanded={hasExpandableContent ? isExpanded : undefined}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -62,50 +81,84 @@ export function NotificationItem({ notification }) {
       }}
       aria-label={`${notification.title}. ${isUnread ? 'Unread' : 'Read'}`}
     >
-      <div className="flex items-start gap-[9px]">
-        <div
-          className={cn(
-            'size-11 rounded-lg border flex items-center justify-center shrink-0',
-            styles.iconWrap
+      <div className="flex items-start gap-3 px-4 py-4">
+        <div className="mt-[18px] flex w-2.5 shrink-0 justify-center">
+          {isUnread ? (
+            <div
+              className={cn(
+                'size-2 rounded-full opacity-50',
+                visualType === 'critical' && 'animate-pulse !opacity-100'
+              )}
+              style={{ backgroundColor: styles.dot }}
+            />
+          ) : (
+            <div className="size-2 rounded-full bg-[#e2e8f0] dark:bg-[#334155]" />
           )}
-        >
-          <Icon className={cn('size-4', styles.icon)} />
         </div>
 
-        <div className="min-w-0 flex-1 space-y-[9px]">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 space-y-[9px]">
-              <p
-                className={cn(
-                  'text-base leading-4 font-medium break-words',
-                  isUnread ? 'text-foreground' : 'text-muted-foreground'
-                )}
-              >
-                {notification.title}
-              </p>
-              {showStatusBadge && (
-                <span
-                  className={cn(
-                    'inline-flex items-center rounded-lg border px-2 py-0.5 text-xs font-medium leading-4',
-                    styles.badge
-                  )}
-                >
-                  {statusLabel}
-                </span>
-              )}
-            </div>
-            <span className="shrink-0 pt-0.5 text-[12px] leading-3 font-medium text-muted-foreground">
-              {formatNotificationTime(createdAt)}
-            </span>
+        <div className="relative shrink-0">
+          <div
+            className="flex size-10 items-center justify-center rounded-full text-sm font-bold text-white select-none"
+            style={{ backgroundColor: styles.avatarBg }}
+          >
+            {avatarInitials}
           </div>
+          <div
+            className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full border-2 border-white dark:border-[#1e293b]"
+            style={{ backgroundColor: styles.badgeBg }}
+          >
+            <Icon className="size-[10px] text-white" strokeWidth={2.5} />
+          </div>
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <p className="min-w-0 text-sm leading-snug text-[#0f172a] dark:text-[#f1f5f9]">
+            <span className="font-semibold break-words">{notification.title}</span>
+          </p>
 
           <NotificationMessage
             message={notification.message}
-            expanded={isMessageExpanded}
-            onExpandableChange={handleExpandableChange}
+            className="mt-1 text-xs leading-snug text-[#64748b] dark:text-[#94a3b8]"
           />
 
-          <NotificationActions notification={notification} />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {tagLabels.map((tag) => (
+              <span
+                key={`${notification.id}-${tag}`}
+                className="rounded border px-[6px] py-[2px] text-[11px] font-bold tracking-wide"
+                style={{
+                  color: styles.accent,
+                  backgroundColor: `${styles.accent}12`,
+                  borderColor: `${styles.accent}30`,
+                }}
+              >
+                {tag}
+              </span>
+            ))}
+
+            {showStatusBadge && (
+              <span
+                className={cn(
+                  'rounded border px-[6px] py-[2px] text-[11px] font-semibold',
+                  styles.badge
+                )}
+              >
+                {statusLabel}
+              </span>
+            )}
+
+            <span className="text-sm text-[#94a3b8] dark:text-[#64748b]">
+              {formatNotificationTime(createdAt)}
+            </span>
+
+            {isPersistent && (
+              <span className="rounded border border-[#e2e8f0] bg-[#f8fafc] px-1.5 py-[2px] text-[11px] font-medium text-[#64748b] dark:border-[#334155] dark:bg-[#0f172a] dark:text-[#94a3b8]">
+                persistent
+              </span>
+            )}
+          </div>
+
+          {isExpanded && <NotificationActions notification={notification} expanded={isExpanded} />}
         </div>
       </div>
     </div>

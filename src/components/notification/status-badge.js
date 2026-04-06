@@ -1,17 +1,15 @@
+import {
+  getNotificationVisualType,
+  NOTIFICATION_TYPE_STYLES,
+} from '@/components/notification/constants';
+
 export function getNotificationStatusBadge(notification) {
-  const isCritical =
-    notification?.priority === 'critical' ||
-    notification?.type === 'danger' ||
-    notification?.type === 'agent_event';
-  const isWarning = notification?.type === 'warning' || notification?.type === 'security';
+  const type = getNotificationVisualType(notification);
+  const style = NOTIFICATION_TYPE_STYLES[type] || NOTIFICATION_TYPE_STYLES.info;
 
-  if (isCritical) {
-    return { show: true, label: 'CRITICAL' };
-  }
-
-  if (isWarning) {
-    return { show: true, label: 'WARNING' };
-  }
-
-  return { show: false, label: '' };
+  return {
+    show: true,
+    label: style.label,
+    type,
+  };
 }
