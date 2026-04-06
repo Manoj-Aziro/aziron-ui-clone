@@ -66,7 +66,11 @@ export function KbHubSelectorPopoverContent({ selectedHubId, onSelectHub, disabl
       if (!createdDb?.id) throw new Error('Failed to create knowledge hub');
 
       queryClient.invalidateQueries({ queryKey: [KHUB_RESOURCES], refetchType: 'all' });
-      const newHub = { id: createdDb.id, name: trimmed };
+      const newHub = {
+        id: createdDb.id,
+        name: trimmed,
+        collections: createdDb.collections || [],
+      };
       setOptimisticHub(newHub);
       setIsCreatingHub(false);
       setNewHubName('');

@@ -1678,6 +1678,8 @@ export function AgentChatSidebar({
                                             })
                                           );
                                           setUserResizedFooterSize(null);
+                                          setKbEnabled(false);
+                                          setSelectedKbFileIds(new Set());
                                         }}
                                         className={cn(
                                           '!h-auto !py-0 !px-1',
