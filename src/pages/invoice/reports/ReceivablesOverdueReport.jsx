@@ -59,7 +59,7 @@ const createInitialFilters = () => ({
 
 const buildReceivablesQueryParams = (filters, page, limit) => {
   const params = {
-    as_of_date: filters.asOnDate,
+    as_on_date: filters.asOnDate,
     customers: filters.customerIds,
     billing_books: filters.billingBooks,
   };

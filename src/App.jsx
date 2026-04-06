@@ -31,6 +31,8 @@ const WorkspacePage = lazy(() => import('@/pages/Workspace'));
 // Invoice Management Pages (Admin Only)
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
 const ProjectsPage = lazy(() => import('@/pages/invoice/Projects'));
+const InvoiceCustomerDetailPage = lazy(() => import('@/pages/invoice/InvoiceCustomerDetail'));
+const InvoiceProjectDetailPage = lazy(() => import('@/pages/invoice/InvoiceProjectDetail'));
 const CurrencyRatesPage = lazy(() => import('@/pages/invoice/CurrencyRates'));
 const InvoiceListPage = lazy(() => import('@/pages/invoice/InvoiceList'));
 const InvoiceCreatePage = lazy(() => import('@/pages/invoice/InvoiceCreate'));
@@ -250,8 +252,14 @@ function App() {
                   <Route path=":invoiceId/edit" element={<InvoiceEditPage />} />
                   <Route path=":invoiceId" element={<InvoiceDetailPage />} />
                 </Route>
-                <Route path="invoice-customers" element={<CustomersPage />} />
-                <Route path="invoice-projects" element={<ProjectsPage />} />
+                <Route path="invoice-customers">
+                  <Route index element={<CustomersPage />} />
+                  <Route path=":customerId" element={<InvoiceCustomerDetailPage />} />
+                </Route>
+                <Route path="invoice-projects">
+                  <Route index element={<ProjectsPage />} />
+                  <Route path=":projectId" element={<InvoiceProjectDetailPage />} />
+                </Route>
                 <Route path="currency-rates" element={<CurrencyRatesPage />} />
                 <Route path="payments">
                   <Route index element={<PaymentsPage />} />
