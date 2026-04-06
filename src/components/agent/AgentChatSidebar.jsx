@@ -624,8 +624,10 @@ export function AgentChatSidebar({
       clearTimeout(autoScrollTimeoutRef.current);
     }
 
+setTimeout(()=>{
     endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
 
+}, 500)
     autoScrollTimeoutRef.current = setTimeout(() => {
       autoScrollingRef.current = false;
       autoScrollTimeoutRef.current = null;
@@ -633,40 +635,27 @@ export function AgentChatSidebar({
   }, []);
 
   useEffect(() => {
-    if (autoScrollPausedRef.current) {
-      return;
-    }
+    if (autoScrollPausedRef.current) return;
+
     let idleId = null;
-    let timeoutId = null;
 
     const runScroll = () => {
-      if (autoScrollPausedRef.current) {
-        return;
+      if (!autoScrollPausedRef.current) {
+        scrollToBottom();
       }
-      scrollToBottom();
     };
 
+    // Optionally schedule a second pass during idle time
     if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-      timeoutId = window.setTimeout(() => {
-        idleId = window.requestIdleCallback(runScroll);
-      }, 1000);
-    } else if (typeof window !== 'undefined') {
-      timeoutId = window.setTimeout(runScroll, 0);
-    } else {
-      // Fallback for non-browser environments (shouldn't normally happen in UI)
-      runScroll();
+      idleId = window.requestIdleCallback(runScroll);
     }
 
     return () => {
       if (idleId !== null && typeof window !== 'undefined' && 'cancelIdleCallback' in window) {
         window.cancelIdleCallback(idleId);
       }
-      if (timeoutId !== null && typeof window !== 'undefined') {
-        window.clearTimeout(timeoutId);
-      }
     };
   }, [messages.length, awaitingApproval, scrollToBottom]);
-
   useEffect(() => {
     if (!awaitingApproval || !isHumanApprovalPending) {
       lastApprovalScrollKeyRef.current = null;
