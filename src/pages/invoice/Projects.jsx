@@ -1,6 +1,7 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { Plus, Edit, Check, X, Search, Download, Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
@@ -372,37 +373,40 @@ export default function Projects() {
     setProjectCodeSuffix(createRandomCodeToken(4));
   };
 
-  const handleEdit = (project) => {
-    const projectIsGstApplicable = Boolean(project.gst_applicable);
-    openEdit(project);
-    form.reset({
-      name: project.name || '',
-      project_code: project.project_code || '',
-      customer_id: project.customer_id || '',
-      billing_type: project.billing_type || 'fixed_price',
-      status: normalizeProjectStatus(project),
-      credit_period_days: project.credit_period_days ?? 30,
-      gst_applicable: projectIsGstApplicable,
-      gst_percentage:
-        project.gst_percentage !== null && project.gst_percentage !== undefined
-          ? String(project.gst_percentage)
-          : '18.00',
-      description: project.description || '',
-      start_date: toInputDate(project.start_date),
-      end_date: toInputDate(project.end_date),
-      estimated_hours: project.estimated_hours ?? '',
-      hourly_rate: project.hourly_rate ?? '',
-      fixed_price: project.fixed_price ?? '',
-      project_manager: project.project_manager || '',
-      team_size: project.team_size ?? '',
-      priority: project.priority || 'medium',
-      notes: project.notes || '',
-    });
-    setSelectedBillingType(project.billing_type || 'fixed_price');
-    setIsGstApplicable(projectIsGstApplicable);
-    setIsProjectCodeManuallyEdited(Boolean(project.project_code));
-    setProjectCodeSuffix(createRandomCodeToken(4));
-  };
+  const handleEdit = useCallback(
+    (project) => {
+      const projectIsGstApplicable = Boolean(project.gst_applicable);
+      openEdit(project);
+      form.reset({
+        name: project.name || '',
+        project_code: project.project_code || '',
+        customer_id: project.customer_id || '',
+        billing_type: project.billing_type || 'fixed_price',
+        status: normalizeProjectStatus(project),
+        credit_period_days: project.credit_period_days ?? 30,
+        gst_applicable: projectIsGstApplicable,
+        gst_percentage:
+          project.gst_percentage !== null && project.gst_percentage !== undefined
+            ? String(project.gst_percentage)
+            : '18.00',
+        description: project.description || '',
+        start_date: toInputDate(project.start_date),
+        end_date: toInputDate(project.end_date),
+        estimated_hours: project.estimated_hours ?? '',
+        hourly_rate: project.hourly_rate ?? '',
+        fixed_price: project.fixed_price ?? '',
+        project_manager: project.project_manager || '',
+        team_size: project.team_size ?? '',
+        priority: project.priority || 'medium',
+        notes: project.notes || '',
+      });
+      setSelectedBillingType(project.billing_type || 'fixed_price');
+      setIsGstApplicable(projectIsGstApplicable);
+      setIsProjectCodeManuallyEdited(Boolean(project.project_code));
+      setProjectCodeSuffix(createRandomCodeToken(4));
+    },
+    [form, openEdit]
+  );
 
   const onSubmit = async (data) => {
     try {
@@ -438,7 +442,23 @@ export default function Projects() {
   const columns = [
     columnHelper.accessor('name', {
       header: 'Project Name',
-      cell: (info) => <span className="font-medium">{info.getValue()}</span>,
+      cell: (info) => {
+        const projectId = info.row.original.id;
+        const projectName = info.getValue();
+
+        if (!projectId) {
+          return <span className="font-medium">{projectName}</span>;
+        }
+
+        return (
+          <Link
+            to={`/invoice-projects/${encodeURIComponent(String(projectId))}`}
+            className="font-medium text-primary hover:underline"
+          >
+            {projectName}
+          </Link>
+        );
+      },
     }),
     columnHelper.accessor('project_code', {
       header: 'Code',

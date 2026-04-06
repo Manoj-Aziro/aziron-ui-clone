@@ -1,6 +1,7 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { Plus, Edit, ChevronsUpDown, Search, Download, Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
@@ -335,30 +336,33 @@ export default function Customers() {
     setCurrencyPopoverOpen(false);
   };
 
-  const handleEdit = (customer) => {
-    openEdit(customer);
-    form.reset({
-      name: customer.name || '',
-      billing_book: customer.billing_book || CUSTOMER_DEFAULT_BILLING_BOOK,
-      currencies: getCustomerCurrencies(customer),
-      team_category: customer.team_category || 'Digital',
-      status: customer.status || 'active',
-      msa_start_date: toInputDate(customer.msa_start_date),
-      msa_end_date: toInputDate(customer.msa_end_date),
-      primary_contact_name: customer.primary_contact_name || '',
-      primary_contact_email: customer.primary_contact_email || '',
-      primary_contact_phone: customer.primary_contact_phone || '',
-      email: customer.email || '',
-      country: customer.country || '',
-      address: customer.address || customer.billing_address || '',
-      city: customer.city || '',
-      state: customer.state || '',
-      postal_code: customer.postal_code || '',
-      website: customer.website || '',
-      notes: customer.notes || '',
-    });
-    setCurrencyPopoverOpen(false);
-  };
+  const handleEdit = useCallback(
+    (customer) => {
+      openEdit(customer);
+      form.reset({
+        name: customer.name || '',
+        billing_book: customer.billing_book || CUSTOMER_DEFAULT_BILLING_BOOK,
+        currencies: getCustomerCurrencies(customer),
+        team_category: customer.team_category || 'Digital',
+        status: customer.status || 'active',
+        msa_start_date: toInputDate(customer.msa_start_date),
+        msa_end_date: toInputDate(customer.msa_end_date),
+        primary_contact_name: customer.primary_contact_name || '',
+        primary_contact_email: customer.primary_contact_email || '',
+        primary_contact_phone: customer.primary_contact_phone || '',
+        email: customer.email || '',
+        country: customer.country || '',
+        address: customer.address || customer.billing_address || '',
+        city: customer.city || '',
+        state: customer.state || '',
+        postal_code: customer.postal_code || '',
+        website: customer.website || '',
+        notes: customer.notes || '',
+      });
+      setCurrencyPopoverOpen(false);
+    },
+    [form, openEdit]
+  );
 
   const onSubmit = async (data) => {
     try {
@@ -384,7 +388,23 @@ export default function Customers() {
   const columns = [
     columnHelper.accessor('name', {
       header: 'Name',
-      cell: (info) => <span className="font-medium">{info.getValue()}</span>,
+      cell: (info) => {
+        const customerId = info.row.original.id;
+        const customerName = info.getValue();
+
+        if (!customerId) {
+          return <span className="font-medium">{customerName}</span>;
+        }
+
+        return (
+          <Link
+            to={`/invoice-customers/${encodeURIComponent(String(customerId))}`}
+            className="font-medium text-primary hover:underline"
+          >
+            {customerName}
+          </Link>
+        );
+      },
     }),
     columnHelper.accessor('billing_book', {
       header: 'Billing Book',
