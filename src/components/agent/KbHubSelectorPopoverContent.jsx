@@ -69,7 +69,10 @@ export function KbHubSelectorPopoverContent({ selectedHubId, onSelectHub, disabl
       const newHub = {
         id: createdDb.id,
         name: trimmed,
-        collections: createdDb.collections || [],
+        collection: createdDb.collection || collectionName,
+        collections:
+          createdDb.collections ||
+          (createdDb.collection ? [{ name: createdDb.collection }] : [{ name: collectionName }]),
       };
       setOptimisticHub(newHub);
       setIsCreatingHub(false);
