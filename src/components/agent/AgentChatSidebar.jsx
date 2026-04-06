@@ -1628,11 +1628,11 @@ export function AgentChatSidebar({
                     </Panel>
                     <Panel
                       key={uploadedFiles.length === 0 ? 'empty' : 'with-files'}
-                      minSize={uploadedFiles.length > 0 ? '53%' : '23%'}
+                      minSize={uploadedFiles.length > 0 ? '55%' : '23%'}
                       maxSize={'60%'}
                       defaultSize={
                         uploadedFiles.length > 0
-                          ? userResizedFooterSize || '53%'
+                          ? userResizedFooterSize || '55%'
                           : userResizedFooterSize || '23%'
                       }
                       onResize={(size) => {
