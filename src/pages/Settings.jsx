@@ -31,7 +31,7 @@ export default function Settings() {
   const [profile, setProfile] = useState(null);
   const isMobile = useIsMobile(1000);
 
-  const featureDisable = import.meta.env.VITE_MODE === 'prod';
+  const featureDisable = import.meta.env.VITE_ENV === 'prod';
 
   // Translate PROFILE_TABS
   const translatedTabs = useMemo(

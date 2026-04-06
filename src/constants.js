@@ -462,7 +462,7 @@ export const MS_OAUTH_STATE_STORAGE_KEY = 'ms_oauth_state';
 
 export const PROD_DISABLE_FEATURES = [
   'multi-language',
-  'api-key',
+  'api-keys',
   'notification',
   'integration',
   'support',

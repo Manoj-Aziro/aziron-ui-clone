@@ -193,7 +193,7 @@ export default function AppearanceSection() {
     },
   ];
 
-  const showLanguageSelector = import.meta.env.VITE_MODE !== 'prod';
+  const showLanguageSelector = import.meta.env.VITE_ENV !== 'prod';
 
   return (
     <div className="space-y-6">

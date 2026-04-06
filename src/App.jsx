@@ -157,7 +157,7 @@ function AuthCallbackRedirect() {
   return <Navigate to={`/login${location.search}`} replace />;
 }
 function App() {
-  const isProd = import.meta.env.VITE_MODE === 'prod';
+  const isProd = import.meta.env.VITE_ENV === 'prod';
   const disabledFeatures = isProd ? PROD_DISABLE_FEATURES : [];
   const isRouteEnabled = (featureKey) => !featureKey || !disabledFeatures.includes(featureKey);
   return (

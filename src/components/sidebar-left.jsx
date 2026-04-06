@@ -219,7 +219,7 @@ export function SidebarLeft({ data, ...props }) {
   const isStakeholder = isStakeholdersUser(user);
   const canAccessInvoiceManagement = isFinance || isStakeholder;
 
-  const isProd = import.meta.env.VITE_MODE === 'prod';
+  const isProd = import.meta.env.VITE_ENV === 'prod';
 
   // Disable features only in production; enable all in other modes
   const disabledFeatures = isProd ? PROD_DISABLE_FEATURES : [];

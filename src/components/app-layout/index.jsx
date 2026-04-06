@@ -162,7 +162,7 @@ export function AppLayout({ children }) {
     ? 'flex h-full min-h-0 flex-shrink-0'
     : 'hidden';
 
-  const showLanguageSelector = import.meta.env.VITE_MODE !== 'prod';
+  const showLanguageSelector = import.meta.env.VITE_ENV !== 'prod';
 
   return (
     <AgentSidebarContext.Provider value={agentSidebarContextValue}>
