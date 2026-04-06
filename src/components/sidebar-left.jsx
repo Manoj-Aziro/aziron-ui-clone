@@ -15,6 +15,7 @@ import {
   Bot,
   BookText,
   LayoutDashboard,
+  AppWindow,
 } from 'lucide-react';
 
 import {
@@ -93,6 +94,12 @@ const DEFAULT_DATA = {
           url: '/pulse',
           icon: LayoutDashboard,
           description: 'AI-generated dashboards from any data source',
+        },
+        {
+          title: 'Pulse Apps',
+          url: '/pulse-apps',
+          icon: AppWindow,
+          description: 'AI-generated interactive apps from any data source',
         },
       ],
     },
@@ -265,6 +272,15 @@ export function SidebarLeft({ data, ...props }) {
             description: t(
               'navigation:sidebar.items.pulse.description',
               'AI-generated dashboards from any data source'
+            ),
+          },
+          {
+            title: t('navigation:sidebar.items.pulseApps.label', 'Pulse Apps'),
+            url: '/pulse-apps',
+            icon: AppWindow,
+            description: t(
+              'navigation:sidebar.items.pulseApps.description',
+              'AI-generated interactive apps from any data source'
             ),
           },
         ],

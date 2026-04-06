@@ -27,6 +27,7 @@ import {
 import { API_ENDPOINTS } from '@/constants';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 import { useVaults } from '@/hooks/useVaults';
+import { getVaultValue } from '@/services/apiService';
 import { cn } from '@/lib/utils';
 
 // ── DB credentials (shared between edit panel + connect dialog) ───────────────
@@ -303,17 +304,101 @@ const PulseDashboard = () => {
   const [connectOpen, setConnectOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [creds, setCreds] = useState(DEFAULT_CREDS);
+  // Set of vault variable keys the user has selected to inject as env vars
+  const [selectedVaultKeys, setSelectedVaultKeys] = useState(new Set());
   const [liveConfig, setLiveConfig] = useState(null);
+  const autoRanRef = useRef(null); // tracks which dashboard id has been auto-run
+
+  const { vaults } = useVaults();
 
   useEffect(() => {
     if (id) dispatch(fetchDashboard(id));
   }, [id, dispatch]);
 
-  useEffect(() => { setLiveConfig(null); }, [id]);
+  useEffect(() => {
+    setLiveConfig(null);
+    autoRanRef.current = null;
+  }, [id]);
 
-  const handleRun = () => {
-    dispatch(runDashboard({ id, credentials: { ...creds, port: Number(creds.port) } }));
+  // Auto-detect ctx.env('KEY') calls in widget_scripts and pre-select matching vault keys
+  useEffect(() => {
+    if (!currentDashboard?.widget_scripts) return;
+    const scripts = typeof currentDashboard.widget_scripts === 'string'
+      ? currentDashboard.widget_scripts
+      : JSON.stringify(currentDashboard.widget_scripts);
+    const matches = [...scripts.matchAll(/ctx\.env\(\s*['"]([^'"]+)['"]\s*\)/g)].map((m) => m[1]);
+    if (matches.length > 0) setSelectedVaultKeys(new Set(matches));
+  }, [currentDashboard?.widget_scripts]);
+
+  // Agentic auto-run: when dashboard loads with widget_scripts and no live data yet,
+  // silently resolve vault keys and dispatch runDashboard without any user action.
+  useEffect(() => {
+    if (!currentDashboard?.widget_scripts) return;
+    const scriptsStr = typeof currentDashboard.widget_scripts === 'string'
+      ? currentDashboard.widget_scripts
+      : JSON.stringify(currentDashboard.widget_scripts);
+    if (!scriptsStr || scriptsStr === '{}' || scriptsStr === 'null') return;
+    if (Object.keys(widgetData).length > 0) return; // already populated
+    if (runLoading) return;
+    if (autoRanRef.current === id) return; // already triggered for this dashboard
+    autoRanRef.current = id;
+
+    const requiredKeys = [
+      ...new Set(
+        [...scriptsStr.matchAll(/ctx\.env\(\s*['"]([^'"]+)['"]\s*\)/g)].map((m) => m[1])
+      ),
+    ];
+
+    const autoRun = async () => {
+      const envVars = {};
+      if (requiredKeys.length > 0) {
+        const entries = await Promise.all(
+          requiredKeys.map(async (key) => {
+            try {
+              const res = await getVaultValue(key);
+              return [key, res?.data?.data?.value ?? ''];
+            } catch {
+              return [key, ''];
+            }
+          })
+        );
+        entries.forEach(([k, v]) => { if (v) envVars[k] = v; });
+      }
+      dispatch(runDashboard({
+        id,
+        credentials: {
+          ...DEFAULT_CREDS,
+          ...(Object.keys(envVars).length > 0 ? { env_vars: envVars } : {}),
+        },
+      }));
+    };
+
+    autoRun();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentDashboard?.widget_scripts, id]);
+
+  const handleRun = async () => {
     setConnectOpen(false);
+    const payload = { ...creds, port: Number(creds.port) };
+
+    // Resolve selected vault variable values in parallel, then dispatch
+    if (selectedVaultKeys.size > 0) {
+      const entries = await Promise.all(
+        [...selectedVaultKeys].map(async (key) => {
+          try {
+            const res = await getVaultValue(key);
+            const val = res?.data?.data?.value ?? '';
+            return [key, val];
+          } catch {
+            return [key, ''];
+          }
+        })
+      );
+      const envVarsMap = Object.fromEntries(entries.filter(([, v]) => v !== ''));
+      if (Object.keys(envVarsMap).length > 0) payload.env_vars = envVarsMap;
+    }
+
+    dispatch(runDashboard({ id, credentials: payload }));
   };
 
   const handleRegenerated = (newConfig) => {
@@ -381,18 +466,17 @@ const PulseDashboard = () => {
               <Pencil className="h-3.5 w-3.5 sm:mr-1.5" />
               <span className="hidden sm:inline">Edit</span>
             </Button>
-            {Object.keys(widgetData).length > 0 && (
-              <Button variant="outline" size="sm" className="h-8" onClick={() => setConnectOpen(true)}>
-                <RefreshCw className="h-3.5 w-3.5 sm:mr-1.5" />
-                <span className="hidden sm:inline">Refresh</span>
-              </Button>
-            )}
-            {hasSQLQueries && (
-              <Button size="sm" className="h-8" onClick={() => setConnectOpen(true)}>
-                <Database className="h-3.5 w-3.5 sm:mr-1.5" />
-                <span className="hidden sm:inline">Connect &amp; Run</span>
-              </Button>
-            )}
+            <Button
+              size="sm"
+              className="h-8"
+              onClick={() => setConnectOpen(true)}
+              disabled={runLoading}
+            >
+              {runLoading
+                ? <Loader2 className="h-3.5 w-3.5 animate-spin sm:mr-1.5" />
+                : <RefreshCw className="h-3.5 w-3.5 sm:mr-1.5" />}
+              <span className="hidden sm:inline">{Object.keys(widgetData).length > 0 ? 'Refresh' : 'Run'}</span>
+            </Button>
           </div>
         </div>
 
@@ -427,48 +511,142 @@ const PulseDashboard = () => {
         </div>
       )}
 
-      {/* Connect & Run dialog */}
+      {/* Run dialog — env vars + optional SQL creds */}
       <Dialog open={connectOpen} onOpenChange={setConnectOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>Connect Data Source</DialogTitle></DialogHeader>
-          <div className="grid gap-3 py-2 text-sm">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1">
-                <Label>Type</Label>
-                <select className="border rounded px-2 py-1 text-sm bg-background"
-                  value={creds.source_type} onChange={(e) => setCreds((c) => ({ ...c, source_type: e.target.value }))}>
-                  <option value="postgres">PostgreSQL</option>
-                </select>
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label>Port</Label>
-                <Input type="number" value={creds.port} onChange={(e) => setCreds((c) => ({ ...c, port: e.target.value }))} />
-              </div>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Run Dashboard</DialogTitle>
+            <p className="text-xs text-muted-foreground pt-1">
+              Inject Vault secrets into widget scripts. Values are used only for this request and never stored.
+            </p>
+          </DialogHeader>
+
+          <div className="grid gap-4 py-2 text-sm max-h-[60vh] overflow-y-auto pr-1">
+            {/* ── Vault variables ── */}
+            <div className="space-y-2">
+              {(() => {
+                // Keys detected from scripts (required)
+                const scriptKeys = currentDashboard?.widget_scripts
+                  ? [...JSON.stringify(currentDashboard.widget_scripts)
+                      .matchAll(/ctx\.env\(\s*['"]([^'"]+)['"]\s*\)/g)]
+                      .map((m) => m[1])
+                  : [];
+                const requiredKeys = new Set(scriptKeys);
+
+                const vaultKeys = vaults.map((v) => v.key ?? v.name ?? v);
+                // Keys needed by scripts but missing from vault
+                const missingKeys = [...requiredKeys].filter((k) => !vaultKeys.includes(k));
+
+                return (
+                  <>
+                    {requiredKeys.size > 0 && (
+                      <div className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+                        <span className="font-semibold">Scripts require:</span>{' '}
+                        {[...requiredKeys].map((k) => (
+                          <code key={k} className="bg-amber-500/10 px-1 rounded mr-1">{k}</code>
+                        ))}
+                        {missingKeys.length > 0 && (
+                          <span className="block mt-1 text-destructive">
+                            Not in Vault: {missingKeys.join(', ')} — <Link to="/settings/vault" className="underline">add it</Link>
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Select Vault Variables to Inject
+                    </Label>
+
+                    {vaults.length === 0 ? (
+                      <p className="text-xs text-muted-foreground italic">
+                        No vault variables found.{' '}
+                        <Link to="/settings/vault" className="underline text-primary">Add one in Settings → Vault</Link>
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-1">
+                        {vaults.map((v) => {
+                          const key = v.key ?? v.name ?? v;
+                          const selected = selectedVaultKeys.has(key);
+                          const required = requiredKeys.has(key);
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() => setSelectedVaultKeys((prev) => {
+                                const next = new Set(prev);
+                                selected ? next.delete(key) : next.add(key);
+                                return next;
+                              })}
+                              className={cn(
+                                'flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs text-left transition-colors',
+                                selected
+                                  ? 'border-primary bg-primary/10 text-primary'
+                                  : 'border-border bg-muted/30 text-foreground hover:bg-muted/60'
+                              )}
+                            >
+                              <span className={cn('h-2 w-2 rounded-full shrink-0', selected ? 'bg-primary' : 'bg-muted-foreground/30')} />
+                              <span className="font-mono truncate">{key}</span>
+                              {required && <span className="ml-auto text-[9px] text-amber-600 font-semibold shrink-0">required</span>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
-            <div className="flex flex-col gap-1">
-              <Label>Host</Label>
-              <Input placeholder="db.example.com" value={creds.host} onChange={(e) => setCreds((c) => ({ ...c, host: e.target.value }))} />
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label>Database</Label>
-              <Input value={creds.database} onChange={(e) => setCreds((c) => ({ ...c, database: e.target.value }))} />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1">
-                <Label>Username</Label>
-                <Input value={creds.username} onChange={(e) => setCreds((c) => ({ ...c, username: e.target.value }))} />
+
+            {/* ── SQL Database (optional) ── */}
+            {hasSQLQueries && (
+              <div className="space-y-2 border-t pt-4">
+                <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  SQL Database (required for this dashboard)
+                </Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex flex-col gap-1">
+                    <Label className="text-xs">Type</Label>
+                    <select className="border rounded px-2 py-1 text-xs bg-background"
+                      value={creds.source_type} onChange={(e) => setCreds((c) => ({ ...c, source_type: e.target.value }))}>
+                      <option value="postgres">PostgreSQL</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Label className="text-xs">Port</Label>
+                    <Input className="h-7 text-xs" type="number" value={creds.port}
+                      onChange={(e) => setCreds((c) => ({ ...c, port: e.target.value }))} />
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label className="text-xs">Host</Label>
+                  <Input className="h-7 text-xs" placeholder="db.example.com" value={creds.host}
+                    onChange={(e) => setCreds((c) => ({ ...c, host: e.target.value }))} />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label className="text-xs">Database</Label>
+                  <Input className="h-7 text-xs" value={creds.database}
+                    onChange={(e) => setCreds((c) => ({ ...c, database: e.target.value }))} />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex flex-col gap-1">
+                    <Label className="text-xs">Username</Label>
+                    <Input className="h-7 text-xs" value={creds.username}
+                      onChange={(e) => setCreds((c) => ({ ...c, username: e.target.value }))} />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Label className="text-xs">Password</Label>
+                    <Input className="h-7 text-xs" type="password" value={creds.password}
+                      onChange={(e) => setCreds((c) => ({ ...c, password: e.target.value }))} />
+                  </div>
+                </div>
               </div>
-              <div className="flex flex-col gap-1">
-                <Label>Password</Label>
-                <Input type="password" value={creds.password} onChange={(e) => setCreds((c) => ({ ...c, password: e.target.value }))} />
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground">Credentials are used only for this request and are never stored.</p>
+            )}
           </div>
+
           <DialogFooter>
             <Button variant="outline" onClick={() => setConnectOpen(false)}>Cancel</Button>
-            <Button onClick={handleRun} disabled={runLoading || !creds.host || !creds.database}>
-              {runLoading ? <><Loader2 className="h-4 w-4 mr-1 animate-spin" />Running…</> : 'Run Queries'}
+            <Button onClick={handleRun} disabled={runLoading || (hasSQLQueries && (!creds.host || !creds.database))}>
+              {runLoading ? <><Loader2 className="h-4 w-4 mr-1 animate-spin" />Running…</> : 'Run Dashboard'}
             </Button>
           </DialogFooter>
         </DialogContent>

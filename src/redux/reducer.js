@@ -17,6 +17,9 @@ import creditNoteReducer from './slices/creditNoteSlice';
 import reportReducer from './slices/reportSlice';
 import createAgentReducer from './slices/createAgentSlice';
 import pulseDashboardReducer from './slices/pulseDashboardSlice';
+import pulseIDEReducer from './slices/pulseIDESlice';
+import pulseAppsReducer from './slices/pulseAppsSlice';
+import queryReducer from './slices/querySlice';
 
 const rootReducer = combineReducers({
   auth: authReducer,
@@ -35,6 +38,9 @@ const rootReducer = combineReducers({
   report: reportReducer,
   createAgent: createAgentReducer,
   pulse: pulseDashboardReducer,
+  pulseIDE: pulseIDEReducer,
+  pulseApps: pulseAppsReducer,
+  query: queryReducer,
 });
 
 export default rootReducer;

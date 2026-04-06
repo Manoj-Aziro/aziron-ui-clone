@@ -17,6 +17,8 @@ export const setApiClientStore = (store) => {
 
 const getStore = () => _store;
 
+export const getAuthToken = () => getStore()?.getState()?.auth?.token ?? null;
+
 const redirectToLogin = () => {
   if (typeof window === 'undefined') {
     return;

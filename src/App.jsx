@@ -33,6 +33,16 @@ const PulseHomePage = lazy(() => import('@/pages/pulse/PulseHome'));
 const PulseBuilderPage = lazy(() => import('@/pages/pulse/PulseBuilder'));
 const PulseDashboardPage = lazy(() => import('@/pages/pulse/PulseDashboard'));
 
+// Pulse App — Dynamic Application Factory
+const PulseAppsPage = lazy(() => import('@/pages/pulse/PulseApps'));
+const PulseAppViewPage = lazy(() => import('@/pages/pulse/PulseAppView'));
+const PulseAppGeneratePage = lazy(() => import('@/pages/pulse/PulseAppGenerate'));
+const BuildCanvasPage = lazy(() => import('@/pages/pulse/BuildCanvas'));
+
+// Pulse IDE — workspace management and full-screen VS Code
+const WorkspaceIDEPage = lazy(() => import('@/pages/WorkspaceIDE'));
+const AzironQueryPage = lazy(() => import('@/pages/AzironQuery'));
+
 // Invoice Management Pages (Admin Only)
 const InvoiceDashboard = lazy(() => import('@/pages/invoice/Dashboard'));
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
@@ -202,9 +212,16 @@ function App() {
                   element={<SettingsPage />}
                 />
                 <Route path="workspace" element={<WorkspacePage />} />
+                <Route path="workspace/:pulseId" element={<WorkspaceIDEPage />} />
                 <Route path="pulse" element={<PulseHomePage />} />
                 <Route path="pulse/new" element={<PulseBuilderPage />} />
                 <Route path="pulse/:id" element={<PulseDashboardPage />} />
+                <Route path="pulse-apps" element={<PulseAppsPage />} />
+                <Route path="pulse-apps/generate" element={<PulseAppGeneratePage />} />
+                <Route path="pulse-apps/:id" element={<PulseAppViewPage />} />
+                <Route path="pulse-apps/build" element={<BuildCanvasPage />} />
+                <Route path="pulse-apps/build/:id" element={<BuildCanvasPage />} />
+                <Route path="aziron-query" element={<AzironQueryPage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Route>

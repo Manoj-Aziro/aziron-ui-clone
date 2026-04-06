@@ -12,15 +12,17 @@ import { AlertCircle, RefreshCw, Info } from 'lucide-react';
  * PulseIDE Component
  * Embeds VS Code (code-server) in an iframe with bidirectional communication
  *
- * Authentication: Uses JWT token as code-server password
- * The JWT token is passed to the pod during provisioning and set as PASSWORD env var
- *
  * @param {Object} props
  * @param {string} props.pulseId - Unique pulse/pod identifier
+ * @param {boolean} [props.proxyMode] - When true, route through main Aziron server (/api/v1/ide/ws/*)
+ *                                      instead of calling aziron-pulse directly.
+ * @param {number} [props.nodePort] - When provided, load iframe directly from pod NodePort.
+ *                                    This avoids the sub-path proxy issue since code-server
+ *                                    serves all assets from root. Requires VITE_K8S_NODE_IP.
  * @param {Function} props.onFileOpened - Callback when file is opened in VS Code
  * @param {Function} props.onError - Callback when error occurs
  */
-export function PulseIDE({ pulseId, onFileOpened, onError }) {
+export function PulseIDE({ pulseId, proxyMode, nodePort, onFileOpened, onError }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeFile, setActiveFile] = useState(null);
@@ -32,16 +34,40 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
   const unsubscribersRef = useRef([]);
   const { token } = useAuth(); // Get JWT token from auth context
 
-  // Build iframe URL through aziron-pulse proxy with JWT token
+  // Build iframe URL.
+  // Priority 1: nodePort provided → load directly from pod's NodePort (no sub-path issues)
+  // Priority 2: proxyMode=true → route through main Aziron server (/api/v1/ide/ws/{id}/)
+  // Priority 3: fallback → aziron-pulse directly (VITE_PULSE_BASE_URL)
+  const backendBaseUrl = import.meta.env.VITE_BACKEND_BASE_URL || window.location.origin;
   const pulseBaseUrl = import.meta.env.VITE_PULSE_BASE_URL || 'http://localhost:8081';
-  const iframeUrl = token
-    ? `${pulseBaseUrl}/pulse/${pulseId}/?token=${encodeURIComponent(token)}`
-    : `${pulseBaseUrl}/pulse/${pulseId}/`;
+  const k8sNodeIP = import.meta.env.VITE_K8S_NODE_IP;
+
+  let iframeUrl;
+  let iframeBase;
+
+  if (nodePort && k8sNodeIP) {
+    // Direct NodePort: code-server serves at root, all assets load correctly
+    iframeBase = `http://${k8sNodeIP}:${nodePort}`;
+    iframeUrl = `${iframeBase}/`;
+  } else if (proxyMode) {
+    iframeBase = backendBaseUrl;
+    const iframePath = `/api/v1/ide/ws/${pulseId}/`;
+    iframeUrl = token
+      ? `${iframeBase}${iframePath}?token=${encodeURIComponent(token)}`
+      : `${iframeBase}${iframePath}`;
+  } else {
+    iframeBase = pulseBaseUrl;
+    const iframePath = `/pulse/${pulseId}/`;
+    iframeUrl = token
+      ? `${iframeBase}${iframePath}?token=${encodeURIComponent(token)}`
+      : `${iframeBase}${iframePath}`;
+  }
+
   const pulseOrigin = (() => {
     try {
-      return new URL(pulseBaseUrl).origin;
+      return new URL(iframeBase).origin;
     } catch {
-      return pulseBaseUrl;
+      return iframeBase;
     }
   })();
 
@@ -79,7 +105,18 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
         messengerRef.current = messenger;
 
         // postMessage targetOrigin must be a normalized origin, not a full URL with path.
-        messenger.init(iframeRef.current, pulseOrigin);
+        // When using NodePort direct URL the iframe is cross-origin; messenger init may
+        // fail — that's OK, VS Code still loads, postMessage integration is just disabled.
+        try {
+          messenger.init(iframeRef.current, pulseOrigin);
+        } catch (messengerErr) {
+          if (import.meta.env.DEV) {
+            console.warn('[PulseIDE] Messenger unavailable (cross-origin):', messengerErr.message);
+          }
+          // Don't propagate — iframe is still usable without postMessage
+          setLoading(false);
+          return;
+        }
 
         // Subscribe to VS Code events
         const unsubscribers = [];
@@ -299,6 +336,8 @@ export function PulseIDE({ pulseId, onFileOpened, onError }) {
 
 PulseIDE.propTypes = {
   pulseId: PropTypes.string.isRequired,
+  proxyMode: PropTypes.bool,
+  nodePort: PropTypes.number,
   onFileOpened: PropTypes.func,
   onError: PropTypes.func,
 };

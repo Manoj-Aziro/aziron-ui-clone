@@ -22,6 +22,8 @@ const ACTION_LABELS = {
   dashboard_designing:      'Designing layout',
   dashboard_generating:     'Generating dashboard',
   layout_finalizing:        'Layout finalised',
+  scripts_generating:       'Generating data scripts',
+  scripts_ready:            'Data scripts ready',
   config_validating:        'Validating configuration',
   dashboard_saving:         'Saving dashboard',
   dashboard_created:        'Dashboard created',

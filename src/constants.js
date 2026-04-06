@@ -156,6 +156,25 @@ export const API_ENDPOINTS = {
     RUN: (id) => `/api/v1/pulse/dashboards/${id}/run`,
     VISUAL_QA: (id) => `/api/v1/pulse/dashboards/${id}/visual-qa`,
   },
+  PULSE_APPS: {
+    GENERATE:           '/api/v1/pulse/apps',
+    LIST:               '/api/v1/pulse/apps',
+    GET:                (id) => `/api/v1/pulse/apps/${id}`,
+    VERSIONS:           (id) => `/api/v1/pulse/apps/${id}/versions`,
+    DATA:               (id, sourceId) => `/api/v1/pulse/apps/${id}/data/${sourceId}`,
+    DELETE:             (id) => `/api/v1/pulse/apps/${id}`,
+    PREVIEW_SCREENSHOT: (id) => `/api/v1/pulse/apps/${id}/preview-screenshot`,
+    VERSION:            (id, v) => `/api/v1/pulse/apps/${id}/versions/${v}`,
+    VERSION_RESTORE:    (id, v) => `/api/v1/pulse/apps/${id}/versions/${v}/restore`,
+    REFINE:             (id) => `/api/v1/pulse/apps/${id}/refine`,
+  },
+  IDE: {
+    PROVISION: '/api/v1/ide/provision',
+    POD: (id) => `/api/v1/ide/provision/${id}`,
+    ACTIVITIES: (id) => `/api/v1/ide/provision/${id}/activities`,
+    // code-server proxy path (used as iframe src when proxyMode=true)
+    WS: (id) => `/api/v1/ide/ws/${id}`,
+  },
 };
 
 const CURRENCY_METADATA = {
