@@ -52,7 +52,7 @@ export function NavUser({ user }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent
             className="w-[--radix-dropdown-menu-trigger-width] min-w-56 rounded-lg"
-            side="right"
+            side={isMobile ? 'bottom' : 'right'}
             align="end"
             sideOffset={4}
           >
