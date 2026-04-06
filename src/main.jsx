@@ -2,6 +2,10 @@ import { registerSW } from 'virtual:pwa-register';
 import { ThemeProvider } from '@/components/theme-provider';
 import { setApiClientStore } from '@/lib/apiClient';
 import { getAppReleaseInfo } from '@/utils/appVersion';
+import {
+  installChunkLoadRecoveryListeners,
+  stripChunkRecoverySearchParam,
+} from '@/utils/chunkLoadRecovery';
 import { QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
@@ -13,10 +17,6 @@ import store from './redux/store';
 import { queryClient } from './lib/queryUtils';
 import './i18n/config'; // Initialize i18n
 
-if (import.meta.env.PROD) {
-  registerSW({ immediate: true });
-}
-
 setApiClientStore(store);
 
 const releaseInfo = getAppReleaseInfo();
@@ -25,7 +25,14 @@ console.info(
 );
 if (typeof window !== 'undefined') {
   window.__AZIRON_RELEASE__ = releaseInfo;
+  stripChunkRecoverySearchParam();
+  installChunkLoadRecoveryListeners();
 }
+
+if (import.meta.env.PROD) {
+  registerSW({ immediate: true });
+}
+
 if (import.meta.env?.VITE_ENV?.includes('prod')) {
   setupTelemetry().catch((error) => {
     console.error('Error setting up telemetry:', error);

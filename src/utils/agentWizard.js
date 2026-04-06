@@ -114,16 +114,21 @@ export function validateGeneral(values, t = (key) => key) {
   if (!values?.name?.trim()) errors.name = t('agent-validation:agentNameRequired');
   else if (values.name.trim().length < 3) errors.name = t('agent-validation:agentNameMinLength');
 
-  if (!values?.description?.trim())
+  if (!values?.description?.trim()) {
     errors.description = t('agent-validation:descriptionRequired');
+  }
 
-  if (!values?.systemPrompt?.trim()) errors.systemPrompt = t('agent-validation:systemPromptRequired');
+  if (!values?.systemPrompt?.trim()) {
+    errors.systemPrompt = t('agent-validation:systemPromptRequired');
+  }
 
   if (!values?.llmProvider) errors.llmProvider = t('agent-validation:llmProviderRequired');
   if (!values?.llmModel) errors.llmModel = t('agent-validation:llmModelRequired');
 
   const providerNeedsToken = ['anthropic', 'openai'].includes(values.llmProvider);
-  if (providerNeedsToken && !values.llmApiToken) errors.llmApiToken = t('agent-validation:llmApiTokenRequired');
+  if (providerNeedsToken && !values.llmApiToken) {
+    errors.llmApiToken = t('agent-validation:llmApiTokenRequired');
+  }
 
   // Validate quick prompts - only validate non-empty prompts
   if (values?.quickPrompts && values.quickPrompts.length > 0) {
@@ -212,33 +217,61 @@ export function buildAgentPayload(state, toolsCat = {}) {
   return payload;
 }
 
+export function buildAgentUpdatePayload(state, initialState = null) {
+  const agentDetails = state?.['agent-details'] || {};
+  const initialAgentDetails = initialState?.['agent-details'] || {};
+
+  const payload = {
+    name: agentDetails.name?.trim() || '',
+    description: agentDetails.description?.trim() || '',
+    provider: agentDetails.llmProvider || '',
+    model: agentDetails.llmModel || '',
+    config: {
+      system_prompt: agentDetails.systemPrompt || '',
+      vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
+      is_rag: agentDetails.isRag ?? false,
+      quick_prompts: agentDetails.quickPrompts || [],
+    },
+  };
+
+  if (agentDetails.llmApiToken && agentDetails.llmApiToken !== initialAgentDetails.llmApiToken) {
+    payload.api_token = agentDetails.llmApiToken;
+  }
+
+  return payload;
+}
+
 /* ----------------------------------------------
    Map API → Wizard State
 ---------------------------------------------- */
 export function mapApiToWizardState(agent) {
+  const provider = agent.provider || '';
+  const config = agent.config || {};
+  const providerNeedsToken = ['anthropic', 'openai'].includes(provider);
+  const vectorDbIds = agent.database_ids || (agent.database_id ? [agent.database_id] : []);
+
   return {
     'agent-details': {
       name: agent.name || '',
       description: agent.description || '',
-      systemPrompt: agent.config?.system_prompt || '',
-      llmProvider: agent.provider || '',
+      systemPrompt: config.system_prompt || '',
+      llmProvider: provider,
       llmModel: agent.model || '',
-      llmApiToken:
-        agent.api_token || agent.provider !== 'openai' ? 'anthropic-token-1' : 'openai-token-1',
-      vectorSearchEnabled: agent.vector_search_enabled ?? false,
-      isRag: agent.is_rag ?? false,
+      llmApiToken: agent.api_token || (providerNeedsToken ? `${provider}-token-1` : ''),
+      vectorSearchEnabled: config.vector_search_enabled ?? agent.vector_search_enabled ?? false,
+      isRag: config.is_rag ?? agent.is_rag ?? false,
       category: agent.category || 'recruitment',
       useCase: agent.use_case || 'cv_processing',
-      quickPrompts: agent.config?.quick_prompts || [],
+      quickPrompts: config.quick_prompts || [],
     },
     tools: {
       categoryConfigurations: agent.category_configurations || {},
     },
     vector: {
-      enableKnowledge: Boolean(agent.database_ids?.length || agent.database_id),
-      primaryDataSource: agent.database_ids?.length || agent.database_id ? 'vector' : 'none',
+      enableKnowledge: Boolean(vectorDbIds.length),
+      primaryDataSource: vectorDbIds.length ? 'vector' : 'none',
       knowledgeNotes: agent.knowledgeNotes || '',
-      vectorDbIds: agent.database_ids || (agent.database_id ? [agent.database_id] : []),
+      vectorDbIds,
       collectionIds: agent.vectordb_collections || [],
       databaseHasCollections: Boolean(agent.vectordb_collections?.length),
     },

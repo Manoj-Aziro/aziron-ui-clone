@@ -12,6 +12,7 @@ import {
   validateGeneral,
   validateVectorDatabase,
   buildAgentPayload,
+  buildAgentUpdatePayload,
   mapApiToWizardState,
   wizardReducer,
 } from '../agentWizard';
@@ -401,6 +402,52 @@ describe('agentWizard', () => {
     });
   });
 
+  describe('buildAgentUpdatePayload', () => {
+    const initialState = {
+      'agent-details': {
+        name: 'Existing Agent',
+        description: 'Existing description',
+        systemPrompt: 'Existing system prompt',
+        llmProvider: 'openai',
+        llmModel: 'gpt-4',
+        llmApiToken: 'openai-token-1',
+        vectorSearchEnabled: true,
+        isRag: true,
+        quickPrompts: [{ label: 'Before', prompt: 'Before prompt' }],
+      },
+    };
+
+    it('should build a details-only update payload', () => {
+      const payload = buildAgentUpdatePayload(initialState, initialState);
+
+      expect(payload).toEqual({
+        name: 'Existing Agent',
+        description: 'Existing description',
+        provider: 'openai',
+        model: 'gpt-4',
+        config: {
+          system_prompt: 'Existing system prompt',
+          vector_search_enabled: true,
+          is_rag: true,
+          quick_prompts: [{ label: 'Before', prompt: 'Before prompt' }],
+        },
+      });
+    });
+
+    it('should include api_token only when it changes during edit', () => {
+      const nextState = {
+        'agent-details': {
+          ...initialState['agent-details'],
+          llmApiToken: 'openai-token-2',
+        },
+      };
+
+      const payload = buildAgentUpdatePayload(nextState, initialState);
+
+      expect(payload.api_token).toBe('openai-token-2');
+    });
+  });
+
   describe('mapApiToWizardState', () => {
     const apiAgent = {
       name: 'API Agent',
@@ -434,6 +481,7 @@ describe('agentWizard', () => {
       expect(wizardState['agent-details'].llmProvider).toBe('openai');
       expect(wizardState['agent-details'].llmModel).toBe('gpt-4');
       expect(wizardState['agent-details'].vectorSearchEnabled).toBe(true);
+      expect(wizardState['agent-details'].isRag).toBe(false);
       expect(wizardState['agent-details'].quickPrompts).toEqual([
         { label: 'Q1', prompt: 'Prompt 1' },
       ]);

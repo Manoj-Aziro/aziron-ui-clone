@@ -2,17 +2,28 @@ import {
   initialWizardState,
   wizardReducer,
   mapApiToWizardState,
+  buildAgentUpdatePayload,
   WIZARD_STEPS,
 } from '@/utils/agentWizard';
 
 import { StepHeader } from '@/components/form-wizard/StepHeader';
 import { StepNavigator } from '@/components/form-wizard/StepNavigator';
 
-import { getAgent } from '@/services/apiService';
-import { createContext, useReducer, useState, useCallback, useEffect, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { getAgent, updateAgent } from '@/services/apiService';
+import {
+  createContext,
+  useReducer,
+  useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from 'react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { queryClient } from '@/lib/queryUtils';
+import { AGNTS_KEY } from '@/constants/agents-constants';
 
 const EditAgentWizardContext = createContext(null);
 
@@ -20,6 +31,9 @@ export default function EditAgent() {
   const { t } = useTranslation(['agents', 'agent-wizard', 'agent-validation']);
   const navigate = useNavigate();
   const { agentId } = useParams();
+  const [searchParams] = useSearchParams();
+  const backPath = searchParams.get('back') || '/agents';
+  const initialStateRef = useRef(initialWizardState);
 
   // 🔥 Keep original naming convention
   const [state, dispatch] = useReducer(wizardReducer, initialWizardState);
@@ -29,16 +43,18 @@ export default function EditAgent() {
   const [isLoading, setIsLoading] = useState(true);
 
   const currentStep = WIZARD_STEPS[currentStepIndex];
-  const currentValues = state[currentStep.id] || {};
+  const currentValues = useMemo(() => state[currentStep.id] || {}, [currentStep.id, state]);
 
   /* 🔥 Load Agent Data */
   useEffect(() => {
     async function loadAgent() {
       try {
         const { data } = await getAgent(agentId);
+        const mappedState = mapApiToWizardState(data);
+        initialStateRef.current = mappedState;
         dispatch({
           type: 'SET_INITIAL_DATA',
-          payload: mapApiToWizardState(data),
+          payload: mappedState,
         });
       } catch {
         toast.error(t('agents:loadAgentError'));
@@ -47,7 +63,7 @@ export default function EditAgent() {
       }
     }
     loadAgent();
-  }, [agentId]);
+  }, [agentId, t]);
 
   /* 🔥 Memoized validation (same as CreateAgent refactor) */
   const currentErrors = useMemo(() => {
@@ -58,7 +74,7 @@ export default function EditAgent() {
       console.error('Validation error:', err);
       return {};
     }
-  }, [currentStepIndex, currentValues, t]);
+  }, [currentStep, currentValues, t]);
 
   const isCurrentValid = Object.keys(currentErrors).length === 0;
   const isFinalStep = currentStepIndex === WIZARD_STEPS.length - 1;
@@ -118,10 +134,12 @@ export default function EditAgent() {
 
     setIsLoading(true);
     try {
-      // const payload = buildAgentPayload(state);
+      const payload = buildAgentUpdatePayload(state, initialStateRef.current);
 
+      await updateAgent(agentId, payload);
+      queryClient.invalidateQueries({ queryKey: [AGNTS_KEY], refetchType: 'all' });
       toast.success(t('agents:editSuccess'));
-      navigate(`/agents`);
+      navigate(backPath);
     } catch (error) {
       const errorMessage =
         error?.response?.data?.message ||
@@ -132,7 +150,7 @@ export default function EditAgent() {
     } finally {
       setIsLoading(false);
     }
-  }, [setIsLoading, moveToStep, navigate, state]);
+  }, [agentId, backPath, isLoading, moveToStep, navigate, state, t]);
 
   const handleNext = useCallback(async () => {
     setAttemptedSteps((prev) => ({ ...prev, [currentStep.id]: true }));
@@ -145,15 +163,7 @@ export default function EditAgent() {
     }
 
     moveToStep(currentStepIndex + 1);
-  }, [
-    currentStep.id,
-    currentStepIndex,
-    moveToStep,
-    isCurrentValid,
-    isFinalStep,
-    handleFinish,
-    shouldEnforceValidation,
-  ]);
+  }, [currentStep, currentStepIndex, moveToStep, isCurrentValid, isFinalStep, handleFinish]);
 
   const providerValue = useMemo(
     () => ({

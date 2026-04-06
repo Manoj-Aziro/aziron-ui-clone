@@ -6,6 +6,7 @@ import { Toaster } from 'sonner';
 import { useAuth, isFinanceUser, isStakeholdersUser } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
+import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
@@ -47,30 +48,8 @@ const CustomerRevenueReportPage = lazy(
 );
 const ProjectRevenueReportPage = lazy(() => import('@/pages/invoice/reports/ProjectRevenueReport'));
 
-const CHUNK_RELOAD_GUARD_KEY_PREFIX = 'aziron:chunk-reload-once';
-
-const isDynamicImportChunkError = (error) => {
-  const message = String(error?.message || '').toLowerCase();
-  return (
-    message.includes('failed to fetch dynamically imported module') ||
-    message.includes('chunkloaderror') ||
-    message.includes('loading chunk')
-  );
-};
-
 const handleGlobalAppError = (error) => {
-  if (typeof window === 'undefined' || !isDynamicImportChunkError(error)) {
-    return;
-  }
-
-  const release = window.__AZIRON_RELEASE__?.release || 'unknown-release';
-  const guardKey = `${CHUNK_RELOAD_GUARD_KEY_PREFIX}:${release}`;
-  const hasReloaded = window.sessionStorage.getItem(guardKey) === '1';
-
-  if (!hasReloaded) {
-    window.sessionStorage.setItem(guardKey, '1');
-    window.location.reload();
-  }
+  void recoverFromChunkLoadError(error);
 };
 
 function RequireAuth() {
