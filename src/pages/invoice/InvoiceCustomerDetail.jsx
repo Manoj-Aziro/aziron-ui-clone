@@ -8,10 +8,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { fetchCustomer } from '@/redux/slices/customerSlice';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
+const hasDisplayValue = (value) => value !== null && value !== undefined && value !== '';
+
 const DetailField = ({ label, value }) => (
   <div>
     <p className="text-sm text-muted-foreground">{label}</p>
-    <p className="font-medium">{value || '-'}</p>
+    <p className="font-medium">{hasDisplayValue(value) ? value : '-'}</p>
   </div>
 );
 

@@ -9,10 +9,12 @@ import { fetchProject } from '@/redux/slices/projectSlice';
 import { fetchAllCustomers } from '@/redux/slices/customerSlice';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
+const hasDisplayValue = (value) => value !== null && value !== undefined && value !== '';
+
 const DetailField = ({ label, value }) => (
   <div>
     <p className="text-sm text-muted-foreground">{label}</p>
-    <p className="font-medium">{value || '-'}</p>
+    <p className="font-medium">{hasDisplayValue(value) ? value : '-'}</p>
   </div>
 );
 
@@ -100,7 +102,9 @@ export default function InvoiceProjectDetail() {
       </Button>
 
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{project?.name || 'Project Details'}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {project?.name || 'Project Details'}
+        </h1>
         <p className="text-sm text-muted-foreground">Read-only project details.</p>
       </div>
 
@@ -110,7 +114,10 @@ export default function InvoiceProjectDetail() {
         <div>
           <p className="text-sm text-muted-foreground">Customer</p>
           {customer?.id ? (
-            <Link className="font-medium text-primary hover:underline" to={`/invoice-customers/${customer.id}`}>
+            <Link
+              className="font-medium text-primary hover:underline"
+              to={`/invoice-customers/${customer.id}`}
+            >
               {customer.name}
             </Link>
           ) : (
@@ -119,9 +126,7 @@ export default function InvoiceProjectDetail() {
         </div>
         <DetailField
           label="Billing Type"
-          value={
-            project?.billing_type === 'time_and_material' ? 'Time & Material' : 'Fixed Price'
-          }
+          value={project?.billing_type === 'time_and_material' ? 'Time & Material' : 'Fixed Price'}
         />
         <DetailField label="Status" value={project?.status} />
         <DetailField label="Credit Period (Days)" value={project?.credit_period_days} />
