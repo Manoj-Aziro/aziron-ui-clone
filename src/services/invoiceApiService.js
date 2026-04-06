@@ -340,7 +340,7 @@ export const getReceivablesReport = async (params = {}) => {
     currency: params.currency || 'USD',
     customers: Array.isArray(params.customers) ? params.customers : [],
     billing_books: Array.isArray(params.billing_books) ? params.billing_books : [],
-    as_of_date: params.as_of_date,
+    as_on_date: params.as_on_date ?? params.as_of_date,
   };
   const response = await apiClient.post(API_ENDPOINTS.INVOICE.REPORTS_RECEIVABLES, payload);
   return response.data;
@@ -350,7 +350,7 @@ export const getReceivablesOverdueReport = async (params = {}) => {
   const payload = {
     customers: Array.isArray(params.customers) ? params.customers : [],
     billing_books: Array.isArray(params.billing_books) ? params.billing_books : [],
-    as_of_date: params.as_of_date,
+    as_on_date: params.as_on_date ?? params.as_of_date,
   };
 
   if (params.page != null) {

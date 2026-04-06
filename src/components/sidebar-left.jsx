@@ -491,7 +491,7 @@ export function SidebarLeft({ data, ...props }) {
                   <SidebarMenuButton className="h-auto py-2 -ml-2 px-2">
                     <User2 />
 
-                    {!isCollapsed && (
+                    {(!isCollapsed || sidebar?.isMobile) && (
                       <>
                         <div className="grid flex-1 text-left leading-tight">
                           <span className="truncate text-sm font-medium">{userName}</span>
