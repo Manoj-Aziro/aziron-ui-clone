@@ -350,7 +350,7 @@ export const getReceivablesOverdueReport = async (params = {}) => {
   const payload = {
     customers: Array.isArray(params.customers) ? params.customers : [],
     billing_books: Array.isArray(params.billing_books) ? params.billing_books : [],
-    as_on_date: params.as_on_date ?? params.as_of_date,
+    as_of_date: params.as_of_date,
   };
 
   if (params.page != null) {
