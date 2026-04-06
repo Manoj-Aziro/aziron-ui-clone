@@ -1,6 +1,6 @@
 import { Maximize2, Minimize2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Sidebar, SidebarHeader } from '@/components/ui/sidebar';
+import { Sidebar, SidebarHeader, useSidebar } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -47,6 +47,9 @@ export function SidebarRight({
   }, [selectedNode, onActiveTabChange]);
 
   const resolvedActiveTab = activeTab ?? internalTab;
+  const sidebar = useSidebar();
+  const isMobile = sidebar?.isMobile ?? false;
+
   return (
     <Sidebar
       collapsible="none"
@@ -97,7 +100,7 @@ export function SidebarRight({
         </SidebarHeader>
       )}
 
-      {floatingCloseIcon && showCloseButton && typeof onClose === 'function' && (
+      {floatingCloseIcon && showCloseButton && typeof onClose === 'function' && isMobile && (
         <Button
           variant="ghost"
           size="icon"

@@ -149,9 +149,7 @@ function RequireGuest() {
 
 function RequireFeature({ featureKey }) {
   const isProd = import.meta.env.VITE_ENV === ENV_VALUE;
-  console.log(isProd);
   const disabledFeatures = isProd ? DISABLE_FEATURES : [];
-  console.log(featureKey, disabledFeatures.includes(featureKey));
   if (featureKey && disabledFeatures.includes(featureKey)) {
     return <Navigate to="/dashboard" replace />;
   }
