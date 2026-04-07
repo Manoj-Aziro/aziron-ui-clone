@@ -1,11 +1,7 @@
-import { useEffect, useState } from 'react';
-import {
-  getNotificationVisualType,
-  NOTIFICATION_GROUP_ORDER,
-  NOTIFICATION_TYPE_STYLES,
-} from '@/components/notification/constants';
 import { NotificationItem } from '@/components/notification/item';
 import { NotificationTabs } from '@/components/notification/tabs';
+import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { cn } from '@/lib/utils';
 import {
   fetchNotifications,
   markAllRead,
@@ -15,9 +11,8 @@ import {
   selectTotalCount,
   selectUnreadCount,
 } from '@/redux/slices/notificationSlice';
-import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
-import { cn } from '@/lib/utils';
 import { ArrowRight, CheckCircle2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 const isUnreadNotification = (notification = {}) => {
@@ -57,12 +52,16 @@ export function NotificationPanel({ isOpen, onClose }) {
   const visibleUnreadCount = filteredNotifications.filter((notification) =>
     isUnreadNotification(notification)
   ).length;
-  const groupedNotifications = NOTIFICATION_GROUP_ORDER.map((type) => ({
-    type,
-    items: filteredNotifications.filter(
-      (notification) => getNotificationVisualType(notification) === type
-    ),
-  })).filter((group) => group.items.length > 0);
+
+  // Sort notifications by time (most recent first) for the 'all' tab
+  const sortedNotifications =
+    activeTab === 'all'
+      ? [...filteredNotifications].sort((a, b) => {
+          const timeA = new Date(a.created_at || a.createdAt || 0).getTime();
+          const timeB = new Date(b.created_at || b.createdAt || 0).getTime();
+          return timeB - timeA; // Descending order (newest first)
+        })
+      : filteredNotifications;
 
   const handleClose = () => {
     setSelectedId(null);
@@ -130,34 +129,14 @@ export function NotificationPanel({ isOpen, onClose }) {
           ) : filteredNotifications.length > 0 ? (
             <div className="divide-y divide-[#f1f5f9] dark:divide-[#334155]">
               {activeTab === 'all'
-                ? groupedNotifications.map((group) => {
-                    const config =
-                      NOTIFICATION_TYPE_STYLES[group.type] || NOTIFICATION_TYPE_STYLES.info;
-
-                    return (
-                      <div key={group.type}>
-                        <div className="flex items-center gap-2 bg-white px-5 py-2 dark:bg-[#1e293b]">
-                          <span
-                            className="text-xs font-bold uppercase tracking-[0.09em]"
-                            style={{ color: config.accent }}
-                          >
-                            {config.label}
-                          </span>
-                          <div className="h-px flex-1 bg-[#f1f5f9] dark:bg-[#334155]" />
-                        </div>
-                        <div>
-                          {group.items.map((notification) => (
-                            <NotificationItem
-                              key={notification.id}
-                              notification={notification}
-                              selected={selectedId === notification.id}
-                              onSelect={setSelectedId}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })
+                ? sortedNotifications.map((notification) => (
+                    <NotificationItem
+                      key={notification.id}
+                      notification={notification}
+                      selected={selectedId === notification.id}
+                      onSelect={setSelectedId}
+                    />
+                  ))
                 : filteredNotifications.map((notification) => (
                     <NotificationItem
                       key={notification.id}

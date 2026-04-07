@@ -1,12 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, BellOff } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 
-import {
-  getNotificationVisualType,
-  NOTIFICATION_GROUP_ORDER,
-  NOTIFICATION_TYPE_STYLES,
-} from '@/components/notification/constants';
 import { NotificationItem } from '@/components/notification/item';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import {
   fetchNotifications,
@@ -18,7 +14,6 @@ import {
   selectTotalCount,
   selectUnreadCount,
 } from '@/redux/slices/notificationSlice';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
 
 import { EMPTY_FILTERS } from './notification-section/constants';
 import { NotificationFilterChips } from './notification-section/NotificationFilterChips';
@@ -30,28 +25,6 @@ import {
   countActiveFilters,
   isUnreadNotification,
 } from './notification-section/utils';
-
-function NotificationGroupHeader({ type, count }) {
-  const styles = NOTIFICATION_TYPE_STYLES[type] || NOTIFICATION_TYPE_STYLES.info;
-
-  return (
-    <div className="mb-2 mt-5 flex items-center gap-3 first:mt-0">
-      <span
-        className="text-xs font-bold uppercase tracking-[0.08em]"
-        style={{ color: styles.accent }}
-      >
-        {styles.label}
-      </span>
-      <span
-        className="rounded-full px-1.5 py-[1px] text-xs font-bold"
-        style={{ color: styles.accent, backgroundColor: `${styles.accent}15` }}
-      >
-        {count}
-      </span>
-      <div className="h-px flex-1" style={{ backgroundColor: `${styles.accent}20` }} />
-    </div>
-  );
-}
 
 export default function NotificationSection() {
   const dispatch = useAppDispatch();
@@ -75,10 +48,15 @@ export default function NotificationSection() {
     () => applyNotificationTab(notifications, activeTab),
     [notifications, activeTab]
   );
-  const displayItems = useMemo(
-    () => applyNotificationFilters(tabItems, filters),
-    [tabItems, filters]
-  );
+  const displayItems = useMemo(() => {
+    const filtered = applyNotificationFilters(tabItems, filters);
+    // Sort by time (most recent first) for all views
+    return [...filtered].sort((a, b) => {
+      const timeA = new Date(a.created_at || a.createdAt || 0).getTime();
+      const timeB = new Date(b.created_at || b.createdAt || 0).getTime();
+      return timeB - timeA; // Descending order (newest first)
+    });
+  }, [tabItems, filters]);
   const activeFilterCount = countActiveFilters(filters);
   const unreadInView = displayItems.filter((notification) =>
     isUnreadNotification(notification)
@@ -162,32 +140,6 @@ export default function NotificationSection() {
               </p>
             </div>
           </div>
-        ) : activeTab === 'all' && activeFilterCount === 0 ? (
-          NOTIFICATION_GROUP_ORDER.map((type) => {
-            const group = displayItems.filter(
-              (notification) => getNotificationVisualType(notification) === type
-            );
-
-            if (group.length === 0) {
-              return null;
-            }
-
-            return (
-              <div key={type}>
-                <NotificationGroupHeader type={type} count={group.length} />
-                <div className="overflow-hidden rounded-[10px] border border-[#e2e8f0] bg-white dark:border-[#334155] dark:bg-[#1e293b]">
-                  {group.map((notification) => (
-                    <NotificationItem
-                      key={notification.id}
-                      notification={notification}
-                      selected={selectedId === notification.id}
-                      onSelect={setSelectedId}
-                    />
-                  ))}
-                </div>
-              </div>
-            );
-          })
         ) : (
           <div className="overflow-hidden rounded-[10px] border border-[#e2e8f0] bg-white dark:border-[#334155] dark:bg-[#1e293b]">
             {displayItems.map((notification) => (
