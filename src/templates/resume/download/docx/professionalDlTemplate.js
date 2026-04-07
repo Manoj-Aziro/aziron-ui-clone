@@ -10,7 +10,7 @@ import {
 } from 'docx';
 import PropTypes from 'prop-types';
 import { DOCUMENT_STYLE } from '@/constants';
-import aziroSymbol from '@/assets/png/aziroSymbol.png';
+import aziroSymbol from '@/assets/png/aziroSymbol.png?inline';
 
 /**
  * Professional DOCX Template (Download variant)
