@@ -48,7 +48,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -104,7 +103,6 @@ const PROJECT_DEFAULT_VALUES = {
   project_manager: '',
   team_size: '',
   priority: 'medium',
-  notes: '',
 };
 
 const toCodeToken = (value) =>
@@ -996,20 +994,6 @@ export default function Projects() {
                       <FormLabel>Project Manager</FormLabel>
                       <FormControl>
                         <Input {...field} placeholder="Project manager name" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="notes"
-                  render={({ field }) => (
-                    <FormItem className="col-span-2">
-                      <FormLabel>Notes</FormLabel>
-                      <FormControl>
-                        <Textarea {...field} rows={3} placeholder="Additional project notes" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
