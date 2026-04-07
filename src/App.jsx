@@ -6,6 +6,7 @@ import { Toaster } from 'sonner';
 import { useAuth, isFinanceUser, isStakeholdersUser } from '@/hooks/use-auth';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { PwaInstallPrompt } from '@/components/PwaInstallPrompt';
+import { ENV_VALUE, DISABLE_FEATURES } from '@/constants';
 
 const AppLayout = lazy(() =>
   import('@/components/app-layout').then((module) => ({ default: module.AppLayout }))
@@ -146,6 +147,16 @@ function RequireGuest() {
   return <Outlet />;
 }
 
+function RequireFeature({ featureKey }) {
+  const isProd = import.meta.env.VITE_ENV === ENV_VALUE;
+  const disabledFeatures = isProd ? DISABLE_FEATURES : [];
+  if (featureKey && disabledFeatures.includes(featureKey)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <Outlet />;
+}
+
 function AuthCallbackRedirect() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
@@ -157,20 +168,7 @@ function AuthCallbackRedirect() {
 
   return <Navigate to={`/login${location.search}`} replace />;
 }
-
-function getDisabledFeatures() {
-  return (import.meta.env.VITE_DISABLE_FEATURE || '')
-    .split(',')
-    .map((feature) => feature.trim())
-    .filter(Boolean);
-}
-function isFeatureEnabled(featureKey, disabledFeatures = getDisabledFeatures()) {
-  return !featureKey || !disabledFeatures.includes(featureKey);
-}
 function App() {
-  // Feature flags from environment (comma-separated string)
-  const disabledFeatures = getDisabledFeatures();
-  const isRouteEnabled = (featureKey) => isFeatureEnabled(featureKey, disabledFeatures);
   return (
     <ErrorBoundary
       onError={handleGlobalAppError}
@@ -205,11 +203,13 @@ function App() {
                 <Route path="flows" element={<FlowsPage />} />
                 <Route path="create-flow" element={<FlowsPage />} />
                 <Route path="flows/:flowId" element={<FlowsPage />} />
-                {isRouteEnabled('logs') && <Route path="logs" element={<LogsPage />} />}
+                <Route element={<RequireFeature featureKey="logs" />}>
+                  <Route path="logs" element={<LogsPage />} />
+                </Route>
                 <Route path="vaults" element={<VaultsPage />} />
-                {isRouteEnabled('connectors') && (
+                <Route element={<RequireFeature featureKey="connectors" />}>
                   <Route path="connectors" element={<ConnectorsPage />} />
-                )}
+                </Route>
                 <Route path="templates" element={<TemplatesPage />} />
                 <Route path="usage" element={<UsagePage />} />
                 <Route path="resources" element={<ResourcesPage />} />
@@ -221,9 +221,9 @@ function App() {
                   path="settings/:tabName/:tabAction/:tabSubAction"
                   element={<SettingsPage />}
                 />
-                {isRouteEnabled('workspace') && (
+                <Route element={<RequireFeature featureKey="workspace" />}>
                   <Route path="workspace" element={<WorkspacePage />} />
-                )}
+                </Route>
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Route>
