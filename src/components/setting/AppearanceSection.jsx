@@ -16,6 +16,7 @@ import {
 import { applyThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import LanguageSelector from './LanguageSelector';
+import { ENV_VALUE } from '@/constants';
 
 /* -------------------------------- */
 /* Tailwind Safe Class Maps         */
@@ -193,7 +194,7 @@ export default function AppearanceSection() {
     },
   ];
 
-  const showLanguageSelector = import.meta.env.VITE_ENV !== 'prod';
+  const showLanguageSelector = import.meta.env.VITE_ENV !== ENV_VALUE;
 
   return (
     <div className="space-y-6">
