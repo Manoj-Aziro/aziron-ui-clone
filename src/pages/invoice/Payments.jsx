@@ -70,7 +70,7 @@ export default function Payments() {
   const { customers } = useSelector((state) => state.customer);
   const { invoices } = useSelector((state) => state.invoice);
   const [sorting, setSorting] = useState([]);
-  const [showFilters, setShowFilters] = useState(false);
+  const [showFilters, setShowFilters] = useState(true);
   const {
     filters: localFilters,
     setFilter,

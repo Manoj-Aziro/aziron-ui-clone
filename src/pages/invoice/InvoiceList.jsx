@@ -192,7 +192,7 @@ export default function InvoiceList() {
   const { customers } = useSelector((state) => state.customer);
   const { projects } = useSelector((state) => state.project);
   const [sorting, setSorting] = useState([]);
-  const [showFilters, setShowFilters] = useState(false);
+  const [showFilters, setShowFilters] = useState(true);
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
   const [exportCsvLoading, setExportCsvLoading] = useState(false);
   const [invoiceSearch, setInvoiceSearch] = useState('');
