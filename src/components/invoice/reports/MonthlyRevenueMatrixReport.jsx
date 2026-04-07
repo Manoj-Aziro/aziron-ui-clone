@@ -1073,6 +1073,7 @@ export function MonthlyRevenueMatrixReport({
             <MonthSelect
               value={filters.start_month}
               onChange={(value) => setFilter('start_month', value)}
+              invalid={isMonthRangeInvalid}
             />
           </div>
 
@@ -1081,17 +1082,17 @@ export function MonthlyRevenueMatrixReport({
             <MonthSelect
               value={filters.end_month}
               onChange={(value) => setFilter('end_month', value)}
+              invalid={isMonthRangeInvalid}
             />
           </div>
+
+          {isMonthRangeInvalid ? (
+            <p className="col-span-full text-sm text-red-600">
+              {t('monthlyMatrix.invalidMonthRange')}
+            </p>
+          ) : null}
         </div>
       </InvoiceFilterCard>
-
-      {/* Month Range Validation Restriction */}
-      {isMonthRangeInvalid && (
-        <div className="mb-2 rounded border border-red-400 bg-red-50 px-4 py-2 text-red-800 text-sm">
-          {t('monthlyMatrix.invalidMonthRange')}
-        </div>
-      )}
 
       {reportError ? (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
