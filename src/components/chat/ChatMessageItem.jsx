@@ -174,8 +174,9 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                   };
 
                   return (
-                    <button
-                      type="button"
+                    <div
+                      role="button"
+                      tabIndex={0}
                       className="border rounded p-2 cursor-pointer hover:bg-accent/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                       key={`${message?.id ?? 'message'}-file-${index}`}
                       onClick={() => {
@@ -195,7 +196,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                       aria-label={`Open attachment ${fileAttachment.name || 'file'}`}
                     >
                       <FilePreviewThumbnail file={file} fileObj={fileObj} onRemove={null} />
-                    </button>
+                    </div>
                   );
                 })}
               </div>
