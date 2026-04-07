@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Plus, Edit, Check, X, Search, Download, Loader2 } from 'lucide-react';
+import { Plus, Edit, Search, Download, Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -489,12 +489,10 @@ export default function Projects() {
           <div className="flex items-center gap-1.5">
             {isGstApplicable ? (
               <>
-                <Check className="h-4 w-4 text-green-600" />
                 <span className="text-muted-foreground">{gstPercentage}%</span>
               </>
             ) : (
               <>
-                <X className="h-4 w-4 text-gray-400" />
                 <span className="text-muted-foreground">-</span>
               </>
             )}
