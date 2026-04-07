@@ -459,3 +459,15 @@ export const PROFILE_TABS = [
 
 export const VS_CODE_REDIRECT_DELAY_MS = 800;
 export const MS_OAUTH_STATE_STORAGE_KEY = 'ms_oauth_state';
+
+export const ENV_VALUE = 'prod';
+
+export const DISABLE_FEATURES = [
+  'api-keys',
+  'notification',
+  'integration',
+  'support',
+  'workspace',
+  'logs',
+  'connectors',
+];

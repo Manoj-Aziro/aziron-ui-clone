@@ -1,4 +1,4 @@
-import { DOCUMENT_FILE_TYPES, MB, MIME_TYPES_MAP } from '@/constants';
+import { DOCUMENT_FILE_TYPES, ENV_VALUE, MB, MIME_TYPES_MAP } from '@/constants';
 import DOMPurify from 'dompurify';
 import { toast } from 'sonner';
 
@@ -202,7 +202,7 @@ export const validateFile = (file, options = {}) => {
 
 export function logIfNotProd(genericMsg, errMsg) {
   let msg = genericMsg;
-  if (import.meta.env.VITE_ENV !== 'prod') {
+  if (import.meta.env.VITE_ENV !== ENV_VALUE) {
     msg = errMsg || 'No msg provided';
     console.error(msg);
   }

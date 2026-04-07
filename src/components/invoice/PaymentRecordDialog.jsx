@@ -43,6 +43,56 @@ const DEFAULT_PAYMENT_METHOD = 'Wire Transfer';
 const PAYMENT_METHODS = ['Wire Transfer', 'Check', 'ACH', 'Credit Card', 'Cash'];
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
+const stripGroupingSeparators = (value) => String(value ?? '').replace(/,/g, '');
+
+const formatWesternIntegerGrouping = (value) =>
+  value ? value.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '';
+
+const formatIndianIntegerGrouping = (value) => {
+  if (!value) return '';
+
+  const lastThreeDigits = value.slice(-3);
+  const remainingDigits = value.slice(0, -3);
+
+  if (!remainingDigits) {
+    return lastThreeDigits;
+  }
+
+  return `${remainingDigits.replace(/\B(?=(\d{2})+(?!\d))/g, ',')},${lastThreeDigits}`;
+};
+
+const sanitizeMoneyInput = (value, currency = 'USD') => {
+  const normalizedValue = String(value).replace(/[^\d.]/g, '');
+
+  const firstDecimalIndex = normalizedValue.indexOf('.');
+  const withSingleDecimal =
+    firstDecimalIndex === -1
+      ? normalizedValue
+      : `${normalizedValue.slice(0, firstDecimalIndex + 1)}${normalizedValue
+          .slice(firstDecimalIndex + 1)
+          .replace(/\./g, '')}`;
+
+  if (!withSingleDecimal) {
+    return '';
+  }
+
+  const [integerPart, fractionalPart = ''] = withSingleDecimal.split('.');
+  const safeIntegerPart = integerPart || (withSingleDecimal.startsWith('.') ? '0' : '');
+  const formattedIntegerPart =
+    String(currency || '').toUpperCase() === 'INR'
+      ? formatIndianIntegerGrouping(safeIntegerPart)
+      : formatWesternIntegerGrouping(safeIntegerPart);
+
+  if (!withSingleDecimal.includes('.')) {
+    return formattedIntegerPart;
+  }
+
+  return `${formattedIntegerPart}.${fractionalPart.slice(0, MONEY_INPUT_OPTIONS.maxFractionDigits)}`;
+};
+
+const parseMoneyInput = (value) =>
+  parseDecimalInput(stripGroupingSeparators(value), MONEY_INPUT_OPTIONS);
+
 const getDefaultPaymentFormValues = () => ({
   payment_date: new Date().toISOString().split('T')[0],
   payment_amount: '',
@@ -95,7 +145,7 @@ export function PaymentRecordDialog({
     : invoice?.outstanding_amount || 0;
 
   const watchedAmount = form.watch('payment_amount');
-  const parsedAmount = parseDecimalInput(watchedAmount, MONEY_INPUT_OPTIONS);
+  const parsedAmount = parseMoneyInput(watchedAmount);
   const hasAmountPreview = Number.isFinite(parsedAmount) && parsedAmount > 0;
   const remainingOutstanding = effectiveOutstanding - (hasAmountPreview ? parsedAmount : 0);
 
@@ -125,7 +175,7 @@ export function PaymentRecordDialog({
   const validateAmount = (value) => {
     if (!invoice) return true;
 
-    const amount = parseDecimalInput(value, MONEY_INPUT_OPTIONS);
+    const amount = parseMoneyInput(value);
     if (Number.isNaN(amount) || amount <= 0) {
       return 'Amount must be greater than 0';
     }
@@ -141,7 +191,7 @@ export function PaymentRecordDialog({
       if (isEditMode) {
         const payload = {
           payment_date: data.payment_date,
-          payment_amount: parseDecimalInput(data.payment_amount, MONEY_INPUT_OPTIONS),
+          payment_amount: parseMoneyInput(data.payment_amount),
           payment_method: data.payment_method,
           reference_number: data.reference_number || '',
           remarks: data.notes || '',
@@ -153,7 +203,7 @@ export function PaymentRecordDialog({
           invoice_id: invoice.id,
           customer_id: invoice.customer_id,
           payment_date: data.payment_date,
-          payment_amount: parseDecimalInput(data.payment_amount, MONEY_INPUT_OPTIONS),
+          payment_amount: parseMoneyInput(data.payment_amount),
           payment_method: data.payment_method,
           reference_number: data.reference_number || null,
           remarks: data.notes || null,
@@ -244,7 +294,15 @@ export function PaymentRecordDialog({
                     Amount *
                   </FormLabel>
                   <FormControl>
-                    <Input {...field} type="text" inputMode="decimal" placeholder="0.00" />
+                    <Input
+                      {...field}
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      onChange={(event) =>
+                        field.onChange(sanitizeMoneyInput(event.target.value, invoice?.currency))
+                      }
+                    />
                   </FormControl>
                   <FormDescription>
                     Maximum:{' '}

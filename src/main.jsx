@@ -16,6 +16,7 @@ import './index.css';
 import store from './redux/store';
 import { queryClient } from './lib/queryUtils';
 import './i18n/config'; // Initialize i18n
+import { ENV_VALUE } from './constants';
 
 setApiClientStore(store);
 
@@ -29,11 +30,14 @@ if (typeof window !== 'undefined') {
   installChunkLoadRecoveryListeners();
 }
 
+
 if (import.meta.env.PROD) {
   registerSW({ immediate: true });
 }
 
-if (import.meta.env?.VITE_ENV?.includes('prod')) {
+
+if (import.meta.env?.VITE_ENV?.includes(ENV_VALUE)) {
+
   setupTelemetry().catch((error) => {
     console.error('Error setting up telemetry:', error);
   });

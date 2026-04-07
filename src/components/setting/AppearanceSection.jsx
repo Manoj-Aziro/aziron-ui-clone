@@ -16,6 +16,7 @@ import {
 import { applyThemePreference } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import LanguageSelector from './LanguageSelector';
+import { ENV_VALUE } from '@/constants';
 
 /* -------------------------------- */
 /* Tailwind Safe Class Maps         */
@@ -193,12 +194,7 @@ export default function AppearanceSection() {
     },
   ];
 
-  // Use comma-separated env for disabled features
-  const disabledFeatures = (import.meta.env.VITE_DISABLE_FEATURE || '')
-    .split(',')
-    .map((f) => f.trim())
-    .filter(Boolean);
-  const showLanguageSelector = !disabledFeatures.includes('multi-language');
+  const showLanguageSelector = import.meta.env.VITE_ENV !== ENV_VALUE;
 
   return (
     <div className="space-y-6">

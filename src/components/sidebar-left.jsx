@@ -44,7 +44,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 
-import { APP_NAME } from '@/constants';
+import { APP_NAME, ENV_VALUE, DISABLE_FEATURES } from '@/constants';
 import { AGNT_CHAT_PAN_STAT, ZERO } from '@/constants/sidebar-left-constant';
 import {
   isAdminUser,
@@ -176,6 +176,7 @@ const DEFAULT_DATA = {
           url: 'https://teams.microsoft.com/l/channel/19%3A1cb3afca1d944c14ad5ee7a53de440d0%40thread.tacv2/support?groupId=fbf0b784-f2bf-4e69-882a-a4b9b3159453&tenantId=0540b69a-7ff8-497e-a99c-045243c2b269',
           icon: LifeBuoy,
           external: true,
+          featureKey: 'support_team',
         },
       ],
     },
@@ -219,11 +220,10 @@ export function SidebarLeft({ data, ...props }) {
   const isStakeholder = isStakeholdersUser(user);
   const canAccessInvoiceManagement = isFinance || isStakeholder;
 
-  // Feature flags from environment (comma-separated string)
-  const disabledFeatures = (import.meta.env.VITE_DISABLE_FEATURE || '')
-    .split(',')
-    .map((f) => f.trim())
-    .filter(Boolean);
+  const isProd = import.meta.env.VITE_ENV === ENV_VALUE;
+
+  // Disable features only in production; enable all in other modes
+  const disabledFeatures = isProd ? DISABLE_FEATURES : [];
 
   const isFeatureEnabled = (featureKey) => !featureKey || !disabledFeatures.includes(featureKey);
 
@@ -492,7 +492,7 @@ export function SidebarLeft({ data, ...props }) {
                   <SidebarMenuButton className="h-auto py-2 -ml-2 px-2">
                     <User2 />
 
-                    {!isCollapsed && (
+                    {(!isCollapsed || sidebar?.isMobile) && (
                       <>
                         <div className="grid flex-1 text-left leading-tight">
                           <span className="truncate text-sm font-medium">{userName}</span>
