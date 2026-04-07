@@ -90,7 +90,7 @@ export default function Payments() {
         ...localFilters,
       })
     );
-  }, [dispatch, pagination.page, pagination.limit, localFilters]);
+  }, [dispatch, pagination.page, pagination.limit]);
 
   const handleApplyFilters = () => {
     dispatch(fetchPayments(localFilters));
