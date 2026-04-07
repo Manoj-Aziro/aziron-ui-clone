@@ -537,18 +537,6 @@ export default function InvoiceList() {
         }
       />
 
-      <div className="relative mt-2">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          id="invoice-search"
-          placeholder="Search by invoice #"
-          aria-label="Search invoices"
-          value={invoiceSearch}
-          onChange={(event) => setInvoiceSearch(event.target.value)}
-          className="pl-9"
-        />
-      </div>
-
       <InvoiceFilterCard
         visible={showFilters}
         actions={
@@ -630,6 +618,18 @@ export default function InvoiceList() {
           </div>
         </div>
       </InvoiceFilterCard>
+
+      <div className="relative mt-2">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id="invoice-search"
+          placeholder="Search by invoice #"
+          aria-label="Search invoices"
+          value={invoiceSearch}
+          onChange={(event) => setInvoiceSearch(event.target.value)}
+          className="pl-9"
+        />
+      </div>
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 text-destructive p-4">
