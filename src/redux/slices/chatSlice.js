@@ -2010,7 +2010,6 @@ const chatSlice = createSlice({
         agentState.status = 'idle';
       }
     },
-    },
     addFlowNotification(state, action) {
       const { agentId, notification } = action.payload;
       const agentState = ensureAgentState(state, agentId);

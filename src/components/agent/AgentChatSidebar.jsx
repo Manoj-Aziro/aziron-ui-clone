@@ -453,18 +453,6 @@ export function AgentChatSidebar({
     }
   }, [activeTab, onActiveTabChange, showExecuteTab]);
 
-  const currentApprovalKey = useMemo(() => {
-    if (!awaitingApproval || !isHumanApprovalPending) {
-      return null;
-    }
-
-    return [
-      awaitingApproval.executionId || '',
-      awaitingApproval.nodeId || '',
-      awaitingApproval.capturedAt || '',
-    ].join(':');
-  }, [awaitingApproval, isHumanApprovalPending]);
-
   // Merge actual vaults with optimistic vaults (newly created but not yet fetched)
   const allVaults = useMemo(() => {
     const vaultMap = new Map();
@@ -630,10 +618,9 @@ export function AgentChatSidebar({
       clearTimeout(autoScrollTimeoutRef.current);
     }
 
-setTimeout(()=>{
-    endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
-
-}, 500)
+    setTimeout(() => {
+      endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }, 500);
     autoScrollTimeoutRef.current = setTimeout(() => {
       autoScrollingRef.current = false;
       autoScrollTimeoutRef.current = null;
@@ -1552,24 +1539,24 @@ setTimeout(()=>{
 
                           {status === 'loading' &&
                             !(isCreateFlowAgent && flowGenerationEvents.length > 0) && (
-                            <div
-                              className="flex w-full justify-start"
-                              role="status"
-                              aria-live="polite"
-                            >
-                              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <img
-                                  src={AgentLoadingSvg}
-                                  alt="Loading"
-                                  className="h-6 w-6"
-                                  aria-hidden="true"
-                                />
-                                <span className="font-medium text-muted-foreground">
-                                  <LoadingMessage userMessageCount={userMessageCount} />
-                                </span>
+                              <div
+                                className="flex w-full justify-start"
+                                role="status"
+                                aria-live="polite"
+                              >
+                                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                  <img
+                                    src={AgentLoadingSvg}
+                                    alt="Loading"
+                                    className="h-6 w-6"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="font-medium text-muted-foreground">
+                                    <LoadingMessage userMessageCount={userMessageCount} />
+                                  </span>
+                                </div>
                               </div>
-                            </div>
-                          )}
+                            )}
                           <div ref={endRef} />
                         </div>
                       </SidebarContent>
@@ -1692,9 +1679,7 @@ setTimeout(()=>{
                                         '!h-auto !py-0 !px-1 flex items-center gap-1',
                                         '!text-xs !font-medium !leading-none'
                                       )}
-                                      disabled={uploadedFiles.some(
-                                        (f) => f.status === 'uploading'
-                                      )}
+                                      disabled={uploadedFiles.some((f) => f.status === 'uploading')}
                                     >
                                       <StorageIcon className="h-3 w-3" />
                                       Add to Knowledge Hub
@@ -1791,9 +1776,7 @@ setTimeout(()=>{
                                       <Plus className="h-4 w-4" />
                                     </Button>
                                   </TooltipTrigger>
-                                  <TooltipContent side="top">
-                                    Start new conversation
-                                  </TooltipContent>
+                                  <TooltipContent side="top">Start new conversation</TooltipContent>
                                 </Tooltip>
 
                                 {!isFlowContext &&
@@ -1884,7 +1867,9 @@ setTimeout(()=>{
                                     )}
                                   </FileUploadPreview>
                                   <Button
-                                    onClick={isSending || isUploading ? handleStopMessage : handleSend}
+                                    onClick={
+                                      isSending || isUploading ? handleStopMessage : handleSend
+                                    }
                                     disabled={
                                       !isSending &&
                                       !isUploading &&
@@ -1911,72 +1896,6 @@ setTimeout(()=>{
                             </div>
                           </div>
                         </div>
-                                      isListening={voice.isListening}
-                                      isProcessing={voice.isSpeaking && !voice.isListening}
-                                      onClick={() => {
-                                        if (voice.isActive) {
-                                          voice.deactivate();
-                                          setVoicePanelOpen(false);
-                                        } else {
-                                          voice.activate();
-                                          setVoicePanelOpen(true);
-                                        }
-                                      }}
-                                    />
-                                    <FileUploadPreview
-                                      onFileSelect={handleFileSelect}
-                                      onFileRemove={handleFileRemove}
-                                      onValidationError={handleValidationError}
-                                      disabled={isSending}
-                                      hidePreview={true}
-                                    >
-                                      {({ onClick, disabled }) => (
-                                        <Tooltip>
-                                          <TooltipTrigger asChild>
-                                            <Button
-                                              onClick={onClick}
-                                              disabled={
-                                                disabled || isSending || Boolean(awaitingApproval)
-                                              }
-                                              size="icon"
-                                              variant="ghost"
-                                              className="h-8 w-8"
-                                              aria-label="Attach file"
-                                            >
-                                              <Paperclip className="h-4 w-4" />
-                                            </Button>
-                                          </TooltipTrigger>
-                                          <TooltipContent side="top">Attach file</TooltipContent>
-                                        </Tooltip>
-                                      )}
-                                    </FileUploadPreview>
-                                    <Button
-                                      onClick={isSending ? handleStopMessage : handleSend}
-                                      disabled={
-                                        isUploading ||
-                                        (!isSending &&
-                                          (isHumanApprovalPending
-                                            ? true
-                                            : awaitingApproval
-                                              ? !message.trim()
-                                              : !message.trim() && uploadedFiles.length === 0))
-                                      }
-                                      size="icon"
-                                      className="h-8 w-8 rounded-full"
-                                      aria-label={isSending ? 'Stop message' : 'Send message'}
-                                    >
-                                      {isSending ? (
-                                        <Square className="h-4 w-4" fill="currentColor" />
-                                      ) : (
-                                        <Send className="h-4 w-4" />
-                                      )}
-                                    </Button>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </Activity>
 
                         <Activity mode={voicePanelOpen && voice.isActive ? 'visible' : 'hidden'}>
                           <VoiceOrbImp
