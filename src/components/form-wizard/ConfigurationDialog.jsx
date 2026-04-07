@@ -2,41 +2,52 @@ import PropTypes from 'prop-types';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { ToolCategoryModalContent } from './ToolCategoryModalContent';
 import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
-import { useMemo } from 'react';
 import { formId } from '@/constants/agents-constants';
 import { Button } from '@/components/ui/button';
 
-export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
-  const memoizedActiveTile = useMemo(() => {
-    const labelsCounter = {};
-    const memoizedTools = activeTile?.tools?.map((tool) => {
-      const entries = Object.entries(tool?.schema?.properties);
+export function ConfigurationDialog({
+  activeTile,
+  existingConfiguration,
+  categoryConfigurations,
+  onClose,
+  onFieldChange,
+}) {
+  const labelsCounter = {};
+  const selectedToolIds = new Set(existingConfiguration?.selectedToolIds || []);
+  const resolvedActiveTile = activeTile
+    ? {
+        ...activeTile,
+        tools: activeTile.tools?.map((tool) => {
+          const nextTool = {
+            ...tool,
+            schema: {
+              ...tool?.schema,
+              properties: { ...(tool?.schema?.properties || {}) },
+            },
+          };
+          const entries = Object.entries(tool?.schema?.properties || {});
 
-      entries?.forEach(([key]) => {
-        if (labelsCounter[key]) {
-          delete tool.schema.properties[key];
-        } else {
-          labelsCounter[key] = 1;
-        }
-      });
+          entries.forEach(([key]) => {
+            if (labelsCounter[key]) {
+              delete nextTool.schema.properties[key];
+            } else {
+              labelsCounter[key] = 1;
+            }
+          });
 
-      entries?.forEach(([key, val]) => {
-        if (!val['x-preconfigured']) {
-          delete tool.schema.properties[key];
-        }
-      });
+          entries.forEach(([key, val]) => {
+            if (!val['x-preconfigured']) {
+              delete nextTool.schema.properties[key];
+            }
+          });
 
-      return {
-        ...tool,
-        defaultValue: true,
-      };
-    });
-
-    return {
-      ...activeTile,
-      tools: memoizedTools,
-    };
-  }, [activeTile]);
+          return {
+            ...nextTool,
+            defaultValue: selectedToolIds.has(tool.name),
+          };
+        }),
+      }
+    : activeTile;
 
   return (
     <Dialog open={activeTile} onOpenChange={onClose}>
@@ -46,7 +57,10 @@ export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
         </DialogHeader>
         <div className="py-4 h-[65vh] space-y-4">
           <ToolCategoryModalContent
-            activeTile={memoizedActiveTile}
+            key={activeTile?.category_name || 'tool-config'}
+            activeTile={resolvedActiveTile}
+            existingConfiguration={existingConfiguration}
+            categoryConfigurations={categoryConfigurations}
             onFieldChange={onFieldChange}
             onClose={onClose}
             formId={formId}
@@ -68,5 +82,8 @@ export function ConfigurationDialog({ activeTile, onClose, onFieldChange }) {
 
 ConfigurationDialog.propTypes = {
   activeTile: PropTypes.object,
+  existingConfiguration: PropTypes.object,
+  categoryConfigurations: PropTypes.object,
   onClose: PropTypes.func.isRequired,
+  onFieldChange: PropTypes.func,
 };

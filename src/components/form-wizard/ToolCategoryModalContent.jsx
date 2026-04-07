@@ -3,12 +3,11 @@ import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { DynamicForm } from './DynamicForm';
 import { ToolsList } from './ToolsList';
-import { useDispatch } from 'react-redux';
-import { setToolsCat } from '@/redux/slices/createAgentSlice';
 import { toast } from 'sonner';
 import Flex from '../ui/flex';
 import { cn } from '@/lib/utils';
 import { formId } from '@/constants/agents-constants';
+import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 
 function createDefVals(schemaArr) {
   const defVals = {};
@@ -22,49 +21,48 @@ function createDefVals(schemaArr) {
   return defVals;
 }
 
-export function ToolCategoryModalContent({ activeTile, onClose }) {
-  const dispatch = useDispatch();
-  const firstFormSchema = activeTile?.tools;
-  const [activeFormSchema, setActiveFormSchema] = useState(null);
+function getDefaultSelectedTools(activeTile) {
+  return (activeTile?.tools || []).filter((tool) => tool.defaultValue);
+}
 
-  const currentActiveSchema = activeFormSchema || firstFormSchema;
+export function ToolCategoryModalContent({
+  activeTile,
+  existingConfiguration,
+  categoryConfigurations,
+  onFieldChange,
+  onClose,
+}) {
+  const defaultSelectedTools = getDefaultSelectedTools(activeTile);
+  const [activeFormSchema, setActiveFormSchema] = useState(defaultSelectedTools);
 
   const isForm = useMemo(() => {
-    return currentActiveSchema?.some(
-      (schema) => Object.keys(schema?.schema?.properties || {}).length
-    );
-  }, [currentActiveSchema]);
+    return activeFormSchema?.some((schema) => Object.keys(schema?.schema?.properties || {}).length);
+  }, [activeFormSchema]);
 
   const form = useForm({
-    defaultValues: createDefVals(currentActiveSchema),
+    defaultValues: {
+      ...createDefVals(defaultSelectedTools),
+      ...(existingConfiguration?.configValues || {}),
+    },
     mode: 'all',
     shouldUnregister: true,
   });
 
   function onSubmit(e) {
     try {
-      const formData = currentActiveSchema.map((obj) => {
-        const newObj = {
-          name: obj?.name,
-          schema: {},
+      const nextConfigurations = { ...(categoryConfigurations || {}) };
+
+      if (activeFormSchema.length === 0) {
+        delete nextConfigurations[activeTile?.category_name];
+      } else {
+        nextConfigurations[activeTile?.category_name] = {
+          categoryLabel: activeTile?.display_name || formatLabel(activeTile?.category_name),
+          selectedToolIds: activeFormSchema.map((tool) => tool.name),
+          configValues: { ...e },
         };
+      }
 
-        for (const [key, val] of Object.entries(e)) {
-          if (obj?.schema?.properties[key]) {
-            newObj.schema[key] = val;
-          }
-        }
-
-        return newObj;
-      });
-
-      const payload = {
-        [activeTile?.category_name]: formData,
-      };
-
-      dispatch(setToolsCat(payload));
-
-      form.reset(createDefVals(currentActiveSchema), { keepDefaultValues: false });
+      onFieldChange?.('categoryConfigurations', nextConfigurations);
 
       onClose();
     } catch {
@@ -73,17 +71,26 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
   }
 
   function handleActiveFormSchema(schema) {
-    setActiveFormSchema(() => {
-      currentActiveSchema.push(schema);
-      return [...currentActiveSchema];
+    setActiveFormSchema((previousSchemas) => {
+      if (previousSchemas.some((currentSchema) => currentSchema.name === schema.name)) {
+        return previousSchemas;
+      }
+      const updatedSchemas = [...previousSchemas, schema];
+      form.reset(
+        {
+          ...createDefVals(updatedSchemas),
+          ...form.getValues(),
+        },
+        { keepDefaultValues: false }
+      );
+      return updatedSchemas;
     });
   }
 
   function removeActiveFormSchema(schema) {
-    setActiveFormSchema(() => {
-      const updatedSchemas = currentActiveSchema.filter((s) => s.name !== schema.name);
-      return updatedSchemas;
-    });
+    setActiveFormSchema((previousSchemas) =>
+      previousSchemas.filter((currentSchema) => currentSchema.name !== schema.name)
+    );
   }
 
   return (
@@ -99,10 +106,8 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
 
           <ToolsList
             activeTile={activeTile}
-            // activeTile={memoizedActiveTile}
             handleActiveFormSchema={handleActiveFormSchema}
             removeActiveFormSchema={removeActiveFormSchema}
-            onSubmit={onSubmit}
           />
         </div>
 
@@ -110,7 +115,7 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
           <div className="relative h-full min-h-0">
             <div className="flex-1 absolute h-full w-full space-y-4 overflow-auto px-2 lg:ml-4 border-t lg:border-t-0 lg:border-l pt-4 lg:pt-0 lg:pl-4">
               <div className="space-y-4">
-                {currentActiveSchema?.map((schema) => {
+                {activeFormSchema?.map((schema) => {
                   const properties = schema?.schema?.properties || {};
                   if (!Object.keys(properties).length) return null;
                   return (
@@ -143,6 +148,8 @@ export function ToolCategoryModalContent({ activeTile, onClose }) {
 
 ToolCategoryModalContent.propTypes = {
   activeTile: PropTypes.object.isRequired,
-  onCancel: PropTypes.func.isRequired,
+  existingConfiguration: PropTypes.object,
+  categoryConfigurations: PropTypes.object,
+  onFieldChange: PropTypes.func,
   onClose: PropTypes.func.isRequired,
 };

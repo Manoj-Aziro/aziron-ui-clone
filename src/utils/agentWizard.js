@@ -16,7 +16,7 @@ export const initialWizardState = {
     llmProvider: '',
     llmModel: '',
     llmApiToken: '',
-    vectorSearchEnabled: true,
+    vectorSearchEnabled: false,
     isRag: false,
     category: 'recruitment',
     useCase: 'cv_processing',
@@ -98,12 +98,39 @@ export const DEFAULT_MAX_ITERATIONS = 5;
 export const DEFAULT_TIMEOUT_SECONDS = 300;
 export const DEFAULT_RETRY_COUNT = 3;
 export const DEFAULT_TEMPERATURE = 0.7;
+export const DEFAULT_AGENT_METADATA_VERSION = '2.0.0';
 
 /* ----------------------------------------------
    Utils
 ---------------------------------------------- */
 export const uniqueStrings = (values = []) =>
   Array.from(new Set(values.map((v) => (typeof v === 'string' ? v.trim() : '')).filter(Boolean)));
+
+const getCategoryConfigurations = (state) => state?.tools?.categoryConfigurations || {};
+
+const buildToolingPayload = (categoryConfigurations = {}) => {
+  const toolCategories = Object.entries(categoryConfigurations)
+    .filter(([, config]) => Array.isArray(config?.selectedToolIds) && config.selectedToolIds.length > 0)
+    .map(([category]) => category);
+  const allowedTools = uniqueStrings(
+    Object.values(categoryConfigurations).flatMap((config) => config?.selectedToolIds || [])
+  );
+
+  return {
+    toolCategories,
+    allowedTools,
+    mcpToolsEnabled: toolCategories.length > 0 || allowedTools.length > 0,
+  };
+};
+
+const buildAgentMetadata = (agentDetails = {}) => ({
+  category: agentDetails.category || 'recruitment',
+  use_case: agentDetails.useCase || 'cv_processing',
+  version: DEFAULT_AGENT_METADATA_VERSION,
+  supports_conversation: true,
+  supports_file_processing: true,
+  supports_structured_output: true,
+});
 
 /* ----------------------------------------------
    Validation Logic
@@ -159,27 +186,12 @@ export function validateVectorDatabase(values, t = (key) => key) {
 /* ----------------------------------------------
    Payload Builders
 ---------------------------------------------- */
-export function buildAgentPayload(state, toolsCat = {}) {
-  const { 'agent-details': agentDetails, vector, tools } = state;
-
-  const categoryConfigurations = tools.categoryConfigurations || {};
-
-  let toolCategories = [];
-  let allowedTools = [];
-  let metadata = {};
-
-  for (const [cat, val] of Object.entries(toolsCat)) {
-    toolCategories.push(cat);
-
-    for (const tool of val) {
-      allowedTools.push(tool.name);
-
-      metadata = {
-        ...metadata,
-        ...tool.schema,
-      };
-    }
-  }
+export function buildAgentPayload(state) {
+  const { 'agent-details': agentDetails, vector } = state;
+  const categoryConfigurations = getCategoryConfigurations(state);
+  const { toolCategories, allowedTools, mcpToolsEnabled } = buildToolingPayload(
+    categoryConfigurations
+  );
 
   const payload = {
     name: agentDetails.name?.trim(),
@@ -188,23 +200,25 @@ export function buildAgentPayload(state, toolsCat = {}) {
     model: agentDetails.llmModel,
     config: {
       system_prompt: agentDetails.systemPrompt,
-      mcp_tools_enabled: toolCategories.length > 0 || allowedTools.length > 0,
+      mcp_tools_enabled: mcpToolsEnabled,
       tool_categories: toolCategories,
       quick_prompts: agentDetails.quickPrompts || [],
       temperature: DEFAULT_TEMPERATURE,
       vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
       is_rag: agentDetails.isRag ?? false,
+      goal: state?.configurations?.goal || '',
+      handoff: state?.configurations?.handoff || '',
+      escalationContact: state?.configurations?.escalationContact || '',
       max_tokens: 4096,
       tool_invocation_mode: 'auto',
       max_tool_calls: 10,
-      allowed_tools: allowedTools,
     },
     status: DEFAULT_AGENT_STATUS,
     visibility: DEFAULT_AGENT_VISIBILITY,
     max_iterations: DEFAULT_MAX_ITERATIONS,
     timeout: DEFAULT_TIMEOUT_SECONDS,
     retry_count: DEFAULT_RETRY_COUNT,
-    metadata: metadata,
+    metadata: buildAgentMetadata(agentDetails),
   };
 
   if (allowedTools.length > 0) payload.config.allowed_tools = allowedTools;
@@ -220,6 +234,11 @@ export function buildAgentPayload(state, toolsCat = {}) {
 export function buildAgentUpdatePayload(state, initialState = null) {
   const agentDetails = state?.['agent-details'] || {};
   const initialAgentDetails = initialState?.['agent-details'] || {};
+  const vector = state?.vector || {};
+  const categoryConfigurations = getCategoryConfigurations(state);
+  const { toolCategories, allowedTools, mcpToolsEnabled } = buildToolingPayload(
+    categoryConfigurations
+  );
 
   const payload = {
     name: agentDetails.name?.trim() || '',
@@ -231,7 +250,17 @@ export function buildAgentUpdatePayload(state, initialState = null) {
       vector_search_enabled: agentDetails.vectorSearchEnabled ?? false,
       is_rag: agentDetails.isRag ?? false,
       quick_prompts: agentDetails.quickPrompts || [],
+      mcp_tools_enabled: mcpToolsEnabled,
+      tool_categories: toolCategories,
+      allowed_tools: allowedTools,
+      goal: state?.configurations?.goal || '',
+      handoff: state?.configurations?.handoff || '',
+      escalationContact: state?.configurations?.escalationContact || '',
     },
+    database_ids: vector.vectorDbIds || [],
+    vectordb_collections: vector.collectionIds || [],
+    category_configurations: categoryConfigurations,
+    metadata: buildAgentMetadata(agentDetails),
   };
 
   if (agentDetails.llmApiToken && agentDetails.llmApiToken !== initialAgentDetails.llmApiToken) {
@@ -247,7 +276,6 @@ export function buildAgentUpdatePayload(state, initialState = null) {
 export function mapApiToWizardState(agent) {
   const provider = agent.provider || '';
   const config = agent.config || {};
-  const providerNeedsToken = ['anthropic', 'openai'].includes(provider);
   const vectorDbIds = agent.database_ids || (agent.database_id ? [agent.database_id] : []);
 
   return {
@@ -257,7 +285,7 @@ export function mapApiToWizardState(agent) {
       systemPrompt: config.system_prompt || '',
       llmProvider: provider,
       llmModel: agent.model || '',
-      llmApiToken: agent.api_token || (providerNeedsToken ? `${provider}-token-1` : ''),
+      llmApiToken: agent.api_token || '',
       vectorSearchEnabled: config.vector_search_enabled ?? agent.vector_search_enabled ?? false,
       isRag: config.is_rag ?? agent.is_rag ?? false,
       category: agent.category || 'recruitment',

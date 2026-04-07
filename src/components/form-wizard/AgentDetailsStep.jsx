@@ -74,7 +74,7 @@ function normalizeValues(values = {}) {
     llmProvider: values.llmProvider || '',
     llmModel: values.llmModel || '',
     llmApiToken: values.llmApiToken || '',
-    vectorSearchEnabled: values.vectorSearchEnabled ?? true,
+    vectorSearchEnabled: values.vectorSearchEnabled ?? false,
     isRag: values.isRag ?? false,
     category: values.category || 'recruitment',
     useCase: values.useCase || 'cv_processing',

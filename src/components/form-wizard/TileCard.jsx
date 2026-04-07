@@ -4,12 +4,9 @@ import { cn } from '@/lib/utils';
 import { Check, PencilLine, Plus, X } from 'lucide-react';
 import { Button } from '../ui/button';
 import PropTypes from 'prop-types';
-import { delToolsCat } from '@/redux/slices/createAgentSlice';
-import { useDispatch } from 'react-redux';
 
 // Modular Components
-export function TileCard({ tile, isSelected, onOpenDialog }) {
-  const dispatch = useDispatch();
+export function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration }) {
   const isVaultsTile = tile.type === 'vaults';
   const label = tile.display_name || formatLabel(tile.category_name);
   const itemCount = tile.item_count;
@@ -63,9 +60,7 @@ export function TileCard({ tile, isSelected, onOpenDialog }) {
               variant="ghost"
               size="icon"
               className="text-destructive hover:text-destructive"
-              onClick={() => {
-                dispatch(delToolsCat(tile.category_name));
-              }}
+              onClick={onDeleteConfiguration}
               aria-label={`Remove ${label}`}
             >
               <X className="h-4 w-4" />

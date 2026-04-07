@@ -1,5 +1,6 @@
 export const CHUNK_RELOAD_GUARD_KEY_PREFIX = 'aziron:chunk-reload-once';
 export const CHUNK_RELOAD_SEARCH_PARAM = 'aziron_chunk_reload';
+const CHUNK_RELOAD_WINDOW_NAME_PREFIX = '__aziron_chunk_reload__:';
 
 const DYNAMIC_IMPORT_CHUNK_ERROR_MARKERS = [
   'failed to fetch dynamically imported module',
@@ -85,6 +86,51 @@ const clearBrowserCaches = async (cacheStorage) => {
   await Promise.allSettled(cacheKeys.map((cacheKey) => cacheStorage.delete(cacheKey)));
 };
 
+const hasSessionReloadGuard = (sessionStorageObject, guardKey) => {
+  try {
+    return sessionStorageObject?.getItem?.(guardKey) === '1';
+  } catch {
+    return false;
+  }
+};
+
+const setSessionReloadGuard = (sessionStorageObject, guardKey) => {
+  try {
+    sessionStorageObject?.setItem?.(guardKey, '1');
+  } catch {
+    // Ignore storage access errors and rely on the window.name fallback.
+  }
+};
+
+const hasWindowNameReloadGuard = (windowObject, guardKey) => {
+  try {
+    return String(windowObject?.name || '').includes(
+      `${CHUNK_RELOAD_WINDOW_NAME_PREFIX}${guardKey}`
+    );
+  } catch {
+    return false;
+  }
+};
+
+const setWindowNameReloadGuard = (windowObject, guardKey) => {
+  try {
+    if (!windowObject) {
+      return;
+    }
+
+    const marker = `${CHUNK_RELOAD_WINDOW_NAME_PREFIX}${guardKey}`;
+    const currentName = String(windowObject.name || '');
+
+    if (currentName.includes(marker)) {
+      return;
+    }
+
+    windowObject.name = currentName ? `${currentName}|${marker}` : marker;
+  } catch {
+    // Ignore window.name failures and continue best-effort recovery.
+  }
+};
+
 export const recoverFromChunkLoadError = async (errorLike, options = {}) => {
   if (!isDynamicImportChunkError(errorLike)) {
     return false;
@@ -102,14 +148,17 @@ export const recoverFromChunkLoadError = async (errorLike, options = {}) => {
   }
 
   const guardKey = `${CHUNK_RELOAD_GUARD_KEY_PREFIX}:${release}`;
-  const hasReloaded = sessionStorageObject?.getItem?.(guardKey) === '1';
+  const hasReloaded =
+    hasSessionReloadGuard(sessionStorageObject, guardKey) ||
+    hasWindowNameReloadGuard(windowObject, guardKey);
 
   if (hasReloaded || reloadInFlight) {
     return true;
   }
 
   reloadInFlight = true;
-  sessionStorageObject?.setItem?.(guardKey, '1');
+  setSessionReloadGuard(sessionStorageObject, guardKey);
+  setWindowNameReloadGuard(windowObject, guardKey);
 
   await Promise.allSettled([
     unregisterServiceWorkers(navigatorObject?.serviceWorker),

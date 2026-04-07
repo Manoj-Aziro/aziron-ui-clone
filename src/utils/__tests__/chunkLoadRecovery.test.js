@@ -135,4 +135,56 @@ describe('chunkLoadRecovery', () => {
 
     expect(replace).not.toHaveBeenCalled();
   });
+
+  it('falls back to window.name when sessionStorage access is blocked', async () => {
+    const replace = vi.fn();
+    const blockedStorage = {
+      getItem: vi.fn(() => {
+        throw new Error('sessionStorage blocked');
+      }),
+      setItem: vi.fn(() => {
+        throw new Error('sessionStorage blocked');
+      }),
+    };
+    const windowObject = { name: '' };
+
+    const recovered = await recoverFromChunkLoadError(
+      new TypeError('Failed to fetch dynamically imported module: /assets/EditAgent.js'),
+      {
+        release: 'v1+42',
+        windowObject,
+        locationObject: {
+          href: 'https://stg01.aziro.com/agents/123/edit',
+          replace,
+        },
+        sessionStorageObject: blockedStorage,
+        now: () => 12345,
+      }
+    );
+
+    expect(recovered).toBe(true);
+    expect(windowObject.name).toContain(`${CHUNK_RELOAD_GUARD_KEY_PREFIX}:v1+42`);
+    expect(replace).toHaveBeenCalledWith(
+      `https://stg01.aziro.com/agents/123/edit?${CHUNK_RELOAD_SEARCH_PARAM}=v1%2B42%3A12345`
+    );
+
+    __resetChunkLoadRecoveryForTests();
+
+    const secondReplace = vi.fn();
+    const secondRecovered = await recoverFromChunkLoadError(
+      new TypeError('Failed to fetch dynamically imported module: /assets/EditAgent.js'),
+      {
+        release: 'v1+42',
+        windowObject,
+        locationObject: {
+          href: 'https://stg01.aziro.com/agents/123/edit',
+          replace: secondReplace,
+        },
+        sessionStorageObject: blockedStorage,
+      }
+    );
+
+    expect(secondRecovered).toBe(true);
+    expect(secondReplace).not.toHaveBeenCalled();
+  });
 });
