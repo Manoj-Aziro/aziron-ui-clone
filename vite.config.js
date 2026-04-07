@@ -68,7 +68,6 @@ export default defineConfig(({ mode }) => {
         includeAssets: [
           'index.html',
           'favicon.ico',
-          'logo-fav-icon.png',
           'aziron-icon-192.png',
           'aziron-icon-512.png',
           'aziron-favicon-32.png',
