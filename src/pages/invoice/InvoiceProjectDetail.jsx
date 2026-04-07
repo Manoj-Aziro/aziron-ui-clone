@@ -445,7 +445,6 @@ export default function InvoiceProjectDetail() {
                 <FormField
                   control={form.control}
                   name="project_code"
-                  rules={{ required: 'Project code is required' }}
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Project Code *</FormLabel>
