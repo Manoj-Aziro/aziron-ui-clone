@@ -451,6 +451,7 @@ export default function InvoiceList() {
   const table = useReactTable({
     data: invoices,
     columns,
+    rowCount: pagination.total,
     state: {
       sorting,
       pagination: {

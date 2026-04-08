@@ -494,6 +494,7 @@ function DetailView({
   const table = useReactTable({
     data: data?.invoices || [],
     columns,
+    rowCount: pagination.total,
     state: {
       sorting,
       pagination: {

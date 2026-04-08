@@ -210,6 +210,7 @@ export default function Payments() {
   const table = useReactTable({
     data: payments,
     columns,
+    rowCount: pagination.total,
     state: {
       sorting,
       pagination: {

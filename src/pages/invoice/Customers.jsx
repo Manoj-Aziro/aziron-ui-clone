@@ -473,6 +473,7 @@ export default function Customers() {
   const table = useReactTable({
     data: tableData,
     columns,
+    rowCount: isClientPagination ? tableData.length : pagination.total,
     state: {
       sorting,
       pagination: tablePaginationState,

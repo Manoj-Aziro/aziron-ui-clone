@@ -190,6 +190,7 @@ export default function OverdueInvoices() {
   const table = useReactTable({
     data: overdueInvoices,
     columns,
+    rowCount: overduePagination.total,
     state: {
       sorting,
       pagination: {

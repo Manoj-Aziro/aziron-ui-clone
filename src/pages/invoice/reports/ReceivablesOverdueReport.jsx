@@ -566,6 +566,7 @@ export default function ReceivablesOverdueReport() {
   const table = useReactTable({
     data: overdueRows,
     columns: tableColumns,
+    rowCount: pagination.total,
     state: {
       pagination: {
         pageIndex: tablePageIndex,
