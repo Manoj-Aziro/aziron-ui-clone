@@ -42,10 +42,9 @@ export function NotificationPanel({ isOpen, onClose }) {
       fetchNotifications({
         limit: 20,
         offset: 0,
-        category: activeTab === 'all' ? '' : activeTab,
       })
     );
-  }, [activeTab, dispatch, isOpen]);
+  }, [dispatch, isOpen]);
 
   if (!isOpen) return null;
 

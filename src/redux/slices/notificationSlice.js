@@ -25,6 +25,50 @@ const isNotificationUnread = (notification) => {
   return !hasReadMarker(notification);
 };
 
+const getNotificationTimestamp = (notification = {}) => {
+  const value =
+    notification.updated_at ||
+    notification.updatedAt ||
+    notification.created_at ||
+    notification.createdAt ||
+    notification.read_at ||
+    notification.readAt ||
+    0;
+
+  const timestamp = new Date(value).getTime();
+  return Number.isNaN(timestamp) ? 0 : timestamp;
+};
+
+const countUnreadNotifications = (notifications = []) => {
+  return notifications.reduce((count, notification) => {
+    return count + (isNotificationUnread(notification) ? 1 : 0);
+  }, 0);
+};
+
+const mergeNotifications = (currentNotifications = [], incomingNotifications = []) => {
+  const notificationsById = new Map();
+
+  currentNotifications.forEach((notification) => {
+    notificationsById.set(notification.id, notification);
+  });
+
+  incomingNotifications.forEach((notification) => {
+    const existing = notificationsById.get(notification.id) || {};
+    notificationsById.set(notification.id, {
+      ...existing,
+      ...notification,
+    });
+  });
+
+  return Array.from(notificationsById.values()).sort(
+    (left, right) => getNotificationTimestamp(right) - getNotificationTimestamp(left)
+  );
+};
+
+const hasActiveFilters = (params = {}) => {
+  return Boolean(params?.category || params?.type || params?.status);
+};
+
 const normalizeAction = (action = {}) => {
   return {
     label: action.label || '',
@@ -249,21 +293,13 @@ const notificationSlice = createSlice({
      */
     sseNotificationReceived(state, action) {
       const notification = normalizeNotification(action.payload);
-      const existingIndex = state.notifications.findIndex((item) => item.id === notification.id);
-      const isExisting = existingIndex !== -1;
+      const alreadyExists = state.notifications.some((item) => item.id === notification.id);
 
-      if (isExisting) {
-        state.notifications.splice(existingIndex, 1);
+      state.notifications = mergeNotifications(state.notifications, [notification]);
+      if (!alreadyExists) {
+        state.totalCount = Math.max((state.totalCount || 0) + 1, state.notifications.length);
       }
-
-      state.notifications.unshift(notification);
-      if (!isExisting) {
-        state.totalCount = (state.totalCount || 0) + 1;
-      }
-
-      if (isNotificationUnread(notification)) {
-        state.unreadCount += 1;
-      }
+      state.unreadCount = countUnreadNotifications(state.notifications);
     },
     /**
      * Set SSE connection status
@@ -285,10 +321,20 @@ const notificationSlice = createSlice({
           ? action.payload.notifications.map((notification) => normalizeNotification(notification))
           : [];
         const total = action.payload?.total ?? notifications.length;
+        const requestParams = action.meta.arg || {};
+        const offset = requestParams?.offset || 0;
+        const filteredRequest = hasActiveFilters(requestParams);
 
-        state.notifications = notifications;
-        state.totalCount = total;
-        state.hasMore = notifications.length + (action.meta.arg?.offset || 0) < total;
+        state.notifications = mergeNotifications(state.notifications, notifications);
+        state.unreadCount = countUnreadNotifications(state.notifications);
+
+        if (!filteredRequest) {
+          state.totalCount = Math.max(total, state.notifications.length);
+          state.hasMore = notifications.length + offset < total;
+        } else {
+          state.totalCount = Math.max(state.totalCount || 0, state.notifications.length);
+          state.hasMore = state.hasMore || notifications.length + offset < total;
+        }
       })
       .addCase(fetchNotifications.rejected, (state, action) => {
         state.loading = false;

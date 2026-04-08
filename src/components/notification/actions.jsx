@@ -9,6 +9,49 @@ import { Check, ChevronRight, Clock3, ExternalLink, Loader2, X } from 'lucide-re
 
 const FLOW_ACTION_TYPES = new Set(['approve_flow', 'reject_flow']);
 
+const normalizeTargetValue = (value) => String(value || '').trim();
+
+const getNotificationActionTarget = (notification = {}, action = {}) => {
+  const payload = action?.action_payload || {};
+
+  return {
+    executionId: normalizeTargetValue(
+      payload.execution_id ||
+        payload.executionId ||
+        notification?.execution_id ||
+        notification?.executionId
+    ),
+    nodeId: normalizeTargetValue(
+      payload.node_id || payload.nodeId || notification?.node_id || notification?.nodeId
+    ),
+  };
+};
+
+const getNotificationApprovalTargets = (notification = {}) => {
+  const targets = [getNotificationActionTarget(notification)];
+
+  (notification.actions || []).forEach((action) => {
+    targets.push(getNotificationActionTarget(notification, action));
+  });
+
+  return targets.filter(({ executionId, nodeId }) => executionId || nodeId);
+};
+
+const matchesApprovalTarget = (candidate = {}, target = {}) => {
+  const candidateExecutionId = normalizeTargetValue(candidate?.executionId);
+  const candidateNodeId = normalizeTargetValue(candidate?.nodeId);
+
+  if (target.executionId && candidateExecutionId !== target.executionId) {
+    return false;
+  }
+
+  if (target.nodeId && candidateNodeId !== target.nodeId) {
+    return false;
+  }
+
+  return Boolean(target.executionId || target.nodeId);
+};
+
 const ACTION_TYPE_STYLES = {
   success:
     'border border-transparent bg-[#22c55e] text-white hover:bg-[#16a34a] dark:bg-[#22c55e] dark:text-white dark:hover:bg-[#16a34a]',
@@ -56,15 +99,19 @@ function getActionIcon(actionType) {
 export function NotificationActions({ notification, expanded = false }) {
   const dispatch = useAppDispatch();
   const pendingActions = useAppSelector(selectPendingActions);
+  const approvalTargets = getNotificationApprovalTargets(notification);
   const matchingFlowApprovalState = useAppSelector((state) => {
     const agentChats = state.chat?.agentChats || {};
+
     return Object.values(agentChats).find((agentState) => {
-      const awaitingApproval = agentState?.flowExecution?.awaitingApproval;
-      return (
-        String(awaitingApproval?.executionId || '').trim() ===
-          String(notification?.execution_id || notification?.executionId || '').trim() &&
-        String(awaitingApproval?.nodeId || '').trim() ===
-          String(notification?.node_id || notification?.nodeId || '').trim()
+      const flowExecution = agentState?.flowExecution || {};
+      const awaitingApproval = flowExecution.awaitingApproval || {};
+      const approvalActionPending = flowExecution.approvalActionPending || {};
+
+      return approvalTargets.some(
+        (target) =>
+          matchesApprovalTarget(awaitingApproval, target) ||
+          matchesApprovalTarget(approvalActionPending, target)
       );
     })?.flowExecution;
   });
@@ -99,13 +146,13 @@ export function NotificationActions({ notification, expanded = false }) {
               const isLoading = status === 'loading';
               const isError = status === 'error';
               const isFlowApprovalAction = FLOW_ACTION_TYPES.has(actionType);
+              const actionTarget = getNotificationActionTarget(notification, action);
               const isMatchingFlowActionPending =
                 isFlowApprovalAction &&
-                matchingFlowApprovalState?.approvalActionPending &&
-                String(matchingFlowApprovalState.approvalActionPending.executionId || '').trim() ===
-                  String(notification?.execution_id || notification?.executionId || '').trim() &&
-                String(matchingFlowApprovalState.approvalActionPending.nodeId || '').trim() ===
-                  String(notification?.node_id || notification?.nodeId || '').trim();
+                matchesApprovalTarget(
+                  matchingFlowApprovalState?.approvalActionPending,
+                  actionTarget
+                );
               const ActionIcon = getActionIcon(actionType);
 
               return (

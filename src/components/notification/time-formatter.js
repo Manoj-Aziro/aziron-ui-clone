@@ -1,10 +1,10 @@
 const TIME_UNITS = [
-  { token: 'minute', short: 'm' },
-  { token: 'hour', short: 'h' },
-  { token: 'day', short: 'd' },
-  { token: 'week', short: 'w' },
-  { token: 'month', short: 'mo' },
-  { token: 'year', short: 'y' },
+  { aliases: ['minute', 'minutes', 'min', 'm'], short: 'm' },
+  { aliases: ['hour', 'hours', 'h'], short: 'h' },
+  { aliases: ['day', 'days', 'd'], short: 'd' },
+  { aliases: ['week', 'weeks', 'w'], short: 'w' },
+  { aliases: ['month', 'months', 'mo'], short: 'mo' },
+  { aliases: ['year', 'years', 'y'], short: 'y' },
 ];
 
 const getRelativeTimeLabel = (value) => {
@@ -60,7 +60,7 @@ export const formatNotificationTime = (value) => {
 
   const amount = match[1];
   const unit = match[2];
-  const unitInfo = TIME_UNITS.find(({ token }) => unit.startsWith(token) || unit === token[0]);
+  const unitInfo = TIME_UNITS.find(({ aliases }) => aliases.includes(unit));
 
   if (!unitInfo) {
     return raw;
