@@ -143,7 +143,7 @@ const buildProjectPayload = (formData) => {
   if (fixedPrice !== undefined) payload.fixed_price = fixedPrice;
   if (teamSize !== undefined) payload.team_size = Math.max(1, Math.trunc(teamSize));
 
-  ['description', 'project_manager', 'priority', 'notes'].forEach((field) => {
+  ['description', 'project_manager', 'priority'].forEach((field) => {
     const value = toTrimmedString(formData[field]);
     if (value) {
       payload[field] = value;

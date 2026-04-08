@@ -179,7 +179,7 @@ const buildProjectPayload = (formData) => {
   if (fixedPrice !== undefined) payload.fixed_price = fixedPrice;
   if (teamSize !== undefined) payload.team_size = Math.max(1, Math.trunc(teamSize));
 
-  ['description', 'project_manager', 'priority', 'notes'].forEach((field) => {
+  ['description', 'project_manager', 'priority'].forEach((field) => {
     const value = toTrimmedString(formData[field]);
     if (value) {
       payload[field] = value;
@@ -396,7 +396,6 @@ export default function Projects() {
         project_manager: project.project_manager || '',
         team_size: project.team_size ?? '',
         priority: project.priority || 'medium',
-        notes: project.notes || '',
       });
       setSelectedBillingType(project.billing_type || 'fixed_price');
       setIsGstApplicable(projectIsGstApplicable);

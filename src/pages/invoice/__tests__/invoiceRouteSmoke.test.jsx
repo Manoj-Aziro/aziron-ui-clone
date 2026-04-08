@@ -423,7 +423,6 @@ describe('invoice route smoke tests', () => {
       total_invoice_value: 1180,
       received_amount: 0,
       outstanding_amount: 1180,
-      is_locked: false,
       status: 'draft',
       customer: { id: 'cust-1', name: 'Acme Corp' },
       project: { id: 'proj-1', name: 'Platform Revamp' },
