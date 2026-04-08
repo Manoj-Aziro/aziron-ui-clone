@@ -196,10 +196,20 @@ export default function InvoiceProjectDetail() {
       try {
         setIsLoading(true);
         setLoadError(null);
-        await Promise.all([
-          dispatch(fetchProject(id)).unwrap(),
-          dispatch(fetchAllCustomers()).unwrap(),
+
+        const [projectAction, customersAction] = await Promise.all([
+          dispatch(fetchProject(id)),
+          dispatch(fetchAllCustomers()),
         ]);
+
+        if (fetchProject.rejected.match(projectAction)) {
+          throw projectAction.payload || projectAction.error;
+        }
+
+        // fetchAllCustomers may be condition-aborted when data is already cached.
+        if (fetchAllCustomers.rejected.match(customersAction) && !customersAction.meta?.condition) {
+          throw customersAction.payload || customersAction.error;
+        }
       } catch (error) {
         if (!cancelled) {
           setLoadError(getErrorMessage(error, 'Failed to load project details'));
