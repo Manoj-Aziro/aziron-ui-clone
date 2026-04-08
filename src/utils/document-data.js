@@ -151,12 +151,10 @@ export const extractDocumentData = (raw) => {
     if (!trimmed) return null;
 
     const candidates = collectJsonCandidates(trimmed);
-    console.log('Document data candidates found:', candidates);
     if (candidates.length === 0) return null;
 
     for (const candidate of candidates) {
       const normalized = normalizeDocumentCandidate(candidate);
-      console.log('normalised:', normalized);
 
       if (normalized) {
         return normalized;
@@ -165,7 +163,6 @@ export const extractDocumentData = (raw) => {
 
     return null;
   }
-  console.log('not string - raw:', raw);
 
   return normalizeDocumentCandidate(raw);
 };
