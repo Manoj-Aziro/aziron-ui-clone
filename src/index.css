@@ -24,6 +24,9 @@ body,
     /* Typography / size tokens */
     /* 22.5px */
     --font-az-lg: 1.406rem;
+
+    /*-------------FIXED COLOR TOKENS----------------*/
+    --color-emerald-500: oklch(0.7044 0.1682 162.48);
   }
 
   .light {

@@ -28,6 +28,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '../ui/breadcrumb';
+import { ENV_VALUE } from '@/constants';
 
 const HeaderActionsContext = createContext(null);
 
@@ -162,7 +163,7 @@ export function AppLayout({ children }) {
     ? 'flex h-full min-h-0 flex-shrink-0'
     : 'hidden';
 
-  const showLanguageSelector = import.meta.env.VITE_ENV !== 'prod';
+  const showLanguageSelector = import.meta.env.VITE_ENV !== ENV_VALUE;
 
   return (
     <AgentSidebarContext.Provider value={agentSidebarContextValue}>
