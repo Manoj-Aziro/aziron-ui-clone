@@ -13,7 +13,7 @@ import {
 } from '@tanstack/react-table';
 
 import { fetchPayments, setPagination } from '@/redux/slices/paymentSlice';
-import { fetchCustomers } from '@/redux/slices/customerSlice';
+import { fetchAllCustomers } from '@/redux/slices/customerSlice';
 import { fetchInvoices } from '@/redux/slices/invoiceSlice';
 
 import { Button } from '@/components/ui/button';
@@ -67,7 +67,7 @@ export default function Payments() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { payments, loading, error, pagination } = useSelector((state) => state.payment);
-  const { customers } = useSelector((state) => state.customer);
+  const { allCustomers } = useSelector((state) => state.customer);
   const { invoices } = useSelector((state) => state.invoice);
   const [sorting, setSorting] = useState([]);
   const [showFilters, setShowFilters] = useState(true);
@@ -78,7 +78,7 @@ export default function Payments() {
   } = useFilterState(INITIAL_PAYMENT_FILTERS);
 
   useEffect(() => {
-    dispatch(fetchCustomers());
+    dispatch(fetchAllCustomers());
     dispatch(fetchInvoices({ limit: 1000 })); // Load all invoices with high limit to resolve invoice numbers
   }, [dispatch]);
 
@@ -102,7 +102,7 @@ export default function Payments() {
   };
 
   const getPaymentCustomerName = (payment) => {
-    return payment?.customer?.name || findEntityNameById(customers, payment?.customer_id);
+    return payment?.customer?.name || findEntityNameById(allCustomers, payment?.customer_id);
   };
 
   const getPaymentInvoiceNumber = (payment) => {
@@ -281,7 +281,7 @@ export default function Payments() {
               emptyText={t('payments.filters.noCustomers')}
               options={[
                 { value: '', label: t('payments.filters.allCustomers') },
-                ...customers.map((customer) => ({
+                ...allCustomers.map((customer) => ({
                   value: customer.id,
                   label: customer.name,
                 })),

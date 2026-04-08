@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import { Plus, ArrowRight } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
@@ -15,7 +14,7 @@ import {
 import { toast } from 'sonner';
 
 import { fetchAdvancePayments, allocatePayment } from '@/redux/slices/paymentSlice';
-import { fetchCustomers } from '@/redux/slices/customerSlice';
+import { fetchAllCustomers } from '@/redux/slices/customerSlice';
 import { fetchInvoices } from '@/redux/slices/invoiceSlice';
 
 import { Button } from '@/components/ui/button';
@@ -72,11 +71,10 @@ const columnHelper = createColumnHelper();
 const MONEY_INPUT_OPTIONS = { maxFractionDigits: 2 };
 
 export default function AdvancePayments() {
-  const { t } = useTranslation(['invoice-advance-payments', 'invoice-common']);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { advancePayments, loading, error } = useSelector((state) => state.payment);
-  const { customers } = useSelector((state) => state.customer);
+  const { allCustomers } = useSelector((state) => state.customer);
   const { invoices } = useSelector((state) => state.invoice);
   const [sorting, setSorting] = useState([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
@@ -93,7 +91,7 @@ export default function AdvancePayments() {
   });
 
   useEffect(() => {
-    dispatch(fetchCustomers());
+    dispatch(fetchAllCustomers());
   }, [dispatch]);
 
   useEffect(() => {
@@ -198,7 +196,7 @@ export default function AdvancePayments() {
     }
   };
 
-  const selectedCustomer = customers.find((c) => c.id === selectedCustomerId);
+  const selectedCustomer = allCustomers.find((c) => c.id === selectedCustomerId);
   const availableAmount = selectedPayment
     ? selectedPayment.payment_amount - (selectedPayment.allocated_amount || 0)
     : 0;
@@ -307,7 +305,7 @@ export default function AdvancePayments() {
             placeholder="Choose a customer to view advance payments"
             searchPlaceholder="Search customer..."
             emptyText="No customers found"
-            options={customers.map((customer) => ({
+            options={allCustomers.map((customer) => ({
               value: customer.id,
               label: customer.name,
             }))}

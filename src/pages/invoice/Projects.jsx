@@ -21,7 +21,7 @@ import {
   updateProject,
   setPagination,
 } from '@/redux/slices/projectSlice';
-import { fetchCustomers } from '@/redux/slices/customerSlice';
+import { fetchAllCustomers } from '@/redux/slices/customerSlice';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -201,7 +201,7 @@ export default function Projects() {
     error,
     pagination,
   } = useSelector((state) => state.project);
-  const { customers } = useSelector((state) => state.customer);
+  const { allCustomers } = useSelector((state) => state.customer);
   const [sorting, setSorting] = useState([]);
   const [selectedBillingType, setSelectedBillingType] = useState(
     PROJECT_DEFAULT_VALUES.billing_type
@@ -231,7 +231,7 @@ export default function Projects() {
   });
 
   useEffect(() => {
-    dispatch(fetchCustomers());
+    dispatch(fetchAllCustomers());
     dispatch(fetchAllProjects());
   }, [dispatch]);
 
@@ -260,7 +260,7 @@ export default function Projects() {
   }, [projectSearch]);
 
   const getCustomerNameById = (customerId) => {
-    const customer = customers.find((c) => c.id === customerId);
+    const customer = allCustomers.find((c) => c.id === customerId);
     return customer?.name || '';
   };
 
@@ -713,7 +713,7 @@ export default function Projects() {
                           placeholder="Select customer"
                           searchPlaceholder="Search customer..."
                           emptyText="No customers found"
-                          options={customers.map((customer) => ({
+                          options={allCustomers.map((customer) => ({
                             value: customer.id,
                             label: customer.name,
                           }))}

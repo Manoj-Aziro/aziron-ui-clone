@@ -14,8 +14,8 @@ import {
 import { toast } from 'sonner';
 
 import { fetchInvoices, setFilters, setPagination } from '@/redux/slices/invoiceSlice';
-import { fetchCustomers } from '@/redux/slices/customerSlice';
-import { fetchProjects } from '@/redux/slices/projectSlice';
+import { fetchAllCustomers } from '@/redux/slices/customerSlice';
+import { fetchAllProjects } from '@/redux/slices/projectSlice';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -189,8 +189,8 @@ export default function InvoiceList() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { invoices, loading, error, pagination, filters } = useSelector((state) => state.invoice);
-  const { customers } = useSelector((state) => state.customer);
-  const { projects } = useSelector((state) => state.project);
+  const { allCustomers } = useSelector((state) => state.customer);
+  const { allProjects } = useSelector((state) => state.project);
   const [sorting, setSorting] = useState([]);
   const [showFilters, setShowFilters] = useState(true);
   const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
@@ -207,21 +207,21 @@ export default function InvoiceList() {
     if (!localFilters.customer_id) {
       return [
         { value: '', label: t('list.filters.allProjects') },
-        ...projects.map((project) => ({ value: project.id, label: project.name })),
+        ...allProjects.map((project) => ({ value: project.id, label: project.name })),
       ];
     }
 
     const normalizedCustomerId = String(localFilters.customer_id);
     return [
       { value: '', label: t('list.filters.allProjects') },
-      ...projects
+      ...allProjects
         .filter((project) => String(project.customer_id) === normalizedCustomerId)
         .map((project) => ({
           value: project.id,
           label: project.name,
         })),
     ];
-  }, [localFilters.customer_id, projects, t]);
+  }, [localFilters.customer_id, allProjects, t]);
 
   useEffect(() => {
     const needsSanitizing =
@@ -233,8 +233,8 @@ export default function InvoiceList() {
     if (needsSanitizing) {
       dispatch(setFilters(sanitizedReduxFilters));
     }
-    dispatch(fetchCustomers());
-    dispatch(fetchProjects());
+    dispatch(fetchAllCustomers());
+    dispatch(fetchAllProjects());
     // Initial list load intentionally reuses the persisted Redux filters only once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
@@ -287,7 +287,7 @@ export default function InvoiceList() {
     }
 
     const normalizedCustomerId = String(localFilters.customer_id);
-    const projectMatchesCustomer = projects.some(
+    const projectMatchesCustomer = allProjects.some(
       (project) =>
         String(project.id) === String(localFilters.project_id) &&
         String(project.customer_id) === normalizedCustomerId
@@ -296,7 +296,7 @@ export default function InvoiceList() {
     if (!projectMatchesCustomer) {
       setFilter('project_id', '');
     }
-  }, [localFilters.customer_id, localFilters.project_id, projects, setFilter]);
+  }, [localFilters.customer_id, localFilters.project_id, allProjects, setFilter]);
 
   const handleApplyFilters = () => {
     const nextFilters = sanitizeInvoiceFilters(localFilters);
@@ -375,7 +375,7 @@ export default function InvoiceList() {
       }
 
       const rows = exportInvoices.map((invoice) =>
-        buildInvoiceCsvRow(invoice, customers, projects)
+        buildInvoiceCsvRow(invoice, allCustomers, allProjects)
       );
       const csv = generateCsv(rows);
       downloadCsv(csv, 'invoices.csv');
@@ -384,7 +384,7 @@ export default function InvoiceList() {
     } finally {
       setExportCsvLoading(false);
     }
-  }, [sanitizedReduxFilters, customers, projects]);
+  }, [sanitizedReduxFilters, allCustomers, allProjects]);
 
   const columns = [
     columnHelper.accessor('invoice_number', {
@@ -402,12 +402,12 @@ export default function InvoiceList() {
       header: t('list.table.date'),
       cell: (info) => <DateDisplay date={info.getValue()} />,
     }),
-    columnHelper.accessor((row) => getInvoiceCustomerName(row, customers), {
+    columnHelper.accessor((row) => getInvoiceCustomerName(row, allCustomers), {
       id: 'customer_name',
       header: t('list.table.customer'),
       cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
     }),
-    columnHelper.accessor((row) => getInvoiceProjectName(row, projects), {
+    columnHelper.accessor((row) => getInvoiceProjectName(row, allProjects), {
       id: 'project_name',
       header: t('list.table.project'),
       cell: (info) => <span className="text-muted-foreground">{info.getValue()}</span>,
@@ -580,7 +580,7 @@ export default function InvoiceList() {
               emptyText={t('list.filters.noCustomers')}
               options={[
                 { value: '', label: t('list.filters.allCustomers') },
-                ...customers.map((customer) => ({
+                ...allCustomers.map((customer) => ({
                   value: customer.id,
                   label: customer.name,
                 })),

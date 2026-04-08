@@ -11,8 +11,8 @@ import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
 import { createInvoice } from '@/redux/slices/invoiceSlice';
-import { fetchCustomers } from '@/redux/slices/customerSlice';
-import { fetchProjects } from '@/redux/slices/projectSlice';
+import { fetchAllCustomers } from '@/redux/slices/customerSlice';
+import { fetchAllProjects } from '@/redux/slices/projectSlice';
 import { fetchCurrencyRates, fetchCurrencyRate } from '@/redux/slices/currencySlice';
 import { getProjects } from '@/services/invoiceApiService';
 
@@ -70,8 +70,8 @@ export default function InvoiceCreate() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const STEPS = getSteps(t);
-  const { customers } = useSelector((state) => state.customer);
-  const { projects } = useSelector((state) => state.project);
+  const { allCustomers } = useSelector((state) => state.customer);
+  const { allProjects } = useSelector((state) => state.project);
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFinalConfirmationChecked, setIsFinalConfirmationChecked] = useState(false);
@@ -103,12 +103,12 @@ export default function InvoiceCreate() {
   const watchedValues = form.watch();
   const selectedProject =
     customerProjects.find((p) => p.id === watchedValues.project_id) ??
-    projects.find((p) => p.id === watchedValues.project_id);
-  const selectedCustomer = customers.find((c) => c.id === watchedValues.customer_id);
+    allProjects.find((p) => p.id === watchedValues.project_id);
+  const selectedCustomer = allCustomers.find((c) => c.id === watchedValues.customer_id);
 
   useEffect(() => {
-    dispatch(fetchCustomers());
-    dispatch(fetchProjects());
+    dispatch(fetchAllCustomers());
+    dispatch(fetchAllProjects());
     dispatch(fetchCurrencyRates());
   }, [dispatch]);
 
@@ -482,7 +482,7 @@ export default function InvoiceCreate() {
                             placeholder={t('create.fields.customer.placeholder')}
                             searchPlaceholder={t('create.fields.customer.searchPlaceholder')}
                             emptyText={t('create.fields.customer.emptyText')}
-                            options={customers.map((customer) => ({
+                            options={allCustomers.map((customer) => ({
                               value: customer.id,
                               label: customer.name,
                             }))}
