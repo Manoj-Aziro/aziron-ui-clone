@@ -223,6 +223,10 @@ export default function Customers() {
   });
 
   useEffect(() => {
+    dispatch(fetchAllCustomers());
+  }, [dispatch]);
+
+  useEffect(() => {
     dispatch(
       fetchCustomers({
         page: pagination.page,
@@ -230,10 +234,6 @@ export default function Customers() {
       })
     );
   }, [dispatch, pagination.page, pagination.limit]);
-
-  useEffect(() => {
-    dispatch(fetchAllCustomers());
-  }, [dispatch]);
 
   useEffect(() => {
     setLocalPagination({
