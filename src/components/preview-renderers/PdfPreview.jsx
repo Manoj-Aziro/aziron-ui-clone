@@ -10,6 +10,12 @@ import 'react-pdf/dist/Page/TextLayer.css';
 pdfjs.GlobalWorkerOptions.workerSrc =
   'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/build/pdf.worker.min.mjs';
 
+// WASM URL for JPX (JPEG 2000) image decoding — required for PDFs that use
+// JPX-compressed images. Without this, pdf.worker logs wasmUrl warnings.
+const PDF_OPTIONS = {
+  wasmUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/wasm/',
+};
+
 /**
  * PdfPreview Component
  * Displays the first page of a PDF file
@@ -82,6 +88,7 @@ export const PdfPreview = memo(function PdfPreview({ file, fileObj }) {
   return (
     <Document
       file={preview}
+      options={PDF_OPTIONS}
       onLoadError={(loadError) => {
         console.error('PDF load error:', loadError);
         setError(true);

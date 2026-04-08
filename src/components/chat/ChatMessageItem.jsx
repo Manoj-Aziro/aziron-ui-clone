@@ -4,7 +4,7 @@ import { memo } from 'react';
 import { Streamdown } from 'streamdown';
 
 import { cn } from '@/lib/utils';
-import { extractDocumentData } from '@/utils/document-data';
+import { extractDocumentData, hasDocumentDataMarkers } from '@/utils/document-data';
 
 import DocumentPreview from './DocumentPreview';
 import { formatJsonMarkdown } from './formatJsonMarkdown';
@@ -99,7 +99,12 @@ export const ChatMessageItem = memo(function ChatMessageItem({
       : ' text-primary-foreground w-full'
   );
 
-  const containerMaxWidth = isAgentMessage ? (documentData ? 'max-w-md' : 'w-full') : 'max-w-[80%]';
+  const isDocumentLike = Boolean(documentData) || hasDocumentDataMarkers(content);
+  const containerMaxWidth = isAgentMessage
+    ? isDocumentLike
+      ? 'max-w-md'
+      : 'w-full'
+    : 'max-w-[80%]';
 
   return (
     <div
@@ -136,6 +141,18 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                     : undefined
                 }
               />
+            ) : hasDocumentDataMarkers(content) ? (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-800 dark:bg-amber-950/30">
+                <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500" />
+                <div>
+                  <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+                    Document preview unavailable
+                  </p>
+                  <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">
+                    The document was generated but could not be displayed. Please try again.
+                  </p>
+                </div>
+              </div>
             ) : (
               <div className="min-w-0">
                 <Streamdown
@@ -174,8 +191,9 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                   };
 
                   return (
-                    <button
-                      type="button"
+                    <div
+                      role="button"
+                      tabIndex={0}
                       className="border rounded p-2 cursor-pointer hover:bg-accent/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                       key={`${message?.id ?? 'message'}-file-${index}`}
                       onClick={() => {
@@ -195,7 +213,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                       aria-label={`Open attachment ${fileAttachment.name || 'file'}`}
                     >
                       <FilePreviewThumbnail file={file} fileObj={fileObj} onRemove={null} />
-                    </button>
+                    </div>
                   );
                 })}
               </div>

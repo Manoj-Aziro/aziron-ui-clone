@@ -1,3 +1,5 @@
+import './polyfills'; // must be first — sets globalThis.Buffer before other modules initialise
+
 import { registerSW } from 'virtual:pwa-register';
 import { ThemeProvider } from '@/components/theme-provider';
 import { setApiClientStore } from '@/lib/apiClient';

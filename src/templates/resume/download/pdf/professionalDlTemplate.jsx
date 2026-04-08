@@ -1,6 +1,10 @@
 import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer';
 import PropTypes from 'prop-types';
-import aziroSymbol from '@/assets/png/aziroSymbol.png';
+// ?inline forces Vite to embed the PNG as a base64 data URI at build time,
+// bypassing the production CDN which would otherwise serve the asset as WebP.
+// globalThis.Buffer (polyfilled in main.jsx) lets @react-pdf/renderer decode
+// the data URI correctly, so no Blob URL conversion is needed.
+import aziroSymbol from '@/assets/png/aziroSymbol.png?inline';
 
 // Define styles that match the HTML preview exactly
 // Based on PDF_STYLE_CONFIG and PaginatedDocument styling
