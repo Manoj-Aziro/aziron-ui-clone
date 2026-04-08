@@ -39,6 +39,7 @@ export function MonthSelect({
   value,
   onChange,
   disabled = false,
+  invalid = false,
   className,
   yearStart = 2000,
   yearEnd = new Date().getFullYear() + 5,
@@ -95,7 +96,12 @@ export function MonthSelect({
         }}
         disabled={disabled}
       >
-        <SelectTrigger>
+        <SelectTrigger
+          className={cn(
+            invalid &&
+              'border-red-500 text-red-900 focus-visible:ring-red-500/50 focus-visible:ring-offset-0'
+          )}
+        >
           <SelectValue placeholder="Month">{selectedMonthLabel || undefined}</SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -115,7 +121,12 @@ export function MonthSelect({
         }}
         disabled={disabled}
       >
-        <SelectTrigger>
+        <SelectTrigger
+          className={cn(
+            invalid &&
+              'border-red-500 text-red-900 focus-visible:ring-red-500/50 focus-visible:ring-offset-0'
+          )}
+        >
           <SelectValue placeholder="Year" />
         </SelectTrigger>
         <SelectContent>

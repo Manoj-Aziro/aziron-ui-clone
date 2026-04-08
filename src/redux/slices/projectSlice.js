@@ -44,6 +44,15 @@ export const fetchAllProjects = createAsyncThunk(
     } catch (error) {
       return rejectWithValue(error.response?.data || error.message);
     }
+  },
+  {
+    condition: (_, { getState }) => {
+      const projectState = getState()?.project;
+      const hasAllProjects =
+        Array.isArray(projectState?.allProjects) && projectState.allProjects.length > 0;
+
+      return !hasAllProjects && !projectState?.allProjectsLoading;
+    },
   }
 );
 

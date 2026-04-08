@@ -1,4 +1,3 @@
-import * as React from 'react';
 import PropTypes from 'prop-types';
 import { Button } from '@/components/ui/button';
 import {
@@ -94,9 +93,17 @@ export function DataTablePagination({
   const pageNumbers = getPageNumbers();
 
   // Calculate showing range
-  const totalRows = table.getFilteredRowModel().rows.length;
-  const startRow = totalRows > 0 ? pagination.pageIndex * pagination.pageSize + 1 : 0;
-  const endRow = Math.min((pagination.pageIndex + 1) * pagination.pageSize, totalRows);
+  const isManualPagination = Boolean(table.options.manualPagination);
+  const filteredRows = table.getFilteredRowModel().rows.length;
+  const totalRows =
+    isManualPagination && Number.isFinite(table.options.rowCount)
+      ? table.options.rowCount
+      : filteredRows;
+  const currentPageRows = table.getRowModel().rows.length;
+  const startCandidate = pagination.pageIndex * pagination.pageSize + 1;
+  const endCandidate = pagination.pageIndex * pagination.pageSize + currentPageRows;
+  const endRow = totalRows > 0 ? Math.min(endCandidate, totalRows) : 0;
+  const startRow = currentPageRows > 0 ? Math.min(startCandidate, endRow) : 0;
 
   // Handle page size change
   const handlePageSizeChange = (value) => {
@@ -116,13 +123,9 @@ export function DataTablePagination({
       {/* Page Info - Left Side */}
       {showPageInfo && (
         <div className="text-sm text-muted-foreground">
-          Showing{' '}
-          <span className="font-medium">{startRow}</span>
-          {' - '}
-          <span className="font-medium">{endRow}</span>
-          {' of '}
-          <span className="font-medium">{totalRows}</span>
-          {' entries'}
+          Showing <span className="font-medium">{startRow}</span> -{' '}
+          <span className="font-medium">{endRow}</span> of{' '}
+          <span className="font-medium">{totalRows}</span> entries
         </div>
       )}
 
@@ -130,13 +133,8 @@ export function DataTablePagination({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
         {/* Page Size Selector */}
         <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground whitespace-nowrap">
-            Items per page:
-          </span>
-          <Select
-            value={pagination.pageSize.toString()}
-            onValueChange={handlePageSizeChange}
-          >
+          <span className="text-sm text-muted-foreground whitespace-nowrap">Items per page:</span>
+          <Select value={pagination.pageSize.toString()} onValueChange={handlePageSizeChange}>
             <SelectTrigger className="h-8 w-[70px]">
               <SelectValue />
             </SelectTrigger>
@@ -204,7 +202,7 @@ export function DataTablePagination({
 
             {/* Page Number Buttons */}
             <div className="flex items-center gap-1">
-              {pageNumbers.map((page, index) => {
+              {pageNumbers.map((page) => {
                 if (typeof page === 'string' && page.startsWith('ellipsis')) {
                   return (
                     <span

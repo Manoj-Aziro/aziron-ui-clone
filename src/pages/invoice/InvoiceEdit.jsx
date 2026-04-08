@@ -10,8 +10,8 @@ import { parseDecimalInput, parseDecimalInputOrZero } from '@/lib/decimalInput';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 
 import { fetchInvoice, updateInvoice } from '@/redux/slices/invoiceSlice';
-import { fetchCustomers } from '@/redux/slices/customerSlice';
-import { fetchProjects } from '@/redux/slices/projectSlice';
+import { fetchAllCustomers } from '@/redux/slices/customerSlice';
+import { fetchAllProjects } from '@/redux/slices/projectSlice';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -74,8 +74,8 @@ export default function InvoiceEdit() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { currentInvoice: invoice, loading } = useSelector((state) => state.invoice);
-  const { customers } = useSelector((state) => state.customer);
-  const { projects } = useSelector((state) => state.project);
+  const { allCustomers } = useSelector((state) => state.customer);
+  const { allProjects } = useSelector((state) => state.project);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const form = useForm({
@@ -95,11 +95,11 @@ export default function InvoiceEdit() {
   });
 
   const watchedValues = form.watch();
-  const selectedProject = projects.find((p) => p.id === watchedValues.project_id);
+  const selectedProject = allProjects.find((p) => p.id === watchedValues.project_id);
 
   useEffect(() => {
-    dispatch(fetchCustomers());
-    dispatch(fetchProjects());
+    dispatch(fetchAllCustomers());
+    dispatch(fetchAllProjects());
     if (!invoiceId) {
       navigate('/invoices/list', { replace: true });
       return;
@@ -144,11 +144,11 @@ export default function InvoiceEdit() {
   // Keep project selection valid when customer changes.
   useEffect(() => {
     if (!watchedValues.project_id) return;
-    const currentProject = projects.find((project) => project.id === watchedValues.project_id);
+    const currentProject = allProjects.find((project) => project.id === watchedValues.project_id);
     if (!currentProject || currentProject.customer_id !== watchedValues.customer_id) {
       form.setValue('project_id', '');
     }
-  }, [watchedValues.customer_id, watchedValues.project_id, projects, form]);
+  }, [watchedValues.customer_id, watchedValues.project_id, allProjects, form]);
 
   // Calculate totals
   const calculateTotals = () => {
@@ -259,7 +259,7 @@ export default function InvoiceEdit() {
                           placeholder="Select customer"
                           searchPlaceholder="Search customer..."
                           emptyText="No customers found"
-                          options={customers.map((customer) => ({
+                          options={allCustomers.map((customer) => ({
                             value: customer.id,
                             label: customer.name,
                           }))}
@@ -285,7 +285,7 @@ export default function InvoiceEdit() {
                           placeholder="Select project"
                           searchPlaceholder="Search project..."
                           emptyText="No projects found"
-                          options={projects
+                          options={allProjects
                             .filter((project) => project.customer_id === watchedValues.customer_id)
                             .map((project) => ({
                               value: project.id,

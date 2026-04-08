@@ -44,6 +44,15 @@ export const fetchAllCustomers = createAsyncThunk(
     } catch (error) {
       return rejectWithValue(error.response?.data || error.message);
     }
+  },
+  {
+    condition: (_, { getState }) => {
+      const customerState = getState()?.customer;
+      const hasAllCustomers =
+        Array.isArray(customerState?.allCustomers) && customerState.allCustomers.length > 0;
+
+      return !hasAllCustomers && !customerState?.allCustomersLoading;
+    },
   }
 );
 

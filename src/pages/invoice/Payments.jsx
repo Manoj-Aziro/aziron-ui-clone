@@ -13,7 +13,7 @@ import {
 } from '@tanstack/react-table';
 
 import { fetchPayments, setPagination } from '@/redux/slices/paymentSlice';
-import { fetchCustomers } from '@/redux/slices/customerSlice';
+import { fetchAllCustomers } from '@/redux/slices/customerSlice';
 import { fetchInvoices } from '@/redux/slices/invoiceSlice';
 
 import { Button } from '@/components/ui/button';
@@ -67,10 +67,11 @@ export default function Payments() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { payments, loading, error, pagination } = useSelector((state) => state.payment);
-  const { customers } = useSelector((state) => state.customer);
+  const { allCustomers } = useSelector((state) => state.customer);
   const { invoices } = useSelector((state) => state.invoice);
   const [sorting, setSorting] = useState([]);
-  const [showFilters, setShowFilters] = useState(false);
+  const [showFilters, setShowFilters] = useState(true);
+  const [appliedFilters, setAppliedFilters] = useState(INITIAL_PAYMENT_FILTERS);
   const {
     filters: localFilters,
     setFilter,
@@ -78,7 +79,7 @@ export default function Payments() {
   } = useFilterState(INITIAL_PAYMENT_FILTERS);
 
   useEffect(() => {
-    dispatch(fetchCustomers());
+    dispatch(fetchAllCustomers());
     dispatch(fetchInvoices({ limit: 1000 })); // Load all invoices with high limit to resolve invoice numbers
   }, [dispatch]);
 
@@ -87,22 +88,34 @@ export default function Payments() {
       fetchPayments({
         page: pagination.page,
         limit: pagination.limit,
-        ...localFilters,
+        ...appliedFilters,
       })
     );
-  }, [dispatch, pagination.page, pagination.limit, localFilters]);
+  }, [dispatch, pagination.page, pagination.limit, appliedFilters]);
 
   const handleApplyFilters = () => {
-    dispatch(fetchPayments(localFilters));
+    setAppliedFilters(localFilters);
+    dispatch(
+      setPagination({
+        page: 1,
+        limit: pagination.limit,
+      })
+    );
   };
 
   const handleClearFilters = () => {
     resetFilters();
-    dispatch(fetchPayments());
+    setAppliedFilters(INITIAL_PAYMENT_FILTERS);
+    dispatch(
+      setPagination({
+        page: 1,
+        limit: pagination.limit,
+      })
+    );
   };
 
   const getPaymentCustomerName = (payment) => {
-    return payment?.customer?.name || findEntityNameById(customers, payment?.customer_id);
+    return payment?.customer?.name || findEntityNameById(allCustomers, payment?.customer_id);
   };
 
   const getPaymentInvoiceNumber = (payment) => {
@@ -210,6 +223,7 @@ export default function Payments() {
   const table = useReactTable({
     data: payments,
     columns,
+    rowCount: pagination.total,
     state: {
       sorting,
       pagination: {
@@ -280,7 +294,7 @@ export default function Payments() {
               emptyText={t('payments.filters.noCustomers')}
               options={[
                 { value: '', label: t('payments.filters.allCustomers') },
-                ...customers.map((customer) => ({
+                ...allCustomers.map((customer) => ({
                   value: customer.id,
                   label: customer.name,
                 })),

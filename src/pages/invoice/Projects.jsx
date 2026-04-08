@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Plus, Edit, Check, X, Search, Download, Loader2 } from 'lucide-react';
+import { Plus, Edit, Search, Download, Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import {
   createColumnHelper,
@@ -21,7 +21,7 @@ import {
   updateProject,
   setPagination,
 } from '@/redux/slices/projectSlice';
-import { fetchCustomers } from '@/redux/slices/customerSlice';
+import { fetchAllCustomers } from '@/redux/slices/customerSlice';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -48,7 +48,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -104,7 +103,6 @@ const PROJECT_DEFAULT_VALUES = {
   project_manager: '',
   team_size: '',
   priority: 'medium',
-  notes: '',
 };
 
 const toCodeToken = (value) =>
@@ -181,7 +179,7 @@ const buildProjectPayload = (formData) => {
   if (fixedPrice !== undefined) payload.fixed_price = fixedPrice;
   if (teamSize !== undefined) payload.team_size = Math.max(1, Math.trunc(teamSize));
 
-  ['description', 'project_manager', 'priority', 'notes'].forEach((field) => {
+  ['description', 'project_manager', 'priority'].forEach((field) => {
     const value = toTrimmedString(formData[field]);
     if (value) {
       payload[field] = value;
@@ -203,7 +201,7 @@ export default function Projects() {
     error,
     pagination,
   } = useSelector((state) => state.project);
-  const { customers } = useSelector((state) => state.customer);
+  const { allCustomers } = useSelector((state) => state.customer);
   const [sorting, setSorting] = useState([]);
   const [selectedBillingType, setSelectedBillingType] = useState(
     PROJECT_DEFAULT_VALUES.billing_type
@@ -233,7 +231,7 @@ export default function Projects() {
   });
 
   useEffect(() => {
-    dispatch(fetchCustomers());
+    dispatch(fetchAllCustomers());
     dispatch(fetchAllProjects());
   }, [dispatch]);
 
@@ -262,7 +260,7 @@ export default function Projects() {
   }, [projectSearch]);
 
   const getCustomerNameById = (customerId) => {
-    const customer = customers.find((c) => c.id === customerId);
+    const customer = allCustomers.find((c) => c.id === customerId);
     return customer?.name || '';
   };
 
@@ -398,7 +396,6 @@ export default function Projects() {
         project_manager: project.project_manager || '',
         team_size: project.team_size ?? '',
         priority: project.priority || 'medium',
-        notes: project.notes || '',
       });
       setSelectedBillingType(project.billing_type || 'fixed_price');
       setIsGstApplicable(projectIsGstApplicable);
@@ -489,12 +486,10 @@ export default function Projects() {
           <div className="flex items-center gap-1.5">
             {isGstApplicable ? (
               <>
-                <Check className="h-4 w-4 text-green-600" />
                 <span className="text-muted-foreground">{gstPercentage}%</span>
               </>
             ) : (
               <>
-                <X className="h-4 w-4 text-gray-400" />
                 <span className="text-muted-foreground">-</span>
               </>
             )}
@@ -542,6 +537,7 @@ export default function Projects() {
   const table = useReactTable({
     data: tableData,
     columns,
+    rowCount: isClientPagination ? tableData.length : pagination.total,
     state: {
       sorting,
       pagination: tablePaginationState,
@@ -716,7 +712,7 @@ export default function Projects() {
                           placeholder="Select customer"
                           searchPlaceholder="Search customer..."
                           emptyText="No customers found"
-                          options={customers.map((customer) => ({
+                          options={allCustomers.map((customer) => ({
                             value: customer.id,
                             label: customer.name,
                           }))}
@@ -756,7 +752,6 @@ export default function Projects() {
                 <FormField
                   control={form.control}
                   name="project_code"
-                  rules={{ required: 'Project code is required' }}
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Project Code *</FormLabel>
@@ -998,20 +993,6 @@ export default function Projects() {
                       <FormLabel>Project Manager</FormLabel>
                       <FormControl>
                         <Input {...field} placeholder="Project manager name" />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="notes"
-                  render={({ field }) => (
-                    <FormItem className="col-span-2">
-                      <FormLabel>Notes</FormLabel>
-                      <FormControl>
-                        <Textarea {...field} rows={3} placeholder="Additional project notes" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
