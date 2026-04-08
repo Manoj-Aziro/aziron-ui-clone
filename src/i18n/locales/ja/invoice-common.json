@@ -1,7 +1,7 @@
 {
   "common": {
     "status": {
-      "submitted": "提出済み",
+      "open": "未払い",
       "paid": "支払済み",
       "cancelled": "キャンセル済み",
       "draft": "下書き",

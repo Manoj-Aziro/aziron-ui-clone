@@ -6,7 +6,7 @@ import {
 } from './invoicePresentation';
 
 export const DIVISION_REVENUE_INCLUDED_STATUSES = new Set([
-  'submitted',
+  'open',
   'approved',
   'finalized',
   'paid',

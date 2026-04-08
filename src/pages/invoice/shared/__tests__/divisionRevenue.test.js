@@ -26,7 +26,7 @@ const invoices = [
     month: 'March',
     year: 2026,
     division: 'Aziro India',
-    status: 'submitted',
+    status: 'open',
     gross_revenue: 1000,
   },
   {

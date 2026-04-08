@@ -454,7 +454,7 @@ export const formatDate = (date) => {
 export const getStatusColor = (status) => {
   const colors = {
     draft: 'bg-gray-500',
-    submitted: 'bg-blue-500',
+    open: 'bg-blue-500',
     approved: 'bg-green-500',
     finalized: 'bg-purple-500',
     paid: 'bg-green-600',

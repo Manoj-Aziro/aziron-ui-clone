@@ -1,7 +1,7 @@
 {
   "common": {
     "status": {
-      "submitted": "Submitted",
+      "open": "Open",
       "paid": "Paid",
       "cancelled": "Cancelled",
       "draft": "Draft",

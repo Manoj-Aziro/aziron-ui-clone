@@ -109,7 +109,7 @@ const createBaseState = () => ({
         month: 'March',
         year: 2026,
         division: 'Aziro India',
-        status: 'submitted',
+        status: 'open',
         currency: 'USD',
         created_at: '2026-03-02T00:00:00Z',
       },
@@ -459,12 +459,12 @@ describe('invoice route smoke tests', () => {
     expect(screen.queryByRole('button', { name: 'Lock Invoice' })).not.toBeInTheDocument();
   });
 
-  it('shows the edit action in invoice list for unlocked submitted invoices', async () => {
+  it('shows the edit action in invoice list for unlocked open invoices', async () => {
     const user = userEvent.setup();
 
     mockState.invoice.invoices = [
       {
-        id: 'submitted-unlocked-1',
+        id: 'open-unlocked-1',
         invoice_number: 'INV-SUB-001',
         invoice_date: '2026-03-01',
         customer_id: 'cust-1',
@@ -477,7 +477,7 @@ describe('invoice route smoke tests', () => {
         month: 'March',
         year: 2026,
         division: 'Aziro India',
-        status: 'submitted',
+        status: 'open',
         is_locked: false,
         currency: 'USD',
         created_at: '2026-03-02T00:00:00Z',
@@ -496,7 +496,7 @@ describe('invoice route smoke tests', () => {
 
     mockState.invoice.invoices = [
       {
-        id: 'submitted-locked-1',
+        id: 'open-locked-1',
         invoice_number: 'INV-SUB-LOCK-001',
         invoice_date: '2026-03-01',
         customer_id: 'cust-1',
@@ -509,7 +509,7 @@ describe('invoice route smoke tests', () => {
         month: 'March',
         year: 2026,
         division: 'Aziro India',
-        status: 'submitted',
+        status: 'open',
         is_locked: true,
         currency: 'USD',
         created_at: '2026-03-02T00:00:00Z',
@@ -616,7 +616,7 @@ describe('invoice route smoke tests', () => {
       gross_revenue: 1000,
       reimbursement_amount: 50,
       gst_amount: 189,
-      status: 'submitted',
+      status: 'open',
       customer: { id: 'cust-1', name: 'Acme Corp' },
       project: { id: 'proj-1', name: 'Platform Revamp' },
     };

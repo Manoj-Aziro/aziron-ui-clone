@@ -71,7 +71,7 @@ const DEFAULT_INVOICE_LIST_SORT = '-created_at';
 
 const STATUS_FILTER_OPTIONS_KEYS = [
   { value: '', labelKey: 'list.filters.allStatuses' },
-  { value: 'submitted', labelKey: 'list.filters.submitted' },
+  { value: 'open', labelKey: 'list.filters.open' },
   { value: 'paid', labelKey: 'list.filters.paid' },
 ];
 

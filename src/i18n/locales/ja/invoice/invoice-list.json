@@ -24,7 +24,7 @@
       "applyFilters": "フィルター適用",
       "clearFilters": "フィルタークリア",
       "allStatuses": "すべてのステータス",
-      "submitted": "提出済み",
+      "open": "未払い",
       "paid": "支払済み",
       "allCustomers": "すべての顧客",
       "allProjects": "すべてのプロジェクト",
