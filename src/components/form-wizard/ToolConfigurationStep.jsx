@@ -1,11 +1,11 @@
 import { Loader2 } from 'lucide-react';
 import { useCallback, useState } from 'react';
+import PropTypes from 'prop-types';
 
 import { Card } from '@/components/ui/card';
 import apiClient from '@/lib/apiClient';
 import { formatLabel } from '@/utils/form-wizard-utils/tools-config-step-utils';
 import { useQuery } from '@tanstack/react-query';
-import { useSelector } from 'react-redux';
 import { ConfigurationDialog } from './ConfigurationDialog';
 import { TileCard } from './TileCard';
 
@@ -25,9 +25,9 @@ async function getToolsSchema() {
   return categories;
 }
 
-export function ToolConfigurationStep() {
-  const { toolsCat } = useSelector((state) => state.createAgent);
+export function ToolConfigurationStep({ values = {}, onFieldChange }) {
   const [dialogOpen, setDialogOpen] = useState(null);
+  const categoryConfigurations = values.categoryConfigurations || {};
 
   const {
     data: tiles,
@@ -97,10 +97,15 @@ export function ToolConfigurationStep() {
 
             return (
               <TileCard
-                isSelected={toolsCat[key]}
+                isSelected={Boolean(categoryConfigurations[key])}
                 key={tile.category_name}
                 tile={tile}
                 onOpenDialog={openDialog}
+                onDeleteConfiguration={() => {
+                  const nextConfigurations = { ...categoryConfigurations };
+                  delete nextConfigurations[key];
+                  onFieldChange?.('categoryConfigurations', nextConfigurations);
+                }}
               />
             );
           })}
@@ -108,7 +113,22 @@ export function ToolConfigurationStep() {
       )}
 
       {/* //! MODAL */}
-      <ConfigurationDialog activeTile={dialogOpen} onClose={closeDialog} />
+      <ConfigurationDialog
+        activeTile={dialogOpen}
+        existingConfiguration={
+          dialogOpen ? categoryConfigurations[dialogOpen.category_name] || null : null
+        }
+        categoryConfigurations={categoryConfigurations}
+        onClose={closeDialog}
+        onFieldChange={onFieldChange}
+      />
     </div>
   );
 }
+
+ToolConfigurationStep.propTypes = {
+  values: PropTypes.shape({
+    categoryConfigurations: PropTypes.object,
+  }),
+  onFieldChange: PropTypes.func,
+};

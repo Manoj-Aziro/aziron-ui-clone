@@ -19,6 +19,10 @@ export const createAgent = (data) => {
   return apiClient.post(API_ENDPOINTS.AGENTS.CREATE, data);
 };
 
+export const updateAgent = (agentId, data) => {
+  return apiClient.put(API_ENDPOINTS.AGENTS.UPDATE(agentId), data);
+};
+
 export const postMessage = (agentId, data) =>
   apiClient.post(API_ENDPOINTS.CHAT.POST_MESSAGE(agentId), data);
 

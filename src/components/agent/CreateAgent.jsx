@@ -13,8 +13,6 @@ import { createContext, useReducer, useState, useCallback, useMemo, useContext }
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
-import { useDispatch, useSelector } from 'react-redux';
-import { clearToolsCat } from '@/redux/slices/createAgentSlice';
 import { queryClient } from '@/lib/queryUtils';
 import { AGNTS_KEY } from '@/constants/agents-constants';
 
@@ -32,8 +30,6 @@ export function useCreateAgentWizard() {
 
 export default function CreateAgent() {
   const { t } = useTranslation(['agents', 'agent-validation']);
-  const reduxdispatch = useDispatch();
-  const { toolsCat } = useSelector((state) => state.createAgent);
   const navigate = useNavigate();
 
   // 🌟 Keep original variable names
@@ -118,7 +114,7 @@ export default function CreateAgent() {
       return;
     }
 
-    const payload = buildAgentPayload(state, toolsCat);
+    const payload = buildAgentPayload(state);
 
     setIsSubmitting(true);
     try {
@@ -135,9 +131,8 @@ export default function CreateAgent() {
       toast.error(errorMessage);
     } finally {
       setIsSubmitting(false);
-      reduxdispatch(clearToolsCat());
     }
-  }, [isSubmitting, moveToStep, navigate, state, toolsCat]);
+  }, [isSubmitting, moveToStep, navigate, state, t]);
 
   const handleNext = useCallback(() => {
     setAttemptedSteps((prev) => ({ ...prev, [currentStep.id]: true }));

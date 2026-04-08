@@ -12,9 +12,26 @@ import {
   validateGeneral,
   validateVectorDatabase,
   buildAgentPayload,
+  buildAgentUpdatePayload,
   mapApiToWizardState,
   wizardReducer,
 } from '../agentWizard';
+
+const translate = (key, params = {}) => {
+  const messages = {
+    'agent-validation:agentNameRequired': 'Agent name is required.',
+    'agent-validation:agentNameMinLength': 'Use at least three characters.',
+    'agent-validation:descriptionRequired': 'Add a short description of what this agent does.',
+    'agent-validation:systemPromptRequired': 'System prompt is required.',
+    'agent-validation:llmProviderRequired': 'Select an LLM provider.',
+    'agent-validation:llmModelRequired': 'Select an LLM model.',
+    'agent-validation:llmApiTokenRequired': 'Select an API token.',
+    'agent-validation:quickPromptsBothRequired': `Both label and prompt are required for quick prompt ${params.index ?? ''}`.trim(),
+    'agent-validation:vectorDbRequired': 'Please select at least one vector database.',
+  };
+
+  return messages[key] || key;
+};
 
 describe('agentWizard', () => {
   describe('Constants', () => {
@@ -100,37 +117,37 @@ describe('agentWizard', () => {
     };
 
     it('should validate successfully with valid data', () => {
-      const errors = validateGeneral(validValues);
+      const errors = validateGeneral(validValues, translate);
       expect(errors).toEqual({});
     });
 
     it('should require agent name', () => {
-      const errors = validateGeneral({ ...validValues, name: '' });
+      const errors = validateGeneral({ ...validValues, name: '' }, translate);
       expect(errors.name).toBe('Agent name is required.');
     });
 
     it('should require name to be at least 3 characters', () => {
-      const errors = validateGeneral({ ...validValues, name: 'ab' });
+      const errors = validateGeneral({ ...validValues, name: 'ab' }, translate);
       expect(errors.name).toBe('Use at least three characters.');
     });
 
     it('should require description', () => {
-      const errors = validateGeneral({ ...validValues, description: '' });
+      const errors = validateGeneral({ ...validValues, description: '' }, translate);
       expect(errors.description).toBe('Add a short description of what this agent does.');
     });
 
     it('should require system prompt', () => {
-      const errors = validateGeneral({ ...validValues, systemPrompt: '' });
+      const errors = validateGeneral({ ...validValues, systemPrompt: '' }, translate);
       expect(errors.systemPrompt).toBe('System prompt is required.');
     });
 
     it('should require LLM provider', () => {
-      const errors = validateGeneral({ ...validValues, llmProvider: '' });
+      const errors = validateGeneral({ ...validValues, llmProvider: '' }, translate);
       expect(errors.llmProvider).toBe('Select an LLM provider.');
     });
 
     it('should require LLM model', () => {
-      const errors = validateGeneral({ ...validValues, llmModel: '' });
+      const errors = validateGeneral({ ...validValues, llmModel: '' }, translate);
       expect(errors.llmModel).toBe('Select an LLM model.');
     });
 
@@ -139,7 +156,7 @@ describe('agentWizard', () => {
         ...validValues,
         llmProvider: 'anthropic',
         llmApiToken: '',
-      });
+      }, translate);
       expect(errors.llmApiToken).toBe('Select an API token.');
     });
 
@@ -148,7 +165,7 @@ describe('agentWizard', () => {
         ...validValues,
         llmProvider: 'openai',
         llmApiToken: '',
-      });
+      }, translate);
       expect(errors.llmApiToken).toBe('Select an API token.');
     });
 
@@ -157,7 +174,7 @@ describe('agentWizard', () => {
         ...validValues,
         llmProvider: 'ollama',
         llmApiToken: '',
-      });
+      }, translate);
       expect(errors.llmApiToken).toBeUndefined();
     });
 
@@ -165,7 +182,7 @@ describe('agentWizard', () => {
       const errors = validateGeneral({
         ...validValues,
         quickPrompts: [{ label: 'Test', prompt: '' }],
-      });
+      }, translate);
       expect(errors.quickPrompts).toContain('Both label and prompt are required');
     });
 
@@ -173,7 +190,7 @@ describe('agentWizard', () => {
       const errors = validateGeneral({
         ...validValues,
         quickPrompts: [{ label: '', prompt: 'Test prompt' }],
-      });
+      }, translate);
       expect(errors.quickPrompts).toContain('Both label and prompt are required');
     });
 
@@ -181,7 +198,7 @@ describe('agentWizard', () => {
       const errors = validateGeneral({
         ...validValues,
         quickPrompts: [],
-      });
+      }, translate);
       expect(errors.quickPrompts).toBeUndefined();
     });
 
@@ -192,7 +209,7 @@ describe('agentWizard', () => {
           { label: 'Test 1', prompt: 'Prompt 1' },
           { label: 'Test 2', prompt: 'Prompt 2' },
         ],
-      });
+      }, translate);
       expect(errors.quickPrompts).toBeUndefined();
     });
   });
@@ -201,19 +218,19 @@ describe('agentWizard', () => {
     it('should return no errors if vector databases selected', () => {
       const errors = validateVectorDatabase({
         vectorDbIds: ['db-1', 'db-2'],
-      });
+      }, translate);
       expect(errors).toEqual({});
     });
 
     it('should return error if no databases selected', () => {
       const errors = validateVectorDatabase({
         vectorDbIds: [],
-      });
+      }, translate);
       expect(errors.vectorDbIds).toBe('Please select at least one vector database.');
     });
 
     it('should return error if vectorDbIds is undefined', () => {
-      const errors = validateVectorDatabase({});
+      const errors = validateVectorDatabase({}, translate);
       expect(errors.vectorDbIds).toBe('Please select at least one vector database.');
     });
   });
@@ -401,6 +418,92 @@ describe('agentWizard', () => {
     });
   });
 
+  describe('buildAgentUpdatePayload', () => {
+    const initialState = {
+      'agent-details': {
+        name: 'Existing Agent',
+        description: 'Existing description',
+        systemPrompt: 'Existing system prompt',
+        llmProvider: 'openai',
+        llmModel: 'gpt-4',
+        llmApiToken: 'openai-token-1',
+        vectorSearchEnabled: true,
+        isRag: true,
+        category: 'recruitment',
+        useCase: 'cv_processing',
+        quickPrompts: [{ label: 'Before', prompt: 'Before prompt' }],
+      },
+      tools: {
+        categoryConfigurations: {
+          'web-scraping': {
+            selectedToolIds: ['scrape-site'],
+          },
+        },
+      },
+      vector: {
+        vectorDbIds: ['db-1'],
+        collectionIds: ['col-1'],
+      },
+      configurations: {
+        goal: 'Assist users',
+        handoff: 'Escalate to ops',
+        escalationContact: 'ops@example.com',
+      },
+    };
+
+    it('should build an update payload with editable wizard state', () => {
+      const payload = buildAgentUpdatePayload(initialState, initialState);
+
+      expect(payload).toEqual({
+        name: 'Existing Agent',
+        description: 'Existing description',
+        provider: 'openai',
+        model: 'gpt-4',
+        config: {
+          system_prompt: 'Existing system prompt',
+          vector_search_enabled: true,
+          is_rag: true,
+          quick_prompts: [{ label: 'Before', prompt: 'Before prompt' }],
+          mcp_tools_enabled: true,
+          tool_categories: ['web-scraping'],
+          allowed_tools: ['scrape-site'],
+          goal: 'Assist users',
+          handoff: 'Escalate to ops',
+          escalationContact: 'ops@example.com',
+        },
+        database_ids: ['db-1'],
+        vectordb_collections: ['col-1'],
+        category_configurations: {
+          'web-scraping': {
+            selectedToolIds: ['scrape-site'],
+          },
+        },
+        metadata: {
+          category: 'recruitment',
+          use_case: 'cv_processing',
+          version: '2.0.0',
+          supports_conversation: true,
+          supports_file_processing: true,
+          supports_structured_output: true,
+        },
+      });
+    });
+
+    it('should include api_token only when it changes during edit', () => {
+      const nextState = {
+        ...initialState,
+        'agent-details': {
+          ...initialState['agent-details'],
+          llmApiToken: 'openai-token-2',
+        },
+      };
+
+      const payload = buildAgentUpdatePayload(nextState, initialState);
+
+      expect(payload.api_token).toBe('openai-token-2');
+    });
+  });
+
   describe('mapApiToWizardState', () => {
     const apiAgent = {
       name: 'API Agent',
@@ -434,6 +537,7 @@ describe('agentWizard', () => {
       expect(wizardState['agent-details'].llmProvider).toBe('openai');
       expect(wizardState['agent-details'].llmModel).toBe('gpt-4');
       expect(wizardState['agent-details'].vectorSearchEnabled).toBe(true);
+      expect(wizardState['agent-details'].isRag).toBe(false);
       expect(wizardState['agent-details'].quickPrompts).toEqual([
         { label: 'Q1', prompt: 'Prompt 1' },
       ]);
@@ -468,6 +572,7 @@ describe('agentWizard', () => {
       const wizardState = mapApiToWizardState(minimalAgent);
 
       expect(wizardState['agent-details'].systemPrompt).toBe('');
+      expect(wizardState['agent-details'].llmApiToken).toBe('');
       expect(wizardState['agent-details'].quickPrompts).toEqual([]);
       expect(wizardState.vector.vectorDbIds).toEqual([]);
       expect(wizardState.vector.collectionIds).toEqual([]);
