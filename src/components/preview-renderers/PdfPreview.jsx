@@ -13,7 +13,7 @@ pdfjs.GlobalWorkerOptions.workerSrc =
 // WASM URL for JPX (JPEG 2000) image decoding — required for PDFs that use
 // JPX-compressed images. Without this, pdf.worker logs wasmUrl warnings.
 const PDF_OPTIONS = {
-  wasmUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/build/',
+  wasmUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/wasm/',
 };
 
 /**

@@ -20,8 +20,10 @@ import aziroSymbol from '@/assets/png/aziroSymbol.png?inline';
 export default async function professionalDlTemplate({ documentData }) {
   const paragraphs = convertDataToDocxParagraphs(documentData);
 
-  // Load logo image as Uint8Array (required by docx library)
-  // In Vite/browser environment, aziroSymbol is a URL string
+  // Load logo image as Uint8Array (required by docx library).
+  // aziroSymbol is a data: URI in production builds (?inline) and a URL in
+  // Vite dev-server builds. window.fetch() handles both forms correctly in
+  // all modern browsers, returning the raw PNG bytes either way.
   const response = await window.fetch(aziroSymbol);
   const arrayBuffer = await response.arrayBuffer();
   const imageData = new Uint8Array(arrayBuffer);

@@ -117,6 +117,24 @@ const collectJsonCandidates = (text) => {
 };
 
 /**
+ * Returns true if the content string contains document/CV preview markers
+ * but could not be parsed into a DocumentPreview (i.e. extractDocumentData returned null).
+ * Used to detect failed-parse document responses so a fallback message can be shown
+ * instead of letting Streamdown render the raw JSON code block.
+ *
+ * @param {string} content - Raw message content string
+ * @returns {boolean}
+ */
+export const hasDocumentDataMarkers = (content) => {
+  if (typeof content !== 'string') return false;
+  return (
+    content.includes('"viewType"') &&
+    content.includes('"preview"') &&
+    content.includes('"metadata"')
+  );
+};
+
+/**
  * Extracts document data from message payload.
  * Handles multiple payload formats:
  * - Direct document structure with metadata
@@ -133,10 +151,13 @@ export const extractDocumentData = (raw) => {
     if (!trimmed) return null;
 
     const candidates = collectJsonCandidates(trimmed);
+    console.log('Document data candidates found:', candidates);
     if (candidates.length === 0) return null;
 
     for (const candidate of candidates) {
       const normalized = normalizeDocumentCandidate(candidate);
+      console.log('normalised:', normalized);
+
       if (normalized) {
         return normalized;
       }
@@ -144,6 +165,7 @@ export const extractDocumentData = (raw) => {
 
     return null;
   }
+  console.log('not string - raw:', raw);
 
   return normalizeDocumentCandidate(raw);
 };
