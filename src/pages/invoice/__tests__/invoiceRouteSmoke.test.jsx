@@ -235,16 +235,14 @@ describe('invoice route smoke tests', () => {
     expect(screen.getByRole('textbox', { name: /project name/i })).toBeInTheDocument();
   });
 
-  it('renders invoice list page and reveals filters', async () => {
-    const user = userEvent.setup();
+  it('renders invoice list page with filters shown by default', () => {
 
     renderWithRouter(<InvoiceList />, '/invoices/list');
 
     expect(screen.getByRole('heading', { name: 'Invoices' })).toBeInTheDocument();
     expect(screen.getByText('INV-001')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /show filters/i }));
-
+    expect(screen.getByRole('button', { name: /hide filters/i })).toBeInTheDocument();
     expect(screen.getByText('All Statuses')).toBeInTheDocument();
     expect(screen.getByText('All Customers')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /create invoice/i })).toBeInTheDocument();
@@ -269,16 +267,14 @@ describe('invoice route smoke tests', () => {
     );
   });
 
-  it('renders payments page and reveals filters', async () => {
-    const user = userEvent.setup();
+  it('renders payments page with filters shown by default', () => {
 
     renderWithRouter(<Payments />, '/payments');
 
     expect(screen.getByRole('heading', { name: 'Payments' })).toBeInTheDocument();
     expect(screen.getByText('REF-123')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /show filters/i }));
-
+    expect(screen.getByRole('button', { name: /hide filters/i })).toBeInTheDocument();
     expect(screen.getByText('All Methods')).toBeInTheDocument();
     expect(screen.getByText('All Customers')).toBeInTheDocument();
   });
