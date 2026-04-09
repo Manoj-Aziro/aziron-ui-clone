@@ -1649,7 +1649,7 @@ setTimeout(()=>{
                     <Panel
                       key={uploadedFiles.length === 0 ? 'empty' : 'with-files'}
                       minSize={uploadedFiles.length > 0 ? '55%' : '23%'}
-                      maxSize={'14%'}
+                      maxSize={'60%'}
                       defaultSize={
                         uploadedFiles.length > 0
                           ? userResizedFooterSize || '55%'
