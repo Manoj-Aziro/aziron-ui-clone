@@ -30,6 +30,7 @@ export default function Settings() {
   const userId = useMemo(() => getUserId(authUser), [authUser]);
   const [profile, setProfile] = useState(null);
   const isMobile = useIsMobile(1000);
+  const [mobileAccordionValue, setMobileAccordionValue] = useState('');
 
   const featureDisable = import.meta.env.VITE_ENV === ENV_VALUE;
 
@@ -132,9 +133,13 @@ export default function Settings() {
         {isMobile ? (
           <Accordion
             type="single"
-            collapsible={false}
-            value={activeTab}
-            onValueChange={(value) => value && handleTabChange(value)}
+            collapsible
+            value={mobileAccordionValue}
+            onValueChange={(value) => {
+              console.log('value', value);
+              setMobileAccordionValue(value);
+              if (value) handleTabChange(value);
+            }}
             className="w-full space-y-2"
           >
             {translatedTabs.map((tab) => (
