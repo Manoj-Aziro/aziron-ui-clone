@@ -121,19 +121,17 @@ export function NavMain({ items }) {
   const shouldShowCollapsedLabel = (itemKey) =>
     isCollapsed && !isMobile && hoveredItemKey === itemKey && lockedClosedItemKey !== itemKey;
 
-  const handleSubMenuAction = (parentItemKey, url) => {
+  const handleSubMenuAction = (parentItemKey) => {
     if (!isMobile) {
       sidebar?.setOpen?.(true);
       setOpenItems((current) => ({ ...current, [parentItemKey]: true }));
     } else {
       handleMobileMenuClick();
     }
-
-    navigate(url);
   };
 
   return (
-    <div className="relative z-[2147483647] flex flex-col gap-1">
+    <div className="relative z-[89] flex flex-col gap-1">
       {normalizedGroups.map((group, index) => (
         <SidebarGroup
           key={group.label ?? index}
@@ -186,7 +184,6 @@ export function NavMain({ items }) {
                       {isCollapsed ? (
                         <SidebarMenuButton
                           type="button"
-                          // tooltip={item.title}
                           aria-label={item.title}
                           isActive={isActive}
                           onMouseEnter={() => handleCollapsedIconMouseEnter(itemKey)}
@@ -256,24 +253,31 @@ export function NavMain({ items }) {
                           <SidebarMenuSub>
                             {item.items.map((subItem) => {
                               const subIsActive = isPathActive(subItem);
+                              const isSubExternal = Boolean(subItem.external);
                               return (
                                 <SidebarMenuSubItem key={subItem.title}>
                                   <SidebarMenuSubButton asChild isActive={subIsActive}>
-                                    <div
-                                      role="button"
-                                      tabIndex={0}
-                                      onClick={() => {
-                                        handleSubMenuAction(itemKey, subItem.url);
-                                      }}
-                                      onKeyDown={(event) => {
-                                        if (event.key === 'Enter' || event.key === ' ') {
-                                          event.preventDefault();
-                                          handleSubMenuAction(itemKey, subItem.url);
-                                        }
-                                      }}
-                                    >
-                                      <span>{subItem.title}</span>
-                                    </div>
+                                    {isSubExternal ? (
+                                      <Link
+                                        to={subItem.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={() => {
+                                          handleSubMenuAction(itemKey);
+                                        }}
+                                      >
+                                        <span>{subItem.title}</span>
+                                      </Link>
+                                    ) : (
+                                      <Link
+                                        to={subItem.url}
+                                        onClick={() => {
+                                          handleSubMenuAction(itemKey);
+                                        }}
+                                      >
+                                        <span>{subItem.title}</span>
+                                      </Link>
+                                    )}
                                   </SidebarMenuSubButton>
                                 </SidebarMenuSubItem>
                               );
@@ -293,7 +297,6 @@ export function NavMain({ items }) {
                       type="button"
                       isActive={isActive}
                       aria-label={item.title}
-                      // tooltip={item.title}
                       onMouseEnter={() => handleCollapsedIconMouseEnter(itemKey)}
                       onMouseLeave={() => handleCollapsedIconMouseLeave(itemKey)}
                       onClick={() => {
@@ -336,10 +339,10 @@ export function NavMain({ items }) {
                   ) : (
                     <SidebarMenuButton asChild isActive={isActive}>
                       {isExternal ? (
-                        <a href={item.url} target="_blank" rel="noopener noreferrer">
+                        <Link to={item.url} target="_blank" rel="noopener noreferrer">
                           {icon}
                           {showLabels && <span>{item.title}</span>}
-                        </a>
+                        </Link>
                       ) : (
                         <Link
                           to={item.url}

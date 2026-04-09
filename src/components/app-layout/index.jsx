@@ -138,8 +138,11 @@ export function AppLayout({ children }) {
     if (typeof window === 'undefined') {
       return;
     }
-
-    window.localStorage.setItem(LEFT_SIDEBAR_OPEN_STORAGE_KEY, String(leftSidebarOpen));
+    try {
+      window.localStorage.setItem(LEFT_SIDEBAR_OPEN_STORAGE_KEY, String(leftSidebarOpen));
+    } catch {
+      // Ignore storage failures (for example quota exceeded or denied access)
+    }
   }, [leftSidebarOpen]);
 
   // Clear any page-level header actions when route changes
