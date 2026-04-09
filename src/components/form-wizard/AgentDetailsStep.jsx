@@ -27,6 +27,7 @@ import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
 import { StepFieldHint } from './StepFieldHint';
 import apiClient from '@/lib/apiClient';
+import { useSidebar } from '../ui/sidebar';
 
 // Mock response for tokens
 const PROVIDER_API_TOKENS = {
@@ -184,6 +185,8 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
   };
 
   const shouldShowValidation = (field) => showValidation || Boolean(touchedFields?.[field]);
+  const sidebar = useSidebar();
+  const isMobile = sidebar?.isMobile ?? false;
 
   return (
     <Form {...form}>
@@ -200,9 +203,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
           }}
           render={({ field }) => (
             <FormItem className="space-y-2">
-              <FormLabel htmlFor="agent-name">
-                {t('nameLabel')}
-              </FormLabel>
+              <FormLabel htmlFor="agent-name">{t('nameLabel')}</FormLabel>
               <FormControl>
                 <Input
                   id="agent-name"
@@ -233,9 +234,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
           }}
           render={({ field }) => (
             <FormItem className="space-y-2">
-              <FormLabel htmlFor="agent-description">
-                {t('descriptionLabel')}
-              </FormLabel>
+              <FormLabel htmlFor="agent-description">{t('descriptionLabel')}</FormLabel>
               <FormControl>
                 <Textarea
                   id="agent-description"
@@ -267,9 +266,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
           }}
           render={({ field }) => (
             <FormItem className="space-y-2">
-              <FormLabel htmlFor="agent-system-prompt">
-                {t('systemPromptLabel')}
-              </FormLabel>
+              <FormLabel htmlFor="agent-system-prompt">{t('systemPromptLabel')}</FormLabel>
               <FormControl>
                 <Textarea
                   id="agent-system-prompt"
@@ -302,9 +299,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
             }}
             render={({ field }) => (
               <FormItem className="flex-1 space-y-2">
-                <FormLabel htmlFor="llm-provider">
-                  {t('llmProviderLabel')}
-                </FormLabel>
+                <FormLabel htmlFor="llm-provider">{t('llmProviderLabel')}</FormLabel>
                 <FormControl>
                   <Select value={field.value || ''} onValueChange={handleProviderChange}>
                     <SelectTrigger
@@ -312,15 +307,11 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                       className="w-full"
                       isError={formErrors.llmProvider}
                     >
-                      <SelectValue
-                        placeholder={t('llmProviderPlaceholder')}
-                      />
+                      <SelectValue placeholder={t('llmProviderPlaceholder')} />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
-                        <SelectLabel>
-                          {t('llmProvidersLabel')}
-                        </SelectLabel>
+                        <SelectLabel>{t('llmProvidersLabel')}</SelectLabel>
                         {providers.map((provider) => (
                           <SelectItem key={provider} value={provider}>
                             {provider}
@@ -347,9 +338,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
             }}
             render={({ field }) => (
               <FormItem className="flex-1 space-y-2">
-                <FormLabel htmlFor="llm-model">
-                  {t('llmModelLabel')}
-                </FormLabel>
+                <FormLabel htmlFor="llm-model">{t('llmModelLabel')}</FormLabel>
                 {/* <FormControl> */}
                 <Select
                   value={field.value || ''}
@@ -362,17 +351,13 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                   <SelectTrigger id="llm-model" className="w-full" isError={formErrors.llmModel}>
                     <SelectValue
                       placeholder={
-                        provider
-                          ? t('llmModelPlaceholder')
-                          : t('llmModelPlaceholderNoProvider')
+                        provider ? t('llmModelPlaceholder') : t('llmModelPlaceholderNoProvider')
                       }
                     />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectLabel>
-                        {t('llmModelsLabel')}
-                      </SelectLabel>
+                      <SelectLabel>{t('llmModelsLabel')}</SelectLabel>
                       {models.map((model) => (
                         <SelectItem key={model} value={model}>
                           {model}
@@ -407,9 +392,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               }}
               render={({ field }) => (
                 <FormItem className="flex-1 space-y-2">
-                  <FormLabel htmlFor="llm-api-token">
-                    {t('llmApiTokenLabel')}
-                  </FormLabel>
+                  <FormLabel htmlFor="llm-api-token">{t('llmApiTokenLabel')}</FormLabel>
                   <FormControl>
                     <Select
                       value={field.value || ''}
@@ -423,15 +406,11 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                         className="w-full"
                         isError={formErrors.llmApiToken}
                       >
-                        <SelectValue
-                          placeholder={t('llmApiTokenPlaceholder')}
-                        />
+                        <SelectValue placeholder={t('llmApiTokenPlaceholder')} />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectGroup>
-                          <SelectLabel>
-                            {t('llmApiTokensLabel')}
-                          </SelectLabel>
+                          <SelectLabel>{t('llmApiTokensLabel')}</SelectLabel>
                           {apiTokens.map((token) => {
                             const secondaryText =
                               token.maskedValue ||
@@ -512,10 +491,10 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                     htmlFor="vector-search-switch"
                     className="flex-1 space-y-0.5 cursor-pointer"
                   >
-                    <FormLabel className="text-base cursor-pointer">{t('vectorSearchLabel')}</FormLabel>
-                    <FormDescription>
-                      {t('vectorSearchDescription')}
-                    </FormDescription>
+                    <FormLabel className="text-base cursor-pointer">
+                      {t('vectorSearchLabel')}
+                    </FormLabel>
+                    <FormDescription>{t('vectorSearchDescription')}</FormDescription>
                   </label>
                   <FormControl>
                     <Switch
@@ -538,9 +517,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                 <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                   <label htmlFor="is-rag-switch" className="flex-1 space-y-0.5 cursor-pointer">
                     <FormLabel className="text-base cursor-pointer">{t('ragModeLabel')}</FormLabel>
-                    <FormDescription>
-                      {t('ragModeDescription')}
-                    </FormDescription>
+                    <FormDescription>{t('ragModeDescription')}</FormDescription>
                   </label>
                   <FormControl>
                     <Switch
@@ -559,11 +536,9 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
             {/* Quick Prompts Section */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <div>
+                <div className="w-2/3">
                   <FormLabel>{t('quickPromptsLabel')}</FormLabel>
-                  <FormDescription>
-                    {t('quickPromptsHint')}
-                  </FormDescription>
+                  <FormDescription>{t('quickPromptsHint')}</FormDescription>
                 </div>
                 <Button
                   type="button"
@@ -584,8 +559,8 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                   }}
                   disabled={(form.getValues('quickPrompts') || []).length >= 5}
                 >
-                  <Plus className="h-4 w-4 mr-1" />
-                  {t('quickPromptsAddButton')}
+                  <Plus className="h-4 w-4" />
+                  {isMobile ? t('quickPromptsAddMobileButton') : t('quickPromptsAddButton')}
                 </Button>
               </div>
 
@@ -593,82 +568,87 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                 <div className="border rounded-lg pb-6 pt-2 space-y-4">
                   {(form.getValues('quickPrompts') || []).map((item, index) => (
                     <div key={index} className="px-3">
-                      <div className="flex flex-col md:flex-row items-start gap-2 relative">
-                        <div className="w-full md:w-40 relative">
-                          <Input
-                            placeholder={t('quickPromptsLabelPlaceholder')}
-                            value={item.label}
-                            onChange={(e) => {
-                              const prompts = form.getValues('quickPrompts') || [];
-                              const updated = prompts.map((p, i) =>
-                                i === index ? { ...p, label: e.target.value } : p
-                              );
-                              form.setValue('quickPrompts', updated, { shouldDirty: true });
-                              updateState('quickPrompts', updated);
+                      <div className="flex flex-row md:flex-row items-start gap-4 relative">
+                        {/* <div className="contents md:flex md:w-[85%] md:flex-row md:gap-2"> */}
+                        <div className="md:contents flex w-full flex-col gap-2 md:flex-row md:w-[90%] md:gap-2">
+                          <div className="w-full md:w-40 relative">
+                            <Input
+                              placeholder={t('quickPromptsLabelPlaceholder')}
+                              value={item.label}
+                              onChange={(e) => {
+                                const prompts = form.getValues('quickPrompts') || [];
+                                const updated = prompts.map((p, i) =>
+                                  i === index ? { ...p, label: e.target.value } : p
+                                );
+                                form.setValue('quickPrompts', updated, { shouldDirty: true });
+                                updateState('quickPrompts', updated);
 
-                              // Mark prompt as touched if label has content
-                              if (e.target.value.trim()) {
+                                // Mark prompt as touched if label has content
+                                if (e.target.value.trim()) {
+                                  const newTouched = [...quickPromptsTouched];
+                                  if (!newTouched[index]) newTouched[index] = {};
+                                  newTouched[index].label = true;
+                                  newTouched[index].prompt = true;
+                                  setQuickPromptsTouched(newTouched);
+                                }
+                              }}
+                              onBlur={(e) => {
                                 const newTouched = [...quickPromptsTouched];
                                 if (!newTouched[index]) newTouched[index] = {};
                                 newTouched[index].label = true;
-                                newTouched[index].prompt = true;
+                                if (e.target.value.trim()) {
+                                  newTouched[index].prompt = true;
+                                }
                                 setQuickPromptsTouched(newTouched);
-                              }
-                            }}
-                            onBlur={(e) => {
-                              const newTouched = [...quickPromptsTouched];
-                              if (!newTouched[index]) newTouched[index] = {};
-                              newTouched[index].label = true;
-                              if (e.target.value.trim()) {
-                                newTouched[index].prompt = true;
-                              }
-                              setQuickPromptsTouched(newTouched);
-                              form.trigger('quickPrompts');
-                            }}
-                            isError={quickPromptsTouched[index]?.label && !item.label?.trim()}
-                          />
-                          {quickPromptsTouched[index]?.label && !item.label?.trim() && (
-                            <p className="absolute px-1 text-sm text-destructive mt-1">
-                              {t('quickPromptsLabelRequired')}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex-1 w-full relative">
-                          <Input
-                            placeholder={t('quickPromptsPromptPlaceholder')}
-                            value={item.prompt}
-                            onChange={(e) => {
-                              const prompts = form.getValues('quickPrompts') || [];
-                              const updated = prompts.map((p, i) =>
-                                i === index ? { ...p, prompt: e.target.value } : p
-                              );
-                              form.setValue('quickPrompts', updated, { shouldDirty: true });
-                              updateState('quickPrompts', updated);
+                                form.trigger('quickPrompts');
+                              }}
+                              isError={quickPromptsTouched[index]?.label && !item.label?.trim()}
+                            />
+                            {quickPromptsTouched[index]?.label && !item.label?.trim() && (
+                              <p className="px-1 text-sm text-destructive mt-1">
+                                {t('quickPromptsLabelRequired')}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex-1 w-full relative">
+                            <Input
+                              placeholder={t('quickPromptsPromptPlaceholder')}
+                              value={item.prompt}
+                              onChange={(e) => {
+                                const prompts = form.getValues('quickPrompts') || [];
+                                const updated = prompts.map((p, i) =>
+                                  i === index ? { ...p, prompt: e.target.value } : p
+                                );
+                                form.setValue('quickPrompts', updated, { shouldDirty: true });
+                                updateState('quickPrompts', updated);
 
-                              // Mark label as touched if prompt has content
-                              if (e.target.value.trim()) {
+                                // Mark label as touched if prompt has content
+                                if (e.target.value.trim()) {
+                                  const newTouched = [...quickPromptsTouched];
+                                  if (!newTouched[index]) newTouched[index] = {};
+                                  newTouched[index].label = true;
+                                  newTouched[index].prompt = true;
+                                  setQuickPromptsTouched(newTouched);
+                                }
+                              }}
+                              onBlur={(e) => {
                                 const newTouched = [...quickPromptsTouched];
                                 if (!newTouched[index]) newTouched[index] = {};
-                                newTouched[index].label = true;
                                 newTouched[index].prompt = true;
+                                if (e.target.value.trim()) {
+                                  newTouched[index].label = true;
+                                }
                                 setQuickPromptsTouched(newTouched);
-                              }
-                            }}
-                            onBlur={(e) => {
-                              const newTouched = [...quickPromptsTouched];
-                              if (!newTouched[index]) newTouched[index] = {};
-                              newTouched[index].prompt = true;
-                              if (e.target.value.trim()) {
-                                newTouched[index].label = true;
-                              }
-                              setQuickPromptsTouched(newTouched);
-                              form.trigger('quickPrompts');
-                            }}
-                            isError={quickPromptsTouched[index]?.prompt && !item.prompt?.trim()}
-                          />
-                          {quickPromptsTouched[index]?.prompt && !item.prompt?.trim() && (
-                            <p className="px-1 text-sm text-destructive mt-1">{t('quickPromptsPromptRequired')}</p>
-                          )}
+                                form.trigger('quickPrompts');
+                              }}
+                              isError={quickPromptsTouched[index]?.prompt && !item.prompt?.trim()}
+                            />
+                            {quickPromptsTouched[index]?.prompt && !item.prompt?.trim() && (
+                              <p className="px-1 text-sm text-destructive mt-1">
+                                {t('quickPromptsPromptRequired')}
+                              </p>
+                            )}
+                          </div>
                         </div>
                         <Button
                           type="button"
@@ -688,7 +668,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                               form.clearErrors('quickPrompts');
                             }
                           }}
-                          className="flex-shrink-0 w-full md:w-auto self-start"
+                          className="flex-shrink-0 w-[10%] md:w-full md:w-auto self-center md:self-start"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
