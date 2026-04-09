@@ -474,7 +474,7 @@ export function SidebarLeft({ data, ...props }) {
 
   return (
     <>
-      <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar z-[89]" {...props}>
+      <Sidebar collapsible="icon" className="border-r-0 p-2 bg-sidebar z-89" {...props}>
         <SidebarHeader className="px-0 py-0">
           <TeamSwitcher />
         </SidebarHeader>
@@ -510,7 +510,7 @@ export function SidebarLeft({ data, ...props }) {
                   className={cn(
                     'min-w-[10rem] translate-x-1/3 md:translate-x-4 ',
                     isCollapsed && 'translate-x-0',
-                    'z-[90]'
+                    'z-90'
                   )}
                 >
                   <DropdownMenuItem onSelect={handleOpenSettings}>

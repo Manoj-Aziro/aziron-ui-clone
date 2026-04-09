@@ -17,11 +17,9 @@ import { cn } from '@/lib/utils';
 import { ChevronRight } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import ConvHistory from './conv-history';
+import { LABEL_ANIMATION_MS, LABEL_TRANSITION } from '@/constants';
 
 export function NavMain({ items }) {
-  const LABEL_ANIMATION_MS = 300;
-  const LABEL_TRANSITION = `max-width ${LABEL_ANIMATION_MS}ms ease-in-out, opacity ${LABEL_ANIMATION_MS}ms ease-in-out, margin-left ${LABEL_ANIMATION_MS}ms ease-in-out, transform ${LABEL_ANIMATION_MS}ms ease-in-out`;
-
   const hasGroupedStructure = Array.isArray(items) && Array.isArray(items[0]?.items);
 
   const normalizedGroups = hasGroupedStructure
@@ -131,7 +129,7 @@ export function NavMain({ items }) {
   };
 
   return (
-    <div className="relative z-[89] flex flex-col gap-1">
+    <div className="relative z-89 flex flex-col gap-1">
       {normalizedGroups.map((group, index) => (
         <SidebarGroup
           key={group.label ?? index}
