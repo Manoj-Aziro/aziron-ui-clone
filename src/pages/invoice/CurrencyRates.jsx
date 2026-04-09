@@ -370,7 +370,7 @@ export default function CurrencyRates() {
       ) : (
         <div>
           <div className="rounded-2xl mb-4 border border-border bg-[radial-gradient(circle_at_top,_hsl(var(--muted)),_hsl(var(--background)))] px-6 py-7 text-foreground shadow">
-            <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-nowrap items-center justify-between gap-4">
               <Button
                 type="button"
                 variant="ghost"
