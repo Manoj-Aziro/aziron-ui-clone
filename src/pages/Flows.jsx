@@ -20,8 +20,8 @@ import { resetChat, sendAgentMessage } from '@/redux/slices/chatSlice';
 import { toast } from 'sonner';
 import { ResizableLayout } from '@/layouts/resize-layout';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { LOCAL_STORAGE_KEY } from '@/components/flow-builder/storage';
 import { useSidebar } from '@/components/ui/sidebar';
+import { LOCAL_STORAGE_KEY } from '@/components/flow-builder/constants';
 
 const unwrapFlowPayload = (payload) => {
   if (!payload || typeof payload !== 'object') {
@@ -672,20 +672,19 @@ function Flows() {
             </span>
           )}
         </div>
-
-        <Popover open={executeMenuOpen} onOpenChange={setExecuteMenuOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon"
-              type="button"
-              className="h-9 w-9 rounded-xl border-border/70 bg-background hover:bg-accent/60"
-            >
-              <IconDotsVertical className="h-4 w-4" />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-32 p-1" style={{ zIndex: 200 }}>
-            {flowHeaderConfig.isEditMode && (
+        {flowHeaderConfig.isEditMode && (
+          <Popover open={executeMenuOpen} onOpenChange={setExecuteMenuOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon"
+                type="button"
+                className="h-9 w-9 rounded-xl border-border/70 bg-background hover:bg-accent/60"
+              >
+                <IconDotsVertical className="h-4 w-4" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-32 p-1" style={{ zIndex: 200 }}>
               <button
                 type="button"
                 className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
@@ -694,9 +693,10 @@ function Flows() {
               >
                 Save
               </button>
-            )}
-          </PopoverContent>
-        </Popover>
+            </PopoverContent>
+          </Popover>
+        )}
+
         <Button
           variant="outline"
           size="icon"

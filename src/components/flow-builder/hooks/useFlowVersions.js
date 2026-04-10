@@ -2,8 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 
 import { getFlowVersions, getFlowVersion } from '@/services/apiService';
-import { unwrapFlowResponse } from './utils';
-import { normalizeFlowVersionOptions } from './normalizers';
+import { unwrapFlowResponse } from '../utils';
+import { normalizeFlowVersionOptions } from '../normalizers';
 
 /**
  * Manages flow version list fetching and version loading.

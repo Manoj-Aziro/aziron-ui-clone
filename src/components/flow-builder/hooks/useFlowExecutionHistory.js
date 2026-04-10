@@ -13,7 +13,7 @@ import {
   normalizeExecutionConversationPayload,
   normalizeExecutionDetailToFlowSnapshot,
   buildChatMessagesFromExecutionConversation,
-} from './normalizers';
+} from '../normalizers';
 
 /**
  * Manages execution history fetching, selection and conversation loading.
