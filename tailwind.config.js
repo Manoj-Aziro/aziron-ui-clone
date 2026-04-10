@@ -18,8 +18,8 @@ export default {
         'az-2xl': 'var(--font-az-lg, 1.406rem)', // 22.5px
       },
       zIndex: {
-        89: '89',
-        90: '90',
+        29: '29',
+        30: '30',
       },
       borderRadius: {
         lg: 'var(--radius)',

@@ -129,7 +129,7 @@ export function NavMain({ items }) {
   };
 
   return (
-    <div className="relative z-89 flex flex-col gap-1">
+    <div className="relative z-29 flex flex-col gap-1">
       {normalizedGroups.map((group, index) => (
         <SidebarGroup
           key={group.label ?? index}
