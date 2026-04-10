@@ -31,6 +31,9 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/hooks/use-auth';
 import { ChatMessageItem } from '@/components/chat/ChatMessageItem';
 import { CredentialCard } from '@/components/pulse/CredentialCard';
+import { createSpecStreamCompiler } from '@json-render/core';
+import LiveDashboardStream from '@/components/pulse/live-builder/LiveDashboardStream';
+import useLiveDashboardData from '@/hooks/useLiveDashboardData';
 
 // Human-readable label per action key
 const ACTION_LABEL = {
@@ -93,8 +96,16 @@ const PulseAppGenerate = () => {
   const [model, setModel] = useState('');
   const ctrlRef = useRef(null);
 
+  // Live-preview state for the SpecStream panel
+  const [liveSpec, setLiveSpec] = useState(null);
+  const [isSpecStreaming, setIsSpecStreaming] = useState(false);
+  const specCompilerRef = useRef(null);
+
   /** Tracks whether the credential card has already been submitted (disables it on retry). */
   const [credCardSubmitted, setCredCardSubmitted] = useState(false);
+
+  // Hydrate live preview widgets with real data after generation completes
+  useLiveDashboardData(generationAppId, liveSpec, null);
 
   const [providers, setProviders] = useState([]);
   const [providerToModels, setProviderToModels] = useState({});
@@ -142,6 +153,11 @@ const PulseAppGenerate = () => {
     setSubmittedPrompt(trimmed);
     setCredCardSubmitted(false);
 
+    // Reset live-preview state for this generation run
+    specCompilerRef.current = createSpecStreamCompiler({});
+    setLiveSpec(null);
+    setIsSpecStreaming(false);
+
     const payload = {
       prompt: trimmed,
       provider: provider || undefined,
@@ -157,14 +173,24 @@ const PulseAppGenerate = () => {
         } else if (type === 'done') {
           dispatch(addGenerationProgress({ type: 'done' }));
           dispatch(generationDone(data));
+          setIsSpecStreaming(false);
         } else if (type === 'error') {
           dispatch(addGenerationProgress({ type: 'error', message: data?.error ?? String(data) }));
           dispatch(generationError(data));
+          setIsSpecStreaming(false);
         } else if (type === 'needs_credentials') {
           const creds = Array.isArray(data) ? data : data?.required ?? [];
           dispatch(addGenerationProgress({ type: 'needs_credentials', credentials: creds }));
           // Exit 'generating' state so CredentialCard inputs are editable
           dispatch(generationPaused());
+        } else if (type === 'specstream_chunk') {
+          if (specCompilerRef.current) {
+            const { result } = specCompilerRef.current.push(JSON.stringify(data) + '\n');
+            if (result) setLiveSpec({ ...result });
+            setIsSpecStreaming(true);
+          }
+        } else if (type === 'patches_done') {
+          setIsSpecStreaming(false);
         }
         // agent_chunk events are intentionally ignored — all agents output JSON, not human text
       },
@@ -211,9 +237,9 @@ const PulseAppGenerate = () => {
       {/* Split pane */}
       <div className="flex flex-1 overflow-hidden">
 
-        {/* ── Left: form ───────────────────────────────────────────────── */}
-        <div className="w-[400px] shrink-0 flex flex-col border-r border-border overflow-y-auto bg-background">
-          <div className="p-5 space-y-4">
+        {/* ── Left: form (top, shrink-0) + chat stream (bottom, scrollable) ── */}
+        <div className="w-[400px] shrink-0 flex flex-col border-r border-border bg-background">
+          <div className="p-5 space-y-4 shrink-0">
             <div className="space-y-1.5">
               <Label htmlFor="prompt">What do you want to build?</Label>
               <Textarea
@@ -303,31 +329,17 @@ const PulseAppGenerate = () => {
 
 
           </div>
-        </div>
+          {/* </form zone> */}
 
-        {/* ── Right: agent chat stream (same ChatMessageItem as agent chat page) ── */}
-        <div className="flex-1 flex flex-col overflow-hidden bg-background">
-          {/* Header */}
-          <div className="shrink-0 flex items-center gap-2 px-4 py-2.5 border-b border-border">
-            <Bot className="h-4 w-4 text-muted-foreground" />
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Build Stream</span>
-            {isGenerating && (
-              <Badge variant="secondary" className="ml-auto text-xs gap-1">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                Running
-              </Badge>
-            )}
-          </div>
-
-          {/* Messages — same component as agent chat */}
-          <div className="flex-1 overflow-y-auto px-6 py-6 space-y-2">
+          {/* Chat stream: agent progress updates */}
+          <div className="flex-1 overflow-y-auto border-t border-border px-4 py-4 space-y-2">
             {messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full gap-3 text-center">
-                <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center">
-                  <Sparkles className="h-6 w-6 text-muted-foreground/50" />
+                <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center">
+                  <Bot className="h-5 w-5 text-muted-foreground/50" />
                 </div>
-                <p className="text-sm text-muted-foreground max-w-[240px]">
-                  Agent progress will stream here in real-time when you start generation.
+                <p className="text-xs text-muted-foreground max-w-[200px]">
+                  Agent progress will stream here in real-time.
                 </p>
               </div>
             ) : (
@@ -350,14 +362,15 @@ const PulseAppGenerate = () => {
                 )
               )
             )}
-
-
-
             <div ref={chatEndRef} />
           </div>
-
-
         </div>
+
+        {/* ── Right: live dashboard preview ── */}
+        <LiveDashboardStream
+          spec={liveSpec}
+          isStreaming={isSpecStreaming}
+        />
       </div>
     </div>
   );

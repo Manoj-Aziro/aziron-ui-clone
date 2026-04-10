@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+.next/
+.git/
+.gitignore
+.DS_Store
+*.log
+*.tmp
+.env
+.env.local
+.env.*.local
+.vscode/
+.idea/
+__pycache__/
+*.pyc
