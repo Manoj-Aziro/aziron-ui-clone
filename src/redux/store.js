@@ -33,7 +33,7 @@ const store = configureStore({
     getDefaultMiddleware({
       serializableCheck: {
         // Ignore fileRefId in uploadedFiles - files are temporarily stored in registry
-        ignoredPaths: ['chat.agentChats'],
+        ignoredPaths: ['agentChat.chats', 'flowChat.chats'],
         ignoredActions: [
           'chat/uploadAgentFiles/pending',
           'chat/uploadAgentFiles/fulfilled',

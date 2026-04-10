@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
-import { sendAgentMessage, setVoiceSummary, stopMessage } from '@/redux/slices/chatSlice';
+import { setVoiceSummary, stopMessage } from '@/redux/slices/agentChatSlice';
 
+import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
 import { useLiveVoice } from './use-live-voice';
 
 // Minimum word count for a transcript to be dispatched as a message.
@@ -26,10 +27,10 @@ export function useVoiceRealtime(agentId, agent) {
   const combineTimerRef = useRef(null);
 
   const voiceSummary = useSelector(
-    (state) => state.chat?.agentChats?.[agentId]?.voiceSummary ?? null
+    (state) => state.agentChat?.chats?.[agentId]?.voiceSummary ?? null
   );
   const responseAcknowledgementKey = useSelector((state) => {
-    const chatState = state.chat?.agentChats?.[agentId] ?? null;
+    const chatState = state.agentChat?.chats?.[agentId] ?? null;
     if (!chatState) {
       return 'idle::';
     }

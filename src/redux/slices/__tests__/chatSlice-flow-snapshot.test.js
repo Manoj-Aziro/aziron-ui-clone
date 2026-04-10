@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import reducer, { setFlowExecutionSnapshot } from '../chatSlice';
+import reducer, { setFlowExecutionSnapshot } from '../flowChatSlice';
 
 describe('setFlowExecutionSnapshot', () => {
   it('stores a pre-normalized flow execution snapshot without rebuilding it from events', () => {
@@ -51,8 +51,7 @@ describe('setFlowExecutionSnapshot', () => {
       })
     );
 
-    expect(state.chat?.agentChats).toBeUndefined();
-    expect(state.agentChats['flow-123'].flowExecution).toMatchObject({
+    expect(state.chats['flow-123'].flowExecution).toMatchObject({
       executionId: 'exec-9',
       flowStatus: 'running',
       currentNode: 'request_approval',

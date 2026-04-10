@@ -16,7 +16,8 @@ import { Input } from '@/components/ui/input';
 
 import { getAgents, getFlows, getFlow, createFlow, updateFlow } from '@/services/apiService';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
-import { resetChat, sendAgentMessage } from '@/redux/slices/chatSlice';
+import { resetChat } from '@/redux/slices/flowChatSlice';
+import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
 import { toast } from 'sonner';
 import { ResizableLayout } from '@/layouts/resize-layout';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -192,7 +193,7 @@ function Flows() {
   const generatedFlowId = useAppSelector((state) => {
     if (!flowCreatorAgent) return null;
     return (
-      state.chat?.agentChats?.[String(flowCreatorAgent.id)]?.flowExecution?.generatedFlowId ?? null
+      state.flowChat?.chats?.[String(flowCreatorAgent.id)]?.flowExecution?.generatedFlowId ?? null
     );
   });
 

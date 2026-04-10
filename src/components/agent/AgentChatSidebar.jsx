@@ -36,20 +36,12 @@ import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { useVaults } from '@/hooks/useVaults';
-import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { useSelector } from 'react-redux';
+import { useAppDispatch } from '@/hooks/useRedux';
+import { useChatState } from '@/hooks/useChatState';
 import { cn } from '@/lib/utils';
-import {
-  resetChat,
-  resumeFlowExecution,
-  sendAgentMessage,
-  setAgentConversationHistory,
-  setCurrentQuery,
-  uploadAgentFiles,
-  clearUploadedFiles,
-  removeUploadedFile,
-  checkFilesStatus,
-  convertFilesToBase64,
-} from '@/redux/slices/chatSlice';
+import { resumeFlowExecution } from '@/redux/slices/flowChatSlice';
+import { uploadAgentFiles, checkFilesStatus } from '@/redux/thunks/fileThunk';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { validateFile } from '@/utils';
@@ -74,6 +66,9 @@ import LoadingMessage from '../LoadingMessage';
 import { useAgentSidebar, useHeaderActions } from '../app-layout';
 import { useTranslation } from 'react-i18next';
 import VoiceOrbImp from '../voice/VoiceOrbImp';
+
+import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
+import { convertFilesToBase64 } from '@/redux/thunks/fileThunk';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -358,10 +353,8 @@ export function AgentChatSidebar({
     agent?.flowChatMode === 'create' &&
     Boolean(executeAgent?.id);
   const activeConversationAgent = activeTab === 'execute' && showExecuteTab ? executeAgent : agent;
-  const chatState = useAppSelector((state) =>
-    activeConversationAgent ? state.chat.agentChats[activeConversationAgent.id] : undefined
-  );
-  const authenticatedUserId = useAppSelector(
+  const { chatState, actions } = useChatState(activeConversationAgent);
+  const authenticatedUserId = useSelector(
     (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
   );
   const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
@@ -631,10 +624,9 @@ export function AgentChatSidebar({
       clearTimeout(autoScrollTimeoutRef.current);
     }
 
-setTimeout(()=>{
-    endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
-
-}, 500)
+    setTimeout(() => {
+      endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }, 500);
     autoScrollTimeoutRef.current = setTimeout(() => {
       autoScrollingRef.current = false;
       autoScrollTimeoutRef.current = null;
@@ -869,7 +861,7 @@ setTimeout(()=>{
       const content = message.data || message.content || '';
 
       // Paste the content into the input as a new message
-      dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: content }));
+      actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: content });
 
       // Focus the editor after a short delay to ensure the content is set
       setTimeout(() => {
@@ -878,7 +870,7 @@ setTimeout(()=>{
         }
       }, 50);
     },
-    [activeConversationAgent?.id, dispatch, textareaRef]
+    [activeConversationAgent?.id, actions, textareaRef]
   );
 
   const handleRetryMessage = useCallback(
@@ -978,7 +970,7 @@ setTimeout(()=>{
       setDismissedApprovalKey(currentApprovalKey);
     }
 
-    dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: '' }));
+    actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
     resumeAutoScroll();
 
     const request = dispatch(
@@ -1058,7 +1050,7 @@ setTimeout(()=>{
 
         // Send message with converted file attachments
         resumeAutoScroll();
-        dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: '' }));
+        actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
         const request = dispatch(
           sendAgentMessage({
             agentId: activeConversationAgent.id,
@@ -1073,12 +1065,10 @@ setTimeout(()=>{
         activeRequestRef.current = request;
 
         // Clear uploaded files after sending, but preserve registry for abort recovery
-        dispatch(
-          clearUploadedFiles({
-            agentId: activeConversationAgent.id,
-            preserveRegistry: true,
-          })
-        );
+        actions.clearUploadedFiles({
+          agentId: activeConversationAgent.id,
+          preserveRegistry: true,
+        });
       } catch {
         toast.error('Failed to verify file status. Please try again.');
         return;
@@ -1086,7 +1076,7 @@ setTimeout(()=>{
     } else {
       // No files - simple text message
       resumeAutoScroll();
-      dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: '' }));
+      actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
       const request = dispatch(
         sendAgentMessage({
           agentId: activeConversationAgent.id,
@@ -1178,7 +1168,7 @@ setTimeout(()=>{
       }
     }
 
-    dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: promptText }));
+    actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: promptText });
   };
 
   const handleHistorySelect = async (historyItem) => {
@@ -1199,13 +1189,11 @@ setTimeout(()=>{
         throw new Error('Conversation not available for this agent.');
       }
       const normalizedMessages = normalizeConversationMessages(conversationData);
-      dispatch(
-        setAgentConversationHistory({
-          agentId: activeConversationAgent.id,
-          messages: normalizedMessages,
-          conversationId: conversationData.id,
-        })
-      );
+      actions.setAgentConversationHistory({
+        agentId: activeConversationAgent.id,
+        messages: normalizedMessages,
+        conversationId: conversationData.id,
+      });
       resumeAutoScroll();
       setIsHistoryOpen(false);
       textareaRef.current?.focus();
@@ -1222,7 +1210,7 @@ setTimeout(()=>{
       return;
     }
     resumeAutoScroll();
-    dispatch(resetChat({ agentId: activeConversationAgent.id }));
+    actions.resetChat({ agentId: activeConversationAgent.id });
     revokeBlobUrls(selectedFiles);
     setSelectedFiles([]);
     setPreviewData(null);
@@ -1281,7 +1269,7 @@ setTimeout(()=>{
   const handleFileRemove = (fileId) => {
     // Remove uploaded file from Redux state
     // The useEffect will automatically reset panel size when uploadedFiles.length becomes 0
-    dispatch(removeUploadedFile({ agentId: activeConversationAgent.id, fileId }));
+    actions.removeUploadedFile({ agentId: activeConversationAgent.id, fileId });
   };
 
   const handleDocumentDownload = async (documentData) => {
@@ -1692,11 +1680,9 @@ setTimeout(()=>{
                                         variant="ghost"
                                         size="sm"
                                         onClick={() => {
-                                          dispatch(
-                                            clearUploadedFiles({
-                                              agentId: activeConversationAgent.id,
-                                            })
-                                          );
+                                          actions.clearUploadedFiles({
+                                            agentId: activeConversationAgent.id,
+                                          });
                                           setUserResizedFooterSize(null);
                                           setKbEnabled(false);
                                           setSelectedKbFileIds(new Set());
@@ -1757,12 +1743,10 @@ setTimeout(()=>{
                                   ref={textareaRef}
                                   value={message}
                                   onChange={(event) => {
-                                    dispatch(
-                                      setCurrentQuery({
-                                        agentId: activeConversationAgent.id,
-                                        query: event.target.value,
-                                      })
-                                    );
+                                    actions.setCurrentQuery({
+                                      agentId: activeConversationAgent.id,
+                                      query: event.target.value,
+                                    });
                                   }}
                                   onKeyDown={handleKeyDown}
                                   placeholder={
