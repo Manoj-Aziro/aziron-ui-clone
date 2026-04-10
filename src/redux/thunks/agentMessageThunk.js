@@ -8,7 +8,7 @@ import {
   buildFlowExecuteStreamUrl,
   buildGenerateFlowDynamicUrl,
   getFlowGenerationErrorDetails,
-} from '../slices/chatSlice';
+} from '../../utils/flow-util';
 // Agent-exclusive actions
 import { addAgentStreamEvent, setVoiceSummary } from '../slices/agentChatSlice';
 // Flow-exclusive actions
