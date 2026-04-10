@@ -27,7 +27,7 @@ import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
 import { StepFieldHint } from './StepFieldHint';
 import apiClient from '@/lib/apiClient';
-import { useSidebar } from '../ui/sidebar';
+import { useSidebar } from '@/components/ui/sidebar';
 
 // Mock response for tokens
 const PROVIDER_API_TOKENS = {
@@ -668,7 +668,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                               form.clearErrors('quickPrompts');
                             }
                           }}
-                          className="flex-shrink-0 w-[10%] md:w-full md:w-auto self-center md:self-start"
+                          className="flex-shrink-0 w-auto self-center md:self-start"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
