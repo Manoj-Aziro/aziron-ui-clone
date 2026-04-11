@@ -68,6 +68,7 @@ import { useTranslation } from 'react-i18next';
 import VoiceOrbImp from '../voice/VoiceOrbImp';
 
 import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
+import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
 import { convertFilesToBase64 } from '@/redux/thunks/fileThunk';
 
 function showLeftPanel(isRpan, isMob) {
@@ -919,8 +920,11 @@ export function AgentChatSidebar({
             : null;
 
           // Send the previous user message as a new message with files if they existed
+          const sendMessageThunk = activeConversationAgent?.isFlow
+            ? sendFlowMessage
+            : sendAgentMessage;
           const request = dispatch(
-            sendAgentMessage({
+            sendMessageThunk({
               agentId: activeConversationAgent.id,
               message: content,
               agent: activeConversationAgent,
@@ -1051,8 +1055,11 @@ export function AgentChatSidebar({
         // Send message with converted file attachments
         resumeAutoScroll();
         actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
+        const sendMessageThunk = activeConversationAgent?.isFlow
+          ? sendFlowMessage
+          : sendAgentMessage;
         const request = dispatch(
-          sendAgentMessage({
+          sendMessageThunk({
             agentId: activeConversationAgent.id,
             message: trimmed,
             agent: activeConversationAgent,
@@ -1077,8 +1084,9 @@ export function AgentChatSidebar({
       // No files - simple text message
       resumeAutoScroll();
       actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
+      const sendMessageThunk = activeConversationAgent?.isFlow ? sendFlowMessage : sendAgentMessage;
       const request = dispatch(
-        sendAgentMessage({
+        sendMessageThunk({
           agentId: activeConversationAgent.id,
           message: trimmed,
           agent: activeConversationAgent,

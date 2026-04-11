@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input';
 import { getAgents, getFlows, getFlow, createFlow, updateFlow } from '@/services/apiService';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { resetChat } from '@/redux/slices/flowChatSlice';
-import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
+import { sendFlowMessage } from '@/redux/thunks/flowChatThunk';
 import { toast } from 'sonner';
 import { ResizableLayout } from '@/layouts/resize-layout';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -560,9 +560,9 @@ function Flows() {
     setHasActivatedExecuteTab(true);
     setBuilderSidebarTab('execute');
     // Auto-trigger the flow execution — no user prompt needed for trigger-based flows.
-    // sendAgentMessage with an empty message hits /flows/:id/execute/stream directly.
+    // sendFlowMessage with an empty message hits /flows/:id/execute/stream directly.
     dispatch(
-      sendAgentMessage({
+      sendFlowMessage({
         agentId: generatedFlowExecuteAgent.id,
         message: '',
         agent: generatedFlowExecuteAgent,

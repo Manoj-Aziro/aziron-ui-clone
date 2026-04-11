@@ -4,7 +4,7 @@ import { joinBackendUrl } from '@/lib/backendUrl';
 import { mapFlowNodeStatusFromEventType, resolveCurrentFlowNode } from '@/utils/flow-util';
 
 import { fileRegistry } from './chat/fileRegistry';
-import { sendAgentMessage } from '../thunks/agentMessageThunk';
+import { sendFlowMessage } from '../thunks/flowChatThunk';
 import { checkFilesStatus, uploadAgentFiles } from '../thunks/fileThunk';
 
 const generateId = () =>
@@ -550,10 +550,9 @@ const flowChatSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      // ── sendAgentMessage (flow agents only) ────────────────────────────────
-      .addCase(sendAgentMessage.pending, (state, action) => {
+      // ── sendFlowMessage ────────────────────────────────────────────────────
+      .addCase(sendFlowMessage.pending, (state, action) => {
         const { agentId, message, fileAttachments, fileMetadataIds, agent } = action.meta.arg;
-        if (agent?.isFlow !== true) return; // Only for flow agents
 
         const flowState = ensureFlowChatState(state, agentId);
         const isCreateFlow = agent?.flowChatMode === 'create';
@@ -600,9 +599,8 @@ const flowChatSlice = createSlice({
         flowState.status = 'loading';
         flowState.error = null;
       })
-      .addCase(sendAgentMessage.fulfilled, (state, action) => {
+      .addCase(sendFlowMessage.fulfilled, (state, action) => {
         const { agentId, response, conversationId } = action.payload;
-        if (action.meta.arg.agent?.isFlow !== true) return; // Only for flow agents
 
         const flowState = ensureFlowChatState(state, agentId);
         const requestedConversationId = action.meta?.arg?.conversationId ?? null;
@@ -656,7 +654,7 @@ const flowChatSlice = createSlice({
           flowState.conversationId = targetConversationId;
         }
       })
-      .addCase(sendAgentMessage.rejected, (state, action) => {
+      .addCase(sendFlowMessage.rejected, (state, action) => {
         const {
           payload,
           meta: {
@@ -666,8 +664,6 @@ const flowChatSlice = createSlice({
           },
           error,
         } = action;
-
-        if (agent?.isFlow !== true) return; // Only for flow agents
 
         const flowState = ensureFlowChatState(state, agentId);
 
@@ -868,7 +864,7 @@ const flowChatSlice = createSlice({
       // Mirror progress updates dispatched by fileThunk (which still uses chat/ action types).
       // Defensive: only runs if this flow's chat already exists; does not create new state.
       .addMatcher(
-        (action) => action.type === 'chat/updateFilesUploadProgress',
+        (action) => action.type === 'agentChat/updateFilesUploadProgress',
         (state, action) => {
           const { agentId, fileIds, progress } = action.payload;
           if (!state.chats[agentId]) return;

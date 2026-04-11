@@ -329,9 +329,7 @@ const agentChatSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(sendAgentMessage.pending, (state, action) => {
-        const { agentId, message, fileAttachments, fileMetadataIds, agent } = action.meta.arg;
-        if (agent?.isFlow === true) return; // Flow agents are handled by flowChatSlice
-
+        const { agentId, message, fileAttachments, fileMetadataIds } = action.meta.arg;
         const agentState = ensureAgentChatState(state, agentId);
         agentState.activeRequestId = action.meta.requestId;
 
@@ -373,8 +371,6 @@ const agentChatSlice = createSlice({
       })
       .addCase(sendAgentMessage.fulfilled, (state, action) => {
         const { agentId, response, conversationId } = action.payload;
-        if (action.meta.arg.agent?.isFlow === true) return; // Flow agents are handled by flowChatSlice
-
         const agentState = ensureAgentChatState(state, agentId);
         const requestedConversationId = action.meta?.arg?.conversationId ?? null;
         const targetConversationId = conversationId ?? requestedConversationId ?? null;
@@ -416,14 +412,12 @@ const agentChatSlice = createSlice({
         const {
           payload,
           meta: {
-            arg: { agentId, message, agent },
+            arg: { agentId, message },
             aborted,
             requestId,
           },
           error,
         } = action;
-
-        if (agent?.isFlow === true) return; // Flow agents are handled by flowChatSlice
 
         const agentState = ensureAgentChatState(state, agentId);
 
@@ -472,9 +466,7 @@ const agentChatSlice = createSlice({
         });
       })
       .addCase(uploadAgentFiles.pending, (state, action) => {
-        const { agentId, files, agent } = action.meta.arg;
-        if (agent?.isFlow === true) return;
-
+        const { agentId, files } = action.meta.arg;
         const agentState = ensureAgentChatState(state, agentId);
         agentState.fileUploadError = null;
 
@@ -498,8 +490,6 @@ const agentChatSlice = createSlice({
       })
       .addCase(uploadAgentFiles.fulfilled, (state, action) => {
         const { agentId, files } = action.payload;
-        if (action.meta.arg.agent?.isFlow === true) return;
-
         const agentState = ensureAgentChatState(state, agentId);
 
         files.forEach((uploadedFile) => {
@@ -524,8 +514,6 @@ const agentChatSlice = createSlice({
       })
       .addCase(uploadAgentFiles.rejected, (state, action) => {
         const { agentId, error } = action.payload || {};
-        if (action.meta.arg.agent?.isFlow === true) return;
-
         const agentState = ensureAgentChatState(state, agentId);
         agentState.fileUploadError = error || 'File upload failed';
         agentState.uploadedFiles = agentState.uploadedFiles.map((f) => ({
@@ -536,8 +524,6 @@ const agentChatSlice = createSlice({
       })
       .addCase(checkFilesStatus.fulfilled, (state, action) => {
         const { agentId, statusResults } = action.payload;
-        if (action.meta.arg.agent?.isFlow === true) return;
-
         const agentState = ensureAgentChatState(state, agentId);
         agentState.uploadedFiles = agentState.uploadedFiles.map((file) => {
           const statusInfo = statusResults.find((s) => s.file_metadata_id === file.fileMetadataId);
@@ -551,18 +537,6 @@ const agentChatSlice = createSlice({
           return file;
         });
       })
-      // Mirror progress updates dispatched by fileThunk (which still uses chat/ action types).
-      // Defensive: only runs if this agent's chat already exists; does not create new state.
-      .addMatcher(
-        (action) => action.type === 'chat/updateFilesUploadProgress',
-        (state, action) => {
-          const { agentId, fileIds, progress } = action.payload;
-          if (!state.chats[agentId]) return;
-          state.chats[agentId].uploadedFiles = state.chats[agentId].uploadedFiles.map((file) =>
-            fileIds.includes(file.id) ? { ...file, progress } : file
-          );
-        }
-      );
   },
 });
 

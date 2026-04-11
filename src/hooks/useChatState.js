@@ -12,9 +12,9 @@ import * as flowChatActions from '@/redux/slices/flowChatSlice';
  * Usage in components:
  *   const { chatState, actions } = useChatState(agent);
  *
- * NOTE: Thunks (sendAgentMessage, uploadAgentFiles, resumeFlowExecution, etc.)
- * are dispatched directly — they handle routing internally via extraReducers.
- * Only sync action creators need to go through this hook.
+ * NOTE: Thunks (sendAgentMessage for regular agents, sendFlowMessage for flow agents,
+ * uploadAgentFiles, resumeFlowExecution, etc.) are dispatched directly — callers
+ * choose the right thunk based on agent.isFlow. Only sync action creators go through this hook.
  */
 export function useChatState(agent) {
   const isFlow = agent?.isFlow === true;

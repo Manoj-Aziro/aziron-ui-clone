@@ -1,6 +1,6 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { fileRegistry } from '../slices/chat/fileRegistry';
-import { updateFilesUploadProgress } from '../slices/chatSlice';
+import { updateFilesUploadProgress } from '../slices/agentChatSlice';
 
 // Helper function to convert File to base64
 const fileToBase64 = (file) => {

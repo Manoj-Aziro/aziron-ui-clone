@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { setVoiceSummary, stopMessage } from '@/redux/slices/agentChatSlice';
 
 import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
+import { sendFlowMessage } from '@/redux/thunks/flowChatThunk';
 import { useLiveVoice } from './use-live-voice';
 
 // Minimum word count for a transcript to be dispatched as a message.
@@ -70,8 +71,9 @@ export function useVoiceRealtime(agentId, agent) {
       return;
     }
 
+    const voiceThunk = agentRef.current?.isFlow ? sendFlowMessage : sendAgentMessage;
     activeThunkRef.current = dispatch(
-      sendAgentMessage({
+      voiceThunk({
         agentId,
         message: combined,
         agent: agentRef.current,

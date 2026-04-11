@@ -38,6 +38,7 @@ const store = configureStore({
           'chat/uploadAgentFiles/pending',
           'chat/uploadAgentFiles/fulfilled',
           'chat/sendAgentMessage/pending',
+          'flowChat/sendFlowMessage/pending',
         ],
       },
     }),
