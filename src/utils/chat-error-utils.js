@@ -4,6 +4,7 @@
  * Centralises the error-message extraction logic so every thunk uses the same
  * fallback chain and abort-detection rules.
  */
+import { getErrorMessage } from '@/lib/getErrorMessage';
 
 /**
  * Returns true when the error originated from an aborted fetch/XHR signal.
@@ -50,10 +51,10 @@ export const extractErrorMessage = (
 ) => {
   if (!error) return fallback;
   if (isAbortError(error)) return null;
-  return (
-    error?.response?.data?.message ??
-    error?.response?.data?.error ??
-    error?.message ??
-    fallback
-  );
+  // Fast path: standard HTTP client shapes
+  const direct =
+    error?.response?.data?.message ?? error?.response?.data?.error ?? error?.message ?? null;
+  if (direct) return direct;
+  // Fallback: handles arrays, nested errors[], { detail }, etc.
+  return getErrorMessage(error?.response?.data ?? error, fallback);
 };

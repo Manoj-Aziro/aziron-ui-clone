@@ -121,6 +121,22 @@ apiClient.interceptors.response.use(
       redirectToLogin();
     }
 
+    // Normalise 403 and 5xx responses so every caller always gets a readable message.
+    // Individual thunks/components decide whether to toast or show inline — no UX here.
+    if (error.response?.status === 403) {
+      if (!error.response.data?.message && !error.response.data?.error) {
+        error.response.data = {
+          message: "You don't have permission to perform this action.",
+        };
+      }
+    } else if (error.response?.status >= 500) {
+      if (!error.response.data?.message && !error.response.data?.error) {
+        error.response.data = {
+          message: 'A server error occurred. Please try again later.',
+        };
+      }
+    }
+
     return Promise.reject(error);
   }
 );

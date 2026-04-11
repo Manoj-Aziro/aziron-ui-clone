@@ -539,6 +539,15 @@ const agentChatSlice = createSlice({
           return file;
         });
       })
+      .addCase(checkFilesStatus.rejected, (state, action) => {
+        const { agentId } = action.meta.arg;
+        const agentState = ensureAgentChatState(state, agentId);
+        const errorMsg = action.payload?.error || 'Status check failed';
+        // Only mark individual files as errored — the caller (handleSend) shows the toast.
+        agentState.uploadedFiles = agentState.uploadedFiles.map((f) =>
+          f.status === 'processing' ? { ...f, status: 'error', error: errorMsg } : f
+        );
+      })
   },
 });
 

@@ -811,6 +811,16 @@ const flowChatSlice = createSlice({
           return file;
         });
       })
+      .addCase(checkFilesStatus.rejected, (state, action) => {
+        if (action.meta.arg.agent?.isFlow !== true) return;
+        const { agentId } = action.meta.arg;
+        const flowState = ensureFlowChatState(state, agentId);
+        const errorMsg = action.payload?.error || 'Status check failed';
+        // Only mark individual files as errored — the caller (handleSend) shows the toast.
+        flowState.uploadedFiles = flowState.uploadedFiles.map((f) =>
+          f.status === 'processing' ? { ...f, status: 'error', error: errorMsg } : f
+        );
+      })
       // ── resumeFlowExecution lifecycle (matched by action type string) ──────
       .addMatcher(
         (action) => action.type === `${RESUME_FLOW_EXECUTION_TYPE}/pending`,
