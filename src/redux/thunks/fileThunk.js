@@ -1,6 +1,7 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { fileRegistry } from '../slices/chat/fileRegistry';
 import { updateFilesUploadProgress } from '../slices/agentChatSlice';
+import { extractErrorMessage } from '@/utils/chat-error-utils';
 
 // Helper function to convert File to base64
 const fileToBase64 = (file) => {
@@ -15,52 +16,51 @@ const fileToBase64 = (file) => {
 // Convert uploaded files to base64 for storage in messages
 export const convertFilesToBase64 = createAsyncThunk(
   'chat/convertFilesToBase64',
-  async ({ agentId, fileMetadataIds }, { getState }) => {
-    const state = getState();
-    const agentState = state.agentChat?.chats?.[agentId] ?? state.flowChat?.chats?.[agentId];
+  async ({ agentId, fileMetadataIds }, { getState, rejectWithValue }) => {
+    try {
+      const state = getState();
+      const agentState = state.agentChat?.chats?.[agentId] ?? state.flowChat?.chats?.[agentId];
 
-    if (!agentState) {
-      return { agentId, convertedFiles: [] };
+      if (!agentState) {
+        return { agentId, convertedFiles: [] };
+      }
+
+      const filesToConvert = agentState.uploadedFiles.filter((f) =>
+        fileMetadataIds.includes(f.fileMetadataId)
+      );
+
+      const convertedFiles = await Promise.all(
+        filesToConvert.map(async (f) => {
+          const file = fileRegistry.get(f.fileRefId);
+          if (!file) {
+            return { ...f, data: null, error: 'File not found in registry' };
+          }
+
+          try {
+            const base64Data = await fileToBase64(file);
+            return {
+              name: f.name,
+              size: f.size,
+              type: f.type,
+              fileMetadataId: f.fileMetadataId,
+              data: base64Data,
+              uploadStatus: 'completed',
+              uploadProgress: 100,
+              fileRefId: f.fileRefId,
+            };
+          } catch {
+            return { ...f, data: null, error: 'Failed to convert file' };
+          }
+        })
+      );
+
+      return { agentId, convertedFiles };
+    } catch (error) {
+      return rejectWithValue({
+        agentId,
+        error: extractErrorMessage(error, 'Failed to prepare files. Please try again.'),
+      });
     }
-
-    const filesToConvert = agentState.uploadedFiles.filter((f) =>
-      fileMetadataIds.includes(f.fileMetadataId)
-    );
-
-    const convertedFiles = await Promise.all(
-      filesToConvert.map(async (f) => {
-        const file = fileRegistry.get(f.fileRefId);
-        if (!file) {
-          return {
-            ...f,
-            data: null,
-            error: 'File not found in registry',
-          };
-        }
-
-        try {
-          const base64Data = await fileToBase64(file);
-          return {
-            name: f.name,
-            size: f.size,
-            type: f.type,
-            fileMetadataId: f.fileMetadataId,
-            data: base64Data,
-            uploadStatus: 'completed',
-            uploadProgress: 100,
-            fileRefId: f.fileRefId, // Keep fileRefId for accessing File object from registry
-          };
-        } catch {
-          return {
-            ...f,
-            data: null,
-            error: 'Failed to convert file',
-          };
-        }
-      })
-    );
-
-    return { agentId, convertedFiles };
   }
 );
 
@@ -151,8 +151,10 @@ export const uploadAgentFiles = createAsyncThunk(
 
       return { agentId, files: uploadedFiles };
     } catch (error) {
-      const errorMessage = error?.response?.data?.message ?? error?.message ?? 'File upload failed';
-      return rejectWithValue({ agentId, error: errorMessage });
+      return rejectWithValue({
+        agentId,
+        error: extractErrorMessage(error, 'File upload failed'),
+      });
     }
   }
 );
@@ -170,9 +172,10 @@ export const checkFilesStatus = createAsyncThunk(
 
       return { agentId, statusResults };
     } catch (error) {
-      const errorMessage =
-        error?.response?.data?.message ?? error?.message ?? 'Status check failed';
-      return rejectWithValue({ agentId, error: errorMessage });
+      return rejectWithValue({
+        agentId,
+        error: extractErrorMessage(error, 'Status check failed'),
+      });
     }
   }
 );

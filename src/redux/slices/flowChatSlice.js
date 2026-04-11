@@ -710,7 +710,9 @@ const flowChatSlice = createSlice({
         }
 
         const errorMessage =
-          payload?.error ?? error?.message ?? 'Something went wrong. Please try again.';
+          payload?.error ||
+          error?.message ||
+          'Something went wrong. Please try again.';
         const isCreateFlowGenerationError =
           agent?.flowChatMode === 'create' && payload?.isFlowGenerationError === true;
 

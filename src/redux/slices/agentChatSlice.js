@@ -451,7 +451,9 @@ const agentChatSlice = createSlice({
         }
 
         const errorMessage =
-          payload?.error ?? error?.message ?? 'Something went wrong. Please try again.';
+          payload?.error ||
+          error?.message ||
+          'Something went wrong. Please try again.';
 
         agentState.currentUploadMessageId = null;
         agentState.status = 'failed';

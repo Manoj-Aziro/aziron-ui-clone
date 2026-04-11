@@ -2,6 +2,7 @@ import { createAsyncThunk } from '@reduxjs/toolkit';
 
 import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
 import { convertVaultMentions } from '@/utils/vault-mentions';
+import { extractErrorMessage, isAbortError } from '@/utils/chat-error-utils';
 import { addAgentStreamEvent, setVoiceSummary } from '../slices/agentChatSlice';
 import {
   resolveAgentStreamContent,
@@ -269,10 +270,10 @@ export const sendAgentMessage = createAsyncThunk(
 
       return await processAgentStream();
     } catch (error) {
-      const messageText =
-        error?.response?.data?.message ??
-        error?.message ??
-        'Unable to send message. Please try again.';
+      if (isAbortError(error)) {
+        return rejectWithValue({ agentId, error: null });
+      }
+      const messageText = extractErrorMessage(error, 'Unable to send message. Please try again.');
       return rejectWithValue({ agentId, error: messageText });
     }
   }
