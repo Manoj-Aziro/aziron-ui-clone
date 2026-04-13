@@ -19,7 +19,9 @@
         "security": "Security"
     },
     "actions": {
-        "markAsRead": "Mark as read"
+        "markAsRead": "Mark as read",
+        "approve_flow": "Approve",
+        "reject_flow": "Reject"
     },
     "item": {
         "status": {

@@ -19,7 +19,9 @@
         "security": "セキュリティ"
     },
     "actions": {
-        "markAsRead": "既読にする"
+        "markAsRead": "既読にする",
+        "approve_flow": "承認",
+        "reject_flow": "却下"
     },
     "item": {
         "status": {

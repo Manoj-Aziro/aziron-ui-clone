@@ -191,7 +191,7 @@ export function NotificationActions({ notification, expanded = false }) {
                   ) : (
                     <ActionIcon className="size-3" />
                   )}
-                  <span>{action.label}</span>
+                  <span>{t(action.label)}</span>
                 </button>
               );
             })}
