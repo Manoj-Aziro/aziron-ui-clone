@@ -1,0 +1,43 @@
+{
+    "panel": {
+        "ariaLabel": "通知パネル",
+        "markAllRead": "すべて既読にする",
+        "closeAriaLabel": "通知を閉じる",
+        "loading": "通知を読み込み中...",
+        "empty": {
+            "title": "すべて確認済みです",
+            "description": "この表示条件に一致する通知はありません。"
+        },
+        "summary": "合計{{total}}件 • 未読{{unread}}件",
+        "viewAll": "すべての通知を見る",
+        "openSettingsAria": "通知設定を開く"
+    },
+    "tabs": {
+        "ariaLabel": "通知カテゴリ",
+        "all": "すべて",
+        "approvals": "承認",
+        "security": "セキュリティ"
+    },
+    "actions": {
+        "markAsRead": "既読にする"
+    },
+    "item": {
+        "status": {
+            "unread": "未読",
+            "read": "既読"
+        },
+        "ariaLabel": "{{title}}。{{status}}",
+        "persistent": "継続"
+    },
+    "status": {
+        "approval": "承認",
+        "critical": "緊急",
+        "warning": "警告",
+        "success": "成功",
+        "info": "情報"
+    },
+    "time": {
+        "now": "今",
+        "agoShort": "{{value}}前"
+    }
+}

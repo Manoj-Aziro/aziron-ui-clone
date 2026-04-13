@@ -57,6 +57,20 @@ vi.mock('@/components/notification/status-badge', () => ({
   getNotificationStatusBadge: () => ({ show: false, label: '' }),
 }));
 
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key, options = {}) => {
+      if (key === 'item.status.unread') return 'Unread';
+      if (key === 'item.status.read') return 'Read';
+      if (key === 'item.ariaLabel') return `${options.title}. ${options.status}`;
+      if (key === 'time.now') return 'now';
+      if (key === 'time.agoShort') return `${options.value} ago`;
+
+      return options.defaultValue ?? key;
+    },
+  }),
+}));
+
 describe('NotificationItem', () => {
   beforeEach(() => {
     dispatch.mockClear();

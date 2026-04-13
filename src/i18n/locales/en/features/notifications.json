@@ -1,0 +1,43 @@
+{
+    "panel": {
+        "ariaLabel": "Notifications panel",
+        "markAllRead": "Mark all as read",
+        "closeAriaLabel": "Close notifications",
+        "loading": "Loading notifications...",
+        "empty": {
+            "title": "All caught up!",
+            "description": "No notifications match this view right now."
+        },
+        "summary": "{{total}} total • {{unread}} unread",
+        "viewAll": "View all notifications",
+        "openSettingsAria": "Open notification settings"
+    },
+    "tabs": {
+        "ariaLabel": "Notification categories",
+        "all": "All",
+        "approvals": "Approvals",
+        "security": "Security"
+    },
+    "actions": {
+        "markAsRead": "Mark as read"
+    },
+    "item": {
+        "status": {
+            "unread": "Unread",
+            "read": "Read"
+        },
+        "ariaLabel": "{{title}}. {{status}}",
+        "persistent": "persistent"
+    },
+    "status": {
+        "approval": "APPROVAL",
+        "critical": "CRITICAL",
+        "warning": "WARNING",
+        "success": "SUCCESS",
+        "info": "INFO"
+    },
+    "time": {
+        "now": "now",
+        "agoShort": "{{value}} ago"
+    }
+}

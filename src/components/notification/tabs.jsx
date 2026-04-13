@@ -6,6 +6,7 @@ import {
 } from '@/redux/slices/notificationSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
+import { useTranslation } from 'react-i18next';
 
 const isUnreadNotification = (notification = {}) => {
   if (typeof notification?.is_read === 'boolean') {
@@ -37,6 +38,7 @@ const getUnreadCountForTab = (notifications, tabId) => {
 };
 
 export function NotificationTabs() {
+  const { t } = useTranslation('notifications');
   const dispatch = useAppDispatch();
   const activeTab = useAppSelector(selectActiveTab);
   const notifications = useAppSelector(selectNotifications);
@@ -45,7 +47,7 @@ export function NotificationTabs() {
     <div
       className="flex items-center gap-0 px-5 border-b border-[#e2e8f0] dark:border-[#334155]"
       role="tablist"
-      aria-label="Notification categories"
+      aria-label={t('tabs.ariaLabel')}
     >
       {NOTIFICATION_TABS.map((tab) => {
         const isActive = activeTab === tab.id;
@@ -65,7 +67,7 @@ export function NotificationTabs() {
                 : 'text-[#64748b] hover:text-[#0f172a] dark:text-[#94a3b8] dark:hover:text-[#f1f5f9]'
             )}
           >
-            <span>{tab.label}</span>
+            <span>{t(`tabs.${tab.id}`, { defaultValue: tab.label })}</span>
             {unreadCount > 0 && (
               <span
                 className={cn(

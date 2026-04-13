@@ -13,8 +13,10 @@ import { useAppDispatch } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import { formatNotificationTime } from '@/components/notification/time-formatter';
 import { getNotificationStatusBadge } from '@/components/notification/status-badge';
+import { useTranslation } from 'react-i18next';
 
 export function NotificationItem({ notification, selected, onSelect }) {
+  const { t } = useTranslation('notifications');
   const dispatch = useAppDispatch();
   const [internalExpanded, setInternalExpanded] = useState(false);
 
@@ -27,7 +29,12 @@ export function NotificationItem({ notification, selected, onSelect }) {
     NOTIFICATION_ICONS[displayType] || NOTIFICATION_ICONS[visualType] || NOTIFICATION_ICONS.info;
   const styles = NOTIFICATION_TYPE_STYLES[visualType] || NOTIFICATION_TYPE_STYLES.info;
 
-  const { show: showStatusBadge, label: statusLabel } = getNotificationStatusBadge(notification);
+  const {
+    show: showStatusBadge,
+    label: statusLabel,
+    type: statusType,
+  } = getNotificationStatusBadge(notification);
+  const translatedStatusLabel = t(`status.${statusType}`, { defaultValue: statusLabel });
   const isUnread =
     typeof notification?.is_read === 'boolean'
       ? !notification.is_read
@@ -79,7 +86,10 @@ export function NotificationItem({ notification, selected, onSelect }) {
           handleClick();
         }
       }}
-      aria-label={`${notification.title}. ${isUnread ? 'Unread' : 'Read'}`}
+      aria-label={t('item.ariaLabel', {
+        title: notification.title,
+        status: isUnread ? t('item.status.unread') : t('item.status.read'),
+      })}
     >
       <div className="flex items-start gap-3 px-4 py-4">
         <div className="mt-[18px] flex w-2.5 shrink-0 justify-center">
@@ -143,17 +153,17 @@ export function NotificationItem({ notification, selected, onSelect }) {
                   styles.badge
                 )}
               >
-                {statusLabel}
+                {translatedStatusLabel}
               </span>
             )}
 
             <span className="text-sm text-[#94a3b8] dark:text-[#64748b]">
-              {formatNotificationTime(createdAt)}
+              {formatNotificationTime(createdAt, t)}
             </span>
 
             {isPersistent && (
               <span className="rounded border border-[#e2e8f0] bg-[#f8fafc] px-1.5 py-[2px] text-[11px] font-medium text-[#64748b] dark:border-[#334155] dark:bg-[#0f172a] dark:text-[#94a3b8]">
-                persistent
+                {t('item.persistent')}
               </span>
             )}
           </div>

@@ -13,6 +13,7 @@ import {
 } from '@/redux/slices/notificationSlice';
 import { ArrowRight, CheckCircle2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 const isUnreadNotification = (notification = {}) => {
@@ -24,6 +25,7 @@ const isUnreadNotification = (notification = {}) => {
 };
 
 export function NotificationPanel({ isOpen, onClose }) {
+  const { t } = useTranslation(['notifications', 'navigation']);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const [selectedId, setSelectedId] = useState(null);
@@ -84,12 +86,12 @@ export function NotificationPanel({ isOpen, onClose }) {
           'flex flex-col h-[calc(100vh-61px)]'
         )}
         role="region"
-        aria-label="Notifications panel"
+        aria-label={t('notifications:panel.ariaLabel')}
       >
         <div className="flex items-center justify-between gap-3 px-5 pb-4 pt-5">
           <div className="flex items-center gap-2.5 min-w-0">
             <h3 className="text-lg font-semibold leading-none text-[#0f172a] dark:text-[#f1f5f9]">
-              Notifications
+              {t('notifications', { ns: 'navigation' })}
             </h3>
             {unreadCount > 0 && (
               <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#ef4444] px-1.5 text-xs font-bold text-white">
@@ -105,13 +107,13 @@ export function NotificationPanel({ isOpen, onClose }) {
                 onClick={() => dispatch(markAllRead())}
                 className="text-sm font-medium text-[#2563eb] transition-colors hover:text-[#1d4ed8] dark:text-[#60a5fa] dark:hover:text-[#93c5fd]"
               >
-                Mark all as read
+                {t('notifications:panel.markAllRead')}
               </button>
             )}
             <button
               onClick={handleClose}
               className="flex size-8 items-center justify-center rounded-full bg-[#f1f5f9] text-[#64748b] transition-colors hover:bg-[#e2e8f0] dark:bg-[#334155] dark:text-[#94a3b8] dark:hover:bg-[#475569]"
-              aria-label="Close notifications"
+              aria-label={t('notifications:panel.closeAriaLabel')}
             >
               <X className="size-4" />
             </button>
@@ -123,7 +125,9 @@ export function NotificationPanel({ isOpen, onClose }) {
         <div className="flex-1 overflow-y-auto">
           {loading ? (
             <div className="flex h-40 items-center justify-center">
-              <p className="text-sm text-[#94a3b8] dark:text-[#64748b]">Loading notifications...</p>
+              <p className="text-sm text-[#94a3b8] dark:text-[#64748b]">
+                {t('notifications:panel.loading')}
+              </p>
             </div>
           ) : filteredNotifications.length > 0 ? (
             <div className="divide-y divide-[#f1f5f9] dark:divide-[#334155]">
@@ -150,10 +154,10 @@ export function NotificationPanel({ isOpen, onClose }) {
               <CheckCircle2 className="size-8 text-[#cbd5e1] dark:text-[#475569]" />
               <div>
                 <p className="text-sm font-medium text-[#475569] dark:text-[#94a3b8]">
-                  All caught up!
+                  {t('notifications:panel.empty.title')}
                 </p>
                 <p className="mt-1 text-xs text-[#94a3b8] dark:text-[#64748b]">
-                  No notifications match this view right now.
+                  {t('notifications:panel.empty.description')}
                 </p>
               </div>
             </div>
@@ -162,15 +166,17 @@ export function NotificationPanel({ isOpen, onClose }) {
 
         <div className="flex items-center justify-between gap-3 border-t border-[#e2e8f0] bg-white px-5 py-3 dark:border-[#334155] dark:bg-[#1e293b]">
           <p className="text-sm text-[#94a3b8] dark:text-[#64748b]">
-            {activeTab === 'all' ? totalCount : filteredNotifications.length} total •{' '}
-            {visibleUnreadCount} unread
+            {t('notifications:panel.summary', {
+              total: activeTab === 'all' ? totalCount : filteredNotifications.length,
+              unread: visibleUnreadCount,
+            })}
           </p>
           <button
             onClick={handleNavigateToSettings}
             className="flex items-center gap-1.5 text-sm font-semibold text-[#0f172a] transition-colors hover:text-[#2563eb] dark:text-[#e2e8f0] dark:hover:text-[#60a5fa]"
-            aria-label="Open notification settings"
+            aria-label={t('notifications:panel.openSettingsAria')}
           >
-            View all notifications
+            {t('notifications:panel.viewAll')}
             <ArrowRight className="size-4" />
           </button>
         </div>

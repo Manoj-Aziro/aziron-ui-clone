@@ -6,6 +6,7 @@ import {
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import { Check, ChevronRight, Clock3, ExternalLink, Loader2, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 const FLOW_ACTION_TYPES = new Set(['approve_flow', 'reject_flow']);
 
@@ -97,6 +98,7 @@ function getActionIcon(actionType) {
 }
 
 export function NotificationActions({ notification, expanded = false }) {
+  const { t } = useTranslation('notifications');
   const dispatch = useAppDispatch();
   const pendingActions = useAppSelector(selectPendingActions);
   const approvalTargets = getNotificationApprovalTargets(notification);
@@ -198,13 +200,13 @@ export function NotificationActions({ notification, expanded = false }) {
         {isUnread && (
           <button
             type="button"
-            aria-label="Mark as read"
+            aria-label={t('actions.markAsRead')}
             onClick={(e) => {
               e.stopPropagation();
               dispatch(markNotificationRead(notification.id));
             }}
             className="flex size-8 items-center justify-center rounded-full bg-[#f8fafc] text-[#2563eb] transition-colors hover:bg-[#eff6ff] dark:bg-[#0f172a] dark:text-[#60a5fa] dark:hover:bg-[#1e3a8a]"
-            title="Mark as read"
+            title={t('actions.markAsRead')}
           >
             <Check className="size-4" />
           </button>
