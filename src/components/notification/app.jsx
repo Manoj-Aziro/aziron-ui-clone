@@ -8,7 +8,7 @@ import { useNotificationStream } from '@/hooks/useNotificationStream';
 import { useTranslation } from 'react-i18next';
 
 export function AppNotifications() {
-  const { t } = useTranslation('navigation');
+  const { t } = useTranslation('notifications');
   useNotificationStream();
 
   const [isOpen, setIsOpen] = useState(false);
@@ -20,7 +20,7 @@ export function AppNotifications() {
       <button
         onClick={() => setIsOpen((prev) => !prev)}
         className="relative flex size-9 items-center justify-center rounded-full text-[#64748b] transition-colors hover:bg-[#f1f5f9] hover:text-[#0f172a] dark:text-[#94a3b8] dark:hover:bg-[#334155] dark:hover:text-[#f8fafc]"
-        aria-label={t('notifications')}
+        aria-label={t('panel.ariaLabel', { defaultValue: 'Toggle notifications panel' })}
         aria-expanded={isOpen}
       >
         <Bell className="size-[18px]" />

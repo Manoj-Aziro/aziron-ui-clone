@@ -158,7 +158,7 @@ export function NotificationItem({ notification, selected, onSelect }) {
                   borderColor: `${styles.accent}30`,
                 }}
               >
-                {tag}
+                {t(`tags.${tag.toLowerCase()}`, { defaultValue: tag })}
               </span>
             ))}
 

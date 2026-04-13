@@ -31,13 +31,17 @@
         "node_failed_with_name": "ノード失敗: {{nodeName}}",
         "approval_required": "承認が必要"
     },
+    "tags": {
+        "priority": "優先度"
+    },
     "item": {
         "status": {
             "unread": "未読",
             "read": "既読"
         },
         "ariaLabel": "{{title}}。{{status}}",
-        "persistent": "継続"
+        "persistent": "継続",
+        "deleteButton": "通知を削除"
     },
     "status": {
         "approval": "承認",
