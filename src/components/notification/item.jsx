@@ -15,6 +15,14 @@ import { formatNotificationTime } from '@/components/notification/time-formatter
 import { getNotificationStatusBadge } from '@/components/notification/status-badge';
 import { useTranslation } from 'react-i18next';
 
+function hasUsableActions(notification = {}) {
+  if (String(notification?.status || '').toLowerCase() === 'actioned') {
+    return false;
+  }
+
+  return (notification?.actions || []).some((action) => action?.action_type !== 'dismiss');
+}
+
 export function NotificationItem({ notification, selected, onSelect }) {
   const { t } = useTranslation('notifications');
   const dispatch = useAppDispatch();
@@ -42,9 +50,9 @@ export function NotificationItem({ notification, selected, onSelect }) {
   const createdAt = notification?.created_at || notification?.createdAt;
   const tagLabels = getNotificationDisplayTag(notification);
   const avatarInitials = getNotificationInitials(notification);
-  const visibleActionCount = (notification?.actions || []).filter(
-    (action) => action?.action_type !== 'dismiss'
-  ).length;
+  const visibleActionCount = hasUsableActions(notification)
+    ? (notification?.actions || []).filter((action) => action?.action_type !== 'dismiss').length
+    : 0;
   const isPersistent = Boolean(
     notification?.persistent ||
     notification?.status === 'pending' ||

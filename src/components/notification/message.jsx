@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { Streamdown } from 'streamdown';
+import { code } from '@streamdown/code';
+import { useTheme } from 'next-themes';
 import { cn } from '@/lib/utils';
 
 const COLLAPSED_LINE_COUNT = 3;
@@ -6,6 +9,8 @@ const COLLAPSED_LINE_COUNT = 3;
 export function NotificationMessage({ message, className }) {
   const messageRef = useRef(null);
   const [isTruncated, setIsTruncated] = useState(false);
+  const { resolvedTheme } = useTheme();
+  const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
 
   useEffect(() => {
     const element = messageRef.current;
@@ -42,7 +47,7 @@ export function NotificationMessage({ message, className }) {
   }, [message]);
 
   return (
-    <p
+    <div
       ref={messageRef}
       className={cn(
         'text-sm leading-5 text-secondary-foreground break-words',
@@ -50,7 +55,21 @@ export function NotificationMessage({ message, className }) {
         className
       )}
     >
-      {message}
-    </p>
+      <Streamdown
+        className={cn(
+          'prose prose-sm max-w-none text-inherit dark:prose-invert',
+          'prose-p:my-0 prose-headings:my-1 prose-ul:my-1 prose-ol:my-1 prose-li:my-0',
+          'prose-pre:my-1 prose-pre:max-w-full prose-pre:overflow-x-auto',
+          'prose-p:text-inherit prose-headings:text-inherit prose-strong:text-inherit',
+          'prose-li:text-inherit prose-code:text-inherit prose-a:text-inherit'
+        )}
+        plugins={{
+          code,
+        }}
+        shikiTheme={shikiTheme}
+      >
+        {message}
+      </Streamdown>
+    </div>
   );
 }

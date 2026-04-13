@@ -65,4 +65,26 @@ describe('NotificationActions', () => {
     expect(screen.getByRole('button', { name: /approve/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /reject/i })).toBeDisabled();
   });
+
+  it('hides action buttons when a notification has already been actioned', () => {
+    render(
+      <NotificationActions
+        expanded
+        notification={{
+          id: 'notif-99',
+          status: 'actioned',
+          is_read: true,
+          actions: [
+            {
+              label: 'Approve',
+              action_type: 'approve_flow',
+              action_payload: { execution_id: 'exec-99', node_id: 'node-99' },
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.queryByRole('button', { name: /approve/i })).not.toBeInTheDocument();
+  });
 });

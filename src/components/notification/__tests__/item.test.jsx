@@ -71,6 +71,10 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
+vi.mock('next-themes', () => ({
+  useTheme: () => ({ resolvedTheme: 'light' }),
+}));
+
 describe('NotificationItem', () => {
   beforeEach(() => {
     dispatch.mockClear();
@@ -125,9 +129,10 @@ describe('NotificationItem', () => {
 
     const item = screen.getByRole('button', { name: /build finished\. unread/i });
     const message = screen.getByText(notification.message);
+    const messageContainer = message.closest('.line-clamp-3');
 
     await waitFor(() => {
-      expect(message).toHaveClass('line-clamp-3');
+      expect(messageContainer).toHaveClass('line-clamp-3');
     });
 
     await user.click(item);
@@ -137,12 +142,12 @@ describe('NotificationItem', () => {
       type: 'notifications/markNotificationRead',
       payload: notification.id,
     });
-    expect(message).toHaveClass('line-clamp-3');
+    expect(messageContainer).toHaveClass('line-clamp-3');
     expect(item).toHaveAttribute('aria-expanded', 'true');
 
     await user.click(item);
 
-    expect(message).toHaveClass('line-clamp-3');
+    expect(messageContainer).toHaveClass('line-clamp-3');
     expect(item).toHaveAttribute('aria-expanded', 'false');
   });
 
@@ -165,15 +170,40 @@ describe('NotificationItem', () => {
 
     const item = screen.getByRole('button', { name: /short update\. unread/i });
     const message = screen.getByText(notification.message);
+    const messageContainer = message.closest('.line-clamp-3');
 
     await waitFor(() => {
-      expect(message).toHaveClass('line-clamp-3');
+      expect(messageContainer).toHaveClass('line-clamp-3');
     });
 
     await user.click(item);
 
     expect(markNotificationRead).toHaveBeenCalledWith(notification.id);
-    expect(message).toHaveClass('line-clamp-3');
+    expect(messageContainer).toHaveClass('line-clamp-3');
     expect(item).not.toHaveAttribute('aria-expanded');
+  });
+
+  it('does not expand when a notification is already actioned', async () => {
+    const user = userEvent.setup();
+
+    const notification = {
+      id: 'notification-3',
+      title: 'Approval required',
+      message: 'The approval was already handled.',
+      type: 'info',
+      category: 'approvals',
+      status: 'actioned',
+      created_at: '2026-04-01T12:00:00Z',
+      actions: [{ label: 'Approve', action_type: 'approve_flow', action_payload: {} }],
+    };
+
+    render(<NotificationItem notification={notification} />);
+
+    const item = screen.getByRole('button', { name: /approval required\. unread/i });
+
+    await user.click(item);
+
+    expect(item).not.toHaveAttribute('aria-expanded');
+    expect(screen.queryByTestId('notification-actions')).not.toBeInTheDocument();
   });
 });

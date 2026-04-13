@@ -97,6 +97,14 @@ function getActionIcon(actionType) {
   }
 }
 
+function hasUsableActions(notification = {}) {
+  if (String(notification?.status || '').toLowerCase() === 'actioned') {
+    return false;
+  }
+
+  return (notification.actions || []).some((action) => action?.action_type !== 'dismiss');
+}
+
 export function NotificationActions({ notification, expanded = false }) {
   const { t } = useTranslation('notifications');
   const dispatch = useAppDispatch();
@@ -118,9 +126,9 @@ export function NotificationActions({ notification, expanded = false }) {
     })?.flowExecution;
   });
 
-  const visibleActions = (notification.actions || []).filter(
-    (action) => action?.action_type !== 'dismiss'
-  );
+  const visibleActions = hasUsableActions(notification)
+    ? (notification.actions || []).filter((action) => action?.action_type !== 'dismiss')
+    : [];
   const hasActions = visibleActions.length > 0;
   const isUnread =
     typeof notification?.is_read === 'boolean'
