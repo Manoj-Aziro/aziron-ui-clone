@@ -23,6 +23,14 @@
         "approve_flow": "Approve",
         "reject_flow": "Reject"
     },
+    "titles": {
+        "default": "Notification",
+        "flow_completed": "Flow Completed",
+        "flow_failed": "Flow Failed",
+        "node_failed": "Node Failed",
+        "node_failed_with_name": "Node Failed: {{nodeName}}",
+        "approval_required": "Approval Required"
+    },
     "item": {
         "status": {
             "unread": "Unread",

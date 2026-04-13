@@ -8,12 +8,13 @@ import {
 } from '@/components/notification/constants';
 import { NotificationActions } from '@/components/notification/actions';
 import { NotificationMessage } from '@/components/notification/message';
-import { markNotificationRead } from '@/redux/slices/notificationSlice';
+import { markNotificationRead, dismissNotification } from '@/redux/slices/notificationSlice';
 import { useAppDispatch } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import { formatNotificationTime } from '@/components/notification/time-formatter';
 import { getNotificationStatusBadge } from '@/components/notification/status-badge';
 import { useTranslation } from 'react-i18next';
+import { X } from 'lucide-react';
 
 function hasUsableActions(notification = {}) {
   if (String(notification?.status || '').toLowerCase() === 'actioned') {
@@ -76,6 +77,11 @@ export function NotificationItem({ notification, selected, onSelect }) {
     }
   };
 
+  const handleDelete = (e) => {
+    e.stopPropagation();
+    dispatch(dismissNotification(notification.id));
+  };
+
   return (
     <div
       onClick={handleClick}
@@ -129,9 +135,11 @@ export function NotificationItem({ notification, selected, onSelect }) {
           </div>
         </div>
 
-        <div className="min-w-0 flex-1">
+        <div className="relative min-w-0 flex-1">
           <p className="min-w-0 text-sm leading-snug text-[#0f172a] dark:text-[#f1f5f9]">
-            <span className="font-semibold break-words">{notification.title}</span>
+            <span className="font-semibold break-words">
+              {t(notification.title, notification.metadata || {})}
+            </span>
           </p>
 
           <NotificationMessage
@@ -177,6 +185,16 @@ export function NotificationItem({ notification, selected, onSelect }) {
           </div>
 
           {isExpanded && <NotificationActions notification={notification} expanded={isExpanded} />}
+
+          {/* Delete button - appears on hover */}
+          <button
+            onClick={handleDelete}
+            className="absolute -top-2 -right-2 hidden group-hover:flex size-5 items-center justify-center text-[#1f2937] transition-opacity hover:opacity-60 dark:text-white dark:hover:opacity-60"
+            aria-label={t('item.deleteButton', { defaultValue: 'Delete notification' })}
+            title={t('item.deleteButton', { defaultValue: 'Delete notification' })}
+          >
+            <X className="size-3" strokeWidth={2.5} />
+          </button>
         </div>
       </div>
     </div>

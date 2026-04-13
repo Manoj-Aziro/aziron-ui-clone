@@ -23,6 +23,14 @@
         "approve_flow": "承認",
         "reject_flow": "却下"
     },
+    "titles": {
+        "default": "通知",
+        "flow_completed": "フロー完了",
+        "flow_failed": "フロー失敗",
+        "node_failed": "ノード失敗",
+        "node_failed_with_name": "ノード失敗: {{nodeName}}",
+        "approval_required": "承認が必要"
+    },
     "item": {
         "status": {
             "unread": "未読",
