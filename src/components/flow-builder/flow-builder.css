@@ -1181,6 +1181,12 @@
   color: var(--flow-text-muted);
 }
 
+.flow-builder__execution-history-empty-inline {
+  margin: 0.25rem 0;
+  font-size: 0.72rem;
+  color: var(--flow-text-muted);
+}
+
 .flow-builder__execution-history-empty {
   min-height: 9rem;
   margin: 0.25rem 0;
@@ -1202,7 +1208,7 @@
 .flow-builder__execution-history-empty-title {
   font-size: 0.8rem;
   font-weight: 600;
-  color: var(--flow-text-color);
+  color: var(--flow-text);
 }
 
 .flow-builder__execution-history-empty-body {
@@ -1236,7 +1242,7 @@
 .flow-builder__execution-history-loading-title {
   font-size: 0.8rem;
   font-weight: 600;
-  color: var(--flow-text-color);
+  color: var(--flow-text);
 }
 
 .flow-builder__execution-history-loading-body {

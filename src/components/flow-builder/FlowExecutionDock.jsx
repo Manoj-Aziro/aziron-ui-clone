@@ -127,7 +127,6 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                     <p
                       className="flow-builder__execution-history-loading flow-builder__execution-history-loading--panel"
                       role="status"
-                      aria-live="polite"
                     >
                       <Loader2 className="h-4 w-4 animate-spin" />
                       <span className="flow-builder__execution-history-loading-title">
@@ -220,7 +219,6 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                     <p
                       className="flow-builder__execution-history-loading flow-builder__execution-history-loading--panel"
                       role="status"
-                      aria-live="polite"
                     >
                       <Loader2 className="h-4 w-4 animate-spin" />
                       <span className="flow-builder__execution-history-loading-title">
