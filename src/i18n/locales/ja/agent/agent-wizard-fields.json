@@ -24,6 +24,7 @@
   "quickPromptsLabel": "クイックプロンプト",
   "quickPromptsHint": "ユーザーがワンクリックで選択できる一般的なプロンプトを追加します。",
   "quickPromptsAddButton": "クイックプロンプトを追加",
+  "quickPromptsAddMobileButton": "追加",
   "quickPromptsLabelField": "ラベル",
   "quickPromptsPromptField": "プロンプトテキスト",
   "quickPromptsLabelPlaceholder": "例：要約",

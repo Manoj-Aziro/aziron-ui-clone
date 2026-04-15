@@ -11,6 +11,7 @@ import enAgentValidation from '../locales/en/agent/agent-validation.json';
 import enAgentChat from '../locales/en/agent/agent-chat.json';
 import enFlows from '../locales/en/flows.json';
 import enKnowledgeHub from '../locales/en/features/knowledgeHub.json';
+import enNotifications from '../locales/en/features/notifications.json';
 import enWorkspace from '../locales/en/workspace.json';
 import enLogs from '../locales/en/logs.json';
 import enVaults from '../locales/en/vaults.json';
@@ -41,6 +42,7 @@ const enResources = {
   'agent-chat': enAgentChat,
   flows: enFlows,
   knowledgeHub: enKnowledgeHub,
+  notifications: enNotifications,
   workspace: enWorkspace,
   logs: enLogs,
   vaults: enVaults,

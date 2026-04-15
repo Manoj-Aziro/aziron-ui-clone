@@ -508,13 +508,15 @@
   pointer-events: auto;
 }
 
-/* When the add-branch + button is visible, hide the left/right edge dots
-   so the + appears in their place, but keep top/bottom handles intact. */
+/* Keep the underlying React Flow handles mounted while the add-branch button
+   is visible. Removing them with display:none breaks edge anchor measurement
+   during node drag and makes connected edges jump off-canvas. */
 .flow-node:hover .flow-node__handle--left,
 .flow-node:hover .flow-node__handle--right,
 .flow-node.flow-node--selected .flow-node__handle--left,
 .flow-node.flow-node--selected .flow-node__handle--right {
-  display: none;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .flow-node__add-branch-btn:hover {

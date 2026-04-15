@@ -380,7 +380,7 @@ export default function CurrencyRates() {
               >
                 <ChevronLeft className="h-4 w-4" />
               </Button>
-              <div className="text-center flex-1 min-w-[200px]">
+              <div className="text-center flex-1 min-w-[100px]">
                 {/* <p className="text-[11px] uppercase tracking-[0.4em] text-muted-foreground">
                   {t('calendar.yearLabel', { defaultValue: 'Year' })}
                 </p> */}

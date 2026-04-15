@@ -14,6 +14,7 @@ import AccountSection from '@/components/setting/AccountSection';
 import AppearanceSection from '@/components/setting/AppearanceSection';
 import SettingsTabList from '@/components/setting/SettingsTabList';
 import KeySection from '@/components/setting/api-key/KeySection';
+import NotificationSection from '@/components/setting/NotificationSection';
 import { useAuthUser } from '@/hooks/use-auth';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { fetchUserProfile } from '@/services/userService';
@@ -30,6 +31,7 @@ export default function Settings() {
   const userId = useMemo(() => getUserId(authUser), [authUser]);
   const [profile, setProfile] = useState(null);
   const isMobile = useIsMobile(1000);
+  const [mobileAccordionValue, setMobileAccordionValue] = useState('');
 
   const featureDisable = import.meta.env.VITE_ENV === ENV_VALUE;
 
@@ -107,6 +109,10 @@ export default function Settings() {
       return <AppearanceSection />;
     }
 
+    if (tabValue === 'notification') {
+      return <NotificationSection />;
+    }
+
     if (tabValue === 'api-keys') {
       return <KeySection />;
     }
@@ -132,9 +138,13 @@ export default function Settings() {
         {isMobile ? (
           <Accordion
             type="single"
-            collapsible={false}
-            value={activeTab}
-            onValueChange={(value) => value && handleTabChange(value)}
+            collapsible
+            value={mobileAccordionValue}
+            onValueChange={(value) => {
+              console.log('value', value);
+              setMobileAccordionValue(value);
+              if (value) handleTabChange(value);
+            }}
             className="w-full space-y-2"
           >
             {translatedTabs.map((tab) => (
