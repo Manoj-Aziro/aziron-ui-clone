@@ -1,3 +1,4 @@
+import { authFetch, getValidAccessToken } from '@/lib/apiClient';
 import { sanitizeFileName } from '@/utils';
 import { convertVaultMentions } from '@/utils/vault-mentions';
 
@@ -31,7 +32,6 @@ export async function executeSendAgentMessage(
 
   const baseUrl = import.meta.env.VITE_BACKEND_BASE_URL || 'http://localhost:8080';
   const state = getState();
-  const token = state.auth.token;
   const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
   const activeRequestId = state.chat?.agentChats?.[agentId]?.activeRequestId ?? null;
   const isFlowAgent = agent?.isFlow === true;
@@ -43,6 +43,8 @@ export async function executeSendAgentMessage(
 
     // Call the flow execution API to get document data
     try {
+      const token = await getValidAccessToken();
+
       // Prepare FormData with the required parameters
       const apiFormData = new FormData();
       apiFormData.append('embedding_provider', 'openai');
@@ -153,7 +155,9 @@ export async function executeSendAgentMessage(
               // Handle other notifications with priority
               else if (parsed.type === 'notification') {
                 const priority = parsed.event?.priority || parsed.priority || '';
-                const showInConversation = parsed.message?.show_in_conversation === true || parsed.event?.show_in_conversation === true;
+                const showInConversation =
+                  parsed.message?.show_in_conversation === true ||
+                  parsed.event?.show_in_conversation === true;
                 if (priority === 'high' || priority === 'medium' || showInConversation) {
                   notifyFlowNotification?.({ agentId, notification: parsed });
                 }
@@ -238,11 +242,10 @@ export async function executeSendAgentMessage(
   // Flow agent without file upload
   if (isFlowAgent) {
     // Execute flow with SSE streaming using fetch
-    const response = await fetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
+    const response = await authFetch(`${baseUrl}/api/v1/flows/${agentId}/execute/stream`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ variables: { user_prompt: apiMessage } }),
       signal, // Pass abort signal to fetch for proper cancellation
@@ -294,7 +297,9 @@ export async function executeSendAgentMessage(
                 // Only show notifications with type === 'notification' and priority 'high' or 'medium'
                 else if (parsed.type === 'notification') {
                   const priority = parsed.event?.priority || parsed.priority || '';
-                  const showInConversation = parsed.message?.show_in_conversation === true || parsed.event?.show_in_conversation === true;
+                  const showInConversation =
+                    parsed.message?.show_in_conversation === true ||
+                    parsed.event?.show_in_conversation === true;
                   if (priority === 'high' || priority === 'medium' || showInConversation) {
                     notifyFlowNotification?.({ agentId, notification: parsed });
                   }
@@ -356,9 +361,7 @@ export async function executeSendAgentMessage(
 
   const hasFileUpload = Boolean(files && files.length > 0);
   let requestBody;
-  const headers = {
-    Authorization: `Bearer ${token}`,
-  };
+  const headers = {};
 
   if (hasFileUpload) {
     const formData = new FormData();
@@ -383,7 +386,7 @@ export async function executeSendAgentMessage(
 
   // Streamed responses for text-only requests, regular POST (stream endpoint) for file uploads
   if (!hasFileUpload) {
-    const response = await fetch(streamEndpoint, {
+    const response = await authFetch(streamEndpoint, {
       method: 'POST',
       headers,
       body: requestBody,

@@ -1,18 +1,12 @@
 import { useState, useCallback, useRef } from 'react';
 import { API_ENDPOINTS } from '@/constants';
+import { authFetch } from '@/lib/apiClient';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
-import store from '@/redux/store';
 
 // Minimum characters to bother speaking as a sentence chunk
 const MIN_SENTENCE_LENGTH = 8;
 // Split on sentence-ending punctuation followed by whitespace (capturing group keeps delimiter)
 const SENTENCE_END_RE = /([.!?。！？])\s+/;
-
-// Pull the Bearer token from the Redux store (same source as axios interceptor)
-const getAuthHeaders = () => {
-  const token = store?.getState()?.auth?.token;
-  return token ? { Authorization: `Bearer ${token}` } : {};
-};
 
 /**
  * useVoiceSynthesis — text-to-speech hook using OpenAI gpt-4o-mini-tts via the
@@ -45,95 +39,115 @@ export function useVoiceSynthesis() {
   // Audio starts playing as soon as the first chunks arrive (~1s TTFB)
   // instead of waiting for the full file to download (~30s).
   const playSentence = useCallback(async (sentence) => {
-    const abortCtrl = new AbortController();
+    const abortCtrl = new window.AbortController();
     activeFetchAbortRef.current = abortCtrl;
 
     try {
-      const resp = await fetch(
-        `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SYNTHESIZE}`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...getAuthHeaders(),
-          },
-          body: JSON.stringify({ text: sentence, voice: 'alloy' }),
-          signal: abortCtrl.signal,
-        }
-      );
+      const resp = await authFetch(`${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SYNTHESIZE}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ text: sentence, voice: 'alloy' }),
+        signal: abortCtrl.signal,
+      });
 
       if (!resp.ok || stopRequestedRef.current) return;
 
-      const ms = new MediaSource();
-      const audio = new Audio();
+      const ms = new window.MediaSource();
+      const audio = new window.Audio();
       activeAudioRef.current = audio;
       audio.src = URL.createObjectURL(ms);
 
       await new Promise((resolve, reject) => {
-        ms.addEventListener('sourceopen', () => {
-          let sb;
-          try {
-            sb = ms.addSourceBuffer('audio/mpeg');
-          } catch {
-            reject(new Error('MSE: cannot add audio/mpeg source buffer'));
-            return;
-          }
-
-          const reader = resp.body.getReader();
-          let playbackStarted = false;
-
-          const pump = async () => {
-            if (stopRequestedRef.current) {
-              reader.cancel();
-              try { ms.endOfStream(); } catch { /* already ended */ }
-              resolve();
-              return;
-            }
-
-            let done, value;
+        ms.addEventListener(
+          'sourceopen',
+          () => {
+            let sb;
             try {
-              ({ done, value } = await reader.read());
+              sb = ms.addSourceBuffer('audio/mpeg');
             } catch {
-              resolve();
+              reject(new Error('MSE: cannot add audio/mpeg source buffer'));
               return;
             }
 
-            if (done) {
-              if (sb.updating) {
-                sb.addEventListener('updateend', () => {
-                  try { ms.endOfStream(); } catch { /* ignore */ }
-                }, { once: true });
-              } else {
-                try { ms.endOfStream(); } catch { /* ignore */ }
+            const reader = resp.body.getReader();
+            let playbackStarted = false;
+
+            const pump = async () => {
+              if (stopRequestedRef.current) {
+                reader.cancel();
+                try {
+                  ms.endOfStream();
+                } catch {
+                  /* already ended */
+                }
+                resolve();
+                return;
               }
-              return;
-            }
 
-            const doAppend = () => {
+              let done, value;
               try {
-                sb.appendBuffer(value);
+                ({ done, value } = await reader.read());
               } catch {
                 resolve();
                 return;
               }
-              sb.addEventListener('updateend', () => {
-                if (!playbackStarted) {
-                  playbackStarted = true;
-                  audio.play().catch(() => {});
+
+              if (done) {
+                if (sb.updating) {
+                  sb.addEventListener(
+                    'updateend',
+                    () => {
+                      try {
+                        ms.endOfStream();
+                      } catch {
+                        /* ignore */
+                      }
+                    },
+                    { once: true }
+                  );
+                } else {
+                  try {
+                    ms.endOfStream();
+                  } catch {
+                    /* ignore */
+                  }
                 }
-                pump();
-              }, { once: true });
+                return;
+              }
+
+              const doAppend = () => {
+                try {
+                  sb.appendBuffer(value);
+                } catch {
+                  resolve();
+                  return;
+                }
+                sb.addEventListener(
+                  'updateend',
+                  () => {
+                    if (!playbackStarted) {
+                      playbackStarted = true;
+                      audio.play().catch(() => {});
+                    }
+                    pump();
+                  },
+                  { once: true }
+                );
+              };
+
+              if (sb.updating) {
+                sb.addEventListener('updateend', doAppend, { once: true });
+              } else {
+                doAppend();
+              }
             };
 
-            if (sb.updating) {
-              sb.addEventListener('updateend', doAppend, { once: true });
-            } else {
-              doAppend();
-            }
-          };
-
-          pump();
-        }, { once: true });
+            pump();
+          },
+          { once: true }
+        );
 
         audio.onended = () => {
           URL.revokeObjectURL(audio.src);

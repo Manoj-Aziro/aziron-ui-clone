@@ -22,6 +22,8 @@ export const APP_TITLE = 'Build Intelligent Automation';
 export const API_ENDPOINTS = {
   AUTH: {
     LOGIN: '/api/v1/auth/login',
+    REFRESH: '/api/v1/auth/refresh',
+    LOGOUT: '/api/v1/auth/logout',
   },
   USERS: {
     GET_ONE: (userId) => `/api/v1/users/${userId}`,

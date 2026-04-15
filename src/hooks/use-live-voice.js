@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { API_ENDPOINTS } from '@/constants';
+import { authFetch } from '@/lib/apiClient';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 import {
   buildLiveVoiceRealtimeSession,
@@ -8,12 +9,6 @@ import {
   LIVE_VOICE_TTS_VOICE,
   LIVE_VOICE_UI_LOCALE,
 } from '@/lib/live-voice-config';
-import store from '@/redux/store';
-
-const getAuthHeaders = () => {
-  const token = store?.getState()?.auth?.token;
-  return token ? { Authorization: `Bearer ${token}` } : {};
-};
 
 const TTS_ECHO_COOLDOWN_MS = 1500;
 const BARGE_IN_COOLDOWN_MS = 220;
@@ -288,18 +283,20 @@ export function useLiveVoice({
       setCurrentSentence(voiceSummarySource);
 
       try {
-        const response = await fetch(`${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SYNTHESIZE}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...getAuthHeaders(),
-          },
-          body: JSON.stringify({
-            text: voiceSummarySource,
-            voice: LIVE_VOICE_TTS_VOICE,
-          }),
-          signal: controller.signal,
-        });
+        const response = await authFetch(
+          `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SYNTHESIZE}`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              text: voiceSummarySource,
+              voice: LIVE_VOICE_TTS_VOICE,
+            }),
+            signal: controller.signal,
+          }
+        );
 
         if (!response.ok) {
           throw new Error(`TTS returned ${response.status}`);
@@ -579,9 +576,9 @@ export function useLiveVoice({
         // by the time voice_summary arrives. Fire-and-forget: abort immediately
         // after the connection is established — we only want the socket warm.
         const warmController = new window.AbortController();
-        fetch(`${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SYNTHESIZE}`, {
+        void authFetch(`${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SYNTHESIZE}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text: ' ', voice: LIVE_VOICE_TTS_VOICE }),
           signal: warmController.signal,
         }).catch(() => {});
@@ -647,14 +644,16 @@ export function useLiveVoice({
         }
       }
 
-      const sessionResponse = await fetch(`${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SESSION}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-User-Language': LIVE_VOICE_UI_LOCALE,
-          ...getAuthHeaders(),
-        },
-      });
+      const sessionResponse = await authFetch(
+        `${getBackendBaseUrl()}${API_ENDPOINTS.VOICE.SESSION}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-User-Language': LIVE_VOICE_UI_LOCALE,
+          },
+        }
+      );
       if (!sessionResponse.ok) {
         throw new Error(`Session endpoint returned ${sessionResponse.status}`);
       }

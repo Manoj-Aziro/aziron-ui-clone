@@ -17,6 +17,80 @@ export const initialAuthState = {
   error: null,
 };
 
+const TOKEN_REFRESH_BUFFER_MS = 60 * 1000;
+
+const applyAuthenticatedState = (state, payload) => {
+  state.status = 'success';
+  state.user = payload?.user ?? null;
+  state.token = payload?.token ?? null;
+  state.refreshToken = payload?.refresh_token ?? null;
+  state.expiresAt = payload?.expires_at ?? null;
+  state.isAuthenticated = Boolean(payload?.token);
+  state.error = null;
+  state.loading = false;
+};
+
+const applyUnauthenticatedState = (state, error = null) => {
+  state.isAuthenticated = false;
+  state.user = null;
+  state.token = null;
+  state.refreshToken = null;
+  state.expiresAt = null;
+  state.loading = false;
+  state.status = error ? 'failure' : 'idle';
+  state.error = error;
+};
+
+const getTokenExpiryTime = (token, expiresAt) => {
+  if (expiresAt) {
+    const parsedExpiry = Date.parse(expiresAt);
+
+    if (!Number.isNaN(parsedExpiry)) {
+      return parsedExpiry;
+    }
+  }
+
+  if (!token) {
+    return null;
+  }
+
+  try {
+    const decoded = jwtDecode(token);
+    return typeof decoded?.exp === 'number' ? decoded.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+};
+
+const shouldRefreshToken = (token, expiresAt) => {
+  const expiryTime = getTokenExpiryTime(token, expiresAt);
+
+  if (!expiryTime) {
+    return false;
+  }
+
+  return expiryTime - Date.now() <= TOKEN_REFRESH_BUFFER_MS;
+};
+
+const refreshAccessTokenForLogout = async ({ token, refreshToken, expiresAt }) => {
+  if ((!token || shouldRefreshToken(token, expiresAt)) && refreshToken) {
+    const response = await axios.post(
+      joinBackendUrl(API_ENDPOINTS.AUTH.REFRESH),
+      { refresh_token: refreshToken },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${refreshToken}`,
+        },
+      }
+    );
+
+    return response?.data?.token ?? token;
+  }
+
+  return token;
+};
+
 export const login = createAsyncThunk(
   'auth/login',
   async ({ username, password }, { rejectWithValue }) => {
@@ -92,6 +166,37 @@ export const ssoLogin = createAsyncThunk('auth/ssoLogin', async (code, { rejectW
   }
 });
 
+export const logoutSession = createAsyncThunk(
+  'auth/logoutSession',
+  async ({ token = null, refreshToken = null, expiresAt = null, userId = '' } = {}) => {
+    const normalizedUserId = String(userId || '').trim();
+
+    try {
+      const accessToken = await refreshAccessTokenForLogout({
+        token,
+        refreshToken,
+        expiresAt,
+      });
+
+      if (accessToken && normalizedUserId) {
+        await axios.post(
+          joinBackendUrl(API_ENDPOINTS.AUTH.LOGOUT),
+          { user_id: normalizedUserId },
+          {
+            headers: {
+              accept: 'application/json',
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${accessToken}`,
+            },
+          }
+        );
+      }
+    } catch (error) {
+      console.warn('Logout API call failed, clearing local session anyway', error);
+    }
+  }
+);
+
 const authSlice = createSlice({
   name: 'auth',
   initialState: initialAuthState,
@@ -103,14 +208,7 @@ const authSlice = createSlice({
       // Clear all local storage
       window.localStorage.clear();
 
-      state.isAuthenticated = false;
-      state.user = null;
-      state.token = null;
-      state.refreshToken = null;
-      state.expiresAt = null;
-      state.loading = false;
-      state.status = 'idle';
-      state.error = null;
+      applyUnauthenticatedState(state);
     },
     resetAuth: (state) => {
       // Clear vault cache on reset for security
@@ -119,14 +217,10 @@ const authSlice = createSlice({
       // Clear all local storage
       window.localStorage.clear();
 
-      state.isAuthenticated = false;
-      state.user = null;
-      state.token = null;
-      state.refreshToken = null;
-      state.expiresAt = null;
-      state.loading = false;
-      state.status = 'idle';
-      state.error = null;
+      applyUnauthenticatedState(state);
+    },
+    setAuthSession: (state, action) => {
+      applyAuthenticatedState(state, action.payload);
     },
   },
   extraReducers: (builder) => {
@@ -138,24 +232,10 @@ const authSlice = createSlice({
         state.loading = true;
       })
       .addCase(login.fulfilled, (state, action) => {
-        state.status = 'success';
-        state.user = action.payload.user;
-        state.token = action.payload.token;
-        state.refreshToken = action.payload.refresh_token;
-        state.expiresAt = action.payload.expires_at;
-        state.isAuthenticated = Boolean(action.payload.token);
-        state.error = null;
-        state.loading = false;
+        applyAuthenticatedState(state, action.payload);
       })
       .addCase(login.rejected, (state, action) => {
-        state.status = 'failure';
-        state.user = null;
-        state.token = null;
-        state.refreshToken = null;
-        state.expiresAt = null;
-        state.isAuthenticated = false;
-        state.error = action.payload;
-        state.loading = false;
+        applyUnauthenticatedState(state, action.payload);
       })
       // SSO Login
       .addCase(ssoLogin.pending, (state) => {
@@ -164,24 +244,10 @@ const authSlice = createSlice({
         state.loading = true;
       })
       .addCase(ssoLogin.fulfilled, (state, action) => {
-        state.status = 'success';
-        state.user = action.payload.user;
-        state.token = action.payload.token;
-        state.refreshToken = action.payload.refresh_token;
-        state.expiresAt = action.payload.expires_at;
-        state.isAuthenticated = Boolean(action.payload.token);
-        state.error = null;
-        state.loading = false;
+        applyAuthenticatedState(state, action.payload);
       })
       .addCase(ssoLogin.rejected, (state, action) => {
-        state.status = 'failure';
-        state.user = null;
-        state.token = null;
-        state.refreshToken = null;
-        state.expiresAt = null;
-        state.isAuthenticated = false;
-        state.error = action.payload;
-        state.loading = false;
+        applyUnauthenticatedState(state, action.payload);
       });
   },
 });
@@ -204,5 +270,5 @@ export const selectValidUser = (state) => {
   }
 };
 
-export const { logout, resetAuth } = authSlice.actions;
+export const { logout, resetAuth, setAuthSession } = authSlice.actions;
 export default authSlice.reducer;
