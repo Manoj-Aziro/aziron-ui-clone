@@ -14,6 +14,7 @@ import {
   addFlowNotification,
   recordFlowExecutionEvent,
   recordFlowGenerationEvent,
+  setVoiceSummary,
 } from '../slices/flowChatSlice';
 import { sanitizeFileName } from '@/utils';
 import { buildDocumentPreviewPayload } from '../slices/chat/preview-utils';
@@ -361,6 +362,12 @@ export const sendFlowMessage = createAsyncThunk(
                   const parsed = JSON.parse(data);
                   hasReceivedData = true;
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
+
+                  // Handle voice_summary events for voice mode
+                  if (parsed.type === 'voice_summary' && parsed.content) {
+                    dispatch(setVoiceSummary({ agentId, summary: parsed.content }));
+                    continue;
+                  }
 
                   if (parsed.event?.type === 'resume_json_preview') {
                     dispatch(addFlowNotification({ agentId, notification: parsed }));

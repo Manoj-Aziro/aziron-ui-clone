@@ -202,6 +202,7 @@ const createInitialFlowChatState = () => ({
   uploadedFiles: [],
   fileUploadError: null,
   lastUploadedFilesSnapshot: [],
+  voiceSummary: null,
 });
 
 export const ensureFlowChatState = (state, flowId) => {
@@ -216,6 +217,9 @@ export const ensureFlowChatState = (state, flowId) => {
   }
   if (!state.chats[flowId].lastUploadedFilesSnapshot) {
     state.chats[flowId].lastUploadedFilesSnapshot = [];
+  }
+  if (state.chats[flowId].voiceSummary === undefined) {
+    state.chats[flowId].voiceSummary = null;
   }
   return state.chats[flowId];
 };
@@ -378,8 +382,7 @@ const flowChatSlice = createSlice({
       const currentUploadMessageId = flowState.currentUploadMessageId;
       let targetMessage = null;
       if (currentUploadMessageId) {
-        targetMessage =
-          flowState.messages.find((msg) => msg.id === currentUploadMessageId) || null;
+        targetMessage = flowState.messages.find((msg) => msg.id === currentUploadMessageId) || null;
       }
 
       if (!targetMessage) {
@@ -496,7 +499,12 @@ const flowChatSlice = createSlice({
       const { agentId } = action.payload;
       const flowState = ensureFlowChatState(state, agentId);
       flowState.status = 'idle';
-      // No voiceSummary in flow chats
+      flowState.voiceSummary = null;
+    },
+    setVoiceSummary(state, action) {
+      const { agentId, summary } = action.payload;
+      const flowState = ensureFlowChatState(state, agentId);
+      flowState.voiceSummary = summary;
     },
     setAgentConversationId(state, action) {
       const { agentId, conversationId = null } = action.payload;
@@ -1076,9 +1084,7 @@ const flowChatSlice = createSlice({
         }
 
         const errorMessage =
-          payload?.error ||
-          error?.message ||
-          'Something went wrong. Please try again.';
+          payload?.error || error?.message || 'Something went wrong. Please try again.';
         const isCreateFlowGenerationError =
           agent?.flowChatMode === 'create' && payload?.isFlowGenerationError === true;
 
@@ -1289,6 +1295,7 @@ export const {
   setAgentConversationHistory,
   resetChat,
   stopMessage,
+  setVoiceSummary,
   setAgentConversationId,
   recordFlowExecutionEvent,
   recordFlowGenerationEvent,
