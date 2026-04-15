@@ -34,6 +34,9 @@ const store = configureStore({
       serializableCheck: {
         // Ignore fileRefId in uploadedFiles - files are temporarily stored in registry
         ignoredPaths: ['agentChat.chats', 'flowChat.chats'],
+        // meta.arg.files carries File objects (non-serializable) in upload/send thunks.
+        // Ignore the path across all action types rather than enumerating pending/fulfilled/rejected.
+        ignoredActionPaths: ['meta.arg.files'],
         ignoredActions: [
           'chat/uploadAgentFiles/pending',
           'chat/uploadAgentFiles/fulfilled',
