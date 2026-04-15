@@ -56,6 +56,7 @@ import { validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { downloadPdf } from '@/utils/download-util';
 import { Group, Panel, Separator } from 'react-resizable-panels';
+import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import {
   getChatSidebarClasses,
   handleFileDrop,
@@ -389,6 +390,11 @@ export function AgentChatSidebar({
       String(awaitingApproval?.executionId || '').trim() &&
     String(approvalActionPending?.nodeId || '').trim() ===
       String(awaitingApproval?.nodeId || '').trim();
+  const shouldRenderHumanApprovalCard = shouldShowHumanApprovalCard({
+    awaitingApproval,
+    awaitingApprovalNodeType,
+    isApprovalActionPending,
+  });
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
   const isUploading = useMemo(
@@ -657,7 +663,7 @@ export function AgentChatSidebar({
     };
   }, [messages.length, awaitingApproval, scrollToBottom]);
   useEffect(() => {
-    if (!awaitingApproval || !isHumanApprovalPending) {
+    if (!shouldRenderHumanApprovalCard) {
       lastApprovalScrollKeyRef.current = null;
       return;
     }
@@ -709,7 +715,7 @@ export function AgentChatSidebar({
       window.cancelAnimationFrame(frameId);
       window.clearTimeout(settleTimeoutId);
     };
-  }, [awaitingApproval, isHumanApprovalPending, scrollToBottom]);
+  }, [awaitingApproval, scrollToBottom, shouldRenderHumanApprovalCard]);
 
   useEffect(() => {
     return () => {
@@ -1537,7 +1543,7 @@ export function AgentChatSidebar({
                             </div>
                           )}
 
-                          {awaitingApproval && isHumanApprovalPending && (
+                          {shouldRenderHumanApprovalCard && (
                             <div ref={approvalCardRef} className="w-full">
                               <HumanApprovalCard
                                 disabled={isSending || isApprovalActionPending}

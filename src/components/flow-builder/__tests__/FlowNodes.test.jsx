@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
@@ -6,6 +8,21 @@ import { BaseNode } from '../FlowNodes';
 import { convertBackendFlowToReactFlow } from '../utils';
 
 describe('BaseNode if_else handles', () => {
+  it('keeps side handles mounted in CSS so drag math can still resolve edge anchors', () => {
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/components/flow-builder/flow-builder.css'),
+      'utf8'
+    );
+    const sideHandleRuleMatch = css.match(
+      /\.flow-node:hover \.flow-node__handle--left,[\s\S]*?\.flow-node\.flow-node--selected \.flow-node__handle--right \{([\s\S]*?)\}/
+    );
+
+    expect(sideHandleRuleMatch).not.toBeNull();
+    expect(sideHandleRuleMatch[1]).toContain('opacity: 0;');
+    expect(sideHandleRuleMatch[1]).toContain('pointer-events: none;');
+    expect(sideHandleRuleMatch[1]).not.toContain('display: none;');
+  });
+
   it('renders a false branch handle that matches backend source_port mapping', () => {
     const backendFlow = {
       id: 'flow-if-else',
