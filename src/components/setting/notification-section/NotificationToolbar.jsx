@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { CheckCheck, Filter, SlidersHorizontal } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 import { getNotificationVisualType } from '@/components/notification/constants';
 import { CardDescription, CardTitle } from '@/components/ui/card';
@@ -16,6 +17,7 @@ function NotificationFilterPanel({
   anchorRef,
   typeOptions,
   tagOptions,
+  t,
 }) {
   const panelRef = useRef(null);
 
@@ -58,7 +60,9 @@ function NotificationFilterPanel({
       <div className="flex items-center justify-between border-b border-[#f1f5f9] px-4 pb-2.5 pt-3 dark:border-[#334155]">
         <div className="flex items-center gap-2">
           <SlidersHorizontal size={13} className="text-[#475569] dark:text-[#94a3b8]" />
-          <span className="text-sm font-semibold text-[#0f172a] dark:text-[#f1f5f9]">Filters</span>
+          <span className="text-sm font-semibold text-[#0f172a] dark:text-[#f1f5f9]">
+            {t('toolbar.filters_panel_title')}
+          </span>
           {hasActiveFilters && (
             <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#2563eb] px-1 text-xs font-bold text-white">
               {countActiveFilters(filters)}
@@ -71,7 +75,7 @@ function NotificationFilterPanel({
             onClick={() => onChange(EMPTY_FILTERS)}
             className="text-xs font-medium text-[#ef4444] transition-colors hover:text-[#dc2626]"
           >
-            Clear all
+            {t('toolbar.clear_all')}
           </button>
         )}
       </div>
@@ -79,7 +83,7 @@ function NotificationFilterPanel({
       <div className="flex flex-col gap-3 p-3">
         <div>
           <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-[#94a3b8]">
-            Type
+            {t('filter.type_label')}
           </p>
           {typeOptions.map(({ value, label, color }) => {
             const isActive = filters.types.includes(value);
@@ -141,7 +145,7 @@ function NotificationFilterPanel({
 
         <div>
           <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-[#94a3b8]">
-            Status
+            {t('filter.status_label')}
           </p>
           {FILTER_STATUS_OPTIONS.map(({ value, label }) => {
             const isActive = filters.statuses.includes(value);
@@ -184,7 +188,7 @@ function NotificationFilterPanel({
                       : 'text-[#475569] dark:text-[#94a3b8]'
                   )}
                 >
-                  {label}
+                  {t(label)}
                 </span>
               </button>
             );
@@ -193,7 +197,7 @@ function NotificationFilterPanel({
 
         <div>
           <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-[#94a3b8]">
-            Tag
+            {t('filter.tag_label')}
           </p>
           <div className="flex flex-wrap gap-1">
             {tagOptions.map(({ tag, color }) => {
@@ -233,6 +237,7 @@ export function NotificationToolbar({
   onFilterClose,
   onMarkAllRead,
 }) {
+  const { t } = useTranslation('notifications');
   const filterButtonRef = useRef(null);
   const activeFilterCount = countActiveFilters(filters);
   const typeOptions = useMemo(() => getNotificationTypeOptions(notifications), [notifications]);
@@ -241,15 +246,17 @@ export function NotificationToolbar({
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <CardTitle className="text-lg font-medium text-foreground">Notifications</CardTitle>
+        <CardTitle className="text-lg font-medium text-foreground">{t('toolbar.title')}</CardTitle>
         <CardDescription className="mt-0.5 text-sm text-secondary-foreground">
           {unreadCount > 0 ? (
             <span>
-              You have <span className="font-semibold text-foreground">{unreadCount} unread</span>{' '}
-              notification{unreadCount !== 1 ? 's' : ''}
+              {t('toolbar.unread_summary', {
+                count: unreadCount,
+                plural: unreadCount !== 1 ? 's' : '',
+              })}
             </span>
           ) : (
-            'All notifications are read'
+            t('toolbar.all_read')
           )}
         </CardDescription>
       </div>
@@ -262,7 +269,7 @@ export function NotificationToolbar({
             className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-[#e2e8f0] px-3 text-sm font-medium text-[#374151] transition-colors hover:bg-[#f8fafc] dark:border-[#334155] dark:text-[#cbd5e1] dark:hover:bg-[#334155]"
           >
             <CheckCheck size={13} />
-            Mark all as read
+            {t('toolbar.markAllAsRead')}
           </button>
         )}
 
@@ -279,7 +286,7 @@ export function NotificationToolbar({
             )}
           >
             <Filter size={13} />
-            Filter
+            {t('toolbar.filter')}
             {activeFilterCount > 0 && (
               <span className="flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-white px-1 text-xs font-bold text-[#2563eb]">
                 {activeFilterCount}
@@ -296,6 +303,7 @@ export function NotificationToolbar({
               anchorRef={filterButtonRef}
               typeOptions={typeOptions}
               tagOptions={tagOptions}
+              t={t}
             />
           )}
         </div>
