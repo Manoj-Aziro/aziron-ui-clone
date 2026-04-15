@@ -16,7 +16,8 @@
         "ariaLabel": "通知カテゴリ",
         "all": "すべて",
         "approvals": "承認",
-        "security": "セキュリティ"
+        "security": "セキュリティ",
+        "unread": "未読"
     },
     "actions": {
         "markAsRead": "既読にする",
@@ -53,5 +54,43 @@
     "time": {
         "now": "今",
         "agoShort": "{{value}}前"
+    },
+    "retry": "再試行",
+    "error": {
+        "title": "問題が発生しました",
+        "message": "通知を読み込めませんでした。もう一度お試しください。",
+        "banner": "一部の更新を読み込めませんでした。既存の通知を表示しています。"
+    },
+    "section": {
+        "loading": "通知を読み込み中...",
+        "empty": {
+            "title": "通知がありません",
+            "description": "フィルターを調整してみてください"
+        },
+        "notification_singular": "通知",
+        "notification_plural": "通知",
+        "filtered": "（フィルター中）",
+        "unread": "未読",
+        "showing": "{{count}}/{{total}} を表示中"
+    },
+    "toolbar": {
+        "title": "通知",
+        "unread_summary": "<strong>{{count}}</strong>件の未読通知があります",
+        "all_read": "すべての通知が既読です",
+        "markAllAsRead": "すべてを既読にする",
+        "filter": "フィルター",
+        "filters_panel_title": "フィルター",
+        "clear_all": "フィルターをクリア"
+    },
+    "filter": {
+        "type_label": "種類",
+        "status_label": "ステータス",
+        "tag_label": "タグ",
+        "active_label": "アクティブ:",
+        "status_options": {
+            "unread": "未読のみ",
+            "read": "既読のみ",
+            "persistent": "継続中"
+        }
     }
 }

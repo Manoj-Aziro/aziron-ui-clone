@@ -1,7 +1,12 @@
-import { AlertCircle, BellOff } from 'lucide-react';
+import { BellOff } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { NotificationItem } from '@/components/notification/item';
+import {
+  NotificationFetchErrorBanner,
+  NotificationFetchErrorState,
+} from '@/components/notification/error-state';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import {
@@ -27,6 +32,7 @@ import {
 } from './notification-section/utils';
 
 export default function NotificationSection() {
+  const { t } = useTranslation('notifications');
   const dispatch = useAppDispatch();
   const notifications = useAppSelector(selectNotifications);
   const loading = useAppSelector(selectLoading);
@@ -83,6 +89,12 @@ export default function NotificationSection() {
     handleFiltersChange(EMPTY_FILTERS);
   };
 
+  const handleRetry = () => {
+    void dispatch(fetchNotifications({ limit: 100, offset: 0 }));
+  };
+
+  const hasItems = displayItems.length > 0;
+
   return (
     <Card className="min-h-[calc(100vh-100px)] border-secondary bg-card shadow-none hover:bg-card hover:shadow-none">
       <CardHeader className="space-y-0 border-b border-secondary py-4">
@@ -99,16 +111,6 @@ export default function NotificationSection() {
       </CardHeader>
 
       <CardContent className="space-y-5 pt-4">
-        {error && (
-          <div className="flex items-start gap-3 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] p-3 text-sm text-[#b91c1c] dark:border-[#7f1d1d] dark:bg-[#450a0a] dark:text-[#fca5a5]">
-            <AlertCircle className="mt-0.5 size-4 flex-shrink-0" />
-            <div>
-              <p className="font-medium">Unable to refresh notifications</p>
-              <p className="mt-0.5">{error}</p>
-            </div>
-          </div>
-        )}
-
         <NotificationTabsBar
           activeTab={activeTab}
           notifications={notifications}
@@ -124,45 +126,66 @@ export default function NotificationSection() {
 
         {loading ? (
           <div className="flex h-40 items-center justify-center">
-            <p className="text-sm text-[#94a3b8] dark:text-[#64748b]">Loading notifications...</p>
+            <p className="text-sm text-[#94a3b8] dark:text-[#64748b]">{t('section.loading')}</p>
           </div>
-        ) : displayItems.length === 0 ? (
+        ) : error && !hasItems ? (
+          <NotificationFetchErrorState
+            title={t('error.title')}
+            message={t('error.message')}
+            retryLabel={t('retry')}
+            onRetry={handleRetry}
+          />
+        ) : !hasItems ? (
           <div className="flex flex-col items-center justify-center gap-3 py-16">
             <div className="flex size-14 items-center justify-center rounded-full border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#334155] dark:bg-[#0f172a]">
               <BellOff size={22} className="text-[#cbd5e1] dark:text-[#64748b]" />
             </div>
             <div className="text-center">
               <p className="text-sm font-medium text-[#475569] dark:text-[#94a3b8]">
-                No notifications match
+                {t('section.empty.title')}
               </p>
               <p className="mt-0.5 text-xs text-[#94a3b8] dark:text-[#64748b]">
-                Try adjusting your filters
+                {t('section.empty.description')}
               </p>
             </div>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-[10px] border border-[#e2e8f0] bg-white dark:border-[#334155] dark:bg-[#1e293b]">
-            {displayItems.map((notification) => (
-              <NotificationItem
-                key={notification.id}
-                notification={notification}
-                selected={selectedId === notification.id}
-                onSelect={setSelectedId}
+          <>
+            {error && (
+              <NotificationFetchErrorBanner
+                message={t('error.banner')}
+                retryLabel={t('retry')}
+                onRetry={handleRetry}
               />
-            ))}
-          </div>
+            )}
+            <div className="overflow-hidden rounded-[10px] border border-[#e2e8f0] bg-white dark:border-[#334155] dark:bg-[#1e293b]">
+              {displayItems.map((notification) => (
+                <NotificationItem
+                  key={notification.id}
+                  notification={notification}
+                  selected={selectedId === notification.id}
+                  onSelect={setSelectedId}
+                />
+              ))}
+            </div>
+          </>
         )}
 
         <p className="pb-2 pt-1 text-xs text-[#94a3b8] dark:text-[#64748b]">
-          {displayItems.length} notification{displayItems.length !== 1 ? 's' : ''}
+          {displayItems.length}{' '}
+          {t(
+            displayItems.length === 1
+              ? 'section.notification_singular'
+              : 'section.notification_plural'
+          )}
           {activeFilterCount > 0 && (
-            <span className="font-medium text-[#2563eb]"> (filtered)</span>
+            <span className="font-medium text-[#2563eb]"> {t('section.filtered')}</span>
           )}{' '}
-          · {unreadInView} unread
+          · {unreadInView} {t('section.unread')}
           {totalCount > notifications.length && activeTab === 'all' && activeFilterCount === 0 && (
             <span>
               {' '}
-              · showing {notifications.length} of {totalCount}
+              · {t('section.showing', { count: notifications.length, total: totalCount })}
             </span>
           )}
         </p>
