@@ -376,6 +376,7 @@ export async function executeSendAgentMessage(
     });
 
     requestBody = formData;
+    headers.Authorization = `Bearer ${await getValidAccessToken()}`;
   } else {
     headers['Content-Type'] = 'application/json';
     requestBody = JSON.stringify({

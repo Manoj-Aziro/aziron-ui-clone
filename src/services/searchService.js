@@ -46,7 +46,7 @@ const toErrorMessage = (status, responseText) => {
 };
 
 const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => {
-  const authToken = await getValidAccessToken().catch(() => token);
+  const authToken = token || (await getValidAccessToken());
 
   if (!authToken) {
     throw new Error('Missing authentication token');

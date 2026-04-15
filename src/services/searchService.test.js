@@ -1,5 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const { apiClientPostMock, authFetchMock, getValidAccessTokenMock } = vi.hoisted(() => ({
+  apiClientPostMock: vi.fn(),
+  authFetchMock: vi.fn(),
+  getValidAccessTokenMock: vi.fn(),
+}));
+
+vi.mock('@/lib/apiClient', () => ({
+  __esModule: true,
+  default: {
+    post: apiClientPostMock,
+  },
+  authFetch: authFetchMock,
+  getValidAccessToken: getValidAccessTokenMock,
+}));
+
 import { sendMessage } from './searchService';
 
 const encoder = new globalThis.TextEncoder();
@@ -27,13 +42,13 @@ const createStreamResponse = (lines) => ({
 describe('searchService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    global.fetch = vi.fn();
   });
 
-  it('routes voice_summary chunks separately and keeps them out of the final assistant content', async () => {
+  it('uses the caller token for streaming requests without triggering token resolution side effects', async () => {
     const onChunk = vi.fn();
 
-    global.fetch.mockResolvedValue(
+    getValidAccessTokenMock.mockRejectedValue(new Error('session expired'));
+    authFetchMock.mockResolvedValue(
       createStreamResponse([
         'data: {"content":"Thinking...","event_type":"thinking","id":"thinking-1"}\n',
         'data: {"content":"We have a total of 40 customers in our system.","event_type":"voice_summary","id":"voice-1"}\n',
@@ -58,6 +73,15 @@ describe('searchService', () => {
       ([chunk]) => chunk.eventType === 'voice_summary'
     )?.[0];
 
+    expect(getValidAccessTokenMock).not.toHaveBeenCalled();
+    expect(authFetchMock).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: 'Bearer test-token',
+        }),
+      })
+    );
     expect(voiceSummaryChunk).toMatchObject({
       eventType: 'voice_summary',
       content: 'We have a total of 40 customers in our system.',
