@@ -1,5 +1,6 @@
 import { useAuthToken, useIsAuthenticated } from '@/hooks/use-auth';
 import { useAppDispatch } from '@/hooks/useRedux';
+import { authFetch } from '@/lib/apiClient';
 import { getBackendBaseUrl } from '@/lib/backendUrl';
 import {
   fetchUnreadCount,
@@ -117,14 +118,13 @@ export function useNotificationStream() {
 
       clearReconnectTimer();
       abortController?.abort();
-      abortController = new AbortController();
+      abortController = new window.AbortController();
 
       try {
-        const response = await fetch(streamUrl, {
+        const response = await authFetch(streamUrl, {
           method: 'GET',
           headers: {
             Accept: 'text/event-stream',
-            Authorization: `Bearer ${token}`,
             'Cache-Control': 'no-cache',
           },
           credentials: 'same-origin',
