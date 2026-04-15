@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { History, Loader2, RefreshCw } from 'lucide-react';
 
 import {
   Accordion,
@@ -124,15 +124,30 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                   {error && <p className="flow-builder__execution-history-error">{error}</p>}
 
                   {isLoading && (
-                    <p className="flow-builder__execution-history-loading">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Loading executions...
+                    <p
+                      className="flow-builder__execution-history-loading flow-builder__execution-history-loading--panel"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span className="flow-builder__execution-history-loading-title">
+                        Loading execution history...
+                      </span>
+                      <span className="flow-builder__execution-history-loading-body">
+                        Please wait while we fetch the latest runs for this flow.
+                      </span>
                     </p>
                   )}
 
                   {!isLoading && !hasExecutions && !error && (
-                    <p className="flow-builder__execution-history-empty">
-                      No executions found for this flow.
+                    <p className="flow-builder__execution-history-empty" role="status">
+                      <History className="flow-builder__execution-history-empty-icon" />
+                      <span className="flow-builder__execution-history-empty-title">
+                        No execution history yet
+                      </span>
+                      <span className="flow-builder__execution-history-empty-body">
+                        Run this flow once to see execution records and status updates here.
+                      </span>
                     </p>
                   )}
 
@@ -202,9 +217,18 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
               <div className="mt-1 min-h-[40vh] max-h-[40vh] overflow-y-auto">
                 <div ref={logsScrollRef} className="overflow-y-auto pr-1 text-xs space-y-1">
                   {isLoading && (
-                    <p className="flow-builder__execution-history-loading">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Loading executions...
+                    <p
+                      className="flow-builder__execution-history-loading flow-builder__execution-history-loading--panel"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span className="flow-builder__execution-history-loading-title">
+                        Loading logs...
+                      </span>
+                      <span className="flow-builder__execution-history-loading-body">
+                        Gathering recent execution events for this flow.
+                      </span>
                     </p>
                   )}
 
