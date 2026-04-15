@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 
-import { login, logout } from '@/redux/slices/authSlice';
+import { login, logout, logoutSession } from '@/redux/slices/authSlice';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 
 export const selectAuth = (state) => state.auth;
@@ -77,6 +77,7 @@ export function useIsAuthenticated() {
 
 export function useAuthActions() {
   const dispatch = useAppDispatch();
+  const auth = useAppSelector(selectAuth);
 
   const loginUser = useCallback(
     (authData) => {
@@ -86,8 +87,16 @@ export function useAuthActions() {
   );
 
   const logoutUser = useCallback(() => {
+    const sessionSnapshot = {
+      token: auth?.token ?? null,
+      refreshToken: auth?.refreshToken ?? null,
+      expiresAt: auth?.expiresAt ?? null,
+      userId: auth?.user?.id ?? '',
+    };
+
     dispatch(logout());
-  }, [dispatch]);
+    dispatch(logoutSession(sessionSnapshot));
+  }, [auth, dispatch]);
 
   return { login: loginUser, logout: logoutUser };
 }

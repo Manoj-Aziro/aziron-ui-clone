@@ -1,5 +1,6 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
+import { authFetch, getValidAccessToken } from '@/lib/apiClient';
 import { joinBackendUrl } from '@/lib/backendUrl';
 import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
 import { sanitizeFileName } from '@/utils';
@@ -236,7 +237,7 @@ const shouldIgnoreExecutionConversationMessage = (flowExecution, executionMessag
 
 export const watchExecutionConversationStream = createAsyncThunk(
   'chat/watchExecutionConversationStream',
-  async ({ agentId, executionId }, { dispatch, getState, rejectWithValue, signal }) => {
+  async ({ agentId, executionId }, { dispatch, rejectWithValue, signal }) => {
     const normalizedAgentId = String(agentId || '').trim();
     const normalizedExecutionId = String(executionId || '').trim();
 
@@ -253,8 +254,6 @@ export const watchExecutionConversationStream = createAsyncThunk(
       return { agentId: normalizedAgentId, executionId: normalizedExecutionId, reused: true };
     }
 
-    const state = getState();
-    const token = state.auth?.token;
     // eslint-disable-next-line no-undef
     const controller = new AbortController();
     activeExecutionConversationStreams.set(streamKey, controller);
@@ -267,11 +266,9 @@ export const watchExecutionConversationStream = createAsyncThunk(
 
     try {
       const streamUrl = joinBackendUrl(`/api/v1/executions/${normalizedExecutionId}/stream`);
-      const response = await fetch(streamUrl, {
+      const response = await authFetch(streamUrl, {
         method: 'GET',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: {},
         signal: controller.signal,
       });
 
@@ -796,10 +793,7 @@ export const checkFilesStatus = createAsyncThunk(
 
 export const resumeFlowExecution = createAsyncThunk(
   'chat/resumeFlowExecution',
-  async ({ agentId, executionId, nodeId, inputValue }, { dispatch, getState, signal }) => {
-    const state = getState();
-    const token = state.auth.token;
-
+  async ({ agentId, executionId, nodeId, inputValue }, { dispatch, signal }) => {
     // Single SSE request: POSTing input + streaming continuation in one connection.
     // Backend endpoint: POST /api/v1/executions/{executionId}/resume/{nodeId}/stream
     // Response is an SSE stream in the unified notification format (same as ExecuteFlowStream).
@@ -808,11 +802,10 @@ export const resumeFlowExecution = createAsyncThunk(
       `/api/v1/executions/${executionId}/resume/${nodeId}/stream`
     );
 
-    const streamResp = await fetch(resumeStreamUrl, {
+    const streamResp = await authFetch(resumeStreamUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({ input_value: inputValue }),
       signal,
@@ -937,7 +930,6 @@ export const sendAgentMessage = createAsyncThunk(
       const rawApiMessage = convertVaultMentions(message, vaultKeys);
       const apiMessage = voiceMode ? buildVoiceModeRequestMessage(rawApiMessage) : rawApiMessage;
       const state = getState();
-      const token = state.auth.token;
       const existingConversationId = state.chat?.agentChats?.[agentId]?.conversationId ?? null;
       const activeRequestId = state.chat?.agentChats?.[agentId]?.activeRequestId ?? null;
       const isFlowAgent = agent?.isFlow === true;
@@ -948,11 +940,10 @@ export const sendAgentMessage = createAsyncThunk(
 
       if (isCreateFlowAgent) {
         void activeRequestId;
-        const genResponse = await fetch(buildGenerateFlowDynamicUrl(), {
+        const genResponse = await authFetch(buildGenerateFlowDynamicUrl(), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
             ...FLOW_GENERATION_PAYLOAD_TEMPLATE,
@@ -1047,6 +1038,8 @@ export const sendAgentMessage = createAsyncThunk(
 
         // Call the flow execution API to get document data
         try {
+          const token = await getValidAccessToken();
+
           // Prepare FormData with the required parameters
           const apiFormData = new FormData();
           apiFormData.append('embedding_provider', 'openai');
@@ -1218,11 +1211,10 @@ export const sendAgentMessage = createAsyncThunk(
       // Flow agent without file upload
       if (isFlowAgent) {
         // Execute flow with SSE streaming using fetch
-        const response = await fetch(flowExecuteStreamUrl, {
+        const response = await authFetch(flowExecuteStreamUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({ variables: { user_prompt: apiMessage } }),
           signal, // Pass abort signal to fetch for proper cancellation
@@ -1395,7 +1387,6 @@ export const sendAgentMessage = createAsyncThunk(
 
         const headers = {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         };
 
         const requestBody = JSON.stringify({
@@ -1407,7 +1398,7 @@ export const sendAgentMessage = createAsyncThunk(
 
         // Use fetch for streaming responses (supports SSE)
         {
-          const response = await fetch(streamEndpoint, {
+          const response = await authFetch(streamEndpoint, {
             method: 'POST',
             headers,
             body: requestBody,
