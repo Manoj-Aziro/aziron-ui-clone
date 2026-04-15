@@ -1,14 +1,20 @@
 import { cn } from '@/lib/utils';
+import { useTranslation } from 'react-i18next';
 
 import { SETTINGS_NOTIFICATION_TABS } from './constants';
 import { getUnreadCountForTab } from './utils';
 
 export function NotificationTabsBar({ activeTab, notifications, onChange }) {
+  const { t } = useTranslation('notifications');
   return (
     <div className="-mb-1 flex items-center gap-1 border-b border-[#e2e8f0] dark:border-[#334155]">
       {SETTINGS_NOTIFICATION_TABS.map(({ id, label }) => {
         const isActive = activeTab === id;
         const unreadTabCount = getUnreadCountForTab(notifications, id);
+        // Try to translate using the label as i18n key, or use label.startsWith pattern
+        const translatedLabel = label.startsWith('tabs.')
+          ? t(label)
+          : t(`tabs.${id}`, { defaultValue: label });
 
         return (
           <button
@@ -22,7 +28,7 @@ export function NotificationTabsBar({ activeTab, notifications, onChange }) {
                 : 'border-transparent text-[#64748b] hover:text-[#0f172a] dark:text-[#94a3b8] dark:hover:text-[#f1f5f9]'
             )}
           >
-            {label}
+            {translatedLabel}
             {unreadTabCount > 0 && (
               <span
                 className={cn(

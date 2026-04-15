@@ -16,7 +16,8 @@
         "ariaLabel": "Notification categories",
         "all": "All",
         "approvals": "Approvals",
-        "security": "Security"
+        "security": "Security",
+        "unread": "Unread"
     },
     "actions": {
         "markAsRead": "Mark as read",
@@ -53,5 +54,43 @@
     "time": {
         "now": "now",
         "agoShort": "{{value}} ago"
+    },
+    "retry": "Retry",
+    "error": {
+        "title": "Something went wrong",
+        "message": "We couldn't load your notifications. Please try again.",
+        "banner": "Some updates could not be loaded. Showing your existing notifications."
+    },
+    "section": {
+        "loading": "Loading notifications...",
+        "empty": {
+            "title": "No notifications match",
+            "description": "Try adjusting your filters"
+        },
+        "notification_singular": "notification",
+        "notification_plural": "notifications",
+        "filtered": "(filtered)",
+        "unread": "unread",
+        "showing": "showing {{count}} of {{total}}"
+    },
+    "toolbar": {
+        "title": "Notifications",
+        "unread_summary": "You have <strong>{{count}}</strong> unread notification{{plural}}",
+        "all_read": "All notifications are read",
+        "markAllAsRead": "Mark all as read",
+        "filter": "Filter",
+        "filters_panel_title": "Filters",
+        "clear_all": "Clear all"
+    },
+    "filter": {
+        "type_label": "Type",
+        "status_label": "Status",
+        "tag_label": "Tag",
+        "active_label": "Active:",
+        "status_options": {
+            "unread": "Unread only",
+            "read": "Read only",
+            "persistent": "Persistent"
+        }
     }
 }

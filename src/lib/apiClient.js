@@ -1,10 +1,13 @@
 import axios from 'axios';
+import { jwtDecode } from 'jwt-decode';
 
-import { logout } from '@/redux/slices/authSlice';
-import { getBackendBaseUrl } from '@/lib/backendUrl';
+import { API_ENDPOINTS } from '@/constants';
+import { logout, setAuthSession } from '@/redux/slices/authSlice';
+import { getBackendBaseUrl, joinBackendUrl } from '@/lib/backendUrl';
 import { propagation, trace, context as otContext, SpanStatusCode } from '@opentelemetry/api';
 
 const LOGIN_PATH = '/login';
+const TOKEN_REFRESH_BUFFER_MS = 60 * 1000;
 
 const tracer = trace.getTracer('aziron-ui/api-client');
 
@@ -16,6 +19,7 @@ export const setApiClientStore = (store) => {
 };
 
 const getStore = () => _store;
+let refreshPromise = null;
 
 const redirectToLogin = () => {
   if (typeof window === 'undefined') {
@@ -27,29 +31,127 @@ const redirectToLogin = () => {
   }
 };
 
+const getTokenExpiryTime = (token, expiresAt) => {
+  if (expiresAt) {
+    const parsedExpiry = Date.parse(expiresAt);
+
+    if (!Number.isNaN(parsedExpiry)) {
+      return parsedExpiry;
+    }
+  }
+
+  if (!token) {
+    return null;
+  }
+
+  try {
+    const decoded = jwtDecode(token);
+    return typeof decoded?.exp === 'number' ? decoded.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+};
+
+const shouldRefreshToken = (token, expiresAt) => {
+  const expiryTime = getTokenExpiryTime(token, expiresAt);
+
+  if (!expiryTime) {
+    return false;
+  }
+
+  return expiryTime - Date.now() <= TOKEN_REFRESH_BUFFER_MS;
+};
+
+const requestTokenRefresh = async (store) => {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
+
+  const refreshToken = store?.getState()?.auth?.refreshToken;
+
+  if (!refreshToken) {
+    throw new Error('Missing refresh token');
+  }
+
+  refreshPromise = axios
+    .post(
+      joinBackendUrl(API_ENDPOINTS.AUTH.REFRESH),
+      { refresh_token: refreshToken },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${refreshToken}`,
+        },
+      }
+    )
+    .then((response) => {
+      store?.dispatch(setAuthSession(response.data));
+      return response.data;
+    })
+    .catch((error) => {
+      store?.dispatch(logout());
+      redirectToLogin();
+      throw error;
+    })
+    .finally(() => {
+      refreshPromise = null;
+    });
+
+  return refreshPromise;
+};
+
+export const getValidAccessToken = async () => {
+  const store = getStore();
+  const authState = store?.getState()?.auth;
+  let token = authState?.token ?? null;
+
+  if ((!token || shouldRefreshToken(token, authState?.expiresAt)) && authState?.refreshToken) {
+    const refreshedSession = await requestTokenRefresh(store);
+    token = refreshedSession?.token ?? null;
+  }
+
+  if (!token) {
+    store?.dispatch(logout());
+    redirectToLogin();
+    throw new Error('Missing authentication token');
+  }
+
+  return token;
+};
+
+const resolveAuthHeaders = async (headers) => {
+  const nextHeaders = new globalThis.Headers(headers ?? {});
+
+  if (!nextHeaders.has('Authorization')) {
+    const token = await getValidAccessToken();
+    nextHeaders.set('Authorization', `Bearer ${token}`);
+  }
+
+  return nextHeaders;
+};
+
+export const authFetch = async (input, init = {}) => {
+  const { headers, ...restInit } = init;
+
+  return fetch(input, {
+    ...restInit,
+    headers: await resolveAuthHeaders(headers),
+  });
+};
+
 const apiClient = axios.create({
   baseURL: getBackendBaseUrl(),
 });
 
 // Request interceptor for authentication
 apiClient.interceptors.request.use(
-  (config) => {
-    const { skipAuth, ...restConfig } = config;
-
-    if (skipAuth) {
-      return restConfig;
+  async (config) => {
+    if (config.skipAuth) {
+      return config;
     }
 
-    const store = getStore();
-    const state = store?.getState();
-    const token = state?.auth?.token;
-
-    if (!token) {
-      store?.dispatch(logout());
-      redirectToLogin();
-
-      return Promise.reject(new Error('Missing authentication token'));
-    }
+    const restConfig = config;
+    const token = await getValidAccessToken();
     const headers = { ...(restConfig.headers ?? {}) };
 
     headers.Authorization = headers.Authorization || `Bearer ${token}`;
@@ -100,7 +202,7 @@ apiClient.interceptors.response.use(
 
     return response;
   },
-  (error) => {
+  async (error) => {
     try {
       const span = error.config?._otSpan ?? error?.response?.config?._otSpan;
 
@@ -115,8 +217,33 @@ apiClient.interceptors.response.use(
       /* ignore tracing cleanup errors */
     }
 
+    const store = getStore();
+    const originalRequest = error.config;
+
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest.skipAuth &&
+      !originalRequest._retry &&
+      store?.getState()?.auth?.refreshToken
+    ) {
+      try {
+        originalRequest._retry = true;
+        const refreshedSession = await requestTokenRefresh(store);
+
+        return apiClient({
+          ...originalRequest,
+          headers: {
+            ...(originalRequest.headers ?? {}),
+            Authorization: `Bearer ${refreshedSession.token}`,
+          },
+        });
+      } catch {
+        return Promise.reject(error);
+      }
+    }
+
     if (error.response?.status === 401) {
-      const store = getStore();
       store?.dispatch(logout());
       redirectToLogin();
     }

@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 import {
   getNotificationDisplayTag,
@@ -10,6 +11,7 @@ import { FILTER_STATUS_OPTIONS } from './constants';
 import { countActiveFilters } from './utils';
 
 export function NotificationFilterChips({ filters, notifications, onRemove, onClear }) {
+  const { t } = useTranslation('notifications');
   const activeFilterCount = countActiveFilters(filters);
 
   if (activeFilterCount === 0) {
@@ -26,12 +28,19 @@ export function NotificationFilterChips({ filters, notifications, onRemove, onCl
         color: styles.accent,
       };
     }),
-    ...filters.statuses.map((value) => ({
-      key: 'statuses',
-      value,
-      label: FILTER_STATUS_OPTIONS.find((option) => option.value === value)?.label ?? value,
-      color: '#64748b',
-    })),
+    ...filters.statuses.map((value) => {
+      const option = FILTER_STATUS_OPTIONS.find((opt) => opt.value === value);
+      const rawLabel = option?.label ?? value;
+      const translatedLabel = rawLabel.startsWith('filter.status_options.')
+        ? t(rawLabel)
+        : rawLabel;
+      return {
+        key: 'statuses',
+        value,
+        label: translatedLabel,
+        color: '#64748b',
+      };
+    }),
     ...filters.tags.map((value) => {
       const sample = notifications.find((notification) =>
         getNotificationDisplayTag(notification).includes(value)
@@ -51,7 +60,7 @@ export function NotificationFilterChips({ filters, notifications, onRemove, onCl
 
   return (
     <div className="-mt-1 flex flex-wrap items-center gap-2">
-      <span className="text-xs text-[#94a3b8]">Active:</span>
+      <span className="text-xs text-[#94a3b8]">{t('filter.active_label')}</span>
       {chips.map(({ key, value, label, color }) => (
         <button
           key={`${key}-${value}`}
@@ -69,7 +78,7 @@ export function NotificationFilterChips({ filters, notifications, onRemove, onCl
         onClick={onClear}
         className="text-xs font-medium text-[#64748b] transition-colors hover:text-[#ef4444]"
       >
-        Clear all
+        {t('toolbar.clear_all')}
       </button>
     </div>
   );

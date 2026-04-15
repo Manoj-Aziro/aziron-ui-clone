@@ -13,7 +13,13 @@ import {
   normalizeExecutionConversationPayload,
   normalizeExecutionDetailToFlowSnapshot,
   buildChatMessagesFromExecutionConversation,
+  normalizeFlowStatusFromExecution,
 } from './normalizers';
+
+const EXECUTION_POLL_INTERVAL_MS = 5000;
+
+const isExecutionRunning = (statusValue) =>
+  normalizeFlowStatusFromExecution(statusValue) === 'running';
 
 /**
  * Manages execution history fetching, selection and conversation loading.
@@ -33,8 +39,63 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
 
   const executionHistoryRequestIdRef = useRef(0);
   const executionSelectionRequestIdRef = useRef(0);
+  const isExecutionSelectionRequestInFlightRef = useRef(false);
   const lastExecutionIdRef = useRef(null);
   const lastFlowStatusRef = useRef(null);
+
+  const updateExecutionHistoryEntry = useCallback((executionId, detailPayload) => {
+    const normalizedExecutionId = String(executionId || '').trim();
+    if (!normalizedExecutionId || !detailPayload || typeof detailPayload !== 'object') {
+      return;
+    }
+
+    const nextStatus =
+      detailPayload.status ??
+      detailPayload.flow_status ??
+      detailPayload.flowStatus ??
+      detailPayload.state;
+    const nextCreatedAt =
+      detailPayload.started_at ??
+      detailPayload.startedAt ??
+      detailPayload.created_at ??
+      detailPayload.createdAt ??
+      detailPayload.completed_at ??
+      detailPayload.completedAt ??
+      detailPayload.timestamp;
+
+    setExecutionHistory((currentExecutionHistory) =>
+      currentExecutionHistory.map((execution) =>
+        execution.id !== normalizedExecutionId
+          ? execution
+          : {
+              ...execution,
+              ...(nextStatus !== undefined && nextStatus !== null
+                ? { status: String(nextStatus) }
+                : {}),
+              ...(nextCreatedAt ? { createdAt: nextCreatedAt } : {}),
+            }
+      )
+    );
+  }, []);
+
+  const resetExecutionSnapshot = useCallback(
+    (agentId) => {
+      dispatch(
+        setFlowExecutionSnapshot({
+          agentId,
+          executionId: null,
+          flowStatus: 'idle',
+          currentNode: '',
+          progress: null,
+          nodeStatuses: {},
+          nodeDetails: {},
+          events: [],
+          lastEventType: null,
+        })
+      );
+    },
+    [dispatch]
+  );
 
   const fetchExecutionHistory = useCallback(async () => {
     if (!flowId) {
@@ -92,6 +153,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
       setSelectedExecutionId(null);
       setIsExecutionHistoryLoading(false);
       setIsExecutionConversationLoading(false);
+      isExecutionSelectionRequestInFlightRef.current = false;
       return;
     }
 
@@ -135,36 +197,45 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
     }
   }, [flowExecution, flowId, fetchExecutionHistory]);
 
-  const handleExecutionSelect = useCallback(
-    async (execution) => {
-      const executionId = execution?.id ? String(execution.id) : '';
-      if (!executionId) {
-        return;
+  const loadExecutionSelection = useCallback(
+    async (
+      executionId,
+      { showLoading = true, notifyOnError = true, includeConversation = true } = {}
+    ) => {
+      const normalizedExecutionId = String(executionId || '').trim();
+      if (!normalizedExecutionId) {
+        return { flowStatus: 'idle' };
       }
 
-      setSelectedExecutionId(executionId);
-      setIsExecutionConversationLoading(true);
+      if (showLoading) {
+        setIsExecutionConversationLoading(true);
+      }
+
       const requestId = executionSelectionRequestIdRef.current + 1;
       executionSelectionRequestIdRef.current = requestId;
+      isExecutionSelectionRequestInFlightRef.current = true;
       const agentId = flowId ? String(flowId) : '';
 
       try {
         const [executionDetailResult, conversationResult] = await Promise.allSettled([
-          getExecutionDetail(executionId),
-          getExecutionConversation(executionId),
+          getExecutionDetail(normalizedExecutionId),
+          includeConversation
+            ? getExecutionConversation(normalizedExecutionId)
+            : Promise.resolve(null),
         ]);
 
         if (requestId !== executionSelectionRequestIdRef.current) {
-          return;
+          return { flowStatus: 'idle' };
         }
 
         if (!agentId) {
-          return;
+          return { flowStatus: 'idle' };
         }
 
         const failureMessages = [];
+        let nextFlowStatus = 'idle';
 
-        if (conversationResult.status === 'fulfilled') {
+        if (includeConversation && conversationResult.status === 'fulfilled') {
           const responsePayload = conversationResult.value?.data ?? conversationResult.value;
           const normalizedConversation = normalizeExecutionConversationPayload(responsePayload);
           const chatMessages = buildChatMessagesFromExecutionConversation(
@@ -177,25 +248,34 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
               conversationId: null,
             })
           );
-        } else {
+        } else if (includeConversation) {
           console.error('Failed to fetch execution conversation:', conversationResult.reason);
-          dispatch(
-            setAgentConversationHistory({
-              agentId,
-              messages: [],
-              conversationId: null,
-            })
-          );
-          failureMessages.push('Unable to load execution chat.');
+          if (notifyOnError) {
+            dispatch(
+              setAgentConversationHistory({
+                agentId,
+                messages: [],
+                conversationId: null,
+              })
+            );
+            failureMessages.push('Unable to load execution chat.');
+          }
         }
 
         if (executionDetailResult.status === 'fulfilled') {
           try {
             const responsePayload =
               executionDetailResult.value?.data ?? executionDetailResult.value;
+            nextFlowStatus = normalizeFlowStatusFromExecution(
+              responsePayload?.status ??
+                responsePayload?.flow_status ??
+                responsePayload?.flowStatus ??
+                responsePayload?.state
+            );
             const executionSnapshot = normalizeExecutionDetailToFlowSnapshot(responsePayload, {
               nodes,
             });
+            updateExecutionHistoryEntry(normalizedExecutionId, responsePayload);
 
             dispatch(
               setFlowExecutionSnapshot({
@@ -205,52 +285,93 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
             );
           } catch (mappingError) {
             console.error('Failed to map execution detail to flow snapshot:', mappingError);
-            dispatch(
-              setFlowExecutionSnapshot({
-                agentId,
-                executionId: null,
-                flowStatus: 'idle',
-                currentNode: '',
-                progress: null,
-                nodeStatuses: {},
-                nodeDetails: {},
-                events: [],
-                lastEventType: null,
-              })
-            );
-            failureMessages.push('Unable to load execution details.');
+            if (notifyOnError) {
+              resetExecutionSnapshot(agentId);
+              failureMessages.push('Unable to load execution details.');
+            }
           }
         } else {
           console.error('Failed to fetch execution detail:', executionDetailResult.reason);
-          dispatch(
-            setFlowExecutionSnapshot({
-              agentId,
-              executionId: null,
-              flowStatus: 'idle',
-              currentNode: '',
-              progress: null,
-              nodeStatuses: {},
-              nodeDetails: {},
-              events: [],
-              lastEventType: null,
-            })
-          );
-          failureMessages.push('Unable to load execution details.');
+          if (notifyOnError) {
+            resetExecutionSnapshot(agentId);
+            failureMessages.push('Unable to load execution details.');
+          }
         }
 
-        if (failureMessages.length === 1) {
+        if (notifyOnError && failureMessages.length === 1) {
           toast.error(failureMessages[0]);
-        } else if (failureMessages.length > 1) {
+        } else if (notifyOnError && failureMessages.length > 1) {
           toast.error('Unable to load selected execution.');
         }
+
+        return { flowStatus: nextFlowStatus };
       } finally {
         if (requestId === executionSelectionRequestIdRef.current) {
+          isExecutionSelectionRequestInFlightRef.current = false;
+        }
+        if (showLoading && requestId === executionSelectionRequestIdRef.current) {
           setIsExecutionConversationLoading(false);
         }
       }
     },
-    [dispatch, flowId, nodes]
+    [dispatch, flowId, nodes, resetExecutionSnapshot, updateExecutionHistoryEntry]
   );
+
+  const handleExecutionSelect = useCallback(
+    async (execution) => {
+      const executionId = execution?.id ? String(execution.id) : '';
+      if (!executionId) {
+        return;
+      }
+
+      setSelectedExecutionId(executionId);
+      await loadExecutionSelection(executionId, {
+        showLoading: true,
+        notifyOnError: true,
+        includeConversation: true,
+      });
+    },
+    [loadExecutionSelection]
+  );
+
+  const selectedExecutionStatus =
+    executionHistory.find((execution) => execution.id === selectedExecutionId)?.status ?? null;
+
+  useEffect(() => {
+    if (!flowId || !selectedExecutionId || !isExecutionRunning(selectedExecutionStatus)) {
+      return;
+    }
+
+    const intervalId = globalThis.setInterval(() => {
+      if (isExecutionSelectionRequestInFlightRef.current) {
+        return;
+      }
+
+      loadExecutionSelection(selectedExecutionId, {
+        showLoading: false,
+        notifyOnError: false,
+        includeConversation: true,
+      })
+        .then(({ flowStatus }) => {
+          if (!isExecutionRunning(flowStatus)) {
+            fetchExecutionHistory();
+          }
+        })
+        .catch((error) => {
+          console.error('Failed to poll execution detail:', error);
+        });
+    }, EXECUTION_POLL_INTERVAL_MS);
+
+    return () => {
+      globalThis.clearInterval(intervalId);
+    };
+  }, [
+    fetchExecutionHistory,
+    flowId,
+    loadExecutionSelection,
+    selectedExecutionId,
+    selectedExecutionStatus,
+  ]);
 
   return {
     executionHistory,
