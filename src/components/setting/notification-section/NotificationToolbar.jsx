@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { CheckCheck, Filter, SlidersHorizontal } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 
 import { getNotificationVisualType } from '@/components/notification/constants';
 import { CardDescription, CardTitle } from '@/components/ui/card';
@@ -249,12 +249,17 @@ export function NotificationToolbar({
         <CardTitle className="text-lg font-medium text-foreground">{t('toolbar.title')}</CardTitle>
         <CardDescription className="mt-0.5 text-sm text-secondary-foreground">
           {unreadCount > 0 ? (
-            <span>
-              {t('toolbar.unread_summary', {
+            <Trans
+              ns="notifications"
+              i18nKey="toolbar.unread_summary"
+              values={{
                 count: unreadCount,
                 plural: unreadCount !== 1 ? 's' : '',
-              })}
-            </span>
+              }}
+              components={{
+                strong: <strong className="font-semibold text-foreground" />,
+              }}
+            />
           ) : (
             t('toolbar.all_read')
           )}
