@@ -68,6 +68,7 @@ export function useVoiceRealtime(agentId, agent) {
   // Ref so flushPending can stop live voice without closing the just-dispatched turn.
   const deactivateLiveVoiceRef = useRef(null);
   const isFlowAgentRef = useRef(agent?.isFlow === true);
+  const autoCloseTimerRef = useRef(null);
 
   useEffect(() => {
     isFlowAgentRef.current = agent?.isFlow === true;
@@ -101,8 +102,14 @@ export function useVoiceRealtime(agentId, agent) {
     // For flow agents, close the voice panel after sending since they don't support talkback.
     // Use a small delay so the user sees the message was sent before the panel closes.
     if (isFlowAgentRef.current && deactivateLiveVoiceRef.current) {
-      setTimeout(() => {
+      // Clear any existing auto-close timer
+      if (autoCloseTimerRef.current) {
+        clearTimeout(autoCloseTimerRef.current);
+      }
+
+      autoCloseTimerRef.current = setTimeout(() => {
         deactivateLiveVoiceRef.current?.();
+        autoCloseTimerRef.current = null;
       }, 300);
     }
   }, [dispatch, agentId]);
@@ -155,8 +162,20 @@ export function useVoiceRealtime(agentId, agent) {
   const { deactivate: deactivateLiveVoice, ...liveVoiceState } = liveVoice;
 
   const deactivate = useCallback(() => {
+    // Clear any pending auto-close timer
+    if (autoCloseTimerRef.current) {
+      clearTimeout(autoCloseTimerRef.current);
+      autoCloseTimerRef.current = null;
+    }
+
+    // Flush any pending transcript to send as final message
     flushPendingRef.current?.();
-    handleAbortCurrentTurn();
+
+    // Clear any pending combine timer (flush already handled the buffer)
+    clearTimeout(combineTimerRef.current);
+    combineTimerRef.current = null;
+
+    // Close the voice session
     deactivateLiveVoice();
 
     if (agentId) {
@@ -166,7 +185,7 @@ export function useVoiceRealtime(agentId, agent) {
         : setAgentVoiceSummary;
       dispatch(setVoiceSummaryAction({ agentId, summary: null }));
     }
-  }, [agentId, deactivateLiveVoice, dispatch, handleAbortCurrentTurn]);
+  }, [agentId, deactivateLiveVoice, dispatch]);
 
   useEffect(() => {
     deactivateLiveVoiceRef.current = deactivateLiveVoice;

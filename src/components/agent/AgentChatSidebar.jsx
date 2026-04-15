@@ -409,6 +409,7 @@ export function AgentChatSidebar({
 
   const [voicePanelOpen, setVoicePanelOpen] = useState(false);
   const voice = useVoiceConversation(activeConversationAgent?.id, activeConversationAgent);
+  const prevVoiceActiveRef = useRef(false);
 
   const quickPrompts = useMemo(
     () =>
@@ -447,6 +448,16 @@ export function AgentChatSidebar({
       toast.error(voice.error);
     }
   }, [voice?.error]);
+
+  // Auto-close voice panel when voice session is deactivated (not during initial activation)
+  useEffect(() => {
+    // Only close panel if voice was previously active and now becomes inactive
+    if (prevVoiceActiveRef.current && !voice.isActive && voicePanelOpen) {
+      setVoicePanelOpen(false);
+    }
+    // Track previous active state
+    prevVoiceActiveRef.current = voice.isActive;
+  }, [voice.isActive, voicePanelOpen]);
 
   useEffect(() => {
     if (activeTab === 'execute' && !showExecuteTab && typeof onActiveTabChange === 'function') {
@@ -1694,7 +1705,7 @@ export function AgentChatSidebar({
                       <SidebarFooter
                         className={cn(
                           classes.footer,
-                          'flex flex-col relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto border-secondary lg:border-secondary h-full'
+                          'flex flex-col relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto border-secondary lg:border-secondary h-full overflow-hidden'
                         )}
                         onDragEnter={handleDragEnter}
                         onDragLeave={handleDragLeave}
@@ -1702,7 +1713,12 @@ export function AgentChatSidebar({
                         onDrop={handleDrop}
                       >
                         <Activity mode={!voicePanelOpen && !voice.isActive ? 'visible' : 'hidden'}>
-                          <div className={cn(classes.footerInner, 'flex flex-col h-full')}>
+                          <div
+                            className={cn(
+                              classes.footerInner,
+                              'flex flex-col h-full overflow-hidden'
+                            )}
+                          >
                             {uploadedFiles.length > 0 && (
                               <>
                                 <div className="w-full flex-shrink-0 px-2 pt-2 pb-1 border-b border-border/40 max-h-[200px] overflow-y-auto">
@@ -1949,13 +1965,16 @@ export function AgentChatSidebar({
                         </Activity>
 
                         <Activity mode={voicePanelOpen && voice.isActive ? 'visible' : 'hidden'}>
-                          <VoiceOrbImp
-                            voiceState={voice.isActive}
-                            stopVoiceInput={handleVoiceToggle}
-                            isVoiceListening={voice.isListening}
-                            isVoiceSpeaking={voice.isSpeaking}
-                            voiceTranscript={voice.transcript}
-                          />
+                          <div className="flex items-center justify-center h-full max-h-full overflow-hidden py-2">
+                            <VoiceOrbImp
+                              voiceState={voice.isActive}
+                              stopVoiceInput={handleVoiceToggle}
+                              isVoiceListening={voice.isListening}
+                              isVoiceSpeaking={voice.isSpeaking}
+                              voiceTranscript={voice.transcript}
+                              voiceInterimTranscript={voice.interimTranscript}
+                            />
+                          </div>
                         </Activity>
                         {/* Drag and drop overlay */}
                         {isDragging && (
