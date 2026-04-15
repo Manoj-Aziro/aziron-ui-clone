@@ -108,7 +108,7 @@ export function NotificationPanel({ isOpen, onClose }) {
         <div className="flex items-center justify-between gap-3 px-5 pb-4 pt-5">
           <div className="flex items-center gap-2.5 min-w-0">
             <h3 className="text-lg font-semibold leading-none text-[#0f172a] dark:text-[#f1f5f9]">
-              {t('notifications', { ns: 'navigation' })}
+              {t('header.notifications', { ns: 'navigation' })}
             </h3>
             {unreadCount > 0 && (
               <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#ef4444] px-1.5 text-xs font-bold text-white">
