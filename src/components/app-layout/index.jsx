@@ -15,6 +15,7 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 
 import { SidebarLeft } from '@/components/sidebar-left';
 import KnowledgeHubInitial from '@/components/knowledge-hub/KnowledgeHub';
+import { AppNotifications } from '@/components/notification';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { useBreadcrumbs } from '@/hooks/useBreadcrumbs';
@@ -30,6 +31,7 @@ import {
 import { ENV_VALUE } from '@/constants';
 
 const HeaderActionsContext = createContext(null);
+const LEFT_SIDEBAR_OPEN_STORAGE_KEY = 'aziron:left-sidebar-open';
 
 export function useHeaderActions() {
   const context = useContext(HeaderActionsContext);
@@ -85,11 +87,17 @@ export function AppLayout({ children }) {
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [isAgentSidebarOpen, setIsAgentSidebarOpen] = useState(false);
   const rightSidebarContainerRef = useRef(null);
-  const [leftSidebarOpen, setLeftSidebarOpen] = useState(false);
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState(() => {
+    if (typeof window === 'undefined') {
+      return false;
+    }
+
+    const saved = window.localStorage.getItem(LEFT_SIDEBAR_OPEN_STORAGE_KEY);
+    return saved === 'true';
+  });
   const [headerRightContent, setHeaderRightContent] = useState(null);
   const [breadcrumbOverride, setBreadcrumbOverride] = useState(null);
   const [hideAppHeader, setHideAppHeader] = useState(false);
-
   const openCreateAgentDialog = useCallback(() => {
     navigate({ pathname: '/create-agent', search: `?back=${location.pathname}` });
   }, [location.pathname, navigate]);
@@ -125,6 +133,17 @@ export function AppLayout({ children }) {
       setLeftSidebarOpen(false);
     }
   }, [pathname]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    try {
+      window.localStorage.setItem(LEFT_SIDEBAR_OPEN_STORAGE_KEY, String(leftSidebarOpen));
+    } catch {
+      // Ignore storage failures (for example quota exceeded or denied access)
+    }
+  }, [leftSidebarOpen]);
 
   // Clear any page-level header actions when route changes
   useEffect(() => {
@@ -253,6 +272,9 @@ export function AppLayout({ children }) {
                       )}
                     </div>
                   )}
+                  <div className="flex items-center gap-2">
+                    <AppNotifications />
+                  </div>
                 </header>
               </div>
               <div className="flex flex-1 min-h-0 flex-col overflow-hidden">

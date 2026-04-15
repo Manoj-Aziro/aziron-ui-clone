@@ -448,7 +448,7 @@ export const EVENT_CONFIG = {
 export const PROFILE_TABS = [
   { value: 'account', label: 'Account', icon: User },
   { value: 'appearance', label: 'Appearance', icon: Palette },
-  { value: 'notification', label: 'Notification', icon: Bell },
+  { value: 'notification', label: 'Notifications', icon: Bell },
   // { value: 'security', label: 'Security', icon: Shield },
   // { value: 'data-privacy', label: 'Data & Privacy', icon: Lock },
   // { value: 'billing', label: 'Billing & Usage', icon: CreditCard },
@@ -471,3 +471,6 @@ export const DISABLE_FEATURES = [
   'logs',
   'connectors',
 ];
+
+export const LABEL_ANIMATION_MS = 300;
+export const LABEL_TRANSITION = `max-width ${LABEL_ANIMATION_MS}ms ease-in-out, opacity ${LABEL_ANIMATION_MS}ms ease-in-out, margin-left ${LABEL_ANIMATION_MS}ms ease-in-out, transform ${LABEL_ANIMATION_MS}ms ease-in-out`;
