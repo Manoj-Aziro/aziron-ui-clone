@@ -3,12 +3,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { NotificationItem } from '@/components/notification/item';
+import {
+  NotificationFetchErrorBanner,
+  NotificationFetchErrorState,
+} from '@/components/notification/error-state';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import {
   fetchNotifications,
   fetchUnreadCount,
   markAllRead,
+  selectError,
   selectLoading,
   selectNotifications,
   selectTotalCount,
@@ -31,6 +36,7 @@ export default function NotificationSection() {
   const dispatch = useAppDispatch();
   const notifications = useAppSelector(selectNotifications);
   const loading = useAppSelector(selectLoading);
+  const error = useAppSelector(selectError);
   const unreadCount = useAppSelector(selectUnreadCount);
   const totalCount = useAppSelector(selectTotalCount);
 
@@ -83,6 +89,12 @@ export default function NotificationSection() {
     handleFiltersChange(EMPTY_FILTERS);
   };
 
+  const handleRetry = () => {
+    void dispatch(fetchNotifications({ limit: 100, offset: 0 }));
+  };
+
+  const hasItems = displayItems.length > 0;
+
   return (
     <Card className="min-h-[calc(100vh-100px)] border-secondary bg-card shadow-none hover:bg-card hover:shadow-none">
       <CardHeader className="space-y-0 border-b border-secondary py-4">
@@ -116,7 +128,14 @@ export default function NotificationSection() {
           <div className="flex h-40 items-center justify-center">
             <p className="text-sm text-[#94a3b8] dark:text-[#64748b]">{t('section.loading')}</p>
           </div>
-        ) : displayItems.length === 0 ? (
+        ) : error && !hasItems ? (
+          <NotificationFetchErrorState
+            title={t('error.title')}
+            message={t('error.message')}
+            retryLabel={t('retry')}
+            onRetry={handleRetry}
+          />
+        ) : !hasItems ? (
           <div className="flex flex-col items-center justify-center gap-3 py-16">
             <div className="flex size-14 items-center justify-center rounded-full border border-[#e2e8f0] bg-[#f8fafc] dark:border-[#334155] dark:bg-[#0f172a]">
               <BellOff size={22} className="text-[#cbd5e1] dark:text-[#64748b]" />
@@ -131,16 +150,25 @@ export default function NotificationSection() {
             </div>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-[10px] border border-[#e2e8f0] bg-white dark:border-[#334155] dark:bg-[#1e293b]">
-            {displayItems.map((notification) => (
-              <NotificationItem
-                key={notification.id}
-                notification={notification}
-                selected={selectedId === notification.id}
-                onSelect={setSelectedId}
+          <>
+            {error && (
+              <NotificationFetchErrorBanner
+                message={t('error.banner')}
+                retryLabel={t('retry')}
+                onRetry={handleRetry}
               />
-            ))}
-          </div>
+            )}
+            <div className="overflow-hidden rounded-[10px] border border-[#e2e8f0] bg-white dark:border-[#334155] dark:bg-[#1e293b]">
+              {displayItems.map((notification) => (
+                <NotificationItem
+                  key={notification.id}
+                  notification={notification}
+                  selected={selectedId === notification.id}
+                  onSelect={setSelectedId}
+                />
+              ))}
+            </div>
+          </>
         )}
 
         <p className="pb-2 pt-1 text-xs text-[#94a3b8] dark:text-[#64748b]">

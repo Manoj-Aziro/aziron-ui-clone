@@ -55,6 +55,12 @@
         "now": "now",
         "agoShort": "{{value}} ago"
     },
+    "retry": "Retry",
+    "error": {
+        "title": "Something went wrong",
+        "message": "We couldn't load your notifications. Please try again.",
+        "banner": "Some updates could not be loaded. Showing your existing notifications."
+    },
     "section": {
         "loading": "Loading notifications...",
         "empty": {

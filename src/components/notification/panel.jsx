@@ -1,11 +1,16 @@
 import { NotificationItem } from '@/components/notification/item';
 import { NotificationTabs } from '@/components/notification/tabs';
+import {
+  NotificationFetchErrorBanner,
+  NotificationFetchErrorState,
+} from '@/components/notification/error-state';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { cn } from '@/lib/utils';
 import {
   fetchNotifications,
   markAllRead,
   selectActiveTab,
+  selectError,
   selectFilteredNotifications,
   selectLoading,
   selectTotalCount,
@@ -32,6 +37,7 @@ export function NotificationPanel({ isOpen, onClose }) {
   const activeTab = useAppSelector(selectActiveTab);
   const filteredNotifications = useAppSelector(selectFilteredNotifications);
   const loading = useAppSelector(selectLoading);
+  const error = useAppSelector(selectError);
   const unreadCount = useAppSelector(selectUnreadCount);
   const totalCount = useAppSelector(selectTotalCount);
 
@@ -73,6 +79,17 @@ export function NotificationPanel({ isOpen, onClose }) {
     navigate('/settings/notification');
     handleClose();
   };
+
+  const handleRetry = () => {
+    dispatch(
+      fetchNotifications({
+        limit: 20,
+        offset: 0,
+      })
+    );
+  };
+
+  const hasNotifications = filteredNotifications.length > 0;
 
   return (
     <>
@@ -129,27 +146,14 @@ export function NotificationPanel({ isOpen, onClose }) {
                 {t('notifications:panel.loading')}
               </p>
             </div>
-          ) : filteredNotifications.length > 0 ? (
-            <div className="divide-y divide-[#f1f5f9] dark:divide-[#334155]">
-              {activeTab === 'all'
-                ? sortedNotifications.map((notification) => (
-                    <NotificationItem
-                      key={notification.id}
-                      notification={notification}
-                      selected={selectedId === notification.id}
-                      onSelect={setSelectedId}
-                    />
-                  ))
-                : filteredNotifications.map((notification) => (
-                    <NotificationItem
-                      key={notification.id}
-                      notification={notification}
-                      selected={selectedId === notification.id}
-                      onSelect={setSelectedId}
-                    />
-                  ))}
-            </div>
-          ) : (
+          ) : error && !hasNotifications ? (
+            <NotificationFetchErrorState
+              title={t('notifications:error.title')}
+              message={t('notifications:error.message')}
+              retryLabel={t('notifications:retry')}
+              onRetry={handleRetry}
+            />
+          ) : !hasNotifications ? (
             <div className="flex h-48 flex-col items-center justify-center gap-3 px-6 text-center">
               <CheckCircle2 className="size-8 text-[#cbd5e1] dark:text-[#475569]" />
               <div>
@@ -161,6 +165,35 @@ export function NotificationPanel({ isOpen, onClose }) {
                 </p>
               </div>
             </div>
+          ) : (
+            <>
+              {error && (
+                <NotificationFetchErrorBanner
+                  message={t('notifications:error.banner')}
+                  retryLabel={t('notifications:retry')}
+                  onRetry={handleRetry}
+                />
+              )}
+              <div className="divide-y divide-[#f1f5f9] dark:divide-[#334155]">
+                {activeTab === 'all'
+                  ? sortedNotifications.map((notification) => (
+                      <NotificationItem
+                        key={notification.id}
+                        notification={notification}
+                        selected={selectedId === notification.id}
+                        onSelect={setSelectedId}
+                      />
+                    ))
+                  : filteredNotifications.map((notification) => (
+                      <NotificationItem
+                        key={notification.id}
+                        notification={notification}
+                        selected={selectedId === notification.id}
+                        onSelect={setSelectedId}
+                      />
+                    ))}
+              </div>
+            </>
           )}
         </div>
 
