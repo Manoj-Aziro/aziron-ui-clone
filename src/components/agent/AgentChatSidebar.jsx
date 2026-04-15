@@ -375,6 +375,7 @@ export function AgentChatSidebar({
   );
   const isCreateFlowAgent =
     activeTab !== 'execute' && agent?.isFlow === true && agent?.flowChatMode === 'create';
+  const approvalActionPending = chatState?.flowExecution?.approvalActionPending ?? null;
   const awaitingApprovalNodeDetails =
     (awaitingApproval?.nodeId &&
       chatState?.flowExecution?.nodeDetails?.[awaitingApproval.nodeId]) ||
@@ -382,7 +383,12 @@ export function AgentChatSidebar({
   const awaitingApprovalNodeType =
     awaitingApproval?.nodeType || awaitingApprovalNodeDetails?.nodeType || '';
   const isHumanApprovalPending = awaitingApprovalNodeType === 'human_approval';
-  const [dismissedApprovalKey, setDismissedApprovalKey] = useState(null);
+  const isApprovalActionPending =
+    Boolean(approvalActionPending) &&
+    String(approvalActionPending?.executionId || '').trim() ===
+      String(awaitingApproval?.executionId || '').trim() &&
+    String(approvalActionPending?.nodeId || '').trim() ===
+      String(awaitingApproval?.nodeId || '').trim();
   const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
   const fileUploadError = chatState?.fileUploadError ?? null;
   const isUploading = useMemo(
@@ -453,18 +459,6 @@ export function AgentChatSidebar({
       onActiveTabChange('chat');
     }
   }, [activeTab, onActiveTabChange, showExecuteTab]);
-
-  const currentApprovalKey = useMemo(() => {
-    if (!awaitingApproval || !isHumanApprovalPending) {
-      return null;
-    }
-
-    return [
-      awaitingApproval.executionId || '',
-      awaitingApproval.nodeId || '',
-      awaitingApproval.capturedAt || '',
-    ].join(':');
-  }, [awaitingApproval, isHumanApprovalPending]);
 
   // Merge actual vaults with optimistic vaults (newly created but not yet fetched)
   const allVaults = useMemo(() => {
@@ -631,10 +625,9 @@ export function AgentChatSidebar({
       clearTimeout(autoScrollTimeoutRef.current);
     }
 
-setTimeout(()=>{
-    endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
-
-}, 500)
+    setTimeout(() => {
+      endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }, 500);
     autoScrollTimeoutRef.current = setTimeout(() => {
       autoScrollingRef.current = false;
       autoScrollTimeoutRef.current = null;
@@ -974,8 +967,8 @@ setTimeout(()=>{
       return;
     }
 
-    if (currentApprovalKey) {
-      setDismissedApprovalKey(currentApprovalKey);
+    if (isApprovalActionPending) {
+      return;
     }
 
     dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: '' }));
@@ -1121,10 +1114,16 @@ setTimeout(()=>{
   };
 
   const handleApprove = () => {
+    if (isApprovalActionPending) {
+      return;
+    }
     submitAwaitingApproval('approve');
   };
 
   const handleReject = () => {
+    if (isApprovalActionPending) {
+      return;
+    }
     submitAwaitingApproval('reject');
   };
 
@@ -1538,18 +1537,15 @@ setTimeout(()=>{
                             </div>
                           )}
 
-                          {awaitingApproval &&
-                            isHumanApprovalPending &&
-                            currentApprovalKey !== dismissedApprovalKey &&
-                            !isSending && (
-                              <div ref={approvalCardRef} className="w-full">
-                                <HumanApprovalCard
-                                  disabled={isSending}
-                                  onApprove={handleApprove}
-                                  onReject={handleReject}
-                                />
-                              </div>
-                            )}
+                          {awaitingApproval && isHumanApprovalPending && (
+                            <div ref={approvalCardRef} className="w-full">
+                              <HumanApprovalCard
+                                disabled={isSending || isApprovalActionPending}
+                                onApprove={handleApprove}
+                                onReject={handleReject}
+                              />
+                            </div>
+                          )}
 
                           {status === 'loading' &&
                             !(isCreateFlowAgent && flowGenerationEvents.length > 0) && (
@@ -1751,175 +1747,179 @@ setTimeout(()=>{
                               </>
                             )}
 
-                            <div className="flex flex-col h-full overflow-hidden p-2">
-                              <div className="flex-1 overflow-y-auto">
-                                <CustomMentionsEditor
-                                  ref={textareaRef}
-                                  value={message}
-                                  onChange={(event) => {
-                                    dispatch(
-                                      setCurrentQuery({
-                                        agentId: activeConversationAgent.id,
-                                        query: event.target.value,
-                                      })
-                                    );
-                                  }}
-                                  onKeyDown={handleKeyDown}
-                                  placeholder={
-                                    isHumanApprovalPending
-                                      ? 'Choose approve or reject above to continue...'
-                                      : awaitingApproval
-                                        ? t(
-                                            'placeholder.awaitingApproval',
-                                            'Respond to the approval request above...'
-                                          )
-                                        : t(
-                                            'placeholder.chat',
-                                            `Ask anything, or describe your task…`
-                                          )
-                                  }
-                                  mentionData={mentionData}
-                                  menuHeader={'Vault Variables'}
-                                  mentionTriggers={['/', '{{']}
-                                  disabled={isHumanApprovalPending}
-                                  className={cn('border-0 focus-visible:ring-0')}
-                                  onVaultCreated={handleVaultCreated}
-                                />
+                          <div className="flex flex-col h-full overflow-hidden">
+                            <div className="flex-1 overflow-y-auto">
+                              <CustomMentionsEditor
+                                ref={textareaRef}
+                                value={message}
+                                onChange={(event) => {
+                                  dispatch(
+                                    setCurrentQuery({
+                                      agentId: activeConversationAgent.id,
+                                      query: event.target.value,
+                                    })
+                                  );
+                                }}
+                                onKeyDown={handleKeyDown}
+                                placeholder={
+                                  isHumanApprovalPending
+                                    ? isApprovalActionPending
+                                      ? 'Approval is being submitted...'
+                                      : 'Choose approve or reject above to continue...'
+                                    : awaitingApproval
+                                      ? t(
+                                          'placeholder.awaitingApproval',
+                                          'Respond to the approval request above...'
+                                        )
+                                      : t(
+                                          'placeholder.chat',
+                                          `Ask anything, or describe your task…`
+                                        )
+                                }
+                                mentionData={mentionData}
+                                menuHeader={'Vault Variables'}
+                                mentionTriggers={['/', '{{']}
+                                disabled={isHumanApprovalPending || isApprovalActionPending}
+                                className={cn('border-0 focus-visible:ring-0')}
+                                onVaultCreated={handleVaultCreated}
+                              />
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 flex-shrink-0">
+                              <div>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      size="icon"
+                                      variant="ghost"
+                                      onClick={handleNewConversation}
+                                      aria-label="Start new conversation"
+                                      className="h-8 w-8"
+                                    >
+                                      <Plus className="h-4 w-4" />
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="top">Start new conversation</TooltipContent>
+                                </Tooltip>
+
+                                {!isFlowContext &&
+                                  (conversationHistory.items.length > 0 || conversationId) && (
+                                    <HistoryPopover
+                                      isHistoryOpen={isHistoryOpen}
+                                      setIsHistoryOpen={setIsHistoryOpen}
+                                      conversationHistory={conversationHistory}
+                                      handleHistorySelect={handleHistorySelect}
+                                      historyLoadingId={historyLoadingId}
+                                      historyError={historyError}
+                                    />
+                                  )}
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 flex-shrink-0">
-                                <div>
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        onClick={handleNewConversation}
-                                        aria-label="Start new conversation"
-                                        className="h-8 w-8"
-                                      >
-                                        <Plus className="h-4 w-4" />
-                                      </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent side="top">
-                                      Start new conversation
-                                    </TooltipContent>
-                                  </Tooltip>
-
-                                  {!isFlowContext &&
-                                    (conversationHistory.items.length > 0 || conversationId) && (
-                                      <HistoryPopover
-                                        isHistoryOpen={isHistoryOpen}
-                                        setIsHistoryOpen={setIsHistoryOpen}
-                                        conversationHistory={conversationHistory}
-                                        handleHistorySelect={handleHistorySelect}
-                                        historyLoadingId={historyLoadingId}
-                                        historyError={historyError}
-                                      />
-                                    )}
+                              {voicePanelOpen && voice.isActive ? (
+                                <div className="flex items-center gap-2">
+                                  <VoiceMicButton
+                                    isActive={voice.isActive}
+                                    isListening={voice.isListening}
+                                    isProcessing={voice.isSpeaking && !voice.isListening}
+                                    onClick={handleVoiceToggle}
+                                  />
+                                  <Button
+                                    onClick={() => {
+                                      voice.deactivate();
+                                      setVoicePanelOpen(false);
+                                    }}
+                                    className="flex items-center gap-1.5 rounded-full bg-primary px-3 h-8 text-primary-foreground hover:bg-primary/90"
+                                    aria-label="End voice session"
+                                  >
+                                    <span className="flex items-end gap-px h-3.5">
+                                      {[0.6, 1.0, 0.7, 0.9, 0.5].map((h, i) => (
+                                        <span
+                                          key={i}
+                                          style={{
+                                            animationDelay: `${i * 80}ms`,
+                                            height: `${Math.round(h * 14)}px`,
+                                          }}
+                                          className="w-[2px] rounded-full bg-primary-foreground animate-bounce"
+                                        />
+                                      ))}
+                                    </span>
+                                    <span className="text-sm font-medium">End</span>
+                                  </Button>
                                 </div>
-
-                                {voicePanelOpen && voice.isActive ? (
-                                  <div className="flex items-center gap-2">
-                                    <VoiceMicButton
-                                      isActive={voice.isActive}
-                                      isListening={voice.isListening}
-                                      isProcessing={voice.isSpeaking && !voice.isListening}
-                                      onClick={handleVoiceToggle}
-                                    />
-                                    <Button
-                                      onClick={() => {
+                              ) : (
+                                <div className="flex gap-2">
+                                  <VoiceMicButton
+                                    isActive={voice.isActive}
+                                    isListening={voice.isListening}
+                                    isProcessing={voice.isSpeaking && !voice.isListening}
+                                    onClick={() => {
+                                      if (voice.isActive) {
                                         voice.deactivate();
                                         setVoicePanelOpen(false);
-                                      }}
-                                      className="flex items-center gap-1.5 rounded-full bg-primary px-3 h-8 text-primary-foreground hover:bg-primary/90"
-                                      aria-label="End voice session"
-                                    >
-                                      <span className="flex items-end gap-px h-3.5">
-                                        {[0.6, 1.0, 0.7, 0.9, 0.5].map((h, i) => (
-                                          <span
-                                            key={i}
-                                            style={{
-                                              animationDelay: `${i * 80}ms`,
-                                              height: `${Math.round(h * 14)}px`,
-                                            }}
-                                            className="w-[2px] rounded-full bg-primary-foreground animate-bounce"
-                                          />
-                                        ))}
-                                      </span>
-                                      <span className="text-sm font-medium">End</span>
-                                    </Button>
-                                  </div>
-                                ) : (
-                                  <div className="flex gap-2">
-                                    <VoiceMicButton
-                                      isActive={voice.isActive}
-                                      isListening={voice.isListening}
-                                      isProcessing={voice.isSpeaking && !voice.isListening}
-                                      onClick={() => {
-                                        if (voice.isActive) {
-                                          voice.deactivate();
-                                          setVoicePanelOpen(false);
-                                        } else {
-                                          voice.activate();
-                                          setVoicePanelOpen(true);
-                                        }
-                                      }}
-                                    />
-                                    <FileUploadPreview
-                                      onFileSelect={handleFileSelect}
-                                      onFileRemove={handleFileRemove}
-                                      onValidationError={handleValidationError}
-                                      disabled={isSending}
-                                      hidePreview={true}
-                                    >
-                                      {({ onClick, disabled }) => (
-                                        <Tooltip>
-                                          <TooltipTrigger asChild>
-                                            <Button
-                                              onClick={onClick}
-                                              disabled={
-                                                disabled || isSending || Boolean(awaitingApproval)
-                                              }
-                                              size="icon"
-                                              variant="ghost"
-                                              className="h-8 w-8"
-                                              aria-label="Attach file"
-                                            >
-                                              <Paperclip className="h-4 w-4" />
-                                            </Button>
-                                          </TooltipTrigger>
-                                          <TooltipContent side="top">Attach file</TooltipContent>
-                                        </Tooltip>
-                                      )}
-                                    </FileUploadPreview>
-                                    <Button
-                                      onClick={isSending ? handleStopMessage : handleSend}
-                                      disabled={
-                                        isUploading ||
-                                        (!isSending &&
-                                          (isHumanApprovalPending
-                                            ? true
-                                            : awaitingApproval
-                                              ? !message.trim()
-                                              : !message.trim() && uploadedFiles.length === 0))
+                                      } else {
+                                        voice.activate();
+                                        setVoicePanelOpen(true);
                                       }
-                                      size="icon"
-                                      className="h-8 w-8 rounded-full"
-                                      aria-label={isSending ? 'Stop message' : 'Send message'}
-                                    >
-                                      {isSending ? (
-                                        <Square className="h-4 w-4" fill="currentColor" />
-                                      ) : (
-                                        <Send className="h-4 w-4" />
-                                      )}
-                                    </Button>
-                                  </div>
-                                )}
-                              </div>
+                                    }}
+                                  />
+                                  <FileUploadPreview
+                                    onFileSelect={handleFileSelect}
+                                    onFileRemove={handleFileRemove}
+                                    onValidationError={handleValidationError}
+                                    disabled={isSending}
+                                    hidePreview={true}
+                                  >
+                                    {({ onClick, disabled }) => (
+                                      <Tooltip>
+                                        <TooltipTrigger asChild>
+                                          <Button
+                                            onClick={onClick}
+                                            disabled={
+                                              disabled || isSending || Boolean(awaitingApproval)
+                                            }
+                                            size="icon"
+                                            variant="ghost"
+                                            className="h-8 w-8"
+                                            aria-label="Attach file"
+                                          >
+                                            <Paperclip className="h-4 w-4" />
+                                          </Button>
+                                        </TooltipTrigger>
+                                        <TooltipContent side="top">Attach file</TooltipContent>
+                                      </Tooltip>
+                                    )}
+                                  </FileUploadPreview>
+                                  <Button
+                                    onClick={
+                                      isSending || isUploading ? handleStopMessage : handleSend
+                                    }
+                                    disabled={
+                                      !isSending &&
+                                      !isUploading &&
+                                      (isHumanApprovalPending
+                                        ? true
+                                        : awaitingApproval
+                                          ? !message.trim() || isApprovalActionPending
+                                          : !message.trim() && uploadedFiles.length === 0)
+                                    }
+                                    size="icon"
+                                    className="h-8 w-8 rounded-full"
+                                    aria-label={
+                                      isSending || isUploading ? 'Stop message' : 'Send message'
+                                    }
+                                  >
+                                    {isSending || isUploading ? (
+                                      <Square className="h-4 w-4" fill="currentColor" />
+                                    ) : (
+                                      <Send className="h-4 w-4" />
+                                    )}
+                                  </Button>
+                                </div>
+                              )}
                             </div>
                           </div>
-                        </Activity>
+                        </div>
+                      </Activity>
 
                         <Activity mode={voicePanelOpen && voice.isActive ? 'visible' : 'hidden'}>
                           <VoiceOrbImp
