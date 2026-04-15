@@ -36,10 +36,11 @@ const store = configureStore({
         ignoredPaths: ['agentChat.chats', 'flowChat.chats'],
         // meta.arg.files carries File objects (non-serializable) in upload/send thunks.
         // Ignore the path across all action types rather than enumerating pending/fulfilled/rejected.
-        ignoredActionPaths: ['meta.arg.files'],
+        ignoredActionPaths: ['meta.arg.files', 'meta.arg.agent'],
         ignoredActions: [
           'chat/uploadAgentFiles/pending',
           'chat/uploadAgentFiles/fulfilled',
+          'chat/uploadAgentFiles/rejected',
           'chat/sendAgentMessage/pending',
           'flowChat/sendFlowMessage/pending',
         ],

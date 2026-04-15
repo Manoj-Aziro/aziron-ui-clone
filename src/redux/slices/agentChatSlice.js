@@ -240,7 +240,8 @@ const agentChatSlice = createSlice({
     },
     updateFilesUploadProgress(state, action) {
       const { agentId, fileIds, progress } = action.payload;
-      const agentState = ensureAgentChatState(state, agentId);
+      const agentState = state.chats[agentId];
+      if (!agentState) return;
       agentState.uploadedFiles = agentState.uploadedFiles.map((file) =>
         fileIds.includes(file.id) ? { ...file, progress } : file
       );
@@ -468,6 +469,7 @@ const agentChatSlice = createSlice({
         });
       })
       .addCase(uploadAgentFiles.pending, (state, action) => {
+        if (action.meta.arg.agent?.isFlow === true) return;
         const { agentId, files } = action.meta.arg;
         const agentState = ensureAgentChatState(state, agentId);
         agentState.fileUploadError = null;
@@ -491,6 +493,7 @@ const agentChatSlice = createSlice({
         agentState.uploadedFiles = [...agentState.uploadedFiles, ...fileEntries];
       })
       .addCase(uploadAgentFiles.fulfilled, (state, action) => {
+        if (action.meta.arg.agent?.isFlow === true) return;
         const { agentId, files } = action.payload;
         const agentState = ensureAgentChatState(state, agentId);
 
@@ -515,6 +518,7 @@ const agentChatSlice = createSlice({
         agentState.fileUploadError = null;
       })
       .addCase(uploadAgentFiles.rejected, (state, action) => {
+        if (action.meta.arg.agent?.isFlow === true) return;
         const { agentId, error } = action.payload || {};
         const agentState = ensureAgentChatState(state, agentId);
         agentState.fileUploadError = error || 'File upload failed';
@@ -525,6 +529,7 @@ const agentChatSlice = createSlice({
         }));
       })
       .addCase(checkFilesStatus.fulfilled, (state, action) => {
+        if (action.meta.arg.agent?.isFlow === true) return;
         const { agentId, statusResults } = action.payload;
         const agentState = ensureAgentChatState(state, agentId);
         agentState.uploadedFiles = agentState.uploadedFiles.map((file) => {
@@ -540,6 +545,7 @@ const agentChatSlice = createSlice({
         });
       })
       .addCase(checkFilesStatus.rejected, (state, action) => {
+        if (action.meta.arg.agent?.isFlow === true) return;
         const { agentId } = action.meta.arg;
         const agentState = ensureAgentChatState(state, agentId);
         const errorMsg = action.payload?.error || 'Status check failed';
