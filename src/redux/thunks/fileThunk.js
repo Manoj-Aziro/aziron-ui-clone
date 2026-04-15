@@ -93,6 +93,17 @@ export const uploadAgentFiles = createAsyncThunk(
         preview: previews[index], // Store preview data
       }));
 
+      // The pending reducer has already run and added the file entries with generated IDs.
+      // Read those IDs from state now (synchronously, before any awaits) so the progress
+      // callback can reference them — fileEntries built above has no id field.
+      const stateAfterPending = getState();
+      const agentStateAfterPending =
+        stateAfterPending.agentChat?.chats?.[agentId] ??
+        stateAfterPending.flowChat?.chats?.[agentId];
+      const uploadingFileIds = (agentStateAfterPending?.uploadedFiles ?? [])
+        .filter((f) => f.status === 'uploading')
+        .map((f) => f.id);
+
       // Real-time upload progress tracking using axios onUploadProgress
       const progressCallback = (loaded, total) => {
         // Guard against invalid total (undefined/0) when Content-Length is not computable
@@ -104,7 +115,7 @@ export const uploadAgentFiles = createAsyncThunk(
         dispatch(
           updateFilesUploadProgress({
             agentId,
-            fileIds: fileEntries.map((f) => f.id),
+            fileIds: uploadingFileIds,
             progress: percentage,
           })
         );

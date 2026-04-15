@@ -7,6 +7,11 @@ import { Loader2 } from 'lucide-react';
  * Displays an image file preview
  */
 function ImagePreviewInternal({ file, fileObj, alt = 'Preview' }) {
+  // Stable boolean — only true once base64 data has been set; never reverts to false.
+  // Using a primitive prevents the effect from re-running on every fileObj reference
+  // change caused by Redux state spreads (e.g. status: 'processing' → 'completed').
+  const hasBase64Data = Boolean(fileObj?.data);
+
   // If we have base64 data immediately available, start with it and no loading
   const [preview, setPreview] = useState(fileObj?.data || null);
   const [loading, setLoading] = useState(() => {
@@ -16,7 +21,7 @@ function ImagePreviewInternal({ file, fileObj, alt = 'Preview' }) {
 
   useEffect(() => {
     // If we already have base64 data, nothing to do
-    if (fileObj?.data) {
+    if (hasBase64Data) {
       return;
     }
 
@@ -48,7 +53,7 @@ function ImagePreviewInternal({ file, fileObj, alt = 'Preview' }) {
     return () => {
       isActive = false;
     };
-  }, [file, fileObj]);
+  }, [file, hasBase64Data]);
 
   if (loading) {
     return (
