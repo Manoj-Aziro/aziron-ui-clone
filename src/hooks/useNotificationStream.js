@@ -9,8 +9,11 @@ import {
 import { getNotificationStreamUrl } from '@/services/notificationApiService';
 import { useEffect } from 'react';
 
-const INITIAL_RECONNECT_DELAY = 1000;
-const MAX_RECONNECT_DELAY = 30000;
+const INITIAL_RECONNECT_DELAY = 5000; // 5 seconds
+const MAX_RETRY_ATTEMPTS = 3;
+
+// HTTP status codes that are permanent failures — do not retry
+const NON_RETRYABLE_STATUSES = new Set([401, 403, 404]);
 const shouldDebugLog =
   import.meta.env.DEV && import.meta.env.VITE_ENABLE_NOTIFICATION_DEBUG === 'true';
 
@@ -59,9 +62,9 @@ export function useNotificationStream() {
 
     const streamUrl = `${getBackendBaseUrl()}${getNotificationStreamUrl()}`;
     let reconnectTimer = null;
-    let reconnectDelay = INITIAL_RECONNECT_DELAY;
     let abortController = null;
     let isDisposed = false;
+    let retryCount = 0;
 
     const clearReconnectTimer = () => {
       if (reconnectTimer) {
@@ -75,11 +78,21 @@ export function useNotificationStream() {
         return;
       }
 
+      retryCount += 1;
+      if (retryCount > MAX_RETRY_ATTEMPTS) {
+        debugLog('[Notifications] SSE max retries reached, giving up');
+        return;
+      }
+
+      const delay = INITIAL_RECONNECT_DELAY * retryCount;
+      debugLog(
+        `[Notifications] Reconnecting in ${delay}ms (attempt ${retryCount}/${MAX_RETRY_ATTEMPTS})`
+      );
+
       clearReconnectTimer();
       reconnectTimer = setTimeout(() => {
         void connect();
-      }, reconnectDelay);
-      reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY);
+      }, delay);
     };
 
     const handleEventPayload = (eventType, eventData) => {
@@ -88,7 +101,7 @@ export function useNotificationStream() {
       }
 
       if (eventType === 'connected') {
-        reconnectDelay = INITIAL_RECONNECT_DELAY;
+        retryCount = 0;
         dispatch(setSseConnected(true));
         void dispatch(fetchUnreadCount());
         debugLog('[Notifications] SSE connected');
@@ -132,11 +145,17 @@ export function useNotificationStream() {
         });
 
         if (!response.ok || !response.body) {
-          throw new Error(`Notification stream failed with status ${response.status}`);
+          const { status } = response;
+          if (NON_RETRYABLE_STATUSES.has(status)) {
+            console.warn(`[Notifications] SSE stream returned ${status}, not retrying`);
+            dispatch(setSseConnected(false));
+            return;
+          }
+          throw new Error(`Notification stream failed with status ${status}`);
         }
 
         dispatch(setSseConnected(true));
-        reconnectDelay = INITIAL_RECONNECT_DELAY;
+        retryCount = 0;
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
