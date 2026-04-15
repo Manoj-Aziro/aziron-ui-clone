@@ -1,6 +1,8 @@
 import { memo, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { History, Loader2, RefreshCw } from 'lucide-react';
+import { Loader2, RefreshCw } from 'lucide-react';
+import emptyHistoryDark from '@/assets/svg/emptyHistoryDark.svg';
+import emptyHistoryLight from '@/assets/svg/emptyHistoryLight.svg';
 
 import {
   Accordion,
@@ -140,7 +142,20 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
 
                   {!isLoading && !hasExecutions && !error && (
                     <p className="flow-builder__execution-history-empty" role="status">
-                      <History className="flow-builder__execution-history-empty-icon" />
+                      <>
+                        <img
+                          src={emptyHistoryLight}
+                          alt="No execution history"
+                          aria-hidden="true"
+                          className="flow-builder__execution-history-empty-icon dark:hidden"
+                        />
+                        <img
+                          src={emptyHistoryDark}
+                          alt="No execution history"
+                          aria-hidden="true"
+                          className="flow-builder__execution-history-empty-icon hidden dark:block"
+                        />
+                      </>
                       <span className="flow-builder__execution-history-empty-title">
                         No execution history yet
                       </span>

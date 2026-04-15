@@ -1200,8 +1200,8 @@
 }
 
 .flow-builder__execution-history-empty-icon {
-  width: 1.1rem;
-  height: 1.1rem;
+  width: 2rem;
+  height: 2rem;
   color: color-mix(in srgb, var(--flow-text-muted) 88%, white);
 }
 
