@@ -812,7 +812,11 @@ export function AgentChatSidebar({
         // Extract actual File objects from wrapped file objects
         const filesToUpload = result.validFiles.map((fileObj) => fileObj.file);
         const uploadResult = await dispatch(
-          uploadAgentFiles({ agentId: activeConversationAgent.id, files: filesToUpload })
+          uploadAgentFiles({
+            agentId: activeConversationAgent.id,
+            files: filesToUpload,
+            agent: activeConversationAgent,
+          })
         ).unwrap();
 
         // Check upload results for errors
@@ -1246,7 +1250,11 @@ export function AgentChatSidebar({
     // NEW STRATEGY: Upload file immediately
     try {
       const result = await dispatch(
-        uploadAgentFiles({ agentId: activeConversationAgent.id, files: [file] })
+        uploadAgentFiles({
+          agentId: activeConversationAgent.id,
+          files: [file],
+          agent: activeConversationAgent,
+        })
       ).unwrap();
 
       // Check if the uploaded file has error status
