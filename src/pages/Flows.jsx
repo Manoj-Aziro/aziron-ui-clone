@@ -21,6 +21,7 @@ import { toast } from 'sonner';
 import { ResizableLayout } from '@/layouts/resize-layout';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { LOCAL_STORAGE_KEY } from '@/components/flow-builder/storage';
+import { useSidebar } from '@/components/ui/sidebar';
 
 const unwrapFlowPayload = (payload) => {
   if (!payload || typeof payload !== 'object') {
@@ -167,6 +168,8 @@ function Flows() {
     isAgentSidebarOpen,
     setLeftSidebarOpen,
   } = useAgentSidebar();
+  const sidebar = useSidebar();
+  const isMobile = sidebar?.isMobile ?? false;
   const [flows, setFlows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -339,6 +342,10 @@ function Flows() {
       return;
     }
 
+    if (isMobile) {
+      return;
+    }
+
     const flowKey = String(flowId);
     if (autoOpenedFlowChatRef.current === flowKey) {
       return;
@@ -347,10 +354,14 @@ function Flows() {
     selectAgent(flowChatAgent);
     setLeftSidebarOpen(false);
     autoOpenedFlowChatRef.current = flowKey;
-  }, [flowChatAgent, flowId, isEditPage, selectAgent, setLeftSidebarOpen]);
+  }, [flowChatAgent, flowId, isEditPage, isMobile, selectAgent, setLeftSidebarOpen]);
 
   useEffect(() => {
     if (!isCreatePage || !flowCreatorAgent) {
+      return;
+    }
+
+    if (isMobile) {
       return;
     }
 
@@ -370,7 +381,7 @@ function Flows() {
     selectAgent(flowCreatorAgent);
     setLeftSidebarOpen(false);
     autoOpenedFlowChatRef.current = 'create';
-  }, [dispatch, flowCreatorAgent, isCreatePage, selectAgent, setLeftSidebarOpen]);
+  }, [dispatch, flowCreatorAgent, isCreatePage, isMobile, selectAgent, setLeftSidebarOpen]);
 
   useEffect(() => {
     if (!isBuilderView) {
@@ -569,22 +580,21 @@ function Flows() {
       })
     );
   }, [dispatch, generatedFlowExecuteAgent]);
-
   const isBuilderChatSidebarOpen = Boolean(
     isBuilderView &&
-      isAgentSidebarOpen &&
-      selectedAgent &&
-      ((isCreatePage && selectedAgent.flowChatMode === 'create') ||
-        (isCreatePage &&
-          selectedAgent.isFlow &&
-          selectedAgent.flowChatMode === 'execute' &&
-          generatedFlowIdLocal &&
-          String(selectedAgent.id) === String(generatedFlowIdLocal)) ||
-        (isEditPage &&
-          flowId &&
-          selectedAgent.isFlow &&
-          selectedAgent.flowChatMode !== 'create' &&
-          String(selectedAgent.id) === String(flowId)))
+    isAgentSidebarOpen &&
+    selectedAgent &&
+    ((isCreatePage && selectedAgent.flowChatMode === 'create') ||
+      (isCreatePage &&
+        selectedAgent.isFlow &&
+        selectedAgent.flowChatMode === 'execute' &&
+        generatedFlowIdLocal &&
+        String(selectedAgent.id) === String(generatedFlowIdLocal)) ||
+      (isEditPage &&
+        flowId &&
+        selectedAgent.isFlow &&
+        selectedAgent.flowChatMode !== 'create' &&
+        String(selectedAgent.id) === String(flowId)))
   );
 
   const hasFlows = flows.length > 0;

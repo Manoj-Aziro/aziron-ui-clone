@@ -17,6 +17,10 @@ export default {
       fontSize: {
         'az-2xl': 'var(--font-az-lg, 1.406rem)', // 22.5px
       },
+      zIndex: {
+        29: '29',
+        30: '30',
+      },
       borderRadius: {
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',

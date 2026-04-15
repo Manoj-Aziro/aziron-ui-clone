@@ -24,6 +24,7 @@
   "quickPromptsLabel": "Quick prompts",
   "quickPromptsHint": "Add common prompts users can select with one click.",
   "quickPromptsAddButton": "Add quick prompt",
+  "quickPromptsAddMobileButton": "Add",
   "quickPromptsLabelField": "Label",
   "quickPromptsPromptField": "Prompt text",
   "quickPromptsLabelPlaceholder": "e.g., Summarize",

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 
 import {
@@ -15,8 +15,9 @@ import {
 } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import { ChevronRight } from 'lucide-react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import ConvHistory from './conv-history';
+import { LABEL_ANIMATION_MS, LABEL_TRANSITION } from '@/constants';
 
 export function NavMain({ items }) {
   const hasGroupedStructure = Array.isArray(items) && Array.isArray(items[0]?.items);
@@ -26,6 +27,7 @@ export function NavMain({ items }) {
     : [{ items: Array.isArray(items) ? items : [] }];
 
   const location = useLocation();
+  const navigate = useNavigate();
   const sidebar = useSidebar();
 
   const isMobile = sidebar?.isMobile ?? false;
@@ -55,9 +57,79 @@ export function NavMain({ items }) {
   };
 
   const [openItems, setOpenItems] = useState({});
+  const [hoveredItemKey, setHoveredItemKey] = useState(null);
+  const [lockedClosedItemKey, setLockedClosedItemKey] = useState(null);
+  const labelCloseTimerRef = useRef(null);
+  const labelUnlockTimerRef = useRef(null);
+
+  useEffect(
+    () => () => {
+      if (labelCloseTimerRef.current) {
+        window.clearTimeout(labelCloseTimerRef.current);
+      }
+      if (labelUnlockTimerRef.current) {
+        window.clearTimeout(labelUnlockTimerRef.current);
+      }
+    },
+    []
+  );
+
+  const handleCollapsedIconMouseEnter = (itemKey) => {
+    if (lockedClosedItemKey === itemKey) {
+      return;
+    }
+    setHoveredItemKey(itemKey);
+  };
+
+  const startCollapsedLabelClose = (itemKey, keepLocked = true) => {
+    setHoveredItemKey(null);
+    setLockedClosedItemKey(itemKey);
+
+    if (labelUnlockTimerRef.current) {
+      window.clearTimeout(labelUnlockTimerRef.current);
+    }
+
+    if (!keepLocked) {
+      labelUnlockTimerRef.current = window.setTimeout(() => {
+        setLockedClosedItemKey((current) => (current === itemKey ? null : current));
+      }, LABEL_ANIMATION_MS);
+    }
+  };
+
+  const handleCollapsedIconMouseLeave = (itemKey) => {
+    startCollapsedLabelClose(itemKey, false);
+  };
+
+  const handleCollapsedIconClick = (itemKey) => {
+    startCollapsedLabelClose(itemKey, true);
+  };
+
+  const runAfterCollapsedLabelClose = (itemKey, callback) => {
+    handleCollapsedIconClick(itemKey);
+
+    if (labelCloseTimerRef.current) {
+      window.clearTimeout(labelCloseTimerRef.current);
+    }
+
+    labelCloseTimerRef.current = window.setTimeout(() => {
+      callback?.();
+    }, LABEL_ANIMATION_MS);
+  };
+
+  const shouldShowCollapsedLabel = (itemKey) =>
+    isCollapsed && !isMobile && hoveredItemKey === itemKey && lockedClosedItemKey !== itemKey;
+
+  const handleSubMenuAction = (parentItemKey) => {
+    if (!isMobile) {
+      sidebar?.setOpen?.(true);
+      setOpenItems((current) => ({ ...current, [parentItemKey]: true }));
+    } else {
+      handleMobileMenuClick();
+    }
+  };
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="relative z-29 flex flex-col gap-1">
       {normalizedGroups.map((group, index) => (
         <SidebarGroup
           key={group.label ?? index}
@@ -106,27 +178,55 @@ export function NavMain({ items }) {
                     }
                     className="group/collapsible"
                   >
-                    <SidebarMenuItem className="z-10">
+                    <SidebarMenuItem>
                       {isCollapsed ? (
                         <SidebarMenuButton
                           type="button"
-                          tooltip={item.title}
                           aria-label={item.title}
                           isActive={isActive}
+                          onMouseEnter={() => handleCollapsedIconMouseEnter(itemKey)}
+                          onMouseLeave={() => handleCollapsedIconMouseLeave(itemKey)}
                           onClick={() => {
-                            sidebar.setOpen?.(true);
-                            setOpenItems((current) => ({ ...current, [itemKey]: true }));
+                            runAfterCollapsedLabelClose(itemKey, () => {
+                              sidebar.setOpen?.(true);
+                              setOpenItems((current) => ({ ...current, [itemKey]: true }));
+                            });
                           }}
-                          className="justify-center"
+                          className={cn(
+                            'justify-start border border-transparent transition-all duration-200 ease-out',
+                            'hover:border-sidebar-border hover:bg-sidebar',
+                            'group-data-[collapsible=icon]:!w-auto group-data-[collapsible=icon]:pr-3'
+                          )}
                         >
                           {icon}
+                          {!isMobile && (
+                            <span
+                              style={{
+                                transition: LABEL_TRANSITION,
+                              }}
+                              className={cn(
+                                'inline-block text-xs whitespace-nowrap overflow-hidden',
+                                'transition-all ease-linear',
+                                shouldShowCollapsedLabel(itemKey)
+                                  ? 'ml-2 opacity-100 max-w-[9rem] translate-x-0'
+                                  : 'ml-[-8px] opacity-0 max-w-0 -translate-x-1 pointer-events-none'
+                              )}
+                            >
+                              {item.title}
+                            </span>
+                          )}
                         </SidebarMenuButton>
                       ) : (
                         <>
                           <SidebarMenuButton asChild isActive={isActive}>
                             <Link
                               to={item.url}
-                              onClick={() => {
+                              onClick={(event) => {
+                                if (isMobile && !isOpen) {
+                                  event.preventDefault();
+                                  setOpenItems((current) => ({ ...current, [itemKey]: true }));
+                                  return;
+                                }
                                 setOpenItems((current) => ({ ...current, [itemKey]: true }));
                                 handleMobileMenuClick();
                               }}
@@ -151,12 +251,31 @@ export function NavMain({ items }) {
                           <SidebarMenuSub>
                             {item.items.map((subItem) => {
                               const subIsActive = isPathActive(subItem);
+                              const isSubExternal = Boolean(subItem.external);
                               return (
                                 <SidebarMenuSubItem key={subItem.title}>
                                   <SidebarMenuSubButton asChild isActive={subIsActive}>
-                                    <Link to={subItem.url} onClick={handleMobileMenuClick}>
-                                      <span>{subItem.title}</span>
-                                    </Link>
+                                    {isSubExternal ? (
+                                      <Link
+                                        to={subItem.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={() => {
+                                          handleSubMenuAction(itemKey);
+                                        }}
+                                      >
+                                        <span>{subItem.title}</span>
+                                      </Link>
+                                    ) : (
+                                      <Link
+                                        to={subItem.url}
+                                        onClick={() => {
+                                          handleSubMenuAction(itemKey);
+                                        }}
+                                      >
+                                        <span>{subItem.title}</span>
+                                      </Link>
+                                    )}
                                   </SidebarMenuSubButton>
                                 </SidebarMenuSubItem>
                               );
@@ -169,32 +288,71 @@ export function NavMain({ items }) {
                 );
               }
 
-              const content = isExternal ? (
-                <a href={item.url} target="_blank" rel="noopener noreferrer">
-                  {icon}
-                  {showLabels && <span>{item.title}</span>}
-                </a>
-              ) : (
-                <Link
-                  to={item.url}
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={handleMobileMenuClick}
-                >
-                  {icon}
-                  {showLabels && <span>{item.title}</span>}
-                </Link>
-              );
-
               return (
                 <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={isActive}
-                    tooltip={isCollapsed && hasSubItems ? item.title : undefined}
-                    className={cn(isCollapsed && 'justify-center')}
-                  >
-                    {content}
-                  </SidebarMenuButton>
+                  {isCollapsed ? (
+                    <SidebarMenuButton
+                      type="button"
+                      isActive={isActive}
+                      aria-label={item.title}
+                      onMouseEnter={() => handleCollapsedIconMouseEnter(itemKey)}
+                      onMouseLeave={() => handleCollapsedIconMouseLeave(itemKey)}
+                      onClick={() => {
+                        if (isExternal) {
+                          handleCollapsedIconClick(itemKey);
+                          window.open(item.url, '_blank', 'noopener,noreferrer');
+                        } else {
+                          runAfterCollapsedLabelClose(itemKey, () => {
+                            navigate(item.url);
+                            handleMobileMenuClick();
+                          });
+                          return;
+                        }
+                        handleMobileMenuClick();
+                      }}
+                      className={cn(
+                        'justify-start border border-transparent transition-all duration-200 ease-out',
+                        'hover:border-sidebar-border hover:bg-sidebar',
+                        'group-data-[collapsible=icon]:!w-auto group-data-[collapsible=icon]:pr-3'
+                      )}
+                    >
+                      {icon}
+                      {!isMobile && (
+                        <span
+                          style={{
+                            transition: LABEL_TRANSITION,
+                          }}
+                          className={cn(
+                            'inline-block text-xs whitespace-nowrap overflow-hidden',
+                            'transition-all ease-linear',
+                            shouldShowCollapsedLabel(itemKey)
+                              ? 'ml-2 opacity-100 max-w-[9rem] translate-x-0'
+                              : 'ml-[-8px] opacity-0 max-w-0 -translate-x-1 pointer-events-none'
+                          )}
+                        >
+                          {item.title}
+                        </span>
+                      )}
+                    </SidebarMenuButton>
+                  ) : (
+                    <SidebarMenuButton asChild isActive={isActive}>
+                      {isExternal ? (
+                        <Link to={item.url} target="_blank" rel="noopener noreferrer">
+                          {icon}
+                          {showLabels && <span>{item.title}</span>}
+                        </Link>
+                      ) : (
+                        <Link
+                          to={item.url}
+                          aria-current={isActive ? 'page' : undefined}
+                          onClick={handleMobileMenuClick}
+                        >
+                          {icon}
+                          {showLabels && <span>{item.title}</span>}
+                        </Link>
+                      )}
+                    </SidebarMenuButton>
+                  )}
                 </SidebarMenuItem>
               );
             })}

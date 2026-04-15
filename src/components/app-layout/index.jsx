@@ -30,6 +30,7 @@ import {
 import { ENV_VALUE } from '@/constants';
 
 const HeaderActionsContext = createContext(null);
+const LEFT_SIDEBAR_OPEN_STORAGE_KEY = 'aziron:left-sidebar-open';
 
 export function useHeaderActions() {
   const context = useContext(HeaderActionsContext);
@@ -85,7 +86,14 @@ export function AppLayout({ children }) {
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [isAgentSidebarOpen, setIsAgentSidebarOpen] = useState(false);
   const rightSidebarContainerRef = useRef(null);
-  const [leftSidebarOpen, setLeftSidebarOpen] = useState(false);
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState(() => {
+    if (typeof window === 'undefined') {
+      return false;
+    }
+
+    const saved = window.localStorage.getItem(LEFT_SIDEBAR_OPEN_STORAGE_KEY);
+    return saved === 'true';
+  });
   const [headerRightContent, setHeaderRightContent] = useState(null);
   const [breadcrumbOverride, setBreadcrumbOverride] = useState(null);
   const [hideAppHeader, setHideAppHeader] = useState(false);
@@ -125,6 +133,17 @@ export function AppLayout({ children }) {
       setLeftSidebarOpen(false);
     }
   }, [pathname]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    try {
+      window.localStorage.setItem(LEFT_SIDEBAR_OPEN_STORAGE_KEY, String(leftSidebarOpen));
+    } catch {
+      // Ignore storage failures (for example quota exceeded or denied access)
+    }
+  }, [leftSidebarOpen]);
 
   // Clear any page-level header actions when route changes
   useEffect(() => {
