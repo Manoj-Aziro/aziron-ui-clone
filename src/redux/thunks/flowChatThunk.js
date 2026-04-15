@@ -177,9 +177,7 @@ export const sendFlowMessage = createAsyncThunk(
             let streamedData = '';
 
             if (signal) {
-              signal.addEventListener('abort', () => {
-                xhr.abort();
-              });
+              signal.addEventListener('abort', () => xhr.abort(), { once: true });
             }
 
             xhr.addEventListener('progress', () => {
