@@ -146,12 +146,11 @@ const apiClient = axios.create({
 // Request interceptor for authentication
 apiClient.interceptors.request.use(
   async (config) => {
-    const { skipAuth, ...restConfig } = config;
-
-    if (skipAuth) {
-      return restConfig;
+    if (config.skipAuth) {
+      return config;
     }
 
+    const restConfig = config;
     const token = await getValidAccessToken();
     const headers = { ...(restConfig.headers ?? {}) };
 

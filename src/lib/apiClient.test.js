@@ -187,4 +187,21 @@ describe('apiClient token refresh', () => {
     expect(fetchHeaders.get('authorization')).toBe('Bearer fresh-access-token');
     expect(fetchHeaders.get('content-type')).toBe('application/json');
   });
+
+  it('preserves skipAuth on the request config for response interceptors', async () => {
+    const { setApiClientStore } = await import('./apiClient');
+
+    setApiClientStore({
+      getState: vi.fn(() => ({ auth: {} })),
+      dispatch: vi.fn(),
+    });
+
+    const config = await requestInterceptors[0].onFulfilled({
+      url: '/api/v1/auth/login',
+      method: 'post',
+      skipAuth: true,
+    });
+
+    expect(config.skipAuth).toBe(true);
+  });
 });
