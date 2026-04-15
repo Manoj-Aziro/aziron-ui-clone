@@ -218,13 +218,13 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 })}
               </div>
               {content.trim() && (
-                <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">
+                <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground w-fit ml-auto">
                   <MentionText text={content} vaultKeys={vaultKeys} />
                 </div>
               )}
             </div>
           ) : (
-            <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">
+            <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground w-fit ml-auto">
               <MentionText text={content} vaultKeys={vaultKeys} />
             </div>
           )}
