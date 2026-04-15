@@ -66,6 +66,20 @@ import CsvExportButton from '@/components/ui/CSVExportButton';
 
 const MONTH_VALUE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const MONTH_NAME_YEAR_PATTERN = /^([A-Za-z]+)-(\d{4})$/;
+const MONTH_ABBR_TO_NUMBER = {
+  jan: '01',
+  feb: '02',
+  mar: '03',
+  apr: '04',
+  may: '05',
+  jun: '06',
+  jul: '07',
+  aug: '08',
+  sep: '09',
+  oct: '10',
+  nov: '11',
+  dec: '12',
+};
 
 const buildInitialFilters = () => ({
   billingBooks: [],
@@ -89,6 +103,58 @@ const toFiniteNumber = (value) => {
 const normalizeMonthValue = (value) => {
   const normalizedValue = toTrimmedText(value);
   return MONTH_VALUE_PATTERN.test(normalizedValue) ? normalizedValue : '';
+};
+
+const normalizeMonthKey = (value) => {
+  const normalizedValue = normalizeMonthValue(value);
+  if (normalizedValue) {
+    return normalizedValue;
+  }
+
+  const longMonthMatch = toTrimmedText(value).match(MONTH_NAME_YEAR_PATTERN);
+  if (!longMonthMatch) {
+    return '';
+  }
+
+  const [, monthName, year] = longMonthMatch;
+  const monthNumber = MONTH_ABBR_TO_NUMBER[monthName.slice(0, 3).toLowerCase()];
+  return monthNumber ? `${year}-${monthNumber}` : '';
+};
+
+const createMonthlyRevenueLookup = (monthlyRevenue) => {
+  const lookup = new Map();
+
+  if (!monthlyRevenue || typeof monthlyRevenue !== 'object') {
+    return lookup;
+  }
+
+  Object.entries(monthlyRevenue).forEach(([monthKey, amount]) => {
+    const numericAmount = toFiniteNumber(amount);
+
+    if (!lookup.has(monthKey)) {
+      lookup.set(monthKey, numericAmount);
+    }
+
+    const normalizedMonthKey = normalizeMonthKey(monthKey);
+    if (normalizedMonthKey && !lookup.has(normalizedMonthKey)) {
+      lookup.set(normalizedMonthKey, numericAmount);
+    }
+  });
+
+  return lookup;
+};
+
+const resolveMonthlyRevenueAmount = (monthlyRevenueLookup, monthKey) => {
+  if (monthlyRevenueLookup.has(monthKey)) {
+    return monthlyRevenueLookup.get(monthKey) || 0;
+  }
+
+  const normalizedMonthKey = normalizeMonthKey(monthKey);
+  if (normalizedMonthKey && monthlyRevenueLookup.has(normalizedMonthKey)) {
+    return monthlyRevenueLookup.get(normalizedMonthKey) || 0;
+  }
+
+  return 0;
 };
 
 const resolveMonthRange = (startMonth = '', endMonth = '') => {
@@ -642,6 +708,7 @@ export function MonthlyRevenueMatrixReport({
         const customerName = toTrimmedText(row?.customer) || 'Unknown Customer';
         const billingBook = toTrimmedText(row?.billing_book) || '-';
         const monthlyRevenue = row?.monthly_revenue || {};
+        const monthlyRevenueLookup = createMonthlyRevenueLookup(monthlyRevenue);
 
         if (!buckets.has(customerId)) {
           buckets.set(customerId, {
@@ -657,7 +724,7 @@ export function MonthlyRevenueMatrixReport({
         const bucket = buckets.get(customerId);
         bucket.totalRevenue += toFiniteNumber(row?.total_revenue);
         monthColumns.forEach((month) => {
-          bucket.monthTotals[month] += toFiniteNumber(monthlyRevenue?.[month]);
+          bucket.monthTotals[month] += resolveMonthlyRevenueAmount(monthlyRevenueLookup, month);
         });
       });
 
@@ -675,6 +742,7 @@ export function MonthlyRevenueMatrixReport({
         const customerId = normalizeEntityId(row?.customer_id) || '__unknown_customer__';
         const projectId = normalizeEntityId(row?.project_id) || `__unknown_project__${index}`;
         const monthlyRevenue = row?.monthly_revenue || {};
+        const monthlyRevenueLookup = createMonthlyRevenueLookup(monthlyRevenue);
 
         return {
           id: `${customerId}::${projectId}`,
@@ -685,7 +753,10 @@ export function MonthlyRevenueMatrixReport({
           projectName: toTrimmedText(row?.project) || 'Unknown Project',
           totalRevenue: toFiniteNumber(row?.total_revenue),
           monthTotals: Object.fromEntries(
-            monthColumns.map((month) => [month, toFiniteNumber(monthlyRevenue?.[month])])
+            monthColumns.map((month) => [
+              month,
+              resolveMonthlyRevenueAmount(monthlyRevenueLookup, month),
+            ])
           ),
         };
       })
