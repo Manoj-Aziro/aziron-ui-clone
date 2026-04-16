@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
-import { sendAgentMessage, setVoiceSummary, stopMessage } from '@/redux/slices/chatSlice';
+import {
+  setVoiceSummary as setAgentVoiceSummary,
+  stopMessage as stopAgentMessage,
+} from '@/redux/slices/agentChatSlice';
+import {
+  setVoiceSummary as setFlowVoiceSummary,
+  stopMessage as stopFlowMessage,
+} from '@/redux/slices/flowChatSlice';
 
+import { sendAgentMessage } from '@/redux/thunks/agentMessageThunk';
+import { sendFlowMessage } from '@/redux/thunks/flowChatThunk';
 import { useLiveVoice } from './use-live-voice';
 
 // Minimum word count for a transcript to be dispatched as a message.
@@ -25,11 +34,21 @@ export function useVoiceRealtime(agentId, agent) {
   const pendingTextRef = useRef('');
   const combineTimerRef = useRef(null);
 
-  const voiceSummary = useSelector(
-    (state) => state.chat?.agentChats?.[agentId]?.voiceSummary ?? null
-  );
+  // Determine if this is a flow agent to read from correct state slice
+  const isFlowAgent = agent?.isFlow === true;
+
+  const voiceSummary = useSelector((state) => {
+    if (isFlowAgent) {
+      return state.flowChat?.chats?.[agentId]?.voiceSummary ?? null;
+    }
+    return state.agentChat?.chats?.[agentId]?.voiceSummary ?? null;
+  });
+
   const responseAcknowledgementKey = useSelector((state) => {
-    const chatState = state.chat?.agentChats?.[agentId] ?? null;
+    const chatState = isFlowAgent
+      ? (state.flowChat?.chats?.[agentId] ?? null)
+      : (state.agentChat?.chats?.[agentId] ?? null);
+
     if (!chatState) {
       return 'idle::';
     }
@@ -48,10 +67,11 @@ export function useVoiceRealtime(agentId, agent) {
 
   // Ref so flushPending can stop live voice without closing the just-dispatched turn.
   const deactivateLiveVoiceRef = useRef(null);
-  const isCreateFlowChatRef = useRef(agent?.isFlow === true && agent?.flowChatMode === 'create');
+  const isFlowAgentRef = useRef(agent?.isFlow === true);
+  const autoCloseTimerRef = useRef(null);
 
   useEffect(() => {
-    isCreateFlowChatRef.current = agent?.isFlow === true && agent?.flowChatMode === 'create';
+    isFlowAgentRef.current = agent?.isFlow === true;
   }, [agent]);
 
   const flushPending = useCallback(() => {
@@ -69,8 +89,9 @@ export function useVoiceRealtime(agentId, agent) {
       return;
     }
 
+    const voiceThunk = agentRef.current?.isFlow ? sendFlowMessage : sendAgentMessage;
     activeThunkRef.current = dispatch(
-      sendAgentMessage({
+      voiceThunk({
         agentId,
         message: combined,
         agent: agentRef.current,
@@ -78,9 +99,18 @@ export function useVoiceRealtime(agentId, agent) {
       })
     );
 
-    // On create-flow screen voice talkback is not supported — stop mic after send.
-    if (isCreateFlowChatRef.current) {
-      deactivateLiveVoiceRef.current?.();
+    // For flow agents, close the voice panel after sending since they don't support talkback.
+    // Use a small delay so the user sees the message was sent before the panel closes.
+    if (isFlowAgentRef.current && deactivateLiveVoiceRef.current) {
+      // Clear any existing auto-close timer
+      if (autoCloseTimerRef.current) {
+        clearTimeout(autoCloseTimerRef.current);
+      }
+
+      autoCloseTimerRef.current = setTimeout(() => {
+        deactivateLiveVoiceRef.current?.();
+        autoCloseTimerRef.current = null;
+      }, 300);
     }
   }, [dispatch, agentId]);
 
@@ -110,7 +140,9 @@ export function useVoiceRealtime(agentId, agent) {
     activeThunkRef.current = null;
 
     if (agentId) {
-      dispatch(stopMessage({ agentId }));
+      // Dispatch to correct slice based on agent type
+      const stopMessageAction = agentRef.current?.isFlow ? stopFlowMessage : stopAgentMessage;
+      dispatch(stopMessageAction({ agentId }));
     }
   }, [dispatch, agentId]);
 
@@ -130,14 +162,30 @@ export function useVoiceRealtime(agentId, agent) {
   const { deactivate: deactivateLiveVoice, ...liveVoiceState } = liveVoice;
 
   const deactivate = useCallback(() => {
+    // Clear any pending auto-close timer
+    if (autoCloseTimerRef.current) {
+      clearTimeout(autoCloseTimerRef.current);
+      autoCloseTimerRef.current = null;
+    }
+
+    // Flush any pending transcript to send as final message
     flushPendingRef.current?.();
-    handleAbortCurrentTurn();
+
+    // Clear any pending combine timer (flush already handled the buffer)
+    clearTimeout(combineTimerRef.current);
+    combineTimerRef.current = null;
+
+    // Close the voice session
     deactivateLiveVoice();
 
     if (agentId) {
-      dispatch(setVoiceSummary({ agentId, summary: null }));
+      // Dispatch to correct slice based on agent type
+      const setVoiceSummaryAction = agentRef.current?.isFlow
+        ? setFlowVoiceSummary
+        : setAgentVoiceSummary;
+      dispatch(setVoiceSummaryAction({ agentId, summary: null }));
     }
-  }, [agentId, deactivateLiveVoice, dispatch, handleAbortCurrentTurn]);
+  }, [agentId, deactivateLiveVoice, dispatch]);
 
   useEffect(() => {
     deactivateLiveVoiceRef.current = deactivateLiveVoice;

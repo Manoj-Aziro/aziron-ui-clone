@@ -1,7 +1,8 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import chatReducer, { sendAgentMessage } from '../chatSlice';
+import chatReducer from '../agentChatSlice';
+import { sendAgentMessage } from '../../thunks/agentMessageThunk';
 import dashboardChatReducer, { sendDashboardMessage } from '../dashboardChatSlice';
 import { sendMessage as sendSearchMessage } from '@/services/searchService';
 
@@ -47,7 +48,7 @@ describe('voice mode messaging', () => {
 
     const store = configureStore({
       reducer: {
-        chat: chatReducer,
+        agentChat: chatReducer,
         auth: () => ({ token: 'test-token' }),
       },
     });
@@ -67,7 +68,7 @@ describe('voice mode messaging', () => {
     expect(requestBody.message).toContain('[VOICE_MODE_POLICY]');
     expect(requestBody.message).toContain('Please help with payroll');
 
-    const messages = store.getState().chat.agentChats['agent-1'].messages;
+    const messages = store.getState().agentChat.chats['agent-1'].messages;
     expect(messages[0].sender).toBe('user');
     expect(messages[0].data).toBe('Please help with payroll');
   });
@@ -117,7 +118,7 @@ describe('voice mode messaging', () => {
 
     const store = configureStore({
       reducer: {
-        chat: chatReducer,
+        agentChat: chatReducer,
         auth: () => ({ token: 'test-token' }),
       },
     });
@@ -131,7 +132,7 @@ describe('voice mode messaging', () => {
       })
     );
 
-    const chatState = store.getState().chat.agentChats['agent-voice'];
+    const chatState = store.getState().agentChat.chats['agent-voice'];
     const assistantMessage = chatState.messages.find((message) => message.sender === 'agent');
 
     expect(chatState.voiceSummary).toBe('We have a total of 40 customers in our system.');

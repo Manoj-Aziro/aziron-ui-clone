@@ -7,7 +7,7 @@ import {
   setFlowApprovalActionPending,
   syncFlowApprovalFromNotification,
   watchExecutionConversationStream,
-} from '@/redux/slices/chatSlice';
+} from '@/redux/slices/flowChatSlice';
 
 // Initialize with mock data in development mode if VITE_ENABLE_MOCK_NOTIFICATIONS is set
 const shouldUseMockData =
@@ -197,7 +197,7 @@ export const executeAction = createAsyncThunk(
     const executionId = payload?.execution_id || payload?.executionId || null;
     const nodeId = payload?.node_id || payload?.nodeId || null;
     const matchedAgentId = findMatchingFlowApprovalAgentId(
-      getState()?.chat?.agentChats,
+      getState()?.flowChat?.chats,
       executionId,
       nodeId
     );
