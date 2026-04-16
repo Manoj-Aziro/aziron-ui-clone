@@ -195,7 +195,7 @@ export function NavMain({ items }) {
                           className={cn(
                             'justify-start border border-transparent transition-all duration-200 ease-out',
                             'hover:border-sidebar-border hover:bg-sidebar',
-                            'group-data-[collapsible=icon]:!w-auto group-data-[collapsible=icon]:pr-3'
+                            'group-data-[collapsible=icon]:!w-auto'
                           )}
                         >
                           {icon}
@@ -313,7 +313,7 @@ export function NavMain({ items }) {
                       className={cn(
                         'justify-start border border-transparent transition-all duration-200 ease-out',
                         'hover:border-sidebar-border hover:bg-sidebar',
-                        'group-data-[collapsible=icon]:!w-auto group-data-[collapsible=icon]:pr-3'
+                        'group-data-[collapsible=icon]:!w-auto'
                       )}
                     >
                       {icon}
