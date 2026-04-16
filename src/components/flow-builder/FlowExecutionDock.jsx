@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { Loader2, RefreshCw, Logs } from 'lucide-react';
 import emptyHistoryDark from '@/assets/svg/emptyHistoryDark.svg';
 import emptyHistoryLight from '@/assets/svg/emptyHistoryLight.svg';
 
@@ -121,8 +121,8 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
 
           <AccordionContent className="flow-builder__execution-history-content">
             {activeView === 'history' ? (
-              <div className="mt-1 min-h-[40vh] max-h-[40vh] overflow-y-auto">
-                <div ref={historyScrollRef} className="overflow-y-auto pr-1 space-y-2">
+              <div className="mt-1 max-h-[30vh] overflow-y-auto">
+                <div ref={historyScrollRef} className="overflow-y-auto space-y-2">
                   {error && <p className="flow-builder__execution-history-error">{error}</p>}
 
                   {isLoading && (
@@ -228,8 +228,8 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                 </div>
               </div>
             ) : (
-              <div className="mt-1 min-h-[40vh] max-h-[40vh] overflow-y-auto">
-                <div ref={logsScrollRef} className="overflow-y-auto pr-1 text-xs space-y-1">
+              <div className="mt-1 max-h-[30vh] overflow-y-auto">
+                <div ref={logsScrollRef} className="overflow-y-auto px-1 text-xs space-y-1">
                   {isLoading && (
                     <p
                       className="flow-builder__execution-history-loading flow-builder__execution-history-loading--panel"
@@ -246,7 +246,17 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                   )}
 
                   {!isLoading && !hasExecutions && !error && (
-                    <p className="flow-builder__execution-history-empty">No logs yet.</p>
+                    <p className="flow-builder__execution-history-empty" role="status">
+                      <>
+                        <Logs className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+                      </>
+                      <span className="flow-builder__execution-history-empty-title">
+                        No logs yet
+                      </span>
+                      <span className="flow-builder__execution-history-empty-body">
+                        Run this flow once to see execution events and messages here.
+                      </span>
+                    </p>
                   )}
 
                   {hasLogs
