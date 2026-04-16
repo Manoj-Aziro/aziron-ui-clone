@@ -368,6 +368,14 @@ export function AgentChatSidebar({
     () => chatState?.flowExecution?.flowGenerationEvents ?? [],
     [chatState?.flowExecution?.flowGenerationEvents]
   );
+  const lastMessage = messages[messages.length - 1] ?? null;
+  const lastMessageContentLength =
+    typeof lastMessage?.data === 'string' ? lastMessage.data.length : 0;
+  const lastMessageSignature = [
+    lastMessage?.id ?? '',
+    lastMessage?.model ?? '',
+    lastMessageContentLength,
+  ].join(':');
   const isCreateFlowAgent =
     activeTab !== 'execute' && agent?.isFlow === true && agent?.flowChatMode === 'create';
   const approvalActionPending = chatState?.flowExecution?.approvalActionPending ?? null;
@@ -627,7 +635,7 @@ export function AgentChatSidebar({
     autoScrollPausedRef.current = false;
   }, []);
 
-  const scrollToBottom = useCallback(() => {
+  const scrollToBottom = useCallback((behavior = 'smooth') => {
     if (!endRef.current) {
       return;
     }
@@ -638,37 +646,45 @@ export function AgentChatSidebar({
       clearTimeout(autoScrollTimeoutRef.current);
     }
 
-    setTimeout(() => {
-      endRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
-    }, 500);
+    endRef.current.scrollIntoView({ behavior, block: 'end' });
+    const guardDuration = behavior === 'smooth' ? AUTO_SCROLL_GUARD_MS : 120;
     autoScrollTimeoutRef.current = setTimeout(() => {
       autoScrollingRef.current = false;
       autoScrollTimeoutRef.current = null;
-    }, AUTO_SCROLL_GUARD_MS);
+    }, guardDuration);
   }, []);
 
   useEffect(() => {
     if (autoScrollPausedRef.current) return;
 
-    let idleId = null;
+    let frameId = null;
+    const scrollBehavior = status === 'loading' || status === 'streaming' ? 'auto' : 'smooth';
 
     const runScroll = () => {
       if (!autoScrollPausedRef.current) {
-        scrollToBottom();
+        scrollToBottom(scrollBehavior);
       }
     };
 
-    // Optionally schedule a second pass during idle time
-    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-      idleId = window.requestIdleCallback(runScroll);
+    if (typeof window !== 'undefined' && 'requestAnimationFrame' in window) {
+      frameId = window.requestAnimationFrame(runScroll);
+    } else {
+      runScroll();
     }
 
     return () => {
-      if (idleId !== null && typeof window !== 'undefined' && 'cancelIdleCallback' in window) {
-        window.cancelIdleCallback(idleId);
+      if (frameId !== null && typeof window !== 'undefined' && 'cancelAnimationFrame' in window) {
+        window.cancelAnimationFrame(frameId);
       }
     };
-  }, [messages.length, awaitingApproval, scrollToBottom]);
+  }, [
+    messages.length,
+    lastMessageSignature,
+    flowGenerationEvents.length,
+    status,
+    awaitingApproval,
+    scrollToBottom,
+  ]);
   useEffect(() => {
     if (!shouldRenderHumanApprovalCard) {
       lastApprovalScrollKeyRef.current = null;
