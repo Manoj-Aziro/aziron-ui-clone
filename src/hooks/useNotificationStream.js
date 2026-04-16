@@ -1,6 +1,7 @@
 import { useAuthToken, useIsAuthenticated } from '@/hooks/use-auth';
 import { useAppDispatch } from '@/hooks/useRedux';
 import { useSSE } from '@/hooks/useSSE';
+import { getValidAccessToken } from '@/lib/apiClient';
 import { getBackendBaseUrl, joinBackendUrl } from '@/lib/backendUrl';
 import {
   fetchUnreadCount,
@@ -19,15 +20,8 @@ const debugLog = (...args) => {
   }
 };
 
-const buildNotificationStreamUrl = (token) => {
-  if (!token) {
-    return '';
-  }
-
-  const streamUrl = joinBackendUrl(getNotificationStreamUrl(), getBackendBaseUrl());
-  const resolvedUrl = new URL(streamUrl);
-  resolvedUrl.searchParams.set('token', token);
-  return resolvedUrl.toString();
+const buildNotificationStreamUrl = () => {
+  return joinBackendUrl(getNotificationStreamUrl(), getBackendBaseUrl());
 };
 
 /**
@@ -38,10 +32,10 @@ export function useNotificationStream() {
   const isAuthenticated = useIsAuthenticated();
   const token = useAuthToken();
   const streamUrl = useMemo(
-    () => (isAuthenticated && token ? buildNotificationStreamUrl(token) : ''),
+    () => (isAuthenticated && token ? buildNotificationStreamUrl() : ''),
     [isAuthenticated, token]
   );
-  const { data, error, isConnected } = useSSE(streamUrl);
+  const { data, error, isConnected } = useSSE(streamUrl, { getToken: getValidAccessToken });
 
   useEffect(() => {
     if (!isAuthenticated || !token) {
@@ -83,6 +77,11 @@ export function useNotificationStream() {
 
   useEffect(() => {
     if (!error) {
+      return;
+    }
+
+    if (error.status === 401 || error.status === 403) {
+      console.warn('[Notifications] SSE connection stopped after authorization failure', error);
       return;
     }
 
