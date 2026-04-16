@@ -3,6 +3,8 @@
  * Supports direct JSON payloads and JSON code blocks.
  */
 
+import { tryParseJson } from '@/redux/slices/chat/preview-utils';
+
 const PREVIEW_VIEW_TYPE = 'preview';
 const JSON_CODE_BLOCK_REGEX = /```json\s*([\s\S]*?)```/gi;
 
@@ -12,20 +14,6 @@ const JSON_CODE_BLOCK_REGEX = /```json\s*([\s\S]*?)```/gi;
  * @returns {boolean} True if value is an object
  */
 const isObject = (value) => typeof value === 'object' && value !== null;
-
-/**
- * Safely parses JSON string without throwing errors.
- * @param {string} text - JSON string to parse
- * @returns {Object|null} Parsed object or null if invalid
- */
-const tryParseJson = (text) => {
-  if (typeof text !== 'string') return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-};
 
 /**
  * Extracts JSON from markdown code blocks.

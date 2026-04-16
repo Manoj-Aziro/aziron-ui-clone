@@ -1,16 +1,6 @@
+import { tryParseJson } from '@/redux/slices/chat/preview-utils';
+
 const JSON_CODE_BLOCK_REGEX = /```(?:json|application\/json)\s*([\s\S]*?)```/gi;
-
-const tryParseJson = (value) => {
-  if (typeof value !== 'string') {
-    return null;
-  }
-
-  try {
-    return JSON.parse(value);
-  } catch {
-    return null;
-  }
-};
 
 const formatJsonPayload = (value) => {
   const parsed = tryParseJson(value);

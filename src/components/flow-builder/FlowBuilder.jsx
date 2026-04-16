@@ -119,7 +119,7 @@ function FlowBuilderCanvas({
     if (!flowId) {
       return null;
     }
-    return state.chat?.agentChats?.[String(flowId)]?.flowExecution || null;
+    return state.flowChat?.chats?.[String(flowId)]?.flowExecution || null;
   });
 
   // Use createDefaultFlow utility for initial nodes and edges

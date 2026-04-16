@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildFlowExecuteStreamUrl } from '../chatSlice';
+import { buildFlowExecuteStreamUrl } from '@/utils/flow-util';
 
 describe('buildFlowExecuteStreamUrl', () => {
   it('includes selected version as query parameter', () => {

@@ -1,16 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 import {
-  sendAgentMessage,
   addUserMessage,
   addAgentMessage,
   updateFileUploadProgress,
   resetChat,
-} from '../chatSlice';
+} from '../agentChatSlice';
+import { sendAgentMessage } from '../../thunks/agentMessageThunk';
 
 import { configureStore } from '@reduxjs/toolkit';
 
-import chatReducer from '../chatSlice';
+import chatReducer from '../agentChatSlice';
 
 // Mock fetch
 
@@ -42,7 +42,7 @@ describe('chatSlice - File Upload Features', () => {
   beforeEach(() => {
     store = configureStore({
       reducer: {
-        chat: chatReducer,
+        agentChat: chatReducer,
 
         auth: () => ({ token: 'test-token' }),
       },
@@ -101,9 +101,9 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      const messages = state.agentChats[agentId].messages;
+      const messages = state.chats[agentId].messages;
 
       const lastUserMessage = [...messages].reverse().find((msg) => msg.sender === 'user');
 
@@ -173,9 +173,9 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      const messages = state.agentChats[agentId].messages;
+      const messages = state.chats[agentId].messages;
 
       const lastUserMessage = [...messages].reverse().find((msg) => msg.sender === 'user');
 
@@ -225,9 +225,9 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      const messages = state.agentChats[agentId].messages;
+      const messages = state.chats[agentId].messages;
 
       const lastUserMessage = [...messages].reverse().find((msg) => msg.sender === 'user');
 
@@ -271,9 +271,9 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      const messages = state.agentChats[agentId].messages;
+      const messages = state.chats[agentId].messages;
 
       const lastUserMessage = [...messages].reverse().find((msg) => msg.sender === 'user');
 
@@ -313,13 +313,13 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      const messages = state.agentChats[agentId].messages;
+      const messages = state.chats[agentId].messages;
 
       expect(messages.length).toBeGreaterThan(0);
 
-      expect(state.agentChats[agentId].status).toBe('loading');
+      expect(state.chats[agentId].status).toBe('loading');
     });
 
     it('should include file attachments in user message', () => {
@@ -349,9 +349,9 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      const messages = state.agentChats[agentId].messages;
+      const messages = state.chats[agentId].messages;
 
       const userMessage = messages[messages.length - 1];
 
@@ -388,9 +388,9 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      const messages = state.agentChats[agentId].messages;
+      const messages = state.chats[agentId].messages;
 
       const agentMessage = messages[messages.length - 1];
 
@@ -418,9 +418,9 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      const messages = state.agentChats[agentId].messages;
+      const messages = state.chats[agentId].messages;
 
       const agentMessage = messages[messages.length - 1];
 
@@ -442,15 +442,15 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      expect(state.agentChats[agentId]).toBeDefined();
+      expect(state.chats[agentId]).toBeDefined();
 
-      expect(state.agentChats[agentId].messages).toBeInstanceOf(Array);
+      expect(state.chats[agentId].messages).toBeInstanceOf(Array);
 
-      expect(state.agentChats[agentId].status).toBeDefined();
+      expect(state.chats[agentId].status).toBeDefined();
 
-      expect(state.agentChats[agentId].conversationId).toBeDefined();
+      expect(state.chats[agentId].conversationId).toBeDefined();
     });
 
     it('should reset chat and clear file attachments', () => {
@@ -468,11 +468,11 @@ describe('chatSlice - File Upload Features', () => {
 
       store.dispatch(resetChat({ agentId }));
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      expect(state.agentChats[agentId].messages).toHaveLength(0);
+      expect(state.chats[agentId].messages).toHaveLength(0);
 
-      expect(state.agentChats[agentId].status).toBe('idle');
+      expect(state.chats[agentId].status).toBe('idle');
     });
 
     it('should maintain conversation ID across messages', () => {
@@ -500,9 +500,9 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      expect(state.agentChats[agentId].conversationId).toBe(conversationId);
+      expect(state.chats[agentId].conversationId).toBe(conversationId);
     });
   });
 
@@ -520,9 +520,9 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      const messages = state.agentChats[agentId].messages;
+      const messages = state.chats[agentId].messages;
 
       const userMessage = messages[messages.length - 1];
 
@@ -540,9 +540,9 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      const messages = state.agentChats[agentId].messages;
+      const messages = state.chats[agentId].messages;
 
       const userMessage = messages[messages.length - 1];
 
@@ -576,9 +576,9 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      const messages = state.agentChats[agentId].messages;
+      const messages = state.chats[agentId].messages;
 
       const userMessage = messages[messages.length - 1];
 
@@ -604,11 +604,11 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
       // Should create agent state if it doesn't exist
 
-      expect(state.agentChats[agentId]).toBeDefined();
+      expect(state.chats[agentId]).toBeDefined();
     });
 
     it('should handle progress update with no user messages', () => {
@@ -622,11 +622,11 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
       // Should not crash
 
-      expect(state.agentChats[agentId]).toBeDefined();
+      expect(state.chats[agentId]).toBeDefined();
     });
 
     it('should update only the last user message with files', () => {
@@ -676,9 +676,9 @@ describe('chatSlice - File Upload Features', () => {
         })
       );
 
-      const state = store.getState().chat;
+      const state = store.getState().agentChat;
 
-      const messages = state.agentChats[agentId].messages;
+      const messages = state.chats[agentId].messages;
 
       const lastUserMessage = [...messages].reverse().find((msg) => msg.sender === 'user');
 

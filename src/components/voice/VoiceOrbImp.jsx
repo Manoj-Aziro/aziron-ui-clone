@@ -15,25 +15,24 @@ export default function VoiceOrbImp({
   return (
     <div
       className="
-        mx-auto w-full max-w-[460px]
+        mx-auto w-full max-w-[460px] max-h-full
         rounded-[16px] px-3 pt-3 pb-2
         [container-type:inline-size]
         @sm:rounded-[18px] @sm:px-6 @sm:pt-4 @sm:pb-4
         @lg:px-8 @lg:pt-5
+        flex flex-col
       "
       style={{ animation: 'voiceReferenceFade .24s ease-out' }}
     >
       {/* Transcript */}
-      <div className="text-center">
-        <p
-          className="mx-auto max-w-[380px] text-[12px] font-medium leading-[1.45] text-white/96 sm:text-[13px] sm:leading-[1.5] lg:text-[15px] lg:leading-[1.55]"
-        >
+      <div className="text-center flex-shrink-0">
+        <p className="mx-auto max-w-[380px] text-[12px] font-medium leading-[1.45] text-white/96 sm:text-[13px] sm:leading-[1.5] lg:text-[15px] lg:leading-[1.55] line-clamp-2">
           {voiceTranscript || voiceInterimTranscript}
         </p>
       </div>
 
       {/* Wave + Orb */}
-      <div className="relative mt-4 flex items-center justify-center @sm:mt-6">
+      <div className="relative mt-4 flex items-center justify-center @sm:mt-6 flex-1 min-h-0">
         {/* Wave container */}
         <div
           className="
@@ -93,7 +92,7 @@ export default function VoiceOrbImp({
       </div>
 
       {/* Stop Button */}
-      <div className="mt-2 flex justify-center @sm:mt-4">
+      <div className="mt-2 flex justify-center @sm:mt-4 flex-shrink-0">
         <Button
           onClick={stopVoiceInput}
           aria-label="Stop voice mode"

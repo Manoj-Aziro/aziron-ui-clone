@@ -7,7 +7,7 @@ import {
   getExecutionDetail,
 } from '@/services/apiService';
 import { useAppDispatch } from '@/hooks/useRedux';
-import { setAgentConversationHistory, setFlowExecutionSnapshot } from '@/redux/slices/chatSlice';
+import { setAgentConversationHistory, setFlowExecutionSnapshot } from '@/redux/slices/flowChatSlice';
 import {
   normalizeFlowExecutionHistory,
   normalizeExecutionConversationPayload,
