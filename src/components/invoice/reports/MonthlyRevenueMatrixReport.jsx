@@ -36,7 +36,6 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/u
 import { CurrencyDisplay } from '@/components/invoice/CurrencyDisplay';
 import { DateDisplay } from '@/components/invoice/DateDisplay';
 import { InvoiceStatusBadge } from '@/components/invoice/InvoiceStatusBadge';
-import { CurrencySelector } from '@/components/invoice/CurrencySelector';
 import { InvoiceFilterCard } from '@/components/invoice/InvoiceFilterCard';
 import { InvoicePageHeader } from '@/components/invoice/InvoicePageHeader';
 import { MonthSelect } from '@/components/invoice/MonthSelect';
@@ -57,7 +56,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { isFinanceUser, useAuth } from '@/hooks/use-auth';
-import { useCurrencyPreference } from '@/hooks/useCurrencyPreference';
 import { useFilterState } from '@/hooks/useFilterState';
 import { getCurrentMonthInputValue } from '@/lib/dateHelpers';
 import { getErrorMessage } from '@/lib/getErrorMessage';
@@ -483,6 +481,7 @@ export function MonthlyRevenueMatrixReport({
   description,
   reportVariant = 'project-total-revenue',
 }) {
+  const selectedCurrency = 'USD';
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -490,7 +489,6 @@ export function MonthlyRevenueMatrixReport({
   const initialFilters = useMemo(() => buildInitialFilters(), []);
   const { filters, setFilter, replaceFilters } = useFilterState(initialFilters);
   const [appliedFilters, setAppliedFilters] = useState(initialFilters);
-  const [selectedCurrency, setSelectedCurrency] = useCurrencyPreference('USD');
   const [detailRowKey, setDetailRowKey] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
@@ -1057,7 +1055,6 @@ export function MonthlyRevenueMatrixReport({
         backLabel={t('common.backToReports')}
         actions={
           <div className="flex flex-wrap items-center gap-3">
-            <CurrencySelector value={selectedCurrency} onChange={setSelectedCurrency} />
             <CsvExportButton
               data={csvData}
               filename={`${mode}_monthly_revenue_matrix_report.csv`}
