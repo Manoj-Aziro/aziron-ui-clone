@@ -444,19 +444,37 @@ export function AgentChatSidebar({
       e.preventDefault();
       const startY = e.clientY;
       const startExtra = editorExtraHeight;
-      // The editor (chat input) can grow to at most 50% of the chat section height.
-      // File previews and other fixed footer content do NOT eat into this budget —
-      // their presence is handled separately by clamping editorExtraHeight on file changes.
-      const maxExtra = Math.max(
-        0,
-        (chatSectionRef.current?.clientHeight ?? 0) * 0.5 - MIN_EDITOR_HEIGHT
-      );
+
+      // Capture initial non-editor footer height at drag start
+      let initialNonEditorHeight = 0;
+      if (footerWrapperRef.current) {
+        const initialFooterHeight = footerWrapperRef.current.clientHeight;
+        initialNonEditorHeight = initialFooterHeight - (MIN_EDITOR_HEIGHT + startExtra);
+      }
+
       setIsResizing(true);
 
       const onMouseMove = (evt) => {
         // Dragging upward (negative clientY delta) increases the editor height
         const delta = startY - evt.clientY;
-        setEditorExtraHeight(Math.min(maxExtra, Math.max(0, startExtra + delta)));
+        const newExtra = Math.max(0, startExtra + delta);
+
+        // Calculate maximum allowed extra height considering other footer content
+        if (!chatSectionRef.current) {
+          setEditorExtraHeight(newExtra);
+          return;
+        }
+
+        const chatHeight = chatSectionRef.current.clientHeight;
+
+        // Total footer (non-editor content + editor) must not exceed 50% of chat section height
+        // Use the captured initial non-editor height to avoid flickering from stale measurements
+        const maxAllowedExtra = Math.max(
+          0,
+          chatHeight * 0.5 - initialNonEditorHeight - MIN_EDITOR_HEIGHT
+        );
+
+        setEditorExtraHeight(Math.min(newExtra, maxAllowedExtra));
       };
 
       const onMouseUp = () => {
