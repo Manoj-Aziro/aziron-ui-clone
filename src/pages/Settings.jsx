@@ -14,6 +14,7 @@ import AccountSection from '@/components/setting/AccountSection';
 import AppearanceSection from '@/components/setting/AppearanceSection';
 import SettingsTabList from '@/components/setting/SettingsTabList';
 import KeySection from '@/components/setting/api-key/KeySection';
+import NotificationSection from '@/components/setting/NotificationSection';
 import { useAuthUser } from '@/hooks/use-auth';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { fetchUserProfile } from '@/services/userService';
@@ -106,6 +107,10 @@ export default function Settings() {
 
     if (tabValue === 'appearance') {
       return <AppearanceSection />;
+    }
+
+    if (tabValue === 'notification') {
+      return <NotificationSection />;
     }
 
     if (tabValue === 'api-keys') {

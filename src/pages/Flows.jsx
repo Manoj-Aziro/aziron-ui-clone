@@ -477,8 +477,19 @@ function Flows() {
 
   const handleOpenFlow = useCallback(
     (flow) => {
+      const flowSummary = flow
+        ? {
+            id: flow.id,
+            name: flow.name,
+            description: flow.description,
+            latest_version: flow.latest_version,
+            latestVersion: flow.latestVersion,
+            version: flow.version,
+          }
+        : null;
+
       navigate(`/flows/${flow.id}`, {
-        state: { flowData: flow },
+        state: { flowData: flowSummary },
       });
     },
     [navigate]

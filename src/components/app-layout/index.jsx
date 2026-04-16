@@ -15,6 +15,7 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 
 import { SidebarLeft } from '@/components/sidebar-left';
 import KnowledgeHubInitial from '@/components/knowledge-hub/KnowledgeHub';
+import { AppNotifications } from '@/components/notification';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { useBreadcrumbs } from '@/hooks/useBreadcrumbs';
@@ -97,7 +98,6 @@ export function AppLayout({ children }) {
   const [headerRightContent, setHeaderRightContent] = useState(null);
   const [breadcrumbOverride, setBreadcrumbOverride] = useState(null);
   const [hideAppHeader, setHideAppHeader] = useState(false);
-
   const openCreateAgentDialog = useCallback(() => {
     navigate({ pathname: '/create-agent', search: `?back=${location.pathname}` });
   }, [location.pathname, navigate]);
@@ -272,6 +272,9 @@ export function AppLayout({ children }) {
                       )}
                     </div>
                   )}
+                  <div className="flex items-center gap-2">
+                    <AppNotifications />
+                  </div>
                 </header>
               </div>
               <div className="flex flex-1 min-h-0 flex-col overflow-hidden">

@@ -1,4 +1,4 @@
-import apiClient from '@/lib/apiClient';
+import apiClient, { authFetch, getValidAccessToken } from '@/lib/apiClient';
 import { joinBackendUrl } from '@/lib/backendUrl';
 import { API_ENDPOINTS } from '@/constants';
 import { mergeStreamText } from '@/utils/mergeStreamText';
@@ -46,15 +46,17 @@ const toErrorMessage = (status, responseText) => {
 };
 
 const postMessageWithStreaming = async ({ payload, token, signal, onChunk }) => {
-  if (!token) {
+  const authToken = token || (await getValidAccessToken());
+
+  if (!authToken) {
     throw new Error('Missing authentication token');
   }
 
-  const response = await fetch(createSearchUrl(), {
+  const response = await authFetch(createSearchUrl(), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${authToken}`,
     },
     body: JSON.stringify(payload),
     signal,
