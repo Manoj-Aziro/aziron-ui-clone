@@ -412,6 +412,9 @@ export function AgentChatSidebar({
   const [uploadError, setUploadError] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const [editorExtraHeight, setEditorExtraHeight] = useState(0);
+  const [isResizing, setIsResizing] = useState(false);
+  const chatSectionRef = useRef(null);
+  const footerWrapperRef = useRef(null);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [conversationHistory, setConversationHistory] = useState({
     items: [],
@@ -441,14 +444,23 @@ export function AgentChatSidebar({
       e.preventDefault();
       const startY = e.clientY;
       const startExtra = editorExtraHeight;
+      // The editor (chat input) can grow to at most 50% of the chat section height.
+      // File previews and other fixed footer content do NOT eat into this budget —
+      // their presence is handled separately by clamping editorExtraHeight on file changes.
+      const maxExtra = Math.max(
+        0,
+        (chatSectionRef.current?.clientHeight ?? 0) * 0.5 - MIN_EDITOR_HEIGHT
+      );
+      setIsResizing(true);
 
       const onMouseMove = (evt) => {
         // Dragging upward (negative clientY delta) increases the editor height
         const delta = startY - evt.clientY;
-        setEditorExtraHeight(Math.max(0, startExtra + delta));
+        setEditorExtraHeight(Math.min(maxExtra, Math.max(0, startExtra + delta)));
       };
 
       const onMouseUp = () => {
+        setIsResizing(false);
         document.removeEventListener('mousemove', onMouseMove);
         document.removeEventListener('mouseup', onMouseUp);
       };
@@ -749,11 +761,31 @@ export function AgentChatSidebar({
     };
   }, []);
 
-  // Reset editor extra height when all files are removed
+  // Keep total footer height within 50% of the chat section when file content changes.
+  // When all files are removed: reset editor to default 2-line height.
+  // When files are added while editor is resized: shrink the editor so that
+  //   nonEditorContent + editor ≤ chatSectionHeight × 0.5
+  // The rAF defers the DOM read until after the new file previews are painted.
   useEffect(() => {
     if (uploadedFiles.length === 0) {
       setEditorExtraHeight(0);
+      return;
     }
+
+    const id = window.requestAnimationFrame(() => {
+      if (!footerWrapperRef.current || !chatSectionRef.current) return;
+      const chatHeight = chatSectionRef.current.clientHeight;
+      const footerHeight = footerWrapperRef.current.clientHeight;
+
+      setEditorExtraHeight((prevExtra) => {
+        // Derive non-editor height from the live DOM measurement
+        const nonEditorHeight = footerHeight - (MIN_EDITOR_HEIGHT + prevExtra);
+        const maxAllowedExtra = Math.max(0, chatHeight * 0.5 - nonEditorHeight - MIN_EDITOR_HEIGHT);
+        return Math.min(prevExtra, maxAllowedExtra);
+      });
+    });
+
+    return () => window.cancelAnimationFrame(id);
   }, [uploadedFiles.length]);
 
   // Cleanup preview URLs when component unmounts
@@ -1474,7 +1506,7 @@ export function AgentChatSidebar({
           >
             <div className="flex h-full [container-type:size] [container-style:height]">
               <div className={cn(classes.contentWrapper, 'h-[100cqh] flex-1 min-w-0')}>
-                <div className={cn(classes.chatSection)}>
+                <div ref={chatSectionRef} className={cn(classes.chatSection)}>
                   {/* Messages area — flex-1 takes all remaining vertical space */}
                   <div className="relative flex-1 min-h-0 flex justify-center items-center flex-col w-full">
                     {/* <VoiceOverlay */}
@@ -1668,16 +1700,45 @@ export function AgentChatSidebar({
                     )}
                   </div>
 
-                  {/* Drag handle — dragging up grows the editor; dragging down shrinks it */}
+                  {/* Drag handle — dragging up grows the editor; dragging down shrinks it back */}
                   <div
-                    className="h-1.5 w-full shrink-0 cursor-ns-resize flex items-center justify-center group select-none"
+                    role="separator"
+                    aria-label="Drag to resize chat input"
+                    aria-orientation="horizontal"
+                    className={cn(
+                      'relative h-5 w-full shrink-0 cursor-ns-resize select-none flex items-center justify-center group',
+                      isResizing && 'z-10'
+                    )}
                     onMouseDown={handleResizeStart}
                   >
-                    <div className="w-8 h-0.5 rounded-full bg-border/40 group-hover:bg-border transition-colors duration-150" />
+                    {/* Full-width rule — subtle at rest, prominent while dragging */}
+                    <div
+                      className={cn(
+                        'absolute inset-x-0 h-px transition-colors duration-150',
+                        isResizing ? 'bg-primary/60' : 'bg-border/40 group-hover:bg-border/70'
+                      )}
+                    />
+                    {/* Centered grip dots — appear on hover / drag */}
+                    <div
+                      className={cn(
+                        'relative flex items-center gap-[3px] bg-background px-2 transition-opacity duration-150',
+                        isResizing ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                      )}
+                    >
+                      {[0, 1, 2, 3, 4].map((i) => (
+                        <div
+                          key={i}
+                          className={cn(
+                            'w-[3px] h-[3px] rounded-full transition-colors duration-150',
+                            isResizing ? 'bg-primary' : 'bg-muted-foreground/60'
+                          )}
+                        />
+                      ))}
+                    </div>
                   </div>
 
                   {/* Footer — shrinks to fit its content (file previews + KB + editor + buttons) */}
-                  <div className="shrink-0 px-2 overflow-hidden">
+                  <div ref={footerWrapperRef} className="shrink-0 pb-0.25 px-2 overflow-hidden">
                     {/* Upload error message */}
                     <SidebarFooter
                       className={cn(
