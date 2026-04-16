@@ -1,8 +1,17 @@
 import { sanitizeFileName } from '@/utils';
 
-import { DEFAULT_DOCUMENT_NAME, DEFAULT_DOCUMENT_TYPE, PREVIEW_VIEW_TYPE } from './shared';
+import {
+  DEFAULT_DOCUMENT_NAME,
+  DEFAULT_DOCUMENT_TYPE,
+  PREVIEW_VIEW_TYPE,
+} from '@/constants/agents-constants';
 
-const tryParseJson = (value) => {
+/**
+ * Safely parses JSON string without throwing errors.
+ * @param {string} text - JSON string to parse
+ * @returns {Object|null} Parsed object or null if invalid
+ */
+export const tryParseJson = (value) => {
   if (typeof value !== 'string') return null;
   try {
     return JSON.parse(value);

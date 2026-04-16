@@ -135,7 +135,7 @@ export function FileUploadPreview({
         multiple
       />
 
-      {/* Validation error display - always show errors even when hidePreview is true */}
+      {/* Validation error display - only show when hidePreview is false */}
       {validationError && !hidePreview && (
         <div className={`absolute bottom-full left-0 right-0 mb-2 px-2 ${className}`}>
           <div className="flex items-center gap-2 rounded-lg border border-destructive bg-destructive/10 p-2">

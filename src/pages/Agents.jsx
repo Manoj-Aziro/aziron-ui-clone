@@ -23,7 +23,7 @@ import { ResizableLayout } from '@/layouts/resize-layout';
 import { useAppDispatch } from '@/hooks/useRedux';
 import { resolveHistorySelection } from '@/lib/conv-hist-utils';
 import { cn } from '@/lib/utils';
-import { setAgentConversationHistory } from '@/redux/slices/chatSlice';
+import { setAgentConversationHistory } from '@/redux/slices/agentChatSlice';
 import { getAgents } from '@/services/apiService';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { useSuspenseQuery } from '@tanstack/react-query';

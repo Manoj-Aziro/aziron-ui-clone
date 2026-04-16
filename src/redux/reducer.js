@@ -2,7 +2,8 @@ import { combineReducers } from '@reduxjs/toolkit';
 
 import authReducer from './slices/authSlice';
 import counterReducer from './slices/counterSlice';
-import chatReducer from './slices/chatSlice';
+import agentChatReducer from './slices/agentChatSlice';
+import flowChatReducer from './slices/flowChatSlice';
 import dashboardChatReducer from './slices/dashboardChatSlice';
 import documentViewerReducer from './slices/documentViewerSlice';
 import kHubReducer from './slices/kHubSlice';
@@ -21,7 +22,8 @@ import notificationReducer from './slices/notificationSlice';
 const rootReducer = combineReducers({
   auth: authReducer,
   counter: counterReducer,
-  chat: chatReducer,
+  agentChat: agentChatReducer,
+  flowChat: flowChatReducer,
   dashboardChat: dashboardChatReducer,
   documentViewer: documentViewerReducer,
   kHub: kHubReducer,

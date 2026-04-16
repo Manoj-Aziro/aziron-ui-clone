@@ -4,7 +4,7 @@ import reducer, {
   addExecutionConversationMessage,
   setFlowExecutionSnapshot,
   syncFlowApprovalFromNotification,
-} from '../chatSlice';
+} from '../flowChatSlice';
 
 const agentId = 'flow-123';
 const executionId = 'exec-9';
@@ -70,12 +70,12 @@ describe('chatSlice notification approval sync', () => {
       })
     );
 
-    expect(nextState.agentChats[agentId].flowExecution.awaitingApproval).toBeNull();
-    expect(nextState.agentChats[agentId].flowExecution.nodeStatuses[approvalNodeId]).toBe(
+    expect(nextState.chats[agentId].flowExecution.awaitingApproval).toBeNull();
+    expect(nextState.chats[agentId].flowExecution.nodeStatuses[approvalNodeId]).toBe(
       'Completed'
     );
-    expect(nextState.agentChats[agentId].flowExecution.approvalActionPending).toBeNull();
-    expect(nextState.agentChats[agentId].status).toBe('loading');
+    expect(nextState.chats[agentId].flowExecution.approvalActionPending).toBeNull();
+    expect(nextState.chats[agentId].status).toBe('loading');
   });
 
   it('ignores stale replayed input_required messages after notification approval but accepts new ones', () => {

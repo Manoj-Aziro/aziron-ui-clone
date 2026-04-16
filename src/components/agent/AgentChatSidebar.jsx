@@ -36,20 +36,12 @@ import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useResizableLayout } from '@/hooks/use-resizable-layout';
 import { useVaults } from '@/hooks/useVaults';
-import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { useSelector } from 'react-redux';
+import { useAppDispatch } from '@/hooks/useRedux';
+import { useChatState } from '@/hooks/useChatState';
 import { cn } from '@/lib/utils';
-import {
-  resetChat,
-  resumeFlowExecution,
-  sendAgentMessage,
-  setAgentConversationHistory,
-  setCurrentQuery,
-  uploadAgentFiles,
-  clearUploadedFiles,
-  removeUploadedFile,
-  checkFilesStatus,
-  convertFilesToBase64,
-} from '@/redux/slices/chatSlice';
+import { resumeFlowExecution } from '@/redux/slices/flowChatSlice';
+import { uploadAgentFiles, checkFilesStatus } from '@/redux/thunks/fileThunk';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import { getConversationDetail, getConversationHistory } from '@/services/apiService';
 import { validateFile } from '@/utils';
@@ -75,6 +67,10 @@ import LoadingMessage from '../LoadingMessage';
 import { useAgentSidebar, useHeaderActions } from '../app-layout';
 import { useTranslation } from 'react-i18next';
 import VoiceOrbImp from '../voice/VoiceOrbImp';
+
+import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
+import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
+import { convertFilesToBase64 } from '@/redux/thunks/fileThunk';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -361,10 +357,8 @@ export function AgentChatSidebar({
     agent?.flowChatMode === 'create' &&
     Boolean(executeAgent?.id);
   const activeConversationAgent = activeTab === 'execute' && showExecuteTab ? executeAgent : agent;
-  const chatState = useAppSelector((state) =>
-    activeConversationAgent ? state.chat.agentChats[activeConversationAgent.id] : undefined
-  );
-  const authenticatedUserId = useAppSelector(
+  const { chatState, actions } = useChatState(activeConversationAgent);
+  const authenticatedUserId = useSelector(
     (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
   );
   const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
@@ -426,6 +420,7 @@ export function AgentChatSidebar({
 
   const [voicePanelOpen, setVoicePanelOpen] = useState(false);
   const voice = useVoiceConversation(activeConversationAgent?.id, activeConversationAgent);
+  const prevVoiceActiveRef = useRef(false);
 
   const quickPrompts = useMemo(
     () =>
@@ -517,6 +512,16 @@ export function AgentChatSidebar({
       toast.error(voice.error);
     }
   }, [voice?.error]);
+
+  // Auto-close voice panel when voice session is deactivated (not during initial activation)
+  useEffect(() => {
+    // Only close panel if voice was previously active and now becomes inactive
+    if (prevVoiceActiveRef.current && !voice.isActive && voicePanelOpen) {
+      setVoicePanelOpen(false);
+    }
+    // Track previous active state
+    prevVoiceActiveRef.current = voice.isActive;
+  }, [voice.isActive, voicePanelOpen]);
 
   useEffect(() => {
     if (activeTab === 'execute' && !showExecuteTab && typeof onActiveTabChange === 'function') {
@@ -612,6 +617,8 @@ export function AgentChatSidebar({
   useEffect(() => {
     setHistoryLoadingId(null);
     setHistoryError(null);
+    // Clear upload errors when switching agents
+    setUploadError(null);
   }, [activeConversationAgent?.id, authenticatedUserId]);
 
   // Fetch top conversation history for selected agent
@@ -895,7 +902,11 @@ export function AgentChatSidebar({
         // Extract actual File objects from wrapped file objects
         const filesToUpload = result.validFiles.map((fileObj) => fileObj.file);
         const uploadResult = await dispatch(
-          uploadAgentFiles({ agentId: activeConversationAgent.id, files: filesToUpload })
+          uploadAgentFiles({
+            agentId: activeConversationAgent.id,
+            files: filesToUpload,
+            agent: activeConversationAgent,
+          })
         ).unwrap();
 
         // Check upload results for errors
@@ -915,7 +926,8 @@ export function AgentChatSidebar({
           toast.warning(`${successFiles.length} file(s) uploaded, ${errorFiles.length} failed`);
           setUploadError(`${errorFiles.length} file(s) failed to upload`);
         } else {
-          // All files succeeded
+          // All files succeeded - clear any previous errors
+          setUploadError(null);
           toast.success(`${successFiles.length} file(s) uploaded successfully`);
         }
       } catch (error) {
@@ -945,7 +957,7 @@ export function AgentChatSidebar({
       const content = message.data || message.content || '';
 
       // Paste the content into the input as a new message
-      dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: content }));
+      actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: content });
 
       // Focus the editor after a short delay to ensure the content is set
       setTimeout(() => {
@@ -954,7 +966,7 @@ export function AgentChatSidebar({
         }
       }, 50);
     },
-    [activeConversationAgent?.id, dispatch, textareaRef]
+    [activeConversationAgent?.id, actions, textareaRef]
   );
 
   const handleRetryMessage = useCallback(
@@ -1003,8 +1015,11 @@ export function AgentChatSidebar({
             : null;
 
           // Send the previous user message as a new message with files if they existed
+          const sendMessageThunk = activeConversationAgent?.isFlow
+            ? sendFlowMessage
+            : sendAgentMessage;
           const request = dispatch(
-            sendAgentMessage({
+            sendMessageThunk({
               agentId: activeConversationAgent.id,
               message: content,
               agent: activeConversationAgent,
@@ -1054,7 +1069,7 @@ export function AgentChatSidebar({
       return;
     }
 
-    dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: '' }));
+    actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
     resumeAutoScroll();
 
     const request = dispatch(
@@ -1114,11 +1129,17 @@ export function AgentChatSidebar({
 
         // Verify file status with API
         const statusResult = await dispatch(
-          checkFilesStatus({ agentId: activeConversationAgent.id, fileMetadataIds })
+          checkFilesStatus({
+            agentId: activeConversationAgent.id,
+            fileMetadataIds,
+            agent: activeConversationAgent,
+          })
         ).unwrap();
 
-        // Check if all files are completed
-        const allCompleted = statusResult.statusResults.every((s) => s.status === 'completed');
+        // Accept 'completed' or 'uploaded' — some backends mark files ready as 'uploaded'
+        const allCompleted = statusResult.statusResults.every(
+          (s) => s.status === 'completed' || s.status === 'uploaded'
+        );
 
         if (!allCompleted) {
           toast.error('Files are still processing. Please wait.');
@@ -1134,9 +1155,12 @@ export function AgentChatSidebar({
 
         // Send message with converted file attachments
         resumeAutoScroll();
-        dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: '' }));
+        actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
+        const sendMessageThunk = activeConversationAgent?.isFlow
+          ? sendFlowMessage
+          : sendAgentMessage;
         const request = dispatch(
-          sendAgentMessage({
+          sendMessageThunk({
             agentId: activeConversationAgent.id,
             message: trimmed,
             agent: activeConversationAgent,
@@ -1149,12 +1173,13 @@ export function AgentChatSidebar({
         activeRequestRef.current = request;
 
         // Clear uploaded files after sending, but preserve registry for abort recovery
-        dispatch(
-          clearUploadedFiles({
-            agentId: activeConversationAgent.id,
-            preserveRegistry: true,
-          })
-        );
+        actions.clearUploadedFiles({
+          agentId: activeConversationAgent.id,
+          preserveRegistry: true,
+        });
+
+        // Clear any upload errors after successful send
+        setUploadError(null);
       } catch {
         toast.error('Failed to verify file status. Please try again.');
         return;
@@ -1162,9 +1187,10 @@ export function AgentChatSidebar({
     } else {
       // No files - simple text message
       resumeAutoScroll();
-      dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: '' }));
+      actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
+      const sendMessageThunk = activeConversationAgent?.isFlow ? sendFlowMessage : sendAgentMessage;
       const request = dispatch(
-        sendAgentMessage({
+        sendMessageThunk({
           agentId: activeConversationAgent.id,
           message: trimmed,
           agent: activeConversationAgent,
@@ -1260,7 +1286,7 @@ export function AgentChatSidebar({
       }
     }
 
-    dispatch(setCurrentQuery({ agentId: activeConversationAgent.id, query: promptText }));
+    actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: promptText });
   };
 
   const handleHistorySelect = async (historyItem) => {
@@ -1281,13 +1307,11 @@ export function AgentChatSidebar({
         throw new Error('Conversation not available for this agent.');
       }
       const normalizedMessages = normalizeConversationMessages(conversationData);
-      dispatch(
-        setAgentConversationHistory({
-          agentId: activeConversationAgent.id,
-          messages: normalizedMessages,
-          conversationId: conversationData.id,
-        })
-      );
+      actions.setAgentConversationHistory({
+        agentId: activeConversationAgent.id,
+        messages: normalizedMessages,
+        conversationId: conversationData.id,
+      });
       resumeAutoScroll();
       setIsHistoryOpen(false);
       textareaRef.current?.focus();
@@ -1304,7 +1328,7 @@ export function AgentChatSidebar({
       return;
     }
     resumeAutoScroll();
-    dispatch(resetChat({ agentId: activeConversationAgent.id }));
+    actions.resetChat({ agentId: activeConversationAgent.id });
     revokeBlobUrls(selectedFiles);
     setSelectedFiles([]);
     setPreviewData(null);
@@ -1332,7 +1356,11 @@ export function AgentChatSidebar({
     // NEW STRATEGY: Upload file immediately
     try {
       const result = await dispatch(
-        uploadAgentFiles({ agentId: activeConversationAgent.id, files: [file] })
+        uploadAgentFiles({
+          agentId: activeConversationAgent.id,
+          files: [file],
+          agent: activeConversationAgent,
+        })
       ).unwrap();
 
       // Check if the uploaded file has error status
@@ -1342,7 +1370,8 @@ export function AgentChatSidebar({
         setUploadError(errorMsg);
         toast.error(`Upload failed: ${errorMsg}`);
       } else {
-        // File uploaded successfully
+        // File uploaded successfully - clear any previous errors
+        setUploadError(null);
         toast.success(`${file.name} uploaded successfully`);
       }
     } catch (error) {
@@ -1363,7 +1392,10 @@ export function AgentChatSidebar({
   const handleFileRemove = (fileId) => {
     // Remove uploaded file from Redux state
     // The useEffect will automatically reset panel size when uploadedFiles.length becomes 0
-    dispatch(removeUploadedFile({ agentId: activeConversationAgent.id, fileId }));
+    actions.removeUploadedFile({ agentId: activeConversationAgent.id, fileId });
+
+    // Clear upload error when removing files
+    setUploadError(null);
   };
 
   const handleDocumentDownload = async (documentData) => {
@@ -1777,11 +1809,9 @@ export function AgentChatSidebar({
                                       variant="ghost"
                                       size="sm"
                                       onClick={() => {
-                                        dispatch(
-                                          clearUploadedFiles({
-                                            agentId: activeConversationAgent.id,
-                                          })
-                                        );
+                                        actions.clearUploadedFiles({
+                                          agentId: activeConversationAgent.id,
+                                        });
                                         setEditorExtraHeight(0);
                                         setKbEnabled(false);
                                         setSelectedKbFileIds(new Set());
@@ -1844,12 +1874,10 @@ export function AgentChatSidebar({
                                 ref={textareaRef}
                                 value={message}
                                 onChange={(event) => {
-                                  dispatch(
-                                    setCurrentQuery({
-                                      agentId: activeConversationAgent.id,
-                                      query: event.target.value,
-                                    })
-                                  );
+                                  actions.setCurrentQuery({
+                                    agentId: activeConversationAgent.id,
+                                    query: event.target.value,
+                                  });
                                 }}
                                 onKeyDown={handleKeyDown}
                                 placeholder={
@@ -2013,13 +2041,16 @@ export function AgentChatSidebar({
                       </Activity>
 
                       <Activity mode={voicePanelOpen && voice.isActive ? 'visible' : 'hidden'}>
-                        <VoiceOrbImp
-                          voiceState={voice.isActive}
-                          stopVoiceInput={handleVoiceToggle}
-                          isVoiceListening={voice.isListening}
-                          isVoiceSpeaking={voice.isSpeaking}
-                          voiceTranscript={voice.transcript}
-                        />
+                        <div className="flex items-center justify-center h-full max-h-full overflow-hidden py-2">
+                          <VoiceOrbImp
+                            voiceState={voice.isActive}
+                            stopVoiceInput={handleVoiceToggle}
+                            isVoiceListening={voice.isListening}
+                            isVoiceSpeaking={voice.isSpeaking}
+                            voiceTranscript={voice.transcript}
+                            voiceInterimTranscript={voice.interimTranscript}
+                          />
+                        </div>
                       </Activity>
                       {/* Drag and drop overlay */}
                       {isDragging && (

@@ -2,7 +2,7 @@ import { getAgents, getConversationDetail, getConversationHistory } from '@/serv
 import { queryClient } from './queryUtils';
 import { toast } from 'sonner';
 import { sortTopFiveConversations } from '@/components/agent/utils';
-import { setAgentConversationHistory } from '@/redux/slices/chatSlice';
+import { setAgentConversationHistory } from '@/redux/slices/agentChatSlice';
 import { normalizeConversationMessages } from '@/utils/conversation-util';
 
 export async function resolveHistorySelection(historyItem) {

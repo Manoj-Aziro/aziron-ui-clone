@@ -4,7 +4,7 @@ import reducer, {
   recordFlowExecutionEvent,
   resumeFlowExecution,
   setFlowExecutionSnapshot,
-} from '../chatSlice';
+} from '../flowChatSlice';
 
 const agentId = 'flow-123';
 const executionId = 'exec-9';
@@ -149,7 +149,7 @@ describe('chatSlice resume flow execution', () => {
       )
     );
 
-    expect(nextState.agentChats[agentId].flowExecution).toMatchObject({
+    expect(nextState.chats[agentId].flowExecution).toMatchObject({
       executionId,
       flowStatus: 'running',
       currentNode: 'request_approval',
@@ -181,7 +181,7 @@ describe('chatSlice resume flow execution', () => {
       )
     );
 
-    expect(state.agentChats[agentId].flowExecution.currentNode).toBe('request_approval');
+    expect(state.chats[agentId].flowExecution.currentNode).toBe('request_approval');
 
     state = reducer(
       state,
@@ -205,7 +205,7 @@ describe('chatSlice resume flow execution', () => {
       })
     );
 
-    expect(state.agentChats[agentId].flowExecution).toMatchObject({
+    expect(state.chats[agentId].flowExecution).toMatchObject({
       currentNode: 'request_approval',
       nodeStatuses: {
         diagnose_pod: 'Completed',
@@ -234,8 +234,8 @@ describe('chatSlice resume flow execution', () => {
       })
     );
 
-    expect(state.agentChats[agentId].flowExecution.currentNode).toBe('restart_pod');
-    expect(state.agentChats[agentId].flowExecution.nodeStatuses.restart_pod).toBe('Idle');
+    expect(state.chats[agentId].flowExecution.currentNode).toBe('restart_pod');
+    expect(state.chats[agentId].flowExecution.nodeStatuses.restart_pod).toBe('Idle');
 
     state = reducer(
       state,
@@ -259,7 +259,7 @@ describe('chatSlice resume flow execution', () => {
       })
     );
 
-    expect(state.agentChats[agentId].flowExecution).toMatchObject({
+    expect(state.chats[agentId].flowExecution).toMatchObject({
       currentNode: 'restart_pod',
       nodeStatuses: {
         diagnose_pod: 'Completed',
@@ -290,7 +290,7 @@ describe('chatSlice resume flow execution', () => {
       )
     );
 
-    expect(nextState.agentChats[agentId].flowExecution).toMatchObject({
+    expect(nextState.chats[agentId].flowExecution).toMatchObject({
       currentNode: 'request_approval',
       nodeStatuses: {
         diagnose_pod: 'Completed',
@@ -345,7 +345,7 @@ describe('chatSlice resume flow execution', () => {
       })
     );
 
-    expect(state.agentChats[agentId].flowExecution.currentNode).toBe('restart_pod');
+    expect(state.chats[agentId].flowExecution.currentNode).toBe('restart_pod');
   });
 
   it('records full resume stream payloads so edge-path reconstruction keeps predecessor data', async () => {

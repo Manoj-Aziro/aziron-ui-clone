@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 import { buildVoiceModeRequestMessage } from '@/lib/live-voice-config';
 import { sendMessage as sendSearchMessage } from '@/services/searchService';
 import { convertVaultMentions } from '@/utils/vault-mentions';
+import { extractErrorMessage, isAbortError } from '@/utils/chat-error-utils';
 
 export const DASHBOARD_CHAT_STORAGE_KEY = 'aziron:dashboard-chat';
 
@@ -312,8 +313,8 @@ const dashboardChatSlice = createSlice({
         const streamingMessageId = payload?.agentMessageId ?? null;
         const aborted = Boolean(meta?.aborted);
         const errorMessage =
-          payload?.error ??
-          action.error?.message ??
+          payload?.error ||
+          action.error?.message ||
           'Unable to reach the assistant. Please try again.';
 
         if (!conversationId) {
@@ -595,16 +596,17 @@ export const sendDashboardMessage = createAsyncThunk(
         },
       };
     } catch (error) {
-      const errorMessage =
-        error?.response?.data?.message ??
-        error?.response?.data?.error ??
-        error?.message ??
-        'Unable to reach the assistant. Please try again.';
-
+      if (isAbortError(error)) {
+        return rejectWithValue({
+          conversationId: id,
+          agentMessageId: assistantMessageId,
+          error: null,
+        });
+      }
       return rejectWithValue({
         conversationId: id,
         agentMessageId: assistantMessageId,
-        error: errorMessage,
+        error: extractErrorMessage(error, 'Unable to reach the assistant. Please try again.'),
       });
     }
   }

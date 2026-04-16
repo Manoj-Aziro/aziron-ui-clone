@@ -179,6 +179,7 @@ const buildInvoiceCsvRow = (invoice, customers, projects) => {
       invoice?.outstanding_amount ?? 0,
       MONEY_INPUT_OPTIONS
     ).toFixed(2),
+    Currency: invoice?.currency || '',
     Aging: getInvoiceAgeDays(invoice) || 0,
     Status: invoice?.status || '',
   };

@@ -21,6 +21,11 @@ const PDF_OPTIONS = {
  * Displays the first page of a PDF file
  */
 export const PdfPreview = memo(function PdfPreview({ file, fileObj }) {
+  // Stable boolean — only true once base64 data has been set; never reverts to false.
+  // Using a primitive prevents the effect from re-running on every fileObj reference
+  // change caused by Redux state spreads (e.g. status: 'processing' → 'completed').
+  const hasBase64Data = Boolean(fileObj?.data);
+
   // If we have base64 data immediately available, start with it and no loading
   const [preview, setPreview] = useState(fileObj?.data || null);
   const [error, setError] = useState(() => !file && !fileObj?.data);
@@ -31,7 +36,7 @@ export const PdfPreview = memo(function PdfPreview({ file, fileObj }) {
 
   useEffect(() => {
     // If we already have base64 data, nothing to do
-    if (fileObj?.data) {
+    if (hasBase64Data) {
       return;
     }
 
@@ -54,7 +59,7 @@ export const PdfPreview = memo(function PdfPreview({ file, fileObj }) {
       setError(true);
       setLoading(false);
     }
-  }, [file, fileObj]);
+  }, [file, hasBase64Data]);
 
   if (loading && !preview) {
     return (
