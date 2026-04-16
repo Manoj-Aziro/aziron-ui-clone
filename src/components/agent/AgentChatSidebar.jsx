@@ -439,6 +439,7 @@ export function AgentChatSidebar({
   const [isQuickPromptsMounted, setIsQuickPromptsMounted] = useState(shouldShowQuickPrompts);
   const [isQuickPromptsVisible, setIsQuickPromptsVisible] = useState(shouldShowQuickPrompts);
   const dragCounterRef = useRef(0);
+
   const handleResizeStart = useCallback(
     (e) => {
       e.preventDefault();
@@ -488,14 +489,17 @@ export function AgentChatSidebar({
     },
     [editorExtraHeight]
   );
+
   const activeRequestRef = useRef(null);
   const kbSectionRef = useRef(null);
   const [kbEnabled, setKbEnabled] = useState(false);
   const [selectedKbFileIds, setSelectedKbFileIds] = useState(new Set());
+
   const handleKbEnabledChange = useCallback((enabled) => {
     setKbEnabled(enabled);
     if (!enabled) setSelectedKbFileIds(new Set());
   }, []);
+
   const autoScrollPausedRef = useRef(false);
   const autoScrollingRef = useRef(false);
   const autoScrollTimeoutRef = useRef(null);
@@ -1724,35 +1728,18 @@ export function AgentChatSidebar({
                     aria-label="Drag to resize chat input"
                     aria-orientation="horizontal"
                     className={cn(
-                      'relative h-5 w-full shrink-0 cursor-ns-resize select-none flex items-center justify-center group',
+                      'relative h-3 w-full shrink-0 -mb-2 cursor-ns-resize select-none flex items-center justify-center group',
                       isResizing && 'z-10'
                     )}
                     onMouseDown={handleResizeStart}
                   >
-                    {/* Full-width rule — subtle at rest, prominent while dragging */}
+                    {/* Full-width border line */}
                     <div
                       className={cn(
                         'absolute inset-x-0 h-px transition-colors duration-150',
-                        isResizing ? 'bg-primary/60' : 'bg-border/40 group-hover:bg-border/70'
+                        'bg-border group-hover:bg-border/80'
                       )}
                     />
-                    {/* Centered grip dots — appear on hover / drag */}
-                    <div
-                      className={cn(
-                        'relative flex items-center gap-[3px] bg-background px-2 transition-opacity duration-150',
-                        isResizing ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                      )}
-                    >
-                      {[0, 1, 2, 3, 4].map((i) => (
-                        <div
-                          key={i}
-                          className={cn(
-                            'w-[3px] h-[3px] rounded-full transition-colors duration-150',
-                            isResizing ? 'bg-primary' : 'bg-muted-foreground/60'
-                          )}
-                        />
-                      ))}
-                    </div>
                   </div>
 
                   {/* Footer — shrinks to fit its content (file previews + KB + editor + buttons) */}
