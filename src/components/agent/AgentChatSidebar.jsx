@@ -312,7 +312,7 @@ const AUTO_SCROLL_GUARD_MS = 400;
 const APPROVAL_CARD_SCROLL_OFFSET_PX = 70;
 const QUICK_PROMPTS_TRANSITION_MS = 180;
 // Fixed 2-line editor height: text-sm (14px) × 1.5 line-height × 2 lines + top/bottom padding (8px each)
-const MIN_EDITOR_HEIGHT = 64;
+const MIN_EDITOR_HEIGHT = 50;
 
 const scrollContainerToChild = ({
   container,
