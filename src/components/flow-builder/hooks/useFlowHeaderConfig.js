@@ -5,6 +5,7 @@ export function useFlowHeaderConfig({
   onHeaderConfigChange,
   flowMetadata,
   setFlowMetadata,
+  isFlowHydrationLoading,
   flowId,
   flowVersionLabel,
   availableVersions,
@@ -54,6 +55,7 @@ export function useFlowHeaderConfig({
 
     onHeaderConfigChange({
       flowName: flowMetadata.name,
+      isFlowHydrationLoading,
       isEditMode: Boolean(flowId),
       flowVersionLabel,
       versions: availableVersions,
@@ -77,6 +79,7 @@ export function useFlowHeaderConfig({
   }, [
     onHeaderConfigChange,
     flowMetadata.name,
+    isFlowHydrationLoading,
     flowId,
     flowVersionLabel,
     availableVersions,

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { getFlow } from '@/services/apiService';
 import { toast } from 'sonner';
 
+import { resolveFlowVersionValue } from '../normalizers';
 import { serializeFlow, loadFlow, unwrapFlowResponse } from '../utils';
 import { LOCAL_STORAGE_KEY } from '../constants';
 
@@ -10,6 +11,7 @@ export function useFlowHydration({
   hasPreloadedFlowData,
   normalizedPreloadedFlowData,
   hydrateFlowData,
+  setIsFlowHydrationLoading,
   setSelectedVersion,
   loadedFlowRawRef,
   shouldUseLocalStorage,
@@ -25,18 +27,21 @@ export function useFlowHydration({
 
     const hydrateOrFetchFlow = async () => {
       if (!flowId) {
+        setIsFlowHydrationLoading(false);
         setSelectedVersion(null);
         loadedFlowRawRef.current = null;
         return;
       }
 
+      setIsFlowHydrationLoading(true);
+
       if (hasPreloadedFlowData) {
-        const preloadVersion =
-          normalizedPreloadedFlowData?.latest_version ??
-          normalizedPreloadedFlowData?.latestVersion ??
-          null;
+        const preloadVersion = resolveFlowVersionValue(normalizedPreloadedFlowData);
 
         hydrateFlowData(normalizedPreloadedFlowData, { selectedVersionOverride: preloadVersion });
+        if (isMounted) {
+          setIsFlowHydrationLoading(false);
+        }
         return;
       }
 
@@ -47,7 +52,7 @@ export function useFlowHydration({
         }
         const flowPayload = unwrapFlowResponse(response?.data ?? response);
         if (flowPayload) {
-          const preloadVersion = flowPayload.latest_version ?? flowPayload.latestVersion ?? null;
+          const preloadVersion = resolveFlowVersionValue(flowPayload);
           hydrateFlowData(flowPayload, {
             showSuccessToast: true,
             selectedVersionOverride: preloadVersion,
@@ -56,6 +61,10 @@ export function useFlowHydration({
       } catch (error) {
         console.error('Failed to fetch flow:', error);
         toast.error('Failed to load flow data');
+      } finally {
+        if (isMounted) {
+          setIsFlowHydrationLoading(false);
+        }
       }
     };
 
@@ -68,6 +77,7 @@ export function useFlowHydration({
     flowId,
     hasPreloadedFlowData,
     hydrateFlowData,
+    setIsFlowHydrationLoading,
     normalizedPreloadedFlowData,
     setSelectedVersion,
     loadedFlowRawRef,

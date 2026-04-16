@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
 
 import { createFlow } from '@/services/apiService';
+import { LoadingScreen } from '@/components/LoadingScreen';
 import { useAppSelector } from '@/hooks/useRedux';
 import { useAgents } from '@/hooks/useAgents';
 import { useDiscoveryTools } from '@/hooks/useDiscoveryTools';
@@ -48,9 +49,11 @@ import {
   useFlowNodeInsertion,
   useFlowHeaderConfig,
 } from './hooks';
+import { resolveFlowVersionValue } from './normalizers';
 
 import './flow-builder.css';
 import { DEFAULT_FLOW, FLOW_INITIAL_FIT_MIN_ZOOM, FLOW_MIN_ZOOM, SNAP_GRID } from './constants';
+import { cn } from '@/lib/utils';
 
 function FlowBuilderCanvas({
   flowId,
@@ -75,6 +78,7 @@ function FlowBuilderCanvas({
   );
   // Debug mode state
   const [isDebugMode, setIsDebugMode] = useState(false);
+  const [isFlowHydrationLoading, setIsFlowHydrationLoading] = useState(Boolean(flowId));
   const [hasHydrated, setHasHydrated] = useState(false);
   const [selectedNode, setSelectedNode] = useState(null);
 
@@ -182,13 +186,7 @@ function FlowBuilderCanvas({
           description: convertedFlow.description || flowData.description || '',
           version: convertedFlow.version || flowData.version || '1.0.0',
         });
-        const effectiveVersion =
-          selectedVersionOverride ??
-          flowData.latest_version ??
-          flowData.latestVersion ??
-          flowData.version_number ??
-          flowData.versionNumber ??
-          null;
+        const effectiveVersion = selectedVersionOverride ?? resolveFlowVersionValue(flowData);
 
         if (
           effectiveVersion !== null &&
@@ -217,6 +215,7 @@ function FlowBuilderCanvas({
     hasPreloadedFlowData,
     normalizedPreloadedFlowData,
     hydrateFlowData,
+    setIsFlowHydrationLoading,
     setSelectedVersion,
     loadedFlowRawRef,
     shouldUseLocalStorage,
@@ -227,6 +226,8 @@ function FlowBuilderCanvas({
     nodes,
     edges,
   });
+
+  const shouldShowEditLoader = Boolean(flowId) && isFlowHydrationLoading;
 
   // Version management hook
   const { availableVersions, isVersionLoading, handleVersionChange, refreshVersions } =
@@ -621,6 +622,7 @@ function FlowBuilderCanvas({
     onHeaderConfigChange,
     flowMetadata,
     setFlowMetadata,
+    isFlowHydrationLoading,
     flowId,
     flowVersionLabel,
     availableVersions,
@@ -644,6 +646,21 @@ function FlowBuilderCanvas({
       }, 0);
     }
   }, [executedNodes, currentExecutingNode]);
+
+  if (shouldShowEditLoader) {
+    return (
+      <div className="flow-builder-shell">
+        <div
+          className={cn(
+            'justify-center',
+            isDarkFlowTheme ? 'flow-builder flow-builder--dark' : 'flow-builder'
+          )}
+        >
+          <LoadingScreen message="Loading flow..." />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flow-builder-shell">

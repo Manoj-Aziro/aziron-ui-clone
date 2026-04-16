@@ -510,7 +510,7 @@ export function SidebarLeft({ data, ...props }) {
                   className={cn(
                     'min-w-[10rem] translate-x-1/3 md:translate-x-4 ',
                     isCollapsed && 'translate-x-0',
-                    'z-30'
+                    'z-50'
                   )}
                 >
                   <DropdownMenuItem onSelect={handleOpenSettings}>
