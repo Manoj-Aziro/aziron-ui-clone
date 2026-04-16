@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 const INSTALL_PROMPT_DISMISS_KEY = 'aziron:pwa-install-dismissed-at';
-const INSTALL_PROMPT_COOLDOWN_MS = 1000 * 60 * 60 * 24 * 7;
+const INSTALL_PROMPT_COOLDOWN_MS = 1000 * 60 * 60 * 24; // 24 hours
 
 const getDismissedAt = () => {
   if (typeof window === 'undefined') {
