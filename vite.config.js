@@ -72,7 +72,6 @@ export default defineConfig(({ mode }) => {
           'aziron-icon-512.png',
           'aziron-icon-32.png',
           'aziron-icon-16.png',
-          'tlogo-192.png',
         ],
         registerType: 'autoUpdate',
         injectRegister: false,
