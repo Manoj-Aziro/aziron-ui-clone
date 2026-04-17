@@ -1,6 +1,8 @@
 import { memo, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { Loader2, RefreshCw } from 'lucide-react';
+import { Loader2, RefreshCw, Logs } from 'lucide-react';
+import emptyHistoryDark from '@/assets/svg/emptyHistoryDark.svg';
+import emptyHistoryLight from '@/assets/svg/emptyHistoryLight.svg';
 
 import {
   Accordion,
@@ -119,20 +121,47 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
 
           <AccordionContent className="flow-builder__execution-history-content">
             {activeView === 'history' ? (
-              <div className="mt-1 min-h-[40vh] max-h-[40vh] overflow-y-auto">
-                <div ref={historyScrollRef} className="overflow-y-auto pr-1 space-y-2">
+              <div className="mt-1 max-h-[30vh] overflow-y-auto">
+                <div ref={historyScrollRef} className="overflow-y-auto space-y-2">
                   {error && <p className="flow-builder__execution-history-error">{error}</p>}
 
                   {isLoading && (
-                    <p className="flow-builder__execution-history-loading">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Loading executions...
+                    <p
+                      className="flow-builder__execution-history-loading flow-builder__execution-history-loading--panel"
+                      role="status"
+                    >
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span className="flow-builder__execution-history-loading-title">
+                        Loading execution history...
+                      </span>
+                      <span className="flow-builder__execution-history-loading-body">
+                        Please wait while we fetch the latest runs for this flow.
+                      </span>
                     </p>
                   )}
 
                   {!isLoading && !hasExecutions && !error && (
-                    <p className="flow-builder__execution-history-empty">
-                      No executions found for this flow.
+                    <p className="flow-builder__execution-history-empty" role="status">
+                      <>
+                        <img
+                          src={emptyHistoryLight}
+                          alt="No execution history"
+                          aria-hidden="true"
+                          className="flow-builder__execution-history-empty-icon dark:hidden"
+                        />
+                        <img
+                          src={emptyHistoryDark}
+                          alt="No execution history"
+                          aria-hidden="true"
+                          className="flow-builder__execution-history-empty-icon hidden dark:block"
+                        />
+                      </>
+                      <span className="flow-builder__execution-history-empty-title">
+                        No execution history yet
+                      </span>
+                      <span className="flow-builder__execution-history-empty-body">
+                        Run this flow once to see execution records and status updates here.
+                      </span>
                     </p>
                   )}
 
@@ -199,17 +228,35 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                 </div>
               </div>
             ) : (
-              <div className="mt-1 min-h-[40vh] max-h-[40vh] overflow-y-auto">
-                <div ref={logsScrollRef} className="overflow-y-auto pr-1 text-xs space-y-1">
+              <div className="mt-1 max-h-[30vh] overflow-y-auto">
+                <div ref={logsScrollRef} className="overflow-y-auto px-1 text-xs space-y-1">
                   {isLoading && (
-                    <p className="flow-builder__execution-history-loading">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Loading executions...
+                    <p
+                      className="flow-builder__execution-history-loading flow-builder__execution-history-loading--panel"
+                      role="status"
+                    >
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span className="flow-builder__execution-history-loading-title">
+                        Loading logs...
+                      </span>
+                      <span className="flow-builder__execution-history-loading-body">
+                        Gathering recent execution events for this flow.
+                      </span>
                     </p>
                   )}
 
                   {!isLoading && !hasExecutions && !error && (
-                    <p className="flow-builder__execution-history-empty">No logs yet.</p>
+                    <p className="flow-builder__execution-history-empty" role="status">
+                      <>
+                        <Logs className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+                      </>
+                      <span className="flow-builder__execution-history-empty-title">
+                        No logs yet
+                      </span>
+                      <span className="flow-builder__execution-history-empty-body">
+                        Run this flow once to see execution events and messages here.
+                      </span>
+                    </p>
                   )}
 
                   {hasLogs
