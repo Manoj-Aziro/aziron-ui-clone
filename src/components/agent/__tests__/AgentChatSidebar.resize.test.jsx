@@ -57,8 +57,10 @@ vi.mock('@/hooks/use-resizable-layout', () => ({
   useResizableLayout: () => ({
     leftRef: { current: null },
     rightRef: { current: null },
+    setLeftRef: vi.fn(),
+    setRightRef: vi.fn(),
+    onToggle: vi.fn(),
     isFullWidth: false,
-    toggleFullWidth: vi.fn(),
     closePan: vi.fn(),
     setPreview: vi.fn(),
   }),

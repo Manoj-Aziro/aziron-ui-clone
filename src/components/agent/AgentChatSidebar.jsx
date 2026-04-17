@@ -1775,7 +1775,7 @@ export function AgentChatSidebar({
                   </div>
 
                   {/* Footer — shrinks to fit its content (file previews + KB + editor + buttons) */}
-                  <div ref={footerWrapperRef} className="shrink-0 pb-0.25 px-2 overflow-hidden">
+                  <div ref={footerWrapperRef} className="shrink-0 px-2 overflow-hidden">
                     {/* Upload error message */}
                     <SidebarFooter
                       className={cn(
@@ -1812,6 +1812,7 @@ export function AgentChatSidebar({
                                         actions.clearUploadedFiles({
                                           agentId: activeConversationAgent.id,
                                         });
+                                        setUploadError(null);
                                         setEditorExtraHeight(0);
                                         setKbEnabled(false);
                                         setSelectedKbFileIds(new Set());
