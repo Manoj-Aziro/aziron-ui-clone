@@ -6,6 +6,7 @@ import { Streamdown } from 'streamdown';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
+import { cn } from '@/lib/utils';
 
 // Local imports
 import { VITAL_EVENTS_GROUPS } from '../../constants';
@@ -130,6 +131,55 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
   );
 }
 
+const JSON_LINE_THRESHOLD = 5;
+
+function CollapsibleCodeBlock({ content, shikiTheme }) {
+  const lineCount = content.split('\n').length;
+  const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
+  const [expanded, setExpanded] = useState(false);
+
+  if (!isCollapsible) {
+    return (
+      <Streamdown
+        plugins={{ code }}
+        shikiTheme={shikiTheme}
+        className="prose prose-sm max-w-none dark:prose-invert text-[11px]"
+      >
+        {content}
+      </Streamdown>
+    );
+  }
+
+  return (
+    <div>
+      <button
+        onClick={() => setExpanded((v) => !v)}
+        className="flex items-center justify-between w-full px-3 py-1.5 border-b border-border text-[10px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
+      >
+        <span>{expanded ? 'Show less' : `Show all ${lineCount} lines`}</span>
+        <ChevronDown
+          size={12}
+          className={cn('transition-transform duration-200', expanded && 'rotate-180')}
+        />
+      </button>
+      {expanded && (
+        <Streamdown
+          plugins={{ code }}
+          shikiTheme={shikiTheme}
+          className="prose prose-sm max-w-none dark:prose-invert text-[11px]"
+        >
+          {content}
+        </Streamdown>
+      )}
+    </div>
+  );
+}
+
+CollapsibleCodeBlock.propTypes = {
+  content: PropTypes.string.isRequired,
+  shikiTheme: PropTypes.array.isRequired,
+};
+
 /* ── TOOL_CALL block ──────────────────────────────────────────────────────── */
 function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
   const { resolvedTheme } = useTheme();
@@ -247,13 +297,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                         </span>
                       </div>
                       <div className="bg-muted min-w-0 overflow-x-auto">
-                        <Streamdown
-                          plugins={{ code }}
-                          shikiTheme={shikiTheme}
-                          className="prose prose-sm max-w-none dark:prose-invert text-[11px]"
-                        >
-                          {step.content}
-                        </Streamdown>
+                        <CollapsibleCodeBlock content={step.content} shikiTheme={shikiTheme} />
                       </div>
                     </div>
                   )}
