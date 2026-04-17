@@ -434,6 +434,19 @@ export function AgentChatSidebar({
   const [isQuickPromptsMounted, setIsQuickPromptsMounted] = useState(shouldShowQuickPrompts);
   const [isQuickPromptsVisible, setIsQuickPromptsVisible] = useState(shouldShowQuickPrompts);
   const dragCounterRef = useRef(0);
+  // Holds the active drag listeners so the unmount cleanup can remove them
+  const dragListenersRef = useRef(null);
+
+  // Remove any in-flight drag listeners when the component unmounts mid-drag
+  useEffect(() => {
+    return () => {
+      if (dragListenersRef.current) {
+        document.removeEventListener('mousemove', dragListenersRef.current.onMouseMove);
+        document.removeEventListener('mouseup', dragListenersRef.current.onMouseUp);
+        dragListenersRef.current = null;
+      }
+    };
+  }, []);
 
   const handleResizeStart = useCallback(
     (e) => {
@@ -477,8 +490,10 @@ export function AgentChatSidebar({
         setIsResizing(false);
         document.removeEventListener('mousemove', onMouseMove);
         document.removeEventListener('mouseup', onMouseUp);
+        dragListenersRef.current = null;
       };
 
+      dragListenersRef.current = { onMouseMove, onMouseUp };
       document.addEventListener('mousemove', onMouseMove);
       document.addEventListener('mouseup', onMouseUp);
     },
