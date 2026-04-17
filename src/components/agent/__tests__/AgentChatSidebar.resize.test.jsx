@@ -441,10 +441,10 @@ describe('AgentChatSidebar - Resize Functionality', () => {
         </Provider>
       );
 
-      // The useEffect should trigger and reset height
+      // File preview section must disappear when all files are removed
       await waitFor(() => {
-        // Verify the effect runs (indirectly through no error)
-        expect(true).toBe(true);
+        expect(screen.queryByText(/clear all/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/1 file/i)).not.toBeInTheDocument();
       });
     });
 
