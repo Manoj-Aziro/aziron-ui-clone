@@ -805,31 +805,34 @@ export function AgentChatSidebar({
     };
   }, []);
 
-  // Keep total footer height within 50% of the chat section when file content changes.
-  // When all files are removed: reset editor to default 2-line height.
-  // When files are added while editor is resized: shrink the editor so that
-  //   nonEditorContent + editor ≤ chatSectionHeight × 0.5
-  // The rAF defers the DOM read until after the new file previews are painted.
+  // When all files are removed, reset the editor to its default 2-line height.
   useEffect(() => {
     if (uploadedFiles.length === 0) {
       setEditorExtraHeight(0);
-      return;
     }
+  }, [uploadedFiles.length]);
 
-    const id = window.requestAnimationFrame(() => {
-      if (!footerWrapperRef.current || !chatSectionRef.current) return;
+  // While files are present, observe the footer's rendered height so that any
+  // row that grows it (file thumbnails, KB toggle, status rows, etc.) immediately
+  // re-applies the 50% cap — not just when the file count changes.
+  useEffect(() => {
+    if (uploadedFiles.length === 0 || !footerWrapperRef.current) return;
+
+    const el = footerWrapperRef.current;
+    const clamp = () => {
+      if (!chatSectionRef.current) return;
       const chatHeight = chatSectionRef.current.clientHeight;
-      const footerHeight = footerWrapperRef.current.clientHeight;
-
+      const footerHeight = el.clientHeight;
       setEditorExtraHeight((prevExtra) => {
-        // Derive non-editor height from the live DOM measurement
         const nonEditorHeight = footerHeight - (MIN_EDITOR_HEIGHT + prevExtra);
         const maxAllowedExtra = Math.max(0, chatHeight * 0.5 - nonEditorHeight - MIN_EDITOR_HEIGHT);
         return Math.min(prevExtra, maxAllowedExtra);
       });
-    });
+    };
 
-    return () => window.cancelAnimationFrame(id);
+    const observer = new ResizeObserver(clamp);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [uploadedFiles.length]);
 
   // Cleanup preview URLs when component unmounts
