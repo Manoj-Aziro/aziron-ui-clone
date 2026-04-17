@@ -50,6 +50,7 @@ const CustomerRevenueReportPage = lazy(
   () => import('@/pages/invoice/reports/CustomerRevenueReport')
 );
 const ProjectRevenueReportPage = lazy(() => import('@/pages/invoice/reports/ProjectRevenueReport'));
+const PendingInvoiceReportPage = lazy(() => import('@/pages/invoice/reports/PendingInvoiceReport'));
 
 const handleGlobalAppError = (error) => {
   void recoverFromChunkLoadError(error);
@@ -215,6 +216,7 @@ function App() {
                   <Route path="receivables" element={<ReceivablesReportPage />} />
                   <Route path="customer-revenue" element={<CustomerRevenueReportPage />} />
                   <Route path="project-revenue" element={<ProjectRevenueReportPage />} />
+                  <Route path="pending-invoices" element={<PendingInvoiceReportPage />} />
                 </Route>
               </Route>
             </Route>

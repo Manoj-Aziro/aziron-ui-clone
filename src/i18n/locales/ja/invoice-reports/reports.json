@@ -26,6 +26,10 @@
       "title": "プロジェクト別収益レポート",
       "description": "プロジェクト別の収益内訳"
     },
+    "pendingInvoices": {
+      "title": "未払い請求書レポート",
+      "description": "プロジェクト別の月次未払い金額"
+    },
     "viewReport": "レポートを表示"
   }
 }

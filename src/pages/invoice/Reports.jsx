@@ -4,6 +4,7 @@ import {
   DollarSign,
   BriefcaseBusiness,
   Users,
+  Clock,
 } from 'lucide-react';
 
 const getReports = (t) => [
@@ -33,6 +34,15 @@ const getReports = (t) => [
     path: '/invoice-reports/project-revenue',
     color: 'text-rose-600',
     bgColor: 'bg-rose-500/10',
+  },
+  {
+    id: 'pending-invoices',
+    title: t('reports.pendingInvoices.title'),
+    description: t('reports.pendingInvoices.description'),
+    icon: Clock,
+    path: '/invoice-reports/pending-invoices',
+    color: 'text-amber-600',
+    bgColor: 'bg-amber-500/10',
   },
 ];
 

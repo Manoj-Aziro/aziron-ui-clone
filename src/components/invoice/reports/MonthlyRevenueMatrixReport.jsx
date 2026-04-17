@@ -16,7 +16,10 @@ import { useTranslation } from 'react-i18next';
 import { BILLING_BOOK_OPTIONS } from '@/constants';
 import { fetchAllCustomers } from '@/redux/slices/customerSlice';
 import { fetchAllProjects } from '@/redux/slices/projectSlice';
-import { fetchProjectTotalRevenueReport } from '@/redux/slices/reportSlice';
+import {
+  fetchPendingInvoicesReport,
+  fetchProjectTotalRevenueReport,
+} from '@/redux/slices/reportSlice';
 import * as invoiceApi from '@/services/invoiceApiService';
 
 import { Button } from '@/components/ui/button';
@@ -276,6 +279,20 @@ const buildProjectTotalRevenuePayload = (currency, filters, customers, includePr
   };
 };
 
+const buildPendingInvoicesPayload = (currency, filters, customers) => {
+  const startBoundary = getMonthBoundaryDates(filters.start_month);
+  const endBoundary = getMonthBoundaryDates(filters.end_month);
+
+  return {
+    currency: currency || 'USD',
+    customers: resolveCustomerIdsForPayload(filters, customers),
+    project_id: Array.isArray(filters.projectIds) ? filters.projectIds : [],
+    billing_books: Array.isArray(filters.billingBooks) ? filters.billingBooks : [],
+    start_date: startBoundary.startDate,
+    end_date: endBoundary.endDate,
+  };
+};
+
 function RevenueValue({ amount, currency }) {
   if (currency) {
     return <CurrencyDisplay amount={amount} currency={currency} />;
@@ -481,6 +498,7 @@ export function MonthlyRevenueMatrixReport({
   description,
   reportVariant = 'project-total-revenue',
 }) {
+  const isPendingVariant = reportVariant === 'pending-invoices';
   const selectedCurrency = 'USD';
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -510,19 +528,16 @@ export function MonthlyRevenueMatrixReport({
     return normalizedStart && normalizedEnd && normalizedStart.localeCompare(normalizedEnd) > 0;
   }, [filters.start_month, filters.end_month]);
 
-  const { allCustomers, allCustomersLoading } = useSelector(
-    (state) => state.customer
-  );
-  const { allProjects, allProjectsLoading } = useSelector(
-    (state) => state.project
-  );
+  const { allCustomers, allCustomersLoading } = useSelector((state) => state.customer);
+  const { allProjects, allProjectsLoading } = useSelector((state) => state.project);
   const {
     projectTotalRevenue,
+    pendingInvoicesReport,
     loading: reportLoading,
     error: reportError,
   } = useSelector((state) => state.report);
 
-  const includeProjectFilter = mode === 'project';
+  const includeProjectFilter = mode === 'project' || isPendingVariant;
   const defaultInvoiceMonth = getCurrentMonthInputValue();
   const activeFilters = useMemo(
     () => resolveMonthRangeFilters(appliedFilters, defaultInvoiceMonth),
@@ -530,13 +545,15 @@ export function MonthlyRevenueMatrixReport({
   );
   const reportPayload = useMemo(
     () =>
-      buildProjectTotalRevenuePayload(
-        selectedCurrency,
-        activeFilters,
-        allCustomers,
-        includeProjectFilter
-      ),
-    [activeFilters, allCustomers, includeProjectFilter, selectedCurrency]
+      isPendingVariant
+        ? buildPendingInvoicesPayload(selectedCurrency, activeFilters, allCustomers)
+        : buildProjectTotalRevenuePayload(
+            selectedCurrency,
+            activeFilters,
+            allCustomers,
+            includeProjectFilter
+          ),
+    [activeFilters, allCustomers, includeProjectFilter, isPendingVariant, selectedCurrency]
   );
 
   // Clear any expanded detail state whenever a new report payload is used
@@ -612,11 +629,15 @@ export function MonthlyRevenueMatrixReport({
     if (includeProjectFilter && !allProjects?.length) {
       dispatch(fetchAllProjects());
     }
-  }, [dispatch, includeProjectFilter]);
+  }, [dispatch, includeProjectFilter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    dispatch(fetchProjectTotalRevenueReport(reportPayload));
-  }, [dispatch, reportPayload, reportVariant]);
+    if (isPendingVariant) {
+      dispatch(fetchPendingInvoicesReport(reportPayload));
+    } else {
+      dispatch(fetchProjectTotalRevenueReport(reportPayload));
+    }
+  }, [dispatch, isPendingVariant, reportPayload, reportVariant]);
 
   const billingBookOptions = useMemo(() => {
     const customerBillingBooks = allCustomers
@@ -687,7 +708,7 @@ export function MonthlyRevenueMatrixReport({
       .filter((option) => option.value);
   }, [allCustomers, filters.billingBooks, filters.customerIds, includeProjectFilter, allProjects]);
 
-  const responsePayload = projectTotalRevenue;
+  const responsePayload = isPendingVariant ? pendingInvoicesReport : projectTotalRevenue;
   const monthColumns = useMemo(
     () => (Array.isArray(responsePayload?.months) ? responsePayload.months : []),
     [responsePayload]
@@ -739,8 +760,10 @@ export function MonthlyRevenueMatrixReport({
       .map((row, index) => {
         const customerId = normalizeEntityId(row?.customer_id) || '__unknown_customer__';
         const projectId = normalizeEntityId(row?.project_id) || `__unknown_project__${index}`;
-        const monthlyRevenue = row?.monthly_revenue || {};
-        const monthlyRevenueLookup = createMonthlyRevenueLookup(monthlyRevenue);
+        const monthlyData = isPendingVariant
+          ? row?.monthly_outstanding || {}
+          : row?.monthly_revenue || {};
+        const monthlyRevenueLookup = createMonthlyRevenueLookup(monthlyData);
 
         return {
           id: `${customerId}::${projectId}`,
@@ -749,7 +772,9 @@ export function MonthlyRevenueMatrixReport({
           customerName: toTrimmedText(row?.customer) || 'Unknown Customer',
           billingBook: toTrimmedText(row?.billing_book) || '-',
           projectName: toTrimmedText(row?.project) || 'Unknown Project',
-          totalRevenue: toFiniteNumber(row?.total_revenue),
+          totalRevenue: isPendingVariant
+            ? toFiniteNumber(row?.total_outstanding)
+            : toFiniteNumber(row?.total_revenue),
           monthTotals: Object.fromEntries(
             monthColumns.map((month) => [
               month,
@@ -769,7 +794,7 @@ export function MonthlyRevenueMatrixReport({
 
         return left.projectName.localeCompare(right.projectName);
       });
-  }, [mode, monthColumns, reportRows]);
+  }, [isPendingVariant, mode, monthColumns, reportRows]);
 
   const totalRevenue = rows.reduce((sum, row) => sum + row.totalRevenue, 0);
 
@@ -785,7 +810,8 @@ export function MonthlyRevenueMatrixReport({
     return rowCurrencies[0] || selectedCurrency || '';
   }, [reportRows, responsePayload, selectedCurrency]);
 
-  const loading = reportLoading || allCustomersLoading || (includeProjectFilter && allProjectsLoading);
+  const loading =
+    reportLoading || allCustomersLoading || (includeProjectFilter && allProjectsLoading);
 
   const handleApplyFilters = () => {
     setAppliedFilters(resolveMonthRangeFilters(filters, defaultInvoiceMonth));
@@ -826,8 +852,7 @@ export function MonthlyRevenueMatrixReport({
 
     // Validate that we have real entity IDs, not placeholders
     const isCustomerMode = mode === 'customer';
-    const hasValidCustomerId =
-      row.customerId && !row.customerId.startsWith('__unknown_');
+    const hasValidCustomerId = row.customerId && !row.customerId.startsWith('__unknown_');
     const hasValidProjectId =
       !isCustomerMode && row.projectId && !row.projectId.startsWith('__unknown_');
 
@@ -858,10 +883,11 @@ export function MonthlyRevenueMatrixReport({
     });
     setDetailDialogOpen(true);
     setDetailPage(1);
+    const invoiceLabel = isPendingVariant ? 'Pending Invoices' : 'Invoices';
     setDetailMeta({
       heading: isCustomerMode
-        ? `Invoices for ${row.customerName}`
-        : `Invoices for ${row.customerName} / ${row.projectName}`,
+        ? `${invoiceLabel} for ${row.customerName}`
+        : `${invoiceLabel} for ${row.customerName} / ${row.projectName}`,
       subheading: monthRangeLabel ? `Month range: ${monthRangeLabel}` : '',
     });
   };
@@ -897,9 +923,7 @@ export function MonthlyRevenueMatrixReport({
       (!detailRowData.isCustomerMode && detailRowData.projectId?.startsWith('__unknown_'))
     ) {
       setDetailLoading(false);
-      setDetailError(
-        'Cannot load invoices: customer or project information is incomplete.'
-      );
+      setDetailError('Cannot load invoices: customer or project information is incomplete.');
       return;
     }
 
@@ -929,6 +953,10 @@ export function MonthlyRevenueMatrixReport({
           params.project_id = detailRowData.projectId;
         }
 
+        if (isPendingVariant) {
+          params.status = 'open';
+        }
+
         const response = await invoiceApi.getInvoices(params);
         const invoices = Array.isArray(response?.data) ? response.data : [];
         const pagination = response?.pagination || {};
@@ -951,7 +979,7 @@ export function MonthlyRevenueMatrixReport({
     };
 
     fetchDetailInvoices();
-  }, [detailRowData, detailPage, detailPageSize]);
+  }, [detailRowData, detailPage, detailPageSize, isPendingVariant]);
 
   useEffect(() => {
     if (detailPaginationMeta.total === 0) {
@@ -993,11 +1021,13 @@ export function MonthlyRevenueMatrixReport({
         record[label] = formatCsvAmount(amount);
       });
 
-      record['Total Revenue'] = formatCsvAmount(row.totalRevenue);
+      record[isPendingVariant ? 'Total Outstanding' : 'Total Revenue'] = formatCsvAmount(
+        row.totalRevenue
+      );
 
       return record;
     });
-  }, [rows, monthColumns, includeProjectFilter]);
+  }, [rows, monthColumns, includeProjectFilter, isPendingVariant]);
 
   const detailPagination = useMemo(() => {
     const pageSize = detailPageSize || DEFAULT_DETAIL_PAGE_SIZE;
@@ -1013,22 +1043,21 @@ export function MonthlyRevenueMatrixReport({
     };
   }, [detailInvoices, detailPage, detailPageSize, detailPaginationMeta]);
 
-  const detailRangeStart = detailPagination.totalCount === 0
-    ? 0
-    : (detailPagination.currentPage - 1) * detailPagination.pageSize + 1;
+  const detailRangeStart =
+    detailPagination.totalCount === 0
+      ? 0
+      : (detailPagination.currentPage - 1) * detailPagination.pageSize + 1;
   const detailRangeEnd = Math.min(
     detailPagination.totalCount,
     detailPagination.currentPage * detailPagination.pageSize
   );
-  const showDetailPagination =
-    !detailLoading && !detailError && detailPagination.totalCount > 0;
+  const showDetailPagination = !detailLoading && !detailError && detailPagination.totalCount > 0;
   const isFirstDetailPage = detailPagination.currentPage === 1;
   const isLastDetailPage = detailPagination.currentPage === detailPagination.totalPages;
 
   const goToFirstDetailPage = () => setDetailPage(1);
   const goToLastDetailPage = () => setDetailPage(detailPagination.totalPages);
-  const goToPreviousDetailPage = () =>
-    setDetailPage((current) => Math.max(1, current - 1));
+  const goToPreviousDetailPage = () => setDetailPage((current) => Math.max(1, current - 1));
   const goToNextDetailPage = () =>
     setDetailPage((current) => Math.min(detailPagination.totalPages, current + 1));
 
@@ -1042,9 +1071,11 @@ export function MonthlyRevenueMatrixReport({
     );
   }
 
-  const emptyDescription = includeProjectFilter
-    ? t('monthlyMatrix.emptyDescriptionProject')
-    : t('monthlyMatrix.emptyDescriptionCustomer');
+  const emptyDescription = isPendingVariant
+    ? 'No pending invoices match the selected filters. Try adjusting your date range or filter criteria.'
+    : includeProjectFilter
+      ? t('monthlyMatrix.emptyDescriptionProject')
+      : t('monthlyMatrix.emptyDescriptionCustomer');
 
   return (
     <section className="space-y-6 px-4 py-6 lg:px-8">
@@ -1057,7 +1088,11 @@ export function MonthlyRevenueMatrixReport({
           <div className="flex flex-wrap items-center gap-3">
             <CsvExportButton
               data={csvData}
-              filename={`${mode}_monthly_revenue_matrix_report.csv`}
+              filename={
+                isPendingVariant
+                  ? 'pending_invoice_report.csv'
+                  : `${mode}_monthly_revenue_matrix_report.csv`
+              }
             />
           </div>
         }
@@ -1171,7 +1206,7 @@ export function MonthlyRevenueMatrixReport({
       <ReportMetricCards
         items={[
           {
-            label: t('monthlyMatrix.totalRevenue'),
+            label: isPendingVariant ? 'Total Outstanding' : t('monthlyMatrix.totalRevenue'),
             value: <RevenueValue amount={totalRevenue} currency={reportCurrency} />,
             helperText: reportCurrency
               ? t('monthlyMatrix.allAmountsIn', { currency: reportCurrency })
@@ -1220,7 +1255,7 @@ export function MonthlyRevenueMatrixReport({
                     </TableHead>
                   ))}
                   <TableHead className="text-right">
-                    {t('monthlyMatrix.totalRevenueLabel')}
+                    {isPendingVariant ? 'Total Outstanding' : t('monthlyMatrix.totalRevenueLabel')}
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -1245,7 +1280,10 @@ export function MonthlyRevenueMatrixReport({
                     ) : null}
                     {monthColumns.map((month) => (
                       <TableCell key={`${row.id}-${month}`} className="text-right">
-                        <RevenueValue amount={row.monthTotals[month] || 0} currency={reportCurrency} />
+                        <RevenueValue
+                          amount={row.monthTotals[month] || 0}
+                          currency={reportCurrency}
+                        />
                       </TableCell>
                     ))}
                     <TableCell className="text-right">
@@ -1384,7 +1422,9 @@ export function MonthlyRevenueMatrixReport({
                     Showing <span className="font-medium text-foreground">{detailRangeStart}</span>
                     {' - '}
                     <span className="font-medium text-foreground">{detailRangeEnd}</span> of{' '}
-                    <span className="font-medium text-foreground">{detailPagination.totalCount}</span>{' '}
+                    <span className="font-medium text-foreground">
+                      {detailPagination.totalCount}
+                    </span>{' '}
                     invoices
                   </p>
                   <div className="flex items-center gap-2">
@@ -1465,7 +1505,7 @@ MonthlyRevenueMatrixReport.propTypes = {
   mode: PropTypes.oneOf(['customer', 'project']).isRequired,
   title: PropTypes.string.isRequired,
   description: PropTypes.string.isRequired,
-  reportVariant: PropTypes.oneOf(['project-total-revenue']),
+  reportVariant: PropTypes.oneOf(['project-total-revenue', 'pending-invoices']),
 };
 
 MonthlyRevenueMatrixReport.defaultProps = {

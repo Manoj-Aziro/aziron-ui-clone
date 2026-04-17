@@ -151,6 +151,7 @@ export const API_ENDPOINTS = {
     REPORTS_RECEIVABLES_OVERDUE: '/api/v1/ar/invoice-reports/receivables-plain',
     REPORTS_REVENUE: '/api/v1/ar/reports/revenue',
     REPORTS_PROJECT_TOTAL_REVENUE: '/api/v1/ar/reports/project_total_revenue',
+    REPORTS_PENDING_INVOICES: '/api/v1/ar/reports/pending_invoices',
     REPORTS_OVERDUE: '/api/v1/ar/reports/overdue',
     REPORTS_PAYMENT_TRENDS: '/api/v1/ar/reports/payment-trends',
   },
