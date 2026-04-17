@@ -232,7 +232,7 @@ export function SummaryStep({ wizardState = {} }) {
                             {humanizeKey(fieldName)}
                           </dt>
                           <dd className="text-sm text-foreground whitespace-pre-line">
-                            {formatDetailValue(fieldValue, t('fallbackNotProvided'))}
+                            {formatDetailValue(fieldValue, t('fallbackNotProvided'), t)}
                           </dd>
                         </div>
                       ))}

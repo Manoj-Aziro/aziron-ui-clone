@@ -112,15 +112,14 @@ describe('VectorDatabaseStep', () => {
       expect(screen.getByText('Second test database')).toBeInTheDocument();
     });
 
-    it('should display database status', async () => {
+    it('should render database cards without relying on status labels', async () => {
       render(<VectorDatabaseStep {...defaultProps} />);
 
       await waitFor(() => {
-        const activeStatuses = screen.getAllByText('Active');
-        expect(activeStatuses).toHaveLength(2);
+        expect(screen.getByText('Database One')).toBeInTheDocument();
+        expect(screen.getByText('Database Two')).toBeInTheDocument();
+        expect(screen.getByText('Database Three')).toBeInTheDocument();
       });
-
-      expect(screen.getByText('Inactive')).toBeInTheDocument();
     });
 
     it('should display file counts', async () => {

@@ -12,7 +12,7 @@
     "format": "prettier --write \"src/**/*.{js,jsx,json,css}\"",
     "test": "vitest",
     "test:ui": "vitest --ui",
-    "test:coverage": "vitest --coverage",
+    "test:coverage": "vitest run --coverage",
     "dup:check": "jscpd --min-lines 5 --min-tokens 50 --threshold 6 src",
     "dup:invoice": "jscpd --min-lines 5 --min-tokens 50 src/pages/invoice src/components/invoice",
     "watch": "vite build --watch --outDir dist-watch"
@@ -115,6 +115,7 @@
     "@vite-pwa/assets-generator": "^1.0.2",
     "@vitejs/plugin-react": "^5.1.2",
     "@vitejs/plugin-react-swc": "^4.2.2",
+    "@vitest/coverage-v8": "^4.1.4",
     "autoprefixer": "^10.4.20",
     "baseline-browser-mapping": "^2.9.7",
     "eslint": "^9.15.0",

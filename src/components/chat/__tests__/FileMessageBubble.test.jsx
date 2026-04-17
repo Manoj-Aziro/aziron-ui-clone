@@ -267,16 +267,14 @@ describe('FileMessageBubble', () => {
 
   describe('Image Preview Error Handling', () => {
     it('should fallback to icon when image fails to load', () => {
-      render(<FileMessageBubble fileAttachment={mockImageFile} />);
+      const { container } = render(<FileMessageBubble fileAttachment={mockImageFile} />);
 
       const img = screen.getByAltText('test-image.jpg');
 
       fireEvent.error(img);
 
-      // After error, should show icon instead of broken image
-
-      const { container } = render(<FileMessageBubble fileAttachment={mockImageFile} />);
-
+      // After error, it should render icon fallback in the same component instance.
+      expect(screen.queryByAltText('test-image.jpg')).not.toBeInTheDocument();
       expect(container.querySelector('[class*="text-blue-500"]')).toBeInTheDocument();
     });
   });

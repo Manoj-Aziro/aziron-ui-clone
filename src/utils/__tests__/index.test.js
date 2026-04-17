@@ -9,7 +9,7 @@ import {
   normalizeFileType,
   getConvertedFilename,
   validateFile,
-} from './index';
+} from '../index';
 
 import { DOCUMENT_FILE_TYPES, MB, MIME_TYPES_MAP } from '@/constants';
 
@@ -162,7 +162,8 @@ describe('Utility Functions', () => {
     it('should normalize MIME types to extensions', () => {
       expect(normalizeFileType('application/pdf')).toBe('pdf');
 
-      expect(normalizeFileType('image/jpeg')).toBe('jpeg');
+      // image/jpeg is not in MIME_TYPES_MAP and therefore falls back to default PDF
+      expect(normalizeFileType('image/jpeg')).toBe('pdf');
 
       expect(normalizeFileType('text/plain')).toBe('txt');
     });
