@@ -1722,7 +1722,15 @@ export function AgentChatSidebar({
                               variant="ghost"
                               size="icon"
                               className="h-6 w-6 flex-shrink-0"
-                              onClick={() => setUploadError(null)}
+                              onClick={() => {
+                                setUploadError(null);
+                                if (fileUploadError) {
+                                  actions.setFileUploadError({
+                                    agentId: activeConversationAgent.id,
+                                    error: null,
+                                  });
+                                }
+                              }}
                               aria-label="Dismiss error"
                             >
                               <X className="h-4 w-4" />
