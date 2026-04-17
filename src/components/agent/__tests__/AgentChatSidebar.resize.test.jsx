@@ -190,12 +190,12 @@ describe('AgentChatSidebar - Resize Functionality', () => {
       expect(handle).toHaveClass('cursor-ns-resize');
     });
 
-    it('shows grip indicator with dots', () => {
+    it('renders a border line inside the handle', () => {
       renderWithProviders(<AgentChatSidebar agent={mockAgent} onClose={vi.fn()} />);
 
       const handle = screen.getByRole('separator', { name: /drag to resize chat input/i });
-      const dots = handle.querySelectorAll('.rounded-full');
-      expect(dots.length).toBe(4); // 4 dots in the grip indicator
+      const borderLine = handle.querySelector('.absolute.inset-x-0.h-px');
+      expect(borderLine).toBeInTheDocument();
     });
   });
 
