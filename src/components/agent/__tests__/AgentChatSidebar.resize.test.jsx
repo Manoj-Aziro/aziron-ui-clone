@@ -6,7 +6,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { BrowserRouter } from 'react-router-dom';
 
 import { AgentChatSidebar } from '../AgentChatSidebar';
-import chatReducer from '@/redux/slices/chatSlice';
+import agentChatReducer from '@/redux/slices/agentChatSlice';
 
 // Mock PDF.js to avoid DOMMatrix issues
 vi.mock('react-pdf', () => ({
@@ -96,26 +96,31 @@ vi.mock('@/services/apiService', () => ({
   getConversationDetail: vi.fn(() => Promise.resolve({ data: {} })),
 }));
 
-const createMockStore = (initialState = {}) => {
+// agentId used throughout — must match mockAgent.id below
+const AGENT_ID = 1;
+
+const createMockStore = (agentStateOverrides = {}) => {
   return configureStore({
     reducer: {
-      chat: chatReducer,
+      agentChat: agentChatReducer,
+      // minimal auth reducer so useSelector(state => state.auth?.user?.id) doesn't throw
+      auth: (state = { user: null }) => state,
     },
     preloadedState: {
-      chat: {
-        agentChats: {
-          1: {
+      agentChat: {
+        chats: {
+          [AGENT_ID]: {
             messages: [],
             status: 'idle',
+            currentQuery: '',
             conversationId: null,
+            uploadedFiles: [],
+            fileUploadError: null,
+            lastUploadedFilesSnapshot: [],
+            voiceSummary: null,
+            ...agentStateOverrides,
           },
         },
-        conversations: {},
-        currentQuery: {},
-        uploadedFiles: {},
-        awaitingApproval: {},
-        isApprovalActionPending: {},
-        ...initialState,
       },
     },
   });
@@ -347,16 +352,14 @@ describe('AgentChatSidebar - Resize Functionality', () => {
 
     it('accounts for file preview content when calculating maximum height', async () => {
       const store = createMockStore({
-        uploadedFiles: {
-          1: [
-            {
-              id: 'file-1',
-              name: 'test.pdf',
-              status: 'uploaded',
-              fileRefId: 'ref-1',
-            },
-          ],
-        },
+        uploadedFiles: [
+          {
+            id: 'file-1',
+            name: 'test.pdf',
+            status: 'uploaded',
+            fileRefId: 'ref-1',
+          },
+        ],
       });
 
       renderWithProviders(<AgentChatSidebar agent={mockAgent} onClose={vi.fn()} />, { store });
@@ -410,16 +413,14 @@ describe('AgentChatSidebar - Resize Functionality', () => {
   describe('Editor Height Reset with File Changes', () => {
     it('resets editor height to 0 when all files are removed', async () => {
       const store = createMockStore({
-        uploadedFiles: {
-          1: [
-            {
-              id: 'file-1',
-              name: 'test.pdf',
-              status: 'uploaded',
-              fileRefId: 'ref-1',
-            },
-          ],
-        },
+        uploadedFiles: [
+          {
+            id: 'file-1',
+            name: 'test.pdf',
+            status: 'uploaded',
+            fileRefId: 'ref-1',
+          },
+        ],
       });
 
       const { rerender } = renderWithProviders(
@@ -429,9 +430,7 @@ describe('AgentChatSidebar - Resize Functionality', () => {
 
       // Clear files
       const newStore = createMockStore({
-        uploadedFiles: {
-          1: [],
-        },
+        uploadedFiles: [],
       });
 
       rerender(
@@ -450,11 +449,7 @@ describe('AgentChatSidebar - Resize Functionality', () => {
     });
 
     it('constrains editor height when files are added', async () => {
-      const store = createMockStore({
-        uploadedFiles: {
-          1: [],
-        },
-      });
+      const store = createMockStore({ uploadedFiles: [] });
 
       const { rerender } = renderWithProviders(
         <AgentChatSidebar agent={mockAgent} onClose={vi.fn()} />,
@@ -463,22 +458,20 @@ describe('AgentChatSidebar - Resize Functionality', () => {
 
       // Add files
       const newStore = createMockStore({
-        uploadedFiles: {
-          1: [
-            {
-              id: 'file-1',
-              name: 'test.pdf',
-              status: 'uploaded',
-              fileRefId: 'ref-1',
-            },
-            {
-              id: 'file-2',
-              name: 'test2.pdf',
-              status: 'uploaded',
-              fileRefId: 'ref-2',
-            },
-          ],
-        },
+        uploadedFiles: [
+          {
+            id: 'file-1',
+            name: 'test.pdf',
+            status: 'uploaded',
+            fileRefId: 'ref-1',
+          },
+          {
+            id: 'file-2',
+            name: 'test2.pdf',
+            status: 'uploaded',
+            fileRefId: 'ref-2',
+          },
+        ],
       });
 
       rerender(
@@ -501,16 +494,14 @@ describe('AgentChatSidebar - Resize Functionality', () => {
       const rafSpy = vi.spyOn(window, 'requestAnimationFrame');
 
       const store = createMockStore({
-        uploadedFiles: {
-          1: [
-            {
-              id: 'file-1',
-              name: 'test.pdf',
-              status: 'uploaded',
-              fileRefId: 'ref-1',
-            },
-          ],
-        },
+        uploadedFiles: [
+          {
+            id: 'file-1',
+            name: 'test.pdf',
+            status: 'uploaded',
+            fileRefId: 'ref-1',
+          },
+        ],
       });
 
       renderWithProviders(<AgentChatSidebar agent={mockAgent} onClose={vi.fn()} />, { store });
@@ -522,16 +513,14 @@ describe('AgentChatSidebar - Resize Functionality', () => {
       const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame');
 
       const store = createMockStore({
-        uploadedFiles: {
-          1: [
-            {
-              id: 'file-1',
-              name: 'test.pdf',
-              status: 'uploaded',
-              fileRefId: 'ref-1',
-            },
-          ],
-        },
+        uploadedFiles: [
+          {
+            id: 'file-1',
+            name: 'test.pdf',
+            status: 'uploaded',
+            fileRefId: 'ref-1',
+          },
+        ],
       });
 
       const { unmount } = renderWithProviders(
@@ -574,16 +563,14 @@ describe('AgentChatSidebar - Resize Functionality', () => {
 
     it('handles missing footerWrapperRef during height calculation', () => {
       const store = createMockStore({
-        uploadedFiles: {
-          1: [
-            {
-              id: 'file-1',
-              name: 'test.pdf',
-              status: 'uploaded',
-              fileRefId: 'ref-1',
-            },
-          ],
-        },
+        uploadedFiles: [
+          {
+            id: 'file-1',
+            name: 'test.pdf',
+            status: 'uploaded',
+            fileRefId: 'ref-1',
+          },
+        ],
       });
 
       // Should not throw
@@ -693,16 +680,14 @@ describe('AgentChatSidebar - Resize Functionality', () => {
   describe('Integration with Save to Knowledge Hub', () => {
     it('accounts for KB section height in resize calculations', async () => {
       const store = createMockStore({
-        uploadedFiles: {
-          1: [
-            {
-              id: 'file-1',
-              name: 'test.pdf',
-              status: 'uploaded',
-              fileRefId: 'ref-1',
-            },
-          ],
-        },
+        uploadedFiles: [
+          {
+            id: 'file-1',
+            name: 'test.pdf',
+            status: 'uploaded',
+            fileRefId: 'ref-1',
+          },
+        ],
       });
 
       renderWithProviders(<AgentChatSidebar agent={mockAgent} onClose={vi.fn()} />, { store });
