@@ -24,6 +24,12 @@
   "billingBookLabel": "請求書帳",
   "totalRevenueLabel": "総収益",
   "emptyTitle": "収益データがありません",
+  "emptyTitlePendingInvoices": "未払い請求書データがありません",
   "emptyDescriptionProject": "選択したフィルターに対するプロジェクトの収益は見つかりませんでした。",
-  "emptyDescriptionCustomer": "選択したフィルターに対する顧客の収益は見つかりませんでした。"
+  "emptyDescriptionCustomer": "選択したフィルターに対する顧客の収益は見つかりませんでした。",
+  "emptyDescriptionPendingInvoices": "選択したフィルターに対する未払い請求書は見つかりませんでした。日付範囲またはフィルター条件を調整してみてください。",
+  "loadErrorPendingInvoices": "未払い請求書レポートデータの読み込みに失敗しました。",
+  "totalOutstanding": "未払い合計",
+  "pendingInvoicesLabel": "未払い請求書",
+  "invoicesLabel": "請求書"
 }

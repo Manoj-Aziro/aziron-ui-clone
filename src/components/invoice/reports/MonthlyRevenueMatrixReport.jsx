@@ -629,7 +629,7 @@ export function MonthlyRevenueMatrixReport({
     if (includeProjectFilter && !allProjects?.length) {
       dispatch(fetchAllProjects());
     }
-  }, [dispatch, includeProjectFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dispatch, includeProjectFilter, allCustomers, allProjects]);
 
   useEffect(() => {
     if (isPendingVariant) {
@@ -883,7 +883,9 @@ export function MonthlyRevenueMatrixReport({
     });
     setDetailDialogOpen(true);
     setDetailPage(1);
-    const invoiceLabel = isPendingVariant ? 'Pending Invoices' : 'Invoices';
+    const invoiceLabel = isPendingVariant
+      ? t('monthlyMatrix.pendingInvoicesLabel')
+      : t('monthlyMatrix.invoicesLabel');
     setDetailMeta({
       heading: isCustomerMode
         ? `${invoiceLabel} for ${row.customerName}`
@@ -1021,13 +1023,15 @@ export function MonthlyRevenueMatrixReport({
         record[label] = formatCsvAmount(amount);
       });
 
-      record[isPendingVariant ? 'Total Outstanding' : 'Total Revenue'] = formatCsvAmount(
-        row.totalRevenue
-      );
+      record[
+        isPendingVariant
+          ? t('monthlyMatrix.totalOutstanding')
+          : t('monthlyMatrix.totalRevenueLabel')
+      ] = formatCsvAmount(row.totalRevenue);
 
       return record;
     });
-  }, [rows, monthColumns, includeProjectFilter, isPendingVariant]);
+  }, [rows, monthColumns, includeProjectFilter, isPendingVariant, t]);
 
   const detailPagination = useMemo(() => {
     const pageSize = detailPageSize || DEFAULT_DETAIL_PAGE_SIZE;
@@ -1072,7 +1076,7 @@ export function MonthlyRevenueMatrixReport({
   }
 
   const emptyDescription = isPendingVariant
-    ? 'No pending invoices match the selected filters. Try adjusting your date range or filter criteria.'
+    ? t('monthlyMatrix.emptyDescriptionPendingInvoices')
     : includeProjectFilter
       ? t('monthlyMatrix.emptyDescriptionProject')
       : t('monthlyMatrix.emptyDescriptionCustomer');
@@ -1199,14 +1203,18 @@ export function MonthlyRevenueMatrixReport({
 
       {reportError ? (
         <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-          {t('monthlyMatrix.loadError')}
+          {isPendingVariant
+            ? t('monthlyMatrix.loadErrorPendingInvoices')
+            : t('monthlyMatrix.loadError')}
         </div>
       ) : null}
 
       <ReportMetricCards
         items={[
           {
-            label: isPendingVariant ? 'Total Outstanding' : t('monthlyMatrix.totalRevenue'),
+            label: isPendingVariant
+              ? t('monthlyMatrix.totalOutstanding')
+              : t('monthlyMatrix.totalRevenue'),
             value: <RevenueValue amount={totalRevenue} currency={reportCurrency} />,
             helperText: reportCurrency
               ? t('monthlyMatrix.allAmountsIn', { currency: reportCurrency })
@@ -1234,7 +1242,11 @@ export function MonthlyRevenueMatrixReport({
       {rows.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
           <EmptyHeader>
-            <EmptyTitle>{t('monthlyMatrix.emptyTitle')}</EmptyTitle>
+            <EmptyTitle>
+              {isPendingVariant
+                ? t('monthlyMatrix.emptyTitlePendingInvoices')
+                : t('monthlyMatrix.emptyTitle')}
+            </EmptyTitle>
             <EmptyDescription>{emptyDescription}</EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -1255,7 +1267,9 @@ export function MonthlyRevenueMatrixReport({
                     </TableHead>
                   ))}
                   <TableHead className="text-right">
-                    {isPendingVariant ? 'Total Outstanding' : t('monthlyMatrix.totalRevenueLabel')}
+                    {isPendingVariant
+                      ? t('monthlyMatrix.totalOutstanding')
+                      : t('monthlyMatrix.totalRevenueLabel')}
                   </TableHead>
                 </TableRow>
               </TableHeader>
