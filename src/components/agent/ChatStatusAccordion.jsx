@@ -6,7 +6,6 @@ import { Streamdown } from 'streamdown';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
-import { cn } from '@/lib/utils';
 
 // Local imports
 import { VITAL_EVENTS_GROUPS } from '../../constants';
@@ -33,7 +32,9 @@ function PonderingDot() {
       <span
         className="text-[15px] leading-none text-primary flex-shrink-0 relative z-10"
         style={{ animation: 'tlSpin 2.4s linear infinite', display: 'inline-block' }}
-      >✳</span>
+      >
+        ✳
+      </span>
     </span>
   );
 }
@@ -107,7 +108,13 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
                   {!isLast && (
                     <div
                       className="absolute bg-border"
-                      style={{ width: 1, top: 32, bottom: -8, left: '50%', transform: 'translateX(-50%)' }}
+                      style={{
+                        width: 1,
+                        top: 32,
+                        bottom: -8,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                      }}
                     />
                   )}
                 </div>
@@ -132,67 +139,6 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
 }
 
 const JSON_LINE_THRESHOLD = 5;
-
-function CollapsibleCodeBlock({ content, shikiTheme }) {
-  const lineCount = content.split('\n').length;
-  const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
-  const [expanded, setExpanded] = useState(false);
-
-  const headerRow = isCollapsible ? (
-    <button
-      onClick={() => setExpanded((v) => !v)}
-      className="flex items-center justify-between w-full px-3 py-1.5 bg-background border-b border-border hover:bg-muted/40 transition-colors"
-    >
-      <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
-        Result
-      </span>
-      <span className="flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground">
-        {expanded ? 'Show less' : `Show all ${lineCount} lines`}
-        <ChevronDown
-          size={12}
-          className={cn('transition-transform duration-200', expanded && 'rotate-180')}
-        />
-      </span>
-    </button>
-  ) : (
-    <div className="flex items-center px-3 py-1.5 bg-background border-b border-border">
-      <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
-        Result
-      </span>
-    </div>
-  );
-
-  return (
-    <div>
-      {headerRow}
-      {(!isCollapsible || expanded) && (
-        <div className="bg-muted min-w-0 overflow-x-auto">
-          <Streamdown
-            plugins={{ code }}
-            shikiTheme={shikiTheme}
-            className="prose prose-sm max-w-none dark:prose-invert text-[11px]"
-          >
-            {content}
-          </Streamdown>
-          {isCollapsible && (
-            <button
-              onClick={() => setExpanded(false)}
-              className="flex items-center justify-between w-full px-3 py-1.5 border-t border-border text-[10px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
-            >
-              <span>Show less</span>
-              <ChevronDown size={12} className="rotate-180" />
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-CollapsibleCodeBlock.propTypes = {
-  content: PropTypes.string.isRequired,
-  shikiTheme: PropTypes.array.isRequired,
-};
 
 /* ── TOOL_CALL block ──────────────────────────────────────────────────────── */
 function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
@@ -248,6 +194,8 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
             const isOpen = openIds.has(step.id || i);
             const isLast = i === Math.min(visibleCount, steps.length) - 1;
             const title = step.title || `Step ${i + 1}`;
+            const lineCount = step.content ? step.content.split('\n').length : 0;
+            const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
 
             const triggerRow = (
               <button
@@ -256,12 +204,15 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                   rounded-md -mx-1.5 px-1.5 py-0.5 transition-colors group
                   cursor-pointer hover:bg-muted/50"
               >
-                <div className="flex items-baseline gap-2 flex-wrap min-w-0">
-                  <span className="text-sm font-medium text-foreground flex-shrink-0">
-                    {title}
-                  </span>
-                </div>
-                <span className="flex-shrink-0 text-muted-foreground transition-colors">
+                <span className="text-sm font-medium text-foreground flex-shrink-0 min-w-0 truncate">
+                  {title}
+                </span>
+                <span className="flex items-center gap-1 flex-shrink-0 text-muted-foreground transition-colors">
+                  {step.content && isCollapsible && (
+                    <span className="text-[10px] font-medium">
+                      {isOpen ? 'Show less' : `Show all ${lineCount} lines`}
+                    </span>
+                  )}
                   {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                 </span>
               </button>
@@ -287,7 +238,13 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                   {!isLast && (
                     <div
                       className="absolute bg-border"
-                      style={{ width: 1, top: 32, bottom: -8, left: '50%', transform: 'translateX(-50%)' }}
+                      style={{
+                        width: 1,
+                        top: 32,
+                        bottom: -8,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                      }}
                     />
                   )}
                 </div>
@@ -304,9 +261,26 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                   )}
 
                   {isOpen && step.content && (
-                    <div className="mt-1.5 rounded-md border border-border overflow-hidden">
-                      <CollapsibleCodeBlock content={step.content} shikiTheme={shikiTheme} />
-                    </div>
+                    <>
+                      <Streamdown
+                        plugins={{ code }}
+                        shikiTheme={shikiTheme}
+                        className="prose prose-sm max-w-none dark:prose-invert text-[11px]"
+                      >
+                        {step.content}
+                      </Streamdown>
+                      {isCollapsible && (
+                        <div className="flex justify-end">
+                          <button
+                            onClick={() => toggle(step.id || i)}
+                            className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+                          >
+                            Show less
+                            <ChevronDown size={12} className="rotate-180" />
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
