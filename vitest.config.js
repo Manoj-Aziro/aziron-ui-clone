@@ -14,6 +14,7 @@ export default defineConfig({
       exclude: [
         'node_modules/',
         'src/test/',
+        'src/main.jsx',
         '**/*.test.{js,jsx,ts,tsx}',
         '**/__tests__/**',
         '**/dist/**',
