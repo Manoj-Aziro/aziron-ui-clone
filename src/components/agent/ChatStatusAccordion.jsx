@@ -218,17 +218,17 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
             const triggerRow = (
               <button
                 onClick={() => toggle(step.id || i)}
-                className="flex items-center justify-between gap-2 w-full text-left
+                className="flex items-center gap-2 w-full max-w-full min-w-0 text-left
                   rounded-md -mx-1.5 px-1.5 py-0.5 transition-colors group
-                  cursor-pointer hover:bg-muted/50"
+                  cursor-pointer hover:bg-muted/50 overflow-hidden"
               >
-                <span className="text-sm font-medium text-foreground flex-shrink-0 min-w-0 truncate">
+                <span className="flex-1 min-w-0 truncate text-sm font-medium text-foreground">
                   {title}
                 </span>
-                <span className="flex items-center gap-1 flex-shrink-0 text-muted-foreground transition-colors">
+                <span className="flex items-center gap-1 flex-shrink-0 text-muted-foreground transition-colors whitespace-nowrap">
                   {step.content && isCollapsible && (
                     <span className="text-[10px] font-medium">
-                      {isOpen ? 'Show less' : `Show all ${lineCount} lines`}
+                      {isOpen ? 'Show less' : `Show ${lineCount} lines`}
                     </span>
                   )}
                   {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
