@@ -1,6 +1,6 @@
 // Libraries
 import PropTypes from 'prop-types';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Brain, ChevronDown, ChevronUp, ChevronRight, Wrench } from 'lucide-react';
 import { Streamdown } from 'streamdown';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -147,6 +147,8 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
 
   const [expanded, setExpanded] = useState(defaultOpen ?? isStreaming);
   const [openIds, setOpenIds] = useState(() => new Set());
+  const rowRefs = useRef({});
+  const pendingScrollRef = useRef(null);
 
   // Stagger entrance — identical cadence to ReasoningBlock
   const [visibleCount, setVisibleCount] = useState(0);
@@ -163,6 +165,22 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
       else next.add(id);
       return next;
     });
+
+  const collapse = (id) => {
+    pendingScrollRef.current = id;
+    setOpenIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (pendingScrollRef.current !== null) {
+      rowRefs.current[pendingScrollRef.current]?.scrollIntoView({ block: 'start' });
+      pendingScrollRef.current = null;
+    }
+  });
 
   return (
     <div className="w-full">
@@ -218,9 +236,14 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
               </button>
             );
 
+            const stepKey = step.id || i;
+
             return (
               <div
-                key={step.id || i}
+                key={stepKey}
+                ref={(el) => {
+                  rowRefs.current[stepKey] = el;
+                }}
                 className="flex gap-3"
                 style={{ animation: 'tlSlideIn 0.28s ease both' }}
               >
@@ -272,7 +295,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                       {isCollapsible && (
                         <div className="flex justify-end">
                           <button
-                            onClick={() => toggle(step.id || i)}
+                            onClick={() => collapse(stepKey)}
                             className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors"
                           >
                             Show less
