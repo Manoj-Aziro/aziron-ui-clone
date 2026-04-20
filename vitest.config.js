@@ -15,6 +15,7 @@ export default defineConfig({
         'node_modules/',
         'src/test/',
         'src/main.jsx',
+        'src/polyfills.js',
         '**/*.test.{js,jsx,ts,tsx}',
         '**/__tests__/**',
         '**/dist/**',
@@ -38,4 +39,3 @@ export default defineConfig({
     },
   },
 });
-

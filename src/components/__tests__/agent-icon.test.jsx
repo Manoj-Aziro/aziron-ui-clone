@@ -38,4 +38,21 @@ describe('AgentIcon', () => {
 
     expect(screen.getByRole('img', { name: 'Agent Avatar' })).toHaveAttribute('src', '/avatar.png');
   });
+
+  it('falls back to src when type is icon but icon URL is missing', () => {
+    render(
+      <AgentIcon
+        avatar={{
+          type: 'icon',
+          src: '/fallback.png',
+          alt: 'Fallback Agent',
+        }}
+      />
+    );
+
+    expect(screen.getByRole('img', { name: 'Fallback Agent' })).toHaveAttribute(
+      'src',
+      '/fallback.png'
+    );
+  });
 });

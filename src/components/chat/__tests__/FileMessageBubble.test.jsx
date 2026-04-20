@@ -254,6 +254,18 @@ describe('FileMessageBubble', () => {
       expect(handleClick).not.toHaveBeenCalled();
     });
 
+    it('should ignore Space key press', () => {
+      const handleClick = vi.fn();
+
+      render(<FileMessageBubble fileAttachment={mockPDFFile} onClick={handleClick} />);
+
+      const bubble = screen.getByRole('button');
+
+      fireEvent.keyDown(bubble, { key: ' ', code: 'Space' });
+
+      expect(handleClick).not.toHaveBeenCalled();
+    });
+
     it('should be non-clickable without onClick handler', () => {
       const { container } = render(<FileMessageBubble fileAttachment={mockPDFFile} />);
 
@@ -324,6 +336,120 @@ describe('FileMessageBubble', () => {
       );
 
       expect(container.firstChild).toHaveClass('cursor-pointer');
+    });
+  });
+
+  describe('Additional file type branches', () => {
+    it('should derive PDF from MIME type when filename has no extension', () => {
+      const file = {
+        name: 'invoice',
+        size: 2048,
+        type: 'application/pdf',
+        uploadStatus: 'idle',
+      };
+
+      render(<FileMessageBubble fileAttachment={file} />);
+      expect(screen.getByText('PDF')).toBeInTheDocument();
+    });
+
+    it('should derive DOCX from MIME when filename has no extension', () => {
+      const file = {
+        name: 'contract',
+        size: 2048,
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        uploadStatus: 'idle',
+      };
+
+      render(<FileMessageBubble fileAttachment={file} />);
+      expect(screen.getByText('DOCX')).toBeInTheDocument();
+    });
+
+    it('should derive XLSX from sheet MIME', () => {
+      const file = {
+        name: 'finance',
+        size: 4096,
+        type: 'application/sheet',
+        uploadStatus: 'idle',
+      };
+
+      render(<FileMessageBubble fileAttachment={file} />);
+      expect(screen.getByText('XLSX')).toBeInTheDocument();
+    });
+
+    it('should derive PPTX from presentation MIME', () => {
+      const file = {
+        name: 'pitch',
+        size: 4096,
+        type: 'application/presentation',
+        uploadStatus: 'idle',
+      };
+
+      render(<FileMessageBubble fileAttachment={file} />);
+      expect(screen.getByText('PPTX')).toBeInTheDocument();
+    });
+
+    it('should derive TXT from text/plain MIME', () => {
+      const file = {
+        name: 'notes',
+        size: 120,
+        type: 'text/plain',
+        uploadStatus: 'idle',
+      };
+
+      render(<FileMessageBubble fileAttachment={file} />);
+      expect(screen.getByText('TXT')).toBeInTheDocument();
+    });
+
+    it('should derive image subtype when no extension exists', () => {
+      const file = {
+        name: 'image-no-ext',
+        size: 120,
+        type: 'image/webp',
+        uploadStatus: 'idle',
+      };
+
+      render(<FileMessageBubble fileAttachment={file} />);
+      expect(screen.getByText('WEBP')).toBeInTheDocument();
+    });
+
+    it('should derive generic subtype for unknown application MIME', () => {
+      const file = {
+        name: 'custom',
+        size: 120,
+        type: 'application/abcde',
+        uploadStatus: 'idle',
+      };
+
+      render(<FileMessageBubble fileAttachment={file} />);
+      expect(screen.getByText('ABCDE')).toBeInTheDocument();
+    });
+
+    it('should hide file type when both name and type are missing', () => {
+      render(<FileMessageBubble fileAttachment={{ size: 200, uploadStatus: 'idle' }} />);
+      expect(screen.queryByText(/^[A-Z0-9]+$/)).not.toBeInTheDocument();
+    });
+
+    it('should return null file type when name has no extension and type is missing', () => {
+      render(
+        <FileMessageBubble fileAttachment={{ name: 'README', size: 200, uploadStatus: 'idle' }} />
+      );
+      expect(screen.queryByText('README')).toBeInTheDocument();
+      expect(screen.queryByTitle(/File type:/)).not.toBeInTheDocument();
+    });
+
+    it('should return null when type subtype is too long', () => {
+      render(
+        <FileMessageBubble
+          fileAttachment={{
+            name: 'artifact',
+            size: 200,
+            type: 'application/averyverylongsubtype',
+            uploadStatus: 'idle',
+          }}
+        />
+      );
+
+      expect(screen.queryByTitle(/File type:/)).not.toBeInTheDocument();
     });
   });
 });

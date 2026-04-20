@@ -1,0 +1,2127 @@
+import {
+  AlertCircle,
+  Eye,
+  History,
+  Loader2,
+  MessageSquare,
+  Paperclip,
+  Plus,
+  Send,
+  Square,
+  X,
+} from 'lucide-react';
+import PropTypes from 'prop-types';
+import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+
+import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
+import { AgentIcon } from '@/components/agent-icon';
+import { SaveToKnowledgeHubSection } from '@/components/agent/SaveToKnowledgeHubSection';
+import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
+import { FlowGenerationProgress } from '@/components/agent/FlowGenerationProgress';
+import { CustomMentionsEditor } from '@/components/agent/CustomMentionsEditor';
+import FilePreviewThumbnail from '@/components/agent/FilePreviewThumbnail';
+import HumanApprovalCard from '@/components/agent/HumanApprovalCard';
+import ChatMessageItem from '@/components/chat/ChatMessageItem';
+import DocumentViewer from '@/components/document/DocumentViewer';
+import FileUploadPreview from '@/components/file-upload-preview';
+import { SidebarRight } from '@/components/sidebar-right';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { SidebarContent, SidebarFooter } from '@/components/ui/sidebar';
+import { ALLOWED_FILE_EXTENSIONS, ALLOWED_FILE_TYPES } from '@/constants';
+import { useVoiceRealtime as useVoiceConversation } from '@/hooks/use-voice-realtime';
+import { VoiceMicButton } from '@/components/voice/VoiceMicButton';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { useResizableLayout } from '@/hooks/use-resizable-layout';
+import { useVaults } from '@/hooks/useVaults';
+import { useSelector } from 'react-redux';
+import { useAppDispatch } from '@/hooks/useRedux';
+import { useChatState } from '@/hooks/useChatState';
+import { cn } from '@/lib/utils';
+import { resumeFlowExecution } from '@/redux/slices/flowChatSlice';
+import { uploadAgentFiles, checkFilesStatus } from '@/redux/thunks/fileThunk';
+import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
+import { getConversationDetail, getConversationHistory } from '@/services/apiService';
+import { validateFile } from '@/utils';
+import { getAgentAvatar } from '@/utils/agent-assets';
+import { downloadPdf } from '@/utils/download-util';
+import { Group, Panel, Separator } from 'react-resizable-panels';
+import { shouldShowHumanApprovalCard } from './approval-card-visibility';
+import {
+  getChatSidebarClasses,
+  handleFileDrop,
+  handleFilePreview,
+  MAX_FILE_SIZE_MB,
+  revokeBlobUrls,
+  revokeMessageBlobUrls,
+  validateFileSize,
+} from './utils';
+import {
+  normalizeConversationMessages,
+  processConversationHistory,
+} from '@/utils/conversation-util';
+import { VITAL_EVENTS_GROUPS } from '../../constants';
+import LoadingMessage from '../LoadingMessage';
+import { useAgentSidebar, useHeaderActions } from '../app-layout';
+import { useTranslation } from 'react-i18next';
+import VoiceOrbImp from '../voice/VoiceOrbImp';
+
+import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
+import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
+import { convertFilesToBase64 } from '@/redux/thunks/fileThunk';
+
+export function showLeftPanel(isRpan, isMob) {
+  if (isMob) {
+    if (isRpan) {
+      return false;
+    } else {
+      return true;
+    }
+  } else {
+    return true;
+  }
+}
+
+// Helper function to extract reasoning from thinking event content
+export function extractReasoning(content) {
+  if (!content || typeof content !== 'string') {
+    return content;
+  }
+
+  try {
+    // Try to find JSON block in the content
+    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (jsonMatch && jsonMatch[1]) {
+      const parsed = JSON.parse(jsonMatch[1].trim());
+      if (parsed.reasoning) {
+        return parsed.reasoning;
+      }
+    }
+
+    // Try to find JSON object directly
+    const objectMatch = content.match(/\{[\s\S]*\}/);
+    if (objectMatch) {
+      const parsed = JSON.parse(objectMatch[0]);
+      if (parsed.reasoning) {
+        return parsed.reasoning;
+      }
+    }
+  } catch (error) {
+    // If parsing fails, return original content
+    console.debug('Failed to extract reasoning from content:', error);
+  }
+
+  return content;
+}
+
+// Helper function to group important streaming events by user message and event type
+// Group events by their association with a user message and event type
+export function groupImportantEvents(messages) {
+  const result = [];
+  let currentUserMessageIndex = -1;
+  const eventGroupsByMessage = {}; // Structure: { messageIndex: { eventType: [events] } }
+
+  for (let i = 0; i < messages.length; i++) {
+    const msg = messages[i];
+
+    // Track the current user message index
+    if (msg.sender === 'user') {
+      currentUserMessageIndex = i;
+      result.push({ ...msg, originalIndex: i });
+      continue;
+    }
+
+    const isThinkingEvent =
+      msg.sender === 'agent' &&
+      msg.model === 'stream-event' &&
+      (msg.metadata?.eventType === 'thinking' || msg.metadata?.eventType === 'agent_thinking');
+
+    const isToolExecutionEvent =
+      msg.sender === 'agent' &&
+      msg.model === 'stream-event' &&
+      (msg.metadata?.eventType === 'tool_execution_start' ||
+        msg.metadata?.eventType === 'tool_execution_complete');
+
+    let eventType;
+    if (isThinkingEvent) {
+      eventType = VITAL_EVENTS_GROUPS.REASONING;
+    } else if (isToolExecutionEvent) {
+      eventType = VITAL_EVENTS_GROUPS.TOOL_CALL;
+    } else {
+      eventType = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
+    }
+
+    // If this is an actual agent response (not an event), add it directly
+    if (eventType === VITAL_EVENTS_GROUPS.AGENT_ANSWER) {
+      result.push(msg);
+      continue;
+    }
+
+    // Group events by their associated user message and event type
+    if (!eventGroupsByMessage[currentUserMessageIndex]) {
+      eventGroupsByMessage[currentUserMessageIndex] = {};
+    }
+    if (!eventGroupsByMessage[currentUserMessageIndex][eventType]) {
+      eventGroupsByMessage[currentUserMessageIndex][eventType] = [];
+    }
+    eventGroupsByMessage[currentUserMessageIndex][eventType].push(msg);
+  }
+
+  // Create grouped event objects and insert them after their associated user message
+  const finalResult = [];
+  for (let i = 0; i < result.length; i++) {
+    const currentMsg = result[i];
+
+    // Extract original index and remove it from the message
+    const { originalIndex, ...msgWithoutIndex } = currentMsg;
+    const messageIndex = originalIndex;
+
+    finalResult.push(msgWithoutIndex);
+
+    // If this is a user message and has associated events, add the grouped events
+    if (currentMsg.sender === 'user' && eventGroupsByMessage[messageIndex]) {
+      // Add thinking events first (if any)
+      if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING]) {
+        const thinkingEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING];
+        finalResult.push({
+          type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
+          eventType: VITAL_EVENTS_GROUPS.REASONING,
+          id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${messageIndex}-${thinkingEvents[0].id}`,
+          eventGroupSteps: thinkingEvents.map((step) => ({
+            id: step.id,
+            content: extractReasoning(step.data),
+            timestamp: step.metadata?.timestamp,
+          })),
+        });
+      }
+
+      // Then add tool execution events (if any)
+      if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL]) {
+        const toolEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL];
+
+        // Group consecutive tool events by tool_name
+        const groupedByToolName = [];
+        let currentGroup = null;
+
+        toolEvents.forEach((step) => {
+          const eventType = step.metadata?.eventType;
+          const toolName = step.metadata?.tool_name || 'tool';
+
+          // Skip tool_execution_start events
+          if (eventType === 'tool_execution_start') {
+            return;
+          }
+
+          // If this is a tool_execution_complete event
+          if (eventType === 'tool_execution_complete') {
+            // Check if we can add to current group (same tool_name)
+            if (currentGroup && currentGroup.toolName === toolName) {
+              // Add to existing group
+              currentGroup.steps.push(step);
+            } else {
+              // Start a new group
+              if (currentGroup) {
+                groupedByToolName.push(currentGroup);
+              }
+              currentGroup = {
+                toolName,
+                steps: [step],
+              };
+            }
+          }
+        });
+
+        // Add the last group
+        if (currentGroup) {
+          groupedByToolName.push(currentGroup);
+        }
+
+        // Create accordion entries for each tool group
+        groupedByToolName.forEach((group, groupIndex) => {
+          // Combine all JSON data from the group
+          const combinedData = [];
+          let hasNonJsonContent = false;
+          const rawContents = [];
+
+          group.steps.forEach((step) => {
+            try {
+              let contentToParse = step.data;
+
+              // If content is wrapped in markdown code blocks, extract the JSON
+              if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
+                const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+                if (jsonMatch && jsonMatch[1]) {
+                  contentToParse = jsonMatch[1].trim();
+                }
+              }
+
+              // Parse the JSON content
+              const parsed = JSON.parse(contentToParse);
+              combinedData.push(parsed);
+            } catch {
+              // If parsing fails, mark as non-JSON and store raw content
+              hasNonJsonContent = true;
+              rawContents.push(step.data);
+            }
+          });
+
+          // Determine content format based on whether all steps parsed successfully
+          let content;
+          if (hasNonJsonContent) {
+            // If any step failed to parse, just concatenate raw content
+            content = rawContents.join('\n\n---\n\n');
+          } else {
+            // All steps parsed successfully - format as JSON
+            const formattedJson = JSON.stringify(
+              combinedData.length === 1 ? combinedData[0] : combinedData,
+              null,
+              2
+            );
+            content = `\`\`\`json\n${formattedJson}\n\`\`\``;
+          }
+
+          finalResult.push({
+            type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
+            eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
+            id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${messageIndex}-${groupIndex}`,
+            eventGroupSteps: [
+              {
+                id: group.steps[0].id,
+                title: `${group.toolName} executed`,
+                content: content,
+                timestamp: group.steps[0].metadata?.timestamp,
+              },
+            ],
+          });
+        });
+      }
+    }
+  }
+
+  return finalResult;
+}
+
+const AUTO_SCROLL_BOTTOM_THRESHOLD_PX = 48;
+const AUTO_SCROLL_GUARD_MS = 400;
+const APPROVAL_CARD_SCROLL_OFFSET_PX = 70;
+const QUICK_PROMPTS_TRANSITION_MS = 180;
+
+export const scrollContainerToChild = ({
+  container,
+  child,
+  behavior = 'smooth',
+  offset = APPROVAL_CARD_SCROLL_OFFSET_PX,
+}) => {
+  if (!container || !child) {
+    return false;
+  }
+
+  const containerRect = container.getBoundingClientRect();
+  const childRect = child.getBoundingClientRect();
+  const nextScrollTop = container.scrollTop + (childRect.top - containerRect.top) - offset;
+
+  container.scrollTo({
+    top: Math.max(0, nextScrollTop),
+    behavior,
+  });
+
+  return true;
+};
+
+export function AgentChatSidebar({
+  agent,
+  executeAgent = null,
+  activeTab = 'chat',
+  onActiveTabChange,
+  enableExecuteTab = false,
+  onClose,
+  selectedNode,
+  currentExecutingNode,
+  handleUpdateNode,
+  onGeneratedFlowExecute,
+  ...props
+}) {
+  const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
+  const isMob = useIsMobile(1024);
+
+  // Use isFullWidth from useResizableLayout context as the source of truth for expansion state
+  const isExpanded = isFullWidth || false;
+  const dispatch = useAppDispatch();
+  const showExecuteTab =
+    enableExecuteTab &&
+    agent?.isFlow === true &&
+    agent?.flowChatMode === 'create' &&
+    Boolean(executeAgent?.id);
+  const activeConversationAgent = activeTab === 'execute' && showExecuteTab ? executeAgent : agent;
+  const { chatState, actions } = useChatState(activeConversationAgent);
+  const authenticatedUserId = useSelector(
+    (state) => state.auth?.user?.id || state.auth?.user?.user_id || state.auth?.user?.userId || null
+  );
+  const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
+  const message = chatState?.currentQuery ?? '';
+  const status = chatState?.status ?? 'idle';
+  const conversationId = chatState?.conversationId ?? null;
+  const awaitingApproval = chatState?.flowExecution?.awaitingApproval ?? null;
+  const flowGenerationEvents = useMemo(
+    () => chatState?.flowExecution?.flowGenerationEvents ?? [],
+    [chatState?.flowExecution?.flowGenerationEvents]
+  );
+  const lastMessage = messages[messages.length - 1] ?? null;
+  const lastMessageContentLength =
+    typeof lastMessage?.data === 'string' ? lastMessage.data.length : 0;
+  const lastMessageSignature = [
+    lastMessage?.id ?? '',
+    lastMessage?.model ?? '',
+    lastMessageContentLength,
+  ].join(':');
+  const isCreateFlowAgent =
+    activeTab !== 'execute' && agent?.isFlow === true && agent?.flowChatMode === 'create';
+  const approvalActionPending = chatState?.flowExecution?.approvalActionPending ?? null;
+  const awaitingApprovalNodeDetails =
+    (awaitingApproval?.nodeId &&
+      chatState?.flowExecution?.nodeDetails?.[awaitingApproval.nodeId]) ||
+    null;
+  const awaitingApprovalNodeType =
+    awaitingApproval?.nodeType || awaitingApprovalNodeDetails?.nodeType || '';
+  const isHumanApprovalPending = awaitingApprovalNodeType === 'human_approval';
+  const isApprovalActionPending =
+    Boolean(approvalActionPending) &&
+    String(approvalActionPending?.executionId || '').trim() ===
+      String(awaitingApproval?.executionId || '').trim() &&
+    String(approvalActionPending?.nodeId || '').trim() ===
+      String(awaitingApproval?.nodeId || '').trim();
+  const shouldRenderHumanApprovalCard = shouldShowHumanApprovalCard({
+    awaitingApproval,
+    awaitingApprovalNodeType,
+    isApprovalActionPending,
+  });
+  const uploadedFiles = useMemo(() => chatState?.uploadedFiles ?? [], [chatState?.uploadedFiles]);
+  const fileUploadError = chatState?.fileUploadError ?? null;
+  const isUploading = useMemo(
+    () => uploadedFiles.some((f) => f.status === 'uploading'),
+    [uploadedFiles]
+  );
+  const endRef = useRef(null);
+  const approvalCardRef = useRef(null);
+  const messagesContainerRef = useRef(null);
+  const textareaRef = useRef(null);
+  const [previewData, setPreviewData] = useState(null);
+  const [selectedFiles, setSelectedFiles] = useState([]);
+  const [uploadError, setUploadError] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [userResizedFooterSize, setUserResizedFooterSize] = useState(null);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [conversationHistory, setConversationHistory] = useState({
+    items: [],
+    isLoading: false,
+    error: null,
+  });
+  const [historyLoadingId, setHistoryLoadingId] = useState(null);
+  const [historyError, setHistoryError] = useState(null);
+
+  const [voicePanelOpen, setVoicePanelOpen] = useState(false);
+  const voice = useVoiceConversation(activeConversationAgent?.id, activeConversationAgent);
+  const prevVoiceActiveRef = useRef(false);
+
+  const quickPrompts = useMemo(
+    () =>
+      Array.isArray(activeConversationAgent?.quick_prompts)
+        ? activeConversationAgent.quick_prompts
+        : [],
+    [activeConversationAgent?.quick_prompts]
+  );
+  const shouldShowQuickPrompts =
+    quickPrompts.length > 0 && status !== 'loading' && status !== 'streaming';
+  const [isQuickPromptsMounted, setIsQuickPromptsMounted] = useState(shouldShowQuickPrompts);
+  const [isQuickPromptsVisible, setIsQuickPromptsVisible] = useState(shouldShowQuickPrompts);
+  const dragCounterRef = useRef(0);
+  const activeRequestRef = useRef(null);
+  const kbSectionRef = useRef(null);
+  const [kbEnabled, setKbEnabled] = useState(false);
+  const [selectedKbFileIds, setSelectedKbFileIds] = useState(new Set());
+  const handleKbEnabledChange = useCallback((enabled) => {
+    setKbEnabled(enabled);
+    if (!enabled) setSelectedKbFileIds(new Set());
+  }, []);
+  const autoScrollPausedRef = useRef(false);
+  const autoScrollingRef = useRef(false);
+  const autoScrollTimeoutRef = useRef(null);
+  const lastApprovalScrollKeyRef = useRef(null);
+  const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
+  const { setLeftSidebarOpen } = useAgentSidebar();
+  const { setHideAppHeader } = useHeaderActions();
+  const isFlowContext = activeConversationAgent?.isFlow === true;
+  const { vaults: vaultVariables, refetch: refetchVaults } = useVaults();
+  const [optimisticVaults, setOptimisticVaults] = useState([]);
+  const { t } = useTranslation('agent-chat', { keyPrefix: 'chatSidebar' });
+
+  useEffect(() => {
+    if (voice?.error) {
+      toast.error(voice.error);
+    }
+  }, [voice?.error]);
+
+  // Auto-close voice panel when voice session is deactivated (not during initial activation)
+  useEffect(() => {
+    // Only close panel if voice was previously active and now becomes inactive
+    if (prevVoiceActiveRef.current && !voice.isActive && voicePanelOpen) {
+      setVoicePanelOpen(false);
+    }
+    // Track previous active state
+    prevVoiceActiveRef.current = voice.isActive;
+  }, [voice.isActive, voicePanelOpen]);
+
+  useEffect(() => {
+    if (activeTab === 'execute' && !showExecuteTab && typeof onActiveTabChange === 'function') {
+      onActiveTabChange('chat');
+    }
+  }, [activeTab, onActiveTabChange, showExecuteTab]);
+
+  // Merge actual vaults with optimistic vaults (newly created but not yet fetched)
+  const allVaults = useMemo(() => {
+    const vaultMap = new Map();
+
+    // Add actual vaults first
+    vaultVariables.forEach((v) => vaultMap.set(v.key, v));
+
+    // Add optimistic vaults (will be replaced when refetch completes)
+    optimisticVaults.forEach((v) => vaultMap.set(v.key, v));
+
+    return Array.from(vaultMap.values());
+  }, [vaultVariables, optimisticVaults]);
+
+  useEffect(() => {
+    const shouldHideAppHeader = isExpanded && !isFlowContext;
+
+    setHideAppHeader(shouldHideAppHeader);
+
+    return () => {
+      setHideAppHeader(false);
+    };
+  }, [isExpanded, isFlowContext, setHideAppHeader]);
+
+  useEffect(() => {
+    if (shouldShowQuickPrompts) {
+      setIsQuickPromptsMounted(true);
+
+      const animationFrame = window.requestAnimationFrame(() => {
+        setIsQuickPromptsVisible(true);
+      });
+
+      return () => {
+        window.cancelAnimationFrame(animationFrame);
+      };
+    }
+
+    setIsQuickPromptsVisible(false);
+
+    const timeoutId = window.setTimeout(() => {
+      setIsQuickPromptsMounted(false);
+    }, QUICK_PROMPTS_TRANSITION_MS);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [shouldShowQuickPrompts]);
+
+  // Prepare mention data for lexical-beautiful-mentions
+  const mentionData = allVaults.map((vault) => ({
+    id: vault.key,
+    value: vault.key,
+    display: vault.key,
+  }));
+
+  // Clear optimistic vaults when actual vaults update (refetch completed)
+  useEffect(() => {
+    if (vaultVariables.length > 0 && optimisticVaults.length > 0) {
+      // Check if optimistic vaults are now in actual vaults
+      const actualKeys = new Set(vaultVariables.map((v) => v.key));
+      const remainingOptimistic = optimisticVaults.filter((v) => !actualKeys.has(v.key));
+      if (remainingOptimistic.length !== optimisticVaults.length) {
+        setOptimisticVaults(remainingOptimistic);
+      }
+    }
+  }, [vaultVariables, optimisticVaults]);
+
+  // Handle vault creation with optimistic update
+  const handleVaultCreated = useCallback(
+    async (vaultData) => {
+      // Add vault optimistically
+      setOptimisticVaults((prev) => [...prev, vaultData]);
+
+      // Trigger refetch in background
+      refetchVaults();
+    },
+    [refetchVaults]
+  );
+
+  // Automatically collapse/expand left sidebar based on preview state
+  useEffect(() => {
+    if (previewData && isExpanded) {
+      setLeftSidebarOpen(false);
+    }
+  }, [previewData, isExpanded, setLeftSidebarOpen]);
+
+  useEffect(() => {
+    setHistoryLoadingId(null);
+    setHistoryError(null);
+    // Clear upload errors when switching agents
+    setUploadError(null);
+  }, [activeConversationAgent?.id, authenticatedUserId]);
+
+  // Fetch top conversation history for selected agent
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchHistory = async () => {
+      if (!activeConversationAgent?.id || isFlowContext) {
+        if (isMounted) {
+          setConversationHistory({ items: [], isLoading: false, error: null });
+        }
+        return;
+      }
+
+      setConversationHistory({ items: [], isLoading: true, error: null });
+
+      try {
+        const response = await getConversationHistory();
+        if (!isMounted) return;
+        const payload = response?.data ?? response;
+        const conversationsData = Array.isArray(payload?.conversations)
+          ? payload.conversations
+          : Array.isArray(payload)
+            ? payload
+            : [];
+
+        const sorted = processConversationHistory(
+          conversationsData,
+          activeConversationAgent.id,
+          authenticatedUserId,
+          3
+        );
+
+        setConversationHistory({ items: sorted, isLoading: false, error: null });
+      } catch (error) {
+        if (!isMounted) return;
+        console.error('Failed to fetch conversation history', error);
+        setConversationHistory({
+          items: [],
+          isLoading: false,
+          error: 'Unable to load conversation history.',
+        });
+      }
+    };
+
+    fetchHistory();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [activeConversationAgent?.id, authenticatedUserId, conversationId, isFlowContext]);
+
+  useEffect(() => {
+    autoScrollPausedRef.current = false;
+    autoScrollingRef.current = false;
+
+    if (autoScrollTimeoutRef.current) {
+      clearTimeout(autoScrollTimeoutRef.current);
+      autoScrollTimeoutRef.current = null;
+    }
+  }, [activeConversationAgent?.id]);
+
+  const resumeAutoScroll = useCallback(() => {
+    autoScrollPausedRef.current = false;
+  }, []);
+
+  const scrollToBottom = useCallback((behavior = 'smooth') => {
+    if (!endRef.current) {
+      return;
+    }
+
+    autoScrollingRef.current = true;
+
+    if (autoScrollTimeoutRef.current) {
+      clearTimeout(autoScrollTimeoutRef.current);
+    }
+
+    endRef.current.scrollIntoView({ behavior, block: 'end' });
+    const guardDuration = behavior === 'smooth' ? AUTO_SCROLL_GUARD_MS : 120;
+    autoScrollTimeoutRef.current = setTimeout(() => {
+      autoScrollingRef.current = false;
+      autoScrollTimeoutRef.current = null;
+    }, guardDuration);
+  }, []);
+
+  useEffect(() => {
+    if (autoScrollPausedRef.current) return;
+
+    let frameId = null;
+    const scrollBehavior = status === 'loading' || status === 'streaming' ? 'auto' : 'smooth';
+
+    const runScroll = () => {
+      if (!autoScrollPausedRef.current) {
+        scrollToBottom(scrollBehavior);
+      }
+    };
+
+    if (typeof window !== 'undefined' && 'requestAnimationFrame' in window) {
+      frameId = window.requestAnimationFrame(runScroll);
+    } else {
+      runScroll();
+    }
+
+    return () => {
+      if (frameId !== null && typeof window !== 'undefined' && 'cancelAnimationFrame' in window) {
+        window.cancelAnimationFrame(frameId);
+      }
+    };
+  }, [
+    messages.length,
+    lastMessageSignature,
+    flowGenerationEvents.length,
+    status,
+    awaitingApproval,
+    scrollToBottom,
+  ]);
+  useEffect(() => {
+    if (!shouldRenderHumanApprovalCard) {
+      lastApprovalScrollKeyRef.current = null;
+      return;
+    }
+
+    const approvalScrollKey = [
+      awaitingApproval.executionId || '',
+      awaitingApproval.nodeId || '',
+      awaitingApproval.capturedAt || '',
+    ].join(':');
+
+    if (lastApprovalScrollKeyRef.current === approvalScrollKey) {
+      return;
+    }
+
+    lastApprovalScrollKeyRef.current = approvalScrollKey;
+    autoScrollPausedRef.current = false;
+    autoScrollingRef.current = true;
+
+    if (autoScrollTimeoutRef.current) {
+      clearTimeout(autoScrollTimeoutRef.current);
+    }
+
+    const scrollApprovalIntoView = (behavior = 'smooth') => {
+      const didScroll = scrollContainerToChild({
+        container: messagesContainerRef.current,
+        child: approvalCardRef.current,
+        behavior,
+      });
+
+      if (!didScroll) {
+        scrollToBottom();
+      }
+    };
+
+    const frameId = window.requestAnimationFrame(() => {
+      scrollApprovalIntoView('smooth');
+    });
+
+    const settleTimeoutId = window.setTimeout(() => {
+      scrollApprovalIntoView('auto');
+    }, 180);
+
+    autoScrollTimeoutRef.current = window.setTimeout(() => {
+      autoScrollingRef.current = false;
+      autoScrollTimeoutRef.current = null;
+    }, AUTO_SCROLL_GUARD_MS);
+
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(settleTimeoutId);
+    };
+  }, [awaitingApproval, scrollToBottom, shouldRenderHumanApprovalCard]);
+
+  useEffect(() => {
+    return () => {
+      if (autoScrollTimeoutRef.current) {
+        clearTimeout(autoScrollTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  // Reset footer panel size when all files are removed
+  useEffect(() => {
+    if (uploadedFiles.length === 0) {
+      // Reset the tracked size to trigger panel remount
+      setUserResizedFooterSize(null);
+      // Clear upload errors when all files are removed
+      setUploadError(null);
+    }
+  }, [uploadedFiles.length]);
+
+  // Cleanup preview URLs when component unmounts
+  useEffect(() => {
+    return () => {
+      revokeMessageBlobUrls(messages);
+      revokeBlobUrls(selectedFiles);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleValidationError = (errorMessage) => {
+    setUploadError(errorMessage);
+  };
+
+  const handleMessagesScroll = useCallback((event) => {
+    if (autoScrollingRef.current) {
+      return;
+    }
+
+    const container = event.currentTarget;
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+
+    if (distanceFromBottom > AUTO_SCROLL_BOTTOM_THRESHOLD_PX) {
+      autoScrollPausedRef.current = true;
+    }
+  }, []);
+
+  // Drag and drop handlers
+  const handleDragEnter = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current++;
+    if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
+      setIsDragging(true);
+    }
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounterRef.current--;
+    if (dragCounterRef.current === 0) {
+      setIsDragging(false);
+    }
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const handleDrop = async (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    dragCounterRef.current = 0;
+
+    if (isSending || awaitingApproval) return;
+
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length === 0) return;
+
+    setUploadError(null);
+
+    const result = handleFileDrop(files, uploadedFiles, validateFile, {
+      maxSizeMB: MAX_FILE_SIZE_MB,
+      allowedMimeTypes: ALLOWED_FILE_TYPES,
+      acceptedExtensions: ALLOWED_FILE_EXTENSIONS,
+    });
+
+    if (result.sizeError) {
+      setUploadError(result.sizeError);
+      return;
+    }
+
+    if (result.errors.length > 0) {
+      setUploadError(result.errors.join('; '));
+    }
+
+    // NEW STRATEGY: Upload valid files immediately
+    if (result.validFiles.length > 0) {
+      try {
+        // Extract actual File objects from wrapped file objects
+        const filesToUpload = result.validFiles.map((fileObj) => fileObj.file);
+        const uploadResult = await dispatch(
+          uploadAgentFiles({
+            agentId: activeConversationAgent.id,
+            files: filesToUpload,
+            agent: activeConversationAgent,
+          })
+        ).unwrap();
+
+        // Check upload results for errors
+        const uploadedFiles = uploadResult.files || [];
+        const errorFiles = uploadedFiles.filter((f) => f.status === 'error');
+        const successFiles = uploadedFiles.filter(
+          (f) => f.status === 'uploaded' || f.status === 'completed'
+        );
+
+        if (errorFiles.length > 0 && successFiles.length === 0) {
+          // All files failed
+          const errorMsg = errorFiles[0]?.error || 'File upload failed';
+          setUploadError(errorMsg);
+          toast.error(`Upload failed: ${errorMsg}`);
+        } else if (errorFiles.length > 0) {
+          // Some files failed
+          toast.warning(`${successFiles.length} file(s) uploaded, ${errorFiles.length} failed`);
+          setUploadError(`${errorFiles.length} file(s) failed to upload`);
+        } else {
+          // All files succeeded - clear any previous errors
+          setUploadError(null);
+          toast.success(`${successFiles.length} file(s) uploaded successfully`);
+        }
+      } catch (error) {
+        // Extract error message from various possible error structures
+        const errorMsg =
+          typeof error === 'string'
+            ? error
+            : error?.message
+              ? error.message
+              : error?.error
+                ? error.error
+                : 'File upload failed';
+        setUploadError(errorMsg);
+        toast.error(`Upload failed: ${errorMsg}`);
+      }
+    }
+  };
+
+  // Message action handlers - must be defined before early return
+  const handleEditMessage = useCallback(
+    (message) => {
+      if (!activeConversationAgent?.id || !message?.id) {
+        return;
+      }
+
+      // Get the message content
+      const content = message.data || message.content || '';
+
+      // Paste the content into the input as a new message
+      actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: content });
+
+      // Focus the editor after a short delay to ensure the content is set
+      setTimeout(() => {
+        if (textareaRef.current?.focus) {
+          textareaRef.current.focus();
+        }
+      }, 50);
+    },
+    [activeConversationAgent?.id, actions, textareaRef]
+  );
+
+  const handleRetryMessage = useCallback(
+    (message) => {
+      if (!activeConversationAgent?.id || !message?.id) return;
+
+      // Find the user message before this agent message
+      const messageIndex = messages.findIndex((m) => m.id === message.id);
+      if (messageIndex > 0) {
+        // Look backwards to find the user message (skip all agent messages)
+        let userMessage = null;
+        for (let i = messageIndex - 1; i >= 0; i--) {
+          if (messages[i].sender === 'user') {
+            userMessage = messages[i];
+            break;
+          }
+        }
+
+        if (userMessage) {
+          resumeAutoScroll();
+
+          const content = userMessage.data || userMessage.content || '';
+          const fileAttachments = userMessage.fileAttachments || [];
+          const hasFiles = Array.isArray(fileAttachments) && fileAttachments.length > 0;
+
+          // Reconstruct File objects from file attachments if they exist
+          const files = hasFiles
+            ? fileAttachments
+                .map((attachment) => {
+                  // If we have base64 data, convert it back to a File object
+                  if (attachment.data) {
+                    // Convert base64 to blob
+                    const byteString = window.atob(attachment.data.split(',')[1]);
+                    const mimeString = attachment.data.split(',')[0].split(':')[1].split(';')[0];
+                    const ab = new ArrayBuffer(byteString.length);
+                    const ia = new Uint8Array(ab);
+                    for (let i = 0; i < byteString.length; i++) {
+                      ia[i] = byteString.charCodeAt(i);
+                    }
+                    const blob = new Blob([ab], { type: mimeString });
+                    return new File([blob], attachment.name, { type: attachment.type });
+                  }
+                  return null;
+                })
+                .filter(Boolean)
+            : null;
+
+          // Send the previous user message as a new message with files if they existed
+          const sendMessageThunk = activeConversationAgent?.isFlow
+            ? sendFlowMessage
+            : sendAgentMessage;
+          const request = dispatch(
+            sendMessageThunk({
+              agentId: activeConversationAgent.id,
+              message: content,
+              agent: activeConversationAgent,
+              conversationId,
+              vaultKeys: allVaults?.map((v) => v.key) || [],
+              files: files,
+              fileAttachments: hasFiles ? fileAttachments : null,
+            })
+          );
+          activeRequestRef.current = request;
+
+          toast.info('Retrying message...');
+        }
+      }
+    },
+    [activeConversationAgent, messages, dispatch, allVaults, conversationId, resumeAutoScroll]
+  );
+
+  const handleShareMessage = useCallback(() => {
+    toast.success('Share functionality coming soon!');
+  }, []);
+
+  const handleVoiceToggle = useCallback(() => {
+    if (voice.isActive) {
+      voice.deactivate();
+      setVoicePanelOpen(false);
+    } else {
+      voice.activate();
+      setVoicePanelOpen(true);
+    }
+  }, [voice]);
+
+  if (!activeConversationAgent) {
+    return null;
+  }
+
+  const agentName = activeConversationAgent.name || 'Untitled agent';
+  const avatar = getAgentAvatar(activeConversationAgent);
+  const isSending = status === 'loading';
+
+  const submitAwaitingApproval = (inputValue) => {
+    if (!activeConversationAgent?.id || !awaitingApproval) {
+      return;
+    }
+
+    if (isApprovalActionPending) {
+      return;
+    }
+
+    actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
+    resumeAutoScroll();
+
+    const request = dispatch(
+      resumeFlowExecution({
+        agentId: activeConversationAgent.id,
+        executionId: awaitingApproval.executionId,
+        nodeId: awaitingApproval.nodeId,
+        inputValue,
+      })
+    );
+    activeRequestRef.current = request;
+  };
+
+  const handleSend = async () => {
+    const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
+
+    // Check if there are any uploaded files with metadata IDs
+    const hasUploadedFiles = uploadedFiles.length > 0;
+    const anyFileError = uploadedFiles.some((f) => f.status === 'error');
+    const anyFileUploading = uploadedFiles.some((f) => f.status === 'uploading');
+
+    // Validate: cannot send if files are still uploading
+    if (hasUploadedFiles && anyFileUploading) {
+      toast.error('Please wait for all files to finish uploading');
+      return;
+    }
+
+    // Validate: cannot send if files have errors
+    if (hasUploadedFiles && anyFileError) {
+      toast.error(
+        'Cannot send message: one or more files failed to upload. Please remove failed files and try again.'
+      );
+      return;
+    }
+
+    // Must have either message or files (or awaiting approval response)
+    if (!trimmed && !hasUploadedFiles && !awaitingApproval) return;
+
+    // Handle flow execution approval response
+    if (awaitingApproval) {
+      if (!trimmed) {
+        return;
+      }
+      submitAwaitingApproval(trimmed);
+      return;
+    }
+
+    // Check file status before sending (verify with API)
+    if (hasUploadedFiles) {
+      try {
+        const fileMetadataIds = uploadedFiles.map((f) => f.fileMetadataId).filter(Boolean);
+
+        if (fileMetadataIds.length === 0) {
+          toast.error('File metadata missing. Please try re-uploading the files.');
+          return;
+        }
+
+        // Verify file status with API
+        const statusResult = await dispatch(
+          checkFilesStatus({
+            agentId: activeConversationAgent.id,
+            fileMetadataIds,
+            agent: activeConversationAgent,
+          })
+        ).unwrap();
+
+        // Accept 'completed' or 'uploaded' — some backends mark files ready as 'uploaded'
+        const allCompleted = statusResult.statusResults.every(
+          (s) => s.status === 'completed' || s.status === 'uploaded'
+        );
+
+        if (!allCompleted) {
+          toast.error('Files are still processing. Please wait.');
+          return;
+        }
+
+        // Convert files to base64 before sending
+        const conversionResult = await dispatch(
+          convertFilesToBase64({ agentId: activeConversationAgent.id, fileMetadataIds })
+        ).unwrap();
+
+        const convertedFileAttachments = conversionResult.convertedFiles;
+
+        // Send message with converted file attachments
+        resumeAutoScroll();
+        actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
+        const sendMessageThunk = activeConversationAgent?.isFlow
+          ? sendFlowMessage
+          : sendAgentMessage;
+        const request = dispatch(
+          sendMessageThunk({
+            agentId: activeConversationAgent.id,
+            message: trimmed,
+            agent: activeConversationAgent,
+            conversationId,
+            fileAttachments: convertedFileAttachments, // Pass converted files with base64 data
+            fileMetadataIds, // Still pass IDs for backend
+            vaultKeys: allVaults.map((v) => v.key),
+          })
+        );
+        activeRequestRef.current = request;
+
+        // Clear uploaded files after sending, but preserve registry for abort recovery
+        actions.clearUploadedFiles({
+          agentId: activeConversationAgent.id,
+          preserveRegistry: true,
+        });
+
+        // Clear any upload errors after successful send
+        setUploadError(null);
+      } catch {
+        toast.error('Failed to verify file status. Please try again.');
+        return;
+      }
+    } else {
+      // No files - simple text message
+      resumeAutoScroll();
+      actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
+      const sendMessageThunk = activeConversationAgent?.isFlow ? sendFlowMessage : sendAgentMessage;
+      const request = dispatch(
+        sendMessageThunk({
+          agentId: activeConversationAgent.id,
+          message: trimmed,
+          agent: activeConversationAgent,
+          conversationId,
+          vaultKeys: allVaults.map((v) => v.key),
+        })
+      );
+      activeRequestRef.current = request;
+    }
+
+    // Fire KB save alongside message dispatch if the toggle is ON
+    kbSectionRef.current?.save();
+  };
+
+  const handleStopMessage = () => {
+    if (activeRequestRef.current) {
+      activeRequestRef.current.abort();
+      activeRequestRef.current = null;
+    }
+  };
+
+  const handleKeyDown = (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      // Prevent sending if a request is already in progress
+      if (!isSending && !isHumanApprovalPending) {
+        handleSend();
+      }
+    }
+  };
+
+  const handleApprove = () => {
+    if (isApprovalActionPending) {
+      return;
+    }
+    submitAwaitingApproval('approve');
+  };
+
+  const handleReject = () => {
+    if (isApprovalActionPending) {
+      return;
+    }
+    submitAwaitingApproval('reject');
+  };
+
+  const handleQuickPromptClick = (promptText) => {
+    // Extract vault variables from the prompt text (both {{VAR}} and /VAR formats)
+    const bracePattern = /\{\{([A-Z_][A-Z0-9_]*)\}\}/g;
+    const slashPattern = /\/([A-Z_][A-Z0-9_]+)/g;
+
+    const mentionedVars = new Set();
+    let match;
+
+    // Find all {{VAR}} mentions
+    while ((match = bracePattern.exec(promptText)) !== null) {
+      mentionedVars.add(match[1]);
+    }
+
+    // Find all /VAR mentions
+    while ((match = slashPattern.exec(promptText)) !== null) {
+      mentionedVars.add(match[1]);
+    }
+
+    // If there are mentioned variables, check if they exist.
+    // Only perform this check once vaults have been loaded (i.e., allVaults is non-empty)
+    if (mentionedVars.size > 0 && Array.isArray(allVaults) && allVaults.length > 0) {
+      const existingVaultKeys = new Set(allVaults.map((v) => v.key));
+      const missingVars = Array.from(mentionedVars).filter(
+        (varName) => !existingVaultKeys.has(varName)
+      );
+
+      if (missingVars.length > 0) {
+        // Check if ALL variables are missing (none exist)
+        if (missingVars.length === mentionedVars.size) {
+          // None of the vault variables exist - show warning but allow selection
+          const message = `No vault variables in the selected prompt exist. Please create them in the Vault before using this prompt.`;
+
+          toast.warning(message, {
+            duration: 5000,
+          });
+        } else {
+          // Some variables are missing (but not all) - show which ones
+          const varList = missingVars.join(', ');
+          const message =
+            missingVars.length === 1
+              ? `Vault variable "${varList}" does not exist. Please create it in the Vault before using this prompt.`
+              : `Vault variables (${varList}) do not exist. Please create them in the Vault before using this prompt.`;
+
+          toast.warning(message, {
+            duration: 5000,
+          });
+        }
+      }
+    }
+
+    actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: promptText });
+  };
+
+  const handleHistorySelect = async (historyItem) => {
+    if (!activeConversationAgent || !historyItem?.id) {
+      return;
+    }
+    setHistoryError(null);
+    setHistoryLoadingId(historyItem.id);
+
+    try {
+      const response = await getConversationDetail(historyItem.id);
+      const conversationData = response?.data ?? response;
+      const isAgentMatch = conversationData?.agent_id === activeConversationAgent.id;
+      const isUserMatch = authenticatedUserId
+        ? conversationData?.user_id === authenticatedUserId
+        : true;
+      if (!conversationData || !isAgentMatch || !isUserMatch) {
+        throw new Error('Conversation not available for this agent.');
+      }
+      const normalizedMessages = normalizeConversationMessages(conversationData);
+      actions.setAgentConversationHistory({
+        agentId: activeConversationAgent.id,
+        messages: normalizedMessages,
+        conversationId: conversationData.id,
+      });
+      resumeAutoScroll();
+      setIsHistoryOpen(false);
+      textareaRef.current?.focus();
+    } catch (error) {
+      console.error('Failed to load conversation history', error);
+      setHistoryError('Unable to load conversation. Please try again.');
+    } finally {
+      setHistoryLoadingId(null);
+    }
+  };
+
+  const handleNewConversation = () => {
+    if (!activeConversationAgent) {
+      return;
+    }
+    resumeAutoScroll();
+    actions.resetChat({ agentId: activeConversationAgent.id });
+    revokeBlobUrls(selectedFiles);
+    setSelectedFiles([]);
+    setPreviewData(null);
+    setUploadError(null);
+    setIsHistoryOpen(false);
+    textareaRef.current?.focus();
+  };
+
+  const handleFileSelect = async (file) => {
+    if (awaitingApproval) {
+      return;
+    }
+
+    setUploadError(null);
+
+    const { isValid, totalMB } = validateFileSize(uploadedFiles, file);
+
+    if (!isValid) {
+      setUploadError(
+        `Total file size (${totalMB} MB) exceeds the 5 MB limit. Please remove some files before adding more.`
+      );
+      return;
+    }
+
+    // NEW STRATEGY: Upload file immediately
+    try {
+      const result = await dispatch(
+        uploadAgentFiles({
+          agentId: activeConversationAgent.id,
+          files: [file],
+          agent: activeConversationAgent,
+        })
+      ).unwrap();
+
+      // Check if the uploaded file has error status
+      const uploadedFile = result.files?.[0];
+      if (uploadedFile?.status === 'error') {
+        const errorMsg = uploadedFile.error || 'File upload failed';
+        setUploadError(errorMsg);
+        toast.error(`Upload failed: ${errorMsg}`);
+      } else {
+        // File uploaded successfully - clear any previous errors
+        setUploadError(null);
+        toast.success(`${file.name} uploaded successfully`);
+      }
+    } catch (error) {
+      // Extract error message from various possible error structures
+      const errorMsg =
+        typeof error === 'string'
+          ? error
+          : error?.message
+            ? error.message
+            : error?.error
+              ? error.error
+              : 'File upload failed';
+      setUploadError(errorMsg);
+      toast.error(`Upload failed: ${errorMsg}`);
+    }
+  };
+
+  const handleFileRemove = (fileId) => {
+    // Remove uploaded file from Redux state
+    // The useEffect will automatically reset panel size when uploadedFiles.length becomes 0
+    actions.removeUploadedFile({ agentId: activeConversationAgent.id, fileId });
+
+    // Clear upload error when removing files
+    setUploadError(null);
+  };
+
+  const handleDocumentDownload = async (documentData) => {
+    try {
+      const documentType = documentData.metadata?.type || 'resume';
+      const documentTemplate = documentData.metadata?.template || 'professional';
+
+      await downloadPdf(
+        documentData.data || documentData,
+        documentType,
+        documentTemplate,
+        documentData.name
+      );
+    } catch (error) {
+      console.error('Failed to download document:', error);
+    }
+  };
+
+  const handleDocumentPreview = (documentData) => {
+    setPreview();
+    setPreviewData({
+      originalFile: {
+        name: documentData.name || 'document.pdf',
+        type: documentData.type || 'application/pdf',
+        data: documentData.data,
+        size: documentData.size,
+      },
+      convertedData: documentData.data,
+      showOriginal: false,
+      documentType: documentData.metadata?.type || 'resume',
+      documentTemplate: documentData.metadata?.template || 'professional',
+    });
+  };
+
+  const handleFileAttachmentClick = async (fileAttachment) => {
+    const result = await handleFilePreview(fileAttachment, import.meta.env.DEV);
+
+    if (!result.success) {
+      toast.error(result.error.title, {
+        description: result.error.description,
+      });
+      return;
+    }
+
+    setPreviewData(result.data);
+    setPreview();
+    setLeftSidebarOpen(false);
+  };
+
+  const isPreviewEnabled = Boolean(
+    activeConversationAgent?.isPreview ?? activeConversationAgent?.is_preview
+  );
+
+  const headerContent = (
+    <>
+      <AgentIcon avatar={avatar} />
+      <div className="flex min-w-0 flex-col">
+        {/* <span className="text-xs font-medium uppercase text-muted-foreground">Selected Agent</span> */}
+        <span className="text-sm font-semibold text-foreground max-w-[180px] truncate">
+          {agentName}
+        </span>
+      </div>
+    </>
+  );
+
+  const headerActions =
+    !isExpanded && isPreviewEnabled ? (
+      <Button
+        variant="outline"
+        size="sm"
+        type="button"
+        onClick={() => onToggle?.()}
+        aria-label="Show preview"
+        className="gap-2"
+      >
+        <Eye className="h-4 w-4" />
+      </Button>
+    ) : null;
+
+  const classes = getChatSidebarClasses(isExpanded, previewData, cn);
+  const groupedMessages = groupImportantEvents(messages);
+  const isVoiceFocusMode = voicePanelOpen && voice.isActive;
+
+  return (
+    <Group orientation="horizontal">
+      {previewData && (
+        <>
+          <Panel defaultSize="70%">
+            <div className="h-full">
+              <div className={classes.previewPanel}>
+                {/* Header with close button */}
+                <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
+                  <h2 className="text-lg font-semibold">
+                    {previewData?.showOriginal ? 'Original Document' : 'Converted Document'}
+                  </h2>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => {
+                      setPreviewData(null);
+                      // setLeftSidebarOpen(true);
+                    }}
+                    aria-label="Close preview"
+                  >
+                    <X className="h-5 w-5" />
+                  </Button>
+                </div>
+                {/* Document Viewer */}
+                <div className="flex-1 overflow-hidden">
+                  <DocumentViewer
+                    file={previewData?.originalFile}
+                    convertedData={previewData?.convertedData}
+                    showOriginal={previewData?.showOriginal}
+                    documentType={previewData?.documentType}
+                    documentTemplate={previewData?.documentTemplate}
+                  />
+                </div>
+              </div>
+            </div>
+          </Panel>
+
+          <Separator className={cn('justify-center items-center', isMob ? 'hidden' : 'flex ')}>
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              height="24px"
+              viewBox="0 0 24 24"
+              width="24px"
+              fill="currentColor"
+              className="w-6 h-6 sm:w-2 sm:h-8 shrink-0 bg-slate-600 rounded-sm"
+            >
+              <path d="M9 6H9.01M15 6H15.01M15 12H15.01M9 12H9.01M9 18H9.01M15 18H15.01M10 6C10 6.55228 9.55228 7 9 7C8.44772 7 8 6.55228 8 6C8 5.44772 8.44772 5 9 5C9.55228 5 10 5.44772 10 6ZM16 6C16 6.55228 15.5523 7 15 7C14.4477 7 14 6.55228 14 6C14 5.44772 14.4477 5 15 5C15.5523 5 16 5.44772 16 6ZM10 12C10 12.5523 9.55228 13 9 13C8.44772 13 8 12.5523 8 12C8 11.4477 8.44772 11 9 11C9.55228 11 10 11.4477 10 12ZM16 12C16 12.5523 15.5523 13 15 13C14.4477 13 14 12.5523 14 12C14 11.4477 14.4477 11 15 11C15.5523 11 16 11.4477 16 12ZM10 18C10 18.5523 9.55228 19 9 19C8.44772 19 8 18.5523 8 18C8 17.4477 8.44772 17 9 17C9.55228 17 10 17.4477 10 18ZM16 18C16 18.5523 15.5523 19 15 19C14.4477 19 14 18.5523 14 18C14 17.4477 14.4477 17 15 17C15.5523 17 16 17.4477 16 18Z"></path>
+            </svg>
+          </Separator>
+        </>
+      )}
+
+      {showLeftPanel(previewData, isMob) && (
+        <Panel defaultSize="30%" minSize="30%" maxSize="50%">
+          <SidebarRight
+            isExpanded={isExpanded}
+            onClose={() => {
+              setPreviewData(null);
+              closePan();
+              onClose();
+            }}
+            onToggleExpand={() => {
+              onToggle();
+              setPreviewData(null);
+            }}
+            headerContent={headerContent}
+            headerActions={headerActions}
+            showHeader={!isFlowContext}
+            floatingCloseIcon={isFlowContext}
+            selectedNode={selectedNode}
+            currentExecutingNode={currentExecutingNode}
+            handleUpdateNode={handleUpdateNode}
+            activeTab={activeTab}
+            onActiveTabChange={onActiveTabChange}
+            chatTabLabel={showExecuteTab ? 'Create / Update' : 'Chat'}
+            showExecuteTab={showExecuteTab}
+            {...props}
+          >
+            <div className="flex h-full [container-type:size] [container-style:height]">
+              <div className={cn(classes.contentWrapper, 'h-[100cqh] flex-1 min-w-0')}>
+                <div className={cn(classes.chatSection)}>
+                  <Group orientation="vertical" className="h-full">
+                    <Panel
+                      defaultSize="75%"
+                      className="relative flex justify-center items-center flex-col w-full"
+                    >
+                      {/* <VoiceOverlay */}
+                      {/*   isOpen={voice.isActive} */}
+                      {/*   isListening={voice.isListening} */}
+                      {/*   isSpeaking={voice.isSpeaking} */}
+                      {/*   transcript={voice.transcript} */}
+                      {/*   interimTranscript={voice.interimTranscript} */}
+                      {/* /> */}
+                      <SidebarContent
+                        ref={messagesContainerRef}
+                        className={cn(
+                          classes.sidebarContent,
+                          'w-full transition-all duration-200',
+                          isVoiceFocusMode &&
+                            'pointer-events-none select-none blur-[3px] opacity-35'
+                        )}
+                        aria-hidden={isVoiceFocusMode}
+                        onScroll={handleMessagesScroll}
+                      >
+                        <div className={classes.contentContainer}>
+                          {messages.length === 0 ? (
+                            <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
+                              <MessageSquare
+                                className="h-10 w-10 text-muted-foreground/60"
+                                aria-hidden="true"
+                              />
+                              <p className="text-sm font-medium">
+                                {t('panelPlaceholder', { agentName })}
+                              </p>
+                            </div>
+                          ) : (
+                            groupedMessages.map((item, index) => {
+                              // Handle event groups (thinking or tool execution)
+                              if (item.type && item.type.endsWith('-group')) {
+                                return (
+                                  <div
+                                    key={item.id}
+                                    className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out"
+                                  >
+                                    <div className="w-full max-w-full">
+                                      <ChatStatusAccordion
+                                        steps={item.eventGroupSteps}
+                                        eventType={item.eventType}
+                                        isStreaming={
+                                          (status === 'loading' || status === 'streaming') &&
+                                          index >= groupedMessages.length - 2
+                                        }
+                                      />
+                                    </div>
+                                  </div>
+                                );
+                              }
+
+                              const msg = item;
+                              return (
+                                <ChatMessageItem
+                                  key={msg.id}
+                                  message={msg}
+                                  isStreaming={
+                                    (status === 'loading' || status === 'streaming') &&
+                                    index === groupedMessages.length - 1
+                                  }
+                                  onDocumentDownload={handleDocumentDownload}
+                                  onDocumentPreview={handleDocumentPreview}
+                                  onFileAttachmentClick={handleFileAttachmentClick}
+                                  vaultKeys={allVaults.map((v) => v.key)}
+                                  onEdit={handleEditMessage}
+                                  onRetry={handleRetryMessage}
+                                  onShare={handleShareMessage}
+                                  allMessages={messages}
+                                />
+                              );
+                            })
+                          )}
+
+                          {isCreateFlowAgent && flowGenerationEvents.length > 0 && (
+                            <div className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out">
+                              <div className="w-full max-w-full">
+                                <FlowGenerationProgress
+                                  events={flowGenerationEvents}
+                                  isStreaming={status === 'loading'}
+                                  onExecute={onGeneratedFlowExecute}
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {shouldRenderHumanApprovalCard && (
+                            <div ref={approvalCardRef} className="w-full">
+                              <HumanApprovalCard
+                                disabled={isSending || isApprovalActionPending}
+                                onApprove={handleApprove}
+                                onReject={handleReject}
+                              />
+                            </div>
+                          )}
+
+                          {status === 'loading' &&
+                            !(isCreateFlowAgent && flowGenerationEvents.length > 0) && (
+                              <div
+                                className="flex w-full justify-start"
+                                role="status"
+                                aria-live="polite"
+                              >
+                                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                  <img
+                                    src={AgentLoadingSvg}
+                                    alt="Loading"
+                                    className="h-6 w-6"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="font-medium text-muted-foreground">
+                                    <LoadingMessage userMessageCount={userMessageCount} />
+                                  </span>
+                                </div>
+                              </div>
+                            )}
+                          <div ref={endRef} />
+                        </div>
+                      </SidebarContent>
+
+                      {(uploadError || fileUploadError) && (
+                        <div
+                          className={cn(
+                            'px-4 pb-2 w-full transition-all duration-200',
+                            isExpanded ? 'lg:px-8' : undefined,
+                            isVoiceFocusMode &&
+                              'pointer-events-none select-none blur-[3px] opacity-35'
+                          )}
+                          aria-hidden={isVoiceFocusMode}
+                        >
+                          <div
+                            className={cn(
+                              'mx-auto w-full max-w-3xl',
+                              previewData ? 'lg:mx-0' : undefined
+                            )}
+                          >
+                            <div className="flex items-center gap-2 rounded-lg border border-destructive bg-destructive/10 p-3">
+                              <AlertCircle className="h-4 w-4 flex-shrink-0 text-destructive" />
+                              <p className="flex-1 text-sm text-destructive">
+                                {uploadError || fileUploadError}
+                              </p>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6 flex-shrink-0"
+                                onClick={() => {
+                                  setUploadError(null);
+                                  // Also clear Redux file upload error
+                                  actions.setFileUploadError({
+                                    agentId: activeConversationAgent.id,
+                                    error: null,
+                                  });
+                                }}
+                                aria-label="Dismiss error"
+                              >
+                                <X className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {isQuickPromptsMounted && (
+                        <div
+                          className={cn(
+                            'w-full overflow-hidden transition-[max-height,opacity,filter] duration-200 ease-out motion-reduce:transition-none',
+                            isVoiceFocusMode &&
+                              'pointer-events-none select-none blur-[3px] opacity-35',
+                            isQuickPromptsVisible ? 'max-h-48 opacity-100' : 'max-h-0 opacity-0'
+                          )}
+                          aria-hidden={isVoiceFocusMode}
+                        >
+                          <div
+                            className={cn(
+                              classes.quickPromptsOuter,
+                              'w-full transform transition-[transform,opacity] duration-200 ease-out motion-reduce:transform-none motion-reduce:transition-none',
+                              isQuickPromptsVisible
+                                ? 'translate-y-0 opacity-100'
+                                : 'translate-y-3 opacity-0'
+                            )}
+                          >
+                            <div className={classes.quickPromptsInner}>
+                              <div className="flex flex-wrap gap-2">
+                                {quickPrompts.map((prompt) => (
+                                  <button
+                                    key={`${activeConversationAgent.id}-${prompt.label}`}
+                                    onClick={() => handleQuickPromptClick(prompt.prompt)}
+                                    className="rounded-full border border-gray-500 px-3 py-1 text-xs text-muted-foreground"
+                                  >
+                                    {prompt.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </Panel>
+                    <Panel
+                      key={uploadedFiles.length === 0 ? 'empty' : 'with-files'}
+                      minSize={uploadedFiles.length > 0 ? '55%' : '23%'}
+                      maxSize={'60%'}
+                      defaultSize={
+                        uploadedFiles.length > 0
+                          ? userResizedFooterSize || '55%'
+                          : userResizedFooterSize || '23%'
+                      }
+                      onResize={(size) => {
+                        // Track user's manual resize - size comes as number, convert to string percentage
+                        if (typeof size === 'number') {
+                          setUserResizedFooterSize(`${size}%`);
+                        }
+                      }}
+                      className="pb-4 px-2"
+                      style={{ overflow: 'hidden' }}
+                    >
+                      {/* Upload error message */}
+                      <SidebarFooter
+                        className={cn(
+                          classes.footer,
+                          'flex flex-col relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto border-secondary lg:border-secondary h-full overflow-hidden'
+                        )}
+                        onDragEnter={handleDragEnter}
+                        onDragLeave={handleDragLeave}
+                        onDragOver={handleDragOver}
+                        onDrop={handleDrop}
+                      >
+                        <Activity mode={!voicePanelOpen && !voice.isActive ? 'visible' : 'hidden'}>
+                          <div
+                            className={cn(
+                              classes.footerInner,
+                              'flex flex-col h-full overflow-hidden'
+                            )}
+                          >
+                            {uploadedFiles.length > 0 && (
+                              <>
+                                <div className="w-full flex-shrink-0 px-2 pt-2 pb-1 border-b border-border/40 max-h-[200px] overflow-y-auto">
+                                  <div className="space-y-2">
+                                    <div className="flex items-center justify-between sticky top-0 bg-background pb-2 z-10">
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-xs font-medium text-muted-foreground">
+                                          {uploadedFiles.length} file
+                                          {uploadedFiles.length > 1 ? 's' : ''}
+                                        </span>
+                                      </div>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => {
+                                          actions.clearUploadedFiles({
+                                            agentId: activeConversationAgent.id,
+                                          });
+                                          setUserResizedFooterSize(null);
+                                          setKbEnabled(false);
+                                          setSelectedKbFileIds(new Set());
+                                          setUploadError(null);
+                                        }}
+                                        className={cn(
+                                          '!h-auto !py-0 !px-1',
+                                          '!text-xs !font-medium !leading-none'
+                                        )}
+                                        disabled={uploadedFiles.some(
+                                          (f) => f.status === 'uploading'
+                                        )}
+                                      >
+                                        Clear all
+                                      </Button>
+                                    </div>
+                                    <div className="flex gap-3 overflow-x-auto pb-1">
+                                      {uploadedFiles.map((fileObj) => {
+                                        const file = fileObj.fileRefId
+                                          ? fileRegistry.get(fileObj.fileRefId)
+                                          : null;
+
+                                        return (
+                                          <FilePreviewThumbnail
+                                            key={fileObj.id}
+                                            file={file}
+                                            fileObj={fileObj}
+                                            onRemove={() => handleFileRemove(fileObj.id)}
+                                            showCheckbox={kbEnabled}
+                                            isChecked={selectedKbFileIds.has(fileObj.id)}
+                                            onCheckedChange={(id, checked) =>
+                                              setSelectedKbFileIds((prev) => {
+                                                const next = new Set(prev);
+                                                checked ? next.add(id) : next.delete(id);
+                                                return next;
+                                              })
+                                            }
+                                          />
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="border-b border-border/40">
+                                  <SaveToKnowledgeHubSection
+                                    ref={kbSectionRef}
+                                    uploadedFiles={uploadedFiles}
+                                    isExpanded={isExpanded}
+                                    selectedFileIds={selectedKbFileIds}
+                                    onEnabledChange={handleKbEnabledChange}
+                                  />
+                                </div>
+                              </>
+                            )}
+
+                            <div className="flex flex-col h-full overflow-hidden p-2">
+                              <div className="flex-1 overflow-y-auto">
+                                <CustomMentionsEditor
+                                  ref={textareaRef}
+                                  value={message}
+                                  onChange={(event) => {
+                                    actions.setCurrentQuery({
+                                      agentId: activeConversationAgent.id,
+                                      query: event.target.value,
+                                    });
+                                  }}
+                                  onKeyDown={handleKeyDown}
+                                  placeholder={
+                                    isHumanApprovalPending
+                                      ? 'Choose approve or reject above to continue...'
+                                      : awaitingApproval
+                                        ? t(
+                                            'placeholder.awaitingApproval',
+                                            'Respond to the approval request above...'
+                                          )
+                                        : t(
+                                            'placeholder.chat',
+                                            `Ask anything, or describe your task…`
+                                          )
+                                  }
+                                  mentionData={mentionData}
+                                  menuHeader={'Vault Variables'}
+                                  mentionTriggers={['/', '{{']}
+                                  disabled={isHumanApprovalPending}
+                                  className={cn('border-0 focus-visible:ring-0')}
+                                  onVaultCreated={handleVaultCreated}
+                                />
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1 pr-4 justify-between pt-2 flex-shrink-0">
+                                <div>
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        onClick={handleNewConversation}
+                                        aria-label="Start new conversation"
+                                        className="h-8 w-8"
+                                      >
+                                        <Plus className="h-4 w-4" />
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="top">
+                                      Start new conversation
+                                    </TooltipContent>
+                                  </Tooltip>
+
+                                  {!isFlowContext &&
+                                    (conversationHistory.items.length > 0 || conversationId) && (
+                                      <HistoryPopover
+                                        isHistoryOpen={isHistoryOpen}
+                                        setIsHistoryOpen={setIsHistoryOpen}
+                                        conversationHistory={conversationHistory}
+                                        handleHistorySelect={handleHistorySelect}
+                                        historyLoadingId={historyLoadingId}
+                                        historyError={historyError}
+                                      />
+                                    )}
+                                </div>
+
+                                {voicePanelOpen && voice.isActive ? (
+                                  <div className="flex items-center gap-2">
+                                    <VoiceMicButton
+                                      isActive={voice.isActive}
+                                      isListening={voice.isListening}
+                                      isProcessing={voice.isSpeaking && !voice.isListening}
+                                      onClick={handleVoiceToggle}
+                                    />
+                                    <Button
+                                      onClick={() => {
+                                        voice.deactivate();
+                                        setVoicePanelOpen(false);
+                                      }}
+                                      className="flex items-center gap-1.5 rounded-full bg-primary px-3 h-8 text-primary-foreground hover:bg-primary/90"
+                                      aria-label="End voice session"
+                                    >
+                                      <span className="flex items-end gap-px h-3.5">
+                                        {[0.6, 1.0, 0.7, 0.9, 0.5].map((h, i) => (
+                                          <span
+                                            key={i}
+                                            style={{
+                                              animationDelay: `${i * 80}ms`,
+                                              height: `${Math.round(h * 14)}px`,
+                                            }}
+                                            className="w-[2px] rounded-full bg-primary-foreground animate-bounce"
+                                          />
+                                        ))}
+                                      </span>
+                                      <span className="text-sm font-medium">End</span>
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  <div className="flex gap-2">
+                                    <VoiceMicButton
+                                      isActive={voice.isActive}
+                                      isListening={voice.isListening}
+                                      isProcessing={voice.isSpeaking && !voice.isListening}
+                                      onClick={() => {
+                                        if (voice.isActive) {
+                                          voice.deactivate();
+                                          setVoicePanelOpen(false);
+                                        } else {
+                                          voice.activate();
+                                          setVoicePanelOpen(true);
+                                        }
+                                      }}
+                                    />
+                                    <FileUploadPreview
+                                      onFileSelect={handleFileSelect}
+                                      onFileRemove={handleFileRemove}
+                                      onValidationError={handleValidationError}
+                                      disabled={isSending}
+                                      hidePreview={true}
+                                    >
+                                      {({ onClick, disabled }) => (
+                                        <Tooltip>
+                                          <TooltipTrigger asChild>
+                                            <Button
+                                              onClick={onClick}
+                                              disabled={
+                                                disabled || isSending || Boolean(awaitingApproval)
+                                              }
+                                              size="icon"
+                                              variant="ghost"
+                                              className="h-8 w-8"
+                                              aria-label="Attach file"
+                                            >
+                                              <Paperclip className="h-4 w-4" />
+                                            </Button>
+                                          </TooltipTrigger>
+                                          <TooltipContent side="top">Attach file</TooltipContent>
+                                        </Tooltip>
+                                      )}
+                                    </FileUploadPreview>
+                                    <Button
+                                      onClick={
+                                        isSending || isUploading ? handleStopMessage : handleSend
+                                      }
+                                      disabled={
+                                        !isSending &&
+                                        !isUploading &&
+                                        (isHumanApprovalPending
+                                          ? true
+                                          : awaitingApproval
+                                            ? !message.trim() || isApprovalActionPending
+                                            : !message.trim() && uploadedFiles.length === 0)
+                                      }
+                                      size="icon"
+                                      className="h-8 w-8 rounded-full"
+                                      aria-label={
+                                        isSending || isUploading ? 'Stop message' : 'Send message'
+                                      }
+                                    >
+                                      {isSending || isUploading ? (
+                                        <Square className="h-4 w-4" fill="currentColor" />
+                                      ) : (
+                                        <Send className="h-4 w-4" />
+                                      )}
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </Activity>
+
+                        <Activity mode={voicePanelOpen && voice.isActive ? 'visible' : 'hidden'}>
+                          <div className="flex items-center justify-center h-full max-h-full overflow-hidden py-2">
+                            <VoiceOrbImp
+                              voiceState={voice.isActive}
+                              stopVoiceInput={handleVoiceToggle}
+                              isVoiceListening={voice.isListening}
+                              isVoiceSpeaking={voice.isSpeaking}
+                              voiceTranscript={voice.transcript}
+                              voiceInterimTranscript={voice.interimTranscript}
+                            />
+                          </div>
+                        </Activity>
+                        {/* Drag and drop overlay */}
+                        {isDragging && (
+                          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-primary/5 backdrop-blur-sm">
+                            <div className="flex flex-col items-center gap-2 text-primary">
+                              <Paperclip className="h-8 w-8" />
+                              <p className="text-sm font-medium">Drop files here</p>
+                            </div>
+                          </div>
+                        )}
+                      </SidebarFooter>
+                    </Panel>
+                  </Group>
+                </div>
+              </div>
+            </div>
+          </SidebarRight>
+        </Panel>
+      )}
+    </Group>
+  );
+}
+
+AgentChatSidebar.propTypes = {
+  agent: PropTypes.shape({
+    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+    name: PropTypes.string,
+    quick_prompts: PropTypes.array,
+    isPreview: PropTypes.bool,
+    is_preview: PropTypes.bool,
+    isFlow: PropTypes.bool,
+    flowChatMode: PropTypes.string,
+  }).isRequired,
+  executeAgent: PropTypes.shape({
+    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+    name: PropTypes.string,
+    quick_prompts: PropTypes.array,
+    isPreview: PropTypes.bool,
+    is_preview: PropTypes.bool,
+    isFlow: PropTypes.bool,
+    flowChatMode: PropTypes.string,
+  }),
+  activeTab: PropTypes.string,
+  onActiveTabChange: PropTypes.func,
+  enableExecuteTab: PropTypes.bool,
+  onClose: PropTypes.func.isRequired,
+  onGeneratedFlowExecute: PropTypes.func,
+};
+
+export default AgentChatSidebar;
+
+function HistoryPopover({
+  isHistoryOpen,
+  setIsHistoryOpen,
+  conversationHistory,
+  handleHistorySelect,
+  historyLoadingId,
+  historyError,
+}) {
+  return (
+    <Popover open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button size="icon" variant="ghost" aria-label="Show history" className="h-8 w-8">
+              <History className="h-4 w-4" />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top">Show conversation history</TooltipContent>
+      </Tooltip>
+
+      <PopoverContent
+        align="start"
+        side="top"
+        className="w-64 p-3"
+        aria-label="Recent chat history"
+      >
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase text-muted-foreground">Recent Topics</p>
+          {conversationHistory.isLoading ? (
+            <p className="text-sm text-muted-foreground">Loading history...</p>
+          ) : conversationHistory.error ? (
+            <p className="text-sm text-destructive">{conversationHistory.error}</p>
+          ) : conversationHistory.items.length > 0 ? (
+            <div className="space-y-1">
+              {conversationHistory.items.map((historyItem, index) => (
+                <button
+                  key={`${historyItem.id ?? 'history'}-${index}`}
+                  type="button"
+                  onClick={() => handleHistorySelect(historyItem)}
+                  disabled={historyLoadingId === historyItem.id}
+                  className="flex w-full items-center justify-between rounded-md border border-transparent p-2 text-left text-sm transition hover:border-border hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <span className="line-clamp-1">{historyItem.text}</span>
+                  {historyLoadingId === historyItem.id && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+                  )}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">No history yet.</p>
+          )}
+          {historyError ? <p className="text-xs text-destructive">{historyError}</p> : null}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+HistoryPopover.propTypes = {
+  isHistoryOpen: PropTypes.bool.isRequired,
+  setIsHistoryOpen: PropTypes.func.isRequired,
+  conversationHistory: PropTypes.shape({
+    items: PropTypes.arrayOf(
+      PropTypes.shape({
+        id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+        text: PropTypes.string,
+      })
+    ),
+    isLoading: PropTypes.bool,
+    error: PropTypes.string,
+  }).isRequired,
+  handleHistorySelect: PropTypes.func.isRequired,
+  historyLoadingId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  historyError: PropTypes.string,
+};

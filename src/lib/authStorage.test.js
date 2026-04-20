@@ -48,4 +48,41 @@ describe('authStorage', () => {
     clearAuthState();
     expect(loadAuthState()).toBeUndefined();
   });
+
+  it('returns undefined when persisted value is not an object', () => {
+    window.localStorage.setItem('aziron-auth', JSON.stringify('bad-shape'));
+    expect(loadAuthState()).toBeUndefined();
+  });
+
+  it('handles JSON parse failures while loading', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    window.localStorage.setItem('aziron-auth', '{broken-json');
+
+    expect(loadAuthState()).toBeUndefined();
+    expect(warnSpy).toHaveBeenCalled();
+  });
+
+  it('handles localStorage set failures while persisting', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota exceeded');
+    });
+
+    persistAuthState(sampleAuthState);
+
+    expect(setItemSpy).toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalled();
+  });
+
+  it('handles localStorage remove failures while clearing', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const removeItemSpy = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('remove failed');
+    });
+
+    clearAuthState();
+
+    expect(removeItemSpy).toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalled();
+  });
 });

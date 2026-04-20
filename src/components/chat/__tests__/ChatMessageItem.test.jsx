@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ChatMessageItem } from '../ChatMessageItem';
 
+const hoistedMocks = vi.hoisted(() => ({
+  fileRegistryGetMock: vi.fn(() => null),
+}));
+
 // Mock dependencies
 vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
@@ -91,7 +95,7 @@ vi.mock('lucide-react', () => ({
 
 vi.mock('@/redux/slices/chat/fileRegistry', () => ({
   fileRegistry: {
-    get: vi.fn(() => null),
+    get: hoistedMocks.fileRegistryGetMock,
   },
 }));
 
@@ -337,6 +341,26 @@ describe('ChatMessageItem', () => {
       expect(handleDownload).toHaveBeenCalled();
     });
 
+    it('should pass merged metadata to onDocumentDownload callback', () => {
+      const handleDownload = vi.fn();
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        content: 'text ---DOCUMENT_WITH_DATA--- more text',
+        metadata: { source: 'chat', version: 2 },
+      };
+
+      render(<ChatMessageItem message={msg} onDocumentDownload={handleDownload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /download/i }));
+
+      expect(handleDownload).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({ source: 'chat', version: 2 }),
+        })
+      );
+    });
+
     it('should call onDocumentPreview callback', () => {
       const handlePreview = vi.fn();
       const msg = {
@@ -412,6 +436,100 @@ describe('ChatMessageItem', () => {
       // File attachments should not be rendered for agent
       const mentions = screen.queryAllByTestId('file-preview-thumbnail');
       expect(mentions.length).toBe(0);
+    });
+
+    it('should call onFileAttachmentClick on click and keyboard events', () => {
+      const handleAttachmentClick = vi.fn();
+      hoistedMocks.fileRegistryGetMock.mockReturnValueOnce(
+        new File(['x'], 'registry-file.txt', { type: 'text/plain' })
+      );
+
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Attachment message',
+        fileAttachments: [
+          {
+            id: 'f1',
+            name: 'document.pdf',
+            size: 1024,
+            type: 'application/pdf',
+            fileRefId: 'ref-1',
+          },
+        ],
+      };
+
+      render(<ChatMessageItem message={msg} onFileAttachmentClick={handleAttachmentClick} />);
+
+      const trigger = screen.getByRole('button', { name: /open attachment/i });
+      fireEvent.click(trigger);
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      fireEvent.keyDown(trigger, { key: ' ' });
+
+      expect(handleAttachmentClick).toHaveBeenCalledTimes(3);
+      expect(hoistedMocks.fileRegistryGetMock).toHaveBeenCalledWith('ref-1');
+    });
+
+    it('should not render user text bubble for whitespace-only content with attachments', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: '   ',
+        fileAttachments: [{ id: 'f1', name: 'doc.pdf' }],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.queryByTestId('mention-text')).not.toBeInTheDocument();
+      expect(screen.getByTestId('file-preview-thumbnail')).toBeInTheDocument();
+    });
+
+    it('should render fallback attachment fields when values are missing', () => {
+      const msg = {
+        id: 'missing-file-fields',
+        sender: 'user',
+        content: 'Attachment fallback',
+        fileAttachments: [{ fileRefId: 'missing-ref' }],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByText('Unknown file')).toBeInTheDocument();
+      expect(hoistedMocks.fileRegistryGetMock).toHaveBeenCalledWith('missing-ref');
+    });
+
+    it('should ignore attachment keyboard events when callback is absent', () => {
+      const msg = {
+        id: 'no-callback',
+        sender: 'user',
+        content: 'No callback',
+        fileAttachments: [{ id: 'f1', name: 'x.pdf' }],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      const trigger = screen.getByRole('button', { name: /open attachment/i });
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      fireEvent.keyDown(trigger, { key: ' ' });
+
+      expect(screen.getByTestId('file-preview-thumbnail')).toBeInTheDocument();
+    });
+
+    it('should ignore non-trigger keys for attachment keyboard handler', () => {
+      const handleAttachmentClick = vi.fn();
+      const msg = {
+        id: 'other-key',
+        sender: 'user',
+        content: 'Other key',
+        fileAttachments: [{ id: 'f1', name: 'x.pdf' }],
+      };
+
+      render(<ChatMessageItem message={msg} onFileAttachmentClick={handleAttachmentClick} />);
+
+      const trigger = screen.getByRole('button', { name: /open attachment/i });
+      fireEvent.keyDown(trigger, { key: 'Tab' });
+
+      expect(handleAttachmentClick).not.toHaveBeenCalled();
     });
   });
 

@@ -1,43 +1,98 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessageActionBar } from '../MessageActionBar';
+
+const mocks = vi.hoisted(() => ({
+  copyToClipboardMock: vi.fn(async () => {}),
+  isCopiedValue: false,
+  fileRegistryGetMock: vi.fn(),
+  apiPostMock: vi.fn(),
+  invalidateQueriesMock: vi.fn(),
+  toastSuccessMock: vi.fn(),
+  toastErrorMock: vi.fn(),
+}));
+
+// Make UI primitives deterministic in tests
+vi.mock('@/components/ui/button', () => ({
+  Button: ({ children, ...props }) => <button {...props}>{children}</button>,
+}));
+
+vi.mock('@/components/ui/tooltip', () => ({
+  TooltipProvider: ({ children }) => <div>{children}</div>,
+  Tooltip: ({ children }) => <div>{children}</div>,
+  TooltipTrigger: ({ children }) => <>{children}</>,
+  TooltipContent: ({ children }) => <div>{children}</div>,
+}));
+
+vi.mock('@/components/ui/popover', () => ({
+  Popover: ({ children }) => <div>{children}</div>,
+  PopoverTrigger: ({ children }) => <>{children}</>,
+  PopoverContent: ({ children }) => <div>{children}</div>,
+}));
 
 // Mock dependencies
 vi.mock('@/hooks/use-clipboard', () => ({
   useClipboard: () => ({
-    copyToClipboard: vi.fn(async () => {}),
-    isCopied: false,
+    copyToClipboard: mocks.copyToClipboardMock,
+    isCopied: mocks.isCopiedValue,
   }),
 }));
 
 vi.mock('sonner', () => ({
   toast: {
-    success: vi.fn(),
-    error: vi.fn(),
+    success: mocks.toastSuccessMock,
+    error: mocks.toastErrorMock,
   },
 }));
 
 vi.mock('@/lib/apiClient', () => ({
   default: {
-    post: vi.fn(),
+    post: mocks.apiPostMock,
   },
 }));
 
 vi.mock('@/lib/queryUtils', () => ({
   queryClient: {
-    invalidateQueries: vi.fn(),
+    invalidateQueries: mocks.invalidateQueriesMock,
+  },
+}));
+
+vi.mock('@/redux/slices/chat/fileRegistry', () => ({
+  fileRegistry: {
+    get: mocks.fileRegistryGetMock,
   },
 }));
 
 vi.mock('@/components/agent/KbHubSelectorPopoverContent', () => ({
-  KbHubSelectorPopoverContent: ({ onSave }) => (
+  KbHubSelectorPopoverContent: ({ onSave, onSelectHub }) => (
     <div data-testid="kb-selector">
-      <button onClick={() => onSave({ name: 'test-kb' })}>Save</button>
+      <button
+        onClick={() => {
+          if (typeof onSelectHub === 'function') {
+            onSelectHub('hub-1', {
+              name: 'Hub One',
+              collections: [{ name: 'collection_a' }],
+            });
+            return;
+          }
+          onSave?.({ name: 'test-kb' });
+        }}
+      >
+        Save
+      </button>
     </div>
   ),
 }));
 
 describe('MessageActionBar', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.isCopiedValue = false;
+    mocks.fileRegistryGetMock.mockReturnValue(null);
+    mocks.apiPostMock.mockResolvedValue({ data: {} });
+    delete navigator.share;
+  });
+
   const mockMessage = {
     id: 'msg-1',
     content: 'This is a test message',
@@ -74,6 +129,17 @@ describe('MessageActionBar', () => {
         fireEvent.click(editButton);
         expect(handleEdit).toHaveBeenCalledWith(mockMessage);
       }
+    });
+
+    it('should call onEdit via deterministic button order', () => {
+      const handleEdit = vi.fn();
+      render(<MessageActionBar message={mockMessage} isAgentMessage={false} onEdit={handleEdit} />);
+
+      // For user messages with onEdit and no files: [copy, edit]
+      const editButton = screen.getAllByRole('button')[1];
+      fireEvent.click(editButton);
+
+      expect(handleEdit).toHaveBeenCalledWith(mockMessage);
     });
 
     it('should render menu button for user messages with file attachments', () => {
@@ -184,6 +250,66 @@ describe('MessageActionBar', () => {
 
       expect(container.querySelector('button')).toBeInTheDocument();
     });
+
+    it('should not copy when extracted content is empty', async () => {
+      const msg = { id: 'msg-empty', sender: 'agent' };
+      render(<MessageActionBar message={msg} isAgentMessage={true} />);
+
+      fireEvent.click(screen.getAllByRole('button')[0]);
+
+      await waitFor(() => {
+        expect(mocks.copyToClipboardMock).not.toHaveBeenCalled();
+      });
+    });
+
+    it('should fall back to single-message content when flow message is not in allMessages', async () => {
+      const flowMessage = {
+        id: 'flow-missing',
+        model: 'flow',
+        sender: 'agent',
+        content: 'single fallback content',
+      };
+
+      render(
+        <MessageActionBar
+          message={flowMessage}
+          isAgentMessage={true}
+          allMessages={[{ id: 'other-id', sender: 'agent', model: 'flow', content: 'other' }]}
+        />
+      );
+
+      fireEvent.click(screen.getAllByRole('button')[0]);
+
+      await waitFor(() => {
+        expect(mocks.copyToClipboardMock).toHaveBeenCalledWith('single fallback content', {
+          successMessage: 'Message copied to clipboard',
+        });
+      });
+    });
+
+    it('should filter non-string flow chunks during aggregation', async () => {
+      const allMessages = [
+        { id: 'u1', sender: 'user', content: 'start' },
+        { id: 'f1', sender: 'agent', model: 'flow-notification', data: { bad: true } },
+        { id: 'f2', sender: 'agent', model: 'flow', content: 'Valid final' },
+      ];
+
+      render(
+        <MessageActionBar
+          message={allMessages[2]}
+          isAgentMessage={true}
+          allMessages={allMessages}
+        />
+      );
+
+      fireEvent.click(screen.getAllByRole('button')[0]);
+
+      await waitFor(() => {
+        expect(mocks.copyToClipboardMock).toHaveBeenCalledWith('Valid final', {
+          successMessage: 'Message copied to clipboard',
+        });
+      });
+    });
   });
 
   describe('Flow message handling', () => {
@@ -238,11 +364,18 @@ describe('MessageActionBar', () => {
       });
 
       const handleShare = vi.fn();
-      const { container } = render(
+      render(
         <MessageActionBar message={mockAgentMessage} isAgentMessage={true} onShare={handleShare} />
       );
 
-      expect(container.querySelector('button')).toBeInTheDocument();
+      const buttons = screen.getAllByRole('button');
+      const shareButton = buttons[buttons.length - 1];
+      fireEvent.click(shareButton);
+
+      await waitFor(() => {
+        expect(mockShare).toHaveBeenCalled();
+        expect(handleShare).not.toHaveBeenCalled();
+      });
       delete navigator.share;
     });
 
@@ -253,6 +386,45 @@ describe('MessageActionBar', () => {
       );
 
       expect(container.querySelector('button')).toBeInTheDocument();
+    });
+
+    it('should call onShare when native share API is not available', () => {
+      const handleShare = vi.fn();
+      render(
+        <MessageActionBar message={mockAgentMessage} isAgentMessage={true} onShare={handleShare} />
+      );
+
+      const buttons = screen.getAllByRole('button');
+      const shareButton = buttons[buttons.length - 1];
+      fireEvent.click(shareButton);
+
+      expect(handleShare).toHaveBeenCalledWith(mockAgentMessage);
+    });
+
+    it('should fallback to onShare when native share throws AbortError', async () => {
+      const nativeShareMock = vi.fn(async () => {
+        const err = new Error('cancelled');
+        err.name = 'AbortError';
+        throw err;
+      });
+      Object.defineProperty(navigator, 'share', {
+        value: nativeShareMock,
+        configurable: true,
+      });
+
+      const handleShare = vi.fn();
+      render(
+        <MessageActionBar message={mockAgentMessage} isAgentMessage={true} onShare={handleShare} />
+      );
+
+      const buttons = screen.getAllByRole('button');
+      const shareButton = buttons[buttons.length - 1];
+      fireEvent.click(shareButton);
+
+      await waitFor(() => {
+        expect(nativeShareMock).toHaveBeenCalled();
+        expect(handleShare).toHaveBeenCalledWith(mockAgentMessage);
+      });
     });
   });
 
@@ -272,6 +444,32 @@ describe('MessageActionBar', () => {
       );
 
       expect(container.querySelector('button')).toBeInTheDocument();
+    });
+
+    it('should log non-abort native share errors and still fallback', async () => {
+      const nativeShareMock = vi.fn(async () => {
+        throw new Error('Native share failed');
+      });
+      Object.defineProperty(navigator, 'share', {
+        value: nativeShareMock,
+        configurable: true,
+      });
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const handleShare = vi.fn();
+      render(
+        <MessageActionBar message={mockAgentMessage} isAgentMessage={true} onShare={handleShare} />
+      );
+
+      const buttons = screen.getAllByRole('button');
+      fireEvent.click(buttons[buttons.length - 1]);
+
+      await waitFor(() => {
+        expect(consoleSpy).toHaveBeenCalled();
+        expect(handleShare).toHaveBeenCalledWith(mockAgentMessage);
+      });
+
+      consoleSpy.mockRestore();
     });
   });
 
@@ -495,6 +693,215 @@ describe('MessageActionBar', () => {
       );
 
       expect(container.querySelector('button')).toBeInTheDocument();
+    });
+
+    it('should copy data field when present', async () => {
+      const msg = {
+        id: 'msg-data',
+        sender: 'agent',
+        data: 'copied from data',
+        content: 'fallback content',
+      };
+      render(<MessageActionBar message={msg} isAgentMessage={true} />);
+
+      const copyButton = screen.getAllByRole('button')[0];
+      fireEvent.click(copyButton);
+
+      await waitFor(() => {
+        expect(mocks.copyToClipboardMock).toHaveBeenCalledWith('copied from data', {
+          successMessage: 'Message copied to clipboard',
+        });
+      });
+    });
+
+    it('should concatenate flow messages for copy action', async () => {
+      const allMessages = [
+        { id: 'u1', sender: 'user', content: 'start' },
+        { id: 'a1', sender: 'agent', model: 'flow-notification', content: 'Step 1' },
+        { id: 'a2', sender: 'agent', model: 'flow-notification', data: 'Step 2 data' },
+        { id: 'a3', sender: 'agent', model: 'flow', content: 'Final step' },
+      ];
+
+      render(
+        <MessageActionBar
+          message={allMessages[3]}
+          isAgentMessage={true}
+          allMessages={allMessages}
+        />
+      );
+
+      fireEvent.click(screen.getAllByRole('button')[0]);
+
+      await waitFor(() => {
+        expect(mocks.copyToClipboardMock).toHaveBeenCalledWith(
+          'Step 1\n\nStep 2 data\n\nFinal step',
+          {
+            successMessage: 'Message copied to clipboard',
+          }
+        );
+      });
+    });
+  });
+
+  describe('File save to knowledge hub', () => {
+    it('should show unavailable error when files cannot be resolved', async () => {
+      render(
+        <MessageActionBar
+          message={mockMessage}
+          isAgentMessage={false}
+          fileAttachments={[{ name: 'missing.pdf' }]}
+        />
+      );
+
+      fireEvent.click(screen.getByText('Save all to Knowledge Hub'));
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(mocks.toastErrorMock).toHaveBeenCalledWith(
+          'Files are no longer available for saving'
+        );
+      });
+    });
+
+    it('should save file from registry and invalidate query cache', async () => {
+      const file = new File(['hello'], 'report.txt', { type: 'text/plain' });
+      mocks.fileRegistryGetMock.mockReturnValue(file);
+
+      render(
+        <MessageActionBar
+          message={mockMessage}
+          isAgentMessage={false}
+          fileAttachments={[{ fileRefId: 'ref-1', name: 'report.txt', type: 'text/plain' }]}
+        />
+      );
+
+      fireEvent.click(screen.getByText('Save all to Knowledge Hub'));
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(mocks.apiPostMock).toHaveBeenCalled();
+        expect(mocks.invalidateQueriesMock).toHaveBeenCalled();
+        expect(mocks.toastSuccessMock).toHaveBeenCalled();
+      });
+    });
+
+    it('should resolve file from base64 data and save successfully', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+        blob: async () => new Blob(['image'], { type: 'image/png' }),
+      });
+
+      render(
+        <MessageActionBar
+          message={mockMessage}
+          isAgentMessage={false}
+          fileAttachments={[
+            {
+              name: 'image.png',
+              type: 'image/png',
+              data: 'data:image/png;base64,AAAA',
+            },
+          ]}
+        />
+      );
+
+      fireEvent.click(screen.getByText('Save all to Knowledge Hub'));
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(fetchSpy).toHaveBeenCalled();
+        expect(mocks.apiPostMock).toHaveBeenCalled();
+      });
+
+      fetchSpy.mockRestore();
+    });
+
+    it('should show API error message from response payload', async () => {
+      mocks.apiPostMock.mockRejectedValueOnce({
+        response: {
+          data: { message: 'Upload rejected' },
+        },
+      });
+
+      const file = new File(['x'], 'x.txt', { type: 'text/plain' });
+      mocks.fileRegistryGetMock.mockReturnValue(file);
+
+      render(
+        <MessageActionBar
+          message={mockMessage}
+          isAgentMessage={false}
+          fileAttachments={[{ fileRefId: 'ref-2', name: 'x.txt' }]}
+        />
+      );
+
+      fireEvent.click(screen.getByText('Save all to Knowledge Hub'));
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(mocks.toastErrorMock).toHaveBeenCalledWith('Upload rejected');
+      });
+    });
+
+    it('should handle base64 fetch failure and show unavailable message', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('fetch failed'));
+
+      render(
+        <MessageActionBar
+          message={mockMessage}
+          isAgentMessage={false}
+          fileAttachments={[
+            {
+              name: 'broken.png',
+              type: 'image/png',
+              data: 'data:image/png;base64,broken',
+            },
+          ]}
+        />
+      );
+
+      fireEvent.click(screen.getByText('Save all to Knowledge Hub'));
+      fireEvent.click(screen.getByText('Save'));
+
+      await waitFor(() => {
+        expect(mocks.toastErrorMock).toHaveBeenCalledWith(
+          'Files are no longer available for saving'
+        );
+      });
+
+      fetchSpy.mockRestore();
+    });
+  });
+
+  describe('Additional branch coverage', () => {
+    it('should return null for error messages', () => {
+      const { container } = render(
+        <MessageActionBar
+          message={{ id: 'err-1', sender: 'agent', content: 'err', error: true }}
+          isAgentMessage={true}
+        />
+      );
+
+      expect(container.firstChild).toBeNull();
+    });
+
+    it('should call onRetry for agent messages', () => {
+      const onRetry = vi.fn();
+      render(
+        <MessageActionBar message={mockAgentMessage} isAgentMessage={true} onRetry={onRetry} />
+      );
+
+      const buttons = screen.getAllByRole('button');
+      // For agent messages with onRetry only: [copy, retry]
+      const retryButton = buttons[1];
+      fireEvent.click(retryButton);
+
+      expect(onRetry).toHaveBeenCalledWith(mockAgentMessage);
+    });
+
+    it('should render copied tooltip text when clipboard state is copied', () => {
+      mocks.isCopiedValue = true;
+      render(<MessageActionBar message={mockAgentMessage} isAgentMessage={true} />);
+
+      expect(screen.getByText('Copied!')).toBeInTheDocument();
     });
   });
 });

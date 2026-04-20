@@ -62,274 +62,24 @@ import {
   normalizeConversationMessages,
   processConversationHistory,
 } from '@/utils/conversation-util';
-import { VITAL_EVENTS_GROUPS } from '../../constants';
 import LoadingMessage from '../LoadingMessage';
 import { useAgentSidebar, useHeaderActions } from '../app-layout';
 import { useTranslation } from 'react-i18next';
 import VoiceOrbImp from '../voice/VoiceOrbImp';
+import {
+  groupImportantEvents,
+  scrollContainerToChild,
+  showLeftPanel,
+} from './AgentChatSidebar.helpers';
 
 import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
 import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
 import { convertFilesToBase64 } from '@/redux/thunks/fileThunk';
 
-function showLeftPanel(isRpan, isMob) {
-  if (isMob) {
-    if (isRpan) {
-      return false;
-    } else {
-      return true;
-    }
-  } else {
-    return true;
-  }
-}
-
-// Helper function to extract reasoning from thinking event content
-function extractReasoning(content) {
-  if (!content || typeof content !== 'string') {
-    return content;
-  }
-
-  try {
-    // Try to find JSON block in the content
-    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (jsonMatch && jsonMatch[1]) {
-      const parsed = JSON.parse(jsonMatch[1].trim());
-      if (parsed.reasoning) {
-        return parsed.reasoning;
-      }
-    }
-
-    // Try to find JSON object directly
-    const objectMatch = content.match(/\{[\s\S]*\}/);
-    if (objectMatch) {
-      const parsed = JSON.parse(objectMatch[0]);
-      if (parsed.reasoning) {
-        return parsed.reasoning;
-      }
-    }
-  } catch (error) {
-    // If parsing fails, return original content
-    console.debug('Failed to extract reasoning from content:', error);
-  }
-
-  return content;
-}
-
-// Helper function to group important streaming events by user message and event type
-// Group events by their association with a user message and event type
-function groupImportantEvents(messages) {
-  const result = [];
-  let currentUserMessageIndex = -1;
-  const eventGroupsByMessage = {}; // Structure: { messageIndex: { eventType: [events] } }
-
-  for (let i = 0; i < messages.length; i++) {
-    const msg = messages[i];
-
-    // Track the current user message index
-    if (msg.sender === 'user') {
-      currentUserMessageIndex = i;
-      result.push({ ...msg, originalIndex: i });
-      continue;
-    }
-
-    const isThinkingEvent =
-      msg.sender === 'agent' &&
-      msg.model === 'stream-event' &&
-      (msg.metadata?.eventType === 'thinking' || msg.metadata?.eventType === 'agent_thinking');
-
-    const isToolExecutionEvent =
-      msg.sender === 'agent' &&
-      msg.model === 'stream-event' &&
-      (msg.metadata?.eventType === 'tool_execution_start' ||
-        msg.metadata?.eventType === 'tool_execution_complete');
-
-    let eventType;
-    if (isThinkingEvent) {
-      eventType = VITAL_EVENTS_GROUPS.REASONING;
-    } else if (isToolExecutionEvent) {
-      eventType = VITAL_EVENTS_GROUPS.TOOL_CALL;
-    } else {
-      eventType = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
-    }
-
-    // If this is an actual agent response (not an event), add it directly
-    if (eventType === VITAL_EVENTS_GROUPS.AGENT_ANSWER) {
-      result.push(msg);
-      continue;
-    }
-
-    // Group events by their associated user message and event type
-    if (!eventGroupsByMessage[currentUserMessageIndex]) {
-      eventGroupsByMessage[currentUserMessageIndex] = {};
-    }
-    if (!eventGroupsByMessage[currentUserMessageIndex][eventType]) {
-      eventGroupsByMessage[currentUserMessageIndex][eventType] = [];
-    }
-    eventGroupsByMessage[currentUserMessageIndex][eventType].push(msg);
-  }
-
-  // Create grouped event objects and insert them after their associated user message
-  const finalResult = [];
-  for (let i = 0; i < result.length; i++) {
-    const currentMsg = result[i];
-
-    // Extract original index and remove it from the message
-    const { originalIndex, ...msgWithoutIndex } = currentMsg;
-    const messageIndex = originalIndex;
-
-    finalResult.push(msgWithoutIndex);
-
-    // If this is a user message and has associated events, add the grouped events
-    if (currentMsg.sender === 'user' && eventGroupsByMessage[messageIndex]) {
-      // Add thinking events first (if any)
-      if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING]) {
-        const thinkingEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING];
-        finalResult.push({
-          type: `${VITAL_EVENTS_GROUPS.REASONING}-group`,
-          eventType: VITAL_EVENTS_GROUPS.REASONING,
-          id: `${VITAL_EVENTS_GROUPS.REASONING}-group-${messageIndex}-${thinkingEvents[0].id}`,
-          eventGroupSteps: thinkingEvents.map((step) => ({
-            id: step.id,
-            content: extractReasoning(step.data),
-            timestamp: step.metadata?.timestamp,
-          })),
-        });
-      }
-
-      // Then add tool execution events (if any)
-      if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL]) {
-        const toolEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL];
-
-        // Group consecutive tool events by tool_name
-        const groupedByToolName = [];
-        let currentGroup = null;
-
-        toolEvents.forEach((step) => {
-          const eventType = step.metadata?.eventType;
-          const toolName = step.metadata?.tool_name || 'tool';
-
-          // Skip tool_execution_start events
-          if (eventType === 'tool_execution_start') {
-            return;
-          }
-
-          // If this is a tool_execution_complete event
-          if (eventType === 'tool_execution_complete') {
-            // Check if we can add to current group (same tool_name)
-            if (currentGroup && currentGroup.toolName === toolName) {
-              // Add to existing group
-              currentGroup.steps.push(step);
-            } else {
-              // Start a new group
-              if (currentGroup) {
-                groupedByToolName.push(currentGroup);
-              }
-              currentGroup = {
-                toolName,
-                steps: [step],
-              };
-            }
-          }
-        });
-
-        // Add the last group
-        if (currentGroup) {
-          groupedByToolName.push(currentGroup);
-        }
-
-        // Create accordion entries for each tool group
-        groupedByToolName.forEach((group, groupIndex) => {
-          // Combine all JSON data from the group
-          const combinedData = [];
-          let hasNonJsonContent = false;
-          const rawContents = [];
-
-          group.steps.forEach((step) => {
-            try {
-              let contentToParse = step.data;
-
-              // If content is wrapped in markdown code blocks, extract the JSON
-              if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-                const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
-                if (jsonMatch && jsonMatch[1]) {
-                  contentToParse = jsonMatch[1].trim();
-                }
-              }
-
-              // Parse the JSON content
-              const parsed = JSON.parse(contentToParse);
-              combinedData.push(parsed);
-            } catch {
-              // If parsing fails, mark as non-JSON and store raw content
-              hasNonJsonContent = true;
-              rawContents.push(step.data);
-            }
-          });
-
-          // Determine content format based on whether all steps parsed successfully
-          let content;
-          if (hasNonJsonContent) {
-            // If any step failed to parse, just concatenate raw content
-            content = rawContents.join('\n\n---\n\n');
-          } else {
-            // All steps parsed successfully - format as JSON
-            const formattedJson = JSON.stringify(
-              combinedData.length === 1 ? combinedData[0] : combinedData,
-              null,
-              2
-            );
-            content = `\`\`\`json\n${formattedJson}\n\`\`\``;
-          }
-
-          finalResult.push({
-            type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
-            eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
-            id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${messageIndex}-${groupIndex}`,
-            eventGroupSteps: [
-              {
-                id: group.steps[0].id,
-                title: `${group.toolName} executed`,
-                content: content,
-                timestamp: group.steps[0].metadata?.timestamp,
-              },
-            ],
-          });
-        });
-      }
-    }
-  }
-
-  return finalResult;
-}
-
 const AUTO_SCROLL_BOTTOM_THRESHOLD_PX = 48;
 const AUTO_SCROLL_GUARD_MS = 400;
-const APPROVAL_CARD_SCROLL_OFFSET_PX = 70;
 const QUICK_PROMPTS_TRANSITION_MS = 180;
 const MIN_EDITOR_HEIGHT = 50;
-
-const scrollContainerToChild = ({
-  container,
-  child,
-  behavior = 'smooth',
-  offset = APPROVAL_CARD_SCROLL_OFFSET_PX,
-}) => {
-  if (!container || !child) {
-    return false;
-  }
-
-  const containerRect = container.getBoundingClientRect();
-  const childRect = child.getBoundingClientRect();
-  const nextScrollTop = container.scrollTop + (childRect.top - containerRect.top) - offset;
-
-  container.scrollTo({
-    top: Math.max(0, nextScrollTop),
-    behavior,
-  });
-
-  return true;
-};
 
 export function AgentChatSidebar({
   agent,
@@ -2161,42 +1911,52 @@ function HistoryPopover({
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent side="top">Show conversation history</TooltipContent>
+        <TooltipContent>
+          <p>{historyError || 'Conversation history'}</p>
+        </TooltipContent>
       </Tooltip>
-
-      <PopoverContent
-        align="start"
-        side="top"
-        className="w-64 p-3"
-        aria-label="Recent chat history"
-      >
-        <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase text-muted-foreground">Recent Topics</p>
+      <PopoverContent className="w-80 p-0" align="end">
+        <div className="border-b px-4 py-3">
+          <h4 className="text-sm font-semibold">Recent conversations</h4>
+        </div>
+        <div className="max-h-96 overflow-y-auto p-2">
           {conversationHistory.isLoading ? (
-            <p className="text-sm text-muted-foreground">Loading history...</p>
-          ) : conversationHistory.error ? (
-            <p className="text-sm text-destructive">{conversationHistory.error}</p>
-          ) : conversationHistory.items.length > 0 ? (
-            <div className="space-y-1">
-              {conversationHistory.items.map((historyItem, index) => (
-                <button
-                  key={`${historyItem.id ?? 'history'}-${index}`}
-                  type="button"
-                  onClick={() => handleHistorySelect(historyItem)}
-                  disabled={historyLoadingId === historyItem.id}
-                  className="flex w-full items-center justify-between rounded-md border border-transparent p-2 text-left text-sm transition hover:border-border hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <span className="line-clamp-1">{historyItem.text}</span>
-                  {historyLoadingId === historyItem.id && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
-                  )}
-                </button>
-              ))}
+            <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading history...
+            </div>
+          ) : conversationHistory.items.length === 0 ? (
+            <div className="py-8 text-center text-sm text-muted-foreground">
+              No conversation history yet.
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">No history yet.</p>
+            <div className="space-y-1">
+              {conversationHistory.items.map((item) => {
+                const isLoadingConversation = historyLoadingId === item.id;
+                return (
+                  <Button
+                    key={item.id}
+                    type="button"
+                    variant="ghost"
+                    className="h-auto w-full justify-start whitespace-normal px-3 py-2 text-left"
+                    onClick={() => handleHistorySelect(item)}
+                    disabled={isLoadingConversation}
+                  >
+                    <div className="flex w-full items-start gap-2">
+                      <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm">
+                          {item.text || 'Untitled conversation'}
+                        </div>
+                      </div>
+                      {isLoadingConversation ? (
+                        <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" />
+                      ) : null}
+                    </div>
+                  </Button>
+                );
+              })}
+            </div>
           )}
-          {historyError ? <p className="text-xs text-destructive">{historyError}</p> : null}
         </div>
       </PopoverContent>
     </Popover>

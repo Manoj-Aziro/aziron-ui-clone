@@ -47,4 +47,14 @@ describe('live voice config', () => {
     expect(wrapped).toContain('User message:');
     expect(wrapped).toContain('Need invoice help');
   });
+
+  it('falls back to agent instructions for unknown conversation kinds', () => {
+    const fallback = buildLiveVoiceIdleInstructions({ conversationKind: 'unknown' });
+    expect(fallback).toContain('an Aziron live voice assistant');
+  });
+
+  it('returns empty voice-mode message for blank or non-string input', () => {
+    expect(buildVoiceModeRequestMessage('   ')).toBe('');
+    expect(buildVoiceModeRequestMessage(null)).toBe('');
+  });
 });

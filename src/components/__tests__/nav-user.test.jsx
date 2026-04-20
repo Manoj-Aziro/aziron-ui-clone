@@ -7,6 +7,7 @@ import { NavUser } from '../nav-user';
 
 const navigateMock = vi.fn();
 const logoutMock = vi.fn();
+const sidebarState = { isMobile: false };
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
@@ -24,7 +25,7 @@ vi.mock('@/components/ui/sidebar', async () => {
   const actual = await vi.importActual('@/components/ui/sidebar');
   return {
     ...actual,
-    useSidebar: () => ({ isMobile: false }),
+    useSidebar: () => sidebarState,
   };
 });
 
@@ -54,5 +55,21 @@ describe('NavUser', () => {
 
     expect(logoutMock).toHaveBeenCalledTimes(1);
     expect(navigateMock).toHaveBeenCalledWith('/login', { replace: true });
+  });
+
+  it('still opens and shows menu actions in mobile mode', async () => {
+    const user = userEvent.setup();
+    sidebarState.isMobile = true;
+
+    render(
+      <MemoryRouter>
+        <NavUser user={{ name: 'Jane Doe', email: 'jane@example.com', avatar: '/avatar.png' }} />
+      </MemoryRouter>
+    );
+
+    await user.click(screen.getByRole('button', { name: /jane doe/i }));
+    expect(await screen.findByText('Upgrade to Pro')).toBeInTheDocument();
+
+    sidebarState.isMobile = false;
   });
 });

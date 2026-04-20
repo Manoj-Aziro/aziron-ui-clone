@@ -121,6 +121,18 @@ describe('DocumentPreview', () => {
 
       expect(screen.getByText('75 KB')).toBeInTheDocument();
     });
+
+    it('should ignore files_metadata when it is not an array', () => {
+      const docData = {
+        metadata: {
+          title: 'NonArrayMeta.pdf',
+          files_metadata: { file_size: 1024 * 75 },
+        },
+      };
+
+      const { container } = render(<DocumentPreview documentData={docData} />);
+      expect(container.textContent).not.toContain('KB');
+    });
   });
 
   describe('Action buttons', () => {

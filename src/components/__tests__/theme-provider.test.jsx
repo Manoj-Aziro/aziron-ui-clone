@@ -8,6 +8,19 @@ vi.mock('next-themes', () => ({
 }));
 
 describe('ThemeProvider', () => {
+  it('does not force dark color scheme when persisted theme is not dark', () => {
+    window.localStorage.setItem('aziron-ui-theme', 'light');
+    document.documentElement.style.colorScheme = '';
+
+    render(
+      <ThemeProvider>
+        <div>Child</div>
+      </ThemeProvider>
+    );
+
+    expect(document.documentElement.style.colorScheme).toBe('');
+  });
+
   it('applies dark color scheme when persisted theme is dark', () => {
     window.localStorage.setItem('aziron-ui-theme', 'dark');
 

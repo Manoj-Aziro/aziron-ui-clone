@@ -1,0 +1,321 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  calculateTotalFileSize,
+  createFileAttachmentInfo,
+  createFileObject,
+  createProgressCallback,
+  debounce,
+  getChatSidebarClasses,
+  handleFileDrop,
+  handleFilePreview,
+  lazyLoadFileData,
+  revokeBlobUrls,
+  revokeMessageBlobUrls,
+  sortTopFiveConversations,
+  validateFileSize,
+} from '../utils';
+
+const hoisted = vi.hoisted(() => ({
+  fileRegistryGetMock: vi.fn(),
+}));
+
+vi.mock('@/redux/slices/chat/fileRegistry', () => ({
+  fileRegistry: {
+    get: hoisted.fileRegistryGetMock,
+  },
+}));
+
+describe('agent utils', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('calculates file size for both legacy and modern file object shapes', () => {
+    const total = calculateTotalFileSize([{ file: { size: 100 } }, { size: 250 }, {}]);
+    expect(total).toBe(350);
+  });
+
+  it('validates total size and formats totalMB for arrays and single files', () => {
+    const existing = [{ size: 1024 * 1024 }];
+    const singleResult = validateFileSize(existing, { size: 1024 * 1024 });
+    expect(singleResult.isValid).toBe(true);
+    expect(singleResult.totalMB).toBe('2.00');
+
+    const oversized = validateFileSize([{ size: 4 * 1024 * 1024 }], [{ size: 2 * 1024 * 1024 }]);
+    expect(oversized.isValid).toBe(false);
+  });
+
+  it('creates file objects and attachment info with metadata', () => {
+    const createSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test-preview');
+    const imageFile = new File(['x'], 'photo.png', { type: 'image/png' });
+
+    const fileObject = createFileObject(imageFile);
+    const attachment = createFileAttachmentInfo(fileObject);
+
+    expect(fileObject.preview).toBe('blob:test-preview');
+    expect(fileObject.uploadStatus).toBe('idle');
+    expect(fileObject.id).toContain('-');
+    expect(attachment).toMatchObject({
+      name: 'photo.png',
+      type: 'image/png',
+      uploadStatus: 'uploading',
+      uploadProgress: 0,
+    });
+
+    createSpy.mockRestore();
+  });
+
+  it('creates upload progress callback and updates per-file progress states', () => {
+    const onUpdate = vi.fn();
+    const callback = createProgressCallback(
+      [100, 100],
+      [
+        { name: 'a.txt', uploadProgress: 0, uploadStatus: 'idle' },
+        { name: 'b.txt', uploadProgress: 0, uploadStatus: 'idle' },
+      ],
+      onUpdate
+    );
+
+    callback({ loaded: 50, total: 200 });
+    callback({ loaded: 100, total: 200 });
+    callback({ loaded: 200, total: 200 });
+
+    const lastCall = onUpdate.mock.calls.at(-1)[0];
+    expect(lastCall[0]).toMatchObject({ uploadProgress: 100, uploadStatus: 'completed' });
+    expect(lastCall[1]).toMatchObject({ uploadProgress: 100, uploadStatus: 'completed' });
+  });
+
+  it('revokes preview blob URLs from selected files and messages', () => {
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    revokeBlobUrls([{ preview: 'blob:file-1' }, { preview: null }]);
+    revokeMessageBlobUrls([
+      { fileAttachments: [{ preview: 'blob:msg-1' }, { preview: 'https://cdn/file' }] },
+      {},
+    ]);
+
+    expect(revokeSpy).toHaveBeenCalledWith('blob:file-1');
+    expect(revokeSpy).toHaveBeenCalledWith('blob:msg-1');
+
+    revokeSpy.mockRestore();
+  });
+
+  it('sorts top five conversations by last_message_at safely', () => {
+    const sorted = sortTopFiveConversations([
+      { id: '1', last_message_at: '2023-01-01T00:00:00Z' },
+      { id: '2', last_message_at: '2023-01-03T00:00:00Z' },
+      { id: '3', last_message_at: 'bad-date' },
+      { id: '4', last_message_at: '2023-01-02T00:00:00Z' },
+      { id: '5', last_message_at: '2023-01-04T00:00:00Z' },
+      { id: '6', last_message_at: '2023-01-05T00:00:00Z' },
+    ]);
+
+    expect(sorted).toHaveLength(5);
+    expect(sorted[0].id).toBe('6');
+    expect(sortTopFiveConversations(null)).toEqual([]);
+
+    const withMissingTimestamp = sortTopFiveConversations([
+      { id: 'a', last_message_at: null },
+      { id: 'b', last_message_at: '2023-01-01T00:00:00Z' },
+    ]);
+    expect(withMissingTimestamp[0].id).toBe('b');
+  });
+
+  it('lazy loads file data successfully via FileReader', async () => {
+    const OriginalReader = global.FileReader;
+
+    class SuccessfulReader {
+      readAsDataURL() {
+        this.result = 'data:text/plain;base64,SGVsbG8=';
+        this.onload();
+      }
+    }
+
+    global.FileReader = SuccessfulReader;
+    const result = await lazyLoadFileData(new File(['Hello'], 'a.txt', { type: 'text/plain' }));
+    expect(result).toBe('data:text/plain;base64,SGVsbG8=');
+    global.FileReader = OriginalReader;
+  });
+
+  it('handles file preview from existing base64 data', async () => {
+    const result = await handleFilePreview({
+      name: 'existing.txt',
+      type: 'text/plain',
+      size: 12,
+      data: 'data:text/plain;base64,QQ==',
+    });
+
+    expect(result).toMatchObject({
+      success: true,
+      data: {
+        originalFile: {
+          name: 'existing.txt',
+          type: 'text/plain',
+          data: 'data:text/plain;base64,QQ==',
+        },
+      },
+    });
+  });
+
+  it('loads file preview from registry fileRefId and supports fileRef fallback', async () => {
+    const OriginalReader = global.FileReader;
+
+    class SuccessfulReader {
+      readAsDataURL() {
+        this.result = 'data:application/pdf;base64,AA==';
+        this.onload();
+      }
+    }
+
+    global.FileReader = SuccessfulReader;
+    hoisted.fileRegistryGetMock.mockReturnValue(
+      new File(['x'], 'doc.pdf', { type: 'application/pdf' })
+    );
+
+    const fromRegistry = await handleFilePreview({
+      name: 'doc.pdf',
+      type: 'application/pdf',
+      size: 42,
+      fileRefId: 'ref-1',
+    });
+    expect(fromRegistry.success).toBe(true);
+    expect(hoisted.fileRegistryGetMock).toHaveBeenCalledWith('ref-1');
+
+    const fromDirectRef = await handleFilePreview({
+      name: 'doc2.pdf',
+      type: 'application/pdf',
+      size: 10,
+      fileRef: new File(['y'], 'doc2.pdf', { type: 'application/pdf' }),
+    });
+    expect(fromDirectRef.success).toBe(true);
+
+    global.FileReader = OriginalReader;
+  });
+
+  it('returns descriptive preview errors for read failures and missing data', async () => {
+    const OriginalReader = global.FileReader;
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    class FailingReader {
+      readAsDataURL() {
+        this.onerror({ target: { error: new Error('read failed') } });
+      }
+    }
+
+    global.FileReader = FailingReader;
+    hoisted.fileRegistryGetMock.mockReturnValue(
+      new File(['x'], 'broken.txt', { type: 'text/plain' })
+    );
+
+    const failed = await handleFilePreview(
+      { name: 'broken.txt', type: 'text/plain', fileRefId: 'ref-2' },
+      true
+    );
+    expect(failed.success).toBe(false);
+    expect(failed.error.title).toContain('Failed to load preview');
+
+    const failedWithoutDev = await handleFilePreview(
+      { name: 'broken-no-dev.txt', type: 'text/plain', fileRefId: 'ref-3' },
+      false
+    );
+    expect(failedWithoutDev.success).toBe(false);
+
+    const missing = await handleFilePreview({ name: 'missing.txt', type: 'text/plain' });
+    expect(missing.success).toBe(false);
+    expect(missing.error.title).toContain('Unable to preview');
+
+    consoleSpy.mockRestore();
+    global.FileReader = OriginalReader;
+  });
+
+  it('handles file drops for size limits and per-file validation errors', () => {
+    const validateFn = vi.fn((file) => (file.name.endsWith('.exe') ? 'Unsupported type' : null));
+
+    const tooLarge = handleFileDrop(
+      [new File(['x'.repeat(1024)], 'big.bin', { type: 'application/octet-stream' })],
+      [{ size: 5 * 1024 * 1024 }],
+      validateFn,
+      {}
+    );
+    expect(tooLarge.success).toBe(false);
+    expect(tooLarge.sizeError).toContain('exceeds the 5 MB limit');
+
+    const mixed = handleFileDrop(
+      [
+        new File(['a'], 'safe.txt', { type: 'text/plain' }),
+        new File(['b'], 'virus.exe', { type: 'application/octet-stream' }),
+      ],
+      [],
+      validateFn,
+      {}
+    );
+
+    expect(mixed.success).toBe(true);
+    expect(mixed.validFiles).toHaveLength(1);
+    expect(mixed.errors[0]).toContain('virus.exe');
+
+    const onlyErrors = handleFileDrop(
+      [new File(['x'], 'blocked.exe', { type: 'application/octet-stream' })],
+      [],
+      () => 'Blocked',
+      {}
+    );
+    expect(onlyErrors.success).toBe(false);
+  });
+
+  it('builds chat sidebar classes based on expanded and preview-panel states', () => {
+    const cn = (...values) => values.filter(Boolean).join(' ');
+
+    const withPreview = getChatSidebarClasses(true, true, cn);
+    expect(withPreview.contentContainer).toContain('lg:mx-0');
+    expect(withPreview.quickPromptsInner).toContain('px-2');
+    expect(withPreview.contentWrapper).toContain('flex-row');
+
+    const noPreview = getChatSidebarClasses(false, false, cn);
+    expect(noPreview.contentWrapper).toContain('flex-col');
+    expect(noPreview.chatSection).toContain('flex-1');
+  });
+
+  it('debounces function calls and supports cancel', () => {
+    vi.useFakeTimers();
+
+    const fn = vi.fn();
+    const debounced = debounce(fn, 50);
+
+    debounced('a');
+    debounced('b');
+    vi.advanceTimersByTime(49);
+    expect(fn).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    expect(fn).toHaveBeenCalledWith('b');
+
+    debounced('c');
+    debounced.cancel();
+    vi.advanceTimersByTime(60);
+    expect(fn).toHaveBeenCalledTimes(1);
+
+    vi.useRealTimers();
+  });
+
+  it('skips dev logging branch when DEV flag is false', () => {
+    vi.stubEnv('DEV', false);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const onUpdate = vi.fn();
+
+    const callback = createProgressCallback(
+      [10],
+      [{ name: 'a.txt', uploadProgress: 0, uploadStatus: 'idle' }],
+      onUpdate
+    );
+
+    callback({ loaded: 10, total: 10 });
+
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(logSpy).not.toHaveBeenCalled();
+
+    logSpy.mockRestore();
+    vi.unstubAllEnvs();
+  });
+});

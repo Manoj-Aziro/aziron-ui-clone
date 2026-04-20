@@ -4,6 +4,15 @@ import { normalizeDecimalInput, parseDecimalInput, parseDecimalInputOrZero } fro
 
 describe('decimalInput', () => {
   describe('normalizeDecimalInput', () => {
+    it('handles primitive and empty-like edge inputs', () => {
+      expect(normalizeDecimalInput(123.45)).toBe('123.45');
+      expect(normalizeDecimalInput(null)).toBeNull();
+      expect(normalizeDecimalInput(undefined)).toBeNull();
+      expect(normalizeDecimalInput('+')).toBeNull();
+      expect(normalizeDecimalInput('.')).toBeNull();
+      expect(normalizeDecimalInput('1234')).toBe('1234');
+    });
+
     it('normalizes comma decimals', () => {
       expect(normalizeDecimalInput('12,50', { maxFractionDigits: 2 })).toBe('12.50');
       expect(normalizeDecimalInput(',5', { maxFractionDigits: 2 })).toBe('0.5');
@@ -17,6 +26,7 @@ describe('decimalInput', () => {
 
     it('treats a single separator as grouping when fraction precision would be invalid', () => {
       expect(normalizeDecimalInput('1,234', { maxFractionDigits: 2 })).toBe('1234');
+      expect(normalizeDecimalInput('1,234', { maxFractionDigits: '2' })).toBe('1.234');
       expect(normalizeDecimalInput('1.234.567', { maxFractionDigits: 2 })).toBe('1234567');
     });
 
