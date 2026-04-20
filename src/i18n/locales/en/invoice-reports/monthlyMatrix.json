@@ -24,6 +24,12 @@
   "billingBookLabel": "Billing Book",
   "totalRevenueLabel": "Total Revenue",
   "emptyTitle": "No revenue data",
+  "emptyTitlePendingInvoices": "No pending invoice data",
   "emptyDescriptionProject": "No project revenue was found for the selected filters.",
-  "emptyDescriptionCustomer": "No customer revenue was found for the selected filters."
+  "emptyDescriptionCustomer": "No customer revenue was found for the selected filters.",
+  "emptyDescriptionPendingInvoices": "No pending invoices match the selected filters. Try adjusting your date range or filter criteria.",
+  "loadErrorPendingInvoices": "Failed to load pending invoice report data.",
+  "totalOutstanding": "Total Outstanding",
+  "pendingInvoicesLabel": "Pending Invoices",
+  "invoicesLabel": "Invoices"
 }

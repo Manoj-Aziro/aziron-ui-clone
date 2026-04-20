@@ -26,6 +26,10 @@
       "title": "Project Revenue Report",
       "description": "Revenue breakdown by project"
     },
+    "pendingInvoices": {
+      "title": "Pending Invoice Report",
+      "description": "Month-wise outstanding amounts by project"
+    },
     "viewReport": "View Report"
   }
 }

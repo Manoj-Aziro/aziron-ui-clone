@@ -41,7 +41,9 @@ export function NodeConfigPanel({ node, onUpdateNode }) {
   const isFailedStatus = ['failed', 'error'].includes(nodeStatus);
   const hasStreamInput = nodeExecutionDetails?.nodeInput !== undefined;
   const hasStreamOutput =
-    nodeExecutionDetails?.nodeOutput !== undefined || (isFailedStatus && !!nodeExecutionDetails);
+    (nodeExecutionDetails?.nodeOutput !== undefined &&
+      nodeExecutionDetails?.nodeOutput !== null) ||
+    (isFailedStatus && !!nodeExecutionDetails);
   const hasExecutionPayload = hasStreamInput || hasStreamOutput;
   const nodeInputConfigCode =
     nodeExecutionDetails?.nodeInput &&

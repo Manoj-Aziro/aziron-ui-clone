@@ -114,4 +114,11 @@ export const ROUTE_BREADCRUMBS = [
     path: '/invoice-reports/payment-trends',
     breadcrumbs: [{ title: 'Reports', href: '/invoice-reports' }, { title: 'Payment Trends' }],
   },
+  {
+    path: '/invoice-reports/pending-invoices',
+    breadcrumbs: [
+      { title: 'Reports', href: '/invoice-reports' },
+      { title: 'Pending Invoice Report' },
+    ],
+  },
 ];
