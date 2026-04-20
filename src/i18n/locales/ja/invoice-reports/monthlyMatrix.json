@@ -31,5 +31,12 @@
   "loadErrorPendingInvoices": "未払い請求書レポートデータの読み込みに失敗しました。",
   "totalOutstanding": "未払い合計",
   "pendingInvoicesLabel": "未払い請求書",
-  "invoicesLabel": "請求書"
+  "invoicesLabel": "請求書",
+  "showingRows": "{{total}} 行中 {{start}} - {{end}} 行を表示",
+  "rowsPerPage": "1ページあたりの行数:",
+  "pageOf": "{{totalPages}} ページ中 {{page}} ページ",
+  "goToFirstPage": "最初のページへ",
+  "goToPreviousPage": "前のページへ",
+  "goToNextPage": "次のページへ",
+  "goToLastPage": "最後のページへ"
 }
