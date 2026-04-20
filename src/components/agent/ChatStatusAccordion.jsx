@@ -41,7 +41,9 @@ function PonderingDot() {
 
 /* ── REASONING block ──────────────────────────────────────────────────────── */
 function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
-  const [expanded, setExpanded] = useState(defaultOpen ?? isStreaming);
+  const [userExpanded, setUserExpanded] = useState(null);
+  const expanded = userExpanded ?? defaultOpen ?? false;
+  const setExpanded = (val) => setUserExpanded(typeof val === 'function' ? val(expanded) : val);
 
   // Build rows: thinking steps + pondering sentinel when streaming
   const rows = isStreaming
@@ -140,12 +142,67 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
 
 const JSON_LINE_THRESHOLD = 5;
 
+function StepContent({ content, shikiTheme, isCollapsible, onCollapse }) {
+  const [codeReady, setCodeReady] = useState(false);
+  const wrapperRef = useRef(null);
+
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.contentRect.height > 0) {
+          setCodeReady(true);
+          observer.disconnect();
+          return;
+        }
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [content]);
+
+  return (
+    <>
+      <div ref={wrapperRef}>
+        <Streamdown
+          plugins={{ code }}
+          shikiTheme={shikiTheme}
+          className="prose prose-sm max-w-none dark:prose-invert text-[11px]"
+        >
+          {content}
+        </Streamdown>
+      </div>
+      {isCollapsible && codeReady && (
+        <div className="flex justify-end">
+          <button
+            onClick={onCollapse}
+            className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+          >
+            Show less
+            <ChevronDown size={12} className="rotate-180" />
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+StepContent.propTypes = {
+  content: PropTypes.string.isRequired,
+  shikiTheme: PropTypes.array.isRequired,
+  isCollapsible: PropTypes.bool.isRequired,
+  onCollapse: PropTypes.func.isRequired,
+};
+
 /* ── TOOL_CALL block ──────────────────────────────────────────────────────── */
 function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
   const { resolvedTheme } = useTheme();
   const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
 
-  const [expanded, setExpanded] = useState(defaultOpen ?? isStreaming);
+  const [userExpanded, setUserExpanded] = useState(null);
+  const expanded = userExpanded ?? defaultOpen ?? false;
+  const setExpanded = (val) => setUserExpanded(typeof val === 'function' ? val(expanded) : val);
   const [openIds, setOpenIds] = useState(() => new Set());
   const rowRefs = useRef({});
   const pendingScrollRef = useRef(null);
@@ -284,26 +341,12 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                   )}
 
                   {isOpen && step.content && (
-                    <>
-                      <Streamdown
-                        plugins={{ code }}
-                        shikiTheme={shikiTheme}
-                        className="prose prose-sm max-w-none dark:prose-invert text-[11px]"
-                      >
-                        {step.content}
-                      </Streamdown>
-                      {isCollapsible && (
-                        <div className="flex justify-end">
-                          <button
-                            onClick={() => collapse(stepKey)}
-                            className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors"
-                          >
-                            Show less
-                            <ChevronDown size={12} className="rotate-180" />
-                          </button>
-                        </div>
-                      )}
-                    </>
+                    <StepContent
+                      content={step.content}
+                      shikiTheme={shikiTheme}
+                      isCollapsible={isCollapsible}
+                      onCollapse={() => collapse(stepKey)}
+                    />
                   )}
                 </div>
               </div>
