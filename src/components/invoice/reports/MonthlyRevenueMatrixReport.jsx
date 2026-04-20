@@ -820,8 +820,15 @@ export function MonthlyRevenueMatrixReport({
   }, [mainTablePage, mainTablePageSize, rows]);
 
   useEffect(() => {
-    setMainTablePage(1);
-  }, [rows, mainTablePageSize]);
+    setMainTablePage((current) => (current === 1 ? current : 1));
+  }, [rows]);
+
+  useEffect(() => {
+    setMainTablePage((current) => {
+      const clampedPage = Math.min(Math.max(1, current), mainTablePagination.totalPages);
+      return current === clampedPage ? current : clampedPage;
+    });
+  }, [mainTablePagination.totalPages]);
 
   const handleMainTablePageSizeChange = (nextSize) => {
     setMainTablePageSize(Number(nextSize) || DEFAULT_MAIN_TABLE_PAGE_SIZE);
@@ -830,9 +837,10 @@ export function MonthlyRevenueMatrixReport({
 
   const goToFirstMainTablePage = () => setMainTablePage(1);
   const goToLastMainTablePage = () => setMainTablePage(mainTablePagination.totalPages);
-  const goToPreviousMainTablePage = () => setMainTablePage((current) => Math.max(1, current - 1));
+  const goToPreviousMainTablePage = () =>
+    setMainTablePage(Math.max(1, mainTablePagination.currentPage - 1));
   const goToNextMainTablePage = () =>
-    setMainTablePage((current) => Math.min(mainTablePagination.totalPages, current + 1));
+    setMainTablePage(Math.min(mainTablePagination.totalPages, mainTablePagination.currentPage + 1));
 
   const mainTableRangeStart =
     mainTablePagination.totalCount === 0
