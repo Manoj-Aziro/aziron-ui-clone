@@ -95,6 +95,8 @@ const normalizeSearchText = (value) => toTrimmedText(value).toLowerCase();
 
 const DETAIL_MODAL_PAGE_SIZE_OPTIONS = [5, 10, 20];
 const DEFAULT_DETAIL_PAGE_SIZE = 5;
+const MAIN_TABLE_PAGE_SIZE_OPTIONS = [10, 25, 50];
+const DEFAULT_MAIN_TABLE_PAGE_SIZE = 10;
 
 const toFiniteNumber = (value) => {
   const parsed = Number(value);
@@ -515,6 +517,8 @@ export function MonthlyRevenueMatrixReport({
   const [detailDialogOpen, setDetailDialogOpen] = useState(false);
   const [detailPage, setDetailPage] = useState(1);
   const [detailPageSize, setDetailPageSize] = useState(DEFAULT_DETAIL_PAGE_SIZE);
+  const [mainTablePage, setMainTablePage] = useState(1);
+  const [mainTablePageSize, setMainTablePageSize] = useState(DEFAULT_MAIN_TABLE_PAGE_SIZE);
   const [detailPaginationMeta, setDetailPaginationMeta] = useState({
     total: 0,
     limit: DEFAULT_DETAIL_PAGE_SIZE,
@@ -798,6 +802,48 @@ export function MonthlyRevenueMatrixReport({
 
   const totalRevenue = rows.reduce((sum, row) => sum + row.totalRevenue, 0);
 
+  const mainTablePagination = useMemo(() => {
+    const pageSize = mainTablePageSize || DEFAULT_MAIN_TABLE_PAGE_SIZE;
+    const totalCount = rows.length;
+    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+    const currentPage = Math.min(mainTablePage, totalPages);
+    const startIndex = (currentPage - 1) * pageSize;
+    const endIndex = startIndex + pageSize;
+
+    return {
+      pageSize,
+      totalCount,
+      totalPages,
+      currentPage,
+      paginatedRows: rows.slice(startIndex, endIndex),
+    };
+  }, [mainTablePage, mainTablePageSize, rows]);
+
+  useEffect(() => {
+    setMainTablePage(1);
+  }, [rows, mainTablePageSize]);
+
+  const handleMainTablePageSizeChange = (nextSize) => {
+    setMainTablePageSize(Number(nextSize) || DEFAULT_MAIN_TABLE_PAGE_SIZE);
+    setMainTablePage(1);
+  };
+
+  const goToFirstMainTablePage = () => setMainTablePage(1);
+  const goToLastMainTablePage = () => setMainTablePage(mainTablePagination.totalPages);
+  const goToPreviousMainTablePage = () => setMainTablePage((current) => Math.max(1, current - 1));
+  const goToNextMainTablePage = () =>
+    setMainTablePage((current) => Math.min(mainTablePagination.totalPages, current + 1));
+
+  const mainTableRangeStart =
+    mainTablePagination.totalCount === 0
+      ? 0
+      : (mainTablePagination.currentPage - 1) * mainTablePagination.pageSize + 1;
+  const mainTableRangeEnd = Math.min(
+    mainTablePagination.totalCount,
+    mainTablePagination.currentPage * mainTablePagination.pageSize
+  );
+  const isFirstMainTablePage = mainTablePagination.currentPage === 1;
+  const isLastMainTablePage = mainTablePagination.currentPage === mainTablePagination.totalPages;
   const reportCurrency = useMemo(() => {
     const dataCurrency = toTrimmedText(responsePayload?.currency);
     if (dataCurrency) {
@@ -1274,7 +1320,7 @@ export function MonthlyRevenueMatrixReport({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((row) => (
+                {mainTablePagination.paginatedRows.map((row) => (
                   <TableRow
                     key={row.id}
                     onClick={() => handleRowClick(row)}
@@ -1315,6 +1361,85 @@ export function MonthlyRevenueMatrixReport({
                 ))}
               </TableBody>
             </Table>
+          </div>
+
+          <div className="flex flex-col gap-3 border-t border-border/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-2 text-xs text-muted-foreground sm:flex-row sm:items-center sm:gap-4">
+              <p>
+                {t('monthlyMatrix.showingRows', {
+                  start: mainTableRangeStart,
+                  end: mainTableRangeEnd,
+                  total: mainTablePagination.totalCount,
+                })}
+              </p>
+              <div className="flex items-center gap-2">
+                <span className="whitespace-nowrap">{t('monthlyMatrix.rowsPerPage')}</span>
+                <Select
+                  value={mainTablePagination.pageSize.toString()}
+                  onValueChange={handleMainTablePageSizeChange}
+                >
+                  <SelectTrigger className="h-8 w-[72px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MAIN_TABLE_PAGE_SIZE_OPTIONS.map((size) => (
+                      <SelectItem key={size} value={size.toString()}>
+                        {size}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                onClick={goToFirstMainTablePage}
+                disabled={isFirstMainTablePage}
+                aria-label={t('monthlyMatrix.goToFirstPage')}
+              >
+                <ChevronsLeft className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                onClick={goToPreviousMainTablePage}
+                disabled={isFirstMainTablePage}
+                aria-label={t('monthlyMatrix.goToPreviousPage')}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <span className="text-xs text-muted-foreground">
+                {t('monthlyMatrix.pageOf', {
+                  page: mainTablePagination.currentPage,
+                  totalPages: mainTablePagination.totalPages,
+                })}
+              </span>
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                onClick={goToNextMainTablePage}
+                disabled={isLastMainTablePage}
+                aria-label={t('monthlyMatrix.goToNextPage')}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                onClick={goToLastMainTablePage}
+                disabled={isLastMainTablePage}
+                aria-label={t('monthlyMatrix.goToLastPage')}
+              >
+                <ChevronsRight className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         </div>
       )}

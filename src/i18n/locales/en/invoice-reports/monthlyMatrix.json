@@ -31,5 +31,12 @@
   "loadErrorPendingInvoices": "Failed to load pending invoice report data.",
   "totalOutstanding": "Total Outstanding",
   "pendingInvoicesLabel": "Pending Invoices",
-  "invoicesLabel": "Invoices"
+  "invoicesLabel": "Invoices",
+  "showingRows": "Showing {{start}} - {{end}} of {{total}} rows",
+  "rowsPerPage": "Rows per page:",
+  "pageOf": "Page {{page}} of {{totalPages}}",
+  "goToFirstPage": "Go to first page",
+  "goToPreviousPage": "Go to previous page",
+  "goToNextPage": "Go to next page",
+  "goToLastPage": "Go to last page"
 }
