@@ -19,6 +19,8 @@ import { cn } from '@/lib/utils';
 import { toolCategoryPropType } from './prop-types';
 import { useTranslation } from 'react-i18next';
 
+const UNSELECTED_VALUE = '__none__';
+
 const findToolByValue = (categories, value) => {
   if (!value) {
     return undefined;
@@ -39,6 +41,15 @@ function ToolSelector({ selectedTool, onSelectTool, categories, isLoading }) {
   const hasOptions = categories.some((category) => category.tools.length > 0);
   const selectedToolEntry = findToolByValue(categories, selectedTool);
   const { t } = useTranslation('dashboard');
+
+  const handleSelect = (value) => {
+    if (value === UNSELECTED_VALUE) {
+      onSelectTool('');
+      return;
+    }
+
+    onSelectTool(value);
+  };
 
   const displayLabel = selectedToolEntry
     ? selectedToolEntry.label
@@ -88,7 +99,14 @@ function ToolSelector({ selectedTool, onSelectTool, categories, isLoading }) {
         {isLoading ? (
           <div className="px-3 py-2 text-sm text-muted-foreground">Loading tools...</div>
         ) : hasOptions ? (
-          <DropdownMenuRadioGroup value={selectedTool} onValueChange={onSelectTool}>
+          <DropdownMenuRadioGroup
+            value={selectedTool || UNSELECTED_VALUE}
+            onValueChange={handleSelect}
+          >
+            <DropdownMenuRadioItem value={UNSELECTED_VALUE}>
+              {t('selectorNoTool', 'No tool')}
+            </DropdownMenuRadioItem>
+            <DropdownMenuSeparator className="my-1" />
             {categories.map((category, index) => (
               <div key={category.category}>
                 <DropdownMenuLabel className="px-2 py-1.5 text-xs font-medium uppercase text-muted-foreground">
