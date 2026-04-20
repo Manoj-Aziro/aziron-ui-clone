@@ -22,6 +22,7 @@ export default defineConfig({
         '**/build/**',
         '**/.{idea,git,cache,output,temp}/**',
         '**/{karma,rollup,webpack,vite,vitest,tsup,build}.config.*',
+        'src/data/*',
       ],
       include: ['src/**/*.{js,jsx,ts,tsx}'],
       all: true,
