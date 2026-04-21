@@ -1,15 +1,34 @@
-// @ts-check
 import { test as base } from '@playwright/test';
+import { LoginPage } from '../pages/LoginPage.js';
+import { DashboardPage } from '../pages/DashboardPage.js';
+import { AgentsPage } from '../pages/AgentsPage.js';
+import { FlowsPage } from '../pages/FlowsPage.js';
+import { KnowledgeHubPage } from '../pages/KnowledgeHubPage.js';
+import { SettingsPage } from '../pages/SettingsPage.js';
+import { VaultsPage } from '../pages/VaultsPage.js';
 
 /**
- * Extended test fixture that provides typed page objects.
- * Import `test` and `expect` from this file instead of @playwright/test
- * in any spec that needs pre-built page objects.
- *
- * Auth state (storageState) is applied at the project level in playwright.config.js —
- * every test using the `chromium` project is already authenticated before the
- * first line of the test runs.
+ * @typedef {{
+ *   loginPage: LoginPage,
+ *   dashboardPage: DashboardPage,
+ *   agentsPage: AgentsPage,
+ *   flowsPage: FlowsPage,
+ *   knowledgeHubPage: KnowledgeHubPage,
+ *   settingsPage: SettingsPage,
+ *   vaultsPage: VaultsPage,
+ * }} AppFixtures
  */
-export const test = base.extend({});
+
+export const test = /** @type {import('@playwright/test').TestType<AppFixtures & import('@playwright/test').PlaywrightTestArgs & import('@playwright/test').PlaywrightTestOptions, import('@playwright/test').PlaywrightWorkerArgs & import('@playwright/test').PlaywrightWorkerOptions>} */ (
+  base.extend({
+    loginPage: async ({ page }, use) => use(new LoginPage(page)),
+    dashboardPage: async ({ page }, use) => use(new DashboardPage(page)),
+    agentsPage: async ({ page }, use) => use(new AgentsPage(page)),
+    flowsPage: async ({ page }, use) => use(new FlowsPage(page)),
+    knowledgeHubPage: async ({ page }, use) => use(new KnowledgeHubPage(page)),
+    settingsPage: async ({ page }, use) => use(new SettingsPage(page)),
+    vaultsPage: async ({ page }, use) => use(new VaultsPage(page)),
+  })
+);
 
 export { expect } from '@playwright/test';
