@@ -168,5 +168,4 @@ describe('SummaryStep', () => {
       screen.getByText('No tool categories configured. Add tools to unlock agent actions.')
     ).toBeInTheDocument();
   });
-
 });
