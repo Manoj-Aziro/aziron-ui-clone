@@ -1,10 +1,30 @@
-import { defaultEdgeOptions } from './edge-config';
+import { MarkerType } from '@xyflow/react';
 import { NODE_LIBRARY_MAP } from './node-library';
 import { IconTool, IconLock, IconDatabase } from '@tabler/icons-react';
 
-export const MIN_HORIZONTAL_NODE_GAP = 420;
-export const WRAP_ROW_GAP = 190;
-export const WRAP_AFTER_COLUMNS = 6;
+import {
+  IconBook2,
+  IconBrain,
+  IconBox,
+  IconCpu,
+  IconScan,
+  IconActivity,
+  IconSettings,
+  IconSatellite,
+  IconAtom,
+} from '@tabler/icons-react';
+import { Position } from '@xyflow/react';
+import {
+  AUTO_SOURCE_HANDLES,
+  AUTO_TARGET_HANDLES,
+  BRANCH_SOURCE_HANDLE_MAP,
+  BRANCH_SOURCE_HANDLES,
+  FORMULA_FALLBACK_VALUE,
+  MIN_HORIZONTAL_NODE_GAP,
+  SOURCE_HANDLE_LABELS,
+  WRAP_AFTER_COLUMNS,
+  WRAP_ROW_GAP,
+} from './constants';
 
 /**
  * Generate a unique ID with a prefix
@@ -55,30 +75,6 @@ const getResolvedNodePosition = (node, sourceNode) => ({
           ? sourceNode.y
           : 0,
 });
-
-const SOURCE_HANDLE_LABELS = {
-  true: 'True',
-  false: 'False',
-  approved: 'Approve',
-  rejected: 'Reject',
-};
-
-const BRANCH_SOURCE_HANDLE_MAP = {
-  if_else: {
-    right: 'true',
-    bottom: 'false',
-    valid: new Set(['true', 'false']),
-  },
-  human_approval: {
-    right: 'approved',
-    bottom: 'rejected',
-    valid: new Set(['approved', 'rejected']),
-  },
-};
-
-const BRANCH_SOURCE_HANDLES = new Set(['true', 'false', 'approved', 'rejected']);
-const AUTO_SOURCE_HANDLES = new Set(['source', 'source-left', 'source-top', 'source-bottom']);
-const AUTO_TARGET_HANDLES = new Set(['target', 'target-right', 'target-top', 'target-bottom']);
 
 const getNodeType = (node) =>
   String(node?.data?.nodeType || node?.type || '')
@@ -1093,174 +1089,16 @@ export function createDefaultFlow() {
   };
 }
 
-/**
- * Convert API flow response to flow builder format with proper positioning
- * @param {Object} apiFlow - Flow from API response
- * @returns {Object} Flow with nodes and edges for React Flow
- */
-export function convertApiFlowToBuilderFlow(apiFlow) {
-  const HORIZONTAL_SPACING = 350;
-  const VERTICAL_SPACING = 180;
-  const START_X = 100;
-  const START_Y = 100;
-
-  // Build adjacency list to determine node hierarchy
-  const adjacencyList = new Map();
-  const inDegree = new Map();
-
-  // Initialize
-  apiFlow.nodes.forEach((node) => {
-    adjacencyList.set(node.id, []);
-    inDegree.set(node.id, 0);
-  });
-
-  // Build graph from connections/edges
-  let connections = apiFlow.connections || [];
-
-  // If connections array is empty, infer sequential connections from node order
-  if (connections.length === 0 && apiFlow.nodes.length > 1) {
-    connections = [];
-
-    // Create sequential connections based on node order
-    for (let i = 0; i < apiFlow.nodes.length - 1; i++) {
-      const currentNode = apiFlow.nodes[i];
-      const nextNode = apiFlow.nodes[i + 1];
-
-      // Special handling for router nodes - they may branch to multiple paths
-      if (currentNode.type === 'router' && currentNode.config && currentNode.config.rules) {
-        // Connect router to all possible route targets mentioned in rules
-        const routeTargets = currentNode.config.rules
-          .map((rule) => rule.route)
-          .filter((route) => route && apiFlow.nodes.some((n) => n.id === route));
-
-        // Also include default_route if specified
-        if (
-          currentNode.config.default_route &&
-          apiFlow.nodes.some((n) => n.id === currentNode.config.default_route)
-        ) {
-          routeTargets.push(currentNode.config.default_route);
-        }
-
-        // Create connections for all unique targets
-        const uniqueTargets = [...new Set(routeTargets)];
-        uniqueTargets.forEach((target) => {
-          connections.push({ source: currentNode.id, target });
-        });
-      } else {
-        // Regular sequential connection
-        connections.push({
-          source: currentNode.id,
-          target: nextNode.id,
-        });
-      }
-    }
-  }
-
-  connections.forEach((conn) => {
-    if (conn.source && conn.target) {
-      adjacencyList.get(conn.source).push(conn.target);
-      inDegree.set(conn.target, inDegree.get(conn.target) + 1);
-    }
-  });
-
-  // Find start node
-  const startNodeId =
-    apiFlow.start_node ||
-    apiFlow.nodes.find((n) => inDegree.get(n.id) === 0)?.id ||
-    apiFlow.nodes[0]?.id;
-
-  // Calculate positions using BFS to create a hierarchical layout
-  const positions = new Map();
-  const levels = new Map();
-  const queue = [{ id: startNodeId, level: 0 }];
-  const visited = new Set([startNodeId]);
-  let maxLevel = 0;
-
-  while (queue.length > 0) {
-    const { id, level } = queue.shift();
-
-    if (!levels.has(level)) {
-      levels.set(level, []);
-    }
-    levels.get(level).push(id);
-    maxLevel = Math.max(maxLevel, level);
-
-    const children = adjacencyList.get(id) || [];
-    children.forEach((childId) => {
-      if (!visited.has(childId)) {
-        visited.add(childId);
-        queue.push({ id: childId, level: level + 1 });
-      }
-    });
-  }
-
-  // Assign positions based on levels
-  levels.forEach((nodeIds, level) => {
-    const nodesInLevel = nodeIds.length;
-    nodeIds.forEach((nodeId, index) => {
-      const x = START_X + level * HORIZONTAL_SPACING;
-      const y =
-        START_Y +
-        index * VERTICAL_SPACING +
-        (maxLevel > 3 && nodesInLevel === 1 ? VERTICAL_SPACING : 0);
-      positions.set(nodeId, { x, y });
-    });
-  });
-
-  // Convert API nodes to builder nodes
-  const nodes = apiFlow.nodes.map((apiNode) => {
-    const position = positions.get(apiNode.id) || { x: START_X, y: START_Y };
-    const isStarter = apiNode.id === startNodeId;
-    const hasOutgoing = (adjacencyList.get(apiNode.id) || []).length > 0;
-    const isTerminal = !hasOutgoing;
-
-    return {
-      id: apiNode.id,
-      type: 'base-node',
-      position,
-      data: {
-        label: apiNode.name || 'Untitled Node',
-        icon: NODE_LIBRARY_MAP[apiNode.type]?.icon || null,
-        nodeType: apiNode.type,
-        description: apiNode.config?.message?.substring(0, 100) || '',
-        isStarter,
-        isTerminal,
-        showSourceHandle: !isTerminal,
-        showTargetHandle: !isStarter,
-        status: 'Idle',
-      },
-      dragHandle: '.flow-node__body',
-    };
-  });
-
-  // Convert connections to edges
-  const edges = connections
-    .filter((conn) => conn.source && conn.target)
-    .map((conn) => ({
-      ...defaultEdgeOptions,
-      id: `edge-${conn.source}-${conn.target}`,
-      source: conn.source,
-      target: conn.target,
-    }));
-
-  return { nodes, edges };
-}
-
-/**
- * Clone a flow object (deep copy)
- * @param {Object} flow - The flow to clone
- * @returns {Object} The cloned flow
- */
-export function cloneFlow(flow) {
-  return {
-    nodes: flow.nodes.map((node) => ({
-      ...node,
-      position: { ...node.position },
-      data: { ...node.data },
-    })),
-    edges: flow.edges.map((edge) => ({ ...edge })),
-  };
-}
+export const defaultEdgeOptions = {
+  type: 'addable-edge',
+  style: { stroke: 'var(--flow-edge-color)', strokeWidth: 2 },
+  markerEnd: {
+    type: MarkerType.ArrowClosed,
+    color: 'var(--flow-edge-color)',
+    width: 16,
+    height: 16,
+  },
+};
 
 /**
  * Validate a connection between nodes
@@ -1905,3 +1743,86 @@ export function buildNodeDataFromSelection(type, itemData = null) {
 
   return { nodeType: type, nodeData: {} };
 }
+
+export const BRANCH_HANDLE_POSITION_MAP = {
+  right: Position.Right,
+  left: Position.Left,
+  top: Position.Top,
+  bottom: Position.Bottom,
+};
+
+// Random fallback icons for nodes without a defined icon
+export const FALLBACK_ICONS = [
+  IconBox,
+  IconCpu,
+  IconBrain,
+  IconScan,
+  IconActivity,
+  IconSettings,
+  IconBook2,
+  IconSatellite,
+  IconAtom,
+];
+
+// Accent colors for icons - provides visual variety
+export const ICON_ACCENTS = [
+  '#4f7cff', // Blue
+  '#8b5cf6', // Purple
+  '#ec4899', // Pink
+  '#f59e0b', // Amber
+  '#10b981', // Emerald
+  '#06b6d4', // Cyan
+  '#f97316', // Orange
+  '#6366f1', // Indigo
+  '#14b8a6', // Teal
+];
+
+// Deterministic hash function with better distribution to avoid consecutive repeats
+export const getHashedIconIndex = (str) => {
+  if (!str) return 0;
+
+  let hash = 5381; // Use DJB2 hash algorithm for better distribution
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i);
+    hash = (hash << 5) + hash + char; // hash * 33 + char
+  }
+
+  // Add some mixing to increase entropy
+  hash = hash ^ (hash >>> 16);
+
+  return Math.abs(hash) % FALLBACK_ICONS.length;
+};
+
+// Get hashed accent color index with different algorithm to ensure variety
+export const getHashedAccentIndex = (str) => {
+  if (!str) return 0;
+
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i);
+    hash = ((hash << 3) - hash + char) * 7; // Different algorithm
+    hash |= 0; // force 32-bit signed int for consistent hashing
+  }
+
+  // Additional mixing
+  hash = hash ^ (hash >>> 11);
+
+  return Math.abs(hash) % ICON_ACCENTS.length;
+};
+
+export const toFormulaNumber = (value) => {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+
+  if (typeof value === 'boolean') {
+    return value ? 1 : 0;
+  }
+
+  if (typeof value === 'string') {
+    const parsed = Number(value.trim());
+    return Number.isFinite(parsed) ? parsed : FORMULA_FALLBACK_VALUE;
+  }
+
+  return FORMULA_FALLBACK_VALUE;
+};

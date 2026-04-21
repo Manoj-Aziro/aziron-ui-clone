@@ -14,7 +14,7 @@ import {
   normalizeExecutionDetailToFlowSnapshot,
   buildChatMessagesFromExecutionConversation,
   normalizeFlowStatusFromExecution,
-} from './normalizers';
+} from '../normalizers';
 
 const EXECUTION_POLL_INTERVAL_MS = 5000;
 

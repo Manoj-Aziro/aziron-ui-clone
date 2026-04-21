@@ -96,8 +96,8 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
           className="flow-builder__execution-history-item flex flex-col flex-1 h-2"
         >
           <div className="flow-builder__execution-history-header">
-            <AccordionTrigger className="cursor-pointer px-2 py-0 hover:no-underline bg-card flow-builder__execution-history-trigger">
-              <div className="flex items-center gap-4 text-[11px]">
+            <AccordionTrigger className="cursor-pointer px-2 py-0 hover:no-underline bg-card flow-builder__execution-history-trigger h-6">
+              <div className="flex items-center gap-4 text-xs">
                 <span className="hover:no-underline">
                   {activeView === 'logs' ? 'Logs' : 'History'}
                 </span>

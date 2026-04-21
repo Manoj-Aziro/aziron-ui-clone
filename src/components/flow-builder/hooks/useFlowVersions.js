@@ -2,8 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 
 import { getFlowVersions, getFlowVersion } from '@/services/apiService';
-import { unwrapFlowResponse } from './utils';
-import { normalizeFlowVersionOptions } from './normalizers';
+import { normalizeFlowVersionOptions, resolveFlowVersionValue } from '../normalizers';
+import { unwrapFlowResponse } from '../utils';
 
 /**
  * Manages flow version list fetching and version loading.
@@ -68,8 +68,7 @@ export function useFlowVersions({
             return previousVersion;
           }
 
-          const latestVersion =
-            loadedFlowRawRef.current?.latest_version ?? loadedFlowRawRef.current?.latestVersion;
+          const latestVersion = resolveFlowVersionValue(loadedFlowRawRef.current);
           if (latestVersion !== undefined && latestVersion !== null) {
             const latestMatch = nextVersions.find(
               (versionOption) => versionOption.value === String(latestVersion)

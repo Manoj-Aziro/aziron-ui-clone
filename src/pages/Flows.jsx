@@ -8,7 +8,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardFooter } from '@/comp
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import noDataFound from '@/assets/svg/noDataFound.svg';
-import { Check, PanelRight, Plus, X as XIcon } from 'lucide-react';
+import { Check, Loader2, PanelRight, Plus, X as XIcon } from 'lucide-react';
 import { IconDotsVertical } from '@tabler/icons-react';
 
 import { Button } from '@/components/ui/button';
@@ -21,8 +21,8 @@ import { sendFlowMessage } from '@/redux/thunks/flowChatThunk';
 import { toast } from 'sonner';
 import { ResizableLayout } from '@/layouts/resize-layout';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { LOCAL_STORAGE_KEY } from '@/components/flow-builder/storage';
 import { useSidebar } from '@/components/ui/sidebar';
+import { LOCAL_STORAGE_KEY } from '@/components/flow-builder/constants';
 
 const unwrapFlowPayload = (payload) => {
   if (!payload || typeof payload !== 'object') {
@@ -176,6 +176,7 @@ function Flows() {
   const [error, setError] = useState(null);
   const [selectedFlowVersion, setSelectedFlowVersion] = useState(null);
   const [flowHeaderConfig, setFlowHeaderConfig] = useState(null);
+  const [versionMenuOpen, setVersionMenuOpen] = useState(false);
   const [executeMenuOpen, setExecuteMenuOpen] = useState(false);
   const [flowCreatorAgent, setFlowCreatorAgent] = useState(null);
   const { setHeaderRightContent, setBreadcrumbOverride } = useHeaderActions();
@@ -320,7 +321,7 @@ function Flows() {
     return () => {
       isMounted = false;
     };
-  }, [isBuilderView]);
+  }, [isBuilderView, t]);
 
   useEffect(() => {
     if (!isBuilderView && selectedAgent?.isFlow) {
@@ -542,7 +543,7 @@ function Flows() {
         toast.error(error.response?.data?.message || error.message || t('builder.submitFailed'));
       }
     },
-    [flowId, isEditPage, navigate]
+    [flowId, isEditPage, navigate, t]
   );
 
   const handleSelectedVersionChange = useCallback((nextVersion) => {
@@ -621,83 +622,100 @@ function Flows() {
       return;
     }
 
-    const flowTitle = flowHeaderConfig.flowName || 'Untitled Flow';
+    const shouldHideFlowTitle =
+      flowHeaderConfig.isEditMode && Boolean(flowHeaderConfig.isFlowHydrationLoading);
+    const flowTitle = shouldHideFlowTitle ? '' : flowHeaderConfig.flowName || 'Untitled Flow';
+    const shouldShowVersionLoading =
+      flowHeaderConfig.isVersionLoading ||
+      (flowHeaderConfig.isEditMode && flowHeaderConfig.isFlowHydrationLoading);
+    const hasVersionOptions =
+      Array.isArray(flowHeaderConfig.versions) &&
+      flowHeaderConfig.versions.length > 0 &&
+      typeof flowHeaderConfig.onVersionChange === 'function';
 
     // Right-side header content: only version selector + 3-dot menu
     const header = (
       <div className="flex items-center gap-6">
-        <div className="flex items-center gap-6">
-          {/* Version Popover */}
-          {Array.isArray(flowHeaderConfig.versions) &&
-          flowHeaderConfig.versions.length > 0 &&
-          typeof flowHeaderConfig.onVersionChange === 'function' ? (
-            <Popover>
-              <PopoverTrigger asChild>
-                {/* <p>version</p> */}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-9 min-w-[4.75rem] rounded-xl border-border/70 bg-background px-3 text-left text-xs font-medium leading-tight hover:bg-accent/60"
-                  type="button"
-                  aria-label="Select version"
-                  disabled={flowHeaderConfig.isVersionLoading}
-                >
-                  <span className="block truncate">
-                    {flowHeaderConfig.versions.find(
-                      (v) => String(v.value) === String(flowHeaderConfig.selectedVersion)
-                    )?.shortLabel ?? flowHeaderConfig.flowVersionLabel}
-                  </span>
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="p-0 w-[160px] max-h-60 overflow-y-auto">
-                <div className="">
-                  {flowHeaderConfig.versions.map((version) => {
-                    const isActive =
-                      String(flowHeaderConfig.selectedVersion) === String(version.value);
-
-                    return (
-                      <Button
-                        variant={isActive ? 'secondary' : 'ghost'}
-                        key={String(version.value)}
-                        className={`h-auto w-full justify-start rounded px-3 py-2 text-left text-xs leading-tight ${isActive ? 'bg-accent font-semibold text-accent-foreground' : 'text-foreground hover:bg-accent hover:text-accent-foreground'}`}
-                        onClick={() => flowHeaderConfig.onVersionChange(String(version.value))}
-                      >
-                        <span className="flex w-full items-center justify-between gap-3">
-                          <span className="truncate">{version.shortLabel || version.label}</span>
-                          {version.createdAtLabel ? (
-                            <span
-                              className={`shrink-0 text-[10px] ${isActive ? 'text-accent-foreground/70' : 'text-muted-foreground'}`}
-                            >
-                              {version.createdAtLabel}
-                            </span>
-                          ) : null}
-                        </span>
-                      </Button>
-                    );
-                  })}
-                </div>
-              </PopoverContent>
-            </Popover>
-          ) : (
-            <span className="rounded-xl border border-border/70 bg-background px-3 py-2 text-xs font-medium text-muted-foreground">
-              {flowHeaderConfig.flowVersionLabel}
+        {shouldShowVersionLoading ? (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 min-w-[4.75rem] rounded-xl border-border/70 bg-background px-3 text-left text-xs font-medium leading-tight"
+            type="button"
+            aria-label="Loading version"
+            disabled
+          >
+            <span className="flex w-full items-center justify-center gap-2">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
             </span>
-          )}
-        </div>
+          </Button>
+        ) : hasVersionOptions ? (
+          <Popover open={versionMenuOpen} onOpenChange={setVersionMenuOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 min-w-[4.75rem] rounded-xl border-border/70 bg-background px-3 text-left text-xs font-medium leading-tight hover:bg-accent/60"
+                type="button"
+                aria-label="Select version"
+              >
+                <span className="block truncate">
+                  {flowHeaderConfig.versions.find(
+                    (v) => String(v.value) === String(flowHeaderConfig.selectedVersion)
+                  )?.shortLabel ?? flowHeaderConfig.flowVersionLabel}
+                </span>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="p-0 w-[160px] max-h-60 overflow-y-auto">
+              <div>
+                {flowHeaderConfig.versions.map((version) => {
+                  const isActive =
+                    String(flowHeaderConfig.selectedVersion) === String(version.value);
 
-        <Popover open={executeMenuOpen} onOpenChange={setExecuteMenuOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon"
-              type="button"
-              className="h-9 w-9 rounded-xl border-border/70 bg-background hover:bg-accent/60"
-            >
-              <IconDotsVertical className="h-4 w-4" />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-32 p-1" style={{ zIndex: 200 }}>
-            {flowHeaderConfig.isEditMode && (
+                  return (
+                    <Button
+                      variant={isActive ? 'secondary' : 'ghost'}
+                      key={String(version.value)}
+                      className={`h-auto w-full justify-start rounded px-3 py-2 text-left text-xs leading-tight ${isActive ? 'bg-accent font-semibold text-accent-foreground' : 'text-foreground hover:bg-accent hover:text-accent-foreground'}`}
+                      onClick={() => {
+                        flowHeaderConfig.onVersionChange(String(version.value));
+                        setVersionMenuOpen(false);
+                      }}
+                    >
+                      <span className="flex w-full items-center justify-between gap-3">
+                        <span className="truncate">{version.shortLabel || version.label}</span>
+                        {version.createdAtLabel ? (
+                          <span
+                            className={`shrink-0 text-[10px] ${isActive ? 'text-accent-foreground/70' : 'text-muted-foreground'}`}
+                          >
+                            {version.createdAtLabel}
+                          </span>
+                        ) : null}
+                      </span>
+                    </Button>
+                  );
+                })}
+              </div>
+            </PopoverContent>
+          </Popover>
+        ) : (
+          <span className="rounded-xl border border-border/70 bg-background px-3 py-2 text-xs font-medium text-muted-foreground">
+            {flowHeaderConfig.flowVersionLabel}
+          </span>
+        )}
+        {flowHeaderConfig.isEditMode && (
+          <Popover open={executeMenuOpen} onOpenChange={setExecuteMenuOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon"
+                type="button"
+                className="h-9 w-9 rounded-xl border-border/70 bg-background hover:bg-accent/60"
+              >
+                <IconDotsVertical className="h-4 w-4" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-32 p-1" style={{ zIndex: 200 }}>
               <button
                 type="button"
                 className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
@@ -706,9 +724,10 @@ function Flows() {
               >
                 Save
               </button>
-            )}
-          </PopoverContent>
-        </Popover>
+            </PopoverContent>
+          </Popover>
+        )}
+
         <Button
           variant="outline"
           size="icon"
@@ -733,7 +752,9 @@ function Flows() {
 
     // Breadcrumb override: flow name editing directly in breadcrumb
     setBreadcrumbOverride({
-      node: flowHeaderConfig.isEditingFlowName ? (
+      node: shouldHideFlowTitle ? (
+        <Skeleton className="h-2 w-[140px] rounded bg-secondary" />
+      ) : flowHeaderConfig.isEditingFlowName ? (
         <span className="inline-flex items-center gap-1.5">
           <Input
             value={flowHeaderConfig.editingFlowName}
@@ -785,6 +806,7 @@ function Flows() {
     setHeaderRightContent,
     setBreadcrumbOverride,
     executeMenuOpen,
+    versionMenuOpen,
     isBuilderChatSidebarOpen,
     clearAgentSelection,
   ]);
@@ -901,10 +923,11 @@ function FlowCard({ flow, handleOpenFlow }) {
   const statusMeta = resolveFlowStatusMeta(flow);
   const startNodeLabel = flow.start_node || flow.startNode || 'Not set';
   const updatedLabel = formatFlowDate(flow.updated_at || flow.updatedAt);
-  const versionLabel = flow.version
-    ? flow.version.startsWith('v')
-      ? flow.version
-      : `v${flow.version}`
+  const rawVersion = flow.version ? String(flow.version) : '';
+  const versionLabel = rawVersion
+    ? rawVersion.startsWith('v')
+      ? rawVersion
+      : `v${rawVersion}`
     : 'v1.0.0';
 
   return (
@@ -926,14 +949,13 @@ function FlowCard({ flow, handleOpenFlow }) {
       }}
     >
       <div className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,rgba(68,104,174,0.95),rgba(68,104,174,0.08))] opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
-      <div className="flex flex-col h-full justify-between">
-        <CardHeader className="flex flex-col gap-3 p-4 pb-3 h-full justify-between">
+      <div className="flex h-full flex-col justify-between">
+        <CardHeader className="flex h-full flex-col justify-between gap-3 p-4 pb-3">
           <div className="flex flex-row items-start justify-between gap-2">
             <CardTitle className="flex-1 text-base font-semibold tracking-tight">
               {flow.name || t('untitled')}
             </CardTitle>
 
-            {/* VERSION AND OPTIONS MENU */}
             <div className="flex items-start gap-2">
               <span
                 className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusMeta.className}`}
@@ -961,7 +983,7 @@ function FlowCard({ flow, handleOpenFlow }) {
                       event.stopPropagation();
                       handleOpenFlow(flow);
                     }}
-                    className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+                    className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-muted"
                   >
                     {t('card.execute')}
                   </button>
@@ -969,9 +991,8 @@ function FlowCard({ flow, handleOpenFlow }) {
                   <button
                     onClick={(event) => {
                       event.stopPropagation();
-                      // TODO: Add delete functionality
                     }}
-                    className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+                    className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-muted"
                   >
                     {t('card.delete')}
                   </button>

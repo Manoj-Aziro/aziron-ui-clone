@@ -18,7 +18,7 @@ import {
   getHashedAccentIndex,
   getHashedIconIndex,
   ICON_ACCENTS,
-} from './random-icons-utils';
+} from './utils';
 
 export function BaseNode({ id, data, selected }) {
   // Use useMemo to get a consistent fallback icon for this node based on its ID and nodeIndex

@@ -20,6 +20,7 @@ export default {
       zIndex: {
         29: '29',
         30: '30',
+        50: '50',
       },
       borderRadius: {
         lg: 'var(--radius)',
