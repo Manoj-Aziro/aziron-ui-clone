@@ -1,0 +1,36 @@
+// @ts-check
+import { test, expect } from './fixtures/index.js';
+
+test.describe('Dashboard', () => {
+  test('loads and shows chat input', async ({ dashboardPage }) => {
+    await dashboardPage.goto();
+    await dashboardPage.expectLoaded();
+  });
+
+  test('chat input accepts text', async ({ dashboardPage }) => {
+    await dashboardPage.goto();
+    await dashboardPage.chatInput.fill('Hello, test message');
+    await expect(dashboardPage.chatInput).toContainText('Hello, test message');
+  });
+
+  test('send button is visible', async ({ dashboardPage }) => {
+    await dashboardPage.goto();
+    await expect(dashboardPage.sendButton).toBeVisible();
+  });
+
+  test('send button is disabled when input is empty', async ({ dashboardPage }) => {
+    await dashboardPage.goto();
+    await expect(dashboardPage.sendButton).toBeDisabled();
+  });
+
+  test('send button enables when text is entered', async ({ dashboardPage }) => {
+    await dashboardPage.goto();
+    await dashboardPage.chatInput.fill('Test message');
+    await expect(dashboardPage.sendButton).toBeEnabled();
+  });
+
+  test('page title contains Aziron', async ({ dashboardPage }) => {
+    await dashboardPage.goto();
+    await expect(dashboardPage.page).toHaveTitle(/Aziron/i);
+  });
+});

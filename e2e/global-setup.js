@@ -2,6 +2,7 @@
 import { test as setup, expect } from '@playwright/test';
 import path from 'path';
 import process from 'node:process';
+import { existsSync } from 'fs';
 
 const AUTH_FILE = path.join(import.meta.dirname, '.auth/user.json');
 
@@ -14,8 +15,16 @@ const AUTH_FILE = path.join(import.meta.dirname, '.auth/user.json');
  * Set them before running tests:
  *   $env:E2E_USERNAME="your_username"; $env:E2E_PASSWORD="your_password"   (PowerShell)
  *   export E2E_USERNAME=your_username E2E_PASSWORD=your_password           (bash)
+ *
+ * Re-authentication is skipped when a saved session already exists.
+ * Delete e2e/.auth/user.json to force a fresh login.
  */
 setup('authenticate', async ({ page }) => {
+  // Reuse existing session if available — avoids redundant backend login calls
+  if (existsSync(AUTH_FILE)) {
+    return;
+  }
+
   const username = process.env.E2E_USERNAME;
   const password = process.env.E2E_PASSWORD;
 
@@ -28,7 +37,7 @@ setup('authenticate', async ({ page }) => {
   await page.goto('/login');
 
   await page.getByLabel('Email address').fill(username);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign In' }).click();
 
   await expect(page).toHaveURL(/\/dashboard/, { timeout: 15000 });
