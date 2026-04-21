@@ -30,6 +30,32 @@
       "title": "未払い請求書レポート",
       "description": "プロジェクト別の月次未払い金額"
     },
+    "customerMsa": {
+      "title": "顧客MSAレポート",
+      "description": "顧客MSAの満了と更新優先度を追跡"
+    },
+    "projectMsa": {
+      "title": "プロジェクトMSAレポート",
+      "description": "顧客情報付きでプロジェクトSOW満了を追跡"
+    },
+    "expiration": {
+      "loadError": "満了レポートの読み込みに失敗しました。再試行してください。",
+      "emptyTitle": "データが見つかりません",
+      "emptyDescription": "このレポートに表示する満了対象の顧客またはプロジェクトはありません。",
+      "metrics": {
+        "total": "総件数",
+        "expiringSoon": "まもなく満了",
+        "expired": "満了済み",
+        "active": "有効"
+      },
+      "columns": {
+        "customer": "顧客",
+        "project": "プロジェクト",
+        "expiryDate": "満了日",
+        "daysToExpiry": "満了までの日数",
+        "status": "ステータス"
+      }
+    },
     "viewReport": "レポートを表示"
   }
 }

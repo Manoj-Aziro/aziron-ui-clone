@@ -30,6 +30,32 @@
       "title": "Pending Invoice Report",
       "description": "Month-wise outstanding amounts by project"
     },
+    "customerMsa": {
+      "title": "Customer MSA Report",
+      "description": "Track customer MSA expirations and renewal priority"
+    },
+    "projectMsa": {
+      "title": "Project MSA Report",
+      "description": "Track project SOW expirations with customer context"
+    },
+    "expiration": {
+      "loadError": "Failed to load expiration report. Please try again.",
+      "emptyTitle": "No records found",
+      "emptyDescription": "No expiring customers or projects are available for this report.",
+      "metrics": {
+        "total": "Total Records",
+        "expiringSoon": "Expiring Soon",
+        "expired": "Expired",
+        "active": "Active"
+      },
+      "columns": {
+        "customer": "Customer",
+        "project": "Project",
+        "expiryDate": "Expiry Date",
+        "daysToExpiry": "Days to Expiry",
+        "status": "Status"
+      }
+    },
     "viewReport": "View Report"
   }
 }

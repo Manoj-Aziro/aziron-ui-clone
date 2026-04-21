@@ -16,6 +16,8 @@ export const initialReportState = {
   pendingInvoicesReport: null,
   overdue: null,
   paymentTrends: null,
+  msaExpirationReport: null,
+  sowExpirationReport: null,
   loading: false,
   error: null,
   agingPagination: {
@@ -131,6 +133,30 @@ export const fetchPaymentTrendsReport = createAsyncThunk(
   }
 );
 
+export const fetchMsaExpirationReport = createAsyncThunk(
+  'report/fetchMsaExpiration',
+  async (_, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.getMsaExpirationReport();
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
+export const fetchSowExpirationReport = createAsyncThunk(
+  'report/fetchSowExpiration',
+  async (_, { rejectWithValue }) => {
+    try {
+      const response = await invoiceApi.getSowExpirationReport();
+      return response;
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message);
+    }
+  }
+);
+
 const reportSlice = createSlice({
   name: 'report',
   initialState: initialReportState,
@@ -144,6 +170,8 @@ const reportSlice = createSlice({
       state.pendingInvoicesReport = null;
       state.overdue = null;
       state.paymentTrends = null;
+      state.msaExpirationReport = null;
+      state.sowExpirationReport = null;
     },
     setAgingPagination: (state, action) => setPaginationReducer(state, action, 'agingPagination'),
     setAgingPage: (state, action) => setPageReducer(state, action, 'agingPagination'),
@@ -259,6 +287,30 @@ const reportSlice = createSlice({
         state.paymentTrends = action.payload.data;
       })
       .addCase(fetchPaymentTrendsReport.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(fetchMsaExpirationReport.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchMsaExpirationReport.fulfilled, (state, action) => {
+        state.loading = false;
+        state.msaExpirationReport = action.payload;
+      })
+      .addCase(fetchMsaExpirationReport.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      .addCase(fetchSowExpirationReport.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(fetchSowExpirationReport.fulfilled, (state, action) => {
+        state.loading = false;
+        state.sowExpirationReport = action.payload;
+      })
+      .addCase(fetchSowExpirationReport.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload;
       });

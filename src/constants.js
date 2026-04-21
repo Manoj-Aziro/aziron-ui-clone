@@ -154,6 +154,8 @@ export const API_ENDPOINTS = {
     REPORTS_PENDING_INVOICES: '/api/v1/ar/reports/pending_invoices',
     REPORTS_OVERDUE: '/api/v1/ar/reports/overdue',
     REPORTS_PAYMENT_TRENDS: '/api/v1/ar/reports/payment-trends',
+    REPORTS_MSA_EXPIRATION: '/api/v1/ar/reports/msa-expiration',
+    REPORTS_SOW_EXPIRATION: '/api/v1/ar/reports/sow-expiration',
   },
 };
 

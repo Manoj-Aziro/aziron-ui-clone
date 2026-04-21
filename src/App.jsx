@@ -51,6 +51,8 @@ const CustomerRevenueReportPage = lazy(
 );
 const ProjectRevenueReportPage = lazy(() => import('@/pages/invoice/reports/ProjectRevenueReport'));
 const PendingInvoiceReportPage = lazy(() => import('@/pages/invoice/reports/PendingInvoiceReport'));
+const CustomerMsaReportPage = lazy(() => import('@/pages/invoice/reports/CustomerMsaReport'));
+const ProjectMsaReportPage = lazy(() => import('@/pages/invoice/reports/ProjectMsaReport'));
 
 const handleGlobalAppError = (error) => {
   void recoverFromChunkLoadError(error);
@@ -217,6 +219,8 @@ function App() {
                   <Route path="customer-revenue" element={<CustomerRevenueReportPage />} />
                   <Route path="project-revenue" element={<ProjectRevenueReportPage />} />
                   <Route path="pending-invoices" element={<PendingInvoiceReportPage />} />
+                  <Route path="customer-msa" element={<CustomerMsaReportPage />} />
+                  <Route path="project-msa" element={<ProjectMsaReportPage />} />
                 </Route>
               </Route>
             </Route>
