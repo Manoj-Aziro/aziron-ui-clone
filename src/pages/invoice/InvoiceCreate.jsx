@@ -394,7 +394,7 @@ export default function InvoiceCreate() {
             {t('create.backToList')}
           </Button>
         </div>
-        <h1 className="text-3xl font-semibold text-foreground">{t('create.title')}</h1>
+        <h1 className="text-3xl font-semibold text-foreground" data-testid="create-invoice-heading">{t('create.title')}</h1>
         <p className="text-muted-foreground">{t('create.subtitle')}</p>
       </header>
 
