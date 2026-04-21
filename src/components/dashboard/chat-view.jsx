@@ -319,6 +319,7 @@ function ChatView({
                     onChange={onInputChange}
                     onKeyDown={handleKeyDown}
                     placeholder={t('chatPlaceholder')}
+                    testId="chat-input"
                     className="border-0 bg-transparent text-base placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
                     mentionData={mentionData}
                     mentionTriggers={['/', '{{']}
@@ -365,6 +366,7 @@ function ChatView({
                     className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full p-0 sm:h-10 sm:w-10"
                     disabled={!isSubmitting && !inputValue.trim()}
                     aria-label={isSubmitting ? t('chatStopMessage') : t('chatSendMessage')}
+                    data-testid="send-button"
                   >
                     {isSubmitting ? (
                       <Square className="h-4 w-4" fill="currentColor" />

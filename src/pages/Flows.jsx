@@ -867,7 +867,7 @@ function Flows() {
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
             Build
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground">Flows</h1>
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground" data-testid="flows-heading">Flows</h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
             Manage your workflows, review execution readiness, and jump back into editing quickly.
           </p>
@@ -875,7 +875,7 @@ function Flows() {
 
         {hasFlows && (
           <div className="flex gap-2">
-            <Button variant="primary" className="rounded-xl shadow-sm" onClick={handleCreateFlow}>
+            <Button variant="primary" className="rounded-xl shadow-sm" onClick={handleCreateFlow} data-testid="create-flow-button">
               <Plus className="h-4 w-4" />
               {t('create.button')}
             </Button>
