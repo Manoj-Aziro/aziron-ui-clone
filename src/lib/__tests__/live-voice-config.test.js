@@ -7,7 +7,7 @@ import {
   buildVoiceModeRequestMessage,
   LIVE_VOICE_TRANSCRIPTION_LANGUAGE,
   LIVE_VOICE_UI_LOCALE,
-} from './live-voice-config';
+} from '../live-voice-config';
 
 describe('live voice config', () => {
   it('builds a fixed Indian English realtime session config', () => {

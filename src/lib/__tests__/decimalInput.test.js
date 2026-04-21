@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizeDecimalInput, parseDecimalInput, parseDecimalInputOrZero } from './decimalInput';
+import { normalizeDecimalInput, parseDecimalInput, parseDecimalInputOrZero } from '../decimalInput';
 
 describe('decimalInput', () => {
   describe('normalizeDecimalInput', () => {

@@ -5,7 +5,7 @@ import {
   loadAuthState,
   persistAuthState,
   selectPersistableAuth,
-} from './authStorage';
+} from '../authStorage';
 
 const sampleAuthState = {
   token: 'token-1',
