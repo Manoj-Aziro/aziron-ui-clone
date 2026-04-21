@@ -1,5 +1,22 @@
 // @ts-check
 import { defineConfig, devices } from '@playwright/test';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
+
+// Load .env into process.env so Playwright (Node.js) can read E2E_* variables
+try {
+  const envFile = readFileSync(resolve(process.cwd(), '.env'), 'utf-8');
+  for (const line of envFile.split('\n')) {
+    const match = line.match(/^([^#\s][^=]*)=(.*)$/);
+    if (match) {
+      const key = match[1].trim();
+      const value = match[2].trim();
+      if (!(key in process.env)) process.env[key] = value;
+    }
+  }
+} catch {
+  // .env not present — rely on shell environment variables
+}
 
 export default defineConfig({
   testDir: './e2e',
@@ -8,7 +25,6 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
   reporter: 'html',
-  globalSetup: './e2e/global-setup.js',
 
   use: {
     baseURL: 'http://localhost:3000',
@@ -18,7 +34,7 @@ export default defineConfig({
   },
 
   projects: [
-    // Runs global-setup to save auth state
+    // Saves auth state once before all authenticated tests run
     {
       name: 'setup',
       testMatch: /global-setup\.js/,
@@ -35,7 +51,7 @@ export default defineConfig({
       testIgnore: /auth\.spec\.js/,
     },
 
-    // Unauthenticated tests (login, redirect guards)
+    // Unauthenticated tests (login page, redirect guards)
     {
       name: 'chromium-unauth',
       use: { ...devices['Desktop Chrome'] },
