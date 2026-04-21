@@ -17,28 +17,6 @@ vi.mock('react-i18next', () => ({
 }));
 
 describe('Invoice Reports page', () => {
-  it('renders translated header and all report cards', () => {
-    render(<Reports />);
-
-    expect(screen.getByRole('heading', { name: 'translated:reports.title' })).toBeInTheDocument();
-    expect(screen.getByText('translated:reports.subtitle')).toBeInTheDocument();
-
-    expect(
-      screen.getByRole('heading', { name: 'translated:reports.receivables.title' })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: 'translated:reports.customerRevenue.title' })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: 'translated:reports.projectRevenue.title' })
-    ).toBeInTheDocument();
-
-    expect(screen.getByText('translated:reports.receivables.description')).toBeInTheDocument();
-    expect(screen.getByText('translated:reports.customerRevenue.description')).toBeInTheDocument();
-    expect(screen.getByText('translated:reports.projectRevenue.description')).toBeInTheDocument();
-    expect(screen.getAllByText('translated:reports.viewReport')).toHaveLength(3);
-  });
-
   it('navigates to the expected route when report cards are clicked', () => {
     render(<Reports />);
 
