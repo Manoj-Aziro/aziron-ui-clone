@@ -27,15 +27,15 @@ test.describe('Authentication', () => {
     const loginPage = new LoginPage(page);
     await loginPage.goto();
     await loginPage.signInButton.click();
-    await expect(page.getByText('Username is required')).toBeVisible();
-    await expect(page.getByText('Password is required')).toBeVisible();
+    await expect(page.getByTestId('username-error')).toBeVisible();
+    await expect(page.getByTestId('password-error')).toBeVisible();
   });
 
   test('invalid credentials shows error message', async ({ page }) => {
     const loginPage = new LoginPage(page);
     await loginPage.goto();
     await loginPage.login('invalid_user_xyz', 'wrongpassword123');
-    await expect(loginPage.formError).toBeVisible({ timeout: 10000 });
+    await expect(loginPage.formError).toBeVisible();
   });
 
   // Successful login redirect is covered by global-setup.js (runs once before all tests).

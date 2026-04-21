@@ -10,7 +10,7 @@ export class LoginPage {
     this.passwordInput = page.getByLabel('Password', { exact: true });
     this.signInButton = page.getByRole('button', { name: 'Sign In' });
     this.microsoftButton = page.getByRole('button', { name: 'Continue with Microsoft' });
-    this.formError = page.locator('.text-destructive').first();
+    this.formError = page.getByTestId('login-form-error');
   }
 
   async goto() {
@@ -28,7 +28,7 @@ export class LoginPage {
   }
 
   async expectVisible() {
-    await expect(this.page.getByText('Sign in to Aziron').first()).toBeVisible();
+    await expect(this.page.getByTestId('login-heading')).toBeVisible();
   }
 
   /** @param {string} message */

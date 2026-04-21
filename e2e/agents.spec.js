@@ -22,7 +22,7 @@ test.describe('Agents', () => {
   test('create agent wizard shows first step', async ({ agentsPage, page }) => {
     await agentsPage.goto();
     await agentsPage.clickCreate();
-    await expect(page.getByText('Agent Details').first()).toBeVisible();
+    await expect(page.getByTestId('wizard-current-step-title')).toBeVisible();
     await expect(page.getByLabel('Agent name')).toBeVisible();
   });
 

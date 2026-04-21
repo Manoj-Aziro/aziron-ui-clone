@@ -45,4 +45,34 @@ export class InvoicePage {
     await expect(this.page).toHaveURL(/\/invoices\/list/);
     await expect(this.heading).toBeVisible({ timeout: 30000 });
   }
+
+  async expectCreateLoaded() {
+    await expect(this.page).toHaveURL(/\/invoices\/create/);
+    await expect(this.createInvoiceHeading).toBeVisible({ timeout: 30000 });
+  }
+
+  async expectCustomersLoaded() {
+    await expect(this.page).toHaveURL(/\/invoice-customers/);
+    await expect(this.heading).toBeVisible({ timeout: 30000 });
+  }
+
+  async expectProjectsLoaded() {
+    await expect(this.page).toHaveURL(/\/invoice-projects/);
+    await expect(this.heading).toBeVisible({ timeout: 30000 });
+  }
+
+  async expectPaymentsLoaded() {
+    await expect(this.page).toHaveURL(/\/payments/);
+    await expect(this.heading).toBeVisible({ timeout: 30000 });
+  }
+
+  async expectCurrencyRatesLoaded() {
+    await expect(this.page).toHaveURL(/\/currency-rates/);
+    await expect(this.currencyRatesHeading).toBeVisible({ timeout: 30000 });
+  }
+
+  async expectReportsLoaded() {
+    await expect(this.page).toHaveURL(/\/invoice-reports/);
+    await expect(this.invoiceReportsHeading).toBeVisible({ timeout: 30000 });
+  }
 }

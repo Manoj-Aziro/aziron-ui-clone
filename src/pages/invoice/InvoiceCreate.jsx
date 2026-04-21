@@ -440,7 +440,7 @@ export default function InvoiceCreate() {
               {/* Step 1: Basic Information */}
               {currentStep === 1 && (
                 <div className="space-y-4">
-                  <h2 className="text-xl font-semibold">{t('create.steps.basicInfo.title')}</h2>
+                  <h2 data-testid="invoice-step-title" className="text-xl font-semibold">{t('create.steps.basicInfo.title')}</h2>
 
                   <FormField
                     control={form.control}

@@ -9,6 +9,7 @@ test.describe('Dashboard', () => {
 
   test('chat input accepts text', async ({ dashboardPage }) => {
     await dashboardPage.goto();
+    await dashboardPage.expectLoaded();
     await dashboardPage.chatInput.fill('Hello, test message');
     await expect(dashboardPage.chatInput).toContainText('Hello, test message');
   });
@@ -25,6 +26,7 @@ test.describe('Dashboard', () => {
 
   test('send button enables when text is entered', async ({ dashboardPage }) => {
     await dashboardPage.goto();
+    await dashboardPage.expectLoaded();
     await dashboardPage.chatInput.fill('Test message');
     await expect(dashboardPage.sendButton).toBeEnabled();
   });
