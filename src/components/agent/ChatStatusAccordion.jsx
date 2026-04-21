@@ -6,6 +6,7 @@ import { Streamdown } from 'streamdown';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { code } from '@streamdown/code';
 import { useTheme } from 'next-themes';
+import { useIsMobile } from '@/hooks/use-mobile';
 
 // Local imports
 import { VITAL_EVENTS_GROUPS } from '../../constants';
@@ -200,6 +201,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
   const { resolvedTheme } = useTheme();
   const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
 
+  const isMobile = useIsMobile();
   const [userExpanded, setUserExpanded] = useState(null);
   const expanded = userExpanded ?? defaultOpen ?? false;
   const setExpanded = (val) => setUserExpanded(typeof val === 'function' ? val(expanded) : val);
@@ -331,7 +333,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
 
                 {/* Right: content */}
                 <div className={`flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-1'}`}>
-                  {title.length > 50 ? (
+                  {isMobile || title.length > 50 ? (
                     <Tooltip>
                       <TooltipTrigger asChild>{triggerRow}</TooltipTrigger>
                       <TooltipContent side="top">{title}</TooltipContent>
