@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 
@@ -25,12 +25,6 @@ const STATUS_BADGE_VARIANT = {
   expired: 'destructive',
   expiring_soon: 'secondary',
   active: 'default',
-};
-
-const STATUS_LABEL = {
-  expired: 'Expired',
-  expiring_soon: 'Expiring Soon',
-  active: 'Active',
 };
 
 const normalizeRows = (reportType, response) => {
@@ -62,25 +56,40 @@ const normalizeRows = (reportType, response) => {
   return normalized.sort((left, right) => left.daysToExpiry - right.daysToExpiry);
 };
 
-const getExpiryLabel = (days) => {
-  if (days < 0) {
-    const overdueDays = Math.abs(days);
-    return `${overdueDays} day${overdueDays === 1 ? '' : 's'} overdue`;
-  }
-
-  if (days === 0) {
-    return 'Expires today';
-  }
-
-  return `${days} day${days === 1 ? '' : 's'} remaining`;
-};
-
-const getStatusVariant = (status) => STATUS_BADGE_VARIANT[status] || 'outline';
-const getStatusLabel = (status) => STATUS_LABEL[status] || status || '-';
-
 export default function ContractExpirationReport({ reportType, title, description }) {
   const dispatch = useDispatch();
   const { t } = useTranslation('invoice-reports');
+
+  const getStatusLabel = useCallback(
+    (status) => t(`reports.expiration.status.${status}`, status),
+    [t]
+  );
+
+  const getExpiryLabel = (days) => {
+    if (days < 0) {
+      const overdueDays = Math.abs(days);
+      return t(
+        overdueDays === 1
+          ? 'reports.expiration.expiryLabel.overdue_singular'
+          : 'reports.expiration.expiryLabel.overdue_plural',
+        { count: overdueDays }
+      );
+    }
+
+    if (days === 0) {
+      return t('reports.expiration.expiryLabel.expirestoday');
+    }
+
+    return t(
+      days === 1
+        ? 'reports.expiration.expiryLabel.remaining_singular'
+        : 'reports.expiration.expiryLabel.remaining_plural',
+      { count: days }
+    );
+  };
+
+  const getStatusVariant = (status) => STATUS_BADGE_VARIANT[status] || 'outline';
+
   const { loading, error, msaExpirationReport, sowExpirationReport } = useSelector(
     (state) => state.report
   );
@@ -110,17 +119,21 @@ export default function ContractExpirationReport({ reportType, title, descriptio
     };
   }, [rows]);
 
-  const csvData = useMemo(
-    () =>
-      rows.map((row) => ({
-        [reportType === 'customer' ? 'Customer' : 'Project']: row.primaryName,
-        ...(reportType === 'project' ? { Customer: row.secondaryName } : {}),
-        [t('reports.expiration.columns.expiryDate')]: row.expiryDate || '-',
-        [t('reports.expiration.columns.daysToExpiry')]: row.daysToExpiry,
-        [t('reports.expiration.columns.status')]: getStatusLabel(row.status),
-      })),
-    [reportType, rows, t]
-  );
+  const csvData = useMemo(() => {
+    const primaryColumnHeader =
+      reportType === 'customer'
+        ? t('reports.expiration.columns.customer')
+        : t('reports.expiration.columns.project');
+    return rows.map((row) => ({
+      [primaryColumnHeader]: row.primaryName,
+      ...(reportType === 'project'
+        ? { [t('reports.expiration.columns.customer')]: row.secondaryName }
+        : {}),
+      [t('reports.expiration.columns.expiryDate')]: row.expiryDate || '-',
+      [t('reports.expiration.columns.daysToExpiry')]: row.daysToExpiry,
+      [t('reports.expiration.columns.status')]: getStatusLabel(row.status),
+    }));
+  }, [reportType, rows, t, getStatusLabel]);
 
   const metricItems = useMemo(
     () => [
@@ -141,7 +154,7 @@ export default function ContractExpirationReport({ reportType, title, descriptio
         value: metrics.active.toLocaleString(),
       },
     ],
-    [metrics.active, metrics.expired, metrics.expiringSoon, metrics.total, reportType, t]
+    [metrics.active, metrics.expired, metrics.expiringSoon, metrics.total, t]
   );
 
   if (loading && rows.length === 0) {
@@ -167,7 +180,7 @@ export default function ContractExpirationReport({ reportType, title, descriptio
             filename={
               reportType === 'customer'
                 ? 'customer_msa_expiration_report.csv'
-                : 'project_msa_report.csv'
+                : 'project_sow_expiration_report.csv'
             }
           />
         }
@@ -179,10 +192,7 @@ export default function ContractExpirationReport({ reportType, title, descriptio
         </div>
       ) : null}
 
-      <ReportMetricCards
-        items={metricItems}
-        className="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
-      />
+      <ReportMetricCards items={metricItems} />
       {rows.length === 0 ? (
         <Empty>
           <EmptyHeader>

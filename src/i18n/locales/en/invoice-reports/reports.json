@@ -54,6 +54,18 @@
         "expiryDate": "Expiry Date",
         "daysToExpiry": "Days to Expiry",
         "status": "Status"
+      },
+      "expiryLabel": {
+        "overdue_singular": "{{count}} day overdue",
+        "overdue_plural": "{{count}} days overdue",
+        "expirestoday": "Expires today",
+        "remaining_singular": "{{count}} day remaining",
+        "remaining_plural": "{{count}} days remaining"
+      },
+      "status": {
+        "expired": "Expired",
+        "expiring_soon": "Expiring Soon",
+        "active": "Active"
       }
     },
     "viewReport": "View Report"

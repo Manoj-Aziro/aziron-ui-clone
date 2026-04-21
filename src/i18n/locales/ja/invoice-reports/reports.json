@@ -54,6 +54,18 @@
         "expiryDate": "満了日",
         "daysToExpiry": "満了までの日数",
         "status": "ステータス"
+      },
+      "expiryLabel": {
+        "overdue_singular": "{{count}}日遅延",
+        "overdue_plural": "{{count}}日遅延",
+        "expirestoday": "本日満了",
+        "remaining_singular": "{{count}}日残存",
+        "remaining_plural": "{{count}}日残存"
+      },
+      "status": {
+        "expired": "満了済み",
+        "expiring_soon": "まもなく満了",
+        "active": "有効"
       }
     },
     "viewReport": "レポートを表示"
