@@ -219,7 +219,7 @@ describe('DocumentControls', () => {
         />
       );
 
-      const downloadButton = screen.getByRole('button', { name: /download document as pdf/i });
+      const downloadButton = screen.getByRole('button', { name: /download document/i });
 
       await user.click(downloadButton);
 
@@ -228,6 +228,9 @@ describe('DocumentControls', () => {
 
         expect(pdfOption).toBeInTheDocument();
       });
+
+      await user.click(screen.getByRole('menuitem', { name: /download as pdf/i }));
+      expect(mockOnDownloadPdf).toHaveBeenCalledTimes(1);
     });
 
     it('should use custom download label', () => {
@@ -241,7 +244,8 @@ describe('DocumentControls', () => {
         />
       );
 
-      expect(screen.getByRole('button', { name: /export/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /download document/i })).toBeInTheDocument();
+      expect(screen.getByText('Export')).toBeInTheDocument();
     });
   });
 

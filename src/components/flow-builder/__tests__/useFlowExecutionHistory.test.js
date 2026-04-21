@@ -18,13 +18,13 @@ vi.mock('@/hooks/useRedux', () => ({
   useAppDispatch: () => mockDispatch,
 }));
 
-vi.mock('@/redux/slices/chatSlice', () => ({
+vi.mock('@/redux/slices/flowChatSlice', () => ({
   setAgentConversationHistory: (payload) => ({
-    type: 'chat/setAgentConversationHistory',
+    type: 'flowChat/setAgentConversationHistory',
     payload,
   }),
   setFlowExecutionSnapshot: (payload) => ({
-    type: 'chat/setFlowExecutionSnapshot',
+    type: 'flowChat/setFlowExecutionSnapshot',
     payload,
   }),
 }));
@@ -181,9 +181,10 @@ describe('useFlowExecutionHistory', () => {
     expect(mockGetFlowExecutions).toHaveBeenCalledTimes(2);
     expect(mockDispatch).toHaveBeenCalledWith(
       expect.objectContaining({
-        type: 'chat/setAgentConversationHistory',
+        type: 'flowChat/setAgentConversationHistory',
         payload: expect.objectContaining({
           agentId: 'flow-1',
+          conversationId: null,
           messages: expect.arrayContaining([
             expect.objectContaining({ id: 'msg-1' }),
             expect.objectContaining({ id: 'msg-2' }),

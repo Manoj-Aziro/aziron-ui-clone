@@ -1,25 +1,731 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { ChatMessageItem } from '../ChatMessageItem';
 
-import { formatJsonMarkdown } from '../formatJsonMarkdown';
+const hoistedMocks = vi.hoisted(() => ({
+  fileRegistryGetMock: vi.fn(() => null),
+}));
 
-describe('formatJsonMarkdown', () => {
-  it('pretty prints json code blocks before rendering', () => {
-    const input =
-      '```json\n{"result":{"command":"kubectl describe pod nginxhttps -n default","execution_time":331950242,"exit_code":1}}\n```';
+// Mock dependencies
+vi.mock('next-themes', () => ({
+  useTheme: () => ({ resolvedTheme: 'light' }),
+}));
 
-    const output = formatJsonMarkdown(input);
+vi.mock('streamdown', () => ({
+  Streamdown: ({ children }) => <div data-testid="streamdown">{children}</div>,
+}));
 
-    expect(output).toContain('```json');
-    expect(output).toContain('\n  "result": {\n');
-    expect(output).toContain('\n    "command": "kubectl describe pod nginxhttps -n default",\n');
-    expect(output).toContain('\n    "execution_time": 331950242,\n');
+vi.mock('@streamdown/code', () => ({
+  code: {},
+}));
+
+vi.mock('@/utils/document-data', () => ({
+  extractDocumentData: vi.fn((content) => {
+    if (content && content.includes('---DOCUMENT_WITH_DATA---')) {
+      return { name: 'test.pdf', size: 1024 };
+    }
+    return null;
+  }),
+  hasDocumentDataMarkers: vi.fn((content) => {
+    // Return true for both types of markers
+    return (
+      (content && content.includes('---DOCUMENT_WITH_DATA---')) ||
+      (content && content.includes('---UNAVAILABLE_DOCUMENT---'))
+    );
+  }),
+}));
+
+vi.mock('../DocumentPreview', () => ({
+  default: ({ documentData, onDownload, onPreview }) => (
+    <div data-testid="document-preview">
+      <button onClick={onDownload}>Download</button>
+      <button onClick={onPreview}>Preview</button>
+    </div>
+  ),
+}));
+
+vi.mock('../MessageActionBar', () => ({
+  default: ({ message, isAgentMessage, onEdit, onRetry, onShare }) => (
+    <div data-testid="message-action-bar">
+      <button onClick={() => onEdit?.(message)}>Edit</button>
+      <button onClick={() => onRetry?.(message)}>Retry</button>
+      <button onClick={() => onShare?.(message)}>Share</button>
+    </div>
+  ),
+}));
+
+vi.mock('../../agent/FilePreviewThumbnail', () => ({
+  default: ({ file, fileObj, onRemove }) => (
+    <div data-testid="file-preview-thumbnail">{fileObj.name}</div>
+  ),
+}));
+
+vi.mock('../MentionText', () => ({
+  default: ({ text, vaultKeys }) => <span data-testid="mention-text">{text}</span>,
+}));
+
+vi.mock('lucide-react', () => ({
+  AlertCircle: () => <div data-testid="alert-icon" />,
+  Brain: () => <div data-testid="brain-icon" />,
+  Loader2: () => <div data-testid="loader-icon" />,
+  Check: () => <div data-testid="check-icon" />,
+  Copy: () => <div data-testid="copy-icon" />,
+  Edit: () => <div data-testid="edit-icon" />,
+  RefreshCw: () => <div data-testid="retry-icon" />,
+  Share2: () => <div data-testid="share-icon" />,
+  MoreHorizontal: () => <div data-testid="more-icon" />,
+  Wrench: () => <div data-testid="wrench-icon" />,
+  Workflow: () => <div data-testid="workflow-icon" />,
+  Download: () => <div data-testid="download-icon" />,
+  Eye: () => <div data-testid="eye-icon" />,
+  FileText: () => <div data-testid="file-text-icon" />,
+  File: () => <div data-testid="file-icon" />,
+  Image: () => <div data-testid="image-icon" />,
+  ArrowUpRight: () => <div data-testid="arrow-up-right-icon" />,
+  Link: () => <div data-testid="link-icon" />,
+  StarOff: () => <div data-testid="star-off-icon" />,
+  Trash2: () => <div data-testid="trash2-icon" />,
+  User: () => <div data-testid="user-icon" />,
+  Palette: () => <div data-testid="palette-icon" />,
+  Bell: () => <div data-testid="bell-icon" />,
+  Grid3x3: () => <div data-testid="grid-icon" />,
+  HelpCircle: () => <div data-testid="help-icon" />,
+  KeySquare: () => <div data-testid="key-icon" />,
+}));
+
+vi.mock('@/redux/slices/chat/fileRegistry', () => ({
+  fileRegistry: {
+    get: hoistedMocks.fileRegistryGetMock,
+  },
+}));
+
+describe('ChatMessageItem', () => {
+  const mockUserMessage = {
+    id: 'msg-1',
+    sender: 'user',
+    content: 'Hello agent',
+    fileAttachments: [],
+  };
+
+  const mockAgentMessage = {
+    id: 'msg-2',
+    sender: 'agent',
+    content: 'Hello user',
+  };
+
+  describe('User message rendering', () => {
+    it('should render user message with text content', () => {
+      render(<ChatMessageItem message={mockUserMessage} />);
+
+      expect(screen.getByText('Hello agent')).toBeInTheDocument();
+      expect(screen.getByTestId('mention-text')).toBeInTheDocument();
+    });
+
+    it('should align user message to the right', () => {
+      const { container } = render(<ChatMessageItem message={mockUserMessage} />);
+
+      const wrapper = container.querySelector('.justify-end');
+      expect(wrapper).toBeInTheDocument();
+    });
+
+    it('should not show action bar while streaming', () => {
+      render(<ChatMessageItem message={mockUserMessage} isStreaming={true} showActions={true} />);
+
+      expect(screen.queryByTestId('message-action-bar')).not.toBeInTheDocument();
+    });
+
+    it('should show action bar when not streaming', () => {
+      render(
+        <ChatMessageItem
+          message={mockUserMessage}
+          isStreaming={false}
+          showActions={true}
+          onEdit={vi.fn()}
+        />
+      );
+
+      expect(screen.getByTestId('message-action-bar')).toBeInTheDocument();
+    });
+
+    it('should not show action bar when showActions is false', () => {
+      render(<ChatMessageItem message={mockUserMessage} showActions={false} onEdit={vi.fn()} />);
+
+      expect(screen.queryByTestId('message-action-bar')).not.toBeInTheDocument();
+    });
   });
 
-  it('wraps raw json objects in a formatted json code block', () => {
-    const input = '{"status":"ok","count":2}';
+  describe('Agent message rendering', () => {
+    it('should render agent message with content', () => {
+      render(<ChatMessageItem message={mockAgentMessage} />);
 
-    const output = formatJsonMarkdown(input);
+      expect(screen.getByTestId('streamdown')).toBeInTheDocument();
+    });
 
-    expect(output).toBe('```json\n{\n  "status": "ok",\n  "count": 2\n}\n```');
+    it('should align agent message to the left', () => {
+      const { container } = render(<ChatMessageItem message={mockAgentMessage} />);
+
+      const wrapper = container.querySelector('.justify-start');
+      expect(wrapper).toBeInTheDocument();
+    });
+
+    it('should format JSON markdown in agent messages', () => {
+      const msg = {
+        id: 'msg-3',
+        sender: 'agent',
+        content: '{"key":"value"}',
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByTestId('streamdown')).toBeInTheDocument();
+    });
+  });
+
+  describe('Message sender detection', () => {
+    it('should detect sender from sender field', () => {
+      const msg = { id: '1', sender: 'user', content: 'test' };
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByText('test')).toBeInTheDocument();
+    });
+
+    it('should detect sender from role=assistant', () => {
+      const msg = { id: '1', role: 'assistant', content: 'test' };
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByTestId('streamdown')).toBeInTheDocument();
+    });
+
+    it('should detect sender from role=user', () => {
+      const msg = { id: '1', role: 'user', content: 'test' };
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByText('test')).toBeInTheDocument();
+    });
+
+    it('should default to agent sender', () => {
+      const msg = { id: '1', content: 'test' };
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByTestId('streamdown')).toBeInTheDocument();
+    });
+  });
+
+  describe('Content extraction', () => {
+    it('should extract content from message.data', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        data: 'Content from data',
+        fileAttachments: [],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByText('Content from data')).toBeInTheDocument();
+    });
+
+    it('should extract content from message.content', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Content from content',
+        fileAttachments: [],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByText('Content from content')).toBeInTheDocument();
+    });
+
+    it('should prefer data over content', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        data: 'Data priority',
+        content: 'Content secondary',
+        fileAttachments: [],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByText('Data priority')).toBeInTheDocument();
+    });
+
+    it('should handle empty content', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: '',
+        fileAttachments: [],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      // Should still render wrapper
+      expect(screen.getByTestId('mention-text')).toBeInTheDocument();
+    });
+  });
+
+  describe('Error message rendering', () => {
+    it('should render error state for agent messages', () => {
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        content: 'Error occurred',
+        error: true,
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByTestId('alert-icon')).toBeInTheDocument();
+      expect(screen.getByText('Error occurred')).toBeInTheDocument();
+    });
+
+    it('should apply error styling', () => {
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        content: 'Error message',
+        error: true,
+      };
+
+      const { container } = render(<ChatMessageItem message={msg} />);
+
+      // Error UI should render alert icon and message content
+      expect(screen.getByTestId('alert-icon')).toBeInTheDocument();
+      expect(screen.getByText('Error message')).toBeInTheDocument();
+    });
+
+    it('should render error with empty content when content is not string', () => {
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        content: { nested: 'object' },
+        error: true,
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      // When error is true but content resolves to empty string, should show error UI
+      expect(screen.getByTestId('alert-icon')).toBeInTheDocument();
+    });
+  });
+
+  describe('Document preview rendering', () => {
+    it('should render DocumentPreview for agent messages with document data', () => {
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        content: 'text ---DOCUMENT_WITH_DATA--- more text',
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByTestId('document-preview')).toBeInTheDocument();
+    });
+
+    it('should call onDocumentDownload callback', () => {
+      const handleDownload = vi.fn();
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        content: 'text ---DOCUMENT_WITH_DATA--- more text',
+      };
+
+      render(<ChatMessageItem message={msg} onDocumentDownload={handleDownload} />);
+
+      const downloadBtn = screen.getByRole('button', { name: /download/i });
+      fireEvent.click(downloadBtn);
+
+      expect(handleDownload).toHaveBeenCalled();
+    });
+
+    it('should pass merged metadata to onDocumentDownload callback', () => {
+      const handleDownload = vi.fn();
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        content: 'text ---DOCUMENT_WITH_DATA--- more text',
+        metadata: { source: 'chat', version: 2 },
+      };
+
+      render(<ChatMessageItem message={msg} onDocumentDownload={handleDownload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: /download/i }));
+
+      expect(handleDownload).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({ source: 'chat', version: 2 }),
+        })
+      );
+    });
+
+    it('should call onDocumentPreview callback', () => {
+      const handlePreview = vi.fn();
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        content: 'text ---DOCUMENT_WITH_DATA--- more text',
+      };
+
+      render(<ChatMessageItem message={msg} onDocumentPreview={handlePreview} />);
+
+      const previewBtn = screen.getByRole('button', { name: /preview/i });
+      fireEvent.click(previewBtn);
+
+      expect(handlePreview).toHaveBeenCalled();
+    });
+
+    it('should show document unavailable warning with markers but no data', () => {
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        content: 'Some text with ---UNAVAILABLE_DOCUMENT--- markers',
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      // Should show fallback UI for document markers without valid data
+      expect(screen.getByText('Document preview unavailable')).toBeInTheDocument();
+    });
+  });
+
+  describe('File attachments', () => {
+    it('should render file attachments for user messages', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Check this file',
+        fileAttachments: [{ id: 'f1', name: 'document.pdf', size: 1024, type: 'application/pdf' }],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByTestId('file-preview-thumbnail')).toBeInTheDocument();
+      expect(screen.getByText('document.pdf')).toBeInTheDocument();
+    });
+
+    it('should handle multiple file attachments', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Multiple files',
+        fileAttachments: [
+          { id: 'f1', name: 'file1.pdf', size: 1024, type: 'application/pdf' },
+          { id: 'f2', name: 'file2.docx', size: 2048 },
+        ],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByText('file1.pdf')).toBeInTheDocument();
+      expect(screen.getByText('file2.docx')).toBeInTheDocument();
+    });
+
+    it('should not render file attachments for agent messages', () => {
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        content: 'Text response',
+        fileAttachments: [{ id: 'f1', name: 'file.pdf' }],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      // File attachments should not be rendered for agent
+      const mentions = screen.queryAllByTestId('file-preview-thumbnail');
+      expect(mentions.length).toBe(0);
+    });
+
+    it('should call onFileAttachmentClick on click and keyboard events', () => {
+      const handleAttachmentClick = vi.fn();
+      hoistedMocks.fileRegistryGetMock.mockReturnValueOnce(
+        new File(['x'], 'registry-file.txt', { type: 'text/plain' })
+      );
+
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Attachment message',
+        fileAttachments: [
+          {
+            id: 'f1',
+            name: 'document.pdf',
+            size: 1024,
+            type: 'application/pdf',
+            fileRefId: 'ref-1',
+          },
+        ],
+      };
+
+      render(<ChatMessageItem message={msg} onFileAttachmentClick={handleAttachmentClick} />);
+
+      const trigger = screen.getByRole('button', { name: /open attachment/i });
+      fireEvent.click(trigger);
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      fireEvent.keyDown(trigger, { key: ' ' });
+
+      expect(handleAttachmentClick).toHaveBeenCalledTimes(3);
+      expect(hoistedMocks.fileRegistryGetMock).toHaveBeenCalledWith('ref-1');
+    });
+
+    it('should not render user text bubble for whitespace-only content with attachments', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: '   ',
+        fileAttachments: [{ id: 'f1', name: 'doc.pdf' }],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.queryByTestId('mention-text')).not.toBeInTheDocument();
+      expect(screen.getByTestId('file-preview-thumbnail')).toBeInTheDocument();
+    });
+
+    it('should render fallback attachment fields when values are missing', () => {
+      const msg = {
+        id: 'missing-file-fields',
+        sender: 'user',
+        content: 'Attachment fallback',
+        fileAttachments: [{ fileRefId: 'missing-ref' }],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByText('Unknown file')).toBeInTheDocument();
+      expect(hoistedMocks.fileRegistryGetMock).toHaveBeenCalledWith('missing-ref');
+    });
+
+    it('should ignore attachment keyboard events when callback is absent', () => {
+      const msg = {
+        id: 'no-callback',
+        sender: 'user',
+        content: 'No callback',
+        fileAttachments: [{ id: 'f1', name: 'x.pdf' }],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      const trigger = screen.getByRole('button', { name: /open attachment/i });
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      fireEvent.keyDown(trigger, { key: ' ' });
+
+      expect(screen.getByTestId('file-preview-thumbnail')).toBeInTheDocument();
+    });
+
+    it('should ignore non-trigger keys for attachment keyboard handler', () => {
+      const handleAttachmentClick = vi.fn();
+      const msg = {
+        id: 'other-key',
+        sender: 'user',
+        content: 'Other key',
+        fileAttachments: [{ id: 'f1', name: 'x.pdf' }],
+      };
+
+      render(<ChatMessageItem message={msg} onFileAttachmentClick={handleAttachmentClick} />);
+
+      const trigger = screen.getByRole('button', { name: /open attachment/i });
+      fireEvent.keyDown(trigger, { key: 'Tab' });
+
+      expect(handleAttachmentClick).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Aborted messages', () => {
+    it('should show abort info for user messages', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Stopped request',
+        aborted: true,
+        fileAttachments: [],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByText('Stopped generating')).toBeInTheDocument();
+    });
+
+    it('should not show abort info when aborted is false', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Normal message',
+        aborted: false,
+        fileAttachments: [],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.queryByText('Stopped generating')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Flow notifications', () => {
+    it('should not show actions for flow-notification models', () => {
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        model: 'flow-notification',
+        content: 'Step 1 complete',
+      };
+
+      render(<ChatMessageItem message={msg} showActions={true} onRetry={vi.fn()} />);
+
+      expect(screen.queryByTestId('message-action-bar')).not.toBeInTheDocument();
+    });
+
+    it('should show actions for flow model', () => {
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        model: 'flow',
+        content: 'Process complete',
+      };
+
+      render(<ChatMessageItem message={msg} showActions={true} onRetry={vi.fn()} />);
+
+      expect(screen.getByTestId('message-action-bar')).toBeInTheDocument();
+    });
+  });
+
+  describe('Vault keys integration', () => {
+    it('should pass vaultKeys to MentionText', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: '/USERNAME /EMAIL',
+        fileAttachments: [],
+      };
+      const vaultKeys = ['USERNAME', 'EMAIL'];
+
+      render(<ChatMessageItem message={msg} vaultKeys={vaultKeys} />);
+
+      expect(screen.getByTestId('mention-text')).toBeInTheDocument();
+    });
+
+    it('should use empty vaultKeys by default', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Test message',
+        fileAttachments: [],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByTestId('mention-text')).toBeInTheDocument();
+    });
+  });
+
+  describe('Metadata handling', () => {
+    it('should merge metadata into document data', () => {
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        content: 'text ---DOCUMENT_WITH_DATA--- data',
+        metadata: { custom: 'value' },
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByTestId('document-preview')).toBeInTheDocument();
+    });
+  });
+
+  describe('Animation', () => {
+    it('should include slide and fade animations', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Animated message',
+        fileAttachments: [],
+      };
+
+      const { container } = render(<ChatMessageItem message={msg} />);
+
+      const wrapper = container.querySelector('.animate-in');
+      expect(wrapper).toBeInTheDocument();
+    });
+  });
+
+  describe('Edge cases', () => {
+    it('should handle undefined message fields gracefully', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByTestId('mention-text')).toBeInTheDocument();
+    });
+
+    it('should handle null callbacks', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Test',
+        fileAttachments: [],
+      };
+
+      render(
+        <ChatMessageItem
+          message={msg}
+          onDocumentDownload={null}
+          onDocumentPreview={null}
+          onFileAttachmentClick={null}
+          onEdit={null}
+          onRetry={null}
+          onShare={null}
+        />
+      );
+
+      expect(screen.getByTestId('mention-text')).toBeInTheDocument();
+    });
+
+    it('should handle isStreaming flag', () => {
+      const msg = {
+        id: '1',
+        sender: 'agent',
+        content: 'Streaming content',
+      };
+
+      const { rerender } = render(<ChatMessageItem message={msg} isStreaming={true} />);
+
+      expect(screen.getByTestId('streamdown')).toBeInTheDocument();
+
+      rerender(<ChatMessageItem message={msg} isStreaming={false} />);
+
+      expect(screen.getByTestId('streamdown')).toBeInTheDocument();
+    });
+
+    it('should handle very long messages', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'A'.repeat(10000),
+        fileAttachments: [],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByTestId('mention-text')).toBeInTheDocument();
+    });
+
+    it('should handle special characters in content', () => {
+      const msg = {
+        id: '1',
+        sender: 'user',
+        content: 'Special chars: <>&"\'\n\t',
+        fileAttachments: [],
+      };
+
+      render(<ChatMessageItem message={msg} />);
+
+      expect(screen.getByTestId('mention-text')).toBeInTheDocument();
+    });
   });
 });

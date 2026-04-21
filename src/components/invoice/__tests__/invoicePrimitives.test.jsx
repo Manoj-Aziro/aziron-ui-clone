@@ -61,6 +61,17 @@ describe('invoice primitives', () => {
     expect(screen.queryByText('Hidden filter')).not.toBeInTheDocument();
   });
 
+  it('renders filter card without actions block when actions are not provided', () => {
+    render(
+      <InvoiceFilterCard>
+        <div>Body only</div>
+      </InvoiceFilterCard>
+    );
+
+    expect(screen.getByText('Body only')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument();
+  });
+
   it('renders report metric cards', () => {
     render(
       <ReportMetricCards

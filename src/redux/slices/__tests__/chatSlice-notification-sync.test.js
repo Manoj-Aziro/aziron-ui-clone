@@ -71,9 +71,7 @@ describe('chatSlice notification approval sync', () => {
     );
 
     expect(nextState.chats[agentId].flowExecution.awaitingApproval).toBeNull();
-    expect(nextState.chats[agentId].flowExecution.nodeStatuses[approvalNodeId]).toBe(
-      'Completed'
-    );
+    expect(nextState.chats[agentId].flowExecution.nodeStatuses[approvalNodeId]).toBe('Completed');
     expect(nextState.chats[agentId].flowExecution.approvalActionPending).toBeNull();
     expect(nextState.chats[agentId].status).toBe('loading');
   });
@@ -113,7 +111,7 @@ describe('chatSlice notification approval sync', () => {
       })
     );
 
-    expect(staleReplayState.agentChats[agentId].flowExecution.awaitingApproval).toBeNull();
+    expect(staleReplayState.chats[agentId].flowExecution.awaitingApproval).toBeNull();
 
     const nextApprovalState = reducer(
       staleReplayState,
@@ -136,11 +134,11 @@ describe('chatSlice notification approval sync', () => {
       })
     );
 
-    expect(nextApprovalState.agentChats[agentId].flowExecution.awaitingApproval).toMatchObject({
+    expect(nextApprovalState.chats[agentId].flowExecution.awaitingApproval).toMatchObject({
       executionId,
       nodeId: 'security_approval',
       nodeType: 'human_approval',
     });
-    expect(nextApprovalState.agentChats[agentId].status).toBe('idle');
+    expect(nextApprovalState.chats[agentId].status).toBe('idle');
   });
 });

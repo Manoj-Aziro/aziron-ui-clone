@@ -29,6 +29,7 @@ vi.mock('@/constants', () => ({
 // Mock the PDF_STYLE_CONFIG
 
 vi.mock('@/templates/resume/styles-config/document-style', () => ({
+  PAGE_PADDING: 24,
   PDF_STYLE_CONFIG: {
     documentWrapper: 'document-wrapper',
 

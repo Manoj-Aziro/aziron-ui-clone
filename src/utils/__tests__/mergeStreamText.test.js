@@ -18,4 +18,14 @@ describe('mergeStreamText', () => {
   it('merges overlapping chunks without repeating the overlap', () => {
     expect(mergeStreamText('Hello wor', 'world')).toBe('Hello world');
   });
+
+  it('returns current text when incoming chunk is empty-like', () => {
+    expect(mergeStreamText('Hello', '')).toBe('Hello');
+    expect(mergeStreamText('Hello', null)).toBe('Hello');
+  });
+
+  it('treats non-string existing and incoming values as empty strings', () => {
+    expect(mergeStreamText(null, null)).toBe('');
+    expect(mergeStreamText(null, 'next')).toBe('next');
+  });
 });
