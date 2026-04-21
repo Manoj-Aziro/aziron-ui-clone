@@ -121,7 +121,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
 
           <AccordionContent className="flow-builder__execution-history-content">
             {activeView === 'history' ? (
-              <div className="mt-1 max-h-[30vh] overflow-y-auto">
+              <div className="mt-1 h-[30vh] overflow-y-auto">
                 <div ref={historyScrollRef} className="overflow-y-auto space-y-2">
                   {error && <p className="flow-builder__execution-history-error">{error}</p>}
 
@@ -165,7 +165,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                     </p>
                   )}
 
-                  {hasExecutions && (
+                  {hasExecutions && !isLoading && (
                     <div className="flow-builder__execution-history-table-wrap">
                       <Table>
                         <TableHeader>
@@ -228,7 +228,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                 </div>
               </div>
             ) : (
-              <div className="mt-1 max-h-[30vh] overflow-y-auto">
+              <div className="mt-1 h-[30vh] overflow-y-auto">
                 <div ref={logsScrollRef} className="overflow-y-auto px-1 text-xs space-y-1">
                   {isLoading && (
                     <p
