@@ -224,6 +224,11 @@ describe('flow normalizers', () => {
         execution_id: 'exec-live',
         status: 'pending',
         current_node: 'request_approval',
+        input_request: {
+          prompt: 'Approve restart?',
+          input_type: 'choice',
+          options: ['approve', 'reject'],
+        },
         node_statuses: {
           parse_input: 'completed',
           request_approval: 'pending',
@@ -247,6 +252,17 @@ describe('flow normalizers', () => {
       parse_input: 'Completed',
       request_approval: 'Executing',
       restart_pod: 'Idle',
+    });
+    expect(normalized.awaitingApproval).toMatchObject({
+      executionId: 'exec-live',
+      nodeId: 'request_approval',
+      nodeType: 'human_approval',
+      nodeName: 'Request Approval',
+      inputRequest: {
+        prompt: 'Approve restart?',
+        input_type: 'choice',
+        options: ['approve', 'reject'],
+      },
     });
     expect(normalized.events).toEqual([]);
   });

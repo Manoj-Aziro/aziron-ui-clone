@@ -48,6 +48,18 @@ describe('setFlowExecutionSnapshot', () => {
         ],
         lastEventType: 'node_started',
         updatedAt: '2026-03-20T10:59:35Z',
+        awaitingApproval: {
+          executionId: 'exec-9',
+          nodeId: 'request_approval',
+          nodeType: 'human_approval',
+          nodeName: 'Request Approval',
+          inputRequest: {
+            prompt: 'Approve restart?',
+            input_type: 'choice',
+            options: ['approve', 'reject'],
+          },
+          capturedAt: 1710932375000,
+        },
       })
     );
 
@@ -78,7 +90,18 @@ describe('setFlowExecutionSnapshot', () => {
       ],
       lastEventType: 'node_started',
       updatedAt: '2026-03-20T10:59:35Z',
-      awaitingApproval: null,
+      awaitingApproval: {
+        executionId: 'exec-9',
+        nodeId: 'request_approval',
+        nodeType: 'human_approval',
+        nodeName: 'Request Approval',
+        inputRequest: {
+          prompt: 'Approve restart?',
+          input_type: 'choice',
+          options: ['approve', 'reject'],
+        },
+        capturedAt: 1710932375000,
+      },
     });
   });
 });

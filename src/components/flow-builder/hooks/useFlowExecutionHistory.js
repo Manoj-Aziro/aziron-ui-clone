@@ -7,7 +7,10 @@ import {
   getExecutionDetail,
 } from '@/services/apiService';
 import { useAppDispatch } from '@/hooks/useRedux';
-import { setAgentConversationHistory, setFlowExecutionSnapshot } from '@/redux/slices/flowChatSlice';
+import {
+  setAgentConversationHistory,
+  setFlowExecutionSnapshot,
+} from '@/redux/slices/flowChatSlice';
 import {
   normalizeFlowExecutionHistory,
   normalizeExecutionConversationPayload,
@@ -42,6 +45,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
   const isExecutionSelectionRequestInFlightRef = useRef(false);
   const lastExecutionIdRef = useRef(null);
   const lastFlowStatusRef = useRef(null);
+  const suppressedHistoryRefreshExecutionIdRef = useRef(null);
 
   const updateExecutionHistoryEntry = useCallback((executionId, detailPayload) => {
     const normalizedExecutionId = String(executionId || '').trim();
@@ -177,6 +181,13 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
     const previousExecutionId = lastExecutionIdRef.current;
     const previousFlowStatus = lastFlowStatusRef.current;
 
+    if (executionId && suppressedHistoryRefreshExecutionIdRef.current === executionId) {
+      suppressedHistoryRefreshExecutionIdRef.current = null;
+      lastExecutionIdRef.current = executionId;
+      lastFlowStatusRef.current = flowStatus;
+      return;
+    }
+
     lastExecutionIdRef.current = executionId;
     lastFlowStatusRef.current = flowStatus;
 
@@ -276,6 +287,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
               nodes,
             });
             updateExecutionHistoryEntry(normalizedExecutionId, responsePayload);
+            suppressedHistoryRefreshExecutionIdRef.current = normalizedExecutionId;
 
             dispatch(
               setFlowExecutionSnapshot({

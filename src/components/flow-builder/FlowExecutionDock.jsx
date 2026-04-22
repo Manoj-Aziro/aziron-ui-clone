@@ -230,22 +230,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
             ) : (
               <div className="mt-1 h-[30vh] overflow-y-auto">
                 <div ref={logsScrollRef} className="overflow-y-auto px-1 text-xs space-y-1">
-                  {isLoading && (
-                    <p
-                      className="flow-builder__execution-history-loading flow-builder__execution-history-loading--panel"
-                      role="status"
-                    >
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span className="flow-builder__execution-history-loading-title">
-                        Loading logs...
-                      </span>
-                      <span className="flow-builder__execution-history-loading-body">
-                        Gathering recent execution events for this flow.
-                      </span>
-                    </p>
-                  )}
-
-                  {!isLoading && !hasExecutions && !error && (
+                  {!isLoading && !hasLogs && !error && (
                     <p className="flow-builder__execution-history-empty" role="status">
                       <>
                         <Logs className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
@@ -279,23 +264,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                           </p>
                         );
                       })
-                    : hasExecutions
-                      ? executions.map((execution, index) => {
-                          const fallbackExecutionId = `execution-${index + 1}`;
-                          const executionIdLabel = execution.id || fallbackExecutionId;
-                          const statusLabel = formatExecutionStatus(execution.status);
-                          const createdAtLabel = formatExecutionTimestamp(execution.createdAt);
-
-                          return (
-                            <p
-                              key={execution.id || fallbackExecutionId}
-                              className="font-mono text-[11px] text-muted-foreground"
-                            >
-                              [{createdAtLabel}] execution {executionIdLabel} - {statusLabel}
-                            </p>
-                          );
-                        })
-                      : null}
+                    : null}
                 </div>
               </div>
             )}

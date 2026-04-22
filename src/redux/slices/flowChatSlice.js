@@ -658,6 +658,7 @@ const flowChatSlice = createSlice({
         events = [],
         lastEventType = null,
         updatedAt = null,
+        awaitingApproval = null,
       } = action.payload ?? {};
       if (!agentId) {
         return;
@@ -678,7 +679,41 @@ const flowChatSlice = createSlice({
         events: safeEvents,
         lastEventType: lastEventType || safeEvents.at(-1)?.eventType || null,
         updatedAt: updatedAt || nowIso,
-        awaitingApproval: null,
+        awaitingApproval:
+          awaitingApproval && typeof awaitingApproval === 'object'
+            ? {
+                executionId: String(awaitingApproval.executionId || '').trim(),
+                nodeId: String(awaitingApproval.nodeId || '').trim(),
+                nodeType: String(awaitingApproval.nodeType || '').trim(),
+                nodeName: String(awaitingApproval.nodeName || '').trim(),
+                inputRequest:
+                  awaitingApproval.inputRequest &&
+                  typeof awaitingApproval.inputRequest === 'object'
+                    ? {
+                        prompt: awaitingApproval.inputRequest.prompt ?? '',
+                        input_type:
+                          awaitingApproval.inputRequest.input_type ??
+                          awaitingApproval.inputRequest.inputType ??
+                          'text',
+                        custom_fields:
+                          awaitingApproval.inputRequest.custom_fields ??
+                          awaitingApproval.inputRequest.customFields ??
+                          null,
+                        default_value:
+                          awaitingApproval.inputRequest.default_value ??
+                          awaitingApproval.inputRequest.defaultValue ??
+                          null,
+                        options: Array.isArray(awaitingApproval.inputRequest.options)
+                          ? awaitingApproval.inputRequest.options
+                          : [],
+                      }
+                    : null,
+                capturedAt:
+                  awaitingApproval.capturedAt && Number.isFinite(Number(awaitingApproval.capturedAt))
+                    ? Number(awaitingApproval.capturedAt)
+                    : Date.now(),
+              }
+            : null,
       };
     },
     addFlowNotification(state, action) {

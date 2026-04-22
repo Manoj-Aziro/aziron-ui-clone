@@ -203,4 +203,152 @@ describe('useFlowExecutionHistory', () => {
 
     unmount();
   });
+
+  it('does not refetch execution history when selecting a historical execution', async () => {
+    const historyResponse = {
+      data: {
+        executions: [
+          {
+            id: 'exec-2',
+            status: 'completed',
+            created_at: '2026-04-15T10:00:00Z',
+          },
+        ],
+      },
+    };
+
+    mockGetFlowExecutions.mockResolvedValue(historyResponse);
+    mockGetExecutionConversation.mockResolvedValue({
+      data: {
+        messages: [],
+      },
+    });
+    mockGetExecutionDetail.mockResolvedValue({
+      data: {
+        id: 'exec-2',
+        status: 'completed',
+        current_node: '',
+        node_statuses: {},
+      },
+    });
+
+    const { result, rerender } = renderHook(
+      ({ flowExecution }) =>
+        useFlowExecutionHistory({
+          flowId: 'flow-1',
+          nodes: [],
+          flowExecution,
+        }),
+      {
+        initialProps: {
+          flowExecution: null,
+        },
+      }
+    );
+
+    await flushAsyncState();
+
+    expect(mockGetFlowExecutions).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await result.current.handleExecutionSelect(result.current.executionHistory[0]);
+    });
+
+    rerender({
+      flowExecution: {
+        executionId: 'exec-2',
+        flowStatus: 'completed',
+      },
+    });
+
+    await flushAsyncState();
+
+    expect(mockGetFlowExecutions).toHaveBeenCalledTimes(1);
+    expect(result.current.selectedExecutionId).toBe('exec-2');
+  });
+
+  it('preserves awaiting approval when selecting a running human approval execution', async () => {
+    mockGetFlowExecutions.mockResolvedValue({
+      data: {
+        executions: [
+          {
+            id: 'exec-approval',
+            status: 'pending',
+            created_at: '2026-04-15T10:00:00Z',
+          },
+        ],
+      },
+    });
+
+    mockGetExecutionConversation.mockResolvedValue({
+      data: {
+        messages: [
+          {
+            id: 'approval-msg-1',
+            message: 'Please approve the deployment',
+            event_type: 'input_required',
+            execution_id: 'exec-approval',
+            node_id: 'request_approval',
+            node_name: 'Request Approval',
+            metadata: {
+              node_type: 'human_approval',
+            },
+            created_at: '2026-04-15T10:00:01Z',
+          },
+        ],
+      },
+    });
+
+    mockGetExecutionDetail.mockResolvedValue({
+      data: {
+        id: 'exec-approval',
+        status: 'pending',
+        current_node: 'request_approval',
+        input_request: {
+          prompt: 'Approve deployment?',
+          input_type: 'choice',
+          options: ['approve', 'reject'],
+        },
+        node_statuses: {
+          request_approval: 'pending',
+        },
+      },
+    });
+
+    const { result } = renderHook(() =>
+      useFlowExecutionHistory({
+        flowId: 'flow-1',
+        nodes: [
+          {
+            id: 'request_approval',
+            data: { label: 'Request Approval', nodeType: 'human_approval' },
+          },
+        ],
+        flowExecution: null,
+      })
+    );
+
+    await flushAsyncState();
+
+    await act(async () => {
+      await result.current.handleExecutionSelect(result.current.executionHistory[0]);
+    });
+
+    expect(mockDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'flowChat/setFlowExecutionSnapshot',
+        payload: expect.objectContaining({
+          awaitingApproval: expect.objectContaining({
+            executionId: 'exec-approval',
+            nodeId: 'request_approval',
+            nodeType: 'human_approval',
+            inputRequest: expect.objectContaining({
+              prompt: 'Approve deployment?',
+              input_type: 'choice',
+            }),
+          }),
+        }),
+      })
+    );
+  });
 });

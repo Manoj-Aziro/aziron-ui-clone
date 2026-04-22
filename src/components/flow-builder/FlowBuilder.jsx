@@ -731,7 +731,10 @@ function FlowBuilderCanvas({
                 nodeStrokeWidth={1}
                 maskColor={isDarkFlowTheme ? 'rgba(10, 14, 28, 0.74)' : 'rgba(255, 255, 255, 0.82)'}
               />
-              <Controls className="flow-builder__controls" position="bottom-left">
+              <Controls
+                className="flow-builder__controls flex items-center gap-1"
+                position="bottom-left"
+              >
                 <button
                   type="button"
                   onClick={() => {

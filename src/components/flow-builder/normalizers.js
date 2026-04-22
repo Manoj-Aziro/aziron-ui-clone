@@ -605,6 +605,47 @@ export const normalizeExecutionDetailToFlowSnapshot = (payload, { nodes = [] } =
     nodeStatuses[currentNode] = 'Executing';
   }
 
+  const currentNodeMeta = nodeMetaById.get(currentNode) || null;
+  const currentNodeDetails = currentNode ? nodeDetails[currentNode] || null : null;
+  const currentNodeType = String(
+    currentNodeDetails?.nodeType ?? currentNodeMeta?.nodeType ?? ''
+  ).trim();
+  const currentNodeName = String(
+    currentNodeDetails?.nodeName ?? currentNodeMeta?.nodeName ?? currentNode ?? ''
+  ).trim();
+  const rawInputRequest =
+    responsePayload.input_request ??
+    responsePayload.inputRequest ??
+    responsePayload.current_input_request ??
+    responsePayload.currentInputRequest ??
+    currentNodeDetails?.nodeInput?.input_request ??
+    currentNodeDetails?.nodeInput?.inputRequest ??
+    null;
+  const awaitingApproval =
+    isActiveExecution && currentNode && currentNodeType === 'human_approval'
+      ? {
+          executionId: executionId ? String(executionId) : '',
+          nodeId: currentNode,
+          nodeType: currentNodeType,
+          nodeName: currentNodeName,
+          inputRequest:
+            rawInputRequest && typeof rawInputRequest === 'object'
+              ? {
+                  prompt: rawInputRequest.prompt ?? '',
+                  input_type: rawInputRequest.input_type ?? rawInputRequest.inputType ?? 'text',
+                  custom_fields:
+                    rawInputRequest.custom_fields ?? rawInputRequest.customFields ?? null,
+                  default_value:
+                    rawInputRequest.default_value ?? rawInputRequest.defaultValue ?? null,
+                  options: Array.isArray(rawInputRequest.options)
+                    ? rawInputRequest.options
+                    : [],
+                }
+              : null,
+          capturedAt: Date.now(),
+        }
+      : null;
+
   return {
     executionId: executionId ? String(executionId) : null,
     flowStatus,
@@ -615,6 +656,7 @@ export const normalizeExecutionDetailToFlowSnapshot = (payload, { nodes = [] } =
     events: events.slice(-150),
     updatedAt: latestTimestamp || nowIso,
     lastEventType: events.at(-1)?.eventType || null,
+    awaitingApproval,
   };
 };
 
