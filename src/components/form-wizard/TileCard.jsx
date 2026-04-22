@@ -20,6 +20,7 @@ export function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration
 
   return (
     <Card
+      data-testid={`tool-tile-card-${tile.category_name}`}
       className={cn(
         'relative flex items-center gap-4 overflow-hidden border border-border/60 bg-card/60 p-4 transition focus-within:ring-2 focus-within:ring-ring',
         isSelected && 'border-emerald-500/60 bg-emerald-500/5'
@@ -45,6 +46,7 @@ export function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration
         {isSelected && !isVaultsTile && (
           <>
             <Button
+              data-testid={`edit-tile-${tile.category_name}`}
               type="button"
               variant="ghost"
               size="icon"
@@ -56,6 +58,7 @@ export function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration
             </Button>
 
             <Button
+              data-testid={`remove-tile-${tile.category_name}`}
               type="button"
               variant="ghost"
               size="icon"
@@ -69,6 +72,7 @@ export function TileCard({ tile, isSelected, onOpenDialog, onDeleteConfiguration
         )}
         {(!isSelected || isVaultsTile) && (
           <Button
+            data-testid={`configure-tile-${tile.category_name}`}
             type="button"
             variant="ghost"
             size="icon"

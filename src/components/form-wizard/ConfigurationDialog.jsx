@@ -51,7 +51,11 @@ export function ConfigurationDialog({
 
   return (
     <Dialog open={activeTile} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl px-6" bodyClassName="p-0">
+      <DialogContent
+        className="max-w-4xl px-6"
+        bodyClassName="p-0"
+        data-testid="tool-config-dialog"
+      >
         <DialogHeader>
           <DialogTitle>{formatLabel(activeTile?.category_name)}</DialogTitle>
         </DialogHeader>
@@ -68,10 +72,10 @@ export function ConfigurationDialog({
         </div>
 
         <DialogFooter className="pt-2">
-          <Button type="button" variant="ghost" onClick={onClose}>
+          <Button data-testid="tool-config-cancel" type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" form={formId}>
+          <Button data-testid="tool-config-save" type="submit" form={formId}>
             Save configuration
           </Button>
         </DialogFooter>
