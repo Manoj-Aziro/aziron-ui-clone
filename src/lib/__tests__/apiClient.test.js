@@ -1,25 +1,38 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { authFetch, setApiClientStore } from '../apiClient';
+import { setAuthSession } from '@/redux/slices/authSlice';
 
-const requestInterceptors = [];
-const responseInterceptors = [];
-const axiosPostMock = vi.fn();
-const apiClientInstance = vi.fn();
-const fetchMock = vi.fn();
+const { requestInterceptors, responseInterceptors, axiosPostMock, apiClientInstance, fetchMock } =
+  vi.hoisted(() => {
+    const requestInterceptors = [];
+    const responseInterceptors = [];
+    const axiosPostMock = vi.fn();
+    const apiClientInstance = vi.fn();
+    const fetchMock = vi.fn();
 
-apiClientInstance.interceptors = {
-  request: {
-    use: vi.fn((onFulfilled, onRejected) => {
-      requestInterceptors.push({ onFulfilled, onRejected });
-      return requestInterceptors.length - 1;
-    }),
-  },
-  response: {
-    use: vi.fn((onFulfilled, onRejected) => {
-      responseInterceptors.push({ onFulfilled, onRejected });
-      return responseInterceptors.length - 1;
-    }),
-  },
-};
+    apiClientInstance.interceptors = {
+      request: {
+        use: vi.fn((onFulfilled, onRejected) => {
+          requestInterceptors.push({ onFulfilled, onRejected });
+          return requestInterceptors.length - 1;
+        }),
+      },
+      response: {
+        use: vi.fn((onFulfilled, onRejected) => {
+          responseInterceptors.push({ onFulfilled, onRejected });
+          return responseInterceptors.length - 1;
+        }),
+      },
+    };
+
+    return {
+      requestInterceptors,
+      responseInterceptors,
+      axiosPostMock,
+      apiClientInstance,
+      fetchMock,
+    };
+  });
 
 vi.mock('axios', () => ({
   default: {
@@ -35,10 +48,7 @@ vi.mock('@/lib/backendUrl', () => ({
 
 describe('apiClient token refresh', () => {
   beforeEach(() => {
-    vi.resetModules();
     vi.clearAllMocks();
-    requestInterceptors.length = 0;
-    responseInterceptors.length = 0;
     apiClientInstance.mockReset();
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
@@ -64,9 +74,6 @@ describe('apiClient token refresh', () => {
     };
 
     axiosPostMock.mockResolvedValue({ data: refreshedSession });
-
-    const { setApiClientStore } = await import('./apiClient');
-    const { setAuthSession } = await import('@/redux/slices/authSlice');
 
     setApiClientStore(store);
 
@@ -109,9 +116,6 @@ describe('apiClient token refresh', () => {
 
     axiosPostMock.mockResolvedValue({ data: refreshedSession });
     apiClientInstance.mockResolvedValue({ data: { ok: true } });
-
-    const { setApiClientStore } = await import('./apiClient');
-    const { setAuthSession } = await import('@/redux/slices/authSlice');
 
     setApiClientStore(store);
 
@@ -161,9 +165,6 @@ describe('apiClient token refresh', () => {
     axiosPostMock.mockResolvedValue({ data: refreshedSession });
     fetchMock.mockResolvedValue({ ok: true });
 
-    const { authFetch, setApiClientStore } = await import('./apiClient');
-    const { setAuthSession } = await import('@/redux/slices/authSlice');
-
     setApiClientStore(store);
 
     await authFetch('http://example.test/api/v1/search', {
@@ -189,8 +190,6 @@ describe('apiClient token refresh', () => {
   });
 
   it('preserves skipAuth on the request config for response interceptors', async () => {
-    const { setApiClientStore } = await import('./apiClient');
-
     setApiClientStore({
       getState: vi.fn(() => ({ auth: {} })),
       dispatch: vi.fn(),
