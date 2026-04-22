@@ -7,7 +7,7 @@ import {
 } from '../conversation-util';
 
 describe('conversation-util', () => {
-  it('normalizes messages, deduplicates consecutive user entries, and keeps only final responses', () => {
+  it('normalizes messages, deduplicates consecutive user entries, and preserves grouped history', () => {
     const payload = {
       id: 'conv-1',
       messages: [
@@ -57,9 +57,46 @@ describe('conversation-util', () => {
 
     expect(result).toEqual([
       expect.objectContaining({ id: 'm1', sender: 'user', data: 'hello /name' }),
+      expect.objectContaining({ type: 'REASONING-group', eventType: 'REASONING' }),
       expect.objectContaining({ id: 'm3', sender: 'agent', role: 'assistant', data: 'final A' }),
+      expect.objectContaining({ id: 'm5-0', sender: 'user', data: 'next question' }),
       expect.objectContaining({ id: 'm5-1', sender: 'user', data: '{"nested":true}' }),
       expect.objectContaining({ id: 'm6', sender: 'agent', role: 'assistant', data: 'final B' }),
+    ]);
+  });
+
+  it('keeps assistant messages even when final_response metadata is absent', () => {
+    const payload = {
+      id: 'conv-2',
+      messages: [
+        {
+          id: 'm1',
+          role: 'user',
+          message: 'show me the logs',
+          sequence: 1,
+        },
+        {
+          id: 'm2',
+          role: 'assistant',
+          content: 'Fetching container logs...',
+          sequence: 2,
+          metadata: { event_type: 'tool_execution_start', tool_name: 'kubectl_logs' },
+        },
+        {
+          id: 'm3',
+          role: 'assistant',
+          content: 'Pod restarted successfully.',
+          sequence: 3,
+        },
+      ],
+    };
+
+    const result = normalizeConversationMessages(payload);
+
+    expect(result).toEqual([
+      expect.objectContaining({ id: 'm1', sender: 'user', data: 'show me the logs' }),
+      expect.objectContaining({ id: 'm2', sender: 'agent', data: 'Fetching container logs...' }),
+      expect.objectContaining({ id: 'm3', sender: 'agent', data: 'Pod restarted successfully.' }),
     ]);
   });
 

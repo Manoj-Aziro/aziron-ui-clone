@@ -658,6 +658,7 @@ const flowChatSlice = createSlice({
         events = [],
         lastEventType = null,
         updatedAt = null,
+        awaitingApproval = null,
       } = action.payload ?? {};
       if (!agentId) {
         return;
@@ -666,6 +667,35 @@ const flowChatSlice = createSlice({
       const flowState = ensureFlowChatState(state, agentId);
       const nowIso = new Date().toISOString();
       const safeEvents = Array.isArray(events) ? events.slice(-150) : [];
+      const nextNodeStatuses =
+        nodeStatuses && typeof nodeStatuses === 'object' ? { ...nodeStatuses } : {};
+      const nextNodeDetails =
+        nodeDetails && typeof nodeDetails === 'object' ? { ...nodeDetails } : {};
+      const nextAwaitingApproval =
+        awaitingApproval && typeof awaitingApproval === 'object' ? awaitingApproval : null;
+
+      if (nextAwaitingApproval?.nodeId) {
+        const approvalNodeId = String(nextAwaitingApproval.nodeId).trim();
+        if (approvalNodeId) {
+          nextNodeStatuses[approvalNodeId] = nextNodeStatuses[approvalNodeId] || 'Executing';
+          nextNodeDetails[approvalNodeId] = {
+            ...(nextNodeDetails[approvalNodeId] || {}),
+            executionId: nextAwaitingApproval.executionId || executionId,
+            nodeId: approvalNodeId,
+            nodeName:
+              nextAwaitingApproval.nodeName || nextNodeDetails[approvalNodeId]?.nodeName || '',
+            nodeType:
+              nextAwaitingApproval.nodeType || nextNodeDetails[approvalNodeId]?.nodeType || '',
+            eventType: 'input_required',
+            flowStatus: flowStatus || 'running',
+            timestamp: toIsoTimestamp(nextAwaitingApproval.capturedAt || updatedAt || nowIso),
+            message:
+              nextAwaitingApproval.inputRequest?.prompt ||
+              nextNodeDetails[approvalNodeId]?.message ||
+              '',
+          };
+        }
+      }
 
       flowState.flowExecution = {
         ...createInitialFlowExecutionState(),
@@ -673,12 +703,12 @@ const flowChatSlice = createSlice({
         flowStatus,
         currentNode: currentNode ? String(currentNode) : '',
         progress: progress && typeof progress === 'object' ? progress : null,
-        nodeStatuses: nodeStatuses && typeof nodeStatuses === 'object' ? nodeStatuses : {},
-        nodeDetails: nodeDetails && typeof nodeDetails === 'object' ? nodeDetails : {},
+        nodeStatuses: nextNodeStatuses,
+        nodeDetails: nextNodeDetails,
         events: safeEvents,
         lastEventType: lastEventType || safeEvents.at(-1)?.eventType || null,
         updatedAt: updatedAt || nowIso,
-        awaitingApproval: null,
+        awaitingApproval: nextAwaitingApproval,
       };
     },
     addFlowNotification(state, action) {

@@ -337,15 +337,7 @@ export function normalizeConversationMessages(conversationData) {
     return acc;
   }, []);
 
-  // TODO(PR-239): Remove USE_GROUPED_CONVERSATION_EVENTS and the
-  // alternate code path once the grouping behavior is validated and the
-  // temporary filtering behavior is no longer needed.
-  const USE_GROUPED_CONVERSATION_EVENTS = false;
-  if (USE_GROUPED_CONVERSATION_EVENTS) {
-    return groupConversationEvents(deduplicated);
-  }
-
-  return filterFinalResponseMessages(deduplicated);
+  return groupConversationEvents(deduplicated);
 }
 
 /**

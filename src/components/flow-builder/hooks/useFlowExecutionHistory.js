@@ -7,11 +7,15 @@ import {
   getExecutionDetail,
 } from '@/services/apiService';
 import { useAppDispatch } from '@/hooks/useRedux';
-import { setAgentConversationHistory, setFlowExecutionSnapshot } from '@/redux/slices/flowChatSlice';
+import {
+  setAgentConversationHistory,
+  setFlowExecutionSnapshot,
+} from '@/redux/slices/flowChatSlice';
 import {
   normalizeFlowExecutionHistory,
   normalizeExecutionConversationPayload,
   normalizeExecutionDetailToFlowSnapshot,
+  buildAwaitingApprovalFromExecutionConversation,
   buildChatMessagesFromExecutionConversation,
   normalizeFlowStatusFromExecution,
 } from '../normalizers';
@@ -234,10 +238,11 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
 
         const failureMessages = [];
         let nextFlowStatus = 'idle';
+        let normalizedConversation = null;
 
         if (includeConversation && conversationResult.status === 'fulfilled') {
           const responsePayload = conversationResult.value?.data ?? conversationResult.value;
-          const normalizedConversation = normalizeExecutionConversationPayload(responsePayload);
+          normalizedConversation = normalizeExecutionConversationPayload(responsePayload);
           const chatMessages = buildChatMessagesFromExecutionConversation(
             normalizedConversation.messages
           );
@@ -275,12 +280,20 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
             const executionSnapshot = normalizeExecutionDetailToFlowSnapshot(responsePayload, {
               nodes,
             });
+            const awaitingApproval = buildAwaitingApprovalFromExecutionConversation(
+              normalizedConversation?.messages,
+              {
+                currentNode: executionSnapshot.currentNode,
+                flowStatus: executionSnapshot.flowStatus,
+              }
+            );
             updateExecutionHistoryEntry(normalizedExecutionId, responsePayload);
 
             dispatch(
               setFlowExecutionSnapshot({
                 agentId,
                 ...executionSnapshot,
+                awaitingApproval,
               })
             );
           } catch (mappingError) {

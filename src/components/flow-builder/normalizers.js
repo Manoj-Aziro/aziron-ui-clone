@@ -249,6 +249,51 @@ export const normalizeExecutionConversationPayload = (payload) => {
   };
 };
 
+export const buildAwaitingApprovalFromExecutionConversation = (
+  messages,
+  { currentNode = '', flowStatus = 'idle' } = {}
+) => {
+  const safeMessages = Array.isArray(messages) ? messages : [];
+  const normalizedCurrentNode = String(currentNode || '').trim();
+  const normalizedFlowStatus = normalizeFlowStatusFromExecution(flowStatus);
+
+  if (normalizedFlowStatus !== 'running') {
+    return null;
+  }
+
+  for (let index = safeMessages.length - 1; index >= 0; index -= 1) {
+    const entry = safeMessages[index];
+    const normalizedEventType = String(entry?.eventType || '').trim();
+    const normalizedNodeType = String(entry?.metadata?.node_type || '').trim();
+    const normalizedNodeId = String(entry?.nodeId || '').trim();
+
+    if (normalizedEventType !== 'input_required' || normalizedNodeType !== 'human_approval') {
+      continue;
+    }
+
+    if (normalizedCurrentNode && normalizedNodeId && normalizedNodeId !== normalizedCurrentNode) {
+      continue;
+    }
+
+    return {
+      executionId: entry?.executionId ? String(entry.executionId) : '',
+      nodeId: normalizedNodeId,
+      nodeType: normalizedNodeType,
+      nodeName: entry?.nodeName ? String(entry.nodeName) : '',
+      inputRequest: {
+        prompt: entry?.message || '',
+        input_type: entry?.metadata?.input_type || 'text',
+        custom_fields: entry?.metadata?.custom_fields || null,
+        default_value: entry?.metadata?.default_value || null,
+        options: Array.isArray(entry?.metadata?.options) ? entry.metadata.options : [],
+      },
+      capturedAt: new Date(entry?.createdAt || Date.now()).getTime(),
+    };
+  }
+
+  return null;
+};
+
 export const normalizeFlowStatusFromExecution = (statusValue) => {
   const normalizedStatus = String(statusValue || '')
     .trim()

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildAwaitingApprovalFromExecutionConversation,
   buildFlowEdgeStatusMap,
   getFlowEdgeStatus,
   normalizeExecutionConversationPayload,
@@ -125,6 +126,53 @@ describe('flow normalizers', () => {
     const normalized = normalizeExecutionConversationPayload(payload);
     expect(normalized.executionId).toBe('exec-1');
     expect(normalized.messages.map((entry) => entry.id)).toEqual(['m1', 'm2']);
+  });
+
+  it('builds awaiting approval state from execution conversation history', () => {
+    const awaitingApproval = buildAwaitingApprovalFromExecutionConversation(
+      [
+        {
+          id: 'msg-1',
+          executionId: 'exec-approval',
+          nodeId: 'notify',
+          eventType: 'node_completed',
+          message: 'Notification sent',
+          metadata: {},
+          createdAt: '2026-04-22T06:08:20Z',
+        },
+        {
+          id: 'msg-2',
+          executionId: 'exec-approval',
+          nodeId: 'approval_gate',
+          nodeName: 'Approval Gate',
+          eventType: 'input_required',
+          message: 'Select Approve to continue.',
+          metadata: {
+            node_type: 'human_approval',
+            input_type: 'text',
+            options: ['Approve', 'Reject'],
+          },
+          createdAt: '2026-04-22T06:08:23Z',
+        },
+      ],
+      {
+        currentNode: 'approval_gate',
+        flowStatus: 'pending',
+      }
+    );
+
+    expect(awaitingApproval).toMatchObject({
+      executionId: 'exec-approval',
+      nodeId: 'approval_gate',
+      nodeType: 'human_approval',
+      nodeName: 'Approval Gate',
+      inputRequest: {
+        prompt: 'Select Approve to continue.',
+        input_type: 'text',
+        options: ['Approve', 'Reject'],
+      },
+    });
+    expect(awaitingApproval.capturedAt).toBeTypeOf('number');
   });
 
   it('normalizes execution detail into a direct flow snapshot', () => {
