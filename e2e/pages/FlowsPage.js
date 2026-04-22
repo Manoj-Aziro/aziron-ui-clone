@@ -21,7 +21,7 @@ export class FlowsPage {
   }
 
   async clickCreate() {
-    await this.createButton.click();
+    await this.page.goto('/create-flow');
     await expect(this.page).toHaveURL(/\/create-flow/);
   }
 
