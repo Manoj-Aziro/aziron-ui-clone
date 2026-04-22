@@ -43,11 +43,8 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
   const executionHistoryRequestIdRef = useRef(0);
   const executionSelectionRequestIdRef = useRef(0);
   const isExecutionSelectionRequestInFlightRef = useRef(false);
-  const lastExecutionIdRef = useRef(null);
-  const lastFlowStatusRef = useRef(null);
-  const suppressedHistoryRefreshExecutionIdRef = useRef(null);
 
-  const updateExecutionHistoryEntry = useCallback((executionId, detailPayload) => {
+  const upsertExecutionHistoryEntry = useCallback((executionId, detailPayload) => {
     const normalizedExecutionId = String(executionId || '').trim();
     if (!normalizedExecutionId || !detailPayload || typeof detailPayload !== 'object') {
       return;
@@ -68,17 +65,28 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
       detailPayload.timestamp;
 
     setExecutionHistory((currentExecutionHistory) =>
-      currentExecutionHistory.map((execution) =>
-        execution.id !== normalizedExecutionId
-          ? execution
-          : {
-              ...execution,
-              ...(nextStatus !== undefined && nextStatus !== null
-                ? { status: String(nextStatus) }
-                : {}),
-              ...(nextCreatedAt ? { createdAt: nextCreatedAt } : {}),
-            }
-      )
+      currentExecutionHistory.some((execution) => execution.id === normalizedExecutionId)
+        ? currentExecutionHistory.map((execution) =>
+            execution.id !== normalizedExecutionId
+              ? execution
+              : {
+                  ...execution,
+                  ...(nextStatus !== undefined && nextStatus !== null
+                    ? { status: String(nextStatus) }
+                    : {}),
+                  ...(nextCreatedAt ? { createdAt: nextCreatedAt } : {}),
+                }
+          )
+        : [
+            {
+              id: normalizedExecutionId,
+              label: normalizedExecutionId,
+              status:
+                nextStatus !== undefined && nextStatus !== null ? String(nextStatus) : 'running',
+              createdAt: nextCreatedAt || new Date().toISOString(),
+            },
+            ...currentExecutionHistory,
+          ]
     );
   }, []);
 
@@ -164,49 +172,18 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
     fetchExecutionHistory();
   }, [fetchExecutionHistory, flowId]);
 
-  // Dynamically refresh execution history when a new execution starts or
-  // when the current execution transitions into a terminal state.
+  // Sync currently active execution into table rows without refetching
+  // the full history list. Full list refresh is manual via Refresh button.
   useEffect(() => {
-    if (!flowId || !flowExecution) {
+    if (!flowId || !flowExecution?.executionId) {
       return;
     }
 
-    const executionId = flowExecution.executionId || null;
-    const flowStatus = flowExecution.flowStatus || null;
-
-    if (!executionId && !flowStatus) {
-      return;
-    }
-
-    const previousExecutionId = lastExecutionIdRef.current;
-    const previousFlowStatus = lastFlowStatusRef.current;
-
-    if (executionId && suppressedHistoryRefreshExecutionIdRef.current === executionId) {
-      suppressedHistoryRefreshExecutionIdRef.current = null;
-      lastExecutionIdRef.current = executionId;
-      lastFlowStatusRef.current = flowStatus;
-      return;
-    }
-
-    lastExecutionIdRef.current = executionId;
-    lastFlowStatusRef.current = flowStatus;
-
-    const normalizeStatus = (value) =>
-      String(value || '')
-        .trim()
-        .toLowerCase();
-    const currentStatus = normalizeStatus(flowStatus);
-    const prevStatus = normalizeStatus(previousFlowStatus);
-
-    const isTerminalStatus = ['completed', 'failed', 'error', 'cancelled'].includes(currentStatus);
-    const wasTerminalStatus = ['completed', 'failed', 'error', 'cancelled'].includes(prevStatus);
-
-    const isNewExecution = executionId && executionId !== previousExecutionId;
-
-    if (isNewExecution || (isTerminalStatus && !wasTerminalStatus)) {
-      fetchExecutionHistory();
-    }
-  }, [flowExecution, flowId, fetchExecutionHistory]);
+    upsertExecutionHistoryEntry(flowExecution.executionId, {
+      status: flowExecution.flowStatus,
+      started_at: flowExecution.updatedAt,
+    });
+  }, [flowExecution, flowId, upsertExecutionHistoryEntry]);
 
   const loadExecutionSelection = useCallback(
     async (
@@ -286,8 +263,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
             const executionSnapshot = normalizeExecutionDetailToFlowSnapshot(responsePayload, {
               nodes,
             });
-            updateExecutionHistoryEntry(normalizedExecutionId, responsePayload);
-            suppressedHistoryRefreshExecutionIdRef.current = normalizedExecutionId;
+            upsertExecutionHistoryEntry(normalizedExecutionId, responsePayload);
 
             dispatch(
               setFlowExecutionSnapshot({
@@ -326,7 +302,7 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
         }
       }
     },
-    [dispatch, flowId, nodes, resetExecutionSnapshot, updateExecutionHistoryEntry]
+    [dispatch, flowId, nodes, resetExecutionSnapshot, upsertExecutionHistoryEntry]
   );
 
   const handleExecutionSelect = useCallback(
@@ -359,31 +335,19 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
         return;
       }
 
-      loadExecutionSelection(selectedExecutionId, {
+      void loadExecutionSelection(selectedExecutionId, {
         showLoading: false,
         notifyOnError: false,
         includeConversation: true,
-      })
-        .then(({ flowStatus }) => {
-          if (!isExecutionRunning(flowStatus)) {
-            fetchExecutionHistory();
-          }
-        })
-        .catch((error) => {
-          console.error('Failed to poll execution detail:', error);
-        });
+      }).catch((error) => {
+        console.error('Failed to poll execution detail:', error);
+      });
     }, EXECUTION_POLL_INTERVAL_MS);
 
     return () => {
       globalThis.clearInterval(intervalId);
     };
-  }, [
-    fetchExecutionHistory,
-    flowId,
-    loadExecutionSelection,
-    selectedExecutionId,
-    selectedExecutionStatus,
-  ]);
+  }, [flowId, loadExecutionSelection, selectedExecutionId, selectedExecutionStatus]);
 
   return {
     executionHistory,

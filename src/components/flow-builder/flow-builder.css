@@ -844,6 +844,11 @@
   background: var(--flow-surface-muted);
 }
 
+.flow-builder__controls button.flow-builder__controls-button--active {
+  background: var(--flow-surface-muted);
+  border-color: color-mix(in srgb, var(--flow-accent) 45%, var(--flow-border-color));
+}
+
 .flow-builder__minimap {
   background: linear-gradient(180deg, var(--flow-surface), var(--flow-surface-alt));
   border-radius: 1rem;

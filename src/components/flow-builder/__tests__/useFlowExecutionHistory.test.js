@@ -178,7 +178,7 @@ describe('useFlowExecutionHistory', () => {
     await flushAsyncState();
 
     expect(result.current.executionHistory[0].status).toBe('completed');
-    expect(mockGetFlowExecutions).toHaveBeenCalledTimes(2);
+    expect(mockGetFlowExecutions).toHaveBeenCalledTimes(1);
     expect(mockDispatch).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'flowChat/setAgentConversationHistory',

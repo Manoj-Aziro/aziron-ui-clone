@@ -53,6 +53,49 @@ const getExecutionStatusClassName = (status) => {
   return 'flow-builder__execution-status-chip--idle';
 };
 
+const getFlowLogEventKey = (logEvent) => {
+  if (!logEvent || typeof logEvent !== 'object') {
+    return '';
+  }
+
+  if (logEvent.id !== undefined && logEvent.id !== null && String(logEvent.id).trim()) {
+    return `id:${String(logEvent.id).trim()}`;
+  }
+
+  return [
+    logEvent.timestamp || '',
+    logEvent.eventType || '',
+    logEvent.nodeId || '',
+    logEvent.nodeName || '',
+    logEvent.message || '',
+    logEvent.nodeOutput?.message || '',
+  ].join('|');
+};
+
+let sessionFlowEvents = [];
+
+const appendSessionFlowEvents = (incomingFlowEvents) => {
+  if (!Array.isArray(incomingFlowEvents) || incomingFlowEvents.length === 0) {
+    return sessionFlowEvents;
+  }
+
+  const nextSessionFlowEvents = [...sessionFlowEvents];
+  const existingKeys = new Set(nextSessionFlowEvents.map(getFlowLogEventKey));
+
+  incomingFlowEvents.forEach((event) => {
+    const eventKey = getFlowLogEventKey(event);
+    if (!eventKey || existingKeys.has(eventKey)) {
+      return;
+    }
+
+    existingKeys.add(eventKey);
+    nextSessionFlowEvents.push(event);
+  });
+
+  sessionFlowEvents = nextSessionFlowEvents;
+  return sessionFlowEvents;
+};
+
 export const FlowExecutionDock = memo(function FlowExecutionDock({
   executions,
   flowEvents,
@@ -66,8 +109,9 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   onOpenChange,
   view,
 }) {
+  const accumulatedFlowEvents = appendSessionFlowEvents(flowEvents);
   const hasExecutions = Array.isArray(executions) && executions.length > 0;
-  const hasLogs = Array.isArray(flowEvents) && flowEvents.length > 0;
+  const hasLogs = accumulatedFlowEvents.length > 0;
 
   const activeView = view === 'history' ? 'history' : 'logs';
   const historyScrollRef = useRef(null);
@@ -76,7 +120,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   useEffect(() => {
     if (!hasLogs || !logsScrollRef.current) return;
     logsScrollRef.current.scrollTop = logsScrollRef.current.scrollHeight;
-  }, [flowEvents, hasLogs]);
+  }, [accumulatedFlowEvents.length, hasLogs]);
 
   return (
     <section>
@@ -172,7 +216,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                           <TableRow>
                             <TableHead>Date &amp; Time</TableHead>
                             <TableHead className="text-left">Execution ID</TableHead>
-                            <th className="text-left pl-6">Status</th>
+                            <TableHead className="text-right">Status</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -198,7 +242,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                                 }}
                               >
                                 <TableCell>{createdAtLabel}</TableCell>
-                                <TableCell className="font-mono text-xs sm:text-sm">
+                                <TableCell className="font-mono text-xs sm:text-sm text-left">
                                   {executionIdLabel}
                                 </TableCell>
                                 <TableCell>
@@ -245,7 +289,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                   )}
 
                   {hasLogs
-                    ? flowEvents.map((logEvent, index) => {
+                    ? accumulatedFlowEvents.map((logEvent, index) => {
                         const createdAtLabel = formatExecutionTimestamp(logEvent.timestamp);
                         const eventTypeLabel = logEvent.eventType || 'event';
                         const nodeLabel = logEvent.nodeName || logEvent.nodeId || 'flow';
@@ -253,12 +297,10 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                           logEvent.message ||
                           (logEvent.nodeOutput && logEvent.nodeOutput.message) ||
                           '';
+                        const eventKey = getFlowLogEventKey(logEvent) || `flow-log-${index}`;
 
                         return (
-                          <p
-                            key={logEvent.id || `flow-log-${index}`}
-                            className="font-mono text-[11px] text-muted-foreground"
-                          >
+                          <p key={eventKey} className="font-mono text-[11px] text-muted-foreground">
                             [{createdAtLabel}] {eventTypeLabel} @ {nodeLabel}
                             {messageText ? ` - ${messageText}` : ''}
                           </p>
