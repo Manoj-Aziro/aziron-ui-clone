@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
+import { renderHook } from '@testing-library/react';
 
-import {
-  canNodeExecute,
-  estimateFlowDuration,
-  exampleCalculationExecutor,
-  executeFlow,
-} from '../flowExecutor';
+import { useFlowExecutionController } from '../hooks/useFlowExecutionController';
+
+vi.mock('sonner', () => ({
+  toast: {
+    error: vi.fn(),
+    success: vi.fn(),
+  },
+}));
 
 vi.mock('../utils', async () => {
   const actual = await vi.importActual('../utils');
@@ -16,52 +19,33 @@ vi.mock('../utils', async () => {
 });
 
 import { analyzeDependencies } from '../utils';
+import { toast } from 'sonner';
 
-describe('flowExecutor', () => {
-  it('executes parallel and sequential groups in dependency order', async () => {
-    analyzeDependencies.mockReturnValue({
-      hasCycle: false,
-      unresolvedNodeIds: [],
-      executionOrder: ['a', 'b', 'c'],
-      parallelGroups: [
-        { nodes: ['a', 'b'], canRunInParallel: true },
-        { nodes: ['c'], canRunInParallel: false },
-      ],
-    });
-
-    const nodes = [
-      { id: 'a', data: { inputs: { x: { source: 'user', value: 2 } } } },
-      { id: 'b', data: { inputs: { y: { source: 'global', value: 5 } } } },
-      {
-        id: 'c',
-        data: {
-          inputs: {
-            sum: { source: 'node', sourceNode: 'a', sourceOutput: 'result' },
-            y: { source: 'node', sourceNode: 'b', sourceOutput: 'result' },
-          },
-        },
-      },
-    ];
-
-    const executeNode = vi.fn(async (node, inputs) => {
-      if (node.id === 'a') return { result: inputs.x + 1 };
-      if (node.id === 'b') return { result: inputs.y * 2 };
-      return { result: inputs.sum + inputs.y };
-    });
-    const onProgress = vi.fn();
-
-    const result = await executeFlow(nodes, [], executeNode, onProgress);
-
-    expect(executeNode).toHaveBeenCalledTimes(3);
-    expect(result.status).toBe('completed');
-    expect(result.executionOrder).toEqual(['a', 'b', 'c']);
-    expect(result.nodeResults.c.outputs.result).toBe(13);
-    expect(onProgress).toHaveBeenCalledWith(
-      expect.objectContaining({ nodeId: 'c', status: 'completed' })
+describe('useFlowExecutionController', () => {
+  it('handles onExecute mode and reports failures', async () => {
+    const onExecute = vi.fn().mockRejectedValue(new Error('boom'));
+    const hook = renderHook(() =>
+      useFlowExecutionController({
+        isExecuting: false,
+        onExecute,
+        nodes: [],
+        edges: [],
+        setIsExecutingSidebarOpen: vi.fn(),
+        setIsExecuting: vi.fn(),
+        setExecutedNodes: vi.fn(),
+        setNodes: vi.fn(),
+        setCurrentExecutingNode: vi.fn(),
+        setSelectedNode: vi.fn(),
+      })
     );
+
+    await hook.result.current.handleExecuteFlow();
+
+    expect(onExecute).toHaveBeenCalledTimes(1);
+    expect(toast.error).toHaveBeenCalledWith('boom');
   });
 
-  it('throws when dependency analysis detects a cycle', async () => {
+  it('prevents execution for cyclic flows and surfaces an error', async () => {
     analyzeDependencies.mockReturnValue({
       hasCycle: true,
       unresolvedNodeIds: ['x', 'y'],
@@ -69,74 +53,89 @@ describe('flowExecutor', () => {
       parallelGroups: [],
     });
 
-    await expect(executeFlow([], [], vi.fn(), vi.fn())).rejects.toThrow(
-      'Flow contains cyclic dependencies and cannot execute. Nodes involved: x, y.'
+    const setIsExecutingSidebarOpen = vi.fn();
+    const setIsExecuting = vi.fn();
+    const setCurrentExecutingNode = vi.fn();
+
+    const hook = renderHook(() =>
+      useFlowExecutionController({
+        isExecuting: false,
+        onExecute: null,
+        nodes: [
+          { id: 'x', data: {} },
+          { id: 'y', data: {} },
+        ],
+        edges: [{ source: 'x', target: 'y' }],
+        setIsExecutingSidebarOpen,
+        setIsExecuting,
+        setExecutedNodes: vi.fn(),
+        setNodes: vi.fn(),
+        setCurrentExecutingNode,
+        setSelectedNode: vi.fn(),
+      })
+    );
+
+    await hook.result.current.handleExecuteFlow();
+
+    expect(setIsExecuting).toHaveBeenCalledWith(false);
+    expect(setCurrentExecutingNode).toHaveBeenCalledWith(null);
+    expect(toast.error).toHaveBeenCalledWith(
+      'Cannot execute flow with cyclic dependencies. Nodes involved: x, y.'
     );
   });
 
-  it('tracks failed node execution and rejects', async () => {
+  it('completes local execution path and reports success', async () => {
     analyzeDependencies.mockReturnValue({
       hasCycle: false,
       unresolvedNodeIds: [],
-      executionOrder: ['f'],
-      parallelGroups: [{ nodes: ['f'], canRunInParallel: false }],
-    });
-
-    const nodes = [{ id: 'f', data: { inputs: {} } }];
-    const executeNode = vi.fn(async () => {
-      throw new Error('boom');
-    });
-    const onProgress = vi.fn();
-
-    await expect(executeFlow(nodes, [], executeNode, onProgress)).rejects.toThrow('boom');
-    expect(onProgress).toHaveBeenCalledWith(
-      expect.objectContaining({ nodeId: 'f', status: 'failed' })
-    );
-  });
-
-  it('validates dependencies for canNodeExecute', () => {
-    const node = { id: 'n2', data: { dependencies: ['n0', 'n1'] } };
-    const results = new Map([
-      ['n0', { status: 'completed' }],
-      ['n1', { status: 'completed' }],
-    ]);
-
-    expect(canNodeExecute(node, results)).toBe(true);
-
-    results.set('n1', { status: 'failed' });
-    expect(canNodeExecute(node, results)).toBe(false);
-  });
-
-  it('estimates duration using max timeout per parallel group', () => {
-    analyzeDependencies.mockReturnValue({
-      parallelGroups: [{ nodes: ['a', 'b'] }, { nodes: ['c'] }],
+      executionOrder: ['input-1'],
     });
 
     const nodes = [
-      { id: 'a', data: { config: { timeout: 2000 } } },
-      { id: 'b', data: { config: { timeout: 5000 } } },
-      { id: 'c', data: { config: { timeout: 1000 } } },
+      {
+        id: 'input-1',
+        data: {
+          isTerminal: false,
+          label: 'Input',
+          inputs: {},
+          outputs: { result: { value: 1 } },
+          config: {},
+        },
+      },
     ];
 
-    expect(estimateFlowDuration(nodes, [])).toBe(6000);
-  });
+    const setNodes = vi.fn((updater) => {
+      if (typeof updater === 'function') {
+        return updater(nodes);
+      }
+      return updater;
+    });
+    const setExecutedNodes = vi.fn((updater) => {
+      if (typeof updater === 'function') {
+        return updater([]);
+      }
+      return updater;
+    });
 
-  it('executes exampleCalculationExecutor operations', async () => {
-    const add = await exampleCalculationExecutor(
-      { data: { config: { operation: 'add' } } },
-      { a: 2, b: 3 }
-    );
-    const divide = await exampleCalculationExecutor(
-      { data: { config: { operation: 'divide' } } },
-      { inputValue: 10, divisor: 2 }
-    );
-    const fallback = await exampleCalculationExecutor(
-      { data: { config: { operation: 'unknown' } } },
-      {}
+    const hook = renderHook(() =>
+      useFlowExecutionController({
+        isExecuting: false,
+        onExecute: null,
+        nodes,
+        edges: [],
+        setIsExecutingSidebarOpen: vi.fn(),
+        setIsExecuting: vi.fn(),
+        setExecutedNodes,
+        setNodes,
+        setCurrentExecutingNode: vi.fn(),
+        setSelectedNode: vi.fn(),
+      })
     );
 
-    expect(add.result).toBe(5);
-    expect(divide.result).toBe(5);
-    expect(fallback.result).toBe(0);
+    await hook.result.current.handleExecuteFlow();
+
+    expect(setNodes).toHaveBeenCalled();
+    expect(setExecutedNodes).toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith('Flow execution completed');
   });
 });

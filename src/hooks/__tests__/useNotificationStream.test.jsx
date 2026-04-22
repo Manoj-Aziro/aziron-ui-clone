@@ -55,11 +55,17 @@ describe('useNotificationStream', () => {
     renderHook(() => useNotificationStream());
 
     await waitFor(() => {
-      expect(getValidAccessTokenMock).toHaveBeenCalledTimes(1);
       expect(useSSEMock).toHaveBeenLastCalledWith(
-        'http://example.test/api/v1/notifications/stream?token=fresh-access-token'
+        'http://example.test/api/v1/notifications/stream',
+        expect.objectContaining({
+          getToken: expect.any(Function),
+        })
       );
     });
+
+    const [, options] = useSSEMock.mock.lastCall;
+    await expect(options.getToken()).resolves.toBe('fresh-access-token');
+    expect(getValidAccessTokenMock).toHaveBeenCalledTimes(1);
 
     expect(useSSEMock).not.toHaveBeenLastCalledWith(
       'http://example.test/api/v1/notifications/stream?token=stale-access-token'

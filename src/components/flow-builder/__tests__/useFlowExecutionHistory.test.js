@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useFlowExecutionHistory } from '../useFlowExecutionHistory';
+import { useFlowExecutionHistory } from '../hooks/useFlowExecutionHistory';
 
 const mockDispatch = vi.fn();
 const mockGetFlowExecutions = vi.fn();

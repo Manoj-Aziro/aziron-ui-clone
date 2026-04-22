@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useFlowNodeSync } from '../useFlowNodeSync';
+import { useFlowNodeSync } from '../hooks/useFlowNodeSync';
 
 describe('useFlowNodeSync', () => {
   beforeEach(() => {

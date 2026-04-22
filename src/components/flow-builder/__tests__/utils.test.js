@@ -5,8 +5,7 @@ import {
   buildBackendFlowPayload,
   buildNode,
   buildNodeDataFromSelection,
-  cloneFlow,
-  convertApiFlowToBuilderFlow,
+  convertBackendFlowToReactFlow,
   createDefaultFlow,
   evaluateFormulaExpression,
   generateId,
@@ -56,12 +55,16 @@ describe('flow-builder utils', () => {
       ['n3', targetRight],
     ]);
 
-    expect(resolveConnectionHandles({ source: 'if1', target: 'n2', sourceHandle: 'source' }, nodeLookup)).toEqual({
+    expect(
+      resolveConnectionHandles({ source: 'if1', target: 'n2', sourceHandle: 'source' }, nodeLookup)
+    ).toEqual({
       sourceHandle: 'false',
       targetHandle: 'target',
     });
 
-    expect(resolveConnectionHandles({ source: 'if1', target: 'n3', sourceHandle: 'true' }, nodeLookup)).toEqual({
+    expect(
+      resolveConnectionHandles({ source: 'if1', target: 'n3', sourceHandle: 'true' }, nodeLookup)
+    ).toEqual({
       sourceHandle: 'true',
       targetHandle: 'target',
     });
@@ -201,32 +204,41 @@ describe('flow-builder utils', () => {
     const vaultNode = buildNode('vault_secret', { x: 1, y: 2 }, { data: { vaultKey: 'SECRET' } });
     expect(vaultNode.data.label).toBe('SECRET');
 
-    const hubNode = buildNode('knowledgeHub_db1', { x: 1, y: 2 }, { data: { knowledgeHubName: 'DB 1' } });
+    const hubNode = buildNode(
+      'knowledgeHub_db1',
+      { x: 1, y: 2 },
+      { data: { knowledgeHubName: 'DB 1' } }
+    );
     expect(hubNode.data.label).toBe('DB 1');
 
     expect(() => buildNode('missing_type', { x: 0, y: 0 })).toThrow('Unknown node type');
   });
 
-  it('converts api flow with inferred sequential and router-based connections', () => {
-    const apiFlow = {
+  it('converts backend flow payloads to builder nodes and edges', () => {
+    const backendFlow = {
       nodes: [
         { id: 'start', type: 'input', name: 'Start' },
         {
-          id: 'route',
-          type: 'router',
+          id: 'approval',
+          type: 'human_approval',
           name: 'Route',
           config: { rules: [{ route: 'endA' }], default_route: 'endB' },
         },
         { id: 'endA', type: 'output', name: 'A' },
         { id: 'endB', type: 'output', name: 'B' },
       ],
-      connections: [],
+      connections: [
+        { id: 'e1', source: 'start', target: 'approval' },
+        { id: 'e2', source: 'approval', target: 'endA', source_port: 'approved' },
+        { id: 'e3', source: 'approval', target: 'endB', source_port: 'rejected' },
+      ],
+      start_node: 'start',
     };
 
-    const result = convertApiFlowToBuilderFlow(apiFlow);
+    const result = convertBackendFlowToReactFlow(backendFlow);
     expect(result.nodes).toHaveLength(4);
     expect(result.edges.map((e) => `${e.source}->${e.target}`)).toEqual(
-      expect.arrayContaining(['start->route', 'route->endA', 'route->endB'])
+      expect.arrayContaining(['start->approval', 'approval->endA', 'approval->endB'])
     );
     expect(result.nodes.find((n) => n.id === 'start')?.data.isStarter).toBe(true);
   });
@@ -245,11 +257,9 @@ describe('flow-builder utils', () => {
     expect(validateConnection({ source: 'a', target: 'c' }, nodes, [])).toBe('starter');
 
     expect(
-      validateConnection(
-        { source: 'a', target: 'b', sourceHandle: 'true' },
-        nodes,
-        [{ source: 'a', target: 'x', sourceHandle: 'true' }]
-      )
+      validateConnection({ source: 'a', target: 'b', sourceHandle: 'true' }, nodes, [
+        { source: 'a', target: 'x', sourceHandle: 'true' },
+      ])
     ).toBe('branch-occupied');
 
     expect(
@@ -299,7 +309,9 @@ describe('flow-builder utils', () => {
     expect(() => evaluateFormulaExpression('')).toThrow('Formula is empty');
     expect(() => evaluateFormulaExpression('(1 + 2')).toThrow('Unbalanced parentheses');
     expect(() => evaluateFormulaExpression('1 + abc')).toThrow('Unsupported token');
-    expect(() => evaluateFormulaExpression('1 / 0')).toThrow('Formula result is not a finite number');
+    expect(() => evaluateFormulaExpression('1 / 0')).toThrow(
+      'Formula result is not a finite number'
+    );
   });
 
   it('serializes and loads flow in new and old formats', () => {
@@ -360,18 +372,10 @@ describe('flow-builder utils', () => {
     errorSpy.mockRestore();
   });
 
-  it('covers default flow, clone behavior, and palette node mapping', () => {
+  it('covers default flow and palette node mapping', () => {
     const defaultFlow = createDefaultFlow();
     expect(defaultFlow.name).toBe('New Flow');
     expect(defaultFlow.nodes).toHaveLength(1);
-
-    const cloned = cloneFlow({
-      nodes: [{ id: 'n1', position: { x: 1, y: 2 }, data: { a: 1 } }],
-      edges: [{ id: 'e1', source: 'n1', target: 'n2' }],
-    });
-
-    expect(cloned.nodes[0]).not.toBe(defaultFlow.nodes[0]);
-    expect(cloned.edges[0]).toEqual({ id: 'e1', source: 'n1', target: 'n2' });
 
     expect(buildNodeDataFromSelection('agent', { id: 'a1', name: 'Agent' })).toEqual(
       expect.objectContaining({ nodeType: 'agent' })
