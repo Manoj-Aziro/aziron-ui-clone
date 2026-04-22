@@ -10,6 +10,7 @@ export function EmptyState({
   buttonLabel,
   onButtonClick,
   buttonIcon: Icon,
+  buttonTestId,
 }) {
   return (
     <div className="w-full flex h-[400px] justify-center items-center flex-col gap-4">
@@ -21,7 +22,7 @@ export function EmptyState({
       </div>
 
       {buttonLabel && onButtonClick && (
-        <Button variant="primary" size="sm" onClick={onButtonClick}>
+        <Button variant="primary" size="sm" onClick={onButtonClick} data-testid={buttonTestId}>
           {Icon && <Icon className="h-4 w-4" />}
           {buttonLabel}
         </Button>
@@ -38,4 +39,5 @@ EmptyState.propTypes = {
   buttonLabel: PropTypes.string,
   onButtonClick: PropTypes.func,
   buttonIcon: PropTypes.elementType,
+  buttonTestId: PropTypes.string,
 };

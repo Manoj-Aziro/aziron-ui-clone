@@ -894,6 +894,7 @@ function Flows() {
           buttonLabel={t('list.empty.buttonLabel', { defaultValue: 'Create Flow' })}
           buttonIcon={Plus}
           onButtonClick={handleCreateFlow}
+          buttonTestId="create-flow-button"
         />
       )}
 

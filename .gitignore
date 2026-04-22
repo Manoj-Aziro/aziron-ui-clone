@@ -64,3 +64,6 @@ dev-dist/*
 /playwright/.cache/
 /playwright/.auth/
 /e2e/.auth/
+
+# Playwright MCP output (screenshots, snapshots, console logs from MCP sessions)
+/.playwright-mcp/
