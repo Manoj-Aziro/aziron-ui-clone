@@ -35,6 +35,7 @@ export default function KhFooter({ disabledNext = false, loading = false }) {
             )}
           >
             <TabsTrigger
+              data-testid="khfooter-next"
               value={tabsList[2].val}
               // disabled={disabledNext}
               className="flex items-center justify-center gap-1 disabled:cursor-none disabled:pointer-events-none"

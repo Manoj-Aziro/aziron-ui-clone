@@ -80,7 +80,12 @@ export default function KhubForm() {
             <span>{t('back', 'Back')}</span>
           </Button>
 
-          <Button disabled={isLoading} type="submit" variant="primary">
+          <Button
+            data-testid="khub-form-submit"
+            disabled={isLoading}
+            type="submit"
+            variant="primary"
+          >
             {isLoading ? (
               <>
                 <Check size={16} strokeWidth={3} className="mt-0.5" />

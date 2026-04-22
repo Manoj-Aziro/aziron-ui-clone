@@ -153,7 +153,10 @@ export default function KHubResources() {
   }, [dispatch, selectedHubs]);
 
   return (
-    <div className="px-4 sm:px-8 flex flex-col gap-4 mt-6 mb-6 w-full max-w-[1920px] mx-auto">
+    <div
+      data-testid="khub-resources-table"
+      className="px-4 sm:px-8 flex flex-col gap-4 mt-6 mb-6 w-full max-w-[1920px] mx-auto"
+    >
       <div
         className="rounded-xl border border-border/50 bg-transparent shadow-sm overflow-hidden"
         style={{ maxHeight: 'calc(100vh - 180px)' }}
@@ -232,6 +235,7 @@ export default function KHubResources() {
               {rows.length === 0 ? (
                 <TableRow>
                   <TableCell
+                    data-testid="khub-table-empty-state"
                     colSpan={columns.length}
                     className="h-32 text-center text-muted-foreground"
                   >
