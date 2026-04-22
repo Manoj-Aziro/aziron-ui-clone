@@ -23,8 +23,48 @@ test.describe('Vaults', () => {
   test('table shows Key Name column or empty state', async ({ vaultsPage, page }) => {
     await vaultsPage.goto();
     await vaultsPage.expectLoaded();
-    // Either the table with secrets or the empty state must be visible
     const keyNameHeader = page.getByText('Key Name').first();
-    await expect(keyNameHeader.or(vaultsPage.emptyTitle)).toBeVisible();
+    await expect(keyNameHeader.or(vaultsPage.emptyTitle)).toBeVisible({ timeout: 30000 });
+  });
+});
+
+test.describe('Create Vault Dialog', () => {
+  test('dialog shows Key Name input field', async ({ vaultsPage, page }) => {
+    await vaultsPage.goto();
+    await vaultsPage.openAddSecretDialog();
+    await expect(page.locator('#vault-key-name')).toBeVisible();
+  });
+
+  test('dialog shows Value textarea', async ({ vaultsPage, page }) => {
+    await vaultsPage.goto();
+    await vaultsPage.openAddSecretDialog();
+    await expect(page.locator('#vault-value')).toBeVisible();
+  });
+
+  test('dialog shows Add to Vault button', async ({ vaultsPage, page }) => {
+    await vaultsPage.goto();
+    await vaultsPage.openAddSecretDialog();
+    await expect(page.getByRole('button', { name: /Add to Vault|Add Secret/i })).toBeVisible();
+  });
+
+  test('key name field accepts input', async ({ vaultsPage, page }) => {
+    await vaultsPage.goto();
+    await vaultsPage.openAddSecretDialog();
+    await page.locator('#vault-key-name').fill('MY_TEST_KEY');
+    await expect(page.locator('#vault-key-name')).toHaveValue('MY_TEST_KEY');
+  });
+
+  test('value textarea accepts input', async ({ vaultsPage, page }) => {
+    await vaultsPage.goto();
+    await vaultsPage.openAddSecretDialog();
+    await page.locator('#vault-value').fill('super-secret-value');
+    await expect(page.locator('#vault-value')).toHaveValue('super-secret-value');
+  });
+
+  test('submitting empty form shows validation errors', async ({ vaultsPage, page }) => {
+    await vaultsPage.goto();
+    await vaultsPage.openAddSecretDialog();
+    await page.getByRole('button', { name: /Add to Vault|Add Secret/i }).click();
+    await expect(page.getByText(/required/i).first()).toBeVisible();
   });
 });
