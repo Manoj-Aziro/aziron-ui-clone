@@ -20,7 +20,8 @@ const AUTH_FILE = path.join(import.meta.dirname, '.auth/user.json');
  * Delete e2e/.auth/user.json to force a fresh login.
  */
 setup('authenticate', async ({ page }) => {
-  // Reuse existing session if available — avoids redundant backend login calls
+  // Reuse existing session if available — avoids redundant backend login calls.
+  // Delete e2e/.auth/user.json to force re-authentication when the token expires.
   if (existsSync(AUTH_FILE)) {
     return;
   }
