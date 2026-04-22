@@ -5,6 +5,8 @@ import {
   BriefcaseBusiness,
   Users,
   Clock,
+  FileClock,
+  FolderClock,
 } from 'lucide-react';
 
 const getReports = (t) => [
@@ -43,6 +45,24 @@ const getReports = (t) => [
     path: '/invoice-reports/pending-invoices',
     color: 'text-amber-600',
     bgColor: 'bg-amber-500/10',
+  },
+  {
+    id: 'customer-msa',
+    title: t('reports.customerMsa.title'),
+    description: t('reports.customerMsa.description'),
+    icon: FileClock,
+    path: '/invoice-reports/customer-msa',
+    color: 'text-blue-600',
+    bgColor: 'bg-blue-500/10',
+  },
+  {
+    id: 'project-msa',
+    title: t('reports.projectMsa.title'),
+    description: t('reports.projectMsa.description'),
+    icon: FolderClock,
+    path: '/invoice-reports/project-msa',
+    color: 'text-cyan-600',
+    bgColor: 'bg-cyan-500/10',
   },
 ];
 
