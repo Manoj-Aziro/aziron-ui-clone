@@ -45,3 +45,29 @@ test.describe('Settings', () => {
     await expect(page.getByText('Documentation').first()).toBeVisible();
   });
 });
+
+test.describe('Settings Appearance', () => {
+  test('Dark theme applies dark class to html element', async ({ settingsPage, page }) => {
+    await settingsPage.goto();
+    await settingsPage.goToTab('appearance');
+    await settingsPage.darkThemeButton.click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+  });
+
+  test('Light theme removes dark class from html element', async ({ settingsPage, page }) => {
+    await settingsPage.goto();
+    await settingsPage.goToTab('appearance');
+    await settingsPage.darkThemeButton.click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await settingsPage.lightThemeButton.click();
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+  });
+
+  test('theme buttons have accessible labels', async ({ settingsPage, page }) => {
+    await settingsPage.goto();
+    await settingsPage.goToTab('appearance');
+    await expect(settingsPage.lightThemeButton).toHaveAccessibleName(/light/i);
+    await expect(settingsPage.darkThemeButton).toHaveAccessibleName(/dark/i);
+    await expect(settingsPage.systemThemeButton).toHaveAccessibleName(/system/i);
+  });
+});
