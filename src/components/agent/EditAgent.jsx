@@ -175,7 +175,9 @@ export default function EditAgent() {
 
   if (isLoading)
     return (
-      <div className="flex h-full items-center justify-center">{t('agents:loadingAgent')}</div>
+      <div data-testid="edit-agent-loading" className="flex h-full items-center justify-center">
+        {t('agents:loadingAgent')}
+      </div>
     );
 
   const StepComponent = currentStep.render;

@@ -127,6 +127,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
             <PopoverTrigger asChild>
               <button
                 type="button"
+                data-testid={`agent-options-${agentId}`}
                 aria-label={t('moreOptions')}
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground hover:opacity-80"
                 onClick={(e) => e.stopPropagation()}
@@ -137,6 +138,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
 
             <PopoverContent align="end" className="w-36 p-0" style={{ zIndex: 200 }}>
               <button
+                data-testid={`agent-edit-${agentId}`}
                 className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
                 onClick={(e) => {
                   e.stopPropagation();
