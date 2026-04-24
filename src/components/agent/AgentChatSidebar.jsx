@@ -1613,7 +1613,7 @@ export function AgentChatSidebar({
                       ref={messagesContainerRef}
                       className={cn(
                         // classes.sidebarContent,
-                        'w-full transition-all duration-200 h-full',
+                        'w-full transition-all duration-200 h-full py-4',
                         isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
                       )}
                       aria-hidden={isVoiceFocusMode}
