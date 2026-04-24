@@ -121,4 +121,12 @@ export const ROUTE_BREADCRUMBS = [
       { title: 'Pending Invoice Report' },
     ],
   },
+  {
+    path: '/invoice-reports/customer-msa',
+    breadcrumbs: [{ title: 'Reports', href: '/invoice-reports' }, { title: 'Customer MSA Report' }],
+  },
+  {
+    path: '/invoice-reports/project-msa',
+    breadcrumbs: [{ title: 'Reports', href: '/invoice-reports' }, { title: 'Project MSA Report' }],
+  },
 ];

@@ -1,8 +1,22 @@
 import PropTypes from 'prop-types';
 
 export function ReportMetricCards({ items }) {
+  // Intelligent responsive columns based on item count
+  const getGridCols = () => {
+    if (items.length === 1) return 'repeat(1, 1fr)';
+    if (items.length === 2) return 'repeat(2, 1fr)';
+    if (items.length === 3) return 'repeat(3, 1fr)';
+    if (items.length >= 4) return 'repeat(auto-fit, minmax(240px, 1fr))'; // 4 cards fit on desktop
+    return 'repeat(auto-fit, minmax(280px, 1fr))';
+  };
+
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div
+      className="grid gap-4"
+      style={{
+        gridTemplateColumns: getGridCols(),
+      }}
+    >
       {items.map((item) => (
         <div key={item.label} className="rounded-lg border bg-card p-6">
           <p className="text-sm text-muted-foreground">{item.label}</p>

@@ -420,6 +420,16 @@ export const getPaymentTrendsReport = async (params = {}) => {
   return response.data;
 };
 
+export const getMsaExpirationReport = async () => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_MSA_EXPIRATION);
+  return response.data;
+};
+
+export const getSowExpirationReport = async () => {
+  const response = await apiClient.get(API_ENDPOINTS.INVOICE.REPORTS_SOW_EXPIRATION);
+  return response.data;
+};
+
 // ============================================
 // UTILITY FUNCTIONS
 // ============================================
