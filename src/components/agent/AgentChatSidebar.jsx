@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  ChevronDown,
   Eye,
   History,
   Loader2,
@@ -71,6 +72,7 @@ import VoiceOrbImp from '../voice/VoiceOrbImp';
 import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
 import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
 import { convertFilesToBase64 } from '@/redux/thunks/fileThunk';
+import { StickToBottom, useStickToBottomContext } from 'use-stick-to-bottom';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -1591,7 +1593,11 @@ export function AgentChatSidebar({
             showExecuteTab={showExecuteTab}
             {...props}
           >
-            <div className="flex h-full [container-type:size] [container-style:height]">
+            <StickToBottom
+              className="flex h-full [container-type:size] [container-style:height]"
+              resize="smooth"
+              initial="smooth"
+            >
               <div className={cn(classes.contentWrapper, 'h-[100cqh] flex-1 min-w-0')}>
                 <div ref={chatSectionRef} className={cn(classes.chatSection)}>
                   {/* Messages area — flex-1 takes all remaining vertical space */}
@@ -1606,14 +1612,14 @@ export function AgentChatSidebar({
                     <SidebarContent
                       ref={messagesContainerRef}
                       className={cn(
-                        classes.sidebarContent,
-                        'w-full transition-all duration-200',
+                        // classes.sidebarContent,
+                        'w-full transition-all duration-200 h-full',
                         isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
                       )}
                       aria-hidden={isVoiceFocusMode}
                       onScroll={handleMessagesScroll}
                     >
-                      <div className={classes.contentContainer}>
+                      <StickToBottom.Content className={classes.contentContainer}>
                         {messages.length === 0 ? (
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
                             <MessageSquare
@@ -1711,8 +1717,7 @@ export function AgentChatSidebar({
                               </div>
                             </div>
                           )}
-                        <div ref={endRef} />
-                      </div>
+                      </StickToBottom.Content>
                     </SidebarContent>
 
                     {(uploadError || fileUploadError) && (
@@ -1816,7 +1821,8 @@ export function AgentChatSidebar({
                   </div>
 
                   {/* Footer — shrinks to fit its content (file previews + KB + editor + buttons) */}
-                  <div ref={footerWrapperRef} className="shrink-0 px-2 overflow-hidden">
+                  <div ref={footerWrapperRef} className="shrink-0 relative px-2">
+                    <ScrollToBottom />
                     {/* Upload error message */}
                     <SidebarFooter
                       className={cn(
@@ -2107,7 +2113,7 @@ export function AgentChatSidebar({
                   </div>
                 </div>
               </div>
-            </div>
+            </StickToBottom>
           </SidebarRight>
         </Panel>
       )}
@@ -2220,3 +2226,23 @@ HistoryPopover.propTypes = {
   historyLoadingId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   historyError: PropTypes.string,
 };
+
+function ScrollToBottom({ className, ...props }) {
+  const { isAtBottom, scrollToBottom } = useStickToBottomContext();
+
+  return (
+    !isAtBottom && (
+      <Button
+        variant="primary"
+        className={cn(
+          className,
+          'h-8 w-8 rounded-full opacity-50 flex items-center justify-center absolute left-[50%] translate-x-[-50%] z-50 -top-8'
+        )}
+        onClick={() => scrollToBottom()}
+        {...props}
+      >
+        <ChevronDown />
+      </Button>
+    )
+  );
+}
