@@ -117,9 +117,7 @@ test.describe('Knowledge Hub Create Flow — File Review', () => {
 
   test('uploading a file switches to edit-list tab', async ({ knowledgeHubPage, page }) => {
     await knowledgeHubPage.uploadTestFile();
-    await expect(
-      page.locator('[data-state="active"]').getByText('File Name')
-    ).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('columnheader', { name: 'File Name' })).toBeVisible({ timeout: 10000 });
   });
 
   test('uploaded file name appears in the file list', async ({ knowledgeHubPage, page }) => {
@@ -129,30 +127,22 @@ test.describe('Knowledge Hub Create Flow — File Review', () => {
 
   test('file list shows File Name column header', async ({ knowledgeHubPage, page }) => {
     await knowledgeHubPage.uploadTestFile();
-    await expect(
-      page.locator('[data-state="active"]').getByText('File Name')
-    ).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('columnheader', { name: 'File Name' })).toBeVisible({ timeout: 10000 });
   });
 
   test('file list shows File Size column header', async ({ knowledgeHubPage, page }) => {
     await knowledgeHubPage.uploadTestFile();
-    await expect(
-      page.locator('[data-state="active"]').getByText('File Size')
-    ).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('columnheader', { name: 'File Size' })).toBeVisible({ timeout: 10000 });
   });
 
   test('file list shows Date column header', async ({ knowledgeHubPage, page }) => {
     await knowledgeHubPage.uploadTestFile();
-    await expect(
-      page.locator('[data-state="active"]').getByText('Date')
-    ).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('columnheader', { name: 'Date' })).toBeVisible({ timeout: 10000 });
   });
 
   test('Next button is visible after file upload', async ({ knowledgeHubPage, page }) => {
     await knowledgeHubPage.uploadTestFile();
-    await expect(
-      page.locator('[data-state="active"] [data-testid="khfooter-next"]')
-    ).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('khfooter-next')).toBeVisible({ timeout: 10000 });
   });
 
   test('clicking Next button navigates to form tab', async ({ knowledgeHubPage, page }) => {
@@ -162,9 +152,7 @@ test.describe('Knowledge Hub Create Flow — File Review', () => {
 
   test('Cancel button is visible in edit-list footer', async ({ knowledgeHubPage, page }) => {
     await knowledgeHubPage.uploadTestFile();
-    await expect(
-      page.locator('[data-state="active"]').getByRole('button', { name: /cancel/i })
-    ).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: /cancel/i })).toBeVisible({ timeout: 10000 });
   });
 });
 
@@ -225,9 +213,7 @@ test.describe('Knowledge Hub Form Tab', () => {
 
   test('Back button navigates back to edit-list tab', async ({ page }) => {
     await page.getByRole('button', { name: /back/i }).click();
-    await expect(
-      page.locator('[data-state="active"]').getByText('File Name')
-    ).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole('columnheader', { name: 'File Name' })).toBeVisible({ timeout: 5000 });
   });
 });
 
