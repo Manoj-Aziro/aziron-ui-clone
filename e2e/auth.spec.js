@@ -32,6 +32,14 @@ test.describe('Authentication', () => {
   });
 
   test('invalid credentials shows error message', async ({ page }) => {
+    // Mock the login endpoint so the test is instant and backend-independent
+    await page.route('**/api/v1/auth/login', (route) => {
+      route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Invalid credentials' }),
+      });
+    });
     const loginPage = new LoginPage(page);
     await loginPage.goto();
     await loginPage.login('invalid_user_xyz', 'wrongpassword123');

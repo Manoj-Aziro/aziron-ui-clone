@@ -162,6 +162,23 @@ export class AgentsPage {
   }
 
   /**
+   * Intercepts GET /api/v1/vectordb so VectorDatabaseStep resolves instantly
+   * without depending on backend latency. Call BEFORE navigating to the wizard
+   * so the route is active when Step 2 mounts.
+   *
+   * @param {object[]} databases  Array of DB objects to return (default: empty — shows empty state)
+   */
+  async mockVectorDbApi(databases = []) {
+    await this.page.route('**/api/v1/vectordb', (route) => {
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ data: databases }),
+      });
+    });
+  }
+
+  /**
    * Intercepts the LLM discovery API so provider/model selects are populated
    * regardless of backend state. Must be called BEFORE navigating to /create-agent
    * so the route is active when AgentDetailsStep's useEffect fires.

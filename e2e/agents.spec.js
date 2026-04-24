@@ -179,6 +179,7 @@ test.describe('Create Agent — Step 2: Attach Vector DB', () => {
   test.beforeEach(async ({ agentsPage }) => {
     await agentsPage.goto();
     await agentsPage.mockLLMProviders(); // must be set before /create-agent loads
+    await agentsPage.mockVectorDbApi();  // avoid backend latency on VectorDatabaseStep mount
     await agentsPage.clickCreate();
     await agentsPage.completeStep1AndNext();
   });

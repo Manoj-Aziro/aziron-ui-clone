@@ -34,6 +34,7 @@ test.describe('Sidebar Navigation', () => {
   test('Settings opens from user footer dropdown', async ({ page }) => {
     // Open the user dropdown in the sidebar footer
     await page.locator('[data-sidebar="footer"]').getByRole('button').first().click();
+    await page.getByRole('menuitem', { name: 'Settings' }).waitFor({ state: 'visible' });
     await page.getByRole('menuitem', { name: 'Settings' }).click();
     await expect(page).toHaveURL(/\/settings/);
   });
