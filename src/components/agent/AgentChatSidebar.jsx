@@ -321,6 +321,7 @@ export function AgentChatSidebar({
   onGeneratedFlowExecute,
   ...props
 }) {
+  const { isAtBottom, scrollToBottom } = useStickToBottomContext();
   const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
   const isMob = useIsMobile(1024);
 
@@ -937,6 +938,8 @@ export function AgentChatSidebar({
   };
 
   const handleSend = async () => {
+    if (!isAtBottom) scrollToBottom();
+
     const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
 
     // Check if there are any uploaded files with metadata IDs
@@ -1407,11 +1410,7 @@ export function AgentChatSidebar({
             showExecuteTab={showExecuteTab}
             {...props}
           >
-            <StickToBottom
-              className="flex h-full [container-type:size] [container-style:height]"
-              resize="smooth"
-              initial="smooth"
-            >
+            <div className="flex h-full [container-type:size] [container-style:height]">
               <div className={cn(classes.contentWrapper, 'h-[100cqh] flex-1 min-w-0')}>
                 <div ref={chatSectionRef} className={cn(classes.chatSection)}>
                   {/* Messages area — flex-1 takes all remaining vertical space */}
@@ -1432,7 +1431,12 @@ export function AgentChatSidebar({
                       )}
                       aria-hidden={isVoiceFocusMode}
                     >
-                      <StickToBottom.Content className={classes.contentContainer}>
+                      <StickToBottom.Content
+                        className={cn(
+                          classes.contentContainer,
+                          messages.length === 0 && 'justify-center h-full items-center'
+                        )}
+                      >
                         {messages.length === 0 ? (
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
                             <MessageSquare
@@ -1926,7 +1930,7 @@ export function AgentChatSidebar({
                   </div>
                 </div>
               </div>
-            </StickToBottom>
+            </div>
           </SidebarRight>
         </Panel>
       )}
