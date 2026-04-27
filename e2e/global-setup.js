@@ -2,9 +2,36 @@
 import { test as setup, expect } from '@playwright/test';
 import path from 'path';
 import process from 'node:process';
-import { existsSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 
 const AUTH_FILE = path.join(import.meta.dirname, '.auth/user.json');
+
+/**
+ * Returns true when the saved auth file exists AND the stored access token
+ * has at least 5 minutes of validity remaining.
+ */
+function isSavedSessionValid() {
+  if (!existsSync(AUTH_FILE)) return false;
+  try {
+    const { origins = [] } = JSON.parse(readFileSync(AUTH_FILE, 'utf-8'));
+    for (const { localStorage = [] } of origins) {
+      for (const { name, value } of localStorage) {
+        if (name === 'aziron-auth') {
+          // Auth is persisted flat: { token, refreshToken, expiresAt, user }
+          const authData = JSON.parse(value);
+          if (!authData.token) return false; // no token — must re-authenticate
+          const expiresAt = authData.expiresAt;
+          if (!expiresAt) return true; // token present but no expiry — assume valid
+          // Require at least 5 minutes left so mid-run expiry is unlikely
+          return new Date(expiresAt).getTime() > Date.now() + 5 * 60 * 1000;
+        }
+      }
+    }
+    return true; // auth key not found in storage — assume valid
+  } catch {
+    return false; // corrupt file — force re-login
+  }
+}
 
 /**
  * Runs once before all authenticated tests.
@@ -16,13 +43,11 @@ const AUTH_FILE = path.join(import.meta.dirname, '.auth/user.json');
  *   $env:E2E_USERNAME="your_username"; $env:E2E_PASSWORD="your_password"   (PowerShell)
  *   export E2E_USERNAME=your_username E2E_PASSWORD=your_password           (bash)
  *
- * Re-authentication is skipped when a saved session already exists.
- * Delete e2e/.auth/user.json to force a fresh login.
+ * Re-authentication is skipped when a saved session exists and is not expired.
  */
 setup('authenticate', async ({ page }) => {
-  // Reuse existing session if available — avoids redundant backend login calls.
-  // Delete e2e/.auth/user.json to force re-authentication when the token expires.
-  if (existsSync(AUTH_FILE)) {
+  // Reuse existing session only when the stored token still has plenty of life left.
+  if (isSavedSessionValid()) {
     return;
   }
 
