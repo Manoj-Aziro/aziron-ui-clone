@@ -649,24 +649,49 @@ export const inferNodeStatusFromConversationEvent = (eventType, flowStatus) => {
   return 'Completed';
 };
 
+const isExecutionConversationUserPrompt = (entry) => {
+  const metadata = entry?.metadata && typeof entry.metadata === 'object' ? entry.metadata : {};
+  const eventType = String(entry?.eventType || entry?.event_type || '')
+    .trim()
+    .toLowerCase();
+  const metadataRole = String(metadata.role || '')
+    .trim()
+    .toLowerCase();
+  const messageType = String(metadata.message_type || metadata.messageType || '')
+    .trim()
+    .toLowerCase();
+
+  return (
+    eventType === 'user_prompt' ||
+    metadataRole === 'user' ||
+    messageType === 'user_prompt' ||
+    metadata.is_user_prompt === true
+  );
+};
+
 export const buildChatMessagesFromExecutionConversation = (messages) =>
-  (Array.isArray(messages) ? messages : []).map((entry, index) => ({
-    id: entry.id || `execution-chat-${index + 1}`,
-    sender: 'agent',
-    data: entry.message?.trim() ? entry.message : `Event: ${entry.eventType || 'update'}`,
-    model: 'flow-history',
-    error: false,
-    metadata: {
-      ...entry.metadata,
-      eventType: entry.eventType || undefined,
-      nodeId: entry.nodeId || undefined,
-      nodeName: entry.nodeName || undefined,
-      priority: entry.priority || undefined,
-      timestamp: entry.createdAt || undefined,
-      executionId: entry.executionId || undefined,
-      flowId: entry.flowId || undefined,
-    },
-  }));
+  (Array.isArray(messages) ? messages : []).map((entry, index) => {
+    const isUserPrompt = isExecutionConversationUserPrompt(entry);
+
+    return {
+      id: entry.id || `execution-chat-${index + 1}`,
+      sender: isUserPrompt ? 'user' : 'agent',
+      role: isUserPrompt ? 'user' : 'assistant',
+      data: entry.message?.trim() ? entry.message : `Event: ${entry.eventType || 'update'}`,
+      model: 'flow-history',
+      error: false,
+      metadata: {
+        ...entry.metadata,
+        eventType: entry.eventType || undefined,
+        nodeId: entry.nodeId || undefined,
+        nodeName: entry.nodeName || undefined,
+        priority: entry.priority || undefined,
+        timestamp: entry.createdAt || undefined,
+        executionId: entry.executionId || undefined,
+        flowId: entry.flowId || undefined,
+      },
+    };
+  });
 
 export const buildFlowEventsFromExecutionConversation = (messages, { executionId, flowStatus }) =>
   (Array.isArray(messages) ? messages : []).map((entry, index) => ({
