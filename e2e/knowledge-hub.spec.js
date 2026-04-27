@@ -66,6 +66,7 @@ test.describe('Knowledge Hub Upload Dialog', () => {
 
 test.describe('Knowledge Hub Upload Tab — Details', () => {
   test.beforeEach(async ({ knowledgeHubPage }) => {
+    await knowledgeHubPage.mockVectorDbApi([SAMPLE_HUB]);
     await knowledgeHubPage.goto();
     await knowledgeHubPage.openCreateDialog();
   });
@@ -111,6 +112,7 @@ test.describe('Knowledge Hub Upload Tab — Details', () => {
 
 test.describe('Knowledge Hub Create Flow — File Review', () => {
   test.beforeEach(async ({ knowledgeHubPage }) => {
+    await knowledgeHubPage.mockVectorDbApi([SAMPLE_HUB]);
     await knowledgeHubPage.goto();
     await knowledgeHubPage.openCreateDialog();
   });
@@ -122,7 +124,7 @@ test.describe('Knowledge Hub Create Flow — File Review', () => {
 
   test('uploaded file name appears in the file list', async ({ knowledgeHubPage, page }) => {
     await knowledgeHubPage.uploadTestFile();
-    await expect(page.getByText('test-document.txt')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('file-list-name-cell')).toContainText('test-document.txt', { timeout: 10000 });
   });
 
   test('file list shows File Name column header', async ({ knowledgeHubPage, page }) => {
@@ -147,7 +149,7 @@ test.describe('Knowledge Hub Create Flow — File Review', () => {
 
   test('clicking Next button navigates to form tab', async ({ knowledgeHubPage, page }) => {
     await knowledgeHubPage.navigateToFormTab();
-    await expect(page.locator('#k-h-name')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('#k-h-name')).toBeVisible();
   });
 
   test('Cancel button is visible in edit-list footer', async ({ knowledgeHubPage, page }) => {
@@ -158,6 +160,7 @@ test.describe('Knowledge Hub Create Flow — File Review', () => {
 
 test.describe('Knowledge Hub Form Tab', () => {
   test.beforeEach(async ({ knowledgeHubPage }) => {
+    await knowledgeHubPage.mockVectorDbApi([SAMPLE_HUB]);
     await knowledgeHubPage.goto();
     await knowledgeHubPage.openCreateDialog();
     await knowledgeHubPage.navigateToFormTab();
