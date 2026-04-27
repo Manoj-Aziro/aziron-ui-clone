@@ -682,9 +682,13 @@ body,
 
 .tl-step-code [data-streamdown='code-block'] {
   border-radius: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid oklch(0.9288 0.0126 255.5078);
   overflow: hidden;
   margin: 0.5rem 0;
+}
+
+.dark .tl-step-code [data-streamdown='code-block'] {
+  border-color: oklch(0.3174 0.0358 256.8536);
 }
 
 /* No header bar — reference shows code lines directly */
@@ -693,9 +697,13 @@ body,
 }
 
 .tl-step-code [data-streamdown='code-block-body'] {
-  background: var(--muted) !important;
+  background: oklch(0.9683 0.0069 247.8956) !important;
   padding: 0 !important;
   overflow-x: auto;
+}
+
+.dark .tl-step-code [data-streamdown='code-block-body'] {
+  background: oklch(0.2077 0.0398 265.7549) !important;
 }
 
 .tl-step-code [data-streamdown='code-block-body'] pre {
