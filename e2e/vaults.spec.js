@@ -24,7 +24,7 @@ test.describe('Vaults', () => {
     await vaultsPage.goto();
     await vaultsPage.expectLoaded();
     const keyNameHeader = page.getByText('Key Name').first();
-    await expect(keyNameHeader.or(vaultsPage.emptyTitle)).toBeVisible({ timeout: 30000 });
+    await expect(keyNameHeader.or(vaultsPage.emptyTitle)).toBeVisible({ timeout: 15000 });
   });
 });
 
