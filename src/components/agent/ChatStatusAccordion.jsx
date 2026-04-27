@@ -212,16 +212,15 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
   const rowRefs = useRef({});
   const pendingScrollRef = useRef(null);
 
-  // Build rows with pondering sentinel when streaming
-  const rows = isStreaming ? [...steps, { id: '__pondering__', kind: 'pondering' }] : steps;
-
   // Stagger entrance — identical cadence to ReasoningBlock
   const [visibleCount, setVisibleCount] = useState(0);
   useEffect(() => {
-    if (visibleCount >= rows.length) return;
+    if (visibleCount >= steps.length) return;
     const t = setTimeout(() => setVisibleCount((v) => v + 1), visibleCount === 0 ? 150 : 300);
     return () => clearTimeout(t);
-  }, [visibleCount, rows.length]);
+  }, [visibleCount, steps.length]);
+
+  const doneCount = isStreaming ? Math.max(0, steps.length - 1) : steps.length;
 
   const toggle = (id) =>
     setOpenIds((prev) => {
@@ -265,7 +264,10 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
         <span className="text-base font-medium text-foreground">
           Tool Execution{isStreaming && <span className="tl-dots text-muted-foreground">...</span>}
         </span>
-        <span className="ml-auto text-muted-foreground transition-colors">
+        <span className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-full bg-warning/10 text-[10px] font-mono text-warning tabular-nums">
+          {doneCount}/{steps.length}
+        </span>
+        <span className="text-muted-foreground transition-colors">
           {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
         </span>
       </button>
@@ -273,10 +275,10 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
       {/* Timeline rows */}
       {expanded && (
         <div className="relative flex flex-col pl-2">
-          {rows.slice(0, visibleCount).map((step, i) => {
-            const isPondering = step.kind === 'pondering';
-            const isOpen = !isPondering && openIds.has(step.id || i);
-            const isLast = i === Math.min(visibleCount, rows.length) - 1;
+          {steps.slice(0, visibleCount).map((step, i) => {
+            const isRunning = isStreaming && i === steps.length - 1;
+            const isOpen = openIds.has(step.id || i);
+            const isLast = i === Math.min(visibleCount, steps.length) - 1;
             const title = step.title || `Step ${i + 1}`;
             const lineCount = step.content ? step.content.split('\n').length : 0;
             const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
@@ -284,13 +286,24 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
             const triggerRow = (
               <button
                 onClick={() => toggle(step.id || i)}
-                className="flex items-center gap-2 w-full max-w-full min-w-0 text-left
+                className="flex items-center justify-between gap-2 w-full max-w-full min-w-0 text-left
                   rounded-md -mx-1.5 px-1.5 py-0.5 transition-colors
                   cursor-pointer tl-hover overflow-hidden"
               >
-                <span className="flex-1 min-w-0 truncate text-sm font-medium text-foreground">
-                  {title}
-                </span>
+                <div className="flex items-baseline gap-2 min-w-0 flex-1">
+                  <span className="text-sm font-medium text-foreground truncate min-w-0">
+                    {title}
+                  </span>
+                  {isRunning && (
+                    <span
+                      className="inline-flex items-center px-1.5 py-0.5 rounded-full flex-shrink-0
+                        bg-warning/10 text-[10px] font-mono text-warning"
+                      style={{ animation: 'rmPulse 1.8s ease-in-out infinite' }}
+                    >
+                      running
+                    </span>
+                  )}
+                </div>
                 <span className="flex items-center gap-1 flex-shrink-0 text-muted-foreground transition-colors whitespace-nowrap">
                   {step.content && isCollapsible && (
                     <span className="text-[10px] font-medium">
@@ -322,8 +335,20 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                     className="flex items-center justify-center mt-3"
                     style={{ height: 20, position: 'relative', zIndex: 1 }}
                   >
-                    {isPondering ? (
-                      <PonderingDot colorClass="warning" />
+                    {isRunning ? (
+                      <span
+                        className="relative flex items-center justify-center"
+                        style={{ width: 20, height: 20 }}
+                      >
+                        <span
+                          className="absolute inset-0 rounded-full bg-warning opacity-0"
+                          style={{ animation: 'tlPondRing 1.6s ease-out infinite' }}
+                        />
+                        <span
+                          className="size-2.5 rounded-full bg-warning relative z-10"
+                          style={{ animation: 'rmPulse 1.4s ease-in-out infinite' }}
+                        />
+                      </span>
                     ) : (
                       <div className="size-2 rounded-full bg-border flex-shrink-0" />
                     )}
@@ -344,11 +369,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
 
                 {/* Right: content */}
                 <div className={`flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-1'}`}>
-                  {isPondering ? (
-                    <span className="text-xs text-warning italic font-medium">
-                      working<span className="tl-dots">...</span>
-                    </span>
-                  ) : isMobile || title.length > 50 ? (
+                  {isMobile || title.length > 50 ? (
                     <Tooltip>
                       <TooltipTrigger asChild>{triggerRow}</TooltipTrigger>
                       <TooltipContent side="top">{title}</TooltipContent>
