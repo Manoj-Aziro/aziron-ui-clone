@@ -727,11 +727,11 @@ body,
   font-style: normal !important;
   font-weight: 400 !important;
   line-height: 1.5;
-  color: rgba(30, 41, 59, 0.75);
+  color: oklch(0.2077 0.0398 265.7549 / 0.75);
 }
 
 .dark .tl-step-code [data-streamdown='code-block-body'] code > span {
-  color: rgba(248, 250, 252, 0.75);
+  color: oklch(0.9842 0.0034 247.8575 / 0.75);
 }
 
 /* Line number pseudo-element — muted-foreground/40, override Streamdown's before:text-[13px] */
@@ -741,11 +741,11 @@ body,
   font-style: normal !important;
   font-weight: 400 !important;
   line-height: 1.5 !important;
-  color: rgba(100, 116, 139, 0.4) !important;
+  color: oklch(0.5544 0.0407 257.4166 / 0.4) !important;
 }
 
 .dark .tl-step-code [data-streamdown='code-block-body'] code > span::before {
-  color: rgba(148, 163, 184, 0.4) !important;
+  color: oklch(0.7609 0.0338 254.0412 / 0.4) !important;
 }
 
 /* Token spans — strip ALL Shiki inline colors so text inherits the uniform line color */
