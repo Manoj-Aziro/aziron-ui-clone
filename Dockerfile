@@ -1,5 +1,5 @@
 # Build stage
-FROM node:20-slim as builder
+FROM node:20-slim AS builder
 
 # Set the working directory
 WORKDIR /app
@@ -22,8 +22,8 @@ FROM nginx:alpine
 # Copy built assets from builder stage
 COPY --from=builder /app/dist /usr/share/nginx/html
 
-# Copy nginx config if you have one (optional)
-# COPY nginx.conf /etc/nginx/nginx.conf
+# Use project-managed nginx vhost configuration.
+COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 
 # Expose port 80
 EXPOSE 80
