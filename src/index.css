@@ -1,5 +1,5 @@
 /* @import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap'); */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@100;200;300;400;500;600;700;800;900&family=IBM+Plex+Sans:wght@100;200;300;400;500;600;700;800;900&family=Archivo:wght@100;200;300;400;500;600;700;800;900&family=Manrope:wght@100;200;300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@100;200;300;400;500;600;700;800;900&family=IBM+Plex+Sans:wght@100;200;300;400;500;600;700;800;900&family=Archivo:wght@100;200;300;400;500;600;700;800;900&family=Manrope:wght@100;200;300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -69,9 +69,10 @@ body,
     --sidebar-ring: oklch(0.5461 0.2152 262.8809);
 
     /*-------------CODEBBOCK----------------*/
-    --code-block-bg: hsl(210 20% 97%);
-    --code-block-foreground: hsl(224 21% 15%);
-    --code-block-border: hsl(214 32% 91%);
+    --code-block-bg: #111827;
+    --code-block-body-bg: #020617;
+    --code-block-foreground: #e2e8f0;
+    --code-block-border: #1f2937;
     --code-inline-bg: hsl(210 20% 95%);
 
     /*-------------OPACITY----------------*/
@@ -173,9 +174,10 @@ body,
     --sidebar-ring: oklch(0.5461 0.2152 262.8809);
 
     /*-------------CODEBBOCK----------------*/
-    --code-block-bg: hsl(225 12% 12%);
-    --code-block-foreground: hsl(210 40% 96%);
-    --code-block-border: hsl(220 14% 20%);
+    --code-block-bg: #111827;
+    --code-block-body-bg: #020617;
+    --code-block-foreground: #e2e8f0;
+    --code-block-border: #1f2937;
     --code-inline-bg: hsl(225 14% 18%);
 
     --opacity-30: oklch(0 0 0 / 0.699999988079071);
@@ -675,8 +677,77 @@ body,
   }
 }
 
-[data-streamdown='code-block-body'] * {
-  font-family: var(--font-mono);
+/* ── Streamdown code blocks in tool-call step content ───────────────────── */
+/* Scoped to .tl-step-code to avoid affecting code blocks in chat messages  */
+
+.tl-step-code [data-streamdown='code-block'] {
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  margin: 0.5rem 0;
+}
+
+/* No header bar — reference shows code lines directly */
+.tl-step-code [data-streamdown='code-block-header'] {
+  display: none;
+}
+
+.tl-step-code [data-streamdown='code-block-body'] {
+  background: var(--muted) !important;
+  padding: 0 !important;
+  overflow-x: auto;
+}
+
+.tl-step-code [data-streamdown='code-block-body'] pre {
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+}
+
+.tl-step-code [data-streamdown='code-block-body'] code {
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+
+/* Each line row — matches reference px-3 py-[3px], uniform foreground/75 */
+.tl-step-code [data-streamdown='code-block-body'] code > span {
+  display: block;
+  padding: 3px 12px !important;
+  font-family: 'Space Mono', monospace !important;
+  font-size: 11px !important;
+  font-style: normal !important;
+  font-weight: 400 !important;
+  line-height: 1.5;
+  color: rgba(30, 41, 59, 0.75);
+}
+
+.dark .tl-step-code [data-streamdown='code-block-body'] code > span {
+  color: rgba(248, 250, 252, 0.75);
+}
+
+/* Line number pseudo-element — muted-foreground/40, override Streamdown's before:text-[13px] */
+.tl-step-code [data-streamdown='code-block-body'] code > span::before {
+  font-family: 'Space Mono', monospace !important;
+  font-size: 11px !important;
+  font-style: normal !important;
+  font-weight: 400 !important;
+  line-height: 1.5 !important;
+  color: rgba(100, 116, 139, 0.4) !important;
+}
+
+.dark .tl-step-code [data-streamdown='code-block-body'] code > span::before {
+  color: rgba(148, 163, 184, 0.4) !important;
+}
+
+/* Token spans — strip ALL Shiki inline colors so text inherits the uniform line color */
+.tl-step-code [data-streamdown='code-block-body'] code > span > span {
+  color: inherit !important;
+  background-color: transparent !important;
+  font-family: 'Space Mono', monospace !important;
+  font-size: 11px !important;
+  font-style: normal !important;
+  font-weight: 400 !important;
 }
 
 @layer base {

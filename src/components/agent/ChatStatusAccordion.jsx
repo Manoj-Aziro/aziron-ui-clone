@@ -1,11 +1,11 @@
 // Libraries
 import PropTypes from 'prop-types';
 import { useState, useEffect, useRef } from 'react';
+import { useTheme } from 'next-themes';
 import { Brain, ChevronDown, ChevronUp, ChevronRight, Wrench } from 'lucide-react';
 import { Streamdown } from 'streamdown';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { code } from '@streamdown/code';
-import { useTheme } from 'next-themes';
 import { useIsMobile } from '@/hooks/use-mobile';
 
 // Local imports
@@ -20,6 +20,7 @@ const TL_KEYFRAMES = `
   @keyframes tlEllipsis { to { width: 1.1em } }
   .tl-dots { display:inline-block; overflow:hidden; width:0; vertical-align:bottom;
              animation:tlEllipsis 1.2s steps(3,end) infinite; white-space:nowrap; }
+  .tl-hover:hover { background-color: rgba(128,128,128,0.08); border-radius: 9999px; }
 `;
 
 /* ── Pondering dot — spinning ✳ with expanding ring ───────────────────────── */
@@ -66,8 +67,8 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
       {/* Header */}
       <button
         onClick={() => setExpanded((v) => !v)}
-        className="flex items-center gap-2 py-2 px-2 mb-1 rounded-md w-full text-left
-          cursor-pointer group hover:bg-muted/50 transition-colors"
+        className="flex items-center gap-2 py-2 px-3 mb-1 rounded-md w-full text-left
+          cursor-pointer tl-hover transition-colors"
       >
         <Brain
           size={16}
@@ -165,11 +166,11 @@ function StepContent({ content, shikiTheme, isCollapsible, onCollapse }) {
 
   return (
     <>
-      <div ref={wrapperRef}>
+      <div ref={wrapperRef} className="tl-step-code">
         <Streamdown
           plugins={{ code }}
           shikiTheme={shikiTheme}
-          className="prose prose-sm max-w-none dark:prose-invert text-[11px]"
+          className="prose prose-sm max-w-none dark:prose-invert text-[13px] leading-relaxed"
         >
           {content}
         </Streamdown>
@@ -199,7 +200,9 @@ StepContent.propTypes = {
 /* ── TOOL_CALL block ──────────────────────────────────────────────────────── */
 function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
   const { resolvedTheme } = useTheme();
-  const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
+  const shikiTheme = resolvedTheme?.includes('dark')
+    ? ['github-dark', 'github-dark']
+    : ['github-light', 'github-light'];
 
   const isMobile = useIsMobile();
   const [userExpanded, setUserExpanded] = useState(null);
@@ -248,8 +251,8 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
       {/* Header */}
       <button
         onClick={() => setExpanded((v) => !v)}
-        className="flex items-center gap-2 py-2 px-2 mb-1 rounded-md w-full text-left
-          cursor-pointer group hover:bg-muted/50 transition-colors"
+        className="flex items-center gap-2 py-2 px-3 mb-1 rounded-md w-full text-left
+          cursor-pointer tl-hover transition-colors"
       >
         <Wrench
           size={16}
@@ -278,8 +281,8 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
               <button
                 onClick={() => toggle(step.id || i)}
                 className="flex items-center gap-2 w-full max-w-full min-w-0 text-left
-                  rounded-md -mx-1.5 px-1.5 py-0.5 transition-colors group
-                  cursor-pointer hover:bg-muted/50 overflow-hidden"
+                  rounded-md -mx-1.5 px-1.5 py-0.5 transition-colors
+                  cursor-pointer tl-hover overflow-hidden"
               >
                 <span className="flex-1 min-w-0 truncate text-sm font-medium text-foreground">
                   {title}
@@ -315,7 +318,11 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                     className="flex items-center justify-center mt-3"
                     style={{ height: 20, position: 'relative', zIndex: 1 }}
                   >
-                    <div className="size-2 rounded-full bg-border flex-shrink-0" />
+                    {isOpen ? (
+                      <div className="size-2.5 rounded-full bg-primary flex-shrink-0 ring-[3px] ring-primary/20" />
+                    ) : (
+                      <div className="size-2 rounded-full bg-muted-foreground/40 flex-shrink-0" />
+                    )}
                   </div>
                   {!isLast && (
                     <div
