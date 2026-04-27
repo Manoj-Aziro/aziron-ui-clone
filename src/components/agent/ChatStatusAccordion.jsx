@@ -24,15 +24,15 @@ const TL_KEYFRAMES = `
 `;
 
 /* ── Pondering dot — spinning ✳ with expanding ring ───────────────────────── */
-function PonderingDot() {
+function PonderingDot({ colorClass = 'primary' }) {
   return (
     <span className="relative flex items-center justify-center" style={{ width: 20, height: 20 }}>
       <span
-        className="absolute inset-0 rounded-full bg-primary opacity-0"
+        className={`absolute inset-0 rounded-full bg-${colorClass} opacity-0`}
         style={{ animation: 'tlPondRing 1.6s ease-out infinite' }}
       />
       <span
-        className="text-[15px] leading-none text-primary flex-shrink-0 relative z-10"
+        className={`text-[15px] leading-none text-${colorClass} flex-shrink-0 relative z-10`}
         style={{ animation: 'tlSpin 2.4s linear infinite', display: 'inline-block' }}
       >
         ✳
@@ -212,13 +212,16 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
   const rowRefs = useRef({});
   const pendingScrollRef = useRef(null);
 
+  // Build rows with pondering sentinel when streaming
+  const rows = isStreaming ? [...steps, { id: '__pondering__', kind: 'pondering' }] : steps;
+
   // Stagger entrance — identical cadence to ReasoningBlock
   const [visibleCount, setVisibleCount] = useState(0);
   useEffect(() => {
-    if (visibleCount >= steps.length) return;
+    if (visibleCount >= rows.length) return;
     const t = setTimeout(() => setVisibleCount((v) => v + 1), visibleCount === 0 ? 150 : 300);
     return () => clearTimeout(t);
-  }, [visibleCount, steps.length]);
+  }, [visibleCount, rows.length]);
 
   const toggle = (id) =>
     setOpenIds((prev) => {
@@ -270,9 +273,10 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
       {/* Timeline rows */}
       {expanded && (
         <div className="relative flex flex-col pl-2">
-          {steps.slice(0, visibleCount).map((step, i) => {
-            const isOpen = openIds.has(step.id || i);
-            const isLast = i === Math.min(visibleCount, steps.length) - 1;
+          {rows.slice(0, visibleCount).map((step, i) => {
+            const isPondering = step.kind === 'pondering';
+            const isOpen = !isPondering && openIds.has(step.id || i);
+            const isLast = i === Math.min(visibleCount, rows.length) - 1;
             const title = step.title || `Step ${i + 1}`;
             const lineCount = step.content ? step.content.split('\n').length : 0;
             const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
@@ -318,10 +322,10 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                     className="flex items-center justify-center mt-3"
                     style={{ height: 20, position: 'relative', zIndex: 1 }}
                   >
-                    {isOpen ? (
-                      <div className="size-2.5 rounded-full bg-primary flex-shrink-0 ring-[3px] ring-primary/20" />
+                    {isPondering ? (
+                      <PonderingDot colorClass="warning" />
                     ) : (
-                      <div className="size-2 rounded-full bg-muted-foreground/40 flex-shrink-0" />
+                      <div className="size-2 rounded-full bg-border flex-shrink-0" />
                     )}
                   </div>
                   {!isLast && (
@@ -340,7 +344,11 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
 
                 {/* Right: content */}
                 <div className={`flex-1 min-w-0 pt-2.5 ${!isLast ? 'pb-5' : 'pb-1'}`}>
-                  {isMobile || title.length > 50 ? (
+                  {isPondering ? (
+                    <span className="text-xs text-warning italic font-medium">
+                      working<span className="tl-dots">...</span>
+                    </span>
+                  ) : isMobile || title.length > 50 ? (
                     <Tooltip>
                       <TooltipTrigger asChild>{triggerRow}</TooltipTrigger>
                       <TooltipContent side="top">{title}</TooltipContent>
