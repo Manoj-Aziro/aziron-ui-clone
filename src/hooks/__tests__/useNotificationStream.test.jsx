@@ -1,14 +1,13 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { dispatchMock, useSSEMock, getValidAccessTokenMock } = vi.hoisted(() => ({
+const { authFetchMock, dispatchMock, useSSEMock } = vi.hoisted(() => ({
+  authFetchMock: vi.fn(),
   dispatchMock: vi.fn(),
   useSSEMock: vi.fn(() => ({ data: null, error: null, isConnected: false })),
-  getValidAccessTokenMock: vi.fn(),
 }));
 
 vi.mock('@/hooks/use-auth', () => ({
-  useAuthToken: () => 'stale-access-token',
   useIsAuthenticated: () => true,
 }));
 
@@ -21,7 +20,7 @@ vi.mock('@/hooks/useSSE', () => ({
 }));
 
 vi.mock('@/lib/apiClient', () => ({
-  getValidAccessToken: getValidAccessTokenMock,
+  authFetch: authFetchMock,
 }));
 
 vi.mock('@/lib/backendUrl', () => ({
@@ -48,21 +47,19 @@ describe('useNotificationStream', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useSSEMock.mockReturnValue({ data: null, error: null, isConnected: false });
-    getValidAccessTokenMock.mockResolvedValue('fresh-access-token');
   });
 
-  it('uses a refreshed access token when building the SSE stream URL', async () => {
+  it('uses authenticated fetch transport without embedding the auth token in the URL', async () => {
     renderHook(() => useNotificationStream());
 
     await waitFor(() => {
-      expect(getValidAccessTokenMock).toHaveBeenCalledTimes(1);
       expect(useSSEMock).toHaveBeenLastCalledWith(
-        'http://example.test/api/v1/notifications/stream?token=fresh-access-token'
+        'http://example.test/api/v1/notifications/stream',
+        expect.objectContaining({
+          transport: 'fetch',
+          fetchImpl: authFetchMock,
+        })
       );
     });
-
-    expect(useSSEMock).not.toHaveBeenLastCalledWith(
-      'http://example.test/api/v1/notifications/stream?token=stale-access-token'
-    );
   });
 });
