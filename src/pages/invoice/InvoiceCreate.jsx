@@ -394,7 +394,7 @@ export default function InvoiceCreate() {
             {t('create.backToList')}
           </Button>
         </div>
-        <h1 className="text-3xl font-semibold text-foreground">{t('create.title')}</h1>
+        <h1 className="text-3xl font-semibold text-foreground" data-testid="create-invoice-heading">{t('create.title')}</h1>
         <p className="text-muted-foreground">{t('create.subtitle')}</p>
       </header>
 
@@ -440,7 +440,7 @@ export default function InvoiceCreate() {
               {/* Step 1: Basic Information */}
               {currentStep === 1 && (
                 <div className="space-y-4">
-                  <h2 className="text-xl font-semibold">{t('create.steps.basicInfo.title')}</h2>
+                  <h2 data-testid="invoice-step-title" className="text-xl font-semibold">{t('create.steps.basicInfo.title')}</h2>
 
                   <FormField
                     control={form.control}

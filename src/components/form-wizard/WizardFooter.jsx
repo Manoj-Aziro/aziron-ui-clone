@@ -26,6 +26,7 @@ export function WizardFooter({
       <div className="mx-auto flex max-w-5xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-row justify-between flex-1 gap-2">
           <Button
+            data-testid="wizard-cancel"
             onClick={() => {
               dispatch(clearToolsCat());
               navigate(new URLSearchParams(loc.search).get('back'));
@@ -39,6 +40,7 @@ export function WizardFooter({
           <div className="flex flex-row gap-2">
             {!isFirstStep && (
               <Button
+                data-testid="wizard-back"
                 type="button"
                 variant="outline"
                 onClick={onBack}
@@ -50,7 +52,13 @@ export function WizardFooter({
               </Button>
             )}
 
-            <Button type="button" onClick={onNext} disabled={isNextDisabled} className="gap-2">
+            <Button
+              data-testid="wizard-next"
+              type="button"
+              onClick={onNext}
+              disabled={isNextDisabled}
+              className="gap-2"
+            >
               <span>{isFinalStep ? finalButtonLabel : t('next')}</span>
               <span>{!isFinalStep ? <ChevronRight className="h-4 w-4" /> : null}</span>
             </Button>

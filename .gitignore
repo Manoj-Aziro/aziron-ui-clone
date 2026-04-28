@@ -57,3 +57,13 @@ Thumbs.db
 
 temps/
 dev-dist/*
+
+# Playwright
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+/e2e/.auth/
+
+# Playwright MCP output (screenshots, snapshots, console logs from MCP sessions)
+/.playwright-mcp/

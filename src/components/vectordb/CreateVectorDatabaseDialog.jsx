@@ -231,7 +231,7 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
 
   return (
     <Dialog open={open} onOpenChange={handleDialogOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg" data-testid="create-db-dialog">
         <DialogHeader>
           <DialogTitle>Create Database</DialogTitle>
           <DialogDescription>
@@ -292,6 +292,7 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
         </div>
         <DialogFooter>
           <Button
+            data-testid="create-db-cancel"
             type="button"
             variant="secondary"
             onClick={() => handleDialogOpenChange(false)}
@@ -299,7 +300,12 @@ export function CreateVectorDatabaseDialog({ open, onOpenChange, onDatabaseCreat
           >
             Cancel
           </Button>
-          <Button type="button" onClick={handleCreateDatabase} disabled={isCreating}>
+          <Button
+            data-testid="create-db-submit"
+            type="button"
+            onClick={handleCreateDatabase}
+            disabled={isCreating}
+          >
             {isCreating ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

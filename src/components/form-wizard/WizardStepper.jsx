@@ -37,6 +37,7 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
               <Fragment key={step.id}>
                 <div className="flex flex-1 flex-col items-center text-center">
                   <span
+                    data-testid={status === 'current' ? 'wizard-current-step-title' : undefined}
                     className={cn(
                       'text-sm font-medium mb-2',
                       status === 'complete' || status === 'current'
@@ -80,7 +81,7 @@ export function WizardStepper({ steps, currentStepIndex, title }) {
         </div>
 
         <div className="flex flex-col gap-3 md:hidden">
-          <p className="text-sm font-semibold text-primary">
+          <p data-testid="wizard-current-step-title-mobile" className="text-sm font-semibold text-primary">
             {currentStep.titleKey ? t(currentStep.titleKey) : currentStep.title}
           </p>
           <div className="flex items-center justify-between gap-2">

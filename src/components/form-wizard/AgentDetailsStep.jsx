@@ -451,7 +451,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
           )}
         </div>
 
-        <div className="border-t border-border pt-6 mt-6">
+        <div className="border-t border-border pt-6 mt-6" data-testid="advanced-config-section">
           <h3 className="text-sm font-semibold mb-4">{t('advancedConfigTitle')}</h3>
           <div className="space-y-4">
             <div className="flex flex-col gap-4 md:flex-row md:gap-4">
@@ -541,6 +541,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                   <FormDescription>{t('quickPromptsHint')}</FormDescription>
                 </div>
                 <Button
+                  data-testid="add-quick-prompt-button"
                   type="button"
                   variant="outline"
                   size="sm"
@@ -565,14 +566,18 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
               </div>
 
               {(form.getValues('quickPrompts') || []).length > 0 && (
-                <div className="border rounded-lg pb-6 pt-2 space-y-4">
+                <div
+                  data-testid="quick-prompts-list"
+                  className="border rounded-lg pb-6 pt-2 space-y-4"
+                >
                   {(form.getValues('quickPrompts') || []).map((item, index) => (
-                    <div key={index} className="px-3">
+                    <div key={index} data-testid={`quick-prompt-row-${index}`} className="px-3">
                       <div className="flex flex-row md:flex-row items-start gap-4 relative">
                         {/* <div className="contents md:flex md:w-[85%] md:flex-row md:gap-2"> */}
                         <div className="md:contents flex w-full flex-col gap-2 md:flex-row md:w-[90%] md:gap-2">
                           <div className="w-full md:w-40 relative">
                             <Input
+                              data-testid={`quick-prompt-label-${index}`}
                               placeholder={t('quickPromptsLabelPlaceholder')}
                               value={item.label}
                               onChange={(e) => {
@@ -612,6 +617,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                           </div>
                           <div className="flex-1 w-full relative">
                             <Input
+                              data-testid={`quick-prompt-prompt-${index}`}
                               placeholder={t('quickPromptsPromptPlaceholder')}
                               value={item.prompt}
                               onChange={(e) => {
@@ -651,6 +657,7 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                           </div>
                         </div>
                         <Button
+                          data-testid={`quick-prompt-delete-${index}`}
                           type="button"
                           variant="ghost"
                           size="sm"

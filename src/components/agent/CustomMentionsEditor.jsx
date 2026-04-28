@@ -581,6 +581,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
     mentionTriggers,
     menuHeader = 'List',
     onVaultCreated,
+    testId,
   },
   ref
 ) {
@@ -824,6 +825,7 @@ export const CustomMentionsEditor = forwardRef(function CustomMentionsEditor(
                 aria-disabled={disabled}
                 contentEditable={!disabled}
                 tabIndex={disabled ? -1 : 0}
+                data-testid={testId}
               />
             }
             placeholder={

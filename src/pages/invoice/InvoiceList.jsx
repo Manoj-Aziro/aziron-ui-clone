@@ -517,7 +517,7 @@ export default function InvoiceList() {
               <Upload className="h-4 w-4 mr-2" />
               {t('list.actions.bulkUpload')}
             </Button>
-            <Button variant="outline" onClick={() => navigate('/invoices/create')}>
+            <Button variant="outline" onClick={() => navigate('/invoices/create')} data-testid="create-invoice-button">
               <Plus className="h-4 w-4 mr-2" />
               {t('list.actions.createInvoice')}
             </Button>
