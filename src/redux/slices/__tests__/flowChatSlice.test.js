@@ -245,6 +245,61 @@ describe('flowChatSlice reducers', () => {
     expect(state.chats['flow-4'].messages.length).toBe(messageCount);
   });
 
+  it('renders execution conversation user prompts as user messages', () => {
+    let state = flowChatReducer(undefined, { type: '@@INIT' });
+
+    state = flowChatReducer(
+      state,
+      addExecutionConversationMessage({
+        agentId: 'flow-4b',
+        message: {
+          id: 'user-prompt-1',
+          message: 'Please continue with the deployment',
+          event_type: 'user_prompt',
+          execution_id: 'exec-4b',
+          node_id: 'node-input',
+          metadata: {
+            role: 'user',
+            message_type: 'user_prompt',
+            is_user_prompt: true,
+          },
+          created_at: '2026-04-24T10:00:00Z',
+        },
+      })
+    );
+
+    const storedMessage = state.chats['flow-4b'].messages[0];
+    expect(storedMessage).toMatchObject({
+      id: 'user-prompt-1',
+      sender: 'user',
+      role: 'user',
+      data: 'Please continue with the deployment',
+      model: 'flow',
+    });
+
+    state = flowChatReducer(
+      state,
+      addExecutionConversationMessage({
+        agentId: 'flow-4b',
+        message: {
+          id: 'user-prompt-1',
+          message: 'Please continue with the deployment',
+          event_type: 'user_prompt',
+          execution_id: 'exec-4b',
+          node_id: 'node-input',
+          metadata: {
+            role: 'user',
+            message_type: 'user_prompt',
+            is_user_prompt: true,
+          },
+          created_at: '2026-04-24T10:00:00Z',
+        },
+      })
+    );
+
+    expect(state.chats['flow-4b'].messages).toHaveLength(1);
+  });
+
   it('captures stream and notification message branches', () => {
     let state = flowChatReducer(undefined, { type: '@@INIT' });
 

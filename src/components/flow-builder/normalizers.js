@@ -3,6 +3,8 @@
  * Extracted from FlowBuilder.jsx to keep the component focused on rendering.
  */
 
+import { isExecutionConversationUserPrompt } from '@/utils/flow-util';
+
 export const normalizeFlowVersionOptions = (payload) => {
   const formatVersionTimestamp = (timestampValue) => {
     if (!timestampValue) {
@@ -692,23 +694,36 @@ export const inferNodeStatusFromConversationEvent = (eventType, flowStatus) => {
 };
 
 export const buildChatMessagesFromExecutionConversation = (messages) =>
-  (Array.isArray(messages) ? messages : []).map((entry, index) => ({
-    id: entry.id || `execution-chat-${index + 1}`,
-    sender: 'agent',
-    data: entry.message?.trim() ? entry.message : `Event: ${entry.eventType || 'update'}`,
-    model: 'flow-history',
-    error: false,
-    metadata: {
-      ...entry.metadata,
-      eventType: entry.eventType || undefined,
-      nodeId: entry.nodeId || undefined,
-      nodeName: entry.nodeName || undefined,
-      priority: entry.priority || undefined,
-      timestamp: entry.createdAt || undefined,
-      executionId: entry.executionId || undefined,
-      flowId: entry.flowId || undefined,
-    },
-  }));
+  (Array.isArray(messages) ? messages : []).map((entry, index) => {
+    const isUserPrompt = isExecutionConversationUserPrompt(entry);
+
+    if (import.meta.NODE_ENV === 'development') {
+      console.debug('[Flow Conversation]', {
+        id: entry?.id,
+        eventType: entry?.eventType || entry?.event_type,
+        detectedAs: isUserPrompt ? 'user' : 'agent',
+      });
+    }
+
+    return {
+      id: entry.id || `execution-chat-${index + 1}`,
+      sender: isUserPrompt ? 'user' : 'agent',
+      role: isUserPrompt ? 'user' : 'assistant',
+      data: entry.message?.trim() ? entry.message : `Event: ${entry.eventType || 'update'}`,
+      model: 'flow-history',
+      error: false,
+      metadata: {
+        ...entry.metadata,
+        eventType: entry.eventType || undefined,
+        nodeId: entry.nodeId || undefined,
+        nodeName: entry.nodeName || undefined,
+        priority: entry.priority || undefined,
+        timestamp: entry.createdAt || undefined,
+        executionId: entry.executionId || undefined,
+        flowId: entry.flowId || undefined,
+      },
+    };
+  });
 
 export const buildFlowEventsFromExecutionConversation = (messages, { executionId, flowStatus }) =>
   (Array.isArray(messages) ? messages : []).map((entry, index) => ({

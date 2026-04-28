@@ -1,7 +1,11 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { joinBackendUrl } from '@/lib/backendUrl';
-import { mapFlowNodeStatusFromEventType, resolveCurrentFlowNode } from '@/utils/flow-util';
+import {
+  isExecutionConversationUserPrompt,
+  mapFlowNodeStatusFromEventType,
+  resolveCurrentFlowNode,
+} from '@/utils/flow-util';
 
 import { fileRegistry } from './chat/fileRegistry';
 import { sendFlowMessage } from '../thunks/flowChatThunk';
@@ -767,6 +771,8 @@ const flowChatSlice = createSlice({
       const executionMessageTimestamp = toIsoTimestamp(message?.created_at || message?.createdAt);
       const messageNodeId = String(message?.node_id || message?.nodeId || '').trim();
       const messageExecutionId = String(message?.execution_id || message?.executionId || '').trim();
+      const sender = isExecutionConversationUserPrompt(message) ? 'user' : 'agent';
+      const role = sender === 'user' ? 'user' : 'assistant';
 
       const alreadyExists = flowState.messages.some((existingMessage) => {
         const metadata = existingMessage?.metadata || {};
@@ -775,7 +781,7 @@ const flowChatSlice = createSlice({
         }
 
         return (
-          existingMessage.sender === 'agent' &&
+          existingMessage.sender === sender &&
           String(existingMessage.data || '').trim() === messageContent &&
           String(metadata.executionId || '').trim() === messageExecutionId &&
           String(metadata.nodeId || '').trim() === messageNodeId &&
@@ -786,11 +792,13 @@ const flowChatSlice = createSlice({
       if (!alreadyExists) {
         flowState.messages.push({
           id: executionMessageId || generateId(),
-          sender: 'agent',
+          sender,
+          role,
           data: messageContent,
           model: 'flow',
           error: false,
           metadata: {
+            ...(message?.metadata && typeof message.metadata === 'object' ? message.metadata : {}),
             eventType: message?.event_type || message?.eventType || 'message',
             executionId: messageExecutionId || null,
             nodeId: messageNodeId || null,
