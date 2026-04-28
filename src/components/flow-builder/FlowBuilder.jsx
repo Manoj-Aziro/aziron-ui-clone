@@ -731,16 +731,28 @@ function FlowBuilderCanvas({
                 nodeStrokeWidth={1}
                 maskColor={isDarkFlowTheme ? 'rgba(10, 14, 28, 0.74)' : 'rgba(255, 255, 255, 0.82)'}
               />
-              <Controls className="flow-builder__controls" position="bottom-left">
+              <Controls
+                className="flow-builder__controls flex items-center gap-1"
+                position="bottom-left"
+              >
                 <button
                   type="button"
+                  className={cn(
+                    isExecutionHistoryOpen &&
+                      executionDockView === 'history' &&
+                      'flow-builder__controls-button--active'
+                  )}
                   onClick={() => {
+                    if (isExecutionHistoryOpen && executionDockView === 'history') {
+                      setIsExecutionHistoryOpen(false);
+                      return;
+                    }
                     setExecutionDockView('history');
                     setIsExecutionHistoryOpen(true);
                   }}
                   aria-label="Show execution history"
                 >
-                  <History className="h-7 w-6 p-1 mx-auto" />
+                  <History className="h-6 w-6 p-1 mx-auto" />
                 </button>
               </Controls>
             </ReactFlow>

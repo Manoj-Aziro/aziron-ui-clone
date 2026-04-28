@@ -826,6 +826,10 @@
   outline: 2px solid var(--flow-accent);
   outline-offset: 2px;
 }
+.flow-builder__controls {
+  flex-direction: row !important;
+  box-shadow: none !important;
+}
 
 .flow-builder__controls button {
   background: var(--flow-surface);
@@ -838,6 +842,11 @@
 
 .flow-builder__controls button:hover {
   background: var(--flow-surface-muted);
+}
+
+.flow-builder__controls button.flow-builder__controls-button--active {
+  background: var(--flow-surface-muted);
+  border-color: color-mix(in srgb, var(--flow-accent) 45%, var(--flow-border-color));
 }
 
 .flow-builder__minimap {
