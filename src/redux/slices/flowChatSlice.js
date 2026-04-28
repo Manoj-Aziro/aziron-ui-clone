@@ -1,7 +1,11 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { joinBackendUrl } from '@/lib/backendUrl';
-import { mapFlowNodeStatusFromEventType, resolveCurrentFlowNode } from '@/utils/flow-util';
+import {
+  isExecutionConversationUserPrompt,
+  mapFlowNodeStatusFromEventType,
+  resolveCurrentFlowNode,
+} from '@/utils/flow-util';
 
 import { fileRegistry } from './chat/fileRegistry';
 import { sendFlowMessage } from '../thunks/flowChatThunk';
@@ -187,26 +191,6 @@ const shouldIgnoreExecutionConversationMessage = (flowExecution, executionMessag
   return (
     toEpoch(executionMessage?.created_at || executionMessage?.createdAt) <=
     toEpoch(resolvedApproval.resolvedAt)
-  );
-};
-
-const isExecutionConversationUserPrompt = (message) => {
-  const metadata = message?.metadata && typeof message.metadata === 'object' ? message.metadata : {};
-  const eventType = String(message?.event_type || message?.eventType || '')
-    .trim()
-    .toLowerCase();
-  const metadataRole = String(metadata.role || '')
-    .trim()
-    .toLowerCase();
-  const messageType = String(metadata.message_type || metadata.messageType || '')
-    .trim()
-    .toLowerCase();
-
-  return (
-    eventType === 'user_prompt' ||
-    metadataRole === 'user' ||
-    messageType === 'user_prompt' ||
-    metadata.is_user_prompt === true
   );
 };
 

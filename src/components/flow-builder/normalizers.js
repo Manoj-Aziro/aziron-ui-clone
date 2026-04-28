@@ -3,6 +3,8 @@
  * Extracted from FlowBuilder.jsx to keep the component focused on rendering.
  */
 
+import { isExecutionConversationUserPrompt } from '@/utils/flow-util';
+
 export const normalizeFlowVersionOptions = (payload) => {
   const formatVersionTimestamp = (timestampValue) => {
     if (!timestampValue) {
@@ -649,29 +651,17 @@ export const inferNodeStatusFromConversationEvent = (eventType, flowStatus) => {
   return 'Completed';
 };
 
-const isExecutionConversationUserPrompt = (entry) => {
-  const metadata = entry?.metadata && typeof entry.metadata === 'object' ? entry.metadata : {};
-  const eventType = String(entry?.eventType || entry?.event_type || '')
-    .trim()
-    .toLowerCase();
-  const metadataRole = String(metadata.role || '')
-    .trim()
-    .toLowerCase();
-  const messageType = String(metadata.message_type || metadata.messageType || '')
-    .trim()
-    .toLowerCase();
-
-  return (
-    eventType === 'user_prompt' ||
-    metadataRole === 'user' ||
-    messageType === 'user_prompt' ||
-    metadata.is_user_prompt === true
-  );
-};
-
 export const buildChatMessagesFromExecutionConversation = (messages) =>
   (Array.isArray(messages) ? messages : []).map((entry, index) => {
     const isUserPrompt = isExecutionConversationUserPrompt(entry);
+
+    if (import.meta.NODE_ENV === 'development') {
+      console.debug('[Flow Conversation]', {
+        id: entry?.id,
+        eventType: entry?.eventType || entry?.event_type,
+        detectedAs: isUserPrompt ? 'user' : 'agent',
+      });
+    }
 
     return {
       id: entry.id || `execution-chat-${index + 1}`,
