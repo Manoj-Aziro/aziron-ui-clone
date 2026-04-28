@@ -44,7 +44,9 @@ function PonderingDot({ colorClass = 'primary' }) {
 /* ── REASONING block ──────────────────────────────────────────────────────── */
 function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
   const [userExpanded, setUserExpanded] = useState(null);
-  const expanded = userExpanded ?? defaultOpen ?? false;
+  // Default to expanded while streaming, but respect user interaction
+  const expanded =
+    userExpanded !== null ? userExpanded : isStreaming ? true : (defaultOpen ?? false);
   const setExpanded = (val) => setUserExpanded(typeof val === 'function' ? val(expanded) : val);
 
   // Build rows: thinking steps + pondering sentinel when streaming
@@ -206,9 +208,24 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
 
   const isMobile = useIsMobile();
   const [userExpanded, setUserExpanded] = useState(null);
-  const expanded = userExpanded ?? defaultOpen ?? false;
+  // Default to expanded while streaming, but respect user interaction
+  const expanded =
+    userExpanded !== null ? userExpanded : isStreaming ? true : (defaultOpen ?? false);
   const setExpanded = (val) => setUserExpanded(typeof val === 'function' ? val(expanded) : val);
-  const [openIds, setOpenIds] = useState(() => new Set());
+  const [userOpenIds, setUserOpenIds] = useState(() => new Set());
+  const [hasUserInteracted, setHasUserInteracted] = useState(false);
+
+  // Compute openIds: default to last step open while streaming, but respect user interactions
+  const openIds = (() => {
+    if (hasUserInteracted) {
+      return userOpenIds;
+    }
+    if (isStreaming && steps.length > 0) {
+      const lastStepId = steps[steps.length - 1].id || steps.length - 1;
+      return new Set([lastStepId]);
+    }
+    return new Set(); // Collapse all after streaming if no user interaction
+  })();
   const rowRefs = useRef({});
   const pendingScrollRef = useRef(null);
 
@@ -223,17 +240,20 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
   // Count completed steps (those with content)
   const doneCount = steps.filter((step) => step.content).length;
 
-  const toggle = (id) =>
-    setOpenIds((prev) => {
+  const toggle = (id) => {
+    setHasUserInteracted(true);
+    setUserOpenIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
+  };
 
   const collapse = (id) => {
+    setHasUserInteracted(true);
     pendingScrollRef.current = id;
-    setOpenIds((prev) => {
+    setUserOpenIds((prev) => {
       const next = new Set(prev);
       next.delete(id);
       return next;
