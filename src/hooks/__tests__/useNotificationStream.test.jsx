@@ -33,6 +33,10 @@ vi.mock('@/services/notificationApiService', () => ({
   getNotificationStreamUrl: () => '/api/v1/notifications/stream',
 }));
 
+vi.mock('@/config/featureFlags', () => ({
+  isNotificationSystemEnabled: true,
+}));
+
 vi.mock('@/redux/slices/notificationSlice', () => ({
   fetchUnreadCount: () => ({ type: 'notifications/fetchUnreadCount' }),
   setSseConnected: (connected) => ({ type: 'notifications/setSseConnected', payload: connected }),
