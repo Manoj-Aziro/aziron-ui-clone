@@ -220,7 +220,8 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
     return () => clearTimeout(t);
   }, [visibleCount, steps.length]);
 
-  const doneCount = isStreaming ? Math.max(0, steps.length - 1) : steps.length;
+  // Count completed steps (those with content)
+  const doneCount = steps.filter((step) => step.content).length;
 
   const toggle = (id) =>
     setOpenIds((prev) => {
@@ -264,8 +265,12 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
         <span className="text-base font-medium text-foreground">
           Tool Execution{isStreaming && <span className="tl-dots text-muted-foreground">...</span>}
         </span>
-        <span className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-full bg-warning/10 text-[10px] font-mono text-warning tabular-nums">
-          {doneCount}/{steps.length}
+        <span className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-full bg-warning/10 text-[10px] font-mono tabular-nums">
+          <span className="text-warning">{doneCount}</span>
+          <span className="text-warning">/</span>
+          <span className="text-warning" id="tool-steps-length">
+            {steps.length}
+          </span>
         </span>
         <span className="text-muted-foreground transition-colors">
           {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
@@ -276,9 +281,12 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
       {expanded && (
         <div className="relative flex flex-col pl-2">
           {steps.slice(0, visibleCount).map((step, i) => {
-            const isRunning = isStreaming && i === steps.length - 1;
+            console.log('step', step);
+
             const isOpen = openIds.has(step.id || i);
             const isLast = i === Math.min(visibleCount, steps.length) - 1;
+            // Show pondering effect only on the last step when streaming
+            const isRunning = isStreaming && isLast;
             const title = step.title || `Step ${i + 1}`;
             const lineCount = step.content ? step.content.split('\n').length : 0;
             const isCollapsible = lineCount > JSON_LINE_THRESHOLD + 2;
@@ -294,15 +302,6 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                   <span className="text-sm font-medium text-foreground truncate min-w-0">
                     {title}
                   </span>
-                  {isRunning && (
-                    <span
-                      className="inline-flex items-center px-1.5 py-0.5 rounded-full flex-shrink-0
-                        bg-warning/10 text-[10px] font-mono text-warning"
-                      style={{ animation: 'rmPulse 1.8s ease-in-out infinite' }}
-                    >
-                      running
-                    </span>
-                  )}
                 </div>
                 <span className="flex items-center gap-1 flex-shrink-0 text-muted-foreground transition-colors whitespace-nowrap">
                   {step.content && isCollapsible && (
@@ -349,6 +348,8 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                           style={{ animation: 'rmPulse 1.4s ease-in-out infinite' }}
                         />
                       </span>
+                    ) : isOpen ? (
+                      <div className="size-2.5 rounded-full bg-warning flex-shrink-0 ring-[3px] ring-[#f59e0b]/30" />
                     ) : (
                       <div className="size-2 rounded-full bg-border flex-shrink-0" />
                     )}
@@ -415,8 +416,9 @@ ChatStatusAccordion.propTypes = {
   steps: PropTypes.arrayOf(
     PropTypes.shape({
       id: PropTypes.string,
-      content: PropTypes.string.isRequired,
+      content: PropTypes.string,
       title: PropTypes.string,
+      eventType: PropTypes.oneOf(['tool_execution_start', 'tool_execution_complete']),
     })
   ).isRequired,
   eventType: PropTypes.oneOf(['REASONING', 'TOOL_CALL']),
