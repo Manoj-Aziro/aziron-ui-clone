@@ -1012,7 +1012,7 @@ function FlowCard({ flow, handleOpenFlow }) {
             Start node: <span className="text-foreground">{startNodeLabel}</span>
           </span>
           <span className="truncate text-xs font-medium text-muted-foreground">
-            {flow.nodes?.length || 0} steps • Updated {updatedLabel}
+            {flow.step_count ?? flow.nodes?.length ?? 0} steps • Updated {updatedLabel}
           </span>
         </CardFooter>
       </div>
