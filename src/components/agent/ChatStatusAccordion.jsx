@@ -212,13 +212,15 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
   const expanded =
     userExpanded !== null ? userExpanded : isStreaming ? true : (defaultOpen ?? false);
   const setExpanded = (val) => setUserExpanded(typeof val === 'function' ? val(expanded) : val);
-  const [userOpenIds, setUserOpenIds] = useState(() => new Set());
-  const [hasUserInteracted, setHasUserInteracted] = useState(false);
+  const [openState, setOpenState] = useState(() => ({
+    userOpenIds: new Set(),
+    hasUserInteracted: false,
+  }));
 
   // Compute openIds: default to last step open while streaming, but respect user interactions
   const openIds = (() => {
-    if (hasUserInteracted) {
-      return userOpenIds;
+    if (openState.hasUserInteracted) {
+      return openState.userOpenIds;
     }
     if (isStreaming && steps.length > 0) {
       const lastStepId = steps[steps.length - 1].id || steps.length - 1;
@@ -241,22 +243,21 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
   const doneCount = steps.filter((step) => step.content).length;
 
   const toggle = (id) => {
-    setHasUserInteracted(true);
-    setUserOpenIds((prev) => {
-      const next = new Set(prev);
+    setOpenState((prev) => {
+      const next = new Set(prev.userOpenIds);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      return next;
+      return { userOpenIds: next, hasUserInteracted: true };
     });
   };
 
   const collapse = (id) => {
-    setHasUserInteracted(true);
+    console.log('collapse id', id);
     pendingScrollRef.current = id;
-    setUserOpenIds((prev) => {
-      const next = new Set(prev);
+    setOpenState((prev) => {
+      const next = new Set(prev.userOpenIds);
       next.delete(id);
-      return next;
+      return { userOpenIds: next, hasUserInteracted: true };
     });
   };
 
@@ -301,8 +302,6 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
       {expanded && (
         <div className="relative flex flex-col pl-2">
           {steps.slice(0, visibleCount).map((step, i) => {
-            console.log('step', step);
-
             const isOpen = openIds.has(step.id || i);
             const isLast = i === Math.min(visibleCount, steps.length) - 1;
             // Show pondering effect only on the last step when streaming

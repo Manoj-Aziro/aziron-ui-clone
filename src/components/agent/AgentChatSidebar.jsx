@@ -168,14 +168,12 @@ function groupImportantEvents(messages) {
     }
     eventGroupsByMessage[currentUserMessageIndex][eventType].push(msg);
   }
-  console.log('result', result);
 
   // Create grouped event objects and insert them after their associated user message
   const finalResult = [];
   for (let i = 0; i < result.length; i++) {
     const currentMsg = result[i];
 
-    console.log('currentMsg', currentMsg);
     // Extract original index and remove it from the message
     const { originalIndex, ...msgWithoutIndex } = currentMsg;
     const messageIndex = originalIndex;
@@ -202,7 +200,6 @@ function groupImportantEvents(messages) {
       // Then add tool execution events (if any)
       if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL]) {
         const toolEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL];
-        console.log('toolEvents', toolEvents);
 
         // Group consecutive tool events by tool_name
         const groupedByToolName = [];
