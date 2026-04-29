@@ -18,7 +18,7 @@ const LOCAL_WORKERS = 4;
 
 export default defineConfig({
   testDir: './e2e',
-  fullyParallel: true,         // all 212 tests run in parallel, not file-by-file
+  fullyParallel: true, // all 212 tests run in parallel, not file-by-file
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : LOCAL_WORKERS,
@@ -28,9 +28,9 @@ export default defineConfig({
 
   use: {
     baseURL: 'http://localhost:3000',
-    trace: 'off',              // retries:0 → trace would never fire anyway
+    trace: process.env.CI ? 'on-first-retry' : 'off', // retries:0 → trace would never fire anyway
     screenshot: 'only-on-failure',
-    video: 'off',              // saves ~50 MB/test and removes encoding overhead
+    video: 'off', // saves ~50 MB/test and removes encoding overhead
     actionTimeout: 15000,
   },
 
@@ -61,7 +61,7 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: 'npm run dev',    // switch to 'npm run preview' after `npm run build` for faster serving
+    command: 'npm run dev', // switch to 'npm run preview' after `npm run build` for faster serving
     url: 'http://localhost:3000',
     reuseExistingServer: true, // reuse the already-running Vite server
   },
