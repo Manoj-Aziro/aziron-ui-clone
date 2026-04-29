@@ -1,10 +1,11 @@
 // @ts-check
 import { test as setup, expect } from '@playwright/test';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import { existsSync, readFileSync } from 'fs';
 
-const AUTH_FILE = path.join(import.meta.dirname, '.auth/user.json');
+const AUTH_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '.auth/user.json');
 
 /**
  * Returns true when the saved auth file exists AND the stored access token
