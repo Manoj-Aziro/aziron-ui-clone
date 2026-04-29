@@ -74,8 +74,11 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
       >
         <Brain
           size={16}
-          className="text-[#6366f1] flex-shrink-0"
-          style={isStreaming ? { animation: 'rmPulse 1.5s ease-in-out infinite' } : undefined}
+          className="flex-shrink-0"
+          style={{
+            color: 'var(--timeline-thinking)',
+            ...(isStreaming && { animation: 'rmPulse 1.5s ease-in-out infinite' }),
+          }}
         />
         <span className="text-base font-medium text-foreground">
           Thinking{isStreaming && <span className="tl-dots text-muted-foreground">...</span>}
@@ -321,6 +324,18 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                   <span className="text-sm font-medium text-foreground truncate min-w-0">
                     {title}
                   </span>
+                  {isRunning && (
+                    <span
+                      className="inline-flex items-center px-1.5 py-0.5 rounded-full flex-shrink-0
+                        text-[10px] font-mono text-warning"
+                      style={{
+                        animation: 'rmPulse 1.8s ease-in-out infinite',
+                        backgroundColor: 'var(--timeline-running-bg)',
+                      }}
+                    >
+                      running
+                    </span>
+                  )}
                 </div>
                 <span className="flex items-center gap-1 flex-shrink-0 text-muted-foreground transition-colors whitespace-nowrap">
                   {step.content && isCollapsible && (
@@ -368,7 +383,10 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                         />
                       </span>
                     ) : isOpen ? (
-                      <div className="size-2.5 rounded-full bg-warning flex-shrink-0 ring-[3px] ring-[#f59e0b]/30" />
+                      <div
+                        className="size-2.5 rounded-full bg-warning flex-shrink-0 ring-[3px]"
+                        style={{ '--tw-ring-color': 'var(--timeline-warning-ring)' }}
+                      />
                     ) : (
                       <div className="size-2 rounded-full bg-border flex-shrink-0" />
                     )}
