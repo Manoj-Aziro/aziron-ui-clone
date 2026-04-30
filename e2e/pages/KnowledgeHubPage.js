@@ -78,9 +78,7 @@ export class KnowledgeHubPage {
       buffer: Buffer.from('Test document content for e2e testing.'),
     });
     // edit-list tab becomes active; wait for the file table column header
-    await expect(
-      this.page.locator('[data-state="active"]').getByText('File Name')
-    ).toBeVisible({ timeout: 10000 });
+    await expect(this.page.getByRole('columnheader', { name: 'File Name' })).toBeVisible({ timeout: 10000 });
   }
 
   /**
@@ -90,8 +88,7 @@ export class KnowledgeHubPage {
    */
   async navigateToFormTab() {
     await this.uploadTestFile();
-    // Click the "Next" button in the active tab's footer (KhFooter renders it)
-    await this.page.locator('[data-state="active"] [data-testid="khfooter-next"]').click();
-    await expect(this.page.locator('#k-h-name')).toBeVisible({ timeout: 5000 });
+    await this.page.getByTestId('khfooter-next').click();
+    await expect(this.page.locator('#k-h-name')).toBeVisible();
   }
 }

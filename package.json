@@ -10,9 +10,12 @@
     "preview": "vite preview",
     "lint": "eslint \"src/**/*.{js,jsx}\"",
     "format": "prettier --write \"src/**/*.{js,jsx,json,css}\"",
-    "test": "vitest",
-    "test:ui": "vitest --ui",
-    "test:coverage": "vitest run --coverage",
+    "test:unit": "vitest",
+    "test:unit:ui": "vitest --ui",
+    "test:unit:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed",
+    "test": "npm run test:unit && npm run test:e2e",
     "dup:check": "jscpd --min-lines 5 --min-tokens 50 --threshold 6 src",
     "dup:invoice": "jscpd --min-lines 5 --min-tokens 50 src/pages/invoice src/components/invoice",
     "watch": "vite build --watch --outDir dist-watch"
@@ -137,6 +140,5 @@
     "vite-plugin-pwa": "^1.2.0",
     "vitest": "^4.0.16",
     "workbox-window": "^7.4.0"
-  },
-  "packageManager": "pnpm@10.28.0+sha512.05df71d1421f21399e053fde567cea34d446fa02c76571441bfc1c7956e98e363088982d940465fd34480d4d90a0668bc12362f8aa88000a64e83d0b0e47be48"
+  }
 }
