@@ -72,7 +72,8 @@ import VoiceOrbImp from '../voice/VoiceOrbImp';
 import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
 import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
 import { convertFilesToBase64 } from '@/redux/thunks/fileThunk';
-import { StickToBottom, useStickToBottomContext } from 'use-stick-to-bottom';
+import StickToBottom, { getSentinelEl } from '@/components/stick-to-bottom';
+import { useStickToBottomContext } from '@/components/stick-to-bottom';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -321,7 +322,7 @@ export function AgentChatSidebar({
   onGeneratedFlowExecute,
   ...props
 }) {
-  const { isAtBottom, scrollToBottom } = useStickToBottomContext();
+  const { observer, isAtBottom } = useStickToBottomContext();
   const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
   const isMob = useIsMobile(1024);
 
@@ -938,7 +939,9 @@ export function AgentChatSidebar({
   };
 
   const handleSend = async () => {
-    if (!isAtBottom) scrollToBottom();
+    if (!isAtBottom) {
+      observer.current?.observe(getSentinelEl());
+    }
 
     const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
 
@@ -1436,6 +1439,8 @@ export function AgentChatSidebar({
                           classes.contentContainer,
                           messages.length === 0 && 'justify-center h-full items-center'
                         )}
+                        status={status}
+                        messages={messages}
                       >
                         {messages.length === 0 ? (
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
