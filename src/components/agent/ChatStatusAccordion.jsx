@@ -292,9 +292,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
         <span className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-full bg-warning/10 text-[10px] font-mono tabular-nums">
           <span className="text-warning">{doneCount}</span>
           <span className="text-warning">/</span>
-          <span className="text-warning" id="tool-steps-length">
-            {steps.length}
-          </span>
+          <span className="text-warning">{steps.length}</span>
         </span>
         <span className="text-muted-foreground transition-colors">
           {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
