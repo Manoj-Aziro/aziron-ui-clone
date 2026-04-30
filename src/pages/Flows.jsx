@@ -8,7 +8,21 @@ import { Card, CardHeader, CardTitle, CardDescription, CardFooter } from '@/comp
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import noDataFound from '@/assets/svg/noDataFound.svg';
-import { Check, Loader2, PanelRight, Plus, X as XIcon } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  Clock,
+  LayoutTemplate,
+  ListOrdered,
+  Loader2,
+  PanelRight,
+  PenLine,
+  Plus,
+  Search,
+  X,
+  X as XIcon,
+  Zap,
+} from 'lucide-react';
 import { IconDotsVertical } from '@tabler/icons-react';
 
 import { Button } from '@/components/ui/button';
@@ -23,6 +37,9 @@ import { ResizableLayout } from '@/layouts/resize-layout';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useSidebar } from '@/components/ui/sidebar';
 import { LOCAL_STORAGE_KEY } from '@/components/flow-builder/constants';
+import { Separator } from '@/components/ui/separator';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 
 const unwrapFlowPayload = (payload) => {
   if (!payload || typeof payload !== 'object') {
@@ -132,25 +149,43 @@ const resolveFlowStatusMeta = (flow) => {
 
 function FlowsSkeleton() {
   return (
-    <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
+    <div className="grid items-stretch gap-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
       {Array.from({ length: 10 }).map((_, index) => (
         <Card
           key={index}
-          className="min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary"
+          className="group relative w-full overflow-hidden rounded-lg border border-border/70 bg-card p-4"
         >
-          <CardHeader className="flex flex-row items-start gap-3 p-2">
-            <div className="flex-1 space-y-2 min-w-0">
-              <Skeleton className="h-5 w-2/3 bg-secondary" />
-              <Skeleton className="h-4 w-full bg-secondary" />
-              <Skeleton className="h-4 w-4/5 bg-secondary" />
-            </div>
-            <Skeleton className="h-6 w-6 rounded-md bg-secondary" />
-          </CardHeader>
+          <div className="flex h-full flex-col justify-between">
+            <CardHeader className="flex h-full flex-col justify-between gap-3 p-0">
+              {/* title + menu */}
+              <div className="flex items-start justify-between gap-2">
+                <Skeleton className="h-5 w-2/3 bg-secondary" />
+                <Skeleton className="h-6 w-6 rounded-md bg-secondary" />
+              </div>
 
-          <CardFooter className="flex items-center justify-between border-t border-border p-2">
-            <Skeleton className="h-3 w-24" />
-            <Skeleton className="h-3 w-16" />
-          </CardFooter>
+              {/* badges */}
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-5 w-12 rounded-md bg-secondary" />
+                <Skeleton className="h-5 w-16 rounded-md bg-secondary" />
+              </div>
+
+              {/* description */}
+              <div className="space-y-2 pt-2">
+                <Skeleton className="h-4 w-full bg-secondary" />
+                <Skeleton className="h-4 w-4/5 bg-secondary" />
+              </div>
+            </CardHeader>
+
+            <Separator className="my-3" />
+
+            <CardFooter className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-0">
+              <div className="flex flex-1 items-center justify-between">
+                <Skeleton className="h-3 w-20 bg-secondary" />
+                <Skeleton className="h-3 w-16 bg-secondary" />
+                <Skeleton className="h-3 w-20 bg-secondary" />
+              </div>
+            </CardFooter>
+          </div>
         </Card>
       ))}
     </div>
@@ -192,6 +227,8 @@ function Flows() {
   const handledGeneratedFlowIdRef = useRef(null);
   const pendingCreateFlowResetRef = useRef(false);
   const lastFlowCreatorAgentIdRef = useRef(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statFilter, setStatFilter] = useState(null);
 
   // Watch for a flow being created by the AI generator in the create-flow chat
   const generatedFlowId = useAppSelector((state) => {
@@ -243,6 +280,17 @@ function Flows() {
       flowVersion: selectedFlowVersion,
     };
   }, [flowId, preloadedFlowData?.name, preloadedFlowData?.description, selectedFlowVersion, t]);
+
+  const statChipClass = (key) =>
+    cn(
+      'inline-flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left transition-colors',
+      'hover:bg-muted/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+      statFilter === key && 'bg-muted font-medium text-foreground shadow-sm'
+    );
+
+  const toggleStatFilter = (key) => {
+    setStatFilter((prev) => (prev === key ? null : key));
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -632,7 +680,7 @@ function Flows() {
       Array.isArray(flowHeaderConfig.versions) &&
       flowHeaderConfig.versions.length > 0 &&
       typeof flowHeaderConfig.onVersionChange === 'function';
-
+console.log(flowHeaderConfig.versions, flowHeaderConfig);
     // Right-side header content: only version selector + 3-dot menu
     const header = (
       <div className="flex items-center gap-6">
@@ -811,6 +859,36 @@ function Flows() {
     clearAgentSelection,
   ]);
 
+  const total = flows.length;
+  const publicN = flows.filter((f) => f.visibility === 'public').length;
+  const privateN = flows.filter((f) => f.visibility === 'private').length;
+  const errorN = flows.filter((f) => f.status === 'error').length;
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const filteredFlows = useMemo(() => {
+    return flows.filter((flow) => {
+      if (statFilter === 'public' && flow.visibility !== 'public') {
+        return false;
+      }
+
+      if (statFilter === 'private' && flow.visibility !== 'private') {
+        return false;
+      }
+
+      if (statFilter === 'error' && flow.status !== 'error') {
+        return false;
+      }
+
+      if (!normalizedSearch) {
+        return true;
+      }
+
+      const name = String(flow?.name || '').toLowerCase();
+      const description = String(flow?.description || '').toLowerCase();
+
+      return name.includes(normalizedSearch) || description.includes(normalizedSearch);
+    });
+  }, [flows, normalizedSearch, statFilter]);
+
   // Show builder view for create or edit
   if (isBuilderView) {
     return (
@@ -861,36 +939,122 @@ function Flows() {
 
   // Show list view
   return (
-    <section className="space-y-6 px-4 py-6 lg:px-8">
-      <header className="flex flex-col justify-between gap-4 border-b border-border/70 pb-4 sm:flex-row sm:items-end">
+    <section className="space-y-4 px-4 py-6 lg:px-8">
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div className="space-y-2">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            Build
-          </p>
-          <h1 className="text-3xl font-semibold tracking-tight text-foreground" data-testid="flows-heading">Flows</h1>
+          <h1
+            className="text-3xl font-semibold tracking-tight text-foreground"
+            data-testid="flows-heading"
+          >
+            Flows
+          </h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Manage your workflows, review execution readiness, and jump back into editing quickly.
+            Design and automate multi-step AI workflows.
           </p>
         </div>
 
         {hasFlows && (
           <div className="flex gap-2">
-            <Button variant="primary" className="rounded-xl shadow-sm" onClick={handleCreateFlow} data-testid="create-flow-button">
-              <Plus className="h-4 w-4" />
-              {t('create.button')}
-            </Button>
+            <div className="relative w-[220px]">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search flows…"
+                aria-label="Search flows"
+                className="h-9 pl-8 pr-8"
+              />
+              {searchQuery && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-0.5 top-1/2 size-7 -translate-y-1/2 text-muted-foreground"
+                >
+                  <X className="size-3.5" />
+                </Button>
+              )}
+            </div>
+            <CreateFlowDropdown onCreateFlow={handleCreateFlow} variant="toolbar" />
           </div>
         )}
       </header>
-
+      {!loading && hasFlows ? (
+        <div
+          className="flex flex-wrap items-center gap-3 text-sm h-6"
+          role="toolbar"
+          aria-label="Filter flows by visibility and error state"
+        >
+          <button
+            type="button"
+            className={statChipClass(null)}
+            onClick={() => setStatFilter(null)}
+            aria-pressed={statFilter === null}
+            title="Show all flows"
+          >
+            <span className="text-muted-foreground">
+              <AnimCount to={total} className="font-semibold text-foreground" /> flows
+            </span>
+          </button>
+          <span className="text-border select-none" aria-hidden>
+            ·
+          </span>
+          <button
+            type="button"
+            className={cn(statChipClass('public'), 'items-center')}
+            onClick={() => toggleStatFilter('public')}
+            aria-pressed={statFilter === 'public'}
+            title="Show public flows"
+          >
+            <span className="size-2 shrink-0 rounded-full bg-primary" />
+            <AnimCount to={publicN} className="font-semibold text-primary" />
+            <span className="text-muted-foreground">public</span>
+          </button>
+          <span className="text-border select-none" aria-hidden>
+            ·
+          </span>
+          <button
+            type="button"
+            className={cn(statChipClass('private'), 'items-center')}
+            onClick={() => toggleStatFilter('private')}
+            aria-pressed={statFilter === 'private'}
+            title="Show private flows"
+          >
+            <span className="size-2 shrink-0 rounded-full bg-muted-foreground" />
+            <AnimCount to={privateN} className="font-semibold text-muted-foreground" />
+            <span className="text-muted-foreground">private</span>
+          </button>
+          <span className="text-border select-none" aria-hidden>
+            ·
+          </span>
+          <button
+            type="button"
+            className={cn(statChipClass('error'), 'items-center')}
+            onClick={() => toggleStatFilter('error')}
+            aria-pressed={statFilter === 'error'}
+            title="Show flows with errors"
+          >
+            <span className="size-2 shrink-0 rounded-full bg-destructive" />
+            <AnimCount to={errorN} className="font-semibold text-destructive" />
+            <span className="text-muted-foreground">error</span>
+          </button>
+        </div>
+      ) : (
+        <FlowStatsSkeleton />
+      )}
       {loading && <FlowsSkeleton />}
 
-      {!loading && !hasFlows && !error && (
+      {((!loading && !hasFlows && !error) || filteredFlows.length === 0) && (
         <EmptyState
           image={noDataFound}
           imageAlt={t('list.empty.imageAlt')}
-          title={t('list.empty.title')}
-          description={t('list.empty.description')}
+          title={t('list.noFlows')}
+          description={t('list.createFirst')}
           buttonLabel={t('list.empty.buttonLabel', { defaultValue: 'Create Flow' })}
           buttonIcon={Plus}
           onButtonClick={handleCreateFlow}
@@ -908,11 +1072,13 @@ function Flows() {
       )}
 
       {!loading && hasFlows && (
-        <div className="grid items-stretch gap-3 grid-cols-[repeat(auto-fit,minmax(22rem,1fr))]">
-          {flows.map((flow) => (
-            <FlowCard key={flow.id} flow={flow} handleOpenFlow={handleOpenFlow} />
-          ))}
-        </div>
+        <>
+          <div className="grid items-stretch gap-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            {filteredFlows.map((flow) => (
+              <FlowCard key={flow.id} flow={flow} handleOpenFlow={handleOpenFlow} />
+            ))}
+          </div>
+        </>
       )}
     </section>
   );
@@ -921,20 +1087,19 @@ function Flows() {
 function FlowCard({ flow, handleOpenFlow }) {
   const { t } = useTranslation('flows');
   const [open, setOpen] = useState(false);
-  const statusMeta = resolveFlowStatusMeta(flow);
-  const startNodeLabel = flow.start_node || flow.startNode || 'Not set';
-  const updatedLabel = formatFlowDate(flow.updated_at || flow.updatedAt);
   const rawVersion = flow.version ? String(flow.version) : '';
+  console.log("rawVersion", rawVersion)
   const versionLabel = rawVersion
     ? rawVersion.startsWith('v')
       ? rawVersion
       : `v${rawVersion}`
-    : 'v1.0.0';
+    : 'v1.0.1';
+  const stepCount = flow.steps?.length ?? 0;
 
   return (
     <Card
       key={flow.id}
-      className="group relative min-w-[20rem] w-full cursor-pointer overflow-hidden rounded-[1.1rem] border border-border/70 bg-card text-card-foreground shadow-[0_18px_40px_-28px_rgba(15,23,42,0.28)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/20 hover:bg-card hover:shadow-[0_26px_54px_-30px_rgba(15,23,42,0.34)]"
+      className="group relative w-full cursor-pointer overflow-hidden rounded-lg bg-card text-card-foreground hover:bg-card shadow-md hover:shadow-none p-4"
       role="button"
       tabIndex={0}
       onClick={() => handleOpenFlow(flow)}
@@ -949,29 +1114,27 @@ function FlowCard({ flow, handleOpenFlow }) {
         }
       }}
     >
-      <div className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,rgba(68,104,174,0.95),rgba(68,104,174,0.08))] opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+      <div
+        className={cn(
+          'absolute inset-x-0 top-0 h-[3px] rounded-t-lg bg-gradient-to-r opacity-0 transition-opacity group-hover:opacity-100',
+          'from-success to-success'
+        )}
+        aria-hidden
+      />
       <div className="flex h-full flex-col justify-between">
-        <CardHeader className="flex h-full flex-col justify-between gap-3 p-4 pb-3">
+        <CardHeader className="flex h-full flex-col justify-between gap-3 p-0">
           <div className="flex flex-row items-start justify-between gap-2">
-            <CardTitle className="flex-1 text-base font-semibold tracking-tight">
+            <CardTitle className="flex-1 text-base font-semibold tracking-tight truncate">
               {flow.name || t('untitled')}
             </CardTitle>
 
             <div className="flex items-start gap-2">
-              <span
-                className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${statusMeta.className}`}
-              >
-                {statusMeta.label}
-              </span>
-              <span className="rounded-full border border-border/70 bg-muted/35 px-2.5 py-1 text-[11px] font-semibold text-muted-foreground">
-                {versionLabel}
-              </span>
               <Popover open={open} onOpenChange={setOpen}>
                 <PopoverTrigger asChild>
                   <button
                     type="button"
                     aria-label={t('moreOptions')}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground hover:opacity-80"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity duration-150 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto hover:bg-accent hover:text-foreground"
                     onClick={(event) => event.stopPropagation()}
                   >
                     <IconDotsVertical className="h-4 w-4" />
@@ -1001,19 +1164,41 @@ function FlowCard({ flow, handleOpenFlow }) {
               </Popover>
             </div>
           </div>
-
-          <CardDescription className="line-clamp-3 w-full break-words text-sm leading-5 text-muted-foreground">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge
+                variant="secondary"
+                className="h-5 shrink-0 rounded-md px-1.5 py-0 text-[10px] font-medium"
+              >
+                {versionLabel}
+              </Badge>
+              <FlowAccessBadge flow={flow} />
+            </div>
+          </div>
+          <CardDescription className="line-clamp-2 w-full break-words text-sm leading-5 text-muted-foreground">
             {flow.description || t('noDescription')}
           </CardDescription>
         </CardHeader>
 
-        <CardFooter className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border/70 px-4 py-3">
-          <span className="truncate text-xs font-medium text-muted-foreground">
-            Start node: <span className="text-foreground">{startNodeLabel}</span>
-          </span>
-          <span className="truncate text-xs font-medium text-muted-foreground">
-            {flow.nodes?.length || 0} steps • Updated {updatedLabel}
-          </span>
+        <Separator className="my-3" />
+
+        <CardFooter className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-0">
+          <div className="flex flex-1 items-center justify-between text-sm text-muted-foreground">
+            <div className="flex items-center gap-1">
+              <Clock className="size-3 shrink-0" aria-hidden />
+              <span>{flow?.lastRun || '-'}</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <Zap className="size-3 shrink-0" aria-hidden />
+              <span>{flow?.runs?.toLocaleString() || 0} runs</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <ListOrdered className="size-3 shrink-0" aria-hidden />
+              <span className="tabular-nums">
+                {stepCount} {stepCount === 1 ? 'step' : 'steps'}
+              </span>
+            </div>
+          </div>
         </CardFooter>
       </div>
     </Card>
@@ -1021,3 +1206,174 @@ function FlowCard({ flow, handleOpenFlow }) {
 }
 
 export default Flows;
+
+/** Public / private access pill */
+function FlowVisibilityBadge({ visibility }) {
+  const isPublic = visibility === 'public';
+  const outline = isPublic
+    ? 'border-primary/35 bg-primary/10 text-primary dark:bg-primary/15'
+    : 'border-border bg-muted/80 text-muted-foreground';
+  return (
+    <Badge
+      variant="outline"
+      className={cn('h-6 gap-1 rounded-full px-2 py-0 text-xs font-semibold', outline)}
+    >
+      <span
+        className={cn(
+          'size-1.5 shrink-0 rounded-full',
+          isPublic ? 'bg-primary' : 'bg-muted-foreground'
+        )}
+      />
+      {isPublic ? 'Public' : 'Private'}
+    </Badge>
+  );
+}
+
+function AnimCount({ to, className = '' }) {
+  const [val, setVal] = useState(0);
+  useEffect(() => {
+    let start = null;
+    const raf = window.requestAnimationFrame(function step(ts) {
+      if (!start) start = ts;
+      const t = Math.min((ts - start) / 700, 1);
+      const ease = 1 - Math.pow(1 - t, 3);
+      setVal(Math.round(ease * to));
+      if (t < 1) window.requestAnimationFrame(step);
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [to]);
+  return <span className={className}>{val}</span>;
+}
+
+/** Error flows show Error plus Public/Private; others show Public/Private only */
+function FlowAccessBadge({ flow }) {
+  if (flow.status === 'error') {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge
+          variant="destructive"
+          className="h-6 gap-1 rounded-full px-2 py-0 text-xs font-semibold"
+        >
+          <span className="size-1.5 shrink-0 rounded-full bg-destructive-foreground/80" />
+          Error
+        </Badge>
+        <FlowVisibilityBadge visibility={flow.visibility} />
+      </div>
+    );
+  }
+  return <FlowVisibilityBadge visibility={flow.visibility} />;
+}
+
+function FlowStatsSkeleton() {
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-sm h-6">
+      {/* total */}
+      <Skeleton className="h-5 w-20 rounded-md bg-secondary" />
+
+      <span className="text-border select-none">·</span>
+
+      {/* public */}
+      <div className="flex items-center gap-2">
+        <Skeleton className="size-2 rounded-full bg-secondary" />
+        <Skeleton className="h-5 w-10 rounded-md bg-secondary" />
+      </div>
+
+      <span className="text-border select-none">·</span>
+
+      {/* private */}
+      <div className="flex items-center gap-2">
+        <Skeleton className="size-2 rounded-full bg-secondary" />
+        <Skeleton className="h-5 w-12 rounded-md bg-secondary" />
+      </div>
+
+      <span className="text-border select-none">·</span>
+
+      {/* error */}
+      <div className="flex items-center gap-2">
+        <Skeleton className="size-2 rounded-full bg-secondary" />
+        <Skeleton className="h-5 w-10 rounded-md bg-secondary" />
+      </div>
+    </div>
+  );
+}
+
+function CreateFlowDropdown({ onCreateFlow, variant = 'toolbar', buttonLabel = 'Create Flow' }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [open]);
+
+  const choose = (mode) => {
+    setOpen(false);
+    onCreateFlow?.(mode);
+  };
+
+  return (
+    <div
+      className={cn('relative', variant === 'toolbar' ? 'flex-shrink-0' : 'w-full max-w-sm')}
+      ref={ref}
+    >
+      <Button
+        type="button"
+        className={cn('gap-1.5', variant === 'prominent' && 'w-full')}
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+      >
+        <Plus className="size-4" />
+        {buttonLabel}
+        <ChevronDown className="size-4 opacity-70" aria-hidden />
+      </Button>
+      {open && (
+        <div
+          role="menu"
+          className={cn(
+            'absolute z-50 mt-1.5 min-w-[260px] overflow-hidden rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg',
+            variant === 'toolbar' ? 'right-0' : 'left-0 right-0'
+          )}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="flex w-full items-start gap-3 rounded-md px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+            onClick={() => choose('scratch')}
+          >
+            <span className="mt-0.5 flex size-8 flex-shrink-0 items-center justify-center rounded-md bg-muted">
+              <PenLine className="size-4 text-muted-foreground" aria-hidden />
+            </span>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="font-medium text-foreground">Start from scratch</span>
+              <span className="text-xs leading-snug text-muted-foreground">
+                Empty canvas — add nodes one at a time.
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={true}
+            className="flex w-full items-start gap-3 rounded-md px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed"
+            onClick={() => choose('template')}
+          >
+            <span className="mt-0.5 flex size-8 flex-shrink-0 items-center justify-center rounded-md bg-muted">
+              <LayoutTemplate className="size-4 text-muted-foreground" aria-hidden />
+            </span>
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="font-medium text-foreground">Choose from template</span>
+              <span className="text-xs leading-snug text-muted-foreground">
+                Starter layouts you can customize.
+              </span>
+            </span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

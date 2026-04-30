@@ -49,7 +49,6 @@ import {
   useFlowNodeInsertion,
   useFlowHeaderConfig,
 } from './hooks';
-import { resolveFlowVersionValue } from './normalizers';
 
 import './flow-builder.css';
 import { DEFAULT_FLOW, FLOW_INITIAL_FIT_MIN_ZOOM, FLOW_MIN_ZOOM, SNAP_GRID } from './constants';
@@ -160,14 +159,7 @@ function FlowBuilderCanvas({
   const shouldUseLocalStorage = !flowId && !(initialNodes && initialNodes.length > 0);
 
   const hydrateFlowData = useCallback(
-    (
-      flowPayload,
-      {
-        showSuccessToast = false,
-        selectedVersionOverride = undefined,
-        updateRawSnapshot = true,
-      } = {}
-    ) => {
+    (flowPayload, { selectedVersionOverride = undefined, updateRawSnapshot = true } = {}) => {
       const flowData = unwrapFlowResponse(flowPayload);
       if (!flowData || typeof flowData !== 'object') {
         return false;
@@ -184,9 +176,8 @@ function FlowBuilderCanvas({
         setFlowMetadata({
           name: convertedFlow.name || flowData.name || 'Untitled Flow',
           description: convertedFlow.description || flowData.description || '',
-          version: convertedFlow.version || flowData.version || '1.0.0',
         });
-        const effectiveVersion = selectedVersionOverride ?? resolveFlowVersionValue(flowData);
+        const effectiveVersion = selectedVersionOverride;
 
         if (
           effectiveVersion !== null &&
@@ -194,10 +185,6 @@ function FlowBuilderCanvas({
           `${effectiveVersion}`.trim()
         ) {
           setSelectedVersion(String(effectiveVersion));
-        }
-
-        if (showSuccessToast) {
-          toast.success('Flow loaded successfully');
         }
 
         return true;
@@ -273,8 +260,8 @@ function FlowBuilderCanvas({
       return selectedVersionOption.label;
     }
 
-    return selectedVersion ? `v${selectedVersion}` : `v${flowMetadata.version || '1.0.0'}`;
-  }, [availableVersions, flowId, selectedVersion, flowMetadata.version]);
+    return selectedVersion ? `v${selectedVersion}` : '1.0.0';
+  }, [availableVersions, flowId, selectedVersion]);
 
   // Step-by-step debug execution handler
   const handleDebugStep = useCallback(async () => {

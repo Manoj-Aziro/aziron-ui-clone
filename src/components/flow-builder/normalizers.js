@@ -88,29 +88,6 @@ export const normalizeFlowVersionOptions = (payload) => {
   });
 };
 
-export const resolveFlowVersionValue = (payload) => {
-  const flowPayload = payload?.data ?? payload;
-
-  if (!flowPayload || typeof flowPayload !== 'object') {
-    return null;
-  }
-
-  const rawVersion =
-    flowPayload.latest_version ??
-    flowPayload.latestVersion ??
-    flowPayload.version_number ??
-    flowPayload.versionNumber ??
-    flowPayload.version ??
-    null;
-
-  if (rawVersion === null || rawVersion === undefined) {
-    return null;
-  }
-
-  const normalizedVersion = String(rawVersion).trim();
-  return normalizedVersion ? normalizedVersion : null;
-};
-
 export const normalizeFlowExecutionHistory = (payload) => {
   const responsePayload = payload?.data ?? payload;
   const rawExecutions = Array.isArray(responsePayload)

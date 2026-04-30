@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { getFlow } from '@/services/apiService';
 import { toast } from 'sonner';
 
-import { resolveFlowVersionValue } from '../normalizers';
 import { serializeFlow, loadFlow, unwrapFlowResponse } from '../utils';
 import { LOCAL_STORAGE_KEY } from '../constants';
 
@@ -35,16 +34,6 @@ export function useFlowHydration({
 
       setIsFlowHydrationLoading(true);
 
-      if (hasPreloadedFlowData) {
-        const preloadVersion = resolveFlowVersionValue(normalizedPreloadedFlowData);
-
-        hydrateFlowData(normalizedPreloadedFlowData, { selectedVersionOverride: preloadVersion });
-        if (isMounted) {
-          setIsFlowHydrationLoading(false);
-        }
-        return;
-      }
-
       try {
         const response = await getFlow(flowId);
         if (!isMounted) {
@@ -52,10 +41,8 @@ export function useFlowHydration({
         }
         const flowPayload = unwrapFlowResponse(response?.data ?? response);
         if (flowPayload) {
-          const preloadVersion = resolveFlowVersionValue(flowPayload);
           hydrateFlowData(flowPayload, {
             showSuccessToast: true,
-            selectedVersionOverride: preloadVersion,
           });
         }
       } catch (error) {

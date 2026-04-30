@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 
 import { getFlowVersions, getFlowVersion } from '@/services/apiService';
-import { normalizeFlowVersionOptions, resolveFlowVersionValue } from '../normalizers';
+import { normalizeFlowVersionOptions } from '../normalizers';
 import { unwrapFlowResponse } from '../utils';
 
 /**
@@ -66,16 +66,6 @@ export function useFlowVersions({
             nextVersions.some((versionOption) => versionOption.value === String(previousVersion))
           ) {
             return previousVersion;
-          }
-
-          const latestVersion = resolveFlowVersionValue(loadedFlowRawRef.current);
-          if (latestVersion !== undefined && latestVersion !== null) {
-            const latestMatch = nextVersions.find(
-              (versionOption) => versionOption.value === String(latestVersion)
-            );
-            if (latestMatch) {
-              return latestMatch.value;
-            }
           }
 
           return nextVersions[0].value;
