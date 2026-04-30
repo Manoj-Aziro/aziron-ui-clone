@@ -383,7 +383,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
                     ) : isOpen ? (
                       <div
                         className="size-2.5 rounded-full bg-warning flex-shrink-0 ring-[3px]"
-                        style={{ '--tw-ring-color': 'var(--timeline-warning-ring)' }}
+                        style={{ '--tw-ring-color': 'var(--timeline-running-bg)' }}
                       />
                     ) : (
                       <div className="size-2 rounded-full bg-border flex-shrink-0" />
