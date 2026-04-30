@@ -124,7 +124,7 @@ test.describe('Knowledge Hub Create Flow — File Review', () => {
 
   test('uploaded file name appears in the file list', async ({ knowledgeHubPage, page }) => {
     await knowledgeHubPage.uploadTestFile();
-    await expect(page.getByTestId('file-list-name-cell')).toContainText('test-document.txt', { timeout: 10000 });
+    await expect(page.getByTestId('file-list-name-cell').filter({ hasText: 'test-document.txt' })).toBeVisible({ timeout: 10000 });
   });
 
   test('file list shows File Name column header', async ({ knowledgeHubPage, page }) => {

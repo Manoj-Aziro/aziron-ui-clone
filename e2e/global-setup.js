@@ -28,7 +28,7 @@ function isSavedSessionValid() {
         }
       }
     }
-    return true; // auth key not found in storage — assume valid
+    return false; // aziron-auth key absent — no token, force re-login
   } catch {
     return false; // corrupt file — force re-login
   }
