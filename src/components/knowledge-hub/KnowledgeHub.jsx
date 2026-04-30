@@ -134,7 +134,10 @@ export default function KnowledgeHubInitial({ isTitleBtn = true, modalOnly = fal
   }
 
   return (
-    <main className="flex gap-2.5 flex-col justify-center items-center h-full text-center transition-all duration-300 text-sm md:text-base">
+    <main
+      data-testid="khub-initial-page"
+      className="flex gap-2.5 flex-col justify-center items-center h-full text-center transition-all duration-300 text-sm md:text-base"
+    >
       {!isTitleBtn && <CreateNewIcon />}
 
       {!isTitleBtn && (

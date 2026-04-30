@@ -142,22 +142,34 @@ export function VectorDatabaseStep({ values, errors, showValidation, onFieldChan
               Connect a knowledge store to ground your agent (optional).
             </p>
           </div>
-          <Button type="button" className="w-full md:w-auto" onClick={handleOpenCreateModal}>
+          <Button
+            data-testid="create-database-button"
+            type="button"
+            className="w-full md:w-auto"
+            onClick={handleOpenCreateModal}
+          >
             Create Database
           </Button>
         </div>
         {databases.length === 0 ? (
-          <div className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground">
+          <div
+            data-testid="vector-db-empty-state"
+            className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground"
+          >
             No vector databases available
           </div>
         ) : (
-          <div className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-4 md:grid-cols-2">
+          <div
+            data-testid="vector-db-grid"
+            className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-4 md:grid-cols-2"
+          >
             {databases.map((db) => {
               const isSelected = selectedDbIds.includes(db.id);
               const collectionsCount = db.collections?.length || 0;
               return (
                 <Card
                   key={db.id}
+                  data-testid={`vector-db-card-${db.id}`}
                   className={cn(
                     'relative cursor-pointer transition-all hover:shadow-md overflow-hidden',
                     isSelected

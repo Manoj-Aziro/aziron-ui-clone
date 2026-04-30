@@ -13,6 +13,33 @@ const FLOW_GENERATION_ERROR_MESSAGES = {
 const isActiveFlowNodeEvent = (eventType) =>
   ['node_started', 'input_required', 'execution_resumed'].includes(String(eventType || '').trim());
 
+/**
+ * Determines whether an execution conversation message should be rendered as a user prompt.
+ * Supports both snake_case and camelCase payload shapes used across stream and REST responses.
+ *
+ * @param {Record<string, any> | null | undefined} entry - Execution conversation entry/message.
+ * @returns {boolean} True when the message represents a user prompt.
+ */
+export const isExecutionConversationUserPrompt = (entry) => {
+  const metadata = entry?.metadata && typeof entry.metadata === 'object' ? entry.metadata : {};
+  const eventType = String(entry?.event_type || entry?.eventType || '')
+    .trim()
+    .toLowerCase();
+  const metadataRole = String(metadata.role || '')
+    .trim()
+    .toLowerCase();
+  const messageType = String(metadata.message_type || metadata.messageType || '')
+    .trim()
+    .toLowerCase();
+
+  return (
+    eventType === 'user_prompt' ||
+    metadataRole === 'user' ||
+    messageType === 'user_prompt' ||
+    metadata.is_user_prompt === true
+  );
+};
+
 export const resolveCurrentFlowNode = ({ status, eventType, nodeId, existingCurrentNode }) => {
   const currentNodeFromStatus = status?.current_node || status?.currentNode || '';
   if (currentNodeFromStatus) {

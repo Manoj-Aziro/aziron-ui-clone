@@ -103,6 +103,7 @@ function LandingView({
                     onChange={onInputChange}
                     onKeyDown={onKeyDown}
                     placeholder={t('landingPlaceholder')}
+                    testId="chat-input"
                     className="border-0 bg-transparent text-base text-left placeholder:text-xs placeholder:text-muted-foreground shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 md:placeholder:text-base"
                     mentionData={mentionData}
                     mentionTriggers={['/', '{{']}
@@ -178,6 +179,7 @@ function LandingView({
                           aria-label={
                             isSubmitting ? t('landingStopMessage') : t('landingSendMessage')
                           }
+                          data-testid="send-button"
                         >
                           {isSubmitting ? (
                             <Square className="h-4 w-4" fill="currentColor" />

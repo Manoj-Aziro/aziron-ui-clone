@@ -74,7 +74,7 @@ export function LoginForm({
             <>
               <CardHeader className="text-center space-y-2">
                 <div className="space-y-2">
-                  <CardTitle className="text-2xl">{t('login.title')}</CardTitle>
+                  <CardTitle className="text-2xl" data-testid="login-heading">{t('login.title')}</CardTitle>
                   <CardDescription className="text-[#64748B] text-sm">
                     {t('login.subtitle')}
                   </CardDescription>
@@ -84,7 +84,7 @@ export function LoginForm({
               <CardContent>
                 <form className="flex flex-col gap-4" noValidate onSubmit={onSubmit}>
                   {formError ? (
-                    <div className="rounded-md border border-destructive bg-destructive/10 p-3 text-sm text-destructive capitalize">
+                    <div data-testid="login-form-error" className="rounded-md border border-destructive bg-destructive/10 p-3 text-sm text-destructive capitalize">
                       {formError}
                     </div>
                   ) : null}
@@ -115,7 +115,7 @@ export function LoginForm({
                       />
 
                       {touched.username && errors.username && (
-                        <p id="username-error" className="text-xs text-destructive">
+                        <p id="username-error" data-testid="username-error" className="text-xs text-destructive">
                           {errors.username}
                         </p>
                       )}
@@ -167,7 +167,7 @@ export function LoginForm({
                       </div>
 
                       {touched.password && errors.password && (
-                        <p id="password-error" className="text-xs text-destructive">
+                        <p id="password-error" data-testid="password-error" className="text-xs text-destructive">
                           {errors.password}
                         </p>
                       )}

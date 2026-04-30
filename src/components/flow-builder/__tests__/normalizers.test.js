@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildFlowEdgeStatusMap,
+  buildChatMessagesFromExecutionConversation,
   getFlowEdgeStatus,
   normalizeExecutionConversationPayload,
   normalizeExecutionDetailToFlowSnapshot,
@@ -127,6 +128,44 @@ describe('flow normalizers', () => {
     expect(normalized.messages.map((entry) => entry.id)).toEqual(['m1', 'm2']);
   });
 
+  it('maps persisted execution user prompts to user chat bubbles', () => {
+    const chatMessages = buildChatMessagesFromExecutionConversation([
+      {
+        id: 'prompt-1',
+        eventType: 'user_prompt',
+        message: 'Restart the failing pod',
+        metadata: {
+          role: 'user',
+          message_type: 'user_prompt',
+          is_user_prompt: true,
+        },
+        createdAt: '2026-04-24T08:00:00Z',
+      },
+      {
+        id: 'reply-1',
+        eventType: 'node_completed',
+        message: 'Pod restart requested',
+        metadata: {},
+        createdAt: '2026-04-24T08:00:01Z',
+      },
+    ]);
+
+    expect(chatMessages).toEqual([
+      expect.objectContaining({
+        id: 'prompt-1',
+        sender: 'user',
+        role: 'user',
+        data: 'Restart the failing pod',
+      }),
+      expect.objectContaining({
+        id: 'reply-1',
+        sender: 'agent',
+        role: 'assistant',
+        data: 'Pod restart requested',
+      }),
+    ]);
+  });
+
   it('normalizes execution detail into a direct flow snapshot', () => {
     const payload = {
       data: {
@@ -224,6 +263,11 @@ describe('flow normalizers', () => {
         execution_id: 'exec-live',
         status: 'pending',
         current_node: 'request_approval',
+        input_request: {
+          prompt: 'Approve restart?',
+          input_type: 'choice',
+          options: ['approve', 'reject'],
+        },
         node_statuses: {
           parse_input: 'completed',
           request_approval: 'pending',
@@ -247,6 +291,17 @@ describe('flow normalizers', () => {
       parse_input: 'Completed',
       request_approval: 'Executing',
       restart_pod: 'Idle',
+    });
+    expect(normalized.awaitingApproval).toMatchObject({
+      executionId: 'exec-live',
+      nodeId: 'request_approval',
+      nodeType: 'human_approval',
+      nodeName: 'Request Approval',
+      inputRequest: {
+        prompt: 'Approve restart?',
+        input_type: 'choice',
+        options: ['approve', 'reject'],
+      },
     });
     expect(normalized.events).toEqual([]);
   });

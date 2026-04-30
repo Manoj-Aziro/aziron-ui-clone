@@ -1,7 +1,11 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { joinBackendUrl } from '@/lib/backendUrl';
-import { mapFlowNodeStatusFromEventType, resolveCurrentFlowNode } from '@/utils/flow-util';
+import {
+  isExecutionConversationUserPrompt,
+  mapFlowNodeStatusFromEventType,
+  resolveCurrentFlowNode,
+} from '@/utils/flow-util';
 
 import { fileRegistry } from './chat/fileRegistry';
 import { sendFlowMessage } from '../thunks/flowChatThunk';
@@ -658,6 +662,7 @@ const flowChatSlice = createSlice({
         events = [],
         lastEventType = null,
         updatedAt = null,
+        awaitingApproval = null,
       } = action.payload ?? {};
       if (!agentId) {
         return;
@@ -678,7 +683,41 @@ const flowChatSlice = createSlice({
         events: safeEvents,
         lastEventType: lastEventType || safeEvents.at(-1)?.eventType || null,
         updatedAt: updatedAt || nowIso,
-        awaitingApproval: null,
+        awaitingApproval:
+          awaitingApproval && typeof awaitingApproval === 'object'
+            ? {
+                executionId: String(awaitingApproval.executionId || '').trim(),
+                nodeId: String(awaitingApproval.nodeId || '').trim(),
+                nodeType: String(awaitingApproval.nodeType || '').trim(),
+                nodeName: String(awaitingApproval.nodeName || '').trim(),
+                inputRequest:
+                  awaitingApproval.inputRequest &&
+                  typeof awaitingApproval.inputRequest === 'object'
+                    ? {
+                        prompt: awaitingApproval.inputRequest.prompt ?? '',
+                        input_type:
+                          awaitingApproval.inputRequest.input_type ??
+                          awaitingApproval.inputRequest.inputType ??
+                          'text',
+                        custom_fields:
+                          awaitingApproval.inputRequest.custom_fields ??
+                          awaitingApproval.inputRequest.customFields ??
+                          null,
+                        default_value:
+                          awaitingApproval.inputRequest.default_value ??
+                          awaitingApproval.inputRequest.defaultValue ??
+                          null,
+                        options: Array.isArray(awaitingApproval.inputRequest.options)
+                          ? awaitingApproval.inputRequest.options
+                          : [],
+                      }
+                    : null,
+                capturedAt:
+                  awaitingApproval.capturedAt && Number.isFinite(Number(awaitingApproval.capturedAt))
+                    ? Number(awaitingApproval.capturedAt)
+                    : Date.now(),
+              }
+            : null,
       };
     },
     addFlowNotification(state, action) {
@@ -732,6 +771,8 @@ const flowChatSlice = createSlice({
       const executionMessageTimestamp = toIsoTimestamp(message?.created_at || message?.createdAt);
       const messageNodeId = String(message?.node_id || message?.nodeId || '').trim();
       const messageExecutionId = String(message?.execution_id || message?.executionId || '').trim();
+      const sender = isExecutionConversationUserPrompt(message) ? 'user' : 'agent';
+      const role = sender === 'user' ? 'user' : 'assistant';
 
       const alreadyExists = flowState.messages.some((existingMessage) => {
         const metadata = existingMessage?.metadata || {};
@@ -740,7 +781,7 @@ const flowChatSlice = createSlice({
         }
 
         return (
-          existingMessage.sender === 'agent' &&
+          existingMessage.sender === sender &&
           String(existingMessage.data || '').trim() === messageContent &&
           String(metadata.executionId || '').trim() === messageExecutionId &&
           String(metadata.nodeId || '').trim() === messageNodeId &&
@@ -751,11 +792,13 @@ const flowChatSlice = createSlice({
       if (!alreadyExists) {
         flowState.messages.push({
           id: executionMessageId || generateId(),
-          sender: 'agent',
+          sender,
+          role,
           data: messageContent,
           model: 'flow',
           error: false,
           metadata: {
+            ...(message?.metadata && typeof message.metadata === 'object' ? message.metadata : {}),
             eventType: message?.event_type || message?.eventType || 'message',
             executionId: messageExecutionId || null,
             nodeId: messageNodeId || null,

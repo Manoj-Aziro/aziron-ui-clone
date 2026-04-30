@@ -128,6 +128,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
             <PopoverTrigger asChild>
               <button
                 type="button"
+                data-testid={`agent-options-${agentId}`}
                 aria-label={t('moreOptions')}
                 className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground hover:opacity-80"
                 onClick={(e) => e.stopPropagation()}
@@ -138,6 +139,7 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
 
             <PopoverContent align="end" className="w-36 p-0" style={{ zIndex: 200 }}>
               <button
+                data-testid={`agent-edit-${agentId}`}
                 className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -353,11 +355,11 @@ export default function Agents() {
         <section className="space-y-6 px-4 py-6 lg:px-8">
           <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div className="space-y-2">
-              <h1 className="text-3xl font-semibold text-foreground">{t('listTitle')}</h1>
+              <h1 className="text-3xl font-semibold text-foreground" data-testid="agents-heading">{t('listTitle')}</h1>
               <p className="text-muted-foreground">{t('listSubtitle')}</p>
             </div>
             <div className="flex-shrink-0">
-              <Button variant="primary" onClick={() => openCreateAgentDialog()}>
+              <Button variant="primary" onClick={() => openCreateAgentDialog()} data-testid="create-agent-button">
                 <Plus className="h-4 w-4" />
                 {t('createButton')}
               </Button>

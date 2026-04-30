@@ -46,11 +46,11 @@ function KhubHeader() {
     <section className="space-y-6 px-4 pt-6 lg:px-8 w-full max-w-[1920px] mx-auto">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div className="space-y-2">
-          <h1 className="text-3xl font-semibold text-foreground">{t('title')}</h1>
+          <h1 className="text-3xl font-semibold text-foreground" data-testid="knowledge-hub-heading">{t('title')}</h1>
           <p className="text-muted-foreground">{t('subtitle')}</p>
         </div>
         <div className="flex-shrink-0">
-          <Button variant="primary" onClick={handleCreateClick}>
+          <Button variant="primary" onClick={handleCreateClick} data-testid="add-knowledge-hub-button">
             <Plus className="h-4 w-4" />
             {t('table.actionBtns.addKnowlegeHub', 'Add Knowledge Hub')}
           </Button>
