@@ -15,48 +15,52 @@ vi.mock('@/components/ui/tooltip', () => ({
   TooltipContent: ({ children }) => <div>{children}</div>,
 }));
 
-vi.mock('@/components/ui/dropdown-menu', () => ({
-  DropdownMenu: ({ children, onOpenChange }) => (
-    <div>
-      {children}
-      <button type="button" onClick={() => onOpenChange?.(true)}>
-        open-menu
-      </button>
-      <button type="button" onClick={() => onOpenChange?.(false)}>
-        close-menu
-      </button>
-    </div>
-  ),
-  DropdownMenuTrigger: ({ children }) => <div>{children}</div>,
-  DropdownMenuContent: ({ children }) => <div>{children}</div>,
-  DropdownMenuLabel: ({ children }) => <div>{children}</div>,
-  DropdownMenuSeparator: () => <hr />,
-  DropdownMenuRadioGroup: ({ children, onValueChange }) => {
-    globalThis.__toolSelectorOnValueChange = onValueChange;
-    return (
+vi.mock('@/components/ui/dropdown-menu', () => {
+  let toolSelectorOnValueChange;
+
+  return {
+    DropdownMenu: ({ children, onOpenChange }) => (
       <div>
         {children}
-        <button type="button" onClick={() => onValueChange?.('calculator')}>
-          select-calculator
+        <button type="button" onClick={() => onOpenChange?.(true)}>
+          open-menu
+        </button>
+        <button type="button" onClick={() => onOpenChange?.(false)}>
+          close-menu
         </button>
       </div>
-    );
-  },
-  DropdownMenuRadioItem: ({ children, value, onSelect }) => (
-    <div>
-      {children}
-      <button
-        type="button"
-        onClick={(event) => {
-          onSelect?.(event);
-          globalThis.__toolSelectorOnValueChange?.(value);
-        }}
-      >
-        click-item-{value}
-      </button>
-    </div>
-  ),
-}));
+    ),
+    DropdownMenuTrigger: ({ children }) => <div>{children}</div>,
+    DropdownMenuContent: ({ children }) => <div>{children}</div>,
+    DropdownMenuLabel: ({ children }) => <div>{children}</div>,
+    DropdownMenuSeparator: () => <hr />,
+    DropdownMenuRadioGroup: ({ children, onValueChange }) => {
+      toolSelectorOnValueChange = onValueChange;
+      return (
+        <div>
+          {children}
+          <button type="button" onClick={() => onValueChange?.('calculator')}>
+            select-calculator
+          </button>
+        </div>
+      );
+    },
+    DropdownMenuRadioItem: ({ children, value, onSelect }) => (
+      <div>
+        {children}
+        <button
+          type="button"
+          onClick={(event) => {
+            onSelect?.(event);
+            toolSelectorOnValueChange?.(value);
+          }}
+        >
+          click-item-{value}
+        </button>
+      </div>
+    ),
+  };
+});
 
 import ToolSelector from '../tool-selector';
 
