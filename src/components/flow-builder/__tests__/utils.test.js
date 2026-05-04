@@ -5,8 +5,6 @@ import {
   buildBackendFlowPayload,
   buildNode,
   buildNodeDataFromSelection,
-  cloneFlow,
-  convertApiFlowToBuilderFlow,
   createDefaultFlow,
   evaluateFormulaExpression,
   generateId,
@@ -18,6 +16,8 @@ import {
   unwrapFlowResponse,
   validateConnection,
 } from '../utils';
+
+import { cloneFlow, convertApiFlowToBuilderFlow } from './test-helpers';
 
 describe('flow-builder utils', () => {
   it('generates ids with crypto when available and falls back otherwise', () => {
@@ -56,12 +56,16 @@ describe('flow-builder utils', () => {
       ['n3', targetRight],
     ]);
 
-    expect(resolveConnectionHandles({ source: 'if1', target: 'n2', sourceHandle: 'source' }, nodeLookup)).toEqual({
+    expect(
+      resolveConnectionHandles({ source: 'if1', target: 'n2', sourceHandle: 'source' }, nodeLookup)
+    ).toEqual({
       sourceHandle: 'false',
       targetHandle: 'target',
     });
 
-    expect(resolveConnectionHandles({ source: 'if1', target: 'n3', sourceHandle: 'true' }, nodeLookup)).toEqual({
+    expect(
+      resolveConnectionHandles({ source: 'if1', target: 'n3', sourceHandle: 'true' }, nodeLookup)
+    ).toEqual({
       sourceHandle: 'true',
       targetHandle: 'target',
     });
@@ -201,7 +205,11 @@ describe('flow-builder utils', () => {
     const vaultNode = buildNode('vault_secret', { x: 1, y: 2 }, { data: { vaultKey: 'SECRET' } });
     expect(vaultNode.data.label).toBe('SECRET');
 
-    const hubNode = buildNode('knowledgeHub_db1', { x: 1, y: 2 }, { data: { knowledgeHubName: 'DB 1' } });
+    const hubNode = buildNode(
+      'knowledgeHub_db1',
+      { x: 1, y: 2 },
+      { data: { knowledgeHubName: 'DB 1' } }
+    );
     expect(hubNode.data.label).toBe('DB 1');
 
     expect(() => buildNode('missing_type', { x: 0, y: 0 })).toThrow('Unknown node type');
@@ -245,11 +253,9 @@ describe('flow-builder utils', () => {
     expect(validateConnection({ source: 'a', target: 'c' }, nodes, [])).toBe('starter');
 
     expect(
-      validateConnection(
-        { source: 'a', target: 'b', sourceHandle: 'true' },
-        nodes,
-        [{ source: 'a', target: 'x', sourceHandle: 'true' }]
-      )
+      validateConnection({ source: 'a', target: 'b', sourceHandle: 'true' }, nodes, [
+        { source: 'a', target: 'x', sourceHandle: 'true' },
+      ])
     ).toBe('branch-occupied');
 
     expect(
@@ -299,7 +305,9 @@ describe('flow-builder utils', () => {
     expect(() => evaluateFormulaExpression('')).toThrow('Formula is empty');
     expect(() => evaluateFormulaExpression('(1 + 2')).toThrow('Unbalanced parentheses');
     expect(() => evaluateFormulaExpression('1 + abc')).toThrow('Unsupported token');
-    expect(() => evaluateFormulaExpression('1 / 0')).toThrow('Formula result is not a finite number');
+    expect(() => evaluateFormulaExpression('1 / 0')).toThrow(
+      'Formula result is not a finite number'
+    );
   });
 
   it('serializes and loads flow in new and old formats', () => {

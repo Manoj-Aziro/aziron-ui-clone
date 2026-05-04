@@ -3,61 +3,32 @@ import { test, expect } from './fixtures/index.js';
 import { SAMPLE_AGENT } from './pages/AgentsPage.js';
 
 // ─── Group 1: Navigation to Edit ────────────────────────────────────────────
-// These tests use the REAL agents list (no mock) and rely on at least one
-// agent existing in the test environment.
 
 test.describe('Edit Agent — Navigation', () => {
   test.beforeEach(async ({ agentsPage }) => {
+    await agentsPage.mockAgentsApi();
     await agentsPage.goto();
     await agentsPage.expectLoaded();
   });
 
   test('options menu button exists on agent cards', async ({ agentsPage }) => {
-    // Check if any agent cards exist with options buttons
-    const anyOptionsBtn = agentsPage.page.locator('[data-testid^="agent-options-"]');
-    const count = await anyOptionsBtn.count();
-    if (count === 0) {
-      test.skip();
-      return;
-    }
-    await expect(anyOptionsBtn.first()).toBeVisible();
+    await expect(agentsPage.page.getByTestId(`agent-options-${SAMPLE_AGENT.id}`)).toBeVisible();
   });
 
   test('options button opens popover with Edit item', async ({ agentsPage }) => {
-    const anyOptionsBtn = agentsPage.page.locator('[data-testid^="agent-options-"]');
-    const count = await anyOptionsBtn.count();
-    if (count === 0) {
-      test.skip();
-      return;
-    }
-    await anyOptionsBtn.first().click();
-    // The popover renders an Edit button for that agent
-    await expect(agentsPage.page.locator('[data-testid^="agent-edit-"]').first()).toBeVisible({
+    await agentsPage.page.getByTestId(`agent-options-${SAMPLE_AGENT.id}`).click();
+    await expect(agentsPage.page.getByTestId(`agent-edit-${SAMPLE_AGENT.id}`)).toBeVisible({
       timeout: 5000,
     });
   });
 
   test('clicking Edit navigates to the edit route', async ({ agentsPage }) => {
-    const anyOptionsBtn = agentsPage.page.locator('[data-testid^="agent-options-"]');
-    const count = await anyOptionsBtn.count();
-    if (count === 0) {
-      test.skip();
-      return;
-    }
-    await anyOptionsBtn.first().click();
-    await agentsPage.page.locator('[data-testid^="agent-edit-"]').first().click();
+    await agentsPage.clickEditForAgent(SAMPLE_AGENT.id);
     await expect(agentsPage.page).toHaveURL(/\/agents\/.+\/edit/, { timeout: 10000 });
   });
 
   test('edit URL contains the agent ID and back param', async ({ agentsPage }) => {
-    const anyOptionsBtn = agentsPage.page.locator('[data-testid^="agent-options-"]');
-    const count = await anyOptionsBtn.count();
-    if (count === 0) {
-      test.skip();
-      return;
-    }
-    await anyOptionsBtn.first().click();
-    await agentsPage.page.locator('[data-testid^="agent-edit-"]').first().click();
+    await agentsPage.clickEditForAgent(SAMPLE_AGENT.id);
     await expect(agentsPage.page).toHaveURL(/\/agents\/.+\/edit\?back=/, { timeout: 10000 });
   });
 });
