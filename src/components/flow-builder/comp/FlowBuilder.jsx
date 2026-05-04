@@ -23,9 +23,7 @@ import { useAgents } from '@/hooks/useAgents';
 import { useDiscoveryTools } from '@/hooks/useDiscoveryTools';
 import { useVaults } from '@/hooks/useVaults';
 import { useKnowledgeHub } from '@/hooks/useKnowledgeHub';
-import { AddNodeDialog } from './AddNodeDialog';
 import { FlowExecutionSidebar } from './FlowBuilderPanels';
-import { FlowExecutionDock } from './FlowExecutionDock';
 import {
   generateId,
   buildNode,
@@ -35,7 +33,7 @@ import {
   unwrapFlowResponse,
   buildBackendFlowPayload,
   defaultEdgeOptions,
-} from './utils';
+} from '../utils';
 import { nodeTypes, edgeTypes } from './FlowNodes';
 import {
   useFlowViewportLayout,
@@ -48,11 +46,13 @@ import {
   useDecoratedGraph,
   useFlowNodeInsertion,
   useFlowHeaderConfig,
-} from './hooks';
+} from '../hooks';
 
-import './flow-builder.css';
-import { DEFAULT_FLOW, FLOW_INITIAL_FIT_MIN_ZOOM, FLOW_MIN_ZOOM, SNAP_GRID } from './constants';
+import '../flow-builder.css';
+import { DEFAULT_FLOW, FLOW_INITIAL_FIT_MIN_ZOOM, FLOW_MIN_ZOOM, SNAP_GRID } from '../constants';
 import { cn } from '@/lib/utils';
+import { AddNodeDialog } from './AddNodeDialog';
+import { FlowExecutionDock } from './FlowExecutionDock';
 
 function FlowBuilderCanvas({
   flowId,

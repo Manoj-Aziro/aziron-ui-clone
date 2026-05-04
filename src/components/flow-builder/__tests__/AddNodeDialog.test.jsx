@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { AddNodeDialog } from '../AddNodeDialog';
+import { AddNodeDialog } from '../comp/AddNodeDialog';
 
 vi.mock('../NodePalette', () => ({
   NodePalette: (props) => <div data-testid="node-palette">{JSON.stringify(props)}</div>,

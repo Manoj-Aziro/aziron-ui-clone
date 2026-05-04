@@ -4,7 +4,7 @@ import { Sidebar, SidebarHeader, useSidebar } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import PropTypes from 'prop-types';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { FlowNodeDetailsSidebar } from './flow-builder/FlowBuilderPanels';
+import { FlowNodeDetailsSidebar } from './flow-builder/comp/FlowBuilderPanels';
 import { useEffect, useState } from 'react';
 
 export function SidebarRight({

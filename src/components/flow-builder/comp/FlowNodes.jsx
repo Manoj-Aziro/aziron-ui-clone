@@ -10,15 +10,15 @@ import {
   IconBrain,
 } from '@tabler/icons-react';
 import { cn } from '@/lib/utils';
-import { NODE_LIBRARY_MAP } from './node-library';
-import { AgentIcon } from '../agent-icon';
+import { NODE_LIBRARY_MAP } from '../node-library';
+import { AgentIcon } from '../../agent-icon';
 import {
   BRANCH_HANDLE_POSITION_MAP,
   FALLBACK_ICONS,
   getHashedAccentIndex,
   getHashedIconIndex,
   ICON_ACCENTS,
-} from './utils';
+} from '../utils';
 
 export function BaseNode({ id, data, selected }) {
   // Use useMemo to get a consistent fallback icon for this node based on its ID and nodeIndex

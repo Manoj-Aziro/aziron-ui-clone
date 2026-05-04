@@ -1,7 +1,6 @@
 import { memo } from 'react';
 import PropTypes from 'prop-types';
 import { cn } from '@/lib/utils';
-
 import { NodeConfigPanel } from './NodeConfigPanel';
 
 const shouldRenderInput = (input = {}) =>

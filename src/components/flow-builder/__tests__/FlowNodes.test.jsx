@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 
-import { BaseNode } from '../FlowNodes';
+import { BaseNode } from '../hooks/FlowNodes';
 import { convertBackendFlowToReactFlow } from '../utils';
 
 describe('BaseNode if_else handles', () => {
