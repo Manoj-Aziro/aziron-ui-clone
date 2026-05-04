@@ -110,7 +110,6 @@ const withAuthToken = async (url, getToken) => {
 
   try {
     const resolvedUrl = toAbsoluteUrl(url);
-    resolvedUrl.searchParams.set('token', token);
     return resolvedUrl.toString();
   } catch {
     throw createSseError('SSE URL is invalid');
