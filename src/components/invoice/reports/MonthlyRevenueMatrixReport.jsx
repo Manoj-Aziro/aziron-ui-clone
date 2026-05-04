@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -525,6 +525,8 @@ export function MonthlyRevenueMatrixReport({
     totalPages: 0,
   });
   const [detailRowData, setDetailRowData] = useState(null);
+  const hasFetchedCustomersRef = useRef(false);
+  const hasFetchedProjectsRef = useRef(false);
 
   const isMonthRangeInvalid = useMemo(() => {
     const normalizedStart = normalizeMonthValue(filters.start_month);
@@ -626,14 +628,17 @@ export function MonthlyRevenueMatrixReport({
   };
 
   useEffect(() => {
-    if (!allCustomers?.length) {
+    if (!hasFetchedCustomersRef.current && !allCustomers?.length) {
       dispatch(fetchAllCustomers());
+      hasFetchedCustomersRef.current = true;
     }
 
-    if (includeProjectFilter && !allProjects?.length) {
+    if (includeProjectFilter && !hasFetchedProjectsRef.current && !allProjects?.length) {
       dispatch(fetchAllProjects());
+      hasFetchedProjectsRef.current = true;
     }
-  }, [dispatch, includeProjectFilter, allCustomers, allProjects]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch, includeProjectFilter]);
 
   useEffect(() => {
     if (isPendingVariant) {
@@ -866,6 +871,49 @@ export function MonthlyRevenueMatrixReport({
 
   const loading =
     reportLoading || allCustomersLoading || (includeProjectFilter && allProjectsLoading);
+
+  const summaryMetricItems = useMemo(() => {
+    const items = [];
+
+    if (!isPendingVariant) {
+      items.push({
+        label: t('monthlyMatrix.totalRevenue'),
+        value: <RevenueValue amount={totalRevenue} currency={reportCurrency} />,
+        helperText: reportCurrency
+          ? t('monthlyMatrix.allAmountsIn', { currency: reportCurrency })
+          : t('monthlyMatrix.mixedCurrencies'),
+      });
+    }
+
+    items.push({
+      label: includeProjectFilter
+        ? t('monthlyMatrix.projectsShown')
+        : t('monthlyMatrix.customersShown'),
+      value: rows.length,
+      helperText: t('monthlyMatrix.rowsIncluded', { count: reportRows.length }),
+    });
+
+    items.push({
+      label: t('monthlyMatrix.monthRange'),
+      value:
+        monthColumns.length > 0
+          ? `${formatMonthLabel(monthColumns[0])} - ${formatMonthLabel(
+              monthColumns[monthColumns.length - 1]
+            )}`
+          : '-',
+    });
+
+    return items;
+  }, [
+    includeProjectFilter,
+    isPendingVariant,
+    monthColumns,
+    reportCurrency,
+    reportRows.length,
+    rows.length,
+    t,
+    totalRevenue,
+  ]);
 
   const handleApplyFilters = () => {
     setAppliedFilters(resolveMonthRangeFilters(filters, defaultInvoiceMonth));
@@ -1263,35 +1311,7 @@ export function MonthlyRevenueMatrixReport({
         </div>
       ) : null}
 
-      <ReportMetricCards
-        items={[
-          {
-            label: isPendingVariant
-              ? t('monthlyMatrix.totalOutstanding')
-              : t('monthlyMatrix.totalRevenue'),
-            value: <RevenueValue amount={totalRevenue} currency={reportCurrency} />,
-            helperText: reportCurrency
-              ? t('monthlyMatrix.allAmountsIn', { currency: reportCurrency })
-              : t('monthlyMatrix.mixedCurrencies'),
-          },
-          {
-            label: includeProjectFilter
-              ? t('monthlyMatrix.projectsShown')
-              : t('monthlyMatrix.customersShown'),
-            value: rows.length,
-            helperText: t('monthlyMatrix.rowsIncluded', { count: reportRows.length }),
-          },
-          {
-            label: t('monthlyMatrix.monthRange'),
-            value:
-              monthColumns.length > 0
-                ? `${formatMonthLabel(monthColumns[0])} - ${formatMonthLabel(
-                    monthColumns[monthColumns.length - 1]
-                  )}`
-                : '-',
-          },
-        ]}
-      />
+      <ReportMetricCards items={summaryMetricItems} />
 
       {rows.length === 0 ? (
         <Empty className="border border-dashed border-border/70 bg-card/50">
