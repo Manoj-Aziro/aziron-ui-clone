@@ -1,26 +1,13 @@
+import { useStickToBottomContext } from '@/hooks/use-stick-to-bottom';
 import { cn } from '@/lib/utils';
 import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-
-const StickToBottomContext = createContext(null);
-
-const SENTINEL_ID = 'sentinel';
-const CONTAINER_ID = 'stick-to-bottom-content';
-
-export function getSentinelEl() {
-  return window.document.getElementById(SENTINEL_ID);
-}
-
-function getContainerEl() {
-  return window.document.getElementById(CONTAINER_ID);
-}
+  CONTAINER_ID,
+  getContainerEl,
+  getSentinelEl,
+  SENTINEL_ID,
+  StickToBottomContext,
+} from '@/utils/stick-to-bottom-utils';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 function StickToBottom({ children, ...props }) {
   const [isAtBottom, setIsAtBottom] = useState(false);
@@ -124,19 +111,5 @@ function Content({ children, scrollClassName, status, messages, ...props }) {
 }
 
 StickToBottom.Content = Content;
+
 export default StickToBottom;
-
-/**
- * Use this hook inside a <StickToBottom> component to gain access to whether the component is at the bottom of the scrollable area.
- */
-export function useStickToBottomContext() {
-  const context = useContext(StickToBottomContext);
-
-  if (!context) {
-    throw new Error(
-      'use-stick-to-bottom component context must be used within a StickToBottom component'
-    );
-  }
-
-  return context;
-}

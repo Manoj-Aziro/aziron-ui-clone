@@ -72,8 +72,9 @@ import VoiceOrbImp from '../voice/VoiceOrbImp';
 import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
 import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
 import { convertFilesToBase64 } from '@/redux/thunks/fileThunk';
-import StickToBottom, { getSentinelEl } from '@/components/stick-to-bottom';
-import { useStickToBottomContext } from '@/components/stick-to-bottom';
+import { useStickToBottomContext } from '@/hooks/use-stick-to-bottom';
+import { getSentinelEl } from '@/utils/stick-to-bottom-utils';
+import StickToBottom from '../stick-to-bottom';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
