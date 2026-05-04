@@ -105,7 +105,7 @@ function Content({ children, scrollClassName, status, messages, ...props }) {
       <div {...props}>{typeof children === 'function' ? children(context) : children}</div>
 
       {/* Sentinel element for IntersectionObserver - tracks bottom visibility */}
-      <div id={SENTINEL_ID} className="h-1" />
+      <div id={SENTINEL_ID} className="h-0.5" />
     </div>
   );
 }

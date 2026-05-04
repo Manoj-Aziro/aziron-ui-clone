@@ -1417,7 +1417,6 @@ export function AgentChatSidebar({
             <div className="flex h-full [container-type:size] [container-style:height]">
               <div className={cn(classes.contentWrapper, 'h-[100cqh] flex-1 min-w-0')}>
                 <div ref={chatSectionRef} className={cn(classes.chatSection)}>
-                  {/* Messages area — flex-1 takes all remaining vertical space */}
                   <div className="relative flex-1 min-h-0 flex justify-center items-center flex-col w-full">
                     {/* <VoiceOverlay */}
                     {/*   isOpen={voice.isActive} */}
@@ -1429,7 +1428,6 @@ export function AgentChatSidebar({
                     <SidebarContent
                       ref={messagesContainerRef}
                       className={cn(
-                        // classes.sidebarContent,
                         'w-full transition-all duration-200 h-full py-4',
                         isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
                       )}
@@ -1645,7 +1643,7 @@ export function AgentChatSidebar({
 
                   {/* Footer — shrinks to fit its content (file previews + KB + editor + buttons) */}
                   <div ref={footerWrapperRef} className="shrink-0 relative px-2">
-                    <ScrollToBottom />
+                    <ScrollToBottom status={status} messages={messages} />
                     {/* Upload error message */}
                     <SidebarFooter
                       className={cn(
@@ -2050,8 +2048,12 @@ HistoryPopover.propTypes = {
   historyError: PropTypes.string,
 };
 
-function ScrollToBottom({ className, ...props }) {
+function ScrollToBottom({ className, status, messages, ...props }) {
   const { isAtBottom, scrollToBottom } = useStickToBottomContext();
+
+  if (status === 'loading' || status === 'streaming') return null;
+
+  if (messages.length === 0) return null;
 
   return (
     !isAtBottom && (
