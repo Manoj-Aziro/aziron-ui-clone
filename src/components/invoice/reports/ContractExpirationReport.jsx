@@ -169,7 +169,7 @@ function MultiSelectFilter({
                   <Checkbox
                     checked={displayAll}
                     onCheckedChange={handleSelectAllToggle}
-                    aria-label="Select all options"
+                    aria-label={t('reports.expiration.filters.selectAllAria')}
                   />
                   <span className="text-sm">{t('reports.expiration.filters.selectAll')}</span>
                 </label>

@@ -71,6 +71,7 @@
       "filters": {
         "selectLabel": "Select {{label}}",
         "selectAll": "Select All",
+        "selectAllAria": "Select all options",
         "customer": "Customer",
         "project": "Project",
         "status": "Status",

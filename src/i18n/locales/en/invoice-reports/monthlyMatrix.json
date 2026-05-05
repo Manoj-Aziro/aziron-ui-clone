@@ -8,6 +8,8 @@
   "noCustomersFound": "No customers found",
   "project": "Project",
   "allProjects": "All Projects",
+  "selectAll": "Select All",
+  "selectAllAria": "Select all options",
   "searchProjects": "Search projects...",
   "noProjectsFound": "No projects found",
   "fromMonth": "From Month",

@@ -498,9 +498,9 @@ function MultiSelectFilter({
                   <Checkbox
                     checked={displayAll}
                     onCheckedChange={handleSelectAllToggle}
-                    aria-label="Select all options"
+                    aria-label={t('monthlyMatrix.selectAllAria')}
                   />
-                  <span className="text-sm">Select All</span>
+                  <span className="text-sm">{t('monthlyMatrix.selectAll')}</span>
                 </label>
                 {filteredOptions.map((option) => (
                   <label
