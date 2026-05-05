@@ -43,7 +43,6 @@ function Content({ children, scrollClassName, status, messages, ...props }) {
   const context = useStickToBottomContext();
   const { observer, isAtBottom, setIsAtBottom } = context;
 
-  // Set up IntersectionObserver on the sentinel element
   useEffect(() => {
     const sentinel = getSentinelEl();
     const scrollContainer = getContainerEl();
@@ -53,17 +52,6 @@ function Content({ children, scrollClassName, status, messages, ...props }) {
     observer.current = new IntersectionObserver(
       ([entry]) => {
         setIsAtBottom(entry.isIntersecting);
-
-        if (!entry.isIntersecting) {
-          window.requestAnimationFrame(() => {
-            setTimeout(() => {
-              sentinel.scrollIntoView({
-                block: 'end',
-                behavior: 'instant',
-              });
-            }, 100);
-          });
-        }
       },
       {
         root: scrollContainer,
@@ -79,8 +67,26 @@ function Content({ children, scrollClassName, status, messages, ...props }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const handleWheelChange = useCallback(
+    (e) => {
+      if (e.deltaY < 0) {
+        setIsAtBottom(false);
+        observer.current?.unobserve(getSentinelEl());
+      } else if (e.deltaY > 0 && !isAtBottom) {
+        observer.current?.observe(getSentinelEl());
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isAtBottom]
+  );
+
   useEffect(() => {
     if (isAtBottom) return;
+
+    window.requestAnimationFrame(() =>
+      getSentinelEl().scrollIntoView({ block: 'end', behavior: 'instant' })
+    );
+
     observer.current?.observe(getSentinelEl());
   }, [messages, status, observer, isAtBottom]);
 
@@ -91,16 +97,7 @@ function Content({ children, scrollClassName, status, messages, ...props }) {
       }}
       className={cn(scrollClassName, 'h-full w-full overflow-y-auto')}
       id={CONTAINER_ID}
-      onWheel={(e) => {
-        if (e.deltaY < 0) {
-          setIsAtBottom(false);
-          observer.current?.unobserve(getSentinelEl());
-        } else if (e.deltaY > 0 && !isAtBottom) {
-          new IntersectionObserver(([entry]) => {
-            setIsAtBottom(entry.isIntersecting);
-          }).observe(getSentinelEl());
-        }
-      }}
+      onWheel={handleWheelChange}
     >
       <div {...props}>{typeof children === 'function' ? children(context) : children}</div>
 
