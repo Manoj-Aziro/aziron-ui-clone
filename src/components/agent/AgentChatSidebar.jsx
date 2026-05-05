@@ -73,7 +73,6 @@ import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
 import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
 import { convertFilesToBase64 } from '@/redux/thunks/fileThunk';
 import { useStickToBottomContext } from '@/hooks/use-stick-to-bottom';
-import { getSentinelEl } from '@/utils/stick-to-bottom-utils';
 import StickToBottom from '../stick-to-bottom';
 
 function showLeftPanel(isRpan, isMob) {
@@ -323,7 +322,6 @@ export function AgentChatSidebar({
   onGeneratedFlowExecute,
   ...props
 }) {
-  const { observer, isAtBottom } = useStickToBottomContext();
   const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
   const isMob = useIsMobile(1024);
 
@@ -940,10 +938,6 @@ export function AgentChatSidebar({
   };
 
   const handleSend = async () => {
-    if (!isAtBottom) {
-      observer.current?.observe(getSentinelEl());
-    }
-
     const trimmed = message.replace(/[\r\n\t]+/g, ' ').trim();
 
     // Check if there are any uploaded files with metadata IDs
