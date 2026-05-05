@@ -69,7 +69,7 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
       {/* Header */}
       <button
         onClick={() => setExpanded((v) => !v)}
-        className="flex items-center gap-2 py-2 px-3 mb-1 rounded-md w-full text-left
+        className="flex items-center gap-2 py-2 px-2 -ml-2.5 mb-1 rounded-md w-full text-left
           cursor-pointer tl-hover transition-colors"
       >
         <Brain
@@ -90,7 +90,7 @@ function ReasoningBlock({ steps, isStreaming, defaultOpen }) {
 
       {/* Timeline rows */}
       {expanded && (
-        <div className="relative flex flex-col pl-2">
+        <div className="relative flex flex-col -ml-0.5">
           {rows.slice(0, visibleCount).map((row, i) => {
             const isLast = i === Math.min(visibleCount, rows.length) - 1;
             return (
@@ -278,7 +278,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
       {/* Header */}
       <button
         onClick={() => setExpanded((v) => !v)}
-        className="flex items-center gap-2 py-2 px-3 mb-1 rounded-md w-full text-left
+        className="flex items-center gap-2 py-2 px-2 -ml-2.5 mb-1 rounded-md w-full text-left
           cursor-pointer tl-hover transition-colors"
       >
         <Wrench
@@ -301,7 +301,7 @@ function ToolCallBlock({ steps, isStreaming, defaultOpen }) {
 
       {/* Timeline rows */}
       {expanded && (
-        <div className="relative flex flex-col pl-2">
+        <div className="relative flex flex-col -ml-0.5">
           {steps.slice(0, visibleCount).map((step, i) => {
             const isOpen = openIds.has(step.id || i);
             const isLast = i === Math.min(visibleCount, steps.length) - 1;
