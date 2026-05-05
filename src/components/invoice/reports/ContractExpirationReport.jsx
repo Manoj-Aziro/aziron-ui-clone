@@ -284,11 +284,20 @@ const buildUniqueOptions = (rows, valueKey, labelKey) =>
 export default function ContractExpirationReport({ reportType, title, description }) {
   const dispatch = useDispatch();
   const { t } = useTranslation('invoice-reports');
+  const defaultFilters = useMemo(
+    () => ({
+      customerIds: [],
+      projectIds: [],
+      statuses: [],
+    }),
+    []
+  );
   const [filters, setFilters] = useState({
     customerIds: [],
     projectIds: [],
     statuses: [],
   });
+  const [appliedFilters, setAppliedFilters] = useState(defaultFilters);
   const [resetToken, setResetToken] = useState(0);
 
   const getStatusLabel = useCallback(
@@ -380,32 +389,80 @@ export default function ContractExpirationReport({ reportType, title, descriptio
     return filters.projectIds.filter((projectId) => allowedProjectIds.has(projectId));
   }, [filters.projectIds, projectOptions, reportType]);
 
+  const appliedSelectedProjectIds = useMemo(() => {
+    if (reportType !== 'project' || appliedFilters.projectIds.length === 0) {
+      return [];
+    }
+
+    const allowedCustomerIds =
+      appliedFilters.customerIds.length > 0 ? new Set(appliedFilters.customerIds) : null;
+    const allowedProjectIds = new Set(
+      rows
+        .filter((row) => {
+          if (!allowedCustomerIds) {
+            return true;
+          }
+
+          return allowedCustomerIds.has(row.customerId);
+        })
+        .map((row) => row.projectId)
+        .filter(Boolean)
+    );
+
+    return appliedFilters.projectIds.filter((projectId) => allowedProjectIds.has(projectId));
+  }, [appliedFilters.customerIds, appliedFilters.projectIds, reportType, rows]);
+
   const filteredRows = useMemo(
     () =>
       rows.filter((row) => {
-        if (filters.customerIds.length > 0 && !filters.customerIds.includes(row.customerId)) {
+        if (
+          appliedFilters.customerIds.length > 0 &&
+          !appliedFilters.customerIds.includes(row.customerId)
+        ) {
           return false;
         }
 
         if (
           reportType === 'project' &&
-          selectedProjectIds.length > 0 &&
-          !selectedProjectIds.includes(row.projectId)
+          appliedSelectedProjectIds.length > 0 &&
+          !appliedSelectedProjectIds.includes(row.projectId)
         ) {
           return false;
         }
 
-        if (filters.statuses.length > 0 && !filters.statuses.includes(row.status)) {
+        if (appliedFilters.statuses.length > 0 && !appliedFilters.statuses.includes(row.status)) {
           return false;
         }
 
         return true;
       }),
-    [filters.customerIds, filters.statuses, reportType, rows, selectedProjectIds]
+    [
+      appliedFilters.customerIds,
+      appliedFilters.statuses,
+      appliedSelectedProjectIds,
+      reportType,
+      rows,
+    ]
   );
 
   const hasActiveFilters =
-    filters.customerIds.length > 0 || selectedProjectIds.length > 0 || filters.statuses.length > 0;
+    appliedFilters.customerIds.length > 0 ||
+    appliedSelectedProjectIds.length > 0 ||
+    appliedFilters.statuses.length > 0;
+
+  const handleApplyFilters = () => {
+    setAppliedFilters({
+      customerIds: [...filters.customerIds],
+      projectIds: [...selectedProjectIds],
+      statuses: [...filters.statuses],
+    });
+  };
+
+  const handleClearFilters = () => {
+    setFilters(defaultFilters);
+    setAppliedFilters(defaultFilters);
+    setResetToken((current) => current + 1);
+  };
 
   const metrics = useMemo(() => {
     const expired = filteredRows.filter((row) => row.status === 'expired').length;
@@ -497,17 +554,18 @@ export default function ContractExpirationReport({ reportType, title, descriptio
 
       <InvoiceFilterCard
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              setFilters({ customerIds: [], projectIds: [], statuses: [] });
-              setResetToken((current) => current + 1);
-            }}
-            disabled={!hasActiveFilters}
-          >
-            {t('reports.expiration.filters.reset')}
-          </Button>
+          <>
+            <Button type="button" onClick={handleApplyFilters}>
+              {t('common.apply')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleClearFilters}
+            >
+              {t('common.clear')}
+            </Button>
+          </>
         }
       >
         <div
