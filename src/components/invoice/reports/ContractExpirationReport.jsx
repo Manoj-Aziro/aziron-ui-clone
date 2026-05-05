@@ -47,7 +47,7 @@ function MultiSelectFilter({
   emptyText,
   searchPlaceholder,
 }) {
-  const { t } = useTranslation();
+  const { t } = useTranslation('invoice-reports');
   const triggerId = useId();
   const labelId = `${triggerId}-label`;
   const valueId = `${triggerId}-value`;
