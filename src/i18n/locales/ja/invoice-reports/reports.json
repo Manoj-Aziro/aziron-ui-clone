@@ -34,14 +34,15 @@
       "title": "顧客MSAレポート",
       "description": "顧客MSAの満了と更新優先度を追跡"
     },
-    "projectMsa": {
-      "title": "プロジェクトMSAレポート",
+    "projectSow": {
+      "title": "プロジェクトSOWレポート",
       "description": "顧客情報付きでプロジェクトSOW満了を追跡"
     },
     "expiration": {
       "loadError": "満了レポートの読み込みに失敗しました。再試行してください。",
       "emptyTitle": "データが見つかりません",
       "emptyDescription": "このレポートに表示する満了対象の顧客またはプロジェクトはありません。",
+      "filteredEmptyDescription": "選択されたフィルタに一致するレコードがありません。",
       "metrics": {
         "total": "総件数",
         "expiringSoon": "まもなく満了",
@@ -66,6 +67,21 @@
         "expired": "満了済み",
         "expiring_soon": "まもなく満了",
         "active": "有効"
+      },
+      "filters": {
+        "customer": "顧客",
+        "project": "プロジェクト",
+        "status": "ステータス",
+        "allCustomers": "すべての顧客",
+        "allProjects": "すべてのプロジェクト",
+        "allStatuses": "すべてのステータス",
+        "searchCustomers": "顧客で検索",
+        "searchProjects": "プロジェクトで検索",
+        "searchStatuses": "ステータスで検索",
+        "noCustomersFound": "顧客が見つかりません",
+        "noProjectsFound": "プロジェクトが見つかりません",
+        "noStatusesFound": "ステータスが見つかりません",
+        "reset": "フィルタをリセット"
       }
     },
     "viewReport": "レポートを表示"
