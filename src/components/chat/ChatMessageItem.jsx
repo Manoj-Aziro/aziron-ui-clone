@@ -156,7 +156,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             ) : (
               <div className="min-w-0">
                 <Streamdown
-                  className="prose prose-sm max-w-none dark:prose-invert prose-pre:max-w-full prose-pre:overflow-x-hidden"
+                  //! DO NOT DELETE THIS CLASS //TODO - remove later if not needed
+                  // className="prose prose-sm max-w-none dark:prose-invert prose-pre:max-w-full prose-pre:overflow-x-hidden"
                   animated
                   isAnimating={isStreaming}
                   plugins={{
