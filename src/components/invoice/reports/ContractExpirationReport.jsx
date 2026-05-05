@@ -47,6 +47,7 @@ function MultiSelectFilter({
   emptyText,
   searchPlaceholder,
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [showImplicitAll, setShowImplicitAll] = useState(true);
@@ -62,13 +63,13 @@ function MultiSelectFilter({
 
   const selectedLabel = useMemo(() => {
     if (displayAll) return placeholder;
-    if (selectedValues.length === 0) return `Select ${label}`;
+    if (selectedValues.length === 0) return t('reports.expiration.filters.selectLabel', { label });
 
     return options
       .filter((option) => selectedSet.has(option.value))
       .map((option) => option.label)
       .join(', ');
-  }, [displayAll, label, options, placeholder, selectedSet, selectedValues.length]);
+  }, [displayAll, label, options, placeholder, selectedSet, selectedValues.length, t]);
 
   const filteredOptions = useMemo(() => {
     const normalizedQuery = normalizeSearchText(query);
@@ -170,7 +171,7 @@ function MultiSelectFilter({
                     onCheckedChange={handleSelectAllToggle}
                     aria-label="Select all options"
                   />
-                  <span className="text-sm">Select All</span>
+                  <span className="text-sm">{t('reports.expiration.filters.selectAll')}</span>
                 </label>
                 {filteredOptions.map((option) => (
                   <label

@@ -69,6 +69,8 @@
         "active": "有効"
       },
       "filters": {
+        "selectLabel": "{{label}}を選択",
+        "selectAll": "すべて選択",
         "customer": "顧客",
         "project": "プロジェクト",
         "status": "ステータス",
