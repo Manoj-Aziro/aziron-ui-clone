@@ -722,7 +722,7 @@ function FlowBuilderCanvas({
                 variant={BackgroundVariant.Dots}
                 gap={36}
                 size={3}
-                color={isDarkFlowTheme ? 'rgba(148, 163, 184, 0.34)' : 'rgb(203,213,225)'}
+                color={isDarkFlowTheme ? 'rgba(148, 163, 184, 1)' : 'rgb(203,213,225)'}
               />
               <MiniMap
                 className="flow-builder__minimap"
