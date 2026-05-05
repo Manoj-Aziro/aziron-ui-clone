@@ -190,7 +190,6 @@ export function BaseNode({ id, data, selected }) {
           <span className="flow-node__label">
             {isAgent ? data.agentName || 'Agent' : data.label}
           </span>
-          <span className="flow-node__type-chip">{nodeTypeLabel}</span>
           {shouldShowStatus ? (
             <span className="flow-node__status">
               <span className="flow-node__status-indicator" />
@@ -207,7 +206,9 @@ export function BaseNode({ id, data, selected }) {
                 statusLabel
               )}
             </span>
-          ) : null}
+          ) : (
+            <span className="flow-node__type-chip">{nodeTypeLabel}</span>
+          )}
         </div>
       </div>
       {renderSourceHandles ? (

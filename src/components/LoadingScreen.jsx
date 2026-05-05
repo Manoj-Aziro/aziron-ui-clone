@@ -12,7 +12,7 @@ export function LoadingScreen({ message = 'Loading...', className = '', ...props
       {...props}
     >
       <Spinner variant="circle" size={30} className={cn('text-foreground')} />
-      <p className="text-base font-medium">{message}</p>
+      <p className="text-base font-medium text-foreground">{message}</p>
     </div>
   );
 }
