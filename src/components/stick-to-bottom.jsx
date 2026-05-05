@@ -39,7 +39,7 @@ function StickToBottom({ children, ...props }) {
   );
 }
 
-function Content({ children, scrollClassName, status, messages, ...props }) {
+function Content({ children, className, status, messages, ...props }) {
   const context = useStickToBottomContext();
   const { observer, isAtBottom, setIsAtBottom } = context;
 
@@ -83,9 +83,13 @@ function Content({ children, scrollClassName, status, messages, ...props }) {
   useEffect(() => {
     if (isAtBottom) return;
 
-    window.requestAnimationFrame(() =>
-      getSentinelEl().scrollIntoView({ block: 'end', behavior: 'instant' })
-    );
+    function scrollBtm() {
+      getSentinelEl().scrollIntoView({ block: 'end', behavior: 'smooth' });
+      if (isAtBottom) return;
+      window.requestAnimationFrame(scrollBtm);
+    }
+
+    window.requestAnimationFrame(scrollBtm);
 
     observer.current?.observe(getSentinelEl());
   }, [messages, status, observer, isAtBottom]);
@@ -95,7 +99,7 @@ function Content({ children, scrollClassName, status, messages, ...props }) {
       style={{
         scrollbarGutter: 'stable both-edges',
       }}
-      className={cn(scrollClassName, 'h-full w-full overflow-y-auto')}
+      className={cn(className, 'h-full w-full overflow-y-auto')}
       id={CONTAINER_ID}
       onWheel={handleWheelChange}
     >
