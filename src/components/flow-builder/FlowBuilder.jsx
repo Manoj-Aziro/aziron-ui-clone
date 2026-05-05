@@ -653,7 +653,8 @@ function FlowBuilderCanvas({
         <div
           className={cn(
             'justify-center',
-            isDarkFlowTheme ? 'flow-builder flow-builder--dark' : 'flow-builder'
+            isDarkFlowTheme ? 'flow-builder flow-builder--dark' : 'flow-builder',
+            'text-secondary'
           )}
         >
           <LoadingScreen message="Loading flow..." />
@@ -678,7 +679,7 @@ function FlowBuilderCanvas({
             <div className="flow-builder__execution-strip">
               <span className="flow-builder__execution-strip-dot" />
               <span className="flow-builder__execution-strip-label">Running:</span>
-              <span className="flow-builder__execution-strip-node">{runningNodeName}</span>
+              <span className="flow-builder__execution-strip-node text-foreground">{runningNodeName}</span>
             </div>
           )}
           <div

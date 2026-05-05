@@ -191,7 +191,7 @@ export function BaseNode({ id, data, selected }) {
             {isAgent ? data.agentName || 'Agent' : data.label}
           </span>
           {shouldShowStatus ? (
-            <span className="flow-node__status">
+            <span className="flow-node__status text-foreground">
               <span className="flow-node__status-indicator" />
               {statusLabel === 'Executing' ? (
                 <span className="flow-node__status-text">

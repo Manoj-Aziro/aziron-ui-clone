@@ -233,4 +233,25 @@ describe('BaseNode if_else handles', () => {
       container.querySelector('.flow-node__branch-handle--top [data-handleid="rejected"]')
     ).not.toBeNull();
   });
+
+  it('renders non-idle status content and preserves node type chip', () => {
+    const { container } = render(
+      <ReactFlowProvider>
+        <BaseNode
+          data={{
+            label: 'Approval',
+            nodeType: 'human_approval',
+            status: 'Executing',
+            showSourceHandle: true,
+            showTargetHandle: true,
+          }}
+          selected={false}
+        />
+      </ReactFlowProvider>
+    );
+
+    expect(container.querySelector('.flow-node__status')).not.toBeNull();
+    expect(container.querySelector('.flow-node__status-text')?.textContent).toContain('Executing');
+    expect(container.querySelector('.flow-node__type-chip')?.textContent).toContain('Approval');
+  });
 });

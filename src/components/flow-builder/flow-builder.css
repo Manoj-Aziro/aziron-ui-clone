@@ -564,7 +564,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  height: 70px;
+  min-height: 70px;
   justify-content: space-evenly;
 }
 
@@ -603,7 +603,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  color: #64748b;
+  /* color: #64748b; */
   font-size: 0.72rem;
   font-weight: 500;
 }
@@ -1309,7 +1309,7 @@
   flex: 1;
   font-size: 0.8rem;
   font-weight: 600;
-  color: var(--flow-text);
+  /* color: var(--flow-text); */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
