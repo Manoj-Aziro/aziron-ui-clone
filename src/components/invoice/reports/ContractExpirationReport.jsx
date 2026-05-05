@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import { ChevronsUpDown, Search } from 'lucide-react';
@@ -48,6 +48,9 @@ function MultiSelectFilter({
   searchPlaceholder,
 }) {
   const { t } = useTranslation();
+  const triggerId = useId();
+  const labelId = `${triggerId}-label`;
+  const valueId = `${triggerId}-value`;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [showImplicitAll, setShowImplicitAll] = useState(true);
@@ -127,16 +130,21 @@ function MultiSelectFilter({
 
   return (
     <div className="space-y-2">
-      <label className="text-sm font-medium">{label}</label>
+      <label id={labelId} className="text-sm font-medium">
+        {label}
+      </label>
       <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger asChild>
           <button
+            id={triggerId}
             type="button"
             role="combobox"
             aria-expanded={open}
+            aria-labelledby={`${labelId} ${valueId}`}
             className="flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <span
+              id={valueId}
               className={`truncate text-left ${
                 displayAll || selectedValues.length > 0
                   ? 'text-foreground'
