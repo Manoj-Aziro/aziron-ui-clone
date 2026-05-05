@@ -30,6 +30,8 @@
   "emptyDescriptionPendingInvoices": "No pending invoices match the selected filters. Try adjusting your date range or filter criteria.",
   "loadErrorPendingInvoices": "Failed to load pending invoice report data.",
   "totalOutstanding": "Total Outstanding",
+  "statusPending": "Pending",
+  "statusCompleted": "Completed",
   "pendingInvoicesLabel": "Pending Invoices",
   "invoicesLabel": "Invoices",
   "showingRows": "Showing {{start}} - {{end}} of {{total}} rows",
