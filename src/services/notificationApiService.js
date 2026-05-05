@@ -67,8 +67,8 @@ export const dismissNotification = (id) => {
 
 /**
  * Get SSE stream URL for real-time notifications
- * Note: The backend handles token extraction from Authorization header
- * or query parameters for SSE connections
+ * The frontend now connects through authenticated fetch-based SSE so
+ * bearer tokens do not need to be embedded in the URL.
  * @returns {string} Event source URL
  */
 export const getNotificationStreamUrl = () => {

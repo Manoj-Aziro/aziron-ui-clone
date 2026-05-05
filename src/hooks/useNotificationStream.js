@@ -1,7 +1,7 @@
-import { useAuthToken, useIsAuthenticated } from '@/hooks/use-auth';
+import { useIsAuthenticated } from '@/hooks/use-auth';
 import { useAppDispatch } from '@/hooks/useRedux';
 import { useSSE } from '@/hooks/useSSE';
-import { getValidAccessToken } from '@/lib/apiClient';
+import { authFetch } from '@/lib/apiClient';
 import { getBackendBaseUrl, joinBackendUrl } from '@/lib/backendUrl';
 import {
   fetchUnreadCount,
@@ -20,9 +20,8 @@ const debugLog = (...args) => {
   }
 };
 
-const buildNotificationStreamUrl = () => {
-  return joinBackendUrl(getNotificationStreamUrl(), getBackendBaseUrl());
-};
+export const buildNotificationStreamUrl = () =>
+  joinBackendUrl(getNotificationStreamUrl(), getBackendBaseUrl());
 
 /**
  * Hook to manage SSE (Server-Sent Events) connection for real-time notifications.
@@ -30,30 +29,36 @@ const buildNotificationStreamUrl = () => {
 export function useNotificationStream() {
   const dispatch = useAppDispatch();
   const isAuthenticated = useIsAuthenticated();
-  const token = useAuthToken();
   const streamUrl = useMemo(
-    () => (isAuthenticated && token ? buildNotificationStreamUrl() : ''),
-    [isAuthenticated, token]
+    () => (isAuthenticated ? buildNotificationStreamUrl() : ''),
+    [isAuthenticated]
   );
-  const { data, error, isConnected } = useSSE(streamUrl, { getToken: getValidAccessToken });
+  const streamOptions = useMemo(
+    () => ({
+      transport: 'fetch',
+      fetchImpl: authFetch,
+    }),
+    []
+  );
+  const { data, error, isConnected } = useSSE(streamUrl, streamOptions);
 
   useEffect(() => {
-    if (!isAuthenticated || !token) {
+    if (!isAuthenticated) {
       dispatch(setSseConnected(false));
       return;
     }
 
     dispatch(setSseConnected(isConnected));
-  }, [dispatch, isAuthenticated, isConnected, token]);
+  }, [dispatch, isAuthenticated, isConnected]);
 
   useEffect(() => {
-    if (!isAuthenticated || !token || !isConnected) {
+    if (!isAuthenticated || !isConnected) {
       return;
     }
 
     debugLog('[Notifications] SSE connected');
     void dispatch(fetchUnreadCount());
-  }, [dispatch, isAuthenticated, isConnected, token]);
+  }, [dispatch, isAuthenticated, isConnected]);
 
   useEffect(() => {
     if (!data) {
