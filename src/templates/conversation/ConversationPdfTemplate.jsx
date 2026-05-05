@@ -439,7 +439,6 @@ function AgentBlock({ messages }) {
   if (!messages || messages.length === 0) return null;
   return (
     <View>
-      <Text style={styles.agentLabel}>Assistant</Text>
       {messages.map((msg, i) => {
         if (msg.isDocument) {
           return (
@@ -513,6 +512,7 @@ export function ConversationPdfTemplate({ exchanges, title, agentName, downloadD
           return (
             <View key={i} style={isLast ? styles.exchangeLast : styles.exchange}>
               {exchange.userMessage && <UserBlock text={exchange.userMessage.text} />}
+              <Text style={styles.agentLabel}>Assistant</Text>
               <ReasoningBlock events={exchange.thinkingEvents} />
               <ToolBlock events={exchange.toolEvents} />
               <FlowNotificationBlock messages={exchange.flowMessages} />

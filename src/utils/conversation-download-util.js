@@ -3,6 +3,7 @@ import { extractDocumentData } from './document-data';
 import { downloadBlob } from './download-util';
 import { getConversationDetail } from '@/services/apiService';
 import { normalizeConversationMessages } from './conversation-util';
+import { queryClient } from '@/lib/queryUtils';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Message type detection — handles both agent view and dashboard view formats
@@ -297,9 +298,16 @@ export async function downloadHistoryConversation(historyItem) {
   const conversationData = response?.data ?? response;
   const messages = normalizeConversationMessages(conversationData);
 
-  await downloadConversation(
-    messages,
-    historyItem.title || historyItem.text || 'Conversation',
-    null
-  );
+  let agentName = null;
+  const agentId = conversationData?.agent_id || historyItem?.agent_id;
+  if (agentId) {
+    const cachedAgents = queryClient.getQueryData(['agents']);
+    if (Array.isArray(cachedAgents)) {
+      const agent = cachedAgents.find((a) => a.id === agentId);
+      if (agent?.name) agentName = agent.name;
+    }
+  }
+
+  const title = agentName || historyItem.title || historyItem.text || 'Conversation';
+  await downloadConversation(messages, title, agentName || title);
 }
