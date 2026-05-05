@@ -22,6 +22,7 @@ import {
 import { useAuthUser } from '@/hooks/use-auth';
 import { useVaults } from '@/hooks/useVaults';
 import { useVoiceDashboard } from '@/hooks/use-voice-dashboard';
+import { downloadConversation } from '@/utils/conversation-download-util';
 
 const DASHBOARD_PERSIST_DEBOUNCE_MS = 400;
 
@@ -562,6 +563,16 @@ export default function Dashboard() {
     toast.success(t('shareFunctionalityComingSoon'));
   }, [t]);
 
+  const handleDownloadConversation = useCallback(async () => {
+    const conv = conversations[activeConversationId];
+    if (!conv?.messages?.length) return;
+    await downloadConversation(
+      conv.messages,
+      conv.title || 'Dashboard Conversation',
+      'Assistant'
+    );
+  }, [conversations, activeConversationId]);
+
   if (!hasConversation) {
     return (
       <LandingView
@@ -622,6 +633,7 @@ export default function Dashboard() {
       onEditMessage={handleEditMessage}
       onRetryMessage={handleRetryMessage}
       onShareMessage={handleShareMessage}
+      onDownloadConversation={handleDownloadConversation}
       isVoiceActive={voice.isVoiceActive}
       onVoiceActivate={voice.activateVoice}
       onVoiceDeactivate={voice.deactivateVoice}

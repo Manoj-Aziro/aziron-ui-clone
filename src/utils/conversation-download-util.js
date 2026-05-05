@@ -1,0 +1,306 @@
+import React from 'react';
+import { extractDocumentData } from './document-data';
+import { downloadBlob } from './download-util';
+import { getConversationDetail } from '@/services/apiService';
+import { normalizeConversationMessages } from './conversation-util';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Message type detection — handles both agent view and dashboard view formats
+// ─────────────────────────────────────────────────────────────────────────────
+
+function isUserMessage(msg) {
+  return msg?.sender === 'user' || msg?.role === 'user';
+}
+
+function isAgentContent(msg) {
+  // Matches agent-view (sender:'agent') and dashboard (role:'assistant') messages.
+  // Deliberately excludes role:'stream-event' which is handled separately.
+  return msg?.sender === 'agent' || msg?.role === 'assistant';
+}
+
+function isThinkingEvent(msg) {
+  const t = msg?.metadata?.eventType || msg?.metadata?.event_type;
+  return t === 'thinking' || t === 'agent_thinking';
+}
+
+function isToolStartEvent(msg) {
+  const t = msg?.metadata?.eventType || msg?.metadata?.event_type;
+  return t === 'tool_execution_start';
+}
+
+function isToolCompleteEvent(msg) {
+  const t = msg?.metadata?.eventType || msg?.metadata?.event_type;
+  return t === 'tool_execution_complete' || msg?.role === 'tool';
+}
+
+function isFlowNotification(msg) {
+  return msg?.model === 'flow-notification';
+}
+
+function isStreamEvent(msg) {
+  return msg?.role === 'stream-event';
+}
+
+function isFinalResponseEvent(msg) {
+  const t = msg?.metadata?.eventType || msg?.metadata?.event_type;
+  return t === 'final_response';
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Text extraction
+// ─────────────────────────────────────────────────────────────────────────────
+
+function getMessageText(msg) {
+  if (typeof msg?.data === 'string') return msg.data;
+  if (typeof msg?.content === 'string') return msg.content;
+  return '';
+}
+
+// Strips markdown syntax to produce plain text suitable for PDF <Text> nodes.
+function stripMarkdown(text) {
+  if (!text || typeof text !== 'string') return '';
+  return text
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '') // images
+    .replace(/```[\w-]*\n?([\s\S]*?)```/g, (_, code) => code.trim()) // fenced code blocks
+    .replace(/`([^`\n]+)`/g, '$1') // inline code
+    .replace(/^#{1,6}\s+/gm, '') // headings
+    .replace(/\*\*\*([^*]+)\*\*\*/g, '$1') // bold+italic ***
+    .replace(/___([^_]+)___/g, '$1') // bold+italic ___
+    .replace(/\*\*([^*]+)\*\*/g, '$1') // bold **
+    .replace(/__([^_\n]+)__/g, '$1') // bold __
+    .replace(/\*([^*\n]+)\*/g, '$1') // italic *
+    .replace(/_([^_\n]+)_/g, '$1') // italic _
+    .replace(/~~([^~]+)~~/g, '$1') // strikethrough
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') // links
+    .replace(/^\s*>\s?/gm, '') // blockquotes
+    .replace(/^[-*_]{3,}\s*$/gm, '') // horizontal rules
+    .replace(/^\s*[-*+]\s+/gm, '• ') // unordered lists
+    .replace(/\n{3,}/g, '\n\n') // excess blank lines
+    .trim();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Document data helpers
+// ─────────────────────────────────────────────────────────────────────────────
+
+function tryExtractDocument(content) {
+  try {
+    return extractDocumentData(content);
+  } catch {
+    return null;
+  }
+}
+
+function buildDocumentEntry(docData) {
+  const meta = docData?.metadata || {};
+  return {
+    isDocument: true,
+    documentTitle: meta.title || meta.filename || meta.author || null,
+    documentType: meta.type || null,
+    documentTemplate: meta.template || null,
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Exchange grouping
+// ─────────────────────────────────────────────────────────────────────────────
+
+function newExchange(userText) {
+  return {
+    userMessage: userText != null ? { text: userText } : null,
+    thinkingEvents: [],
+    toolEvents: [],
+    flowMessages: [],
+    agentMessages: [],
+  };
+}
+
+/**
+ * Groups a flat messages array into exchanges (user question + all agent events/replies).
+ * Handles both agent-view format (sender field) and dashboard format (role field).
+ */
+function groupMessagesIntoExchanges(messages) {
+  if (!Array.isArray(messages) || messages.length === 0) return [];
+
+  const exchanges = [];
+  let current = null;
+
+  for (const msg of messages) {
+    // ── User message → start a new exchange ──────────────────────────
+    if (isUserMessage(msg)) {
+      if (current) exchanges.push(current);
+      current = newExchange(getMessageText(msg));
+      continue;
+    }
+
+    if (!current) current = newExchange(null);
+
+    // ── Thinking / reasoning ─────────────────────────────────────────
+    if (isThinkingEvent(msg)) {
+      const content = stripMarkdown(getMessageText(msg));
+      if (content) current.thinkingEvents.push({ content });
+      continue;
+    }
+
+    // ── Tool execution start — no result content, skip ───────────────
+    if (isToolStartEvent(msg)) continue;
+
+    // ── Tool execution result ────────────────────────────────────────
+    if (isToolCompleteEvent(msg)) {
+      const toolName =
+        msg?.metadata?.tool_name || msg?.metadata?.toolName || 'tool';
+      const content = getMessageText(msg);
+      current.toolEvents.push({ toolName, content });
+      continue;
+    }
+
+    // ── Flow notifications (intermediate workflow steps) ─────────────
+    if (isFlowNotification(msg)) {
+      const text = stripMarkdown(getMessageText(msg));
+      if (text) current.flowMessages.push({ text });
+      continue;
+    }
+
+    // ── Dashboard stream-event wrapper: skip unless final_response ───
+    if (isStreamEvent(msg)) {
+      if (!isFinalResponseEvent(msg)) continue;
+      // fall through to agent message handling
+    }
+
+    // ── Agent / assistant message (final response) ───────────────────
+    if (isAgentContent(msg) || isFinalResponseEvent(msg)) {
+      const content = getMessageText(msg);
+      if (!content) continue;
+      const docData = tryExtractDocument(content);
+      if (docData) {
+        current.agentMessages.push(buildDocumentEntry(docData));
+      } else {
+        const text = stripMarkdown(content);
+        if (text) current.agentMessages.push({ text });
+      }
+    }
+  }
+
+  if (current) exchanges.push(current);
+
+  // Filter out exchanges with no meaningful content
+  return exchanges.filter(
+    (ex) =>
+      ex.userMessage?.text ||
+      ex.agentMessages.length > 0 ||
+      ex.thinkingEvents.length > 0 ||
+      ex.toolEvents.length > 0
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PDF generation
+// ─────────────────────────────────────────────────────────────────────────────
+
+function buildFileName(prefix, title) {
+  const slug = (title || 'conversation')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+  const date = new Date().toISOString().slice(0, 10);
+  return `${prefix}-${slug}-${date}.pdf`;
+}
+
+async function generateConversationPdf(exchanges, title, agentName) {
+  const [{ pdf }, { ConversationPdfTemplate }] = await Promise.all([
+    import('@react-pdf/renderer'),
+    import('@/templates/conversation/ConversationPdfTemplate'),
+  ]);
+
+  const downloadDate = new Date().toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
+  const element = React.createElement(ConversationPdfTemplate, {
+    exchanges,
+    title: title || agentName || 'Conversation',
+    agentName: agentName || '',
+    downloadDate,
+  });
+
+  return pdf(element).toBlob();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Public API
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Downloads the full conversation as a PDF.
+ * @param {Array} messages - Raw messages from Redux (agent or dashboard format)
+ * @param {string} title - Conversation title used as PDF heading and file name
+ * @param {string} [agentName] - Agent name shown in header
+ */
+export async function downloadConversation(messages, title, agentName) {
+  const exchanges = groupMessagesIntoExchanges(messages);
+  if (exchanges.length === 0) return;
+  const blob = await generateConversationPdf(exchanges, title, agentName);
+  downloadBlob(blob, buildFileName('conversation', title || agentName));
+}
+
+/**
+ * Downloads the exchange (user question + agent reply + intermediate events)
+ * that contains the given agent message.
+ * @param {Object} agentMessage - The agent message the user clicked download on
+ * @param {Array} allMessages - Full messages array from Redux
+ * @param {string} [title] - Label for the PDF
+ * @param {string} [agentName]
+ */
+export async function downloadMessageExchange(agentMessage, allMessages, title, agentName) {
+  if (!Array.isArray(allMessages) || allMessages.length === 0) return;
+
+  const msgIndex = allMessages.findIndex((m) => m.id === agentMessage?.id);
+  if (msgIndex === -1) return;
+
+  // Walk backward to find the preceding user message
+  let startIndex = 0;
+  for (let i = msgIndex - 1; i >= 0; i--) {
+    if (isUserMessage(allMessages[i])) {
+      startIndex = i;
+      break;
+    }
+  }
+
+  // Walk forward to the message just before the next user message
+  let endIndex = allMessages.length;
+  for (let i = msgIndex + 1; i < allMessages.length; i++) {
+    if (isUserMessage(allMessages[i])) {
+      endIndex = i;
+      break;
+    }
+  }
+
+  const exchangeMessages = allMessages.slice(startIndex, endIndex);
+  const exchanges = groupMessagesIntoExchanges(exchangeMessages);
+  if (exchanges.length === 0) return;
+
+  const blob = await generateConversationPdf(exchanges, title, agentName);
+  downloadBlob(blob, buildFileName('exchange', title || agentName));
+}
+
+/**
+ * Fetches a history conversation by ID and downloads it as a PDF.
+ * Does NOT dispatch to Redux — safe to call without changing UI state.
+ * @param {Object} historyItem - Item from conversation history list { id, title, agent_id }
+ */
+export async function downloadHistoryConversation(historyItem) {
+  if (!historyItem?.id) return;
+
+  const response = await getConversationDetail(historyItem.id);
+  const conversationData = response?.data ?? response;
+  const messages = normalizeConversationMessages(conversationData);
+
+  await downloadConversation(
+    messages,
+    historyItem.title || historyItem.text || 'Conversation',
+    null
+  );
+}
