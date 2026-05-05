@@ -12,8 +12,7 @@ import { useSidebar } from '@/components/ui/sidebar';
 import { LOCAL_STORAGE_KEY } from '@/components/flow-builder/constants';
 import { FlowsBuilderView } from '@/components/flow-builder/comp/FlowsBuilderView';
 import { FlowsListView } from '@/components/flow-builder/comp/FlowsListView';
-import { useFlowListFilters } from '@/components/flow-builder/hooks/useFlowListFilters';
-import { useFlowBuilderHeaderActions } from '@/components/flow-builder/hooks';
+import { useFlowBuilderHeaderActions, useFlowListFilters } from '@/components/flow-builder/hooks';
 
 const unwrapFlowPayload = (payload) => {
   if (!payload || typeof payload !== 'object') {

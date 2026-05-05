@@ -9,4 +9,4 @@ export * from './useFlowNodeInsertion';
 export * from './useFlowHeaderConfig';
 export * from './useFlowViewportLayout';
 export * from './useFlowListFilters';
-export * from '../comp/useFlowBuilderHeaderActions';
+export * from './useFlowBuilderHeaderActions';
