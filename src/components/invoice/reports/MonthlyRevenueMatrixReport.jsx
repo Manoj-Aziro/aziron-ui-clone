@@ -186,6 +186,26 @@ const createMissingMonthsLookup = (missingMonths) => {
   return lookup;
 };
 
+const countMissingMonths = (missingMonths) => {
+  if (!Array.isArray(missingMonths)) {
+    return 0;
+  }
+
+  const normalizedMissingMonths = new Set();
+
+  missingMonths.forEach((monthValue) => {
+    const normalizedValue = toTrimmedText(monthValue);
+    if (!normalizedValue) {
+      return;
+    }
+
+    const normalizedMonthKey = normalizeMonthKey(normalizedValue);
+    normalizedMissingMonths.add(normalizedMonthKey || normalizedValue);
+  });
+
+  return normalizedMissingMonths.size;
+};
+
 const isMonthPending = (missingMonthsLookup, monthValue) => {
   const normalizedValue = toTrimmedText(monthValue);
   const normalizedMonthKey = normalizeMonthKey(normalizedValue);
@@ -378,6 +398,7 @@ function MultiSelectFilter({
   emptyText = 'No options found',
   searchPlaceholder = 'Search...',
 }) {
+  const { t } = useTranslation('invoice-reports');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [showImplicitAll, setShowImplicitAll] = useState(true);
@@ -820,7 +841,13 @@ export function MonthlyRevenueMatrixReport({
         const customerId = normalizeEntityId(row?.customer_id) || '__unknown_customer__';
         const projectId = normalizeEntityId(row?.project_id) || `__unknown_project__${index}`;
         const missingMonthsLookup = createMissingMonthsLookup(row?.missing_months);
-        const totalMissingMonths = toFiniteNumber(row?.total_missing) || missingMonthsLookup.size;
+        const hasTotalMissing =
+          row?.total_missing !== undefined &&
+          row?.total_missing !== null &&
+          toTrimmedText(row?.total_missing) !== '';
+        const totalMissingMonths = hasTotalMissing
+          ? toFiniteNumber(row?.total_missing)
+          : countMissingMonths(row?.missing_months);
         const monthlyData = isPendingVariant
           ? row?.monthly_outstanding || {}
           : row?.monthly_revenue || {};
