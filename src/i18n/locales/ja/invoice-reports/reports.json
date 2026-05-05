@@ -52,6 +52,8 @@
       "columns": {
         "customer": "顧客",
         "project": "プロジェクト",
+        "startDate": "開始日",
+        "endDate": "終了日",
         "expiryDate": "満了日",
         "daysToExpiry": "満了までの日数",
         "status": "ステータス"

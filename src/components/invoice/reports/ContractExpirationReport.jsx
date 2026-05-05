@@ -236,7 +236,8 @@ const normalizeRows = (reportType, response) => {
           projectName: '',
           primaryName: customerName,
           secondaryName: '',
-          expiryDate: item?.msa_end_date,
+          startDate: item?.msa_start_date,
+          endDate: item?.msa_end_date,
           daysToExpiry: Number(item?.days_to_expiry ?? 0),
           status: normalizeSearchText(item?.status),
         };
@@ -256,7 +257,8 @@ const normalizeRows = (reportType, response) => {
         projectName,
         primaryName: projectName,
         secondaryName: customerName,
-        expiryDate: item?.end_date,
+        startDate: item?.start_date || item?.sow_start_date,
+        endDate: item?.end_date || item?.sow_end_date,
         daysToExpiry: Number(item?.days_to_expiry ?? 0),
         status: normalizeSearchText(item?.status),
       };
@@ -429,7 +431,8 @@ export default function ContractExpirationReport({ reportType, title, descriptio
       ...(reportType === 'project'
         ? { [t('reports.expiration.columns.customer')]: row.secondaryName }
         : {}),
-      [t('reports.expiration.columns.expiryDate')]: row.expiryDate || '-',
+      [t('reports.expiration.columns.startDate')]: row.startDate || '-',
+      [t('reports.expiration.columns.endDate')]: row.endDate || '-',
       [t('reports.expiration.columns.daysToExpiry')]: row.daysToExpiry,
       [t('reports.expiration.columns.status')]: getStatusLabel(row.status),
     }));
@@ -570,7 +573,8 @@ export default function ContractExpirationReport({ reportType, title, descriptio
                 {reportType === 'project' ? (
                   <TableHead>{t('reports.expiration.columns.customer')}</TableHead>
                 ) : null}
-                <TableHead>{t('reports.expiration.columns.expiryDate')}</TableHead>
+                <TableHead>{t('reports.expiration.columns.startDate')}</TableHead>
+                <TableHead>{t('reports.expiration.columns.endDate')}</TableHead>
                 <TableHead className="text-right">
                   {t('reports.expiration.columns.daysToExpiry')}
                 </TableHead>
@@ -583,8 +587,9 @@ export default function ContractExpirationReport({ reportType, title, descriptio
                   <TableCell className="font-medium">{row.primaryName}</TableCell>
                   {reportType === 'project' ? <TableCell>{row.secondaryName}</TableCell> : null}
                   <TableCell>
-                    {row.expiryDate ? <DateDisplay date={row.expiryDate} /> : '-'}
+                    {row.startDate ? <DateDisplay date={row.startDate} /> : '-'}
                   </TableCell>
+                  <TableCell>{row.endDate ? <DateDisplay date={row.endDate} /> : '-'}</TableCell>
                   <TableCell className="text-right">{getExpiryLabel(row.daysToExpiry)}</TableCell>
                   <TableCell>
                     <Badge variant={getStatusVariant(row.status)}>
