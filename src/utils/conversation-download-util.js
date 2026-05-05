@@ -147,8 +147,7 @@ function groupMessagesIntoExchanges(messages) {
 
     // ── Tool execution result ────────────────────────────────────────
     if (isToolCompleteEvent(msg)) {
-      const toolName =
-        msg?.metadata?.tool_name || msg?.metadata?.toolName || 'tool';
+      const toolName = msg?.metadata?.tool_name || msg?.metadata?.toolName || 'tool';
       const content = getMessageText(msg);
       current.toolEvents.push({ toolName, content });
       continue;
@@ -175,8 +174,8 @@ function groupMessagesIntoExchanges(messages) {
       if (docData) {
         current.agentMessages.push(buildDocumentEntry(docData));
       } else {
-        const text = stripMarkdown(content);
-        if (text) current.agentMessages.push({ text });
+        // Pass raw markdown — the PDF template handles parsing (tables, code blocks, etc.)
+        current.agentMessages.push({ text: content });
       }
     }
   }

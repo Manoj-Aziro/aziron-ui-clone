@@ -10,6 +10,114 @@ const TEXT_GRAY = '#6B7280';
 const TEXT_LIGHT = '#9CA3AF';
 const BORDER_GRAY = '#E5E7EB';
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Markdown helpers (rendering-side only — agent content is passed raw)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function stripMarkdown(text) {
+  if (!text || typeof text !== 'string') return '';
+  return text
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '')
+    .replace(/```[\w-]*\n?([\s\S]*?)```/g, (_, code) => code.trim())
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\*\*\*([^*]+)\*\*\*/g, '$1')
+    .replace(/___([^_]+)___/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_\n]+)__/g, '$1')
+    .replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/_([^_\n]+)_/g, '$1')
+    .replace(/~~([^~]+)~~/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/^[-*_]{3,}\s*$/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '• ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function parseCells(row) {
+  // Split on | and drop the first and last empty entries
+  const parts = row.split('|');
+  return parts.slice(1, parts.length - 1).map((c) => c.trim());
+}
+
+function isTableRow(line) {
+  const t = line.trim();
+  // Must start with | and contain at least one more |
+  return t.startsWith('|') && t.indexOf('|', 1) !== -1;
+}
+
+function isSeparatorRow(line) {
+  // e.g. |---|---| or |:---|:---:|
+  return /^\|[\s:|-]+\|/.test(line.trim());
+}
+
+/**
+ * Splits raw markdown text into typed segments for PDF rendering.
+ * Returns: Array<{ type: 'text'|'table'|'code', content?, headers?, rows?, lang? }>
+ */
+function parseMarkdownContent(rawText) {
+  if (!rawText || typeof rawText !== 'string') return [];
+
+  const lines = rawText.split('\n');
+  const segments = [];
+  let textLines = [];
+  let i = 0;
+
+  const flushText = () => {
+    if (textLines.length === 0) return;
+    const stripped = stripMarkdown(textLines.join('\n'));
+    if (stripped) segments.push({ type: 'text', content: stripped });
+    textLines = [];
+  };
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // ── Fenced code block ─────────────────────────────────────────
+    if (line.trim().startsWith('```')) {
+      flushText();
+      const lang = line.trim().replace(/^```/, '').trim();
+      i++;
+      const codeLines = [];
+      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      i++; // skip closing ```
+      const code = codeLines.join('\n');
+      if (code.trim()) segments.push({ type: 'code', lang, content: code });
+      continue;
+    }
+
+    // ── Markdown table ────────────────────────────────────────────
+    // Detect: current line is a table row AND the next line is a separator
+    if (isTableRow(line) && i + 1 < lines.length && isSeparatorRow(lines[i + 1])) {
+      flushText();
+      const headers = parseCells(line);
+      i += 2; // skip header + separator
+      const rows = [];
+      while (i < lines.length && isTableRow(lines[i])) {
+        rows.push(parseCells(lines[i]));
+        i++;
+      }
+      if (headers.length > 0) segments.push({ type: 'table', headers, rows });
+      continue;
+    }
+
+    textLines.push(line);
+    i++;
+  }
+
+  flushText();
+  return segments;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Styles
+// ─────────────────────────────────────────────────────────────────────────────
+
 const styles = StyleSheet.create({
   page: {
     paddingTop: 44,
@@ -32,21 +140,9 @@ const styles = StyleSheet.create({
     borderBottomColor: BORDER_GRAY,
     borderBottomStyle: 'solid',
   },
-  headerLogo: {
-    width: 30,
-    height: 30,
-    marginRight: 10,
-  },
-  headerTitle: {
-    fontSize: 14,
-    fontFamily: 'Helvetica-Bold',
-    color: BRAND_BLUE,
-  },
-  headerDate: {
-    fontSize: 8,
-    color: TEXT_LIGHT,
-    marginTop: 2,
-  },
+  headerLogo: { width: 30, height: 30, marginRight: 10 },
+  headerTitle: { fontSize: 14, fontFamily: 'Helvetica-Bold', color: BRAND_BLUE },
+  headerDate: { fontSize: 8, color: TEXT_LIGHT, marginTop: 2 },
   // ── Exchange block ───────────────────────────────────
   exchange: {
     marginBottom: 14,
@@ -55,11 +151,7 @@ const styles = StyleSheet.create({
     borderBottomColor: BORDER_GRAY,
     borderBottomStyle: 'solid',
   },
-  exchangeLast: {
-    marginBottom: 0,
-    paddingBottom: 0,
-    borderBottomWidth: 0,
-  },
+  exchangeLast: { marginBottom: 0, paddingBottom: 0, borderBottomWidth: 0 },
   // ── User block ───────────────────────────────────────
   userLabel: {
     fontSize: 7,
@@ -76,11 +168,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     marginBottom: 10,
   },
-  userText: {
-    fontSize: 10,
-    color: '#1E3A8A',
-    lineHeight: 1.45,
-  },
+  userText: { fontSize: 10, color: '#1E3A8A', lineHeight: 1.45 },
   // ── Reasoning block ──────────────────────────────────
   reasoningBlock: {
     borderLeftWidth: 2,
@@ -91,12 +179,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F9FAFB',
     marginBottom: 8,
   },
-  reasoningLabel: {
-    fontSize: 7,
-    fontFamily: 'Helvetica-Bold',
-    color: TEXT_GRAY,
-    marginBottom: 3,
-  },
+  reasoningLabel: { fontSize: 7, fontFamily: 'Helvetica-Bold', color: TEXT_GRAY, marginBottom: 3 },
   reasoningText: {
     fontSize: 9,
     color: TEXT_GRAY,
@@ -111,18 +194,8 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     marginBottom: 8,
   },
-  toolLabel: {
-    fontSize: 7,
-    fontFamily: 'Helvetica-Bold',
-    color: TEXT_GRAY,
-    marginBottom: 4,
-  },
-  toolText: {
-    fontSize: 8,
-    color: TEXT_DARK,
-    fontFamily: 'Courier',
-    lineHeight: 1.3,
-  },
+  toolLabel: { fontSize: 7, fontFamily: 'Helvetica-Bold', color: TEXT_GRAY, marginBottom: 4 },
+  toolText: { fontSize: 8, color: TEXT_DARK, fontFamily: 'Courier', lineHeight: 1.3 },
   // ── Assistant block ──────────────────────────────────
   agentLabel: {
     fontSize: 7,
@@ -132,11 +205,49 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     textTransform: 'uppercase',
   },
-  agentText: {
-    fontSize: 10,
-    color: TEXT_DARK,
-    lineHeight: 1.55,
+  agentText: { fontSize: 10, color: TEXT_DARK, lineHeight: 1.55 },
+  // ── Inline code segment ──────────────────────────────
+  codeBlock: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    marginVertical: 4,
   },
+  codeText: { fontSize: 8, fontFamily: 'Courier', color: TEXT_DARK, lineHeight: 1.3 },
+  // ── Table ────────────────────────────────────────────
+  table: {
+    marginVertical: 6,
+    borderWidth: 1,
+    borderColor: BORDER_GRAY,
+    borderStyle: 'solid',
+    borderRadius: 3,
+  },
+  tableHeaderRow: {
+    flexDirection: 'row',
+    backgroundColor: '#F3F4F6',
+    borderBottomWidth: 1,
+    borderBottomColor: '#D1D5DB',
+    borderBottomStyle: 'solid',
+  },
+  tableDataRow: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER_GRAY,
+    borderBottomStyle: 'solid',
+  },
+  tableDataRowLast: { flexDirection: 'row' },
+  tableCell: {
+    flex: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRightWidth: 1,
+    borderRightColor: BORDER_GRAY,
+    borderRightStyle: 'solid',
+  },
+  tableCellLast: { flex: 1, paddingHorizontal: 6, paddingVertical: 4 },
+  tableHeaderText: { fontSize: 8, fontFamily: 'Helvetica-Bold', color: TEXT_DARK },
+  tableCellText: { fontSize: 8, color: TEXT_DARK, lineHeight: 1.3 },
   // ── Document card ────────────────────────────────────
   documentCard: {
     borderLeftWidth: 3,
@@ -153,11 +264,7 @@ const styles = StyleSheet.create({
     color: BRAND_BLUE,
     marginBottom: 3,
   },
-  documentCardMeta: {
-    fontSize: 9,
-    color: TEXT_GRAY,
-    marginBottom: 2,
-  },
+  documentCardMeta: { fontSize: 9, color: TEXT_GRAY, marginBottom: 2 },
   documentCardNote: {
     fontSize: 8,
     color: TEXT_LIGHT,
@@ -174,29 +281,95 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     marginBottom: 6,
   },
-  flowLabel: {
-    fontSize: 7,
-    fontFamily: 'Helvetica-Bold',
-    color: '#166534',
-    marginBottom: 2,
-  },
-  flowText: {
-    fontSize: 9,
-    color: '#166534',
-    lineHeight: 1.4,
-  },
+  flowLabel: { fontSize: 7, fontFamily: 'Helvetica-Bold', color: '#166534', marginBottom: 2 },
+  flowText: { fontSize: 9, color: '#166534', lineHeight: 1.4 },
   // ── Page number ──────────────────────────────────────
-  pageNumber: {
-    position: 'absolute',
-    bottom: 20,
-    right: 50,
-    fontSize: 8,
-    color: TEXT_LIGHT,
-  },
+  pageNumber: { position: 'absolute', bottom: 20, right: 50, fontSize: 8, color: TEXT_LIGHT },
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Sub-components
+// Segment renderers
+// ─────────────────────────────────────────────────────────────────────────────
+
+function TableBlock({ headers, rows }) {
+  const numCols = Math.max(headers.length, ...rows.map((r) => r.length));
+  if (numCols === 0) return null;
+
+  // Pad rows/headers to numCols so cells line up
+  const pad = (arr) => {
+    const copy = [...arr];
+    while (copy.length < numCols) copy.push('');
+    return copy;
+  };
+
+  const paddedHeaders = pad(headers);
+
+  return (
+    <View style={styles.table}>
+      {/* Header row */}
+      <View style={styles.tableHeaderRow}>
+        {paddedHeaders.map((cell, ci) => {
+          const isLast = ci === paddedHeaders.length - 1;
+          return (
+            <View key={ci} style={isLast ? styles.tableCellLast : styles.tableCell}>
+              <Text style={styles.tableHeaderText}>{cell}</Text>
+            </View>
+          );
+        })}
+      </View>
+      {/* Data rows */}
+      {rows.map((row, ri) => {
+        const paddedRow = pad(row);
+        const isLastRow = ri === rows.length - 1;
+        return (
+          <View key={ri} style={isLastRow ? styles.tableDataRowLast : styles.tableDataRow}>
+            {paddedRow.map((cell, ci) => {
+              const isLast = ci === paddedRow.length - 1;
+              return (
+                <View key={ci} style={isLast ? styles.tableCellLast : styles.tableCell}>
+                  <Text style={styles.tableCellText}>{cell}</Text>
+                </View>
+              );
+            })}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+TableBlock.propTypes = {
+  headers: PropTypes.arrayOf(PropTypes.string).isRequired,
+  rows: PropTypes.arrayOf(PropTypes.arrayOf(PropTypes.string)).isRequired,
+};
+
+/** Renders a list of parsed markdown segments (text / table / code) */
+function ContentSegments({ segments, textStyle }) {
+  return segments.map((seg, i) => {
+    if (seg.type === 'table') {
+      return <TableBlock key={i} headers={seg.headers} rows={seg.rows} />;
+    }
+    if (seg.type === 'code') {
+      return (
+        <View key={i} style={styles.codeBlock}>
+          <Text style={styles.codeText}>{seg.content}</Text>
+        </View>
+      );
+    }
+    // text segment
+    return (
+      <Text key={i} style={textStyle}>
+        {seg.content}
+      </Text>
+    );
+  });
+}
+ContentSegments.propTypes = {
+  segments: PropTypes.array.isRequired,
+  textStyle: PropTypes.object,
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Block components
 // ─────────────────────────────────────────────────────────────────────────────
 
 function UserBlock({ text }) {
@@ -204,7 +377,7 @@ function UserBlock({ text }) {
     <View>
       <Text style={styles.userLabel}>User</Text>
       <View style={styles.userBubble}>
-        <Text style={styles.userText}>{text || ''}</Text>
+        <Text style={styles.userText}>{stripMarkdown(text || '')}</Text>
       </View>
     </View>
   );
@@ -277,7 +450,8 @@ function AgentBlock({ messages }) {
               ) : null}
               {msg.documentType ? (
                 <Text style={styles.documentCardMeta}>
-                  Type: {msg.documentType}
+                  {'Type: '}
+                  {msg.documentType}
                   {msg.documentTemplate ? ` · Template: ${msg.documentTemplate}` : ''}
                 </Text>
               ) : null}
@@ -287,10 +461,15 @@ function AgentBlock({ messages }) {
             </View>
           );
         }
+
+        // Parse raw markdown into segments so tables and code blocks render properly
+        const segments = parseMarkdownContent(msg.text || '');
+        if (segments.length === 0) return null;
+
         return (
-          <Text key={i} style={[styles.agentText, i > 0 && { marginTop: 6 }]}>
-            {msg.text || ''}
-          </Text>
+          <View key={i} style={i > 0 ? { marginTop: 6 } : undefined}>
+            <ContentSegments segments={segments} textStyle={styles.agentText} />
+          </View>
         );
       })}
     </View>
