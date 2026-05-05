@@ -112,10 +112,10 @@ function buildDocumentEntry(docData) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Exchange grouping
+// Message pair grouping
 // ─────────────────────────────────────────────────────────────────────────────
 
-function newExchange(userText) {
+function newMsgPair(userText) {
   return {
     userMessage: userText != null ? { text: userText } : null,
     thinkingEvents: [],
@@ -126,24 +126,24 @@ function newExchange(userText) {
 }
 
 /**
- * Groups a flat messages array into exchanges (user question + all agent events/replies).
+ * Groups a flat messages array into message pairs (user question + all agent events/replies).
  * Handles both agent-view format (sender field) and dashboard format (role field).
  */
-function groupMessagesIntoExchanges(messages) {
+function groupIntoMsgPairs(messages) {
   if (!Array.isArray(messages) || messages.length === 0) return [];
 
-  const exchanges = [];
+  const msgPairs = [];
   let current = null;
 
   for (const msg of messages) {
-    // ── User message → start a new exchange ──────────────────────────
+    // ── User message → start a new message pair ───────────────────────
     if (isUserMessage(msg)) {
-      if (current) exchanges.push(current);
-      current = newExchange(getMessageText(msg));
+      if (current) msgPairs.push(current);
+      current = newMsgPair(getMessageText(msg));
       continue;
     }
 
-    if (!current) current = newExchange(null);
+    if (!current) current = newMsgPair(null);
 
     // ── Thinking / reasoning ─────────────────────────────────────────
     if (isThinkingEvent(msg)) {
@@ -208,15 +208,15 @@ function groupMessagesIntoExchanges(messages) {
     }
   }
 
-  if (current) exchanges.push(current);
+  if (current) msgPairs.push(current);
 
-  // Filter out exchanges with no meaningful content
-  return exchanges.filter(
-    (ex) =>
-      ex.userMessage?.text ||
-      ex.agentMessages.length > 0 ||
-      ex.thinkingEvents.length > 0 ||
-      ex.toolEvents.length > 0
+  // Filter out pairs with no meaningful content
+  return msgPairs.filter(
+    (pair) =>
+      pair.userMessage?.text ||
+      pair.agentMessages.length > 0 ||
+      pair.thinkingEvents.length > 0 ||
+      pair.toolEvents.length > 0
   );
 }
 
@@ -234,7 +234,7 @@ function buildFileName(prefix, title) {
   return `${prefix}-${slug}-${date}.pdf`;
 }
 
-async function generateConversationPdf(exchanges, title, agentName) {
+async function generateConversationPdf(conversation, title, agentName) {
   const [{ pdf }, { ConversationPdfTemplate }] = await Promise.all([
     import('@react-pdf/renderer'),
     import('@/templates/conversation/ConversationPdfTemplate'),
@@ -247,7 +247,7 @@ async function generateConversationPdf(exchanges, title, agentName) {
   });
 
   const element = React.createElement(ConversationPdfTemplate, {
-    exchanges,
+    conversation,
     title: title || agentName || 'Conversation',
     agentName: agentName || '',
     downloadDate,
@@ -267,21 +267,21 @@ async function generateConversationPdf(exchanges, title, agentName) {
  * @param {string} [agentName] - Agent name shown in header
  */
 export async function downloadConversation(messages, title, agentName) {
-  const exchanges = groupMessagesIntoExchanges(messages);
-  if (exchanges.length === 0) return;
-  const blob = await generateConversationPdf(exchanges, title, agentName);
+  const conversation = groupIntoMsgPairs(messages);
+  if (conversation.length === 0) return;
+  const blob = await generateConversationPdf(conversation, title, agentName);
   downloadBlob(blob, buildFileName('conversation', title || agentName));
 }
 
 /**
- * Downloads the exchange (user question + agent reply + intermediate events)
+ * Downloads the message pair (user question + agent reply + intermediate events)
  * that contains the given agent message.
  * @param {Object} agentMessage - The agent message the user clicked download on
  * @param {Array} allMessages - Full messages array from Redux
  * @param {string} [title] - Label for the PDF
  * @param {string} [agentName]
  */
-export async function downloadMessageExchange(agentMessage, allMessages, title, agentName) {
+export async function downloadMsgPair(agentMessage, allMessages, title, agentName) {
   if (!Array.isArray(allMessages) || allMessages.length === 0) return;
 
   const msgIndex = allMessages.findIndex((m) => m.id === agentMessage?.id);
@@ -305,12 +305,12 @@ export async function downloadMessageExchange(agentMessage, allMessages, title, 
     }
   }
 
-  const exchangeMessages = allMessages.slice(startIndex, endIndex);
-  const exchanges = groupMessagesIntoExchanges(exchangeMessages);
-  if (exchanges.length === 0) return;
+  const pairMessages = allMessages.slice(startIndex, endIndex);
+  const conversation = groupIntoMsgPairs(pairMessages);
+  if (conversation.length === 0) return;
 
-  const blob = await generateConversationPdf(exchanges, title, agentName);
-  downloadBlob(blob, buildFileName('exchange', title || agentName));
+  const blob = await generateConversationPdf(conversation, title, agentName);
+  downloadBlob(blob, buildFileName('msg-pair', title || agentName));
 }
 
 /**

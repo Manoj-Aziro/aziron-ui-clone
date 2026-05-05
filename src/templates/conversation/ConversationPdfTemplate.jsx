@@ -183,14 +183,14 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 14, fontFamily: 'Helvetica-Bold', color: BRAND_BLUE },
   headerDate: { fontSize: 8, color: TEXT_LIGHT, marginTop: 2 },
   // ── Exchange block ───────────────────────────────────
-  exchange: {
+  msgPair: {
     marginBottom: 14,
     paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: BORDER_GRAY,
     borderBottomStyle: 'solid',
   },
-  exchangeLast: { marginBottom: 0, paddingBottom: 0, borderBottomWidth: 0 },
+  msgPairLast: { marginBottom: 0, paddingBottom: 0, borderBottomWidth: 0 },
   // ── User block ───────────────────────────────────────
   userLabel: {
     fontSize: 7,
@@ -566,9 +566,9 @@ AgentBlock.propTypes = {
 // Main template
 // ─────────────────────────────────────────────────────────────────────────────
 
-export function ConversationPdfTemplate({ exchanges, title, agentName, downloadDate }) {
+export function ConversationPdfTemplate({ conversation, title, agentName, downloadDate }) {
   const docTitle = title || agentName || 'Conversation';
-  const safeExchanges = Array.isArray(exchanges) ? exchanges : [];
+  const safeConversation = Array.isArray(conversation) ? conversation : [];
 
   return (
     <Document title={docTitle} author="Aziron">
@@ -582,17 +582,17 @@ export function ConversationPdfTemplate({ exchanges, title, agentName, downloadD
           </View>
         </View>
 
-        {/* Message exchanges */}
-        {safeExchanges.map((exchange, i) => {
-          const isLast = i === safeExchanges.length - 1;
+        {/* Message pairs */}
+        {safeConversation.map((msgPair, i) => {
+          const isLast = i === safeConversation.length - 1;
           return (
-            <View key={i} style={isLast ? styles.exchangeLast : styles.exchange}>
-              {exchange.userMessage && <UserBlock text={exchange.userMessage.text} />}
+            <View key={i} style={isLast ? styles.msgPairLast : styles.msgPair}>
+              {msgPair.userMessage && <UserBlock text={msgPair.userMessage.text} />}
               <Text style={styles.agentLabel}>Assistant</Text>
-              <ReasoningBlock events={exchange.thinkingEvents} />
-              <ToolBlock events={exchange.toolEvents} />
-              <FlowNotificationBlock messages={exchange.flowMessages} />
-              <AgentBlock messages={exchange.agentMessages} />
+              <ReasoningBlock events={msgPair.thinkingEvents} />
+              <ToolBlock events={msgPair.toolEvents} />
+              <FlowNotificationBlock messages={msgPair.flowMessages} />
+              <AgentBlock messages={msgPair.agentMessages} />
             </View>
           );
         })}
@@ -609,7 +609,7 @@ export function ConversationPdfTemplate({ exchanges, title, agentName, downloadD
 }
 
 ConversationPdfTemplate.propTypes = {
-  exchanges: PropTypes.arrayOf(
+  conversation: PropTypes.arrayOf(
     PropTypes.shape({
       userMessage: PropTypes.shape({ text: PropTypes.string }),
       thinkingEvents: PropTypes.arrayOf(PropTypes.shape({ content: PropTypes.string })),

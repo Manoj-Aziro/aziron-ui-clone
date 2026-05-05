@@ -1,4 +1,13 @@
-import { Copy, Edit, RefreshCw, Share2, Check, MoreHorizontal, Brain, Loader2, Download } from 'lucide-react';
+import {
+  Copy,
+  Edit,
+  RefreshCw,
+  Check,
+  MoreHorizontal,
+  Brain,
+  Loader2,
+  Download,
+} from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useState, useCallback } from 'react';
 import { toast } from 'sonner';
@@ -8,7 +17,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { cn } from '@/lib/utils';
-import { downloadMessageExchange } from '@/utils/conversation-download-util';
+import { downloadMsgPair } from '@/utils/conversation-download-util';
 import { KbHubSelectorPopoverContent } from '@/components/agent/KbHubSelectorPopoverContent';
 import { fileRegistry } from '@/redux/slices/chat/fileRegistry';
 import apiClient from '@/lib/apiClient';
@@ -41,7 +50,7 @@ export function MessageActionBar({
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [popoverView, setPopoverView] = useState('menu'); // 'menu' | 'kb'
   const [isSaving, setIsSaving] = useState(false);
-  const [isDownloadingExchange, setIsDownloadingExchange] = useState(false);
+  const [isDownloadingMsgPair, setIsDownloadingExchange] = useState(false);
 
   const handlePopoverOpenChange = useCallback((open) => {
     setPopoverOpen(open);
@@ -129,10 +138,10 @@ export function MessageActionBar({
     }
   };
 
-  const handleDownloadExchange = async () => {
+  const handleDownloadMsgPair = async () => {
     setIsDownloadingExchange(true);
     try {
-      await downloadMessageExchange(message, allMessages, agentName || 'Conversation', agentName);
+      await downloadMsgPair(message, allMessages, agentName || 'Conversation', agentName);
     } finally {
       setIsDownloadingExchange(false);
     }
@@ -355,7 +364,7 @@ export function MessageActionBar({
                 </Tooltip>
               )}
 
-              {/* Download Exchange - Agent messages only */}
+              {/* Download message pair - Agent messages only */}
               {isAgentMessage && allMessages.length > 0 && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -363,10 +372,10 @@ export function MessageActionBar({
                       variant="ghost"
                       size="icon"
                       className="h-6 w-6 hover:bg-accent"
-                      onClick={handleDownloadExchange}
-                      disabled={isDownloadingExchange}
+                      onClick={handleDownloadMsgPair}
+                      disabled={isDownloadingMsgPair}
                     >
-                      {isDownloadingExchange ? (
+                      {isDownloadingMsgPair ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
                       ) : (
                         <Download className="h-3 w-3" />
@@ -374,7 +383,7 @@ export function MessageActionBar({
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" className="text-xs">
-                    Download exchange
+                    Download message
                   </TooltipContent>
                 </Tooltip>
               )}
