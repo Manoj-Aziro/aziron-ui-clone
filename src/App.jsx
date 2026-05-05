@@ -220,6 +220,10 @@ function App() {
                   <Route path="project-revenue" element={<ProjectRevenueReportPage />} />
                   <Route path="pending-invoices" element={<PendingInvoiceReportPage />} />
                   <Route path="customer-msa" element={<CustomerMsaReportPage />} />
+                  <Route
+                    path="project-msa"
+                    element={<Navigate to="/invoice-reports/project-sow" replace />}
+                  />
                   <Route path="project-sow" element={<ProjectSowReportPage />} />
                 </Route>
               </Route>
