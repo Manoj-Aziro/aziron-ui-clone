@@ -14,32 +14,60 @@ const BORDER_GRAY = '#E5E7EB';
 // Markdown helpers (rendering-side only — agent content is passed raw)
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Removes emoji characters that Helvetica cannot render (causes glyph overlap).
+function stripEmoji(text) {
+  if (!text || typeof text !== 'string') return text;
+  return text
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/[\u{FE00}-\u{FE0F}]/gu, '') // variation selectors
+    .replace(/\u{200D}/gu, '') // zero-width joiners
+    .replace(/[ \t]{2,}/g, ' '); // collapse extra spaces left behind
+}
+
 function stripMarkdown(text) {
   if (!text || typeof text !== 'string') return '';
-  return text
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '')
-    .replace(/```[\w-]*\n?([\s\S]*?)```/g, (_, code) => code.trim())
-    .replace(/`([^`\n]+)`/g, '$1')
-    .replace(/^#{1,6}\s+/gm, '')
-    .replace(/\*\*\*([^*]+)\*\*\*/g, '$1')
-    .replace(/___([^_]+)___/g, '$1')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/__([^_\n]+)__/g, '$1')
-    .replace(/\*([^*\n]+)\*/g, '$1')
-    .replace(/_([^_\n]+)_/g, '$1')
-    .replace(/~~([^~]+)~~/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/^\s*>\s?/gm, '')
-    .replace(/^[-*_]{3,}\s*$/gm, '')
-    .replace(/^\s*[-*+]\s+/gm, '• ')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  return stripEmoji(
+    text
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '')
+      .replace(/```[\w-]*\n?([\s\S]*?)```/g, (_, code) => code.trim())
+      .replace(/`([^`\n]+)`/g, '$1')
+      .replace(/^#{1,6}\s+/gm, '')
+      .replace(/\*\*\*([^*]+)\*\*\*/g, '$1')
+      .replace(/___([^_]+)___/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/__([^_\n]+)__/g, '$1')
+      .replace(/\*([^*\n]+)\*/g, '$1')
+      .replace(/_([^_\n]+)_/g, '$1')
+      .replace(/~~([^~]+)~~/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/^\s*>\s?/gm, '')
+      .replace(/^[-*_]{3,}\s*$/gm, '')
+      .replace(/^\s*[-*+]\s+/gm, '• ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  );
+}
+
+// Strips inline markup from a heading line so only plain bold text is shown.
+function stripInlineMarkup(text) {
+  return stripEmoji(
+    text
+      .replace(/\*\*\*([^*]+)\*\*\*/g, '$1')
+      .replace(/___([^_]+)___/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/__([^_\n]+)__/g, '$1')
+      .replace(/\*([^*\n]+)\*/g, '$1')
+      .replace(/_([^_\n]+)_/g, '$1')
+      .replace(/`([^`\n]+)`/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .trim()
+  );
 }
 
 function parseCells(row) {
   // Split on | and drop the first and last empty entries
   const parts = row.split('|');
-  return parts.slice(1, parts.length - 1).map((c) => c.trim());
+  return parts.slice(1, parts.length - 1).map((c) => stripEmoji(c.trim()));
 }
 
 function isTableRow(line) {
@@ -74,6 +102,17 @@ function parseMarkdownContent(rawText) {
 
   while (i < lines.length) {
     const line = lines[i];
+
+    // ── Markdown heading ──────────────────────────────────────────
+    const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
+    if (headingMatch) {
+      flushText();
+      const level = headingMatch[1].length;
+      const content = stripInlineMarkup(headingMatch[2]);
+      if (content) segments.push({ type: 'heading', level, content });
+      i++;
+      continue;
+    }
 
     // ── Fenced code block ─────────────────────────────────────────
     if (line.trim().startsWith('```')) {
@@ -206,6 +245,30 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   agentText: { fontSize: 10, color: TEXT_DARK, lineHeight: 1.55 },
+  agentHeading1: {
+    fontSize: 14,
+    fontFamily: 'Helvetica-Bold',
+    color: TEXT_DARK,
+    lineHeight: 1.4,
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  agentHeading2: {
+    fontSize: 12,
+    fontFamily: 'Helvetica-Bold',
+    color: TEXT_DARK,
+    lineHeight: 1.4,
+    marginTop: 8,
+    marginBottom: 3,
+  },
+  agentHeading3: {
+    fontSize: 10,
+    fontFamily: 'Helvetica-Bold',
+    color: TEXT_DARK,
+    lineHeight: 1.4,
+    marginTop: 6,
+    marginBottom: 2,
+  },
   // ── Inline code segment ──────────────────────────────
   codeBlock: {
     backgroundColor: '#F3F4F6',
@@ -342,9 +405,22 @@ TableBlock.propTypes = {
   rows: PropTypes.arrayOf(PropTypes.arrayOf(PropTypes.string)).isRequired,
 };
 
-/** Renders a list of parsed markdown segments (text / table / code) */
+/** Renders a list of parsed markdown segments (text / heading / table / code) */
 function ContentSegments({ segments, textStyle }) {
   return segments.map((seg, i) => {
+    if (seg.type === 'heading') {
+      const headingStyle =
+        seg.level === 1
+          ? styles.agentHeading1
+          : seg.level === 2
+            ? styles.agentHeading2
+            : styles.agentHeading3;
+      return (
+        <Text key={i} style={headingStyle}>
+          {seg.content}
+        </Text>
+      );
+    }
     if (seg.type === 'table') {
       return <TableBlock key={i} headers={seg.headers} rows={seg.rows} />;
     }

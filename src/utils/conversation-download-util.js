@@ -47,6 +47,15 @@ function isFinalResponseEvent(msg) {
   return t === 'final_response';
 }
 
+// Normalized group objects produced by normalizeConversationMessages (history load)
+function isReasoningGroup(msg) {
+  return msg?.eventType === 'REASONING' || msg?.type === 'REASONING-group';
+}
+
+function isToolCallGroup(msg) {
+  return msg?.eventType === 'TOOL_CALL' || msg?.type === 'TOOL_CALL-group';
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Text extraction
 // ─────────────────────────────────────────────────────────────────────────────
@@ -143,6 +152,15 @@ function groupMessagesIntoExchanges(messages) {
       continue;
     }
 
+    // ── Normalized reasoning-group (already grouped by normalizeConversationMessages) ──
+    if (isReasoningGroup(msg)) {
+      for (const step of msg.eventGroupSteps || []) {
+        const content = step.content ? stripMarkdown(String(step.content)) : '';
+        if (content) current.thinkingEvents.push({ content });
+      }
+      continue;
+    }
+
     // ── Tool execution start — no result content, skip ───────────────
     if (isToolStartEvent(msg)) continue;
 
@@ -151,6 +169,15 @@ function groupMessagesIntoExchanges(messages) {
       const toolName = msg?.metadata?.tool_name || msg?.metadata?.toolName || 'tool';
       const content = getMessageText(msg);
       current.toolEvents.push({ toolName, content });
+      continue;
+    }
+
+    // ── Normalized tool-call-group (already grouped by normalizeConversationMessages) ──
+    if (isToolCallGroup(msg)) {
+      for (const step of msg.eventGroupSteps || []) {
+        const toolName = step.title?.replace(/\s+executed$/i, '') || 'tool';
+        current.toolEvents.push({ toolName, content: step.content || '' });
+      }
       continue;
     }
 
