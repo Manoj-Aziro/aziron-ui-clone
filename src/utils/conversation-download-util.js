@@ -129,8 +129,9 @@ function newMsgPair(userText) {
 /**
  * Groups a flat messages array into message pairs (user question + all agent events/replies).
  * Handles both agent-view format (sender field) and dashboard format (role field).
+ * Exported for unit testing.
  */
-function groupIntoMsgPairs(messages) {
+export function groupIntoMsgPairs(messages) {
   if (!Array.isArray(messages) || messages.length === 0) return [];
 
   const msgPairs = [];
