@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   invalidateQueriesMock: vi.fn(),
   toastSuccessMock: vi.fn(),
   toastErrorMock: vi.fn(),
+  downloadMsgPairMock: vi.fn(async () => {}),
 }));
 
 // Make UI primitives deterministic in tests
@@ -61,6 +62,10 @@ vi.mock('@/redux/slices/chat/fileRegistry', () => ({
   fileRegistry: {
     get: mocks.fileRegistryGetMock,
   },
+}));
+
+vi.mock('@/utils/conversation-download-util', () => ({
+  downloadMsgPair: (...args) => mocks.downloadMsgPairMock(...args),
 }));
 
 vi.mock('@/components/agent/KbHubSelectorPopoverContent', () => ({
@@ -351,80 +356,12 @@ describe('MessageActionBar', () => {
   });
 
   describe('Share functionality', () => {
-    beforeEach(() => {
-      // Reset mocks
-      delete navigator.share;
-    });
-
-    it('should use native share API when available', async () => {
-      const mockShare = vi.fn(async () => {});
-      Object.defineProperty(navigator, 'share', {
-        value: mockShare,
-        configurable: true,
-      });
-
-      const handleShare = vi.fn();
+    it('share button is not rendered (temporarily commented out in component)', () => {
       render(
-        <MessageActionBar message={mockAgentMessage} isAgentMessage={true} onShare={handleShare} />
+        <MessageActionBar message={mockAgentMessage} isAgentMessage={true} onShare={vi.fn()} />
       );
-
-      const buttons = screen.getAllByRole('button');
-      const shareButton = buttons[buttons.length - 1];
-      fireEvent.click(shareButton);
-
-      await waitFor(() => {
-        expect(mockShare).toHaveBeenCalled();
-        expect(handleShare).not.toHaveBeenCalled();
-      });
-      delete navigator.share;
-    });
-
-    it('should fallback to onShare callback when native share fails', () => {
-      const handleShare = vi.fn();
-      const { container } = render(
-        <MessageActionBar message={mockAgentMessage} isAgentMessage={true} onShare={handleShare} />
-      );
-
-      expect(container.querySelector('button')).toBeInTheDocument();
-    });
-
-    it('should call onShare when native share API is not available', () => {
-      const handleShare = vi.fn();
-      render(
-        <MessageActionBar message={mockAgentMessage} isAgentMessage={true} onShare={handleShare} />
-      );
-
-      const buttons = screen.getAllByRole('button');
-      const shareButton = buttons[buttons.length - 1];
-      fireEvent.click(shareButton);
-
-      expect(handleShare).toHaveBeenCalledWith(mockAgentMessage);
-    });
-
-    it('should fallback to onShare when native share throws AbortError', async () => {
-      const nativeShareMock = vi.fn(async () => {
-        const err = new Error('cancelled');
-        err.name = 'AbortError';
-        throw err;
-      });
-      Object.defineProperty(navigator, 'share', {
-        value: nativeShareMock,
-        configurable: true,
-      });
-
-      const handleShare = vi.fn();
-      render(
-        <MessageActionBar message={mockAgentMessage} isAgentMessage={true} onShare={handleShare} />
-      );
-
-      const buttons = screen.getAllByRole('button');
-      const shareButton = buttons[buttons.length - 1];
-      fireEvent.click(shareButton);
-
-      await waitFor(() => {
-        expect(nativeShareMock).toHaveBeenCalled();
-        expect(handleShare).toHaveBeenCalledWith(mockAgentMessage);
-      });
+      // Share button is intentionally commented out; only Copy renders for a bare agent message
+      expect(screen.getAllByRole('button')).toHaveLength(1);
     });
   });
 
@@ -446,31 +383,6 @@ describe('MessageActionBar', () => {
       expect(container.querySelector('button')).toBeInTheDocument();
     });
 
-    it('should log non-abort native share errors and still fallback', async () => {
-      const nativeShareMock = vi.fn(async () => {
-        throw new Error('Native share failed');
-      });
-      Object.defineProperty(navigator, 'share', {
-        value: nativeShareMock,
-        configurable: true,
-      });
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-
-      const handleShare = vi.fn();
-      render(
-        <MessageActionBar message={mockAgentMessage} isAgentMessage={true} onShare={handleShare} />
-      );
-
-      const buttons = screen.getAllByRole('button');
-      fireEvent.click(buttons[buttons.length - 1]);
-
-      await waitFor(() => {
-        expect(consoleSpy).toHaveBeenCalled();
-        expect(handleShare).toHaveBeenCalledWith(mockAgentMessage);
-      });
-
-      consoleSpy.mockRestore();
-    });
   });
 
   describe('Popover menu (3-dot menu)', () => {
@@ -868,6 +780,120 @@ describe('MessageActionBar', () => {
       });
 
       fetchSpy.mockRestore();
+    });
+  });
+
+  describe('Download message pair', () => {
+    const twoMessages = [
+      { id: 'u1', sender: 'user', data: 'Hello' },
+      { id: 'a1', sender: 'agent', data: 'Hi' },
+    ];
+
+    beforeEach(() => {
+      mocks.downloadMsgPairMock.mockResolvedValue(undefined);
+    });
+
+    it('renders download button for agent messages when allMessages is non-empty', () => {
+      render(
+        <MessageActionBar
+          message={mockAgentMessage}
+          isAgentMessage={true}
+          allMessages={twoMessages}
+        />
+      );
+      // [copy, download] — no retry
+      expect(screen.getAllByRole('button')).toHaveLength(2);
+    });
+
+    it('does not render download button when allMessages is empty', () => {
+      render(
+        <MessageActionBar message={mockAgentMessage} isAgentMessage={true} allMessages={[]} />
+      );
+      // [copy] only
+      expect(screen.getAllByRole('button')).toHaveLength(1);
+    });
+
+    it('does not render download button for user messages', () => {
+      render(
+        <MessageActionBar
+          message={mockMessage}
+          isAgentMessage={false}
+          allMessages={twoMessages}
+          onEdit={vi.fn()}
+        />
+      );
+      // [copy, edit] — no download for user messages
+      expect(screen.getAllByRole('button')).toHaveLength(2);
+      fireEvent.click(screen.getAllByRole('button')[0]);
+      expect(mocks.downloadMsgPairMock).not.toHaveBeenCalled();
+    });
+
+    it('calls downloadMsgPair with message, allMessages, and agentName', async () => {
+      render(
+        <MessageActionBar
+          message={mockAgentMessage}
+          isAgentMessage={true}
+          allMessages={twoMessages}
+          agentName="TestAgent"
+        />
+      );
+
+      fireEvent.click(screen.getAllByRole('button')[1]);
+
+      await waitFor(() => {
+        expect(mocks.downloadMsgPairMock).toHaveBeenCalledWith(
+          mockAgentMessage,
+          twoMessages,
+          'TestAgent',
+          'TestAgent'
+        );
+      });
+    });
+
+    it('falls back to "Conversation" title when agentName is not provided', async () => {
+      render(
+        <MessageActionBar
+          message={mockAgentMessage}
+          isAgentMessage={true}
+          allMessages={twoMessages}
+        />
+      );
+
+      fireEvent.click(screen.getAllByRole('button')[1]);
+
+      await waitFor(() => {
+        expect(mocks.downloadMsgPairMock).toHaveBeenCalledWith(
+          mockAgentMessage,
+          twoMessages,
+          'Conversation',
+          ''
+        );
+      });
+    });
+
+    it('disables download button while downloading and re-enables after', async () => {
+      let resolveDownload;
+      mocks.downloadMsgPairMock.mockReturnValue(
+        new Promise((r) => {
+          resolveDownload = r;
+        })
+      );
+
+      render(
+        <MessageActionBar
+          message={mockAgentMessage}
+          isAgentMessage={true}
+          allMessages={twoMessages}
+        />
+      );
+
+      const downloadButton = screen.getAllByRole('button')[1];
+      fireEvent.click(downloadButton);
+
+      await waitFor(() => expect(downloadButton).toBeDisabled());
+
+      resolveDownload();
+      await waitFor(() => expect(downloadButton).not.toBeDisabled());
     });
   });
 
