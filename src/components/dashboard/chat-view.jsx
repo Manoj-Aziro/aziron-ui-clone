@@ -184,7 +184,6 @@ function ChatView({
   onEditMessage,
   onRetryMessage,
   onShareMessage,
-  onResendMessage,
   isVoiceActive,
   onVoiceActivate,
   onVoiceDeactivate,
@@ -285,7 +284,6 @@ function ChatView({
                 onEdit={onEditMessage}
                 onRetry={onRetryMessage}
                 onShare={onShareMessage}
-                onResend={onResendMessage}
               />
             );
           })}
@@ -432,7 +430,6 @@ ChatView.propTypes = {
   onEditMessage: PropTypes.func,
   onRetryMessage: PropTypes.func,
   onShareMessage: PropTypes.func,
-  onResendMessage: PropTypes.func,
   isVoiceActive: PropTypes.bool,
   onVoiceActivate: PropTypes.func,
   onVoiceDeactivate: PropTypes.func,

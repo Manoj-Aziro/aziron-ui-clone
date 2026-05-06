@@ -38,42 +38,6 @@ function extractReasoning(content) {
   return content;
 }
 
-/**
- * Helper function to format tool event title
- */
-function formatToolEventTitle(metadata) {
-  const toolName = metadata?.tool_name || 'tool';
-  return `Executing ${toolName}`;
-}
-
-/**
- * Helper function to extract and format tool result from content
- */
-function formatToolResult(content) {
-  if (!content || typeof content !== 'string') {
-    return content;
-  }
-
-  try {
-    // Parse the JSON content
-    const parsed = JSON.parse(content);
-
-    // Extract the result property
-    const result = parsed.result;
-
-    if (!Object.prototype.hasOwnProperty.call(parsed, 'result')) {
-      return content;
-    }
-
-    // Format as JSON code block for streamdown to detect
-    const formattedResult = JSON.stringify(result, null, 2);
-    return `\`\`\`json\n${formattedResult}\n\`\`\``;
-  } catch (error) {
-    // If parsing fails, return original content
-    console.debug('Failed to format tool result:', error);
-    return content;
-  }
-}
 
 /**
  * Group thinking and tool events by their association with user messages
@@ -174,17 +138,69 @@ function groupConversationEvents(messages) {
       // Then add tool execution events (if any)
       if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL]) {
         const toolEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL];
-        finalResult.push({
-          type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
-          eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
-          id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${messageIndex}-${toolEvents[0].id}`,
-          eventGroupSteps: toolEvents.map((step) => ({
-            id: step.id,
-            title: formatToolEventTitle(step.metadata),
-            content: formatToolResult(step.data),
-            timestamp: step.metadata?.timestamp,
-          })),
+
+        // Group consecutive events by tool_name and combine their content into one step per group
+        const groupedByToolName = [];
+        let currentGroup = null;
+        toolEvents.forEach((step) => {
+          const toolName = step.metadata?.tool_name || 'tool';
+          if (currentGroup && currentGroup.toolName === toolName) {
+            currentGroup.steps.push(step);
+          } else {
+            if (currentGroup) groupedByToolName.push(currentGroup);
+            currentGroup = { toolName, steps: [step] };
+          }
         });
+        if (currentGroup) groupedByToolName.push(currentGroup);
+
+        const allToolSteps = groupedByToolName.map((group) => {
+          const combinedData = [];
+          let hasNonJsonContent = false;
+          const rawContents = [];
+
+          group.steps.forEach((step) => {
+            try {
+              let contentToParse = step.data;
+              if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
+                const match = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+                if (match) contentToParse = match[1].trim();
+              }
+              const parsed = JSON.parse(contentToParse);
+              combinedData.push(Object.prototype.hasOwnProperty.call(parsed, 'result') ? parsed.result : parsed);
+            } catch {
+              hasNonJsonContent = true;
+              rawContents.push(step.data);
+            }
+          });
+
+          let content;
+          if (hasNonJsonContent) {
+            content = rawContents.join('\n\n---\n\n');
+          } else {
+            const formattedJson = JSON.stringify(
+              combinedData.length === 1 ? combinedData[0] : combinedData,
+              null,
+              2
+            );
+            content = `\`\`\`json\n${formattedJson}\n\`\`\``;
+          }
+
+          return {
+            id: group.steps[0].id,
+            title: `${group.toolName} executed`,
+            content,
+            timestamp: group.steps[0].metadata?.timestamp,
+          };
+        });
+
+        if (allToolSteps.length > 0) {
+          finalResult.push({
+            type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
+            eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
+            id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${messageIndex}-${toolEvents[0].id}`,
+            eventGroupSteps: allToolSteps,
+          });
+        }
       }
 
       // Finally, add the final response (if any) - this should appear after thinking and tool events
@@ -195,56 +211,6 @@ function groupConversationEvents(messages) {
   }
 
   return finalResult;
-}
-
-/**
- * TEMPORARY PATCH: Filter messages to show only user messages that have corresponding
- * final_response assistant messages, and the final_response assistant messages themselves
- * @param {Array} messages - Normalized messages array
- * @returns {Array} Filtered messages
- */
-function filterFinalResponseMessages(messages) {
-  // First pass: identify which user messages have final_response replies
-  const userMessagesWithFinalResponse = new Set();
-  let currentUserMessageId = null;
-
-  for (const msg of messages) {
-    if (msg.sender === 'user') {
-      currentUserMessageId = msg.id;
-    } else if (
-      msg.sender === 'agent' &&
-      msg.role === 'assistant' &&
-      msg.metadata?.event_type === 'final_response' &&
-      currentUserMessageId
-    ) {
-      userMessagesWithFinalResponse.add(currentUserMessageId);
-    }
-  }
-
-  // Second pass: filter messages
-  currentUserMessageId = null;
-
-  return messages.filter((msg) => {
-    if (msg.sender === 'user') {
-      currentUserMessageId = msg.id;
-      // Only keep user messages that have a final_response reply
-      return userMessagesWithFinalResponse.has(msg.id);
-    }
-
-    // Keep assistant messages with final_response event type
-    if (
-      msg.sender === 'agent' &&
-      msg.role === 'assistant' &&
-      msg.metadata?.event_type === 'final_response' &&
-      currentUserMessageId &&
-      userMessagesWithFinalResponse.has(currentUserMessageId)
-    ) {
-      return true;
-    }
-
-    // Filter out everything else (thinking events, tool events, etc.)
-    return false;
-  });
 }
 
 /**
@@ -337,15 +303,14 @@ export function normalizeConversationMessages(conversationData) {
     return acc;
   }, []);
 
-  // TODO(PR-239): Remove USE_GROUPED_CONVERSATION_EVENTS and the
-  // alternate code path once the grouping behavior is validated and the
-  // temporary filtering behavior is no longer needed.
-  const USE_GROUPED_CONVERSATION_EVENTS = false;
-  if (USE_GROUPED_CONVERSATION_EVENTS) {
-    return groupConversationEvents(deduplicated);
-  }
+  // Remove internal continuation prompts injected by the backend between agent iterations.
+  // These are user-role messages the agent system creates to pass tool results back for the
+  // next reasoning step; they are not actual user messages and must not be displayed.
+  const withoutInternalMessages = deduplicated.filter(
+    (msg) => !(msg.sender === 'user' && msg.metadata?.continuation_request === true)
+  );
 
-  return filterFinalResponseMessages(deduplicated);
+  return groupConversationEvents(withoutInternalMessages);
 }
 
 /**

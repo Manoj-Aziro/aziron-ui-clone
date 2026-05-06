@@ -23,6 +23,26 @@ export class VaultsPage {
     await expect(this.heading).toBeVisible({ timeout: 30000 });
   }
 
+  /**
+   * Mocks GET /api/v1/env-variables so the vaults page renders without a real backend.
+   * Must be called BEFORE goto() so the route is active when the component fetches on mount.
+   *
+   * @param {object[]} vaults  Array of { key, value } objects (default: empty — shows empty state)
+   */
+  async mockVaultsApi(vaults = []) {
+    await this.page.route('**/api/v1/env-variables', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ data: { env_variables: vaults } }),
+        });
+      } else {
+        await route.continue();
+      }
+    });
+  }
+
   async openAddSecretDialog() {
     await this.addSecretButton.click();
     await expect(this.createDialog).toBeVisible();

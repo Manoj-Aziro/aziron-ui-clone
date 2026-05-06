@@ -1,5 +1,5 @@
 /* @import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap'); */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@100;200;300;400;500;600;700;800;900&family=IBM+Plex+Sans:wght@100;200;300;400;500;600;700;800;900&family=Archivo:wght@100;200;300;400;500;600;700;800;900&family=Manrope:wght@100;200;300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@100;200;300;400;500;600;700;800;900&family=IBM+Plex+Sans:wght@100;200;300;400;500;600;700;800;900&family=Archivo:wght@100;200;300;400;500;600;700;800;900&family=Manrope:wght@100;200;300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -31,7 +31,7 @@ body,
 
   .light {
     /*-------------SHADCN----------------*/
-    --background: oklch(1 0 89.8756);
+    --background: oklch(0.9842 0.0034 247.8575);
     --foreground: oklch(0.1448 0 89.8756);
     --card: oklch(0.994 0 89.8756);
     --card-foreground: oklch(0.1448 0 89.8756);
@@ -65,13 +65,14 @@ body,
     --sidebar-primary-foreground: oklch(1 0 89.8756);
     --sidebar-accent: oklch(0.8669 0 89.8756);
     --sidebar-accent-foreground: oklch(0.3329 0 89.8756);
-    --sidebar-border: oklch(0.869 0.0198 252.8943);
+    --sidebar-border: #e5e7eb;
     --sidebar-ring: oklch(0.5461 0.2152 262.8809);
 
     /*-------------CODEBBOCK----------------*/
-    --code-block-bg: hsl(210 20% 97%);
-    --code-block-foreground: hsl(224 21% 15%);
-    --code-block-border: hsl(214 32% 91%);
+    --code-block-bg: #111827;
+    --code-block-body-bg: #020617;
+    --code-block-foreground: #e2e8f0;
+    --code-block-border: #1f2937;
     --code-inline-bg: hsl(210 20% 95%);
 
     /*-------------OPACITY----------------*/
@@ -97,6 +98,11 @@ body,
     --info: oklch(0.5029 0.1197 242.4538);
     --info-foreground: oklch(0.9771 0.0125 236.6197);
     --info-ring: oklch(0.9011 0.0571 231.4652);
+
+    /*-------------TIMELINE/ACCORDION----------------*/
+    --timeline-thinking: oklch(0.5461 0.2152 262.8809);
+    --timeline-warning-ring: oklch(0.6787 0.1638 42.9937);
+    --timeline-running-bg: oklch(0.5394 0.1562 42.9937 / 0.15);
 
     /*-------------FONTS----------------*/
     --font-sans: Inter;
@@ -173,9 +179,10 @@ body,
     --sidebar-ring: oklch(0.5461 0.2152 262.8809);
 
     /*-------------CODEBBOCK----------------*/
-    --code-block-bg: hsl(225 12% 12%);
-    --code-block-foreground: hsl(210 40% 96%);
-    --code-block-border: hsl(220 14% 20%);
+    --code-block-bg: #111827;
+    --code-block-body-bg: #020617;
+    --code-block-foreground: #e2e8f0;
+    --code-block-border: #1f2937;
     --code-inline-bg: hsl(225 14% 18%);
 
     --opacity-30: oklch(0 0 0 / 0.699999988079071);
@@ -212,6 +219,11 @@ body,
     --info: oklch(0.6847 0.1479 237.3225);
     --info-foreground: oklch(0.2935 0.0632 243.1571);
     --info-ring: oklch(0.5 0.1193 242.749);
+
+    /*-------------TIMELINE/ACCORDION----------------*/
+    --timeline-thinking: oklch(0.5461 0.2152 262.8809);
+    --timeline-warning-ring: oklch(0.8686 0.1647 70.0804);
+    --timeline-running-bg: oklch(0.7686 0.1647 70.0804 / 0.15);
     /*color tokens */
     /* #0D1117 */
     --az-accent: hsl(210 20% 7%);
@@ -225,7 +237,7 @@ body,
   }
 
   .graphite {
-    --background: oklch(0.9551 0 89.8756);
+    --background: oklch(0.975 0 89.8756);
     --foreground: oklch(0.3211 0 89.8756);
     --accent: oklch(0.8078 0 89.8756);
     --accent-foreground: oklch(0.3211 0 89.8756);
@@ -285,6 +297,12 @@ body,
     --info: oklch(0.5029 0.1197 242.4538);
     --info-foreground: oklch(0.9771 0.0125 236.6197);
     --info-ring: oklch(0.9011 0.0571 231.4652);
+
+    /*-------------TIMELINE/ACCORDION----------------*/
+    --timeline-thinking: oklch(0.4891 0 89.8756);
+    --timeline-warning-ring: oklch(0.6787 0.1638 42.9937);
+    --timeline-running-bg: oklch(0.5394 0.1562 42.9937 / 0.2);
+
     --opacity-100: oklch(1 0 89.8756 / 0);
     --custom-border-subtle: oklch(0 0 0 / 0.05000000074505806);
     --radius: 0.35rem;
@@ -367,6 +385,12 @@ body,
     --info: oklch(0.6847 0.1479 237.3225);
     --info-foreground: oklch(0.2935 0.0632 243.1571);
     --info-ring: oklch(0.5 0.1193 242.749);
+
+    /*-------------TIMELINE/ACCORDION----------------*/
+    --timeline-thinking: oklch(0.7058 0 89.8756);
+    --timeline-warning-ring: oklch(0.8686 0.1647 70.0804);
+    --timeline-running-bg: oklch(0.7686 0.1647 70.0804 / 0.2);
+
     --opacity-100: oklch(0 0 0 / 0);
     --custom-border-subtle: oklch(1 0 89.8756 / 0.10000000149011612);
     --font-sans: IBM Plex Sans;
@@ -375,7 +399,7 @@ body,
   }
 
   .orange {
-    --background: oklch(1 0 89.8756);
+    --background: oklch(0.9842 0.003 60);
     --foreground: oklch(0.2686 0 89.8756);
     --accent: oklch(0.9869 0.0214 95.2774);
     --accent-foreground: oklch(0.4732 0.1247 46.2007);
@@ -435,6 +459,12 @@ body,
     --info: oklch(0.5029 0.1197 242.4538);
     --info-foreground: oklch(0.9771 0.0125 236.6197);
     --info-ring: oklch(0.9011 0.0571 231.4652);
+
+    /*-------------TIMELINE/ACCORDION----------------*/
+    --timeline-thinking: oklch(0.5461 0.2152 262.8809);
+    --timeline-warning-ring: oklch(0.6787 0.1638 42.9937);
+    --timeline-running-bg: oklch(0.5394 0.1562 42.9937 / 0.2);
+
     --opacity-100: oklch(1 0 89.8756 / 0);
     --custom-border-subtle: oklch(0 0 0 / 0.05000000074505806);
     --radius: 0.375rem;
@@ -517,6 +547,12 @@ body,
     --info: oklch(0.6847 0.1479 237.3225);
     --info-foreground: oklch(0.2935 0.0632 243.1571);
     --info-ring: oklch(0.5 0.1193 242.749);
+
+    /*-------------TIMELINE/ACCORDION----------------*/
+    --timeline-thinking: oklch(0.7058 0.1349 33.3111);
+    --timeline-warning-ring: oklch(0.8686 0.1647 70.0804);
+    --timeline-running-bg: oklch(0.7686 0.1647 70.0804 / 0.25);
+
     --opacity-100: oklch(0 0 0 / 0);
     --custom-border-subtle: oklch(1 0 89.8756 / 0.10000000149011612);
     --font-sans: Archivo;
@@ -525,7 +561,7 @@ body,
   }
 
   .amethyst {
-    --background: oklch(0.9777 0.0041 301.4261);
+    --background: oklch(0.9842 0.0041 301.4261);
     --foreground: oklch(0.3651 0.0325 287.0807);
     --accent: oklch(0.7889 0.0802 359.9375);
     --accent-foreground: oklch(0.3394 0.0441 1.7583);
@@ -585,6 +621,12 @@ body,
     --info: oklch(0.5029 0.1197 242.4538);
     --info-foreground: oklch(0.9771 0.0125 236.6197);
     --info-ring: oklch(0.9011 0.0571 231.4652);
+
+    /*-------------TIMELINE/ACCORDION----------------*/
+    --timeline-thinking: oklch(0.5461 0.2152 262.8809);
+    --timeline-warning-ring: oklch(0.6787 0.1638 42.9937);
+    --timeline-running-bg: oklch(0.5394 0.1562 42.9937 / 0.2);
+
     --opacity-100: oklch(1 0 89.8756 / 0);
     --custom-border-subtle: oklch(0 0 0 / 0.05000000074505806);
     --radius: 0.625rem;
@@ -667,6 +709,12 @@ body,
     --info: oklch(0.6847 0.1479 237.3225);
     --info-foreground: oklch(0.2935 0.0632 243.1571);
     --info-ring: oklch(0.5 0.1193 242.749);
+
+    /*-------------TIMELINE/ACCORDION----------------*/
+    --timeline-thinking: oklch(0.7058 0.0777 302.0489);
+    --timeline-warning-ring: oklch(0.8686 0.1647 70.0804);
+    --timeline-running-bg: oklch(0.7686 0.1647 70.0804 / 0.25);
+
     --opacity-100: oklch(0 0 0 / 0);
     --custom-border-subtle: oklch(1 0 89.8756 / 0.10000000149011612);
     --font-sans: Manrope, ui-sans-serif, sans-serif, system-ui;
@@ -675,8 +723,85 @@ body,
   }
 }
 
-[data-streamdown='code-block-body'] * {
-  font-family: var(--font-mono);
+/* ── Streamdown code blocks in tool-call step content ───────────────────── */
+/* Scoped to .tl-step-code to avoid affecting code blocks in chat messages  */
+
+.tl-step-code [data-streamdown='code-block'] {
+  border-radius: 6px;
+  border: 1px solid oklch(0.9288 0.0126 255.5078);
+  overflow: hidden;
+  margin: 0.5rem 0;
+}
+
+.dark .tl-step-code [data-streamdown='code-block'] {
+  border-color: oklch(0.3174 0.0358 256.8536);
+}
+
+/* No header bar — reference shows code lines directly */
+.tl-step-code [data-streamdown='code-block-header'] {
+  display: none;
+}
+
+.tl-step-code [data-streamdown='code-block-body'] {
+  background: oklch(0.9683 0.0069 247.8956) !important;
+  padding: 0 !important;
+  overflow-x: auto;
+}
+
+.dark .tl-step-code [data-streamdown='code-block-body'] {
+  background: oklch(0.2077 0.0398 265.7549) !important;
+}
+
+.tl-step-code [data-streamdown='code-block-body'] pre {
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+}
+
+.tl-step-code [data-streamdown='code-block-body'] code {
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+
+/* Each line row — matches reference px-3 py-[3px], uniform foreground/75 */
+.tl-step-code [data-streamdown='code-block-body'] code > span {
+  display: block;
+  padding: 3px 12px !important;
+  font-family: 'Space Mono', monospace !important;
+  font-size: 11px !important;
+  font-style: normal !important;
+  font-weight: 400 !important;
+  line-height: 1.5;
+  color: oklch(0.2077 0.0398 265.7549 / 0.75);
+}
+
+.dark .tl-step-code [data-streamdown='code-block-body'] code > span {
+  color: oklch(0.9842 0.0034 247.8575 / 0.75);
+}
+
+/* Line number pseudo-element — muted-foreground/40, override Streamdown's before:text-[13px] */
+.tl-step-code [data-streamdown='code-block-body'] code > span::before {
+  font-family: 'Space Mono', monospace !important;
+  font-size: 11px !important;
+  font-style: normal !important;
+  font-weight: 400 !important;
+  line-height: 1.5 !important;
+  color: oklch(0.5544 0.0407 257.4166 / 0.4) !important;
+}
+
+.dark .tl-step-code [data-streamdown='code-block-body'] code > span::before {
+  color: oklch(0.7609 0.0338 254.0412 / 0.4) !important;
+}
+
+/* Token spans — strip ALL Shiki inline colors so text inherits the uniform line color */
+.tl-step-code [data-streamdown='code-block-body'] code > span > span {
+  color: inherit !important;
+  background-color: transparent !important;
+  font-family: 'Space Mono', monospace !important;
+  font-size: 11px !important;
+  font-style: normal !important;
+  font-weight: 400 !important;
 }
 
 @layer base {

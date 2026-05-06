@@ -34,14 +34,15 @@
       "title": "Customer MSA Report",
       "description": "Track customer MSA expirations and renewal priority"
     },
-    "projectMsa": {
-      "title": "Project MSA Report",
+    "projectSow": {
+      "title": "Project SOW Report",
       "description": "Track project SOW expirations with customer context"
     },
     "expiration": {
       "loadError": "Failed to load expiration report. Please try again.",
       "emptyTitle": "No records found",
       "emptyDescription": "No expiring customers or projects are available for this report.",
+      "filteredEmptyDescription": "No records match the selected filters.",
       "metrics": {
         "total": "Total Records",
         "expiringSoon": "Expiring Soon",
@@ -51,6 +52,8 @@
       "columns": {
         "customer": "Customer",
         "project": "Project",
+        "startDate": "Start Date",
+        "endDate": "End Date",
         "expiryDate": "Expiry Date",
         "daysToExpiry": "Days to Expiry",
         "status": "Status"
@@ -66,6 +69,24 @@
         "expired": "Expired",
         "expiring_soon": "Expiring Soon",
         "active": "Active"
+      },
+      "filters": {
+        "selectLabel": "Select {{label}}",
+        "selectAll": "Select All",
+        "selectAllAria": "Select all options",
+        "customer": "Customer",
+        "project": "Project",
+        "status": "Status",
+        "allCustomers": "All customers",
+        "allProjects": "All projects",
+        "allStatuses": "All statuses",
+        "searchCustomers": "Search customers",
+        "searchProjects": "Search projects",
+        "searchStatuses": "Search statuses",
+        "noCustomersFound": "No customers found",
+        "noProjectsFound": "No projects found",
+        "noStatusesFound": "No statuses found",
+        "reset": "Reset filters"
       }
     },
     "viewReport": "View Report"

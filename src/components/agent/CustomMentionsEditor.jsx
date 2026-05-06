@@ -55,7 +55,7 @@ function CustomVaultMentionComponent({ ref, value, children, ...other }) {
         <span
           {...other}
           ref={ref}
-          className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400"
+          className="inline-flex items-center px-1.5 py-0.5 rounded-full border border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400 text-xs font-medium"
         >
           {children}
           {typeof childText === 'string' && childText.startsWith('{{') ? '}}' : null}

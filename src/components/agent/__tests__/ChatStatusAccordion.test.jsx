@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 
 import { ChatStatusAccordion } from '../ChatStatusAccordion';
 
@@ -22,38 +22,38 @@ vi.mock('streamdown', () => ({
   ),
 }));
 
-vi.mock('@radix-ui/react-accordion', () => ({
-  Root: ({ children, defaultValue }) => (
-    <div data-testid="accordion-root" data-default={defaultValue || ''}>
-      {children}
-    </div>
-  ),
-  Item: ({ children }) => <div>{children}</div>,
-  Header: ({ children }) => <div>{children}</div>,
-  Trigger: ({ children }) => <button type="button">{children}</button>,
-  Content: ({ children }) => <div>{children}</div>,
-}));
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }));
 
 vi.mock('../../../constants', () => ({
   VITAL_EVENTS_GROUPS: {
     REASONING: 'REASONING',
     TOOL_CALL: 'TOOL_CALL',
   },
-  EVENT_CONFIG: {
-    REASONING: {
-      label: 'Reasoning',
-      iconColor: 'text-blue-500',
-      icon: (props) => <svg aria-label="reasoning-icon" {...props} />,
-    },
-    TOOL_CALL: {
-      label: 'Tool Call',
-      iconColor: 'text-green-500',
-      icon: (props) => <svg aria-label="tool-icon" {...props} />,
-    },
-  },
 }));
 
+// Advance the staggered-entrance timer one step at a time so React can flush
+// state updates between each setTimeout callback.
+function advanceTimersForItems(count) {
+  if (count > 0) act(() => { vi.advanceTimersByTime(150); });
+  for (let i = 1; i < count; i++) {
+    act(() => { vi.advanceTimersByTime(300); });
+  }
+}
+
 describe('ChatStatusAccordion', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    global.ResizeObserver = vi.fn(function () {
+      this.observe = vi.fn();
+      this.disconnect = vi.fn();
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    themeState.resolvedTheme = 'light';
+  });
+
   it('returns null for empty or missing steps', () => {
     const { container, rerender } = render(<ChatStatusAccordion steps={[]} />);
     expect(container.firstChild).toBeNull();
@@ -62,43 +62,88 @@ describe('ChatStatusAccordion', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('renders reasoning label/title/content with light shiki theme', () => {
-    render(
-      <ChatStatusAccordion
-        steps={[{ id: 's1', title: 'Step title', content: 'Step body' }]}
-        defaultOpen={false}
-      />
-    );
-
-    expect(screen.getByText('Reasoning')).toBeInTheDocument();
-    expect(screen.getByText('Step title')).toBeInTheDocument();
-    expect(screen.getByText('Step body')).toBeInTheDocument();
-    expect(screen.getByTestId('streamdown')).toHaveAttribute('data-theme', 'github-light');
-    expect(screen.getByTestId('accordion-root')).toHaveAttribute('data-default', '');
+  it('renders Thinking header for REASONING event type', () => {
+    render(<ChatStatusAccordion steps={[{ id: 's1', content: 'thought' }]} />);
+    expect(screen.getByText('Thinking')).toBeInTheDocument();
   });
 
-  it('uses tool-call config, dark theme, and opens when streaming', () => {
-    themeState.resolvedTheme = 'dark';
-
+  it('renders Tool Execution header for TOOL_CALL event type', () => {
     render(
       <ChatStatusAccordion
-        steps={[{ content: 'Streaming content' }]}
+        steps={[{ id: 's1', title: 'ran tool', content: 'result' }]}
         eventType="TOOL_CALL"
-        isStreaming
       />
     );
-
-    expect(screen.getByText('Tool Call')).toBeInTheDocument();
-    expect(screen.getByLabelText('tool-icon')).toBeInTheDocument();
-    expect(screen.getByTestId('streamdown')).toHaveAttribute('data-theme', 'dracula');
-    expect(screen.getByTestId('accordion-root')).toHaveAttribute('data-default', 'event-accordion');
-
-    themeState.resolvedTheme = 'light';
+    expect(screen.getByText('Tool Execution')).toBeInTheDocument();
   });
 
-  it('falls back to reasoning config for unknown event types', () => {
-    render(<ChatStatusAccordion steps={[{ content: 'x' }]} eventType="UNKNOWN_EVENT" />);
-    expect(screen.getByText('Reasoning')).toBeInTheDocument();
-    expect(screen.getByLabelText('reasoning-icon')).toBeInTheDocument();
+  it('reasoning step content renders as plain text, not via Streamdown', () => {
+    render(
+      <ChatStatusAccordion
+        steps={[{ id: 's1', content: 'my reasoning' }]}
+        defaultOpen={true}
+        isStreaming={false}
+      />
+    );
+    advanceTimersForItems(1);
+
+    expect(screen.getByText('my reasoning')).toBeInTheDocument();
+    expect(screen.queryByTestId('streamdown')).toBeNull();
+  });
+
+  it('tool step content renders via Streamdown', () => {
+    render(
+      <ChatStatusAccordion
+        steps={[{ id: 's1', title: 'tool ran', content: '{}' }]}
+        eventType="TOOL_CALL"
+        isStreaming={true}
+      />
+    );
+    advanceTimersForItems(1);
+
+    expect(screen.getByTestId('streamdown')).toBeInTheDocument();
+  });
+
+  it('uses github-light,github-light Streamdown theme in light mode', () => {
+    render(
+      <ChatStatusAccordion
+        steps={[{ id: 's1', title: 'tool ran', content: '{}' }]}
+        eventType="TOOL_CALL"
+        isStreaming={true}
+      />
+    );
+    advanceTimersForItems(1);
+
+    expect(screen.getByTestId('streamdown')).toHaveAttribute(
+      'data-theme',
+      'github-light,github-light'
+    );
+  });
+
+  it('uses github-dark,github-dark Streamdown theme in dark mode', () => {
+    themeState.resolvedTheme = 'dark';
+    render(
+      <ChatStatusAccordion
+        steps={[{ id: 's1', title: 'tool ran', content: '{}' }]}
+        eventType="TOOL_CALL"
+        isStreaming={true}
+      />
+    );
+    advanceTimersForItems(1);
+
+    expect(screen.getByTestId('streamdown')).toHaveAttribute(
+      'data-theme',
+      'github-dark,github-dark'
+    );
+  });
+
+  it('shows pondering working text in REASONING block while streaming', () => {
+    render(
+      <ChatStatusAccordion steps={[{ id: 's1', content: 'thought' }]} isStreaming={true} />
+    );
+    // 2 rows: the step row + the pondering sentinel
+    advanceTimersForItems(2);
+
+    expect(screen.getByText(/working/i)).toBeInTheDocument();
   });
 });

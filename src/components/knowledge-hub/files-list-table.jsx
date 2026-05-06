@@ -379,7 +379,7 @@ function SizeCell({ info }) {
 function NameCell({ info }) {
   const { status } = info.row.original;
   return (
-    <div className="text-start flex gap-2 items-center">
+    <div data-testid="file-list-name-cell" className="text-start flex gap-2 items-center">
       <span className="flex-shrink-0">{FILE_STATUS[status]}</span>
 
       <Text className="break-all">{info.getValue()}</Text>
