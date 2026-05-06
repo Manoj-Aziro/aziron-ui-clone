@@ -48,7 +48,10 @@ import { getConversationDetail, getConversationHistory } from '@/services/apiSer
 import { validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { downloadPdf } from '@/utils/download-util';
-import { downloadConversation, downloadHistoryConversation } from '@/utils/conversation-download-util';
+import {
+  downloadConversation,
+  downloadHistoryConversation,
+} from '@/utils/conversation-download-util';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import {
@@ -2060,7 +2063,9 @@ export function AgentChatSidebar({
                                         )}
                                       </Button>
                                     </TooltipTrigger>
-                                    <TooltipContent side="top">Download conversation</TooltipContent>
+                                    <TooltipContent side="top">
+                                      Download conversation
+                                    </TooltipContent>
                                   </Tooltip>
                                 )}
                               </div>
@@ -2293,7 +2298,7 @@ function HistoryPopover({
                       e.stopPropagation();
                       onDownloadHistoryItem?.(historyItem);
                     }}
-                    className="shrink-0 p-1.5 rounded hover:bg-background/50 text-muted-foreground hover:text-foreground transition-colors"
+                    className="shrink-0 p-1.5 rounded hover:bg-background/50 text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                   >
                     {downloadingHistoryId === historyItem.id ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />

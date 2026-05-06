@@ -108,7 +108,7 @@ export default function ConvHistory() {
                 <SidebarMenuSub className="max-h-48 overflow-y-auto">
                   {agntHist?.map((hist) => (
                     <SidebarMenuSubItem key={hist.id}>
-                      <div className="flex items-center w-full group/hist-item">
+                      <div className="flex items-center w-full gap-1 group/hist-item">
                         <SidebarMenuSubButton
                           className={cn('flex-1 justify-start cursor-pointer min-w-0')}
                           onClick={() => {
@@ -131,7 +131,7 @@ export default function ConvHistory() {
                               setDownloadingId(null);
                             }
                           }}
-                          className="opacity-0 group-hover/hist-item:opacity-100 shrink-0 p-1 mr-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-opacity"
+                          className="shrink-0 p-1 mr-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                         >
                           {downloadingId === hist.id ? (
                             <Loader2 className="h-3 w-3 animate-spin" />
