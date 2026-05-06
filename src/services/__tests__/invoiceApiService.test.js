@@ -141,7 +141,11 @@ describe('invoiceApiService', () => {
 
     await svc.getRevenueReport({});
     await svc.getProjectTotalRevenueReport({ project_id: ['p1'] });
-    await svc.getOverdueReport({});
+    await svc.getOverdueReport({ as_on_date: '2026-03-31' });
+    const overdueReportParams = apiClient.get.mock.calls.at(-1)[1].params;
+    expect(overdueReportParams).toEqual(
+      expect.objectContaining({ currency: 'USD', as_on_date: '2026-03-31' })
+    );
     await svc.getPaymentTrendsReport({});
     expect(apiClient.get).toHaveBeenCalled();
   });

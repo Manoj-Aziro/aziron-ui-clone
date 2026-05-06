@@ -106,6 +106,7 @@ export function BaseNode({ id, data, selected }) {
         ? 'Condition'
         : libraryMeta.category || 'Flow';
   const statusLabel = data.status || 'Idle';
+  const shouldShowStatus = String(statusLabel).toLowerCase() !== 'idle';
   const renderTargetHandles = data.showTargetHandle;
   const renderSourceHandles = data.showSourceHandle;
   const branchSourceHandles = isIfElse
@@ -189,22 +190,25 @@ export function BaseNode({ id, data, selected }) {
           <span className="flow-node__label">
             {isAgent ? data.agentName || 'Agent' : data.label}
           </span>
-          <span className="flow-node__type-chip">{nodeTypeLabel}</span>
-          <span className="flow-node__status">
-            <span className="flow-node__status-indicator" />
-            {statusLabel === 'Executing' ? (
-              <span className="flow-node__status-text">
-                Executing
-                <span className="flow-node__status-dots" aria-hidden="true">
-                  <span className="flow-node__status-dot" />
-                  <span className="flow-node__status-dot" />
-                  <span className="flow-node__status-dot" />
+          {shouldShowStatus ? (
+            <span className="flow-node__status text-foreground">
+              <span className="flow-node__status-indicator" />
+              {statusLabel === 'Executing' ? (
+                <span className="flow-node__status-text">
+                  Executing
+                  <span className="flow-node__status-dots" aria-hidden="true">
+                    <span className="flow-node__status-dot" />
+                    <span className="flow-node__status-dot" />
+                    <span className="flow-node__status-dot" />
+                  </span>
                 </span>
-              </span>
-            ) : (
-              statusLabel
-            )}
-          </span>
+              ) : (
+                statusLabel
+              )}
+            </span>
+          ) : (
+            <span className="flow-node__type-chip">{nodeTypeLabel}</span>
+          )}
         </div>
       </div>
       {renderSourceHandles ? (
