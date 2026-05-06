@@ -2057,7 +2057,7 @@ function ScrollToBottom({ className, status, messages, ...props }) {
           className,
           'h-8 w-8 rounded-full opacity-50 flex items-center justify-center absolute left-[50%] translate-x-[-50%] z-50 -top-8'
         )}
-        onClick={() => scrollToBottom()}
+        onClick={scrollToBottom}
         {...props}
       >
         <ChevronDown />

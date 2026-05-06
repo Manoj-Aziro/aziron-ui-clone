@@ -7,7 +7,7 @@ import {
   SENTINEL_ID,
   StickToBottomContext,
 } from '@/utils/stick-to-bottom-utils';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 let prevTs = [];
 
@@ -19,12 +19,22 @@ function scrollBtm(now) {
     prevTs = [];
     return;
   }
+
   window.requestAnimationFrame(scrollBtm);
+}
+
+function getIsAtBottom() {
+  const scrollContainer = getContainerEl();
+  if (!scrollContainer) return;
+
+  const { scrollTop, scrollHeight, clientHeight } = scrollContainer;
+  const atBottom = scrollTop + clientHeight >= scrollHeight - 10; // 10px threshold
+
+  return atBottom;
 }
 
 function StickToBottom({ children, ...props }) {
   const [isAtBottom, setIsAtBottom] = useState(false);
-  const observer = useRef(null);
 
   const scrollToBottom = useCallback(() => {
     const sentinel = getSentinelEl();
@@ -38,7 +48,6 @@ function StickToBottom({ children, ...props }) {
   const context = useMemo(
     () => ({
       scrollToBottom,
-      observer,
       isAtBottom,
       setIsAtBottom,
     }),
@@ -54,20 +63,14 @@ function StickToBottom({ children, ...props }) {
 
 function Content({ children, className, status, messages, ...props }) {
   const context = useStickToBottomContext();
-  const { observer, isAtBottom, setIsAtBottom } = context;
-
-  const isAtBottomRef = useRef(isAtBottom);
+  const { setIsAtBottom } = context;
 
   const handleWheelChange = useCallback(
     (e) => {
       if (e.deltaY < 0) {
         setIsAtBottom(false);
       } else if (e.deltaY > 0) {
-        const scrollContainer = getContainerEl();
-        if (!scrollContainer) return;
-
-        const { scrollTop, scrollHeight, clientHeight } = scrollContainer;
-        const atBottom = scrollTop + clientHeight >= scrollHeight - 10; // 10px threshold
+        const atBottom = getIsAtBottom();
         setIsAtBottom(atBottom);
       }
     },
@@ -75,30 +78,7 @@ function Content({ children, className, status, messages, ...props }) {
   );
 
   useEffect(() => {
-    const sentinel = getSentinelEl();
-    const scrollContainer = getContainerEl();
-    if (!sentinel || !scrollContainer) return;
-
-    observer.current = new IntersectionObserver(
-      ([entry]) => {
-        setIsAtBottom(entry.isIntersecting);
-        isAtBottomRef.current = entry.isIntersecting;
-        entry.target.dataset.intersecting = entry.isIntersecting;
-      },
-      { root: scrollContainer, threshold: 0 }
-    );
-
-    observer.current.observe(sentinel);
-
-    return () => observer.current.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    if (isAtBottom) return;
-
     window.requestAnimationFrame(scrollBtm);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages, status]);
 
   return (
