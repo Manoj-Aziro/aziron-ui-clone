@@ -207,15 +207,10 @@ function groupImportantEvents(messages) {
 
         toolEvents.forEach((step) => {
           const eventType = step.metadata?.eventType;
-          const toolName = step.metadata?.tool_name || 'tool';
 
-          // Skip tool_execution_start events
-          if (eventType === 'tool_execution_start') {
-            return;
-          }
-
-          // If this is a tool_execution_complete event
           if (eventType === 'tool_execution_complete') {
+            const toolName = step.metadata?.tool_name || 'tool';
+
             // Check if we can add to current group (same tool_name)
             if (currentGroup && currentGroup.toolName === toolName) {
               // Add to existing group
@@ -230,6 +225,12 @@ function groupImportantEvents(messages) {
                 steps: [step],
               };
             }
+            return;
+          }
+
+          if (currentGroup) {
+            groupedByToolName.push(currentGroup);
+            currentGroup = null;
           }
         });
 
@@ -243,9 +244,12 @@ function groupImportantEvents(messages) {
           // Combine all JSON data from the group
           const combinedData = [];
           let hasNonJsonContent = false;
-          const rawContents = [];
+          const allContents = [];
 
           group.steps.forEach((step) => {
+            allContents.push(
+              typeof step.data === 'string' ? step.data : JSON.stringify(step.data ?? '')
+            );
             try {
               let contentToParse = step.data;
 
@@ -263,15 +267,14 @@ function groupImportantEvents(messages) {
             } catch {
               // If parsing fails, mark as non-JSON and store raw content
               hasNonJsonContent = true;
-              rawContents.push(step.data);
             }
           });
 
           // Determine content format based on whether all steps parsed successfully
           let content;
           if (hasNonJsonContent) {
-            // If any step failed to parse, just concatenate raw content
-            content = rawContents.join('\n\n---\n\n');
+            // If any step failed to parse, concatenate all original step content in order
+            content = allContents.join('\n\n---\n\n');
           } else {
             // All steps parsed successfully - format as JSON
             const formattedJson = JSON.stringify(
