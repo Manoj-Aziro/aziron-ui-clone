@@ -483,7 +483,12 @@ function ToolBlock({ events }) {
   return events.map((evt, i) => {
     const raw =
       typeof evt.content === 'string' ? evt.content : JSON.stringify(evt.content ?? '', null, 2);
-    const display = raw.length > 2000 ? raw.slice(0, 2000) + '\n… (truncated)' : raw;
+
+    const display = raw
+      .replace(/^```[\w-]*\n?/, '')
+      .replace(/\n?```$/, '')
+      .trim();
+
     return (
       <View key={i} style={styles.toolBlock}>
         <Text style={styles.toolLabel}>TOOL: {evt.toolName || 'tool'}</Text>
