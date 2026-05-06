@@ -9,6 +9,19 @@ import {
 } from '@/utils/stick-to-bottom-utils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+let prevTs = [];
+
+function scrollBtm(now) {
+  prevTs.push(now);
+
+  getSentinelEl()?.scrollIntoView({ block: 'end', behavior: 'instant' });
+  if (prevTs.length > 50) {
+    prevTs = [];
+    return;
+  }
+  window.requestAnimationFrame(scrollBtm);
+}
+
 function StickToBottom({ children, ...props }) {
   const [isAtBottom, setIsAtBottom] = useState(false);
   const observer = useRef(null);
@@ -43,56 +56,50 @@ function Content({ children, className, status, messages, ...props }) {
   const context = useStickToBottomContext();
   const { observer, isAtBottom, setIsAtBottom } = context;
 
-  useEffect(() => {
-    const sentinel = getSentinelEl();
-    const scrollContainer = getContainerEl();
-
-    if (!sentinel || !scrollContainer) return;
-
-    observer.current = new IntersectionObserver(
-      ([entry]) => {
-        setIsAtBottom(entry.isIntersecting);
-      },
-      {
-        root: scrollContainer,
-        threshold: 0,
-      }
-    );
-
-    observer.current.observe(sentinel);
-
-    return () => {
-      observer.current.disconnect();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const isAtBottomRef = useRef(isAtBottom);
 
   const handleWheelChange = useCallback(
     (e) => {
       if (e.deltaY < 0) {
         setIsAtBottom(false);
-        observer.current?.unobserve(getSentinelEl());
-      } else if (e.deltaY > 0 && !isAtBottom) {
-        observer.current?.observe(getSentinelEl());
+      } else if (e.deltaY > 0) {
+        const scrollContainer = getContainerEl();
+        if (!scrollContainer) return;
+
+        const { scrollTop, scrollHeight, clientHeight } = scrollContainer;
+        const atBottom = scrollTop + clientHeight >= scrollHeight - 10; // 10px threshold
+        setIsAtBottom(atBottom);
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isAtBottom]
+    [setIsAtBottom]
   );
+
+  useEffect(() => {
+    const sentinel = getSentinelEl();
+    const scrollContainer = getContainerEl();
+    if (!sentinel || !scrollContainer) return;
+
+    observer.current = new IntersectionObserver(
+      ([entry]) => {
+        setIsAtBottom(entry.isIntersecting);
+        isAtBottomRef.current = entry.isIntersecting;
+        entry.target.dataset.intersecting = entry.isIntersecting;
+      },
+      { root: scrollContainer, threshold: 0 }
+    );
+
+    observer.current.observe(sentinel);
+
+    return () => observer.current.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (isAtBottom) return;
 
-    function scrollBtm() {
-      getSentinelEl().scrollIntoView({ block: 'end', behavior: 'smooth' });
-      if (isAtBottom) return;
-      window.requestAnimationFrame(scrollBtm);
-    }
-
     window.requestAnimationFrame(scrollBtm);
-
-    observer.current?.observe(getSentinelEl());
-  }, [messages, status, observer, isAtBottom]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, status]);
 
   return (
     <div
