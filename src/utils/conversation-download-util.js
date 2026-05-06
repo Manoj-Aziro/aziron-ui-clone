@@ -226,11 +226,12 @@ function groupIntoMsgPairs(messages) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function buildFileName(prefix, title) {
-  const slug = (title || 'conversation')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40);
+  const slug =
+    (title || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'conversation';
   const date = new Date().toISOString().slice(0, 10);
   return `${prefix}-${slug}-${date}.pdf`;
 }
