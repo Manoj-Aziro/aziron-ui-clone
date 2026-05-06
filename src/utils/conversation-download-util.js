@@ -1,4 +1,5 @@
 import React from 'react';
+import { toast } from 'sonner';
 import { extractDocumentData } from './document-data';
 import { downloadBlob } from './download-util';
 import { getConversationDetail } from '@/services/apiService';
@@ -321,20 +322,25 @@ export async function downloadMsgPair(agentMessage, allMessages, title, agentNam
 export async function downloadHistoryConversation(historyItem) {
   if (!historyItem?.id) return;
 
-  const response = await getConversationDetail(historyItem.id);
-  const conversationData = response?.data ?? response;
-  const messages = normalizeConversationMessages(conversationData);
+  try {
+    const response = await getConversationDetail(historyItem.id);
+    const conversationData = response?.data ?? response;
+    const messages = normalizeConversationMessages(conversationData);
 
-  let agentName = null;
-  const agentId = conversationData?.agent_id || historyItem?.agent_id;
-  if (agentId) {
-    const cachedAgents = queryClient.getQueryData(['agents']);
-    if (Array.isArray(cachedAgents)) {
-      const agent = cachedAgents.find((a) => a.id === agentId);
-      if (agent?.name) agentName = agent.name;
+    let agentName = null;
+    const agentId = conversationData?.agent_id || historyItem?.agent_id;
+    if (agentId) {
+      const cachedAgents = queryClient.getQueryData(['agents']);
+      if (Array.isArray(cachedAgents)) {
+        const agent = cachedAgents.find((a) => a.id === agentId);
+        if (agent?.name) agentName = agent.name;
+      }
     }
-  }
 
-  const title = agentName || historyItem.title || historyItem.text || 'Conversation';
-  await downloadConversation(messages, title, agentName || title);
+    const title = agentName || historyItem.title || historyItem.text || 'Conversation';
+    await downloadConversation(messages, title, agentName || title);
+  } catch (error) {
+    console.error('Failed to download conversation', error);
+    toast.error(error?.message || 'Failed to download conversation.');
+  }
 }
