@@ -1422,7 +1422,7 @@ export function AgentChatSidebar({
     if (messages.length === 0) return;
     setIsDownloadingConversation(true);
     try {
-      await downloadConversation(messages, agentName, agentName);
+      await downloadConversation(messages, null, agentName);
     } finally {
       setIsDownloadingConversation(false);
     }

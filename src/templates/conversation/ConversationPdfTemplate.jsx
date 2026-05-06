@@ -182,6 +182,15 @@ const styles = StyleSheet.create({
   headerLogo: { width: 30, height: 30, marginRight: 10 },
   headerTitle: { fontSize: 14, fontFamily: 'Helvetica-Bold', color: BRAND_BLUE },
   headerDate: { fontSize: 8, color: TEXT_LIGHT, marginTop: 2 },
+  // ── Conversation title (first page, below header) ────
+  conversationTitle: {
+    fontSize: 10,
+    color: TEXT_DARK,
+    marginBottom: 16,
+  },
+  conversationTitleLabel: {
+    fontFamily: 'Helvetica-Bold',
+  },
   // ── Exchange block ───────────────────────────────────
   msgPair: {
     marginBottom: 14,
@@ -572,20 +581,28 @@ AgentBlock.propTypes = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function ConversationPdfTemplate({ conversation, title, agentName, downloadDate }) {
-  const docTitle = title || agentName || 'Conversation';
+  const headerTitle = agentName || 'Conversation';
   const safeConversation = Array.isArray(conversation) ? conversation : [];
 
   return (
-    <Document title={docTitle} author="Aziron">
+    <Document title={headerTitle} author="Aziron">
       <Page size="A4" style={styles.page}>
         {/* Header */}
         <View style={styles.header} fixed>
           <Image src={aziroSymbol} style={styles.headerLogo} />
           <View>
-            <Text style={styles.headerTitle}>{docTitle}</Text>
+            <Text style={styles.headerTitle}>{headerTitle}</Text>
             <Text style={styles.headerDate}>Downloaded: {downloadDate}</Text>
           </View>
         </View>
+
+        {/* Conversation title */}
+        {title ? (
+          <Text style={styles.conversationTitle}>
+            <Text style={styles.conversationTitleLabel}>Conversation title: </Text>
+            {title}
+          </Text>
+        ) : null}
 
         {/* Message pairs */}
         {safeConversation.map((msgPair, i) => {

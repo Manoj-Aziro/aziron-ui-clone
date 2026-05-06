@@ -566,11 +566,7 @@ export default function Dashboard() {
   const handleDownloadConversation = useCallback(async () => {
     const conv = conversations[activeConversationId];
     if (!conv?.messages?.length) return;
-    await downloadConversation(
-      conv.messages,
-      conv.title || 'Dashboard Conversation',
-      'Assistant'
-    );
+    await downloadConversation(conv.messages, null, 'Dashboard Conversation');
   }, [conversations, activeConversationId]);
 
   if (!hasConversation) {

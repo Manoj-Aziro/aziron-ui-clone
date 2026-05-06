@@ -261,17 +261,25 @@ async function generateConversationPdf(conversation, title, agentName) {
 // Public API
 // ─────────────────────────────────────────────────────────────────────────────
 
+function getFirstUserMessageText(messages) {
+  if (!Array.isArray(messages)) return '';
+  const first = messages.find(isUserMessage);
+  return getMessageText(first) || '';
+}
+
 /**
  * Downloads the full conversation as a PDF.
+ * Title defaults to the first user message when not provided.
  * @param {Array} messages - Raw messages from Redux (agent or dashboard format)
- * @param {string} title - Conversation title used as PDF heading and file name
+ * @param {string} [title] - Explicit title; falls back to first user message
  * @param {string} [agentName] - Agent name shown in header
  */
 export async function downloadConversation(messages, title, agentName) {
   const conversation = groupIntoMsgPairs(messages);
   if (conversation.length === 0) return;
-  const blob = await generateConversationPdf(conversation, title, agentName);
-  downloadBlob(blob, buildFileName('conversation', title || agentName));
+  const resolvedTitle = title || getFirstUserMessageText(messages) || agentName || 'Conversation';
+  const blob = await generateConversationPdf(conversation, resolvedTitle, agentName);
+  downloadBlob(blob, buildFileName('conversation', resolvedTitle));
 }
 
 /**
@@ -337,8 +345,8 @@ export async function downloadHistoryConversation(historyItem) {
       }
     }
 
-    const title = agentName || historyItem.title || historyItem.text || 'Conversation';
-    await downloadConversation(messages, title, agentName || title);
+    const conversationTitle = historyItem.title || historyItem.text || 'Conversation';
+    await downloadConversation(messages, conversationTitle, agentName || conversationTitle);
   } catch (error) {
     console.error('Failed to download conversation', error);
     toast.error(error?.message || 'Failed to download conversation.');
