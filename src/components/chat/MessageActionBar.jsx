@@ -344,7 +344,8 @@ export function MessageActionBar({
               )}
 
               {/* Share Button - Agent messages only */}
-              {isAgentMessage && (typeof onShare === 'function' || navigator?.share) && (
+              {/* TODO: Temporarily commented. Uncomment when needed */}
+              {/* {isAgentMessage && (typeof onShare === 'function' || navigator?.share) && (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -360,7 +361,7 @@ export function MessageActionBar({
                     Share message
                   </TooltipContent>
                 </Tooltip>
-              )}
+              )} */}
             </div>
           </TooltipProvider>
         </div>

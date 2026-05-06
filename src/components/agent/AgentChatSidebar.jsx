@@ -126,7 +126,6 @@ function groupImportantEvents(messages) {
   for (let i = 0; i < messages.length; i++) {
     const msg = messages[i];
 
-    // Track the current user message index
     if (msg.sender === 'user') {
       currentUserMessageIndex = i;
       result.push({ ...msg, originalIndex: i });
@@ -153,13 +152,11 @@ function groupImportantEvents(messages) {
       eventType = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
     }
 
-    // If this is an actual agent response (not an event), add it directly
     if (eventType === VITAL_EVENTS_GROUPS.AGENT_ANSWER) {
       result.push(msg);
       continue;
     }
 
-    // Group events by their associated user message and event type
     if (!eventGroupsByMessage[currentUserMessageIndex]) {
       eventGroupsByMessage[currentUserMessageIndex] = {};
     }
@@ -169,20 +166,15 @@ function groupImportantEvents(messages) {
     eventGroupsByMessage[currentUserMessageIndex][eventType].push(msg);
   }
 
-  // Create grouped event objects and insert them after their associated user message
   const finalResult = [];
   for (let i = 0; i < result.length; i++) {
     const currentMsg = result[i];
-
-    // Extract original index and remove it from the message
     const { originalIndex, ...msgWithoutIndex } = currentMsg;
     const messageIndex = originalIndex;
 
     finalResult.push(msgWithoutIndex);
 
-    // If this is a user message and has associated events, add the grouped events
     if (currentMsg.sender === 'user' && eventGroupsByMessage[messageIndex]) {
-      // Add thinking events first (if any)
       if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING]) {
         const thinkingEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING];
         finalResult.push({
@@ -197,11 +189,9 @@ function groupImportantEvents(messages) {
         });
       }
 
-      // Then add tool execution events (if any)
       if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL]) {
         const toolEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL];
 
-        // Group consecutive tool events by tool_name
         const groupedByToolName = [];
         let currentGroup = null;
 
@@ -209,93 +199,114 @@ function groupImportantEvents(messages) {
           const eventType = step.metadata?.eventType;
           const toolName = step.metadata?.tool_name || 'tool';
 
-          // Skip tool_execution_start events
           if (eventType === 'tool_execution_start') {
-            return;
-          }
-
-          // If this is a tool_execution_complete event
-          if (eventType === 'tool_execution_complete') {
-            // Check if we can add to current group (same tool_name)
             if (currentGroup && currentGroup.toolName === toolName) {
-              // Add to existing group
               currentGroup.steps.push(step);
             } else {
-              // Start a new group
               if (currentGroup) {
                 groupedByToolName.push(currentGroup);
               }
-              currentGroup = {
-                toolName,
-                steps: [step],
-              };
+              currentGroup = { toolName, steps: [step] };
             }
+            return;
+          }
+
+          if (eventType === 'tool_execution_complete') {
+            if (currentGroup && currentGroup.toolName === toolName) {
+              currentGroup.steps.push(step);
+            } else {
+              if (currentGroup) {
+                groupedByToolName.push(currentGroup);
+              }
+              currentGroup = { toolName, steps: [step] };
+            }
+            return;
+          }
+
+          if (currentGroup) {
+            groupedByToolName.push(currentGroup);
+            currentGroup = null;
           }
         });
 
-        // Add the last group
         if (currentGroup) {
           groupedByToolName.push(currentGroup);
         }
 
-        // Create accordion entries for each tool group
-        groupedByToolName.forEach((group, groupIndex) => {
-          // Combine all JSON data from the group
-          const combinedData = [];
-          let hasNonJsonContent = false;
-          const rawContents = [];
+        const allToolSteps = [];
 
-          group.steps.forEach((step) => {
-            try {
-              let contentToParse = step.data;
+        groupedByToolName.forEach((group) => {
+          const startEvents = group.steps.filter(
+            (s) => s.metadata?.eventType === 'tool_execution_start'
+          );
+          const completeEvents = group.steps.filter(
+            (s) => s.metadata?.eventType === 'tool_execution_complete'
+          );
 
-              // If content is wrapped in markdown code blocks, extract the JSON
-              if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
-                const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
-                if (jsonMatch && jsonMatch[1]) {
-                  contentToParse = jsonMatch[1].trim();
+          if (completeEvents.length > 0) {
+            const combinedData = [];
+            let hasNonJsonContent = false;
+            const allContents = [];
+
+            completeEvents.forEach((step) => {
+              allContents.push(
+                typeof step.data === 'string' ? step.data : JSON.stringify(step.data ?? '')
+              );
+
+              try {
+                let contentToParse = step.data;
+                if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
+                  const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
+                  if (jsonMatch && jsonMatch[1]) {
+                    contentToParse = jsonMatch[1].trim();
+                  }
                 }
+
+                const parsed = JSON.parse(contentToParse);
+                combinedData.push(parsed);
+              } catch {
+                hasNonJsonContent = true;
               }
+            });
 
-              // Parse the JSON content
-              const parsed = JSON.parse(contentToParse);
-              combinedData.push(parsed);
-            } catch {
-              // If parsing fails, mark as non-JSON and store raw content
-              hasNonJsonContent = true;
-              rawContents.push(step.data);
+            let content;
+            if (hasNonJsonContent) {
+              content = allContents.join('\n\n---\n\n');
+            } else {
+              const formattedJson = JSON.stringify(
+                combinedData.length === 1 ? combinedData[0] : combinedData,
+                null,
+                2
+              );
+              content = `\`\`\`json\n${formattedJson}\n\`\`\``;
             }
-          });
 
-          // Determine content format based on whether all steps parsed successfully
-          let content;
-          if (hasNonJsonContent) {
-            // If any step failed to parse, just concatenate raw content
-            content = rawContents.join('\n\n---\n\n');
-          } else {
-            // All steps parsed successfully - format as JSON
-            const formattedJson = JSON.stringify(
-              combinedData.length === 1 ? combinedData[0] : combinedData,
-              null,
-              2
-            );
-            content = `\`\`\`json\n${formattedJson}\n\`\`\``;
+            allToolSteps.push({
+              id: completeEvents[0].id,
+              title: `${group.toolName} executed`,
+              content,
+              eventType: 'tool_execution_complete',
+              timestamp: completeEvents[0].metadata?.timestamp,
+            });
+          } else if (startEvents.length > 0) {
+            allToolSteps.push({
+              id: startEvents[0].id,
+              title: group.toolName,
+              content: undefined,
+              eventType: 'tool_execution_start',
+              timestamp: startEvents[0].metadata?.timestamp,
+            });
           }
+        });
 
+        if (allToolSteps.length > 0) {
           finalResult.push({
             type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
             eventType: VITAL_EVENTS_GROUPS.TOOL_CALL,
-            id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${messageIndex}-${groupIndex}`,
-            eventGroupSteps: [
-              {
-                id: group.steps[0].id,
-                title: `${group.toolName} executed`,
-                content: content,
-                timestamp: group.steps[0].metadata?.timestamp,
-              },
-            ],
+            id: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group-${messageIndex}`,
+            eventGroupSteps: allToolSteps,
           });
-        });
+        }
       }
     }
   }

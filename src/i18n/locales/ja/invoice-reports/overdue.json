@@ -8,6 +8,7 @@
   "division": "部門",
   "allDivisions": "すべての部門",
   "minDaysOverdue": "最小延滞日数",
+  "asOnDate": "基準日",
   "fromDate": "開始日",
   "toDate": "終了日",
   "applyFilters": "フィルター適用",

@@ -25,7 +25,6 @@ import {
 } from '@/components/ui/form';
 import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
-import { StepFieldHint } from './StepFieldHint';
 import apiClient from '@/lib/apiClient';
 import { useSidebar } from '@/components/ui/sidebar';
 
@@ -83,7 +82,7 @@ function normalizeValues(values = {}) {
   };
 }
 
-export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
+export function AgentDetailsStep({ values, onFieldChange }) {
   const { t } = useTranslation(['agent-wizard-fields', 'agent-wizard']);
   const normalizedValues = useMemo(() => normalizeValues(values), [values]);
   const form = useForm({
@@ -91,7 +90,6 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
     mode: 'onChange',
   });
   const formErrors = form.formState.errors;
-  const touchedFields = form.formState.touchedFields;
 
   const lastSyncedRef = useRef(normalizedValues);
   const [quickPromptsTouched, setQuickPromptsTouched] = useState([]);
@@ -184,7 +182,6 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
     updateState('llmApiToken', '');
   };
 
-  const shouldShowValidation = (field) => showValidation || Boolean(touchedFields?.[field]);
   const sidebar = useSidebar();
   const isMobile = sidebar?.isMobile ?? false;
 
@@ -217,11 +214,6 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                   isError={formErrors.name}
                 />
               </FormControl>
-              <StepFieldHint
-                message={formErrors.name?.message}
-                showValidation={shouldShowValidation('name')}
-                fallback={t('nameHint')}
-              />
             </FormItem>
           )}
         />
@@ -249,11 +241,6 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                   isError={formErrors.description}
                 />
               </FormControl>
-              <StepFieldHint
-                message={formErrors.description?.message}
-                showValidation={shouldShowValidation('description')}
-                fallback={t('descriptionHint')}
-              />
             </FormItem>
           )}
         />
@@ -281,11 +268,6 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                   isError={formErrors.systemPrompt}
                 />
               </FormControl>
-              <StepFieldHint
-                message={formErrors.systemPrompt?.message}
-                showValidation={shouldShowValidation('systemPrompt')}
-                fallback={t('systemPromptHint')}
-              />
             </FormItem>
           )}
         />
@@ -321,11 +303,6 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                     </SelectContent>
                   </Select>
                 </FormControl>
-                <StepFieldHint
-                  message={formErrors.llmProvider?.message}
-                  showValidation={shouldShowValidation('llmProvider')}
-                  fallback={t('llmProviderHint')}
-                />
               </FormItem>
             )}
           />
@@ -367,11 +344,6 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                   </SelectContent>
                 </Select>
                 {/* </FormControl> */}
-                <StepFieldHint
-                  message={formErrors.llmModel?.message}
-                  showValidation={shouldShowValidation('llmModel')}
-                  fallback={t('llmModelHint')}
-                />
               </FormItem>
             )}
           />
@@ -440,11 +412,6 @@ export function AgentDetailsStep({ values, showValidation, onFieldChange }) {
                       </SelectContent>
                     </Select>
                   </FormControl>
-                  <StepFieldHint
-                    message={formErrors.llmApiToken?.message}
-                    showValidation={shouldShowValidation('llmApiToken')}
-                    fallback={t('llmApiTokenHint')}
-                  />
                 </FormItem>
               )}
             />
@@ -711,6 +678,5 @@ AgentDetailsStep.propTypes = {
       })
     ),
   }).isRequired,
-  showValidation: PropTypes.bool,
   onFieldChange: PropTypes.func.isRequired,
 };
