@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useHeaderActions } from '@/components/app-layout';
 import {
   FlowBuilderBreadcrumbNode,
@@ -12,8 +12,6 @@ export function useFlowBuilderHeaderActions({
   onToggleBuilderSidebar,
 }) {
   const { setHeaderRightContent, setBreadcrumbOverride } = useHeaderActions();
-  const [versionMenuOpen, setVersionMenuOpen] = useState(false);
-  const [executeMenuOpen, setExecuteMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!isBuilderView || !flowHeaderConfig) {
@@ -27,10 +25,6 @@ export function useFlowBuilderHeaderActions({
         flowHeaderConfig={flowHeaderConfig}
         isBuilderChatSidebarOpen={isBuilderChatSidebarOpen}
         onToggleBuilderSidebar={onToggleBuilderSidebar}
-        versionMenuOpen={versionMenuOpen}
-        setVersionMenuOpen={setVersionMenuOpen}
-        executeMenuOpen={executeMenuOpen}
-        setExecuteMenuOpen={setExecuteMenuOpen}
       />
     );
 
@@ -43,20 +37,13 @@ export function useFlowBuilderHeaderActions({
       setBreadcrumbOverride(null);
     };
   }, [
-    executeMenuOpen,
     flowHeaderConfig,
     isBuilderChatSidebarOpen,
     isBuilderView,
     onToggleBuilderSidebar,
     setBreadcrumbOverride,
     setHeaderRightContent,
-    versionMenuOpen,
   ]);
 
-  return {
-    versionMenuOpen,
-    setVersionMenuOpen,
-    executeMenuOpen,
-    setExecuteMenuOpen,
-  };
+  return {};
 }
