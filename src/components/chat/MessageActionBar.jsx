@@ -64,7 +64,7 @@ export function MessageActionBar({
     // For flow messages (model: 'flow' or 'flow-notification'), collect all related messages
     const isFlowMessage = message?.model === 'flow' || message?.model === 'flow-notification';
 
-    if (isFlowMessage && allMessages.length > 0) {
+    if (isFlowMessage && allMessages?.length > 0) {
       // Find the current message index
       const currentIndex = allMessages.findIndex((msg) => msg.id === message.id);
 
@@ -365,7 +365,7 @@ export function MessageActionBar({
               )}
 
               {/* Download message pair - Agent messages only */}
-              {isAgentMessage && allMessages.length > 0 && (
+              {isAgentMessage && allMessages?.length > 0 && (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
