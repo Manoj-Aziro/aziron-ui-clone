@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { Download, Send, Square } from 'lucide-react';
+import { Download, Loader2, Send, Square } from 'lucide-react';
 // import { Loader2, Send, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -183,6 +183,7 @@ function ChatView({
   onRetryMessage,
   onShareMessage,
   onDownloadConversation,
+  isDownloadingConversation = false,
   isVoiceActive,
   onVoiceActivate,
   onVoiceDeactivate,
@@ -370,10 +371,15 @@ function ChatView({
                             variant="ghost"
                             size="icon"
                             onClick={onDownloadConversation}
+                            disabled={isDownloadingConversation}
                             className="h-10 w-10 rounded-full flex-shrink-0"
                             aria-label="Download conversation"
                           >
-                            <Download className="h-4 w-4" />
+                            {isDownloadingConversation ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Download className="h-4 w-4" />
+                            )}
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent side="top" className="text-xs">
@@ -454,6 +460,7 @@ ChatView.propTypes = {
   onRetryMessage: PropTypes.func,
   onShareMessage: PropTypes.func,
   onDownloadConversation: PropTypes.func,
+  isDownloadingConversation: PropTypes.bool,
   isVoiceActive: PropTypes.bool,
   onVoiceActivate: PropTypes.func,
   onVoiceDeactivate: PropTypes.func,

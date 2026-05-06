@@ -563,11 +563,19 @@ export default function Dashboard() {
     toast.success(t('shareFunctionalityComingSoon'));
   }, [t]);
 
+  const [isDownloadingConversation, setIsDownloadingConversation] = useState(false);
+
   const handleDownloadConversation = useCallback(async () => {
+    if (isDownloadingConversation) return;
     const conv = conversations[activeConversationId];
     if (!conv?.messages?.length) return;
-    await downloadConversation(conv.messages, null, 'Dashboard Conversation');
-  }, [conversations, activeConversationId]);
+    setIsDownloadingConversation(true);
+    try {
+      await downloadConversation(conv.messages, null, 'Dashboard Conversation');
+    } finally {
+      setIsDownloadingConversation(false);
+    }
+  }, [isDownloadingConversation, conversations, activeConversationId]);
 
   if (!hasConversation) {
     return (
@@ -630,6 +638,7 @@ export default function Dashboard() {
       onRetryMessage={handleRetryMessage}
       onShareMessage={handleShareMessage}
       onDownloadConversation={handleDownloadConversation}
+      isDownloadingConversation={isDownloadingConversation}
       isVoiceActive={voice.isVoiceActive}
       onVoiceActivate={voice.activateVoice}
       onVoiceDeactivate={voice.deactivateVoice}
