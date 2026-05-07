@@ -1,100 +1,136 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { useSSE } from '../useSSE';
-
-class MockEventSource {
-  static instances = [];
-
-  constructor(url, options) {
-    this.url = url;
-    this.options = options;
-    this.listeners = new Map();
-    this.onerror = null;
-    this.close = vi.fn();
-    MockEventSource.instances.push(this);
-  }
-
-  addEventListener(type, listener) {
-    const listeners = this.listeners.get(type) || [];
-    listeners.push(listener);
-    this.listeners.set(type, listeners);
-  }
-
-  removeEventListener(type, listener) {
-    const listeners = this.listeners.get(type) || [];
-    this.listeners.set(
-      type,
-      listeners.filter((entry) => entry !== listener)
-    );
-  }
-}
+import { parseSseResponseBuffer, useSSE } from '@/hooks/useSSE';
 
 describe('useSSE', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    MockEventSource.instances = [];
-    vi.stubGlobal('EventSource', MockEventSource);
-  });
+  it('parses buffered SSE events across chunk boundaries', () => {
+    const initial = parseSseResponseBuffer('event: notification\ndata: {"id":"n1"}');
 
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
+    expect(initial.events).toEqual([]);
+    expect(initial.remainder).toBe('event: notification\ndata: {"id":"n1"}');
 
-  it('stops reconnecting after a 401 preflight response', async () => {
-    const bodyCancel = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        status: 401,
-        body: { cancel: bodyCancel },
-      })
+    const completed = parseSseResponseBuffer(
+      `${initial.remainder}\ndata: {"status":"ok"}\nid: evt-1\n\n`,
+      'https://api.example.test'
     );
 
-    const { result } = renderHook(() => useSSE('/api/v1/notifications/stream?token=expired'));
+    expect(completed.events).toEqual([
+      {
+        type: 'notification',
+        data: '{"id":"n1"}\n{"status":"ok"}',
+        lastEventId: 'evt-1',
+        origin: 'https://api.example.test',
+      },
+    ]);
+    expect(completed.remainder).toBe('');
+  });
+
+  it('stops reconnecting after a 401 fetch transport response', async () => {
+    const bodyCancel = vi.fn().mockResolvedValue(undefined);
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      body: { cancel: bodyCancel },
+    });
+
+    const { result } = renderHook(() =>
+      useSSE('/api/v1/notifications/stream', {
+        transport: 'fetch',
+        fetchImpl,
+      })
+    );
 
     await waitFor(() => {
       expect(result.current.error?.status).toBe(401);
     });
 
-    act(() => {
-      vi.advanceTimersByTime(60000);
-    });
-
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(bodyCancel).toHaveBeenCalledTimes(1);
-    expect(MockEventSource.instances).toHaveLength(0);
     expect(result.current.isConnected).toBe(false);
   });
 
-  it('keeps reconnecting on retryable SSE errors', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        status: 200,
-        body: { cancel: vi.fn().mockResolvedValue(undefined) },
+  it('keeps reconnecting on retryable fetch transport failures', async () => {
+    vi.useFakeTimers();
+
+    try {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 500,
+          body: { cancel: vi.fn().mockResolvedValue(undefined) },
+        })
+        .mockImplementationOnce(() => new Promise(() => {}));
+
+      const { result } = renderHook(() =>
+        useSSE('/api/v1/notifications/stream', {
+          transport: 'fetch',
+          fetchImpl,
+        })
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(result.current.error?.message).toContain('status 500');
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('supports authenticated fetch-based SSE transport', async () => {
+    const encoder = new globalThis.TextEncoder();
+    const fetchImpl = vi.fn().mockResolvedValue({
+      ok: true,
+      url: 'https://api.example.test/api/v1/notifications/stream',
+      body: new globalThis.ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode('event: notification\ndata: {"id":"notif-1"}\nid: evt-42\n\n')
+          );
+          controller.close();
+        },
+      }),
+    });
+
+    const { result, unmount } = renderHook(() =>
+      useSSE('https://api.example.test/api/v1/notifications/stream', {
+        transport: 'fetch',
+        fetchImpl,
       })
     );
 
-    renderHook(() => useSSE('/api/v1/notifications/stream?token=valid'));
-
     await waitFor(() => {
-      expect(MockEventSource.instances).toHaveLength(1);
+      expect(result.current.data).toEqual({
+        type: 'notification',
+        data: '{"id":"notif-1"}',
+        lastEventId: 'evt-42',
+        origin: 'https://api.example.test',
+      });
     });
 
-    act(() => {
-      MockEventSource.instances[0].onerror?.({});
-    });
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'https://api.example.test/api/v1/notifications/stream',
+      expect.objectContaining({
+        method: 'GET',
+        cache: 'no-store',
+        credentials: 'same-origin',
+        signal: expect.any(globalThis.AbortSignal),
+      })
+    );
 
-    act(() => {
-      vi.advanceTimersByTime(2000);
-    });
+    const requestOptions = fetchImpl.mock.calls[0][1];
+    expect(requestOptions.headers.get('Accept')).toBe('text/event-stream');
+    expect(requestOptions.headers.get('Cache-Control')).toBe('no-cache');
 
-    await waitFor(() => {
-      expect(MockEventSource.instances).toHaveLength(2);
-    });
-
-    expect(fetch).toHaveBeenCalledTimes(2);
+    unmount();
   });
 });

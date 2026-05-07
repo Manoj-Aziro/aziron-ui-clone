@@ -515,9 +515,6 @@ export default function Dashboard() {
     setInputValue(content);
   }, []);
 
-  // Note: handleSaveEdit removed - edit now pastes to input instead of inline editing
-
-  // Note: handleCancelEdit removed - edit now pastes to input instead of inline editing
   const handleRetryMessage = useCallback(
     (message) => {
       if (!conversation || !routeConversationId) return;

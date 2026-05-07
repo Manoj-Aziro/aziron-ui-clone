@@ -77,6 +77,9 @@ vi.mock('@/pages/invoice/reports/CustomerRevenueReport', () => ({
 vi.mock('@/pages/invoice/reports/ProjectRevenueReport', () => ({
   default: () => <div>ProjectRevenueReportPage</div>,
 }));
+vi.mock('@/pages/invoice/reports/ProjectSowReport', () => ({
+  default: () => <div>ProjectSowReportPage</div>,
+}));
 vi.mock('@/pages/invoice/InvoiceList', () => ({ default: () => <div>InvoiceListPage</div> }));
 vi.mock('@/pages/NotFound', () => ({ default: () => <div>NotFoundPage</div> }));
 
@@ -235,6 +238,14 @@ describe('App routing and guards', () => {
 
     renderAt('/invoice-reports/project-revenue');
     expect(await screen.findByText('ProjectRevenueReportPage')).toBeInTheDocument();
+  });
+
+  it('redirects legacy project-msa invoice report route to project-sow', async () => {
+    authState.isAuthenticated = true;
+    authState.isFinance = true;
+
+    renderAt('/invoice-reports/project-msa');
+    expect(await screen.findByText('ProjectSowReportPage')).toBeInTheDocument();
   });
 
   it('enforces finance-only invoice management', async () => {

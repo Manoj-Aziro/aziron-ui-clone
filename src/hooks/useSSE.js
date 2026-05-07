@@ -27,6 +27,9 @@ const debugLog = (...args) => {
   }
 };
 
+const DEFAULT_FETCH_TRANSPORT = 'fetch';
+const DEFAULT_EVENTSOURCE_TRANSPORT = 'eventsource';
+
 const toAbsoluteUrl = (url) => {
   const baseOrigin =
     typeof window !== 'undefined' && typeof window.location?.origin === 'string'
@@ -47,6 +50,14 @@ const withLastEventId = (url, lastEventId) => {
     return resolvedUrl.toString();
   } catch {
     return url;
+  }
+};
+
+const getMessageOrigin = (url) => {
+  try {
+    return toAbsoluteUrl(url).origin;
+  } catch {
+    return '';
   }
 };
 
@@ -87,12 +98,8 @@ const createSseError = (message, status = null) => {
 };
 
 const withAuthToken = async (url, getToken) => {
-  if (!url) {
+  if (!url || typeof getToken !== 'function') {
     return url;
-  }
-
-  if (typeof getToken !== 'function') {
-    throw createSseError('SSE token provider is required', 401);
   }
 
   const token = await getToken();
@@ -103,18 +110,97 @@ const withAuthToken = async (url, getToken) => {
 
   try {
     const resolvedUrl = toAbsoluteUrl(url);
-    resolvedUrl.searchParams.set('token', token);
     return resolvedUrl.toString();
   } catch {
     throw createSseError('SSE URL is invalid');
   }
 };
 
+const parseSseEventBlock = (block, origin = '') => {
+  const lines = block.split(/\r?\n/);
+  const dataLines = [];
+  let type = 'message';
+  let lastEventId = '';
+  let hasFields = false;
+
+  lines.forEach((line) => {
+    if (!line || line.startsWith(':')) {
+      return;
+    }
+
+    const separatorIndex = line.indexOf(':');
+    const field = separatorIndex === -1 ? line : line.slice(0, separatorIndex);
+    const rawValue = separatorIndex === -1 ? '' : line.slice(separatorIndex + 1);
+    const value = rawValue.startsWith(' ') ? rawValue.slice(1) : rawValue;
+
+    switch (field) {
+      case 'event':
+        type = value || 'message';
+        hasFields = true;
+        break;
+      case 'data':
+        dataLines.push(value);
+        hasFields = true;
+        break;
+      case 'id':
+        lastEventId = value;
+        hasFields = true;
+        break;
+      default:
+        break;
+    }
+  });
+
+  if (!hasFields) {
+    return null;
+  }
+
+  return normalizeMessageEvent({
+    type,
+    data: dataLines.join('\n'),
+    lastEventId,
+    origin,
+  });
+};
+
+export const parseSseResponseBuffer = (buffer, origin = '') => {
+  const events = [];
+  let remaining = buffer;
+
+  while (remaining) {
+    const separatorMatch = remaining.match(/\r?\n\r?\n/);
+
+    if (!separatorMatch) {
+      break;
+    }
+
+    const separator = separatorMatch[0];
+    const block = remaining.slice(0, separatorMatch.index);
+    remaining = remaining.slice(separatorMatch.index + separator.length);
+
+    const event = parseSseEventBlock(block, origin);
+    if (event) {
+      events.push(event);
+    }
+  }
+
+  return {
+    events,
+    remainder: remaining,
+  };
+};
+
 /**
  * useSSE creates a resilient EventSource connection with manual reconnect support.
  *
  * @param {string} url
- * @param {{ withCredentials?: boolean, getToken?: () => Promise<string> }} [options]
+ * @param {{
+ *   withCredentials?: boolean,
+ *   transport?: 'eventsource' | 'fetch',
+ *   fetchImpl?: typeof fetch,
+ *   headers?: HeadersInit,
+ *   getToken?: () => Promise<string>,
+ * }} [options]
  * @returns {{
  *   data: { type: string, data: string, lastEventId: string, origin: string } | null,
  *   error: Error | null,
@@ -124,7 +210,13 @@ const withAuthToken = async (url, getToken) => {
  * }}
  */
 export function useSSE(url, options = {}) {
-  const { withCredentials = false, getToken = null } = options;
+  const {
+    withCredentials = false,
+    transport = DEFAULT_EVENTSOURCE_TRANSPORT,
+    fetchImpl = globalThis.fetch,
+    headers = undefined,
+    getToken = null,
+  } = options;
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
@@ -139,7 +231,13 @@ export function useSSE(url, options = {}) {
   const isManuallyClosedRef = useRef(false);
   const isConnectedRef = useRef(false);
   const latestUrlRef = useRef(url);
-  const latestOptionsRef = useRef({ withCredentials, getToken });
+  const latestOptionsRef = useRef({
+    withCredentials,
+    transport,
+    fetchImpl,
+    headers,
+    getToken,
+  });
   const connectRef = useRef(null);
   const connectSequenceRef = useRef(0);
 
@@ -190,12 +288,10 @@ export function useSSE(url, options = {}) {
       const connectSequence = connectSequenceRef.current + 1;
       connectSequenceRef.current = connectSequence;
 
-      const isStaleConnect = () => {
-        return connectSequenceRef.current !== connectSequence;
-      };
+      const isStaleConnect = () => connectSequenceRef.current !== connectSequence;
 
       const scheduleReconnect = (retryReason = 'retry') => {
-        if (!latestUrlRef.current || isManuallyClosedRef.current) {
+        if (!latestUrlRef.current || isManuallyClosedRef.current || isStaleConnect()) {
           return;
         }
 
@@ -219,12 +315,12 @@ export function useSSE(url, options = {}) {
       const resetStaleTimer = () => {
         clearStaleTimer();
 
-        if (!latestUrlRef.current || isManuallyClosedRef.current) {
+        if (!latestUrlRef.current || isManuallyClosedRef.current || isStaleConnect()) {
           return;
         }
 
         staleTimerRef.current = setTimeout(() => {
-          if (isManuallyClosedRef.current) {
+          if (isManuallyClosedRef.current || isStaleConnect()) {
             return;
           }
 
@@ -251,7 +347,183 @@ export function useSSE(url, options = {}) {
         }
       };
 
-      const openConnection = async () => {
+      const handleOpen = () => {
+        if (isStaleConnect()) {
+          return;
+        }
+
+        reconnectAttemptRef.current = 0;
+        isConnectedRef.current = true;
+
+        if (isMountedRef.current) {
+          setError(null);
+          setIsConnected(true);
+        }
+
+        debugLog('connection opened');
+        resetStaleTimer();
+      };
+
+      const handleMessage = (event) => {
+        if (isStaleConnect()) {
+          return;
+        }
+
+        if (event.lastEventId) {
+          lastEventIdRef.current = event.lastEventId;
+        }
+
+        if (isMountedRef.current) {
+          setError(null);
+          setData(normalizeMessageEvent(event));
+        }
+
+        if (!isConnectedRef.current) {
+          isConnectedRef.current = true;
+          if (isMountedRef.current) {
+            setIsConnected(true);
+          }
+        }
+
+        resetStaleTimer();
+      };
+
+      const handleRetryableError = (errorOrStatus, retryReason = 'error') => {
+        if (isManuallyClosedRef.current || isStaleConnect()) {
+          return;
+        }
+
+        const statusCode =
+          typeof errorOrStatus === 'number' ? errorOrStatus : extractErrorStatus(errorOrStatus);
+
+        if (isNonRetryableStatus(statusCode)) {
+          stopReconnect(statusCode, retryReason);
+          return;
+        }
+
+        debugLog('connection error', errorOrStatus);
+        if (isMountedRef.current) {
+          if (errorOrStatus instanceof Error) {
+            setError(errorOrStatus);
+          } else {
+            setError(createSseError('SSE connection error', statusCode));
+          }
+        }
+
+        closeActiveSource(retryReason);
+        scheduleReconnect(retryReason);
+      };
+
+      const openFetchConnection = async () => {
+        if (typeof latestOptionsRef.current.fetchImpl !== 'function') {
+          if (isMountedRef.current) {
+            setError(new Error('Fetch SSE transport is not supported in this environment'));
+          }
+          return;
+        }
+
+        clearReconnectTimer();
+        closeActiveSource(reason);
+
+        const abortController = new globalThis.AbortController();
+        sourceRef.current = {
+          close: () => abortController.abort(),
+        };
+
+        const fetchHeaders = new globalThis.Headers(latestOptionsRef.current.headers ?? {});
+        fetchHeaders.set('Accept', 'text/event-stream');
+        fetchHeaders.set('Cache-Control', 'no-cache');
+
+        if (lastEventIdRef.current) {
+          fetchHeaders.set('Last-Event-ID', lastEventIdRef.current);
+        }
+
+        const nextUrl = latestUrlRef.current;
+        debugLog(`opening fetch connection (${reason})`);
+
+        try {
+          const response = await latestOptionsRef.current.fetchImpl(nextUrl, {
+            method: 'GET',
+            headers: fetchHeaders,
+            signal: abortController.signal,
+            credentials: latestOptionsRef.current.withCredentials ? 'include' : 'same-origin',
+            cache: 'no-store',
+          });
+
+          if (isStaleConnect() || abortController.signal.aborted || isManuallyClosedRef.current) {
+            return;
+          }
+
+          if (!response.ok) {
+            const statusCode = normalizeStatusCode(response.status);
+            await response.body?.cancel?.();
+
+            if (isNonRetryableStatus(statusCode)) {
+              stopReconnect(statusCode, 'fetch auth failure');
+              return;
+            }
+
+            throw createSseError(
+              `SSE connection failed with status ${response.status}`,
+              statusCode
+            );
+          }
+
+          if (!response.body) {
+            throw new Error('SSE response body is not readable');
+          }
+
+          handleOpen();
+
+          const reader = response.body.getReader();
+          const decoder = new globalThis.TextDecoder();
+          let buffer = '';
+          const messageOrigin = getMessageOrigin(response.url || nextUrl);
+
+          while (!abortController.signal.aborted && !isStaleConnect()) {
+            const { done, value } = await reader.read();
+
+            if (done) {
+              break;
+            }
+
+            buffer += decoder.decode(value, { stream: true });
+            const parsed = parseSseResponseBuffer(buffer, messageOrigin);
+            buffer = parsed.remainder;
+
+            parsed.events.forEach((event) => {
+              handleMessage(event);
+            });
+          }
+
+          buffer += decoder.decode();
+          const parsed = parseSseResponseBuffer(`${buffer}\n\n`, messageOrigin);
+          parsed.events.forEach((event) => {
+            handleMessage(event);
+          });
+
+          if (
+            !abortController.signal.aborted &&
+            !isManuallyClosedRef.current &&
+            !isStaleConnect()
+          ) {
+            debugLog('fetch connection ended');
+            closeActiveSource('fetch eof');
+            scheduleReconnect('fetch eof');
+          }
+        } catch (fetchError) {
+          if (abortController.signal.aborted || isManuallyClosedRef.current || isStaleConnect()) {
+            return;
+          }
+
+          handleRetryableError(
+            fetchError instanceof Error ? fetchError : new Error('SSE connection error'),
+            'fetch error'
+          );
+        }
+      };
+
+      const openEventSourceConnection = async () => {
         if (typeof window === 'undefined' || typeof window.EventSource === 'undefined') {
           if (isMountedRef.current) {
             setError(new Error('EventSource is not supported in this environment'));
@@ -262,11 +534,10 @@ export function useSSE(url, options = {}) {
         clearReconnectTimer();
         closeActiveSource(reason);
 
-        let nextUrl;
+        let nextUrl = withLastEventId(latestUrlRef.current, lastEventIdRef.current);
 
         try {
-          const rawUrl = withLastEventId(latestUrlRef.current, lastEventIdRef.current);
-          nextUrl = await withAuthToken(rawUrl, latestOptionsRef.current.getToken);
+          nextUrl = await withAuthToken(nextUrl, latestOptionsRef.current.getToken);
         } catch (authError) {
           const statusCode = extractErrorStatus(authError) || 401;
           stopReconnect(statusCode, 'token resolution failure');
@@ -285,58 +556,12 @@ export function useSSE(url, options = {}) {
 
         sourceRef.current = eventSource;
 
-        const handleOpen = () => {
-          reconnectAttemptRef.current = 0;
-          isConnectedRef.current = true;
-
-          if (isMountedRef.current) {
-            setError(null);
-            setIsConnected(true);
-          }
-
-          debugLog('connection opened');
-          resetStaleTimer();
-        };
-
-        const handleMessage = (event) => {
-          if (event.lastEventId) {
-            lastEventIdRef.current = event.lastEventId;
-          }
-
-          if (isMountedRef.current) {
-            setError(null);
-            setData(normalizeMessageEvent(event));
-          }
-
-          if (!isConnectedRef.current) {
-            isConnectedRef.current = true;
-            if (isMountedRef.current) {
-              setIsConnected(true);
-            }
-          }
-
-          resetStaleTimer();
-        };
-
-        const handleError = (event) => {
-          if (isManuallyClosedRef.current) {
+        const handleEventSourceError = (event) => {
+          if (isManuallyClosedRef.current || isStaleConnect()) {
             return;
           }
 
-          const statusCode = extractErrorStatus(event);
-
-          if (isNonRetryableStatus(statusCode)) {
-            stopReconnect(statusCode, 'event source auth failure');
-            return;
-          }
-
-          debugLog('connection error');
-          if (isMountedRef.current) {
-            setError(createSseError('SSE connection error', statusCode));
-          }
-
-          closeActiveSource('error');
-          scheduleReconnect('error');
+          handleRetryableError(event, 'event source error');
         };
 
         eventSource.addEventListener('open', handleOpen);
@@ -349,13 +574,18 @@ export function useSSE(url, options = {}) {
           );
         });
 
-        eventSource.onerror = handleError;
+        eventSource.onerror = handleEventSourceError;
         listenerCleanupRef.current.push(() => {
           eventSource.onerror = null;
         });
       };
 
-      void openConnection();
+      if (latestOptionsRef.current.transport === DEFAULT_FETCH_TRANSPORT) {
+        void openFetchConnection();
+        return;
+      }
+
+      void openEventSourceConnection();
     },
     [clearReconnectTimer, clearStaleTimer, closeActiveSource]
   );
@@ -396,7 +626,13 @@ export function useSSE(url, options = {}) {
 
   useEffect(() => {
     latestUrlRef.current = url;
-    latestOptionsRef.current = { withCredentials, getToken };
+    latestOptionsRef.current = {
+      withCredentials,
+      transport,
+      fetchImpl,
+      headers,
+      getToken,
+    };
 
     if (!url) {
       isManuallyClosedRef.current = true;
@@ -419,7 +655,17 @@ export function useSSE(url, options = {}) {
     connectRef.current?.('url change');
 
     return undefined;
-  }, [clearListeners, clearReconnectTimer, clearStaleTimer, url, withCredentials, getToken]);
+  }, [
+    clearListeners,
+    clearReconnectTimer,
+    clearStaleTimer,
+    fetchImpl,
+    getToken,
+    headers,
+    transport,
+    url,
+    withCredentials,
+  ]);
 
   useEffect(() => {
     if (typeof document === 'undefined' || typeof window === 'undefined') {

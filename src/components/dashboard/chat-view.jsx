@@ -83,21 +83,22 @@ function groupStreamEvents(streamEvents) {
   let currentGroup = null;
 
   streamEvents.forEach((e) => {
-    // Skip start markers — they carry no result content
-    if (e.eventType === 'tool_execution_start') {
-      return;
-    }
-    if (e.eventType !== 'tool_execution_complete') {
-      return;
-    }
-    const toolName = e.tool_name || 'tool';
-    if (currentGroup && currentGroup.toolName === toolName) {
-      currentGroup.steps.push(e);
-    } else {
-      if (currentGroup) {
-        consecutiveToolGroups.push(currentGroup);
+    if (e.eventType === 'tool_execution_complete') {
+      const toolName = e.tool_name || 'tool';
+      if (currentGroup && currentGroup.toolName === toolName) {
+        currentGroup.steps.push(e);
+      } else {
+        if (currentGroup) {
+          consecutiveToolGroups.push(currentGroup);
+        }
+        currentGroup = { toolName, steps: [e] };
       }
-      currentGroup = { toolName, steps: [e] };
+      return;
+    }
+
+    if (currentGroup) {
+      consecutiveToolGroups.push(currentGroup);
+      currentGroup = null;
     }
   });
   if (currentGroup) {
@@ -109,9 +110,12 @@ function groupStreamEvents(streamEvents) {
     const steps = group.steps;
     const combinedData = [];
     let hasNonJsonContent = false;
-    const rawContents = [];
+    const allContents = [];
 
     steps.forEach((step) => {
+      allContents.push(
+        typeof step.content === 'string' ? step.content : JSON.stringify(step.content ?? '')
+      );
       try {
         let contentToParse = step.content;
         if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
@@ -123,13 +127,12 @@ function groupStreamEvents(streamEvents) {
         combinedData.push(JSON.parse(contentToParse));
       } catch {
         hasNonJsonContent = true;
-        rawContents.push(step.content);
       }
     });
 
     let content;
     if (hasNonJsonContent) {
-      content = rawContents.join('\n\n---\n\n');
+      content = allContents.join('\n\n---\n\n');
     } else {
       const formattedJson = JSON.stringify(
         combinedData.length === 1 ? combinedData[0] : combinedData,
@@ -181,7 +184,6 @@ function ChatView({
   onEditMessage,
   onRetryMessage,
   onShareMessage,
-  onResendMessage,
   isVoiceActive,
   onVoiceActivate,
   onVoiceDeactivate,
@@ -282,7 +284,6 @@ function ChatView({
                 onEdit={onEditMessage}
                 onRetry={onRetryMessage}
                 onShare={onShareMessage}
-                onResend={onResendMessage}
               />
             );
           })}
@@ -429,7 +430,6 @@ ChatView.propTypes = {
   onEditMessage: PropTypes.func,
   onRetryMessage: PropTypes.func,
   onShareMessage: PropTypes.func,
-  onResendMessage: PropTypes.func,
   isVoiceActive: PropTypes.bool,
   onVoiceActivate: PropTypes.func,
   onVoiceDeactivate: PropTypes.func,

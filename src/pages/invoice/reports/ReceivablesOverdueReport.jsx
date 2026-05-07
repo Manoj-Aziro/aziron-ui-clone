@@ -50,16 +50,13 @@ const resolveCustomerBillingBook = (customer) =>
       customer?.customer?.billingBook ??
       ''
   ).trim();
-const getTodayDateValue = () => new Date().toISOString().slice(0, 10);
 const createInitialFilters = () => ({
   customerIds: [],
   billingBooks: [],
-  asOnDate: getTodayDateValue(),
 });
 
 const buildReceivablesQueryParams = (filters, page, limit) => {
   const params = {
-    as_on_date: filters.asOnDate,
     customers: filters.customerIds,
     billing_books: filters.billingBooks,
   };
@@ -636,7 +633,7 @@ export default function ReceivablesOverdueReport() {
 
       {/* Filter */}
       <div className="rounded-lg border bg-card p-4">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <MultiSelectFilter
             label={t('receivables.billingBook')}
             placeholder={t('receivables.allBillingBooks')}
@@ -673,17 +670,6 @@ export default function ReceivablesOverdueReport() {
             onChange={(customerIds) => setDraftFilters((current) => ({ ...current, customerIds }))}
             emptyText={t('receivables.noCustomersFound')}
           />
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium">{t('receivables.asOnDate')}</label>
-            <Input
-              type="date"
-              value={draftFilters.asOnDate}
-              onChange={(event) =>
-                setDraftFilters((current) => ({ ...current, asOnDate: event.target.value }))
-              }
-            />
-          </div>
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
