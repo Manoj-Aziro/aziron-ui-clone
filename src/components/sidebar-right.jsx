@@ -1,11 +1,16 @@
-import { Maximize2, Minimize2, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
+import { Activity, Hammer, Maximize2, Minimize2, Sparkles, X } from 'lucide-react';
+
 import { Button } from '@/components/ui/button';
 import { Sidebar, SidebarHeader, useSidebar } from '@/components/ui/sidebar';
-import { cn } from '@/lib/utils';
-import PropTypes from 'prop-types';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+import { cn } from '@/lib/utils';
+
 import { FlowNodeDetailsSidebar } from './flow-builder/comp/FlowBuilderPanels';
-import { useEffect, useState } from 'react';
+import FlowOverview from './flow-builder/comp/FlowOverview';
 
 export function SidebarRight({
   isExpanded = false,
@@ -21,32 +26,36 @@ export function SidebarRight({
   expandAriaLabel = 'Expand panel',
   collapseAriaLabel = 'Collapse panel',
   floatingCloseIcon = false,
+
   selectedNode = null,
   currentExecutingNode = null,
   handleUpdateNode,
+
   activeTab,
   onActiveTabChange,
-  chatTabLabel = 'Chat',
+
   showExecuteTab = false,
   executeTabLabel = 'Execute',
+
   ...props
 }) {
   const toggleLabel = isExpanded ? collapseAriaLabel : expandAriaLabel;
+
   const ToggleIcon = isExpanded ? Minimize2 : Maximize2;
 
-  // Internal tab state (fallback if not controlled)
   const [internalTab, setInternalTab] = useState(activeTab ?? (selectedNode ? 'node' : 'chat'));
 
-  // ✅ When selectedNode changes → switch to "node"
   useEffect(() => {
     if (selectedNode) {
       const nextTab = 'node';
+
       setInternalTab(nextTab);
       onActiveTabChange?.(nextTab);
     }
   }, [selectedNode, onActiveTabChange]);
 
   const resolvedActiveTab = activeTab ?? internalTab;
+
   const sidebar = useSidebar();
   const isMobile = sidebar?.isMobile ?? false;
 
@@ -60,6 +69,7 @@ export function SidebarRight({
       )}
       {...props}
     >
+      {/* Header */}
       {showHeader && !floatingCloseIcon && (
         <SidebarHeader className="h-16 flex-shrink-0 border-b border-border/60 px-4 lg:border-sidebar-border">
           <div className="flex h-full items-center justify-between">
@@ -77,7 +87,7 @@ export function SidebarRight({
                   type="button"
                   onClick={onToggleExpand}
                   aria-label={toggleLabel}
-                  className="h-8 w-8 hidden lg:inline-flex border-0 bg-transparent shadow-none hover:bg-background"
+                  className="hidden h-8 w-8 border-0 bg-transparent shadow-none hover:bg-background lg:inline-flex"
                 >
                   <ToggleIcon className="h-4 w-4" />
                 </Button>
@@ -100,6 +110,7 @@ export function SidebarRight({
         </SidebarHeader>
       )}
 
+      {/* Floating mobile close button */}
       {floatingCloseIcon && showCloseButton && typeof onClose === 'function' && (
         <Button
           variant="ghost"
@@ -107,13 +118,14 @@ export function SidebarRight({
           type="button"
           onClick={onClose}
           aria-label="Close panel"
-          className="absolute top-4 right-4 z-50 h-8 w-8 rounded-full bg-background/80 backdrop-blur-sm border border-border/60 shadow-sm hover:bg-background lg:hidden"
+          className="absolute top-4 right-4 z-50 h-8 w-8 rounded-full border border-border/60 bg-background/80 shadow-sm backdrop-blur-sm hover:bg-background lg:hidden"
         >
           <X className="h-4 w-4" />
         </Button>
       )}
 
-      {!showHeader && (selectedNode || showExecuteTab) ? (
+      {/* Content with tabs */}
+      {!showHeader || showExecuteTab ? (
         <Tabs
           value={resolvedActiveTab}
           onValueChange={(val) => {
@@ -122,40 +134,73 @@ export function SidebarRight({
           }}
           className="flex h-full flex-col overflow-hidden"
         >
-          <div className="pt-2 flex-shrink-0">
-            <TabsList variant="line" className="w-full">
-              <TabsTrigger
-                value="chat"
-                className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
-              >
-                {chatTabLabel}
-              </TabsTrigger>
-              {showExecuteTab && (
-                <TabsTrigger
-                  value="execute"
-                  className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
-                >
-                  {executeTabLabel}
-                </TabsTrigger>
-              )}
-              {selectedNode && (
+          {/* Tabs header */}
+          <div className="flex-shrink-0 bg-white pt-1">
+            {props.flowContext?.isFlowHydrationLoading ? (
+              <div className="flex items-center gap-2 border-b px-4 py-2">
+                <Skeleton className="h-9 flex-1 bg-secondary" />
+                <Skeleton className="h-9 flex-1 bg-secondary" />
+                {showExecuteTab && <Skeleton className="h-9 flex-1 bg-secondary" />}
+              </div>
+            ) : (
+              <TabsList variant="line" className="w-full">
+                {/* Node / Overview */}
                 <TabsTrigger
                   value="node"
-                  className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+                  className="flex-1 justify-center rounded-none border-b-4 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
                 >
-                  Node Info
+                  {selectedNode ? (
+                    <>
+                      <Hammer size={16} />
+                      <span className="ml-2">Configuration</span>
+                    </>
+                  ) : (
+                    <>
+                      <Activity size={16} />
+                      <span className="ml-2">Overview</span>
+                    </>
+                  )}
                 </TabsTrigger>
-              )}
-            </TabsList>
+
+                {/* Chat */}
+                <TabsTrigger
+                  value="chat"
+                  className="flex-1 justify-center rounded-none border-b-4 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
+                >
+                  <Sparkles size={16} />
+                  <span className="ml-2">Chat</span>
+                </TabsTrigger>
+
+                {/* Execute */}
+                {showExecuteTab && (
+                  <TabsTrigger
+                    value="execute"
+                    className="flex-1 justify-center rounded-none border-b-4 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
+                  >
+                    <Activity size={16} />
+                    <span className="ml-2">{executeTabLabel}</span>
+                  </TabsTrigger>
+                )}
+              </TabsList>
+            )}
           </div>
-          <div className="flex-1 overflow-auto">
+
+          {/* Tab content */}
+          <div className="flex-1 overflow-auto bg-white">
             {resolvedActiveTab === 'node' ? (
-              <FlowNodeDetailsSidebar
-                selectedNode={selectedNode}
-                currentExecutingNode={currentExecutingNode}
-                onClose={onClose}
-                onUpdateNode={handleUpdateNode}
-              />
+              selectedNode ? (
+                <FlowNodeDetailsSidebar
+                  selectedNode={selectedNode}
+                  currentExecutingNode={currentExecutingNode}
+                  onClose={() => props.onSelectedNodeChange?.(null)}
+                  onUpdateNode={handleUpdateNode}
+                />
+              ) : (
+                <FlowOverview
+                  flow={props.flowContext?.flow}
+                  isLoading={props.flowContext?.isFlowHydrationLoading}
+                />
+              )
             ) : (
               children
             )}
@@ -174,21 +219,36 @@ SidebarRight.propTypes = {
   isExpanded: PropTypes.bool,
   onToggleExpand: PropTypes.func,
   onClose: PropTypes.func,
+
   headerContent: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
+
   headerActions: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
+
   children: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
+
   className: PropTypes.string,
+
   showExpandToggle: PropTypes.bool,
   showCloseButton: PropTypes.bool,
   showHeader: PropTypes.bool,
+
   expandAriaLabel: PropTypes.string,
   collapseAriaLabel: PropTypes.string,
+
   selectedNode: PropTypes.object,
   currentExecutingNode: PropTypes.object,
+
   handleUpdateNode: PropTypes.func,
+
   activeTab: PropTypes.string,
   onActiveTabChange: PropTypes.func,
+
   chatTabLabel: PropTypes.string,
+
   showExecuteTab: PropTypes.bool,
   executeTabLabel: PropTypes.string,
+
+  flowContext: PropTypes.object,
+
+  floatingCloseIcon: PropTypes.bool,
 };

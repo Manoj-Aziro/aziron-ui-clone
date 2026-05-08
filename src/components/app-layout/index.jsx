@@ -216,13 +216,18 @@ export function AppLayout({ children }) {
                     : 'max-h-24 translate-y-0 opacity-100'
                 )}
               >
-                <header className="flex flex-col sm:flex-row sm:justify-between gap-1 border-b px-2 sm:pr-4 py-2 bg-white  px-4">
-                  <div className="flex w-[40%]">
+                <header className="flex flex-col sm:flex-row sm:justify-between gap-1 border-b sm:pr-4 py-2 bg-white  px-4">
+                  <div className={cn('flex', headerRightContent ? 'w-[40%]' : 'w-[100%]')}>
                     <div className="flex flex-1 items-center gap-3">
                       {headerRightContent ? (
                         <>
                           {' '}
-                          <Button variant="ghost" size="sm">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="py-2 h-8 w-8"
+                            onClick={() => navigate(-1)}
+                          >
                             <ArrowLeft size={16} className="text-muted-foreground" />
                           </Button>
                           <div className="h-5 w-px bg-border dark:bg-[#334155]" />

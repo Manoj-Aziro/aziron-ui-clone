@@ -17,6 +17,8 @@ export function useFlowHeaderConfig({
   handleExecuteFlow,
   handleUpdate,
   handleSaveVersion,
+  hasUnsavedChanges = false,
+  pageMode = 'view',
 }) {
   const [isEditingFlowName, setIsEditingFlowName] = useState(false);
   const [editingFlowName, setEditingFlowName] = useState(flowMetadata.name);
@@ -75,6 +77,8 @@ export function useFlowHeaderConfig({
       onFlowNameSave: handleFlowNameSave,
       onFlowNameCancel: handleFlowNameCancel,
       onFlowNameEdit: handleFlowNameEdit,
+      hasUnsavedChanges,
+      pageMode,
     });
   }, [
     onHeaderConfigChange,
@@ -97,6 +101,8 @@ export function useFlowHeaderConfig({
     handleFlowNameSave,
     handleFlowNameCancel,
     handleFlowNameEdit,
+    hasUnsavedChanges,
+    pageMode,
   ]);
 
   return {

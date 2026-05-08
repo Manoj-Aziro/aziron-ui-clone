@@ -51,8 +51,9 @@ import {
 import '../flow-builder.css';
 import { DEFAULT_FLOW, FLOW_INITIAL_FIT_MIN_ZOOM, FLOW_MIN_ZOOM, SNAP_GRID } from '../constants';
 import { cn } from '@/lib/utils';
-import { AddNodeDialog } from './AddNodeDialog';
 import { FlowExecutionDock } from './FlowExecutionDock';
+import { AddNodePicker } from './AddNodePicker';
+import { CustomFlowControls } from './CustomFlowControls';
 
 function FlowBuilderCanvas({
   flowId,
@@ -65,6 +66,8 @@ function FlowBuilderCanvas({
   onHeaderConfigChange,
   onSelectedNodeChange,
   onFlowContextChange,
+  pageMode = 'view',
+  onPageModeChange,
 }) {
   // Debug refs to avoid stale closure
   const debugNodesRef = useRef([]);
@@ -131,6 +134,8 @@ function FlowBuilderCanvas({
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialFlow.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialFlow.edges);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const baselineFlowStateRef = useRef(null);
 
   const normalizedPreloadedFlowData = useMemo(
     () => unwrapFlowResponse(initialFlowData),
@@ -177,6 +182,23 @@ function FlowBuilderCanvas({
           name: convertedFlow.name || flowData.name || 'Untitled Flow',
           description: convertedFlow.description || flowData.description || '',
         });
+        setHasUnsavedChanges(false);
+        
+        // Store baseline for comparison after state updates
+        setTimeout(() => {
+          baselineFlowStateRef.current = JSON.stringify(
+            buildBackendFlowPayload({
+              nodes: Array.isArray(convertedFlow.nodes) ? convertedFlow.nodes : [],
+              edges: Array.isArray(convertedFlow.edges) ? convertedFlow.edges : [],
+              flowMetadata: {
+                name: convertedFlow.name || flowData.name || 'Untitled Flow',
+                description: convertedFlow.description || flowData.description || '',
+              },
+              sourceFlow: loadedFlowRawRef.current,
+            })
+          );
+        }, 0);
+        
         const effectiveVersion = selectedVersionOverride;
 
         if (
@@ -185,6 +207,7 @@ function FlowBuilderCanvas({
           `${effectiveVersion}`.trim()
         ) {
           setSelectedVersion(String(effectiveVersion));
+          toast.success('Flow restored successfully');
         }
 
         return true;
@@ -247,6 +270,35 @@ function FlowBuilderCanvas({
       onSelectedNodeChange(selectedNode);
     }
   }, [onSelectedNodeChange, selectedNode]);
+
+  // Track changes to mark flow as dirty
+  useEffect(() => {
+    // Don't run change detection if no baseline established yet
+    if (!baselineFlowStateRef.current || isFlowHydrationLoading) {
+      return;
+    }
+
+    const hasChanges = (() => {
+      try {
+        const currentFlow = buildBackendFlowPayload({
+          nodes,
+          edges,
+          flowMetadata,
+          sourceFlow: loadedFlowRawRef.current,
+        });
+
+        const currentStr = JSON.stringify(currentFlow);
+        const baselineStr = baselineFlowStateRef.current;
+        
+        return currentStr !== baselineStr;
+      } catch (error) {
+        console.warn('Error comparing flows:', error);
+        return false;
+      }
+    })();
+
+    setHasUnsavedChanges(hasChanges);
+  }, [nodes, edges, flowMetadata, isFlowHydrationLoading]);
 
   const flowVersionLabel = useMemo(() => {
     if (!flowId) {
@@ -406,6 +458,11 @@ function FlowBuilderCanvas({
     (event) => {
       event.preventDefault();
 
+      // Prevent drop in view mode
+      if (pageMode !== 'edit') {
+        return;
+      }
+
       const type =
         event.dataTransfer.getData('application/reactflow') ||
         event.dataTransfer.getData('text/plain');
@@ -431,7 +488,7 @@ function FlowBuilderCanvas({
         toast.error(error.message);
       }
     },
-    [reactFlowInstance, setNodes]
+    [reactFlowInstance, setNodes, pageMode]
   );
 
   const handleDragOver = useCallback((event) => {
@@ -508,11 +565,38 @@ function FlowBuilderCanvas({
       return;
     }
 
+    console.log('FlowBuilder - onFlowContextChange selectedNode:', selectedNode);
     onFlowContextChange({
       currentExecutingNode,
       onUpdateNode: handleUpdateNode,
+      selectedNode,
+      flow: {
+        id: flowId,
+        name: flowMetadata.name,
+        description: flowMetadata.description,
+        version: flowMetadata.version || selectedVersion,
+        status: isExecuting ? 'inprogress' : 'idle',
+        runs: executionHistory?.length ?? 0,
+        steps: nodes,
+        createdAt: loadedFlowRawRef.current?.createdAt,
+        lastRun: executionHistory?.[0]?.createdAt,
+        visibility: loadedFlowRawRef.current?.visibility,
+        success: loadedFlowRawRef.current?.success,
+      },
     });
-  }, [currentExecutingNode, handleUpdateNode, onFlowContextChange]);
+  }, [
+    currentExecutingNode,
+    handleUpdateNode,
+    onFlowContextChange,
+    flowId,
+    flowMetadata,
+    selectedVersion,
+    isExecuting,
+    executionHistory,
+    nodes,
+    loadedFlowRawRef,
+    selectedNode,
+  ]);
 
   const { handleExecuteFlow } = useFlowExecutionController({
     isExecuting,
@@ -543,13 +627,47 @@ function FlowBuilderCanvas({
     edges,
     isExecuting,
     flowExecution,
-    handleOpenAddNodeModal,
-    handleDeleteNode,
-    handleCopyNode,
+    handleOpenAddNodeModal: pageMode === 'edit' ? handleOpenAddNodeModal : null,
+    handleDeleteNode: pageMode === 'edit' ? handleDeleteNode : null,
+    handleCopyNode: pageMode === 'edit' ? handleCopyNode : null,
     handlePlayNode,
-    handleAddBranchLeft,
-    handleAddBranchRight,
+    handleAddBranchLeft: pageMode === 'edit' ? handleAddBranchLeft : null,
+    handleAddBranchRight: pageMode === 'edit' ? handleAddBranchRight : null,
+    pageMode,
   });
+
+   const [elapsedTick, setElapsedTick] = useState(0);
+  useEffect(() => {
+    if (!runningNodeId) return;
+    setElapsedTick(0);
+    const id = window.setInterval(() => setElapsedTick((t) => t + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [runningNodeId]);
+
+  const formatElapsed = (ms) => {
+    if (!Number.isFinite(ms) || ms < 0) return null;
+    const s = Math.floor(ms / 1000);
+    const m = Math.floor(s / 60);
+    return m > 0 ? `${m}m ${s % 60}s` : `${s}s`;
+  };
+
+  const nodeStartMs = useMemo(() => {
+    if (!runningNodeId || !Array.isArray(flowExecution?.events)) return null;
+    const ev = [...flowExecution.events]
+      .reverse()
+      .find((e) => e?.eventType === 'node_started' && e?.nodeId === runningNodeId);
+    return ev?.timestamp ? new Date(ev.timestamp).getTime() : null;
+  }, [runningNodeId, flowExecution?.events]);
+
+  const executionStartMs = useMemo(() => {
+    if (!Array.isArray(flowExecution?.events) || flowExecution.events.length === 0) return null;
+    const times = flowExecution.events
+      .map((e) => (e?.timestamp ? new Date(e.timestamp).getTime() : NaN))
+      .filter(Number.isFinite);
+    return times.length > 0 ? Math.min(...times) : null;
+  }, [flowExecution?.events]);
+  const nodeDurationLabel = formatElapsed(nodeStartMs ? Date.now() - nodeStartMs : null);
+  const totalDurationLabel = formatElapsed(executionStartMs ? Date.now() - executionStartMs : null);
 
   const submitFlow = useCallback(
     async (saveAsNewVersion = false) => {
@@ -567,6 +685,15 @@ function FlowBuilderCanvas({
             selectedVersion,
           });
 
+          // Update the baseline with current state after successful save
+          baselineFlowStateRef.current = JSON.stringify(flowPayload);
+          setHasUnsavedChanges(false);
+
+          // Auto-switch back to view mode after successful save
+          if (onPageModeChange) {
+            onPageModeChange('view');
+          }
+
           // After saving a new version, refresh the available versions list
           // so the dropdown includes the newly created version and select it.
           if (saveAsNewVersion && flowId) {
@@ -579,6 +706,8 @@ function FlowBuilderCanvas({
         }
 
         await createFlow(flowPayload);
+        baselineFlowStateRef.current = JSON.stringify(flowPayload);
+        setHasUnsavedChanges(false);
         toast.success('Flow submitted successfully!');
       } catch (error) {
         console.error('Submit error:', error);
@@ -594,6 +723,7 @@ function FlowBuilderCanvas({
       flowId,
       refreshVersions,
       setSelectedVersion,
+      onPageModeChange,
     ]
   );
 
@@ -621,6 +751,8 @@ function FlowBuilderCanvas({
     handleExecuteFlow,
     handleUpdate,
     handleSaveVersion,
+    hasUnsavedChanges,
+    pageMode,
   });
 
   useEffect(() => {
@@ -650,6 +782,9 @@ function FlowBuilderCanvas({
     );
   }
 
+    // Live execution timers — tick every second while a node is running
+ 
+
   return (
     <div className="flow-builder-shell">
       <div className={isDarkFlowTheme ? 'flow-builder flow-builder--dark' : 'flow-builder'}>
@@ -665,8 +800,26 @@ function FlowBuilderCanvas({
           {runningNodeId && (
             <div className="flow-builder__execution-strip">
               <span className="flow-builder__execution-strip-dot" />
+
+              {/* Left: node duration pill + status dot + node name */}
+              {nodeDurationLabel && (
+                <span className="flow-builder__execution-strip-duration" title="Node duration">
+                  {nodeDurationLabel}
+                </span>
+              )}
               <span className="flow-builder__execution-strip-label">Running:</span>
-              <span className="flow-builder__execution-strip-node text-foreground">{runningNodeName}</span>
+              <span className="flow-builder__execution-strip-node">{runningNodeName}</span>
+              {/* Right: total duration pushed to far right */}
+              {totalDurationLabel && (
+                <span className="">
+                  <span
+                    className=""
+                    title="Total execution time"
+                  >
+                    {totalDurationLabel}
+                  </span>
+                </span>
+              )}
             </div>
           )}
           <div
@@ -699,11 +852,14 @@ function FlowBuilderCanvas({
               attributionPosition="bottom-right"
               proOptions={{ hideAttribution: true }}
               defaultEdgeOptions={defaultEdgeOptions}
-              deleteKeyCode={['Backspace', 'Delete']}
+              deleteKeyCode={pageMode === 'edit' ? ['Backspace', 'Delete'] : null}
               multiSelectionKeyCode="Shift"
               className="flow-builder__react-flow"
               minZoom={FLOW_MIN_ZOOM}
               colorMode={isDarkFlowTheme ? 'dark' : 'light'}
+              nodesDraggable={pageMode === 'edit'}
+              nodesConnectable={pageMode === 'edit'}
+              elementsSelectable={true}
             >
               <Background
                 id="flow-background"
@@ -719,30 +875,12 @@ function FlowBuilderCanvas({
                 nodeStrokeWidth={1}
                 maskColor={isDarkFlowTheme ? 'rgba(10, 14, 28, 0.74)' : 'rgba(255, 255, 255, 0.82)'}
               />
-              <Controls
+              {/* <Controls
                 className="flow-builder__controls flex items-center gap-1"
                 position="bottom-left"
               >
-                <button
-                  type="button"
-                  className={cn(
-                    isExecutionHistoryOpen &&
-                      executionDockView === 'history' &&
-                      'flow-builder__controls-button--active'
-                  )}
-                  onClick={() => {
-                    if (isExecutionHistoryOpen && executionDockView === 'history') {
-                      setIsExecutionHistoryOpen(false);
-                      return;
-                    }
-                    setExecutionDockView('history');
-                    setIsExecutionHistoryOpen(true);
-                  }}
-                  aria-label="Show execution history"
-                >
-                  <History className="h-6 w-6 p-1 mx-auto" />
-                </button>
-              </Controls>
+              </Controls> */}
+              <CustomFlowControls />
             </ReactFlow>
           </div>
         </section>
@@ -769,24 +907,16 @@ function FlowBuilderCanvas({
         />
       ) : null}
 
-      <AddNodeDialog
-        isOpen={Boolean(addNodeEdge || addBranchMode)}
+      <AddNodePicker
+        isOpen={pageMode === 'edit' && Boolean(addNodeEdge || addBranchMode)}
+        onAdd={(type, itemData) => {
+          if (addBranchMode) {
+            handleAddBranchSelection(type, itemData);
+          } else if (addNodeEdge) {
+            handleAddNodeSelection(type, itemData);
+          }
+        }}
         onClose={handleCloseNodeDialog}
-        agents={agents}
-        toolCategories={toolCategories}
-        vaults={vaults}
-        knowledgeHub={knowledgeHub}
-        isLoadingAgents={isLoadingAgents}
-        isLoadingTools={isLoadingTools}
-        isLoadingVaults={isLoadingVaults}
-        isLoadingKnowledgeHub={isLoadingKnowledgeHub}
-        agentError={agentError}
-        toolError={toolError}
-        vaultError={vaultError}
-        knowledgeHubError={knowledgeHubError}
-        searchQuery={agentSearch}
-        onSearchChange={setAgentSearch}
-        onNodeSelect={addBranchMode ? handleAddBranchSelection : handleAddNodeSelection}
       />
     </div>
   );
@@ -803,6 +933,8 @@ export default function FlowBuilder({
   onHeaderConfigChange,
   setSelectedNode,
   onFlowContextChange,
+  pageMode = 'view',
+  onPageModeChange,
 }) {
   return (
     <ReactFlowProvider>
@@ -817,6 +949,8 @@ export default function FlowBuilder({
         onHeaderConfigChange={onHeaderConfigChange}
         onSelectedNodeChange={setSelectedNode}
         onFlowContextChange={onFlowContextChange}
+        pageMode={pageMode}
+        onPageModeChange={onPageModeChange}
       />
     </ReactFlowProvider>
   );

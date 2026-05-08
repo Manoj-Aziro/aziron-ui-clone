@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { Streamdown } from 'streamdown';
 import { Input } from '@/components/ui/input';
@@ -6,19 +6,56 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useTheme } from 'next-themes';
 import { code } from '@streamdown/code';
-
+import { cn } from '@/lib/utils';
 import { Separator } from '@/components/ui/separator';
-import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
+import { IconChevronDown, IconChevronUp, IconBook2, IconX } from '@tabler/icons-react';
+import { NODE_LIBRARY_MAP } from '../node-library';
+import { AgentIcon } from '../../agent-icon';
+import {
+  FALLBACK_ICONS,
+  ICON_ACCENTS,
+  getHashedIconIndex,
+  getHashedAccentIndex,
+} from '../utils';
 
 /**
  * Node Configuration Panel Component
  * Displays and edits node inputs, outputs, and configuration
  */
-export function NodeConfigPanel({ node, onUpdateNode }) {
+export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
   const { resolvedTheme } = useTheme();
   const shikiTheme = resolvedTheme?.includes('dark') ? ['dracula'] : ['github-light'];
   const [showConfig, setShowConfig] = useState(true);
   const [showExecutionPayload, setShowExecutionPayload] = useState(true);
+
+  // Get node icon using same logic as canvas nodes (must be before early return)
+  const fallbackIcon = useMemo(() => {
+    if (!node?.id) return IconBook2;
+
+    const baseIndex = getHashedIconIndex(node.id);
+
+    if (node.data?.nodeIndex !== undefined) {
+      const adjustedIndex =
+        (baseIndex + Math.floor(node.data.nodeIndex / 2)) % FALLBACK_ICONS.length;
+      return FALLBACK_ICONS[adjustedIndex];
+    }
+
+    return FALLBACK_ICONS[baseIndex];
+  }, [node?.id, node?.data?.nodeIndex]);
+
+  const iconAccentColor = useMemo(() => {
+    if (!node?.id || node?.data?.icon || NODE_LIBRARY_MAP[node?.data?.nodeType]?.icon) return null;
+
+    const baseIndex = getHashedAccentIndex(node.id);
+
+    if (node.data?.nodeIndex !== undefined) {
+      const adjustedIndex =
+        (baseIndex + Math.floor(node.data.nodeIndex / 3)) % ICON_ACCENTS.length;
+      return ICON_ACCENTS[adjustedIndex];
+    }
+
+    return ICON_ACCENTS[baseIndex];
+  }, [node?.id, node?.data?.icon, node?.data?.nodeType, node?.data?.nodeIndex]);
 
   if (!node) {
     return (
@@ -59,7 +96,7 @@ export function NodeConfigPanel({ node, onUpdateNode }) {
       : '';
   const hasNodeInputCode = typeof nodeInputConfigCode === 'string' && nodeInputConfigCode.trim();
   const payloadStreamdownClass =
-    'prose prose-sm max-w-none dark:prose-invert flow-builder__payload-wrap';
+    'prose prose-sm max-w-none dark:prose-invert flow-builder__payload-wrap stream-code-container';
   const payloadStreamdownControls = {
     code: true,
     table: false,
@@ -129,112 +166,154 @@ export function NodeConfigPanel({ node, onUpdateNode }) {
     });
   };
 
+  const isAgent = node.data?.nodeType === 'agent';
+  const NodeIcon = node.data?.icon || NODE_LIBRARY_MAP[node.data?.nodeType]?.icon || fallbackIcon;
+  const libraryMeta = NODE_LIBRARY_MAP[node.data?.nodeType] || {};
+  const nodeCategory = isAgent ? 'AI Agent' : libraryMeta.category || 'Node';
+
+  // Status badge configuration
+  const statusConfig = {
+    idle: { bg: 'bg-slate-100', text: 'text-slate-600', label: 'Idle' },
+    executing: { bg: 'bg-blue-100', text: 'text-blue-700', label: 'Executing' },
+    completed: { bg: 'bg-green-100', text: 'text-green-700', label: 'Completed' },
+    failed: { bg: 'bg-red-100', text: 'text-red-700', label: 'Failed' },
+    error: { bg: 'bg-red-100', text: 'text-red-700', label: 'Error' },
+  };
+  const currentStatus = String(node.data?.status || 'idle').toLowerCase();
+  const statusInfo = statusConfig[currentStatus] || statusConfig.idle;
+
   return (
-    <div className="space-y-3 p-3 w-full">
-      {/* Node Info */}
-      <div>
-        <h3 className="text-lg font-semibold">
-          {node.data?.label || 'Untitled Node'}
-          <span className="px-2 py-1 text-xs rounded bg-secondary text-secondary-foreground ml-4">
-            {node.data?.status || 'Idle'}
-          </span>
-        </h3>
-        {node?.data?.description && (
-          <p className="text-sm text-muted-foreground mt-0.5">{node.data.description}</p>
+    <div className="flex h-full flex-col overflow-hidden bg-white">
+      {/* Node Header with Icon, Badge, and Status */}
+      <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+        <div
+          className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg border"
+          style={
+            iconAccentColor
+              ? {
+                  color: iconAccentColor,
+                  borderColor: `${iconAccentColor}33`,
+                  background: `linear-gradient(180deg, ${iconAccentColor}0A 0%, ${iconAccentColor}15 100%)`,
+                }
+              : {
+                  background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                  borderColor: 'rgba(102, 126, 234, 0.3)',
+                  color: '#fff',
+                }
+          }
+        >
+          {isAgent && node.data?.agentAvatar ? (
+            <AgentIcon avatar={node.data.agentAvatar} />
+          ) : (
+            <NodeIcon size={20} stroke={1.8} />
+          )}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <p className="truncate text-sm font-semibold text-foreground">
+            {isAgent ? node.data?.agentName || 'Agent' : node.data?.label || 'Untitled Node'}
+          </p>
+          <span className="text-xs text-muted-foreground">{nodeCategory}</span>
+        </div>
+        <span
+          className={cn(
+            'flex-shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold',
+            statusInfo.bg,
+            statusInfo.text
+          )}
+        >
+          {statusInfo.label}
+        </span>
+        {onClose && (
+          <button
+            onClick={onClose}
+            className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            aria-label="Close node details"
+          >
+            <IconX size={14} stroke={2} />
+          </button>
         )}
       </div>
 
+
+
       <Separator />
 
-      {/* Latest Stream Execution Payload */}
-      {hasExecutionPayload && (
-        <>
-          <div>
-            <button
-              type="button"
-              className="flex items-center justify-between w-full text-sm font-medium"
-              onClick={() => setShowExecutionPayload(!showExecutionPayload)}
-            >
-              <span>Latest Stream Payload</span>
-              {showExecutionPayload ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
-            </button>
-            {showExecutionPayload && (
-              <div className="mt-1.5">
-                {hasNodeInputCode && (
-                  <div>
-                    <Label className="text-xs">node_config.code</Label>
-                    <div className="mt-1 max-h-56 overflow-auto rounded border bg-muted/40 p-1.5">
-                      <Streamdown
-                        className={payloadStreamdownClass}
-                        controls={payloadStreamdownControls}
-                        plugins={{
-                          code,
-                        }}
-                        shikiTheme={shikiTheme}
-                      >
-                        {toCodeMarkdown(nodeInputConfigCode, nodeInputCodeLanguage)}
-                      </Streamdown>
-                    </div>
-                  </div>
-                )}
-
-                {hasStreamInput && (
-                  <div className={hasNodeInputCode ? 'mt-3' : ''}>
-                    <Label className="text-xs">Node Input</Label>
-                    <div className="mt-1 max-h-56 overflow-auto rounded border border-border bg-muted/40 p-1.5 text-[11px] leading-relaxed">
-                      <Streamdown
-                        className={payloadStreamdownClass}
-                        controls={payloadStreamdownControls}
-                        plugins={{
-                          code,
-                        }}
-                        shikiTheme={shikiTheme}
-                      >
-                        {toPayloadMarkdown(nodeExecutionDetails.nodeInput)}
-                      </Streamdown>
-                    </div>
-                  </div>
-                )}
-
-                {hasStreamInput && hasStreamOutput && (
-                  <div className="py-5">
-                    <Separator />
-                  </div>
-                )}
-
-                {hasStreamOutput && (
-                  <div>
-                    <Label
-                      className={`text-xs ${nodeExecutionDetails?.nodeOutput === undefined ? 'text-destructive' : ''}`}
-                    >
-                      Node Output
-                    </Label>
-                    <div className="mt-1 max-h-56 overflow-auto rounded border border-border bg-muted/40 p-1.5 text-[11px] leading-relaxed">
-                      <Streamdown
-                        className={payloadStreamdownClass}
-                        controls={payloadStreamdownControls}
-                        plugins={{
-                          code,
-                        }}
-                        shikiTheme={shikiTheme}
-                      >
-                        {toPayloadMarkdown(
-                          nodeExecutionDetails?.nodeOutput !== undefined
-                            ? nodeExecutionDetails.nodeOutput
-                            : {
-                                error: 'Execution failed',
-                                details: nodeExecutionDetails,
-                              }
-                        )}
-                      </Streamdown>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
+{/* Latest Stream Execution Payload */}
+{hasExecutionPayload && (
+  <div>
+    {hasNodeInputCode && (
+      <IOSection label="node_config.code" defaultOpen>
+        <div className="overflow-auto rounded-[8px] border border-border">
+          <div className="flex items-center justify-between border-b border-border bg-muted/50 px-3 py-1.5">
+            <span className="text-[9px] font-mono text-muted-foreground">
+              {nodeInputCodeLanguage || 'code'}
+            </span>
           </div>
-        </>
-      )}
+
+          <div className="max-h-56 overflow-y-auto overflow-x-auto bg-background">
+            <Streamdown
+              className={payloadStreamdownClass}
+              controls={payloadStreamdownControls}
+              plugins={{
+                code,
+              }}
+              shikiTheme={shikiTheme}
+            >
+              {toCodeMarkdown(nodeInputConfigCode, nodeInputCodeLanguage)}
+            </Streamdown>
+          </div>
+        </div>
+      </IOSection>
+    )}
+
+    {hasStreamInput && (
+      <IOSection label="Node Input" defaultOpen>
+        <div className="overflow-hidden rounded-[8px] border border-border">
+
+          <div className="max-h-56 overflow-y-auto overflow-x-auto bg-background text-[11px] leading-relaxed">
+            <Streamdown
+              className={payloadStreamdownClass}
+              controls={payloadStreamdownControls}
+              plugins={{
+                code,
+              }}
+              shikiTheme={shikiTheme}
+            >
+              {toPayloadMarkdown(nodeExecutionDetails.nodeInput)}
+            </Streamdown>
+          </div>
+        </div>
+      </IOSection>
+    )}
+
+    {hasStreamOutput && (
+      <IOSection label="Node Output" defaultOpen>
+        <div className="overflow-hidden rounded-[8px] border border-border">
+
+          <div className="max-h-56 overflow-y-auto overflow-x-auto bg-background text-[11px] leading-relaxed">
+            <Streamdown
+              className={payloadStreamdownClass}
+              controls={payloadStreamdownControls}
+              plugins={{
+                code,
+              }}
+              shikiTheme={shikiTheme}
+            >
+              {toPayloadMarkdown(
+                nodeExecutionDetails?.nodeOutput !== undefined
+                  ? nodeExecutionDetails.nodeOutput
+                  : {
+                      error: 'Execution failed',
+                      details: nodeExecutionDetails,
+                    }
+              )}
+            </Streamdown>
+          </div>
+        </div>
+      </IOSection>
+    )}
+  </div>
+)}
 
       {shouldShowConfigSection && (
         <>
@@ -307,4 +386,42 @@ export function NodeConfigPanel({ node, onUpdateNode }) {
 NodeConfigPanel.propTypes = {
   node: PropTypes.object,
   onUpdateNode: PropTypes.func.isRequired,
+  onClose: PropTypes.func,
 };
+
+
+function IOSection({
+  label,
+  children,
+  defaultOpen = true,
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+
+  return (
+    <div className="border-b border-border">
+      <button
+        type="button"
+        onClick={() => setOpen(v => !v)}
+        className="flex w-full items-center justify-between px-4 py-2.5 transition-colors hover:bg-muted/30"
+      >
+        <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+          {label}
+        </span>
+
+        <div className="flex items-center gap-2">
+          <span className="rounded bg-muted px-1.5 py-px text-[9px] font-medium text-muted-foreground">
+            json
+          </span>
+
+          <IconChevronDown
+            size={13}
+            className="text-muted-foreground transition-transform"
+            style={{ transform: open ? 'none' : 'rotate(-90deg)' }}
+          />
+        </div>
+      </button>
+
+      {open && <div className="px-3 pb-3">{children}</div>}
+    </div>
+  );
+}

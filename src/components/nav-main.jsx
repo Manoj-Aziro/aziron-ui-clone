@@ -25,7 +25,6 @@ export function NavMain({ items }) {
   const normalizedGroups = hasGroupedStructure
     ? items
     : [{ items: Array.isArray(items) ? items : [] }];
-
   const location = useLocation();
   const navigate = useNavigate();
   const sidebar = useSidebar();

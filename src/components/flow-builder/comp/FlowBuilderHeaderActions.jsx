@@ -6,6 +6,8 @@ export function FlowBuilderHeaderActions({
   flowHeaderConfig,
   isBuilderChatSidebarOpen,
   onToggleBuilderSidebar,
+  pageMode = 'view',
+  onSetPageMode,
 }) {
   const flowVersionValue =
     flowHeaderConfig.selectedVersion ?? flowHeaderConfig.flowVersionLabel ?? 'v0.1';
@@ -18,7 +20,6 @@ export function FlowBuilderHeaderActions({
         date: version.createdAtLabel,
       }))
     : [];
-
   return (
     <TopBar
       flow={{
@@ -45,11 +46,14 @@ export function FlowBuilderHeaderActions({
         flowHeaderConfig.onSaveVersion?.();
         return true;
       }}
-      hasUnsavedChanges={!flowHeaderConfig.isFlowHydrationLoading}
+      hasUnsavedChanges={Boolean(flowHeaderConfig.hasUnsavedChanges)}
       onRunNow={flowHeaderConfig.onExecuteFlow}
       showRightPanelToggle
       rightPanelOpen={isBuilderChatSidebarOpen}
       onToggleRightPanel={onToggleBuilderSidebar}
+      pageMode={flowHeaderConfig.pageMode || pageMode}
+      onSetPageMode={onSetPageMode}
+      isLoading={flowHeaderConfig.isFlowHydrationLoading}
     />
   );
 }

@@ -2,6 +2,7 @@ import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
 import FlowBuilder from '@/components/flow-builder/comp/FlowBuilder';
 import { Card } from '@/components/ui/card';
 import { ResizableLayout } from '@/layouts/resize-layout';
+import PanelDockSelector from './PanelDockSelector';
 
 export function FlowsBuilderView({
   flowBuilderKey,
@@ -24,6 +25,8 @@ export function FlowsBuilderView({
   selectedNode,
   flowContext,
   onGeneratedFlowExecute,
+  pageMode = 'view',
+  onPageModeChange,
 }) {
   return (
     <ResizableLayout>
@@ -40,6 +43,8 @@ export function FlowsBuilderView({
               onHeaderConfigChange={onHeaderConfigChange}
               setSelectedNode={onSelectedNodeChange}
               onFlowContextChange={onFlowContextChange}
+              pageMode={pageMode}
+              onPageModeChange={onPageModeChange}
             />
           </Card>
         </section>
@@ -48,7 +53,7 @@ export function FlowsBuilderView({
       {isBuilderChatSidebarOpen && (
         <ResizableLayout.RightPanel
           isSelectedAgent={Boolean(selectedAgent)}
-          className="flex h-full"
+          className="flex h-full flex-col"
         >
           <AgentChatSidebar
             key={`${selectedAgent.id}:${selectedAgent.flowChatMode || 'default'}`}
@@ -64,7 +69,10 @@ export function FlowsBuilderView({
             currentExecutingNode={flowContext?.currentExecutingNode}
             handleUpdateNode={flowContext?.onUpdateNode}
             onGeneratedFlowExecute={onGeneratedFlowExecute}
+            flowContext={flowContext}
+            onSelectedNodeChange={onSelectedNodeChange}
           />
+          <PanelDockSelector />
         </ResizableLayout.RightPanel>
       )}
     </ResizableLayout>

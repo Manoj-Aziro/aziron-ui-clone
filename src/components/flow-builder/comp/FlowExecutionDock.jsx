@@ -1,15 +1,10 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { Loader2, RefreshCw, Logs } from 'lucide-react';
+import { Loader2, RefreshCw, ChevronDown, ChevronRight, TerminalSquare } from 'lucide-react';
 import emptyHistoryDark from '@/assets/svg/emptyHistoryDark.svg';
 import emptyHistoryLight from '@/assets/svg/emptyHistoryLight.svg';
 
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@/components/ui/accordion';
+import { Accordion, AccordionContent, AccordionItem } from '@/components/ui/accordion';
 import {
   Table,
   TableBody,
@@ -19,6 +14,14 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import {
+  formatDurationLabel,
+  formatLogTime,
+  getExecutionDurationMs,
+  getLogDotClass,
+} from '../utils';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { PanelEmptyState } from './PanelEmptyState';
 
 const formatExecutionTimestamp = (value) => {
   if (!value) return 'Unknown time';
@@ -96,9 +99,53 @@ const appendSessionFlowEvents = (incomingFlowEvents) => {
   return sessionFlowEvents;
 };
 
+/** Status badge shown next to "Logs" in the header */
+const StatusBadge = ({ flowStatus, durationSeconds }) => {
+  if (!flowStatus || flowStatus === 'idle') return null;
+  const s = String(flowStatus).toLowerCase();
+
+  if (s === 'running' || s === 'in_progress' || s === 'processing') {
+    return (
+      <span className="inline-flex h-5 items-center gap-1 rounded-full border border-yellow-200 bg-yellow-50 px-1.5 text-[10px] font-medium leading-none text-yellow-700 dark:border-yellow-700/50 dark:bg-yellow-900/20 dark:text-yellow-300">
+        <Loader2 className="h-2.5 w-2.5 animate-spin" />
+        Running
+      </span>
+    );
+  }
+
+  if (s === 'completed' || s === 'success' || s === 'succeeded') {
+    return (
+      <span className="inline-flex h-5 items-center rounded-full border border-emerald-200 bg-emerald-50 px-1.5 text-[10px] font-medium leading-none text-emerald-700 dark:border-emerald-700/50 dark:bg-emerald-900/20 dark:text-emerald-300">
+        Done{durationSeconds ? ` ·${durationSeconds}s` : ''}
+      </span>
+    );
+  }
+
+  if (s === 'failed' || s === 'error') {
+    return (
+      <span className="inline-flex h-5 items-center rounded-full border border-red-200 bg-red-50 px-1.5 text-[10px] font-medium leading-none text-red-700 dark:border-red-700/50 dark:bg-red-900/20 dark:text-red-300">
+        Failed{durationSeconds ? ` ·${durationSeconds}s` : ''}
+      </span>
+    );
+  }
+
+  if (flowStatus === 'conversionLoading') {
+    return (
+      <span className="inline-flex h-5 items-center gap-1 rounded-full border border-yellow-200 bg-yellow-50 px-1.5 text-[10px] font-medium leading-none text-yellow-700 dark:border-yellow-700/50 dark:bg-yellow-900/20 dark:text-yellow-300">
+        <Loader2 className="h-2.5 w-2.5 animate-spin" />
+        Loading...
+      </span>
+    );
+  }
+
+  return null;
+};
+
 export const FlowExecutionDock = memo(function FlowExecutionDock({
   executions,
   flowEvents,
+  flowExecutionId,
+  flowStatus,
   selectedExecutionId,
   isLoading,
   isConversationLoading,
@@ -107,6 +154,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   onSelectExecution,
   open,
   onOpenChange,
+  onViewChange,
   view,
 }) {
   const accumulatedFlowEvents = appendSessionFlowEvents(flowEvents);
@@ -117,13 +165,104 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   const historyScrollRef = useRef(null);
   const logsScrollRef = useRef(null);
 
+  /** Returns seconds elapsed between first and last event timestamps */
+  const computeDurationSeconds = (events) => {
+    if (!Array.isArray(events) || events.length < 2) return null;
+    const timestamps = events
+      .map((e) => new Date(e.timestamp).getTime())
+      .filter((t) => !Number.isNaN(t));
+    if (timestamps.length < 2) return null;
+    return ((Math.max(...timestamps) - Math.min(...timestamps)) / 1000).toFixed(1);
+  };
+
+  const shortExecutionId = useMemo(() => {
+    if (!flowExecutionId) return null;
+    return String(flowExecutionId).replace(/-/g, '').slice(0, 8);
+  }, [flowExecutionId]);
+
+  const durationSeconds = useMemo(() => computeDurationSeconds(flowEvents), [flowEvents]);
+
+  const filnalizeStatus = isConversationLoading ? 'conversionLoading' : flowStatus;
   useEffect(() => {
     if (!hasLogs || !logsScrollRef.current) return;
     logsScrollRef.current.scrollTop = logsScrollRef.current.scrollHeight;
   }, [accumulatedFlowEvents.length, hasLogs]);
 
   return (
-    <section>
+    <section className="border-t border-border/50 bg-background flex flex-col">
+      {' '}
+      {/* ── Panel header ── */}
+      <div className="grid grid-cols-[auto_1fr_auto] items-center h-8 px-2 border-b border-border/50 bg-card shrink-0 gap-2">
+        {/* Left: chevron toggle + terminal icon */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            aria-label={open ? 'Collapse panel' : 'Expand panel'}
+            onClick={() => typeof onOpenChange === 'function' && onOpenChange(!open)}
+            className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:text-foreground transition-colors"
+          >
+            {open ? (
+              <ChevronDown className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" />
+            )}
+          </button>
+          <TerminalSquare className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+        </div>
+
+        {/* Center: shadcn tabs with line variant for visual cohesion */}
+        <div className="min-w-0 flex items-center justify-start">
+          <Tabs
+            value={activeView}
+            onValueChange={(nextView) => {
+              if (nextView !== activeView && typeof onViewChange === 'function') {
+                onViewChange(nextView);
+              }
+              if (!open && typeof onOpenChange === 'function') {
+                onOpenChange(true);
+              }
+            }}
+            className="min-w-0"
+          >
+            <TabsList variant="line" className="h-7 border-b-0 gap-0">
+              <TabsTrigger
+                value="logs"
+                className="h-7 rounded-none border-b-2 border-transparent px-2.5 text-[11px] font-medium leading-none text-muted-foreground/85 hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
+              >
+                Logs
+              </TabsTrigger>
+              <TabsTrigger
+                value="history"
+                className="h-7 rounded-none border-b-2 border-transparent px-2.5 text-[11px] font-medium leading-none text-muted-foreground/85 hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
+              >
+                History
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+
+        {/* Right: status badge + conditional refresh */}
+        <div className="flex items-center gap-2 shrink-0 justify-self-end">
+          <StatusBadge flowStatus={filnalizeStatus} durationSeconds={durationSeconds} />
+          {activeView === 'history' && (
+            <button
+              type="button"
+              className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
+              onClick={onRefresh}
+              disabled={isLoading}
+              aria-label="Refresh history"
+              title="Refresh history"
+            >
+              <RefreshCw
+                className={cn(
+                  'h-3.5 w-3.5',
+                  isLoading && 'animate-spin motion-reduce:animate-none'
+                )}
+              />
+            </button>
+          )}
+        </div>
+      </div>
       <Accordion
         type="single"
         collapsible
@@ -139,7 +278,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
           value="execution-history"
           className="flow-builder__execution-history-item flex flex-col flex-1 h-2"
         >
-          <div className="flow-builder__execution-history-header">
+          {/* <div className="flow-builder__execution-history-header">
             <AccordionTrigger className="cursor-pointer px-2 py-0 hover:no-underline bg-card flow-builder__execution-history-trigger h-6">
               <div className="flex items-center gap-4 text-xs">
                 <span className="hover:no-underline">
@@ -161,7 +300,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                 <span>Refresh</span>
               </button>
             ) : null}
-          </div>
+          </div> */}
 
           <AccordionContent className="flow-builder__execution-history-content">
             {activeView === 'history' ? (
@@ -174,10 +313,8 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                       className="flow-builder__execution-history-loading flow-builder__execution-history-loading--panel"
                       role="status"
                     >
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      <span className="flow-builder__execution-history-loading-title">
-                        Loading execution history...
-                      </span>
+                      <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                      <span className="text-muted-foreground">Loading execution history...</span>
                       <span className="flow-builder__execution-history-loading-body">
                         Please wait while we fetch the latest runs for this flow.
                       </span>
@@ -185,51 +322,58 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                   )}
 
                   {!isLoading && !hasExecutions && !error && (
-                    <p className="flow-builder__execution-history-empty" role="status">
-                      <>
-                        <img
-                          src={emptyHistoryLight}
-                          alt="No execution history"
-                          aria-hidden="true"
-                          className="flow-builder__execution-history-empty-icon dark:hidden"
-                        />
-                        <img
-                          src={emptyHistoryDark}
-                          alt="No execution history"
-                          aria-hidden="true"
-                          className="flow-builder__execution-history-empty-icon hidden dark:block"
-                        />
-                      </>
-                      <span className="flow-builder__execution-history-empty-title">
-                        No execution history yet
-                      </span>
-                      <span className="flow-builder__execution-history-empty-body">
-                        Run this flow once to see execution records and status updates here.
-                      </span>
-                    </p>
+                    <PanelEmptyState
+                      icon={
+                        <>
+                          <img
+                            src={emptyHistoryLight}
+                            alt=""
+                            aria-hidden="true"
+                            className="h-8 w-8 dark:hidden opacity-50"
+                          />
+                          <img
+                            src={emptyHistoryDark}
+                            alt=""
+                            aria-hidden="true"
+                            className="h-8 w-8 hidden dark:block opacity-50"
+                          />
+                        </>
+                      }
+                      title="No execution history yet"
+                      description="Run this flow once to see records here."
+                    />
                   )}
 
                   {hasExecutions && !isLoading && (
                     <div className="flow-builder__execution-history-table-wrap">
-                      <Table>
+                      <Table className="table-fixed text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-[11px] [&_th]:font-medium [&_td]:px-3 [&_td]:py-2 [&_td]:text-[11px] [&_th:last-child]:!text-left [&_td:last-child]:!text-left">
                         <TableHeader>
                           <TableRow>
-                            <TableHead>Date &amp; Time</TableHead>
-                            <TableHead className="text-left">Execution ID</TableHead>
-                            <TableHead className="text-right">Status</TableHead>
+                            <TableHead className="w-[148px] sm:w-[220px]">
+                              Date &amp; Time
+                            </TableHead>
+                            <TableHead className="hidden sm:table-cell w-[124px] text-left">
+                              Execution ID
+                            </TableHead>
+                            <TableHead className="w-[78px] sm:w-[96px] text-right">
+                              Duration
+                            </TableHead>
+                            <TableHead className="w-[100px] text-left">Status</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {executions.map((execution, index) => {
                             const isSelected = selectedExecutionId === execution.id;
-                            const fallbackExecutionId = `execution-${index + 1}`;
-                            const executionIdLabel = execution.id || fallbackExecutionId;
+                            const fallbackId = `execution-${index + 1}`;
+                            const idLabel = execution.id || fallbackId;
                             const statusLabel = formatExecutionStatus(execution.status);
                             const createdAtLabel = formatExecutionTimestamp(execution.createdAt);
-
+                            const durationLabel = formatDurationLabel(
+                              getExecutionDurationMs(execution)
+                            );
                             return (
                               <TableRow
-                                key={execution.id || fallbackExecutionId}
+                                key={execution.id || fallbackId}
                                 className={cn(
                                   'flow-builder__execution-history-row',
                                   isSelected && 'flow-builder__execution-history-row--active',
@@ -237,15 +381,25 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                                     'flow-builder__execution-history-row--loading'
                                 )}
                                 onClick={() => {
-                                  if (isConversationLoading) return;
-                                  onSelectExecution(execution);
+                                  if (!isConversationLoading) onSelectExecution(execution);
                                 }}
                               >
-                                <TableCell>{createdAtLabel}</TableCell>
-                                <TableCell className="font-mono text-xs sm:text-sm text-left">
-                                  {executionIdLabel}
+                                <TableCell className="truncate" title={createdAtLabel}>
+                                  {createdAtLabel}
+                                  <span className="mt-0.5 block sm:hidden font-mono text-[10px] text-muted-foreground">
+                                    {idLabel}
+                                  </span>
                                 </TableCell>
-                                <TableCell>
+                                <TableCell
+                                  className="hidden sm:table-cell font-mono text-xs sm:text-sm truncate"
+                                  title={idLabel}
+                                >
+                                  {idLabel}
+                                </TableCell>
+                                <TableCell className="font-mono text-xs tabular-nums text-muted-foreground text-right">
+                                  {durationLabel}
+                                </TableCell>
+                                <TableCell className="truncate">
                                   <span
                                     className={cn(
                                       'flow-builder__execution-status-chip',
@@ -263,50 +417,96 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                     </div>
                   )}
 
-                  {isConversationLoading && (
+                  {/* {isConversationLoading && (
                     <p className="flow-builder__execution-history-loading">
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       Loading execution details...
                     </p>
-                  )}
+                  )} */}
                 </div>
               </div>
             ) : (
               <div className="mt-1 h-[30vh] overflow-y-auto">
                 <div ref={logsScrollRef} className="overflow-y-auto px-1 text-xs space-y-1">
                   {!isLoading && !hasLogs && !error && (
-                    <p className="flow-builder__execution-history-empty" role="status">
-                      <>
-                        <Logs className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-                      </>
-                      <span className="flow-builder__execution-history-empty-title">
-                        No logs yet
-                      </span>
-                      <span className="flow-builder__execution-history-empty-body">
-                        Run this flow once to see execution events and messages here.
-                      </span>
-                    </p>
+                    <PanelEmptyState
+                      icon={
+                        <TerminalSquare
+                          className="h-8 w-8 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                      }
+                      title="No logs yet"
+                      description="Run this flow once to see execution events here."
+                    />
                   )}
 
-                  {hasLogs
-                    ? accumulatedFlowEvents.map((logEvent, index) => {
-                        const createdAtLabel = formatExecutionTimestamp(logEvent.timestamp);
-                        const eventTypeLabel = logEvent.eventType || 'event';
-                        const nodeLabel = logEvent.nodeName || logEvent.nodeId || 'flow';
-                        const messageText =
-                          logEvent.message ||
-                          (logEvent.nodeOutput && logEvent.nodeOutput.message) ||
-                          '';
-                        const eventKey = getFlowLogEventKey(logEvent) || `flow-log-${index}`;
+                  {hasLogs && (
+                    <div className="flow-builder__execution-history-table-wrap">
+                      <Table className="table-fixed text-xs [&_th]:h-9 [&_th]:px-3 [&_th]:py-2 [&_th]:text-[11px] [&_th]:font-medium [&_td]:px-3 [&_td]:py-2 [&_td]:text-[11px] [&_th:last-child]:!text-left [&_td:last-child]:!text-left">
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead className="w-8 text-center" />
+                            <TableHead className="hidden sm:table-cell w-[124px] text-center">
+                              Execution ID
+                            </TableHead>
+                            <TableHead className="w-[104px] sm:w-[132px] text-right">
+                              Time
+                            </TableHead>
+                            <TableHead className="text-left">Event</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {flowEvents.map((logEvent, index) => {
+                            const timeLabel = formatLogTime(logEvent.timestamp);
+                            const nodeLabel = logEvent.nodeName || logEvent.nodeId || 'flow';
+                            const messageText =
+                              logEvent.message ||
+                              (logEvent.nodeOutput && logEvent.nodeOutput.message) ||
+                              '';
+                            const dotClass = getLogDotClass(logEvent.eventType);
+                            const isFailureEvent = dotClass === 'bg-red-500';
 
-                        return (
-                          <p key={eventKey} className="font-mono text-[11px] text-muted-foreground">
-                            [{createdAtLabel}] {eventTypeLabel} @ {nodeLabel}
-                            {messageText ? ` - ${messageText}` : ''}
-                          </p>
-                        );
-                      })
-                    : null}
+                            return (
+                              <TableRow
+                                key={logEvent.id || `flow-log-${index}`}
+                                className="hover:bg-muted/40 transition-colors"
+                              >
+                                <TableCell className="w-8">
+                                  <span
+                                    className={cn('h-2 w-2 rounded-full block mx-auto', dotClass)}
+                                    aria-hidden="true"
+                                  />
+                                </TableCell>
+                                <TableCell className="hidden sm:table-cell w-[124px] font-mono text-xs text-muted-foreground truncate">
+                                  {shortExecutionId || '—'}
+                                </TableCell>
+                                <TableCell className="w-[104px] sm:w-[132px] font-mono text-xs tabular-nums text-muted-foreground text-right">
+                                  {timeLabel}
+                                </TableCell>
+                                <TableCell
+                                  className={cn(
+                                    'font-mono text-xs max-w-0 truncate',
+                                    isFailureEvent
+                                      ? 'text-red-500 dark:text-red-400'
+                                      : 'text-emerald-600 dark:text-emerald-400'
+                                  )}
+                                  title={
+                                    messageText ? `[${nodeLabel}] ${messageText}` : `[${nodeLabel}]`
+                                  }
+                                >
+                                  <span className="sm:hidden mr-1 text-[10px] text-muted-foreground">
+                                    {shortExecutionId || '—'}
+                                  </span>
+                                  [{nodeLabel}]{messageText ? ` ${messageText}` : ''}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -324,6 +524,9 @@ FlowExecutionDock.propTypes = {
       label: PropTypes.string,
       status: PropTypes.string,
       createdAt: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      startedAt: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      completedAt: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+      durationMs: PropTypes.number,
     })
   ),
   flowEvents: PropTypes.arrayOf(
@@ -332,17 +535,19 @@ FlowExecutionDock.propTypes = {
       eventType: PropTypes.string,
       nodeId: PropTypes.string,
       nodeName: PropTypes.string,
-      priority: PropTypes.string,
       timestamp: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
       message: PropTypes.string,
     })
   ),
+  flowExecutionId: PropTypes.string,
+  flowStatus: PropTypes.string,
   selectedExecutionId: PropTypes.string,
   isLoading: PropTypes.bool,
   isConversationLoading: PropTypes.bool,
   error: PropTypes.string,
   onRefresh: PropTypes.func,
   onSelectExecution: PropTypes.func.isRequired,
+  onViewChange: PropTypes.func,
   view: PropTypes.oneOf(['logs', 'history']),
   open: PropTypes.bool,
   onOpenChange: PropTypes.func,
@@ -351,11 +556,14 @@ FlowExecutionDock.propTypes = {
 FlowExecutionDock.defaultProps = {
   executions: [],
   flowEvents: [],
+  flowExecutionId: null,
+  flowStatus: null,
   selectedExecutionId: null,
   isLoading: false,
   isConversationLoading: false,
   error: null,
   onRefresh: undefined,
+  onViewChange: undefined,
   view: 'logs',
   open: false,
   onOpenChange: undefined,

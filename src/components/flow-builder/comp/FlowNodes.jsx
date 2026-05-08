@@ -296,7 +296,7 @@ export function BaseNode({ id, data, selected }) {
           )}
         </>
       ) : null}
-      {!data.isStarter && (
+      {!data.isStarter && data.onAddBranchLeft && (
         <button
           type="button"
           className="flow-node__add-branch-btn flow-node__add-branch-btn--left"
@@ -306,7 +306,7 @@ export function BaseNode({ id, data, selected }) {
           <IconPlus size={14} stroke={2} />
         </button>
       )}
-      {!data.isTerminal && (
+      {!data.isTerminal && data.onAddBranchRight && (
         <button
           type="button"
           className="flow-node__add-branch-btn flow-node__add-branch-btn--right"
@@ -316,32 +316,34 @@ export function BaseNode({ id, data, selected }) {
           <IconPlus size={14} stroke={2} />
         </button>
       )}
-      <div className="flow-node__actions">
-        <button
-          type="button"
-          className="flow-node__action-btn flow-node__action-btn--delete"
-          onClick={handleDelete}
-          title="Delete node"
-        >
-          <IconTrash size={22} stroke={1.8} />
-        </button>
-        <button
-          type="button"
-          className="flow-node__action-btn flow-node__action-btn--copy"
-          onClick={handleCopy}
-          title="Duplicate node"
-        >
-          <IconCopyPlus size={22} stroke={1.8} />
-        </button>
-        <button
-          type="button"
-          className="flow-node__action-btn flow-node__action-btn--play"
-          onClick={handlePlay}
-          title="Run node"
-        >
-          <IconPlayerPlay size={22} stroke={1.8} />
-        </button>
-      </div>
+      {data.onDelete && (
+        <div className="flow-node__actions">
+          <button
+            type="button"
+            className="flow-node__action-btn flow-node__action-btn--delete"
+            onClick={handleDelete}
+            title="Delete node"
+          >
+            <IconTrash size={22} stroke={1.8} />
+          </button>
+          <button
+            type="button"
+            className="flow-node__action-btn flow-node__action-btn--copy"
+            onClick={handleCopy}
+            title="Duplicate node"
+          >
+            <IconCopyPlus size={22} stroke={1.8} />
+          </button>
+          <button
+            type="button"
+            className="flow-node__action-btn flow-node__action-btn--play"
+            onClick={handlePlay}
+            title="Run node"
+          >
+            <IconPlayerPlay size={22} stroke={1.8} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

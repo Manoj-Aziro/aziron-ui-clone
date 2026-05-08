@@ -79,8 +79,10 @@ export function useDecoratedGraph({
           ...edge.data,
           status: edgeStatus,
           isExecuting: isExecuting,
-          onRequestInsert: () =>
-            handleOpenAddNodeModal({ id: edge.id, source: edge.source, target: edge.target }),
+          onRequestInsert: handleOpenAddNodeModal
+            ? () =>
+                handleOpenAddNodeModal({ id: edge.id, source: edge.source, target: edge.target })
+            : undefined,
         },
       };
     });
@@ -135,11 +137,11 @@ export function useDecoratedGraph({
         nodeIndex: index,
         connectedSourceHandles: Array.from(connectedSourceHandlesByNode.get(String(node.id)) || []),
         branchSourceHandlePositions: branchSourceHandlePositionsByNode.get(String(node.id)) || {},
-        onDelete: () => handleDeleteNode(node.id),
-        onCopy: () => handleCopyNode(node.id),
-        onPlay: () => handlePlayNode(node.id),
-        onAddBranchLeft: () => handleAddBranchLeft(node.id),
-        onAddBranchRight: () => handleAddBranchRight(node.id),
+        onDelete: handleDeleteNode ? () => handleDeleteNode(node.id) : undefined,
+        onCopy: handleCopyNode ? () => handleCopyNode(node.id) : undefined,
+        onPlay: handlePlayNode ? () => handlePlayNode(node.id) : undefined,
+        onAddBranchLeft: handleAddBranchLeft ? () => handleAddBranchLeft(node.id) : undefined,
+        onAddBranchRight: handleAddBranchRight ? () => handleAddBranchRight(node.id) : undefined,
       },
     }));
   }, [

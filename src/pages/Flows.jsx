@@ -94,6 +94,7 @@ function Flows() {
   const [error, setError] = useState(null);
   const [selectedFlowVersion, setSelectedFlowVersion] = useState(null);
   const [flowHeaderConfig, setFlowHeaderConfig] = useState(null);
+  const [pageMode, setPageMode] = useState('view');
   const [flowCreatorAgent, setFlowCreatorAgent] = useState(null);
   const dispatch = useAppDispatch();
   const autoOpenedFlowChatRef = useRef(null);
@@ -102,7 +103,7 @@ function Flows() {
   const [generatedFlowData, setGeneratedFlowData] = useState(null);
   const [generatedFlowIdLocal, setGeneratedFlowIdLocal] = useState(null);
   const [createFlowResetKey, setCreateFlowResetKey] = useState(0);
-  const [builderSidebarTab, setBuilderSidebarTab] = useState('chat');
+  const [builderSidebarTab, setBuilderSidebarTab] = useState('node');
   const [hasActivatedExecuteTab, setHasActivatedExecuteTab] = useState(false);
   const handledGeneratedFlowIdRef = useRef(null);
   const pendingCreateFlowResetRef = useRef(false);
@@ -376,6 +377,7 @@ function Flows() {
       setGeneratedFlowIdLocal(null);
       setSelectedFlowVersion(null);
       setFlowHeaderConfig(null);
+      setPageMode('view');
       setSelectedNode(null);
       setFlowContext(null);
       setBuilderSidebarTab('chat');
@@ -498,15 +500,18 @@ function Flows() {
     setBuilderSidebarTab('execute');
     // Auto-trigger the flow execution — no user prompt needed for trigger-based flows.
     // sendFlowMessage with an empty message hits /flows/:id/execute/stream directly.
+    console.log('handleGeneratedFlowExecute - flowContext:', flowContext);
+    console.log('handleGeneratedFlowExecute - selectedNode:', flowContext?.selectedNode);
     dispatch(
       sendFlowMessage({
         agentId: generatedFlowExecuteAgent.id,
         message: '',
         agent: generatedFlowExecuteAgent,
         conversationId: null,
+        selectedNode: flowContext?.selectedNode || null,
       })
     );
-  }, [dispatch, generatedFlowExecuteAgent]);
+  }, [dispatch, generatedFlowExecuteAgent, flowContext]);
   const isBuilderChatSidebarOpen = Boolean(
     isBuilderView &&
     isAgentSidebarOpen &&
@@ -545,6 +550,8 @@ function Flows() {
     flowHeaderConfig,
     isBuilderChatSidebarOpen,
     onToggleBuilderSidebar: handleToggleBuilderSidebar,
+    pageMode,
+    onSetPageMode: setPageMode,
   });
 
   // Show builder view for create or edit
@@ -586,6 +593,8 @@ function Flows() {
         selectedNode={selectedNode}
         flowContext={flowContext}
         onGeneratedFlowExecute={handleGeneratedFlowExecute}
+        pageMode={pageMode}
+        onPageModeChange={setPageMode}
       />
     );
   }

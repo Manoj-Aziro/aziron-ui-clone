@@ -42,6 +42,7 @@ export const sendFlowMessage = createAsyncThunk(
       fileMetadataIds = null,
       vaultKeys = null,
       voiceMode = false,
+      selectedNode = null,
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
@@ -312,13 +313,19 @@ export const sendFlowMessage = createAsyncThunk(
       }
 
       // ── Branch 3: Regular flow SSE execution ─────────────────────────────────
+      console.log('sendFlowMessage - selectedNode:', selectedNode);
       const response = await fetch(flowExecuteStreamUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ variables: { user_prompt: apiMessage } }),
+        body: JSON.stringify({
+          variables: {
+            user_prompt: apiMessage,
+            node: selectedNode?.data || null,
+          },
+        }),
         signal,
       });
 

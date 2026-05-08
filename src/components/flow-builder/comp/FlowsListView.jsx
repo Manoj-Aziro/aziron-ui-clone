@@ -31,7 +31,6 @@ export function FlowsListView({
   onOpenFlow,
 }) {
   const { t } = useTranslation('flows');
-
   return (
     <section className="space-y-4 px-4 py-6 lg:px-8">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

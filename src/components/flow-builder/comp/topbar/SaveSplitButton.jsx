@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, GitBranch, Save } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 export function SaveSplitButton({
   saveMenuRef,
@@ -44,41 +47,67 @@ export function SaveSplitButton({
 
   return (
     <div ref={saveMenuRef} className="relative flex items-center">
-      <button
-        type="button"
-        disabled={!saveAllowed || saveStatus === 'saving'}
-        onClick={() => onSave(false)}
-        title={
-          !saveAllowed && saveStatus === 'idle'
-            ? 'No changes to save'
-            : saveStatus === 'saving'
-              ? 'Saving…'
-              : saveStatus === 'saved'
-                ? 'Saved!'
-                : 'Save (⌘S)'
-        }
-        className={`flex size-8 items-center justify-center rounded-l-[6px] transition-colors ${
-          !saveAllowed || saveStatus === 'saving'
-            ? 'cursor-not-allowed text-muted-foreground/35 opacity-50'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        }`}
-      >
-        <Save size={16} className={saveStatus === 'saved' ? 'text-success' : ''} aria-hidden />
-      </button>
-      <button
-        ref={chevronButtonRef}
-        type="button"
-        disabled={!saveAllowed || saveStatus === 'saving'}
-        onClick={() => saveAllowed && setSaveMenuOpen((prev) => !prev)}
-        title="Save options"
-        className={`flex h-8 w-4 items-center justify-center rounded-r-[6px] transition-colors ${
-          !saveAllowed || saveStatus === 'saving'
-            ? 'cursor-not-allowed text-muted-foreground/20 opacity-50'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-        }`}
-      >
-        <ChevronDown size={11} aria-hidden />
-      </button>
+      <>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              // disabled={!saveAllowed || saveStatus === 'saving'}
+              onClick={() => saveAllowed && saveStatus !== 'saving' && onSave(false)}
+              aria-label="Save"
+              aria-disabled={!saveAllowed || saveStatus === 'saving'}
+              className={cn(
+                'size-8 rounded-l-[6px] rounded-r-none',
+                !saveAllowed || saveStatus === 'saving'
+                  ? '!cursor-not-allowed text-muted-foreground opacity-50 pointer-events-auto hover:bg-unset hover:text-unset'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              )}
+            >
+              <Save
+                size={16}
+                className={saveStatus === 'saved' ? 'text-success' : ''}
+                aria-hidden
+              />
+            </Button>
+          </TooltipTrigger>
+
+          <TooltipContent>
+            {!saveAllowed && saveStatus === 'idle'
+              ? 'No changes to save'
+              : saveStatus === 'saving'
+                ? 'Saving…'
+                : saveStatus === 'saved'
+                  ? 'Saved!'
+                  : 'Save (⌘S)'}
+          </TooltipContent>
+        </Tooltip>
+
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              ref={chevronButtonRef}
+              type="button"
+              size="icon"
+              variant="ghost"
+              onClick={() => saveAllowed && saveStatus !== 'saving' && setSaveMenuOpen((prev) => !prev)}
+              aria-label="Save options"
+              aria-disabled={!saveAllowed || saveStatus === 'saving'}
+              className={cn(
+                'h-8 w-4 rounded-r-[6px] rounded-l-none',
+                !saveAllowed || saveStatus === 'saving'
+                  ? 'cursor-not-allowed text-muted-foreground opacity-50 pointer-events-auto hover:bg-unset hover:text-unset'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              )}
+            >
+              <ChevronDown size={11} aria-hidden />
+            </Button>
+          </TooltipTrigger>
+
+          <TooltipContent>Save options</TooltipContent>
+        </Tooltip>
+      </>
       {saveMenuOpen && (
         <div
           className="fixed z-[2147483647] w-[200px] overflow-hidden rounded-[10px] border border-border bg-popover py-1 shadow-xl"
