@@ -1,0 +1,292 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+
+import { useAgentSidebar } from '@/components/app-layout';
+import { useSidebar } from '@/components/ui/sidebar';
+import { getAgents, getFlow, createFlow } from '@/services/apiService';
+import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { sendFlowMessage } from '@/redux/thunks/flowChatThunk';
+import { unwrapFlowPayload } from '@/components/flow-builder/normalizers';
+
+const FLOW_CREATOR_KEYWORD_PATTERN = /(create|creator|build|builder|design|generate)/i;
+
+const toFlowCreatorAgent = (agent) => {
+  if (!agent || typeof agent !== 'object') {
+    return null;
+  }
+
+  return {
+    ...agent,
+    quick_prompts: Array.isArray(agent.quick_prompts)
+      ? agent.quick_prompts
+      : Array.isArray(agent.config?.quick_prompts)
+        ? agent.config.quick_prompts
+        : [],
+    isFlow: true,
+    isFlowCreator: true,
+    flowChatMode: 'create',
+  };
+};
+
+const resolveFlowCreatorAgent = (agents) => {
+  if (!Array.isArray(agents) || agents.length === 0) {
+    return null;
+  }
+
+  const flowAgents = agents.filter((agent) => agent?.isFlow === true);
+  if (flowAgents.length === 0) {
+    return null;
+  }
+
+  const creatorByKeyword = flowAgents.find((agent) =>
+    FLOW_CREATOR_KEYWORD_PATTERN.test(`${agent?.name || ''} ${agent?.description || ''}`)
+  );
+
+  if (creatorByKeyword) {
+    return toFlowCreatorAgent(creatorByKeyword);
+  }
+
+  if (flowAgents.length === 1) {
+    return toFlowCreatorAgent(flowAgents[0]);
+  }
+
+  const providerFlowAgent = flowAgents.find(
+    (agent) => String(agent?.provider || '').toLowerCase() === 'flow'
+  );
+
+  return toFlowCreatorAgent(providerFlowAgent || flowAgents[0]);
+};
+
+export function useFlowCreatePage() {
+  const { t } = useTranslation('flows');
+  const navigate = useNavigate();
+  const {
+    selectedAgent,
+    selectAgent,
+    clearAgentSelection,
+    isAgentSidebarOpen,
+    setLeftSidebarOpen,
+  } = useAgentSidebar();
+  const sidebar = useSidebar();
+  const isMobile = sidebar?.isMobile ?? false;
+  const dispatch = useAppDispatch();
+  const autoOpenedFlowChatRef = useRef(null);
+  const handledGeneratedFlowIdRef = useRef(null);
+  const flowContextRef = useRef(null);
+
+  const [flowCreatorAgent, setFlowCreatorAgent] = useState(null);
+  const [flowHeaderConfig, setFlowHeaderConfig] = useState(null);
+  const [selectedNode, setSelectedNode] = useState(null);
+  const [flowContext, setFlowContext] = useState(null);
+  const [pageMode, setPageMode] = useState('view');
+  const [generatedFlowData, setGeneratedFlowData] = useState(null);
+  const [generatedFlowIdLocal, setGeneratedFlowIdLocal] = useState(null);
+  const [builderSidebarTab, setBuilderSidebarTab] = useState('node');
+  const [hasActivatedExecuteTab, setHasActivatedExecuteTab] = useState(false);
+
+  const generatedFlowId = useAppSelector((state) => {
+    if (!flowCreatorAgent) {
+      return null;
+    }
+
+    return (
+      state.flowChat?.chats?.[String(flowCreatorAgent.id)]?.flowExecution?.generatedFlowId ?? null
+    );
+  });
+
+  const generatedFlowExecuteAgent = useMemo(() => {
+    if (!generatedFlowIdLocal) {
+      return null;
+    }
+
+    return {
+      id: String(generatedFlowIdLocal),
+      name: generatedFlowData?.name || 'Generated Flow',
+      description: generatedFlowData?.description || '',
+      provider: 'flow',
+      model: 'flow-stream',
+      quick_prompts: [],
+      isFlow: true,
+      flowChatMode: 'execute',
+      flowVersion: generatedFlowData?.latest_version ?? generatedFlowData?.latestVersion ?? null,
+    };
+  }, [generatedFlowData, generatedFlowIdLocal]);
+
+  // Keep flowContextRef in sync to avoid stale closures
+  useEffect(() => {
+    flowContextRef.current = flowContext;
+  }, [flowContext]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchFlowCreatorAgent = async () => {
+      try {
+        const response = await getAgents();
+        const agents = Array.isArray(response?.data) ? response.data : [];
+
+        if (isMounted) {
+          setFlowCreatorAgent(resolveFlowCreatorAgent(agents));
+        }
+      } catch (fetchError) {
+        console.error('Failed to load flow creator agent:', fetchError);
+
+        if (isMounted) {
+          setFlowCreatorAgent(null);
+        }
+      }
+    };
+
+    fetchFlowCreatorAgent();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!flowCreatorAgent) {
+      return;
+    }
+
+    if (isMobile) {
+      return;
+    }
+
+    if (autoOpenedFlowChatRef.current === 'create') {
+      return;
+    }
+
+    selectAgent(flowCreatorAgent);
+    setLeftSidebarOpen(false);
+    autoOpenedFlowChatRef.current = 'create';
+  }, [flowCreatorAgent, isMobile, selectAgent, setLeftSidebarOpen]);
+
+  useEffect(() => {
+    if (!generatedFlowId) {
+      return;
+    }
+
+    if (handledGeneratedFlowIdRef.current === generatedFlowId) {
+      return;
+    }
+
+    handledGeneratedFlowIdRef.current = generatedFlowId;
+
+    let isMounted = true;
+
+    getFlow(generatedFlowId)
+      .then((response) => {
+        if (!isMounted) {
+          return;
+        }
+
+        const flowData = unwrapFlowPayload(response?.data ?? response);
+        setHasActivatedExecuteTab(false);
+        setBuilderSidebarTab('node');
+        setGeneratedFlowData(flowData);
+        setGeneratedFlowIdLocal(generatedFlowId);
+      })
+      .catch((fetchError) => {
+        console.error('Failed to load generated flow:', fetchError);
+        toast.error('Flow was created but could not be loaded. Try opening it from Flows.');
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [generatedFlowId]);
+
+  const handleSubmit = useCallback(
+    async (flowPayload) => {
+      try {
+        const createResponse = await createFlow(flowPayload);
+        const createdFlow = unwrapFlowPayload(createResponse?.data ?? createResponse);
+        const createdFlowId = createdFlow?.id;
+
+        toast.success(t('builder.createSuccess'));
+
+        if (createdFlowId) {
+          navigate(`/flows/${createdFlowId}`, {
+            state: { flowData: createdFlow },
+          });
+        }
+      } catch (error) {
+        console.error('Submit error:', error);
+        toast.error(error.response?.data?.message || error.message || t('builder.submitFailed'));
+      }
+    },
+    [navigate, t]
+  );
+
+  const handleFlowExecute = useCallback(() => {
+    if (!flowCreatorAgent) {
+      toast.error('Flow creation chat is not available right now.');
+      return;
+    }
+
+    selectAgent(flowCreatorAgent);
+    setLeftSidebarOpen(false);
+  }, [flowCreatorAgent, selectAgent, setLeftSidebarOpen]);
+
+  const handleGeneratedFlowExecute = useCallback(() => {
+    if (!generatedFlowExecuteAgent) {
+      return;
+    }
+
+    setHasActivatedExecuteTab(true);
+    setBuilderSidebarTab('execute');
+    console.log('handleGeneratedFlowExecute - flowContext:', flowContextRef.current);
+    console.log('handleGeneratedFlowExecute - selectedNode:', flowContextRef.current?.selectedNode);
+    dispatch(
+      sendFlowMessage({
+        agentId: generatedFlowExecuteAgent.id,
+        message: '',
+        agent: generatedFlowExecuteAgent,
+        conversationId: null,
+        selectedNode: flowContextRef.current?.selectedNode || null,
+      })
+    );
+  }, [dispatch, generatedFlowExecuteAgent]);
+
+  const handleSelectedVersionChange = useCallback(() => {}, []);
+
+  const isGeneratedFlowExecuteSidebarOpen = Boolean(
+    selectedAgent?.isFlow && selectedAgent?.flowChatMode === 'execute' && generatedFlowIdLocal
+      ? String(selectedAgent.id) === String(generatedFlowIdLocal)
+      : false
+  );
+
+  const isBuilderChatSidebarOpen = Boolean(
+    isAgentSidebarOpen &&
+    selectedAgent &&
+    (selectedAgent.flowChatMode === 'create' || isGeneratedFlowExecuteSidebarOpen)
+  );
+
+  return {
+    flowBuilderKey: `create:${generatedFlowIdLocal ?? 'draft'}`,
+    flowId: generatedFlowIdLocal,
+    initialFlowData: generatedFlowData,
+    selectedAgent,
+    selectedNode,
+    setSelectedNode,
+    flowContext,
+    setFlowContext,
+    flowHeaderConfig,
+    setFlowHeaderConfig,
+    builderSidebarTab,
+    setBuilderSidebarTab,
+    hasActivatedExecuteTab,
+    isBuilderChatSidebarOpen,
+    generatedFlowExecuteAgent,
+    clearAgentSelection,
+    handleSubmit,
+    handleFlowExecute,
+    handleSelectedVersionChange,
+    handleGeneratedFlowExecute,
+    pageMode,
+    setPageMode,
+  };
+}

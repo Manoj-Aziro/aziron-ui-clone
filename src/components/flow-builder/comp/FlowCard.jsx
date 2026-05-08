@@ -19,8 +19,17 @@ export function FlowCard({ flow, onOpenFlow }) {
       ? rawVersion
       : `v${rawVersion}`
     : 'v1.0.1';
-  const stepCount = flow.steps?.length ?? 0;
-
+  const stepCount = Number.isFinite(flow?.step_count) ? flow.step_count : (flow.steps?.length ?? 0);
+  const runs = Number.isFinite(flow?.execution_count) ? flow.execution_count : (flow?.runs ?? 0);
+  const lastExecutionTime =
+    flow?.last_execution?.completed_at || flow?.last_execution?.started_at || flow?.lastRun;
+  const lastRunLabel = lastExecutionTime
+    ? new Date(lastExecutionTime).toLocaleDateString('en-US', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : '-';
   return (
     <Card
       key={flow.id}
@@ -111,11 +120,11 @@ export function FlowCard({ flow, onOpenFlow }) {
           <div className="flex flex-1 items-center justify-between text-sm text-muted-foreground">
             <div className="flex items-center gap-1">
               <Clock className="size-3 shrink-0" aria-hidden />
-              <span>{flow?.lastRun || '-'}</span>
+              <span>{lastRunLabel}</span>
             </div>
             <div className="flex items-center gap-1">
               <Zap className="size-3 shrink-0" aria-hidden />
-              <span>{flow?.runs?.toLocaleString() || 0} runs</span>
+              <span>{runs.toLocaleString()} runs</span>
             </div>
             <div className="flex items-center gap-1">
               <ListOrdered className="size-3 shrink-0" aria-hidden />

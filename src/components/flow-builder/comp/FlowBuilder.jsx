@@ -570,6 +570,7 @@ function FlowBuilderCanvas({
       currentExecutingNode,
       onUpdateNode: handleUpdateNode,
       selectedNode,
+      isFlowHydrationLoading,
       flow: {
         id: flowId,
         name: flowMetadata.name,
@@ -596,6 +597,7 @@ function FlowBuilderCanvas({
     nodes,
     loadedFlowRawRef,
     selectedNode,
+    isFlowHydrationLoading,
   ]);
 
   const { handleExecuteFlow } = useFlowExecutionController({
@@ -813,7 +815,7 @@ function FlowBuilderCanvas({
               {totalDurationLabel && (
                 <span className="">
                   <span
-                    className=""
+                    className="text-xs text-muted-foreground"
                     title="Total execution time"
                   >
                     {totalDurationLabel}

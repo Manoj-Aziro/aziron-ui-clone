@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import { Activity, Hammer, Maximize2, Minimize2, Sparkles, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import { Sidebar, SidebarHeader, useSidebar } from '@/components/ui/sidebar';
+import { Sidebar, SidebarHeader } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -43,21 +43,20 @@ export function SidebarRight({
 
   const ToggleIcon = isExpanded ? Minimize2 : Maximize2;
 
-  const [internalTab, setInternalTab] = useState(activeTab ?? (selectedNode ? 'node' : 'chat'));
+  const [internalTab, setInternalTab] = useState(activeTab ?? 'node');
 
+  // Sync tab to 'node' when a node is selected
   useEffect(() => {
-    if (selectedNode) {
-      const nextTab = 'node';
-
-      setInternalTab(nextTab);
-      onActiveTabChange?.(nextTab);
+    if (selectedNode && activeTab === undefined) {
+      // Only auto-switch to 'node' tab when a node is selected
+      setInternalTab('node');
+      onActiveTabChange?.('node');
     }
-  }, [selectedNode, onActiveTabChange]);
+    // Note: setState in effect is intentional here to sync with external node selection
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedNode]);
 
   const resolvedActiveTab = activeTab ?? internalTab;
-
-  const sidebar = useSidebar();
-  const isMobile = sidebar?.isMobile ?? false;
 
   return (
     <Sidebar
@@ -187,7 +186,15 @@ export function SidebarRight({
 
           {/* Tab content */}
           <div className="flex-1 overflow-auto bg-white">
-            {resolvedActiveTab === 'node' ? (
+            {props.flowContext?.isFlowHydrationLoading && resolvedActiveTab === 'node' ? (
+              <div className="space-y-4 p-4">
+                <Skeleton className="h-8 w-3/4 bg-secondary" />
+                <Skeleton className="h-20 w-full bg-secondary" />
+                <Skeleton className="h-6 w-1/2 bg-secondary" />
+                <Skeleton className="h-32 w-full bg-secondary" />
+                <Skeleton className="h-6 w-2/3 bg-secondary" />
+              </div>
+            ) : resolvedActiveTab === 'node' ? (
               selectedNode ? (
                 <FlowNodeDetailsSidebar
                   selectedNode={selectedNode}
