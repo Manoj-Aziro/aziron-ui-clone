@@ -29,6 +29,12 @@ test.describe('Settings', () => {
 
   test('Notification tab is navigable', async ({ settingsPage }) => {
     await settingsPage.goto();
+    await settingsPage.expectLoaded();
+    // VITE_ENABLE_NOTIFICATION_SYSTEM defaults to false — tab may not exist
+    if (!(await settingsPage.notificationTab.isVisible())) {
+      test.skip();
+      return;
+    }
     await settingsPage.goToTab('notification');
     await expect(settingsPage.notificationTab).toHaveAttribute('data-state', 'active');
   });
