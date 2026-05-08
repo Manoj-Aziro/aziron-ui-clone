@@ -65,7 +65,7 @@ export function useFlowHeaderConfig({
       onVersionChange: handleVersionChange,
       isVersionLoading,
       isExecuting,
-      isExecuteDisabled: !onExecute && isExecuting,
+      isExecuteDisabled: !onExecute && !handleExecuteFlow,
       onExecuteFlow: handleExecuteFlow,
       onSubmit: handleUpdate,
       onSaveVersion: handleSaveVersion,

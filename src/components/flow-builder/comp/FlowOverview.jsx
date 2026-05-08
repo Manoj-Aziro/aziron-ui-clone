@@ -88,6 +88,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
+import { getTimeAgo } from '../utils';
 
 /* -------------------------------------------------------------------------- */
 /* Sparkline                                                                  */
@@ -247,6 +248,8 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
   }
 
   const [metaOpen, setMetaOpen] = useState(false);
+  const now = useMemo(() => Date.now(), []);
+
   const seed = 1;
   const successRate = flow?.success ?? 95;
 
@@ -363,7 +366,7 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
 
   if (isVirgin) {
     return (
-      <div className="flex h-full flex-col overflow-y-auto rounded-xl border border-slate-200 bg-white">
+      <div className="flex h-full flex-col overflow-y-auto border border-slate-200 bg-white">
         <div className="divide-y divide-slate-100">
           {/* Status */}
           <div className="flex items-center justify-between px-4 py-3">
@@ -411,39 +414,7 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
             )}
           </div>
 
-          {/* Steps */}
-          {hasSteps && (
-            <div className="px-4 py-4">
-              <p className="mb-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                Steps ({flow?.steps.length})
-              </p>
 
-              <div className="space-y-2">
-                {flow?.steps.map((step, index) => {
-                  const Icon = ICON_MAP[step.icon];
-
-                  return (
-                    <div key={index} className="flex items-center gap-2">
-                      <span className="w-4 text-right text-[10px] text-slate-400">{index + 1}</span>
-
-                      <span
-                        className="h-2 w-2 rounded-full"
-                        style={{
-                          backgroundColor: step.color || '#94a3b8',
-                        }}
-                      />
-
-                      <span className="flex-1 truncate text-[11px] text-slate-800">
-                        {step?.data?.label}
-                      </span>
-
-                      {Icon && <Icon size={11} className="text-slate-400" />}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
           {/* ── Step health heatmap ── */}
           {stepHealth.length > 0 && (
@@ -702,7 +673,7 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
             <div>
               <p className="text-xs text-slate-400">Last Run</p>
 
-              <p className="text-xs font-medium">{flow?.lastRun || 'Never'}</p>
+              <p className="text-xs font-medium">{getTimeAgo(flow?.lastRun, now) || 'Never'}</p>
             </div>
           </div>
         </div>

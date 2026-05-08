@@ -376,19 +376,6 @@ export default function TopBar({
                 onRestoreVersion={onRestoreVersion}
                 onClose={() => setVersionPanelOpen(false)}
               />
-
-              {isRunning && (
-                <span
-                  className="flex h-8 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-primary/25 bg-primary/5 px-2.5 text-xs font-semibold tabular-nums text-primary"
-                  title={
-                    executionId ? `Elapsed time this run · ${executionId}` : 'Elapsed time this run'
-                  }
-                  aria-live="polite"
-                >
-                  <Timer size={13} className="flex-shrink-0 opacity-80" aria-hidden />
-                  {runElapsedLabel ?? '0.0s'}
-                </span>
-              )}
             </div>
             <div className="flex items-center gap-2">
               <div className="flex">
@@ -475,8 +462,10 @@ export default function TopBar({
                 aria-label="More options"
                 aria-haspopup="true"
                 aria-expanded={menuOpen}
-                onMouseEnter={() => {
-                  if (!menuOpen) {
+                onClick={() => {
+                  if (menuOpen) {
+                    setMenuOpen(false);
+                  } else {
                     // Close other dropdowns
                     setVersionPanelOpen(false);
                     setSaveMenuOpen(false);

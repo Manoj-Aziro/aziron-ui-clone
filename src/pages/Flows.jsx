@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 import { useAgentSidebar } from '@/components/app-layout';
 import { FlowsListView } from '@/components/flow-builder/comp/FlowsListView';
@@ -83,6 +84,36 @@ function Flows() {
     [navigate]
   );
 
+  const handleEditFlow = useCallback(
+    (flow) => {
+      const flowSummary = flow
+        ? {
+            id: flow.id,
+            name: flow.name,
+            description: flow.description,
+            latest_version: flow.latest_version,
+            latestVersion: flow.latestVersion,
+            version: flow.version,
+          }
+        : null;
+
+      navigate(`/flows/${flow.id}`, {
+        state: { flowData: flowSummary, pageMode: 'edit' },
+      });
+    },
+    [navigate]
+  );
+
+  const handleForkFlow = useCallback((flow) => {
+    // TODO: Implement fork flow functionality
+    toast.info(`Fork flow: ${flow.name} (Coming soon)`);
+  }, []);
+
+  const handleDeleteFlow = useCallback((flow) => {
+    // TODO: Implement delete flow functionality
+    toast.info(`Delete flow: ${flow.name} (Coming soon)`);
+  }, []);
+
   const {
     searchQuery,
     setSearchQuery,
@@ -115,6 +146,9 @@ function Flows() {
       filteredFlows={filteredFlows}
       onCreateFlow={handleCreateFlow}
       onOpenFlow={handleOpenFlow}
+      onEditFlow={handleEditFlow}
+      onForkFlow={handleForkFlow}
+      onDeleteFlow={handleDeleteFlow}
     />
   );
 }

@@ -135,13 +135,7 @@ export function SidebarRight({
         >
           {/* Tabs header */}
           <div className="flex-shrink-0 bg-white pt-1">
-            {props.flowContext?.isFlowHydrationLoading ? (
-              <div className="flex items-center gap-2 border-b px-4 py-2">
-                <Skeleton className="h-9 flex-1 bg-secondary" />
-                <Skeleton className="h-9 flex-1 bg-secondary" />
-                {showExecuteTab && <Skeleton className="h-9 flex-1 bg-secondary" />}
-              </div>
-            ) : (
+
               <TabsList variant="line" className="w-full">
                 {/* Node / Overview */}
                 <TabsTrigger
@@ -181,7 +175,7 @@ export function SidebarRight({
                   </TabsTrigger>
                 )}
               </TabsList>
-            )}
+            
           </div>
 
           {/* Tab content */}

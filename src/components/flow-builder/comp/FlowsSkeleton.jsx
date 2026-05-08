@@ -11,7 +11,8 @@ export function FlowsSkeleton() {
           className="group relative w-full overflow-hidden rounded-lg border border-border/70 bg-card p-4"
         >
           <div className="flex h-full flex-col justify-between">
-            <CardHeader className="flex h-full flex-col justify-between gap-3 p-0">
+            {/* <CardHeader className="flex h-full flex-col justify-between gap-3 p-0"> */}
+            <CardHeader className="flex h-full flex-col gap-2 p-0">
               <div className="flex items-start justify-between gap-2">
                 <Skeleton className="h-5 w-2/3 bg-secondary" />
                 <Skeleton className="h-6 w-6 rounded-md bg-secondary" />

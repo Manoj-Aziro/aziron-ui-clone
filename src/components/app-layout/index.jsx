@@ -64,7 +64,6 @@ export function useAgentSidebar() {
     if (import.meta.env?.DEV) {
       console.warn('useAgentSidebar called without AppLayout provider context.');
     }
-
     return {
       selectedAgent: null,
       isAgentSidebarOpen: false,

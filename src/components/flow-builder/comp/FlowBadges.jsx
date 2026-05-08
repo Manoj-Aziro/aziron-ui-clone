@@ -24,14 +24,14 @@ export function FlowVisibilityBadge({ visibility }) {
 }
 
 export function FlowAccessBadge({ flow }) {
-  if (flow.status === 'error') {
+  if (flow?.last_execution?.status === 'failed') {
     return (
       <div className="flex flex-wrap items-center gap-2">
         <Badge
           variant="destructive"
           className="h-6 gap-1 rounded-full px-2 py-0 text-xs font-semibold"
         >
-          <span className="size-1.5 shrink-0 rounded-full bg-destructive-foreground/80" />
+          <span className="size-1.5 shrink-0 rounded-full bg-destructive-foreground" />
           Error
         </Badge>
         <FlowVisibilityBadge visibility={flow.visibility} />

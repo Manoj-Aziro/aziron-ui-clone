@@ -13,7 +13,7 @@ export function EmptyState({
   buttonTestId,
 }) {
   return (
-    <div className="w-full flex h-[400px] justify-center items-center flex-col gap-4">
+    <div className="w-full flex h-[300px] justify-center items-center flex-col gap-4">
       {image && <img src={image} alt={imageAlt} />}
 
       <div className="flex justify-center items-center flex-col text-center">

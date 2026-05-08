@@ -134,7 +134,7 @@ function FlowBuilderCanvas({
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialFlow.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialFlow.edges);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(!flowId); // True for new flows
   const baselineFlowStateRef = useRef(null);
 
   const normalizedPreloadedFlowData = useMemo(
@@ -302,7 +302,7 @@ function FlowBuilderCanvas({
 
   const flowVersionLabel = useMemo(() => {
     if (!flowId) {
-      return 'Draft';
+      return 'v1';
     }
 
     const selectedVersionOption = availableVersions.find(
@@ -576,7 +576,7 @@ function FlowBuilderCanvas({
         name: flowMetadata.name,
         description: flowMetadata.description,
         version: flowMetadata.version || selectedVersion,
-        status: isExecuting ? 'inprogress' : 'idle',
+        status: isExecuting ? 'inprogress' : (flowId ? 'idle' : 'draft'),
         runs: executionHistory?.length ?? 0,
         steps: nodes,
         createdAt: loadedFlowRawRef.current?.createdAt,

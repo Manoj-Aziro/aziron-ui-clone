@@ -80,7 +80,7 @@ export function useFlowCreatePage() {
   const [flowHeaderConfig, setFlowHeaderConfig] = useState(null);
   const [selectedNode, setSelectedNode] = useState(null);
   const [flowContext, setFlowContext] = useState(null);
-  const [pageMode, setPageMode] = useState('view');
+  const [pageMode, setPageMode] = useState('edit');
   const [generatedFlowData, setGeneratedFlowData] = useState(null);
   const [generatedFlowIdLocal, setGeneratedFlowIdLocal] = useState(null);
   const [builderSidebarTab, setBuilderSidebarTab] = useState('node');
@@ -222,12 +222,10 @@ export function useFlowCreatePage() {
   );
 
   const handleFlowExecute = useCallback(() => {
-    if (!flowCreatorAgent) {
-      toast.error('Flow creation chat is not available right now.');
-      return;
+    // Always allow opening the sidebar for flow creation
+    if (flowCreatorAgent) {
+      selectAgent(flowCreatorAgent);
     }
-
-    selectAgent(flowCreatorAgent);
     setLeftSidebarOpen(false);
   }, [flowCreatorAgent, selectAgent, setLeftSidebarOpen]);
 

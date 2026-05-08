@@ -29,6 +29,9 @@ export function FlowsListView({
   filteredFlows,
   onCreateFlow,
   onOpenFlow,
+  onEditFlow,
+  onForkFlow,
+  onDeleteFlow,
 }) {
   console.log(filteredFlows)
   const { t } = useTranslation('flows');
@@ -170,7 +173,14 @@ export function FlowsListView({
       {!loading && hasFlows && (
         <div className="grid items-stretch gap-3 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {filteredFlows.map((flow) => (
-            <FlowCard key={flow.id} flow={flow} onOpenFlow={onOpenFlow} />
+            <FlowCard
+              key={flow.id}
+              flow={flow}
+              onOpenFlow={onOpenFlow}
+              onEditFlow={onEditFlow}
+              onForkFlow={onForkFlow}
+              onDeleteFlow={onDeleteFlow}
+            />
           ))}
         </div>
       )}

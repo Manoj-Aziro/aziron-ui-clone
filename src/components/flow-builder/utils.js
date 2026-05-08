@@ -1904,3 +1904,27 @@ export const formatDurationLabel = (durationMs) => {
   const seconds = Math.round((durationMs % 60000) / 1000);
   return `${minutes}m ${seconds}s`;
 };
+
+export const getTimeAgo = (date, now) => {
+  const seconds = Math.floor((now - new Date(date).getTime()) / 1000);
+
+  if (seconds < 60) {
+    return `${seconds}s ago`;
+  }
+
+  const minutes = seconds / 60;
+
+  if (minutes < 60) {
+    return `${Math.floor(minutes)}m ago`;
+  }
+
+  const hours = minutes / 60;
+
+  if (hours < 24) {
+    return `${hours.toFixed(1).replace('.0', '')}h ago`;
+  }
+
+  const days = hours / 24;
+
+  return `${Math.floor(days)}d ago`;
+};

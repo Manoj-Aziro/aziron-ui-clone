@@ -1,41 +1,67 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Clock, ListOrdered, Zap } from 'lucide-react';
+import { Clock, GitFork, ListOrdered, Pencil, Trash2, Zap } from 'lucide-react';
 import { IconDotsVertical } from '@tabler/icons-react';
+
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+
 import { Badge } from '@/components/ui/badge';
+
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
+import { useAuthUser } from '@/hooks/use-auth';
 import { FlowAccessBadge } from './FlowBadges';
+import { getTimeAgo } from '../utils';
 
-export function FlowCard({ flow, onOpenFlow }) {
+export function FlowCard({ flow, onOpenFlow, onEditFlow, onForkFlow, onDeleteFlow }) {
   const { t } = useTranslation('flows');
+  const authUser = useAuthUser();
+
   const [open, setOpen] = useState(false);
 
+  // Get current user ID
+  const currentUserId = authUser?.id || authUser?.user_id || authUser?.userId || null;
+  
+  // Check if current user owns this flow
+  const isOwner = currentUserId && flow?.user_id && String(currentUserId) === String(flow.user_id);
+  
+  // Show fork option only if user doesn't own the flow
+  const canFork = !isOwner && Boolean(onForkFlow);
+  
+  // Show edit/delete options only if user owns the flow
+  const canEdit = isOwner && Boolean(onEditFlow);
+  const canDelete = isOwner && Boolean(onDeleteFlow);
+
   const rawVersion = flow.version ? String(flow.version) : '';
+
   const versionLabel = rawVersion
     ? rawVersion.startsWith('v')
       ? rawVersion
       : `v${rawVersion}`
     : 'v1.0.1';
+
   const stepCount = Number.isFinite(flow?.step_count) ? flow.step_count : (flow.steps?.length ?? 0);
+
   const runs = Number.isFinite(flow?.execution_count) ? flow.execution_count : (flow?.runs ?? 0);
+
   const lastExecutionTime =
     flow?.last_execution?.completed_at || flow?.last_execution?.started_at || flow?.lastRun;
-  const lastRunLabel = lastExecutionTime
-    ? new Date(lastExecutionTime).toLocaleDateString('en-US', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      })
-    : '-';
+
+  const now = useMemo(() => Date.now(), []);
+
+  const lastRunLabel = lastExecutionTime ? getTimeAgo(lastExecutionTime, now) : '-';
+
+  const lastExecStatus = flow?.last_execution?.status || '';
+
   return (
     <Card
       key={flow.id}
-      className="group relative w-full cursor-pointer overflow-hidden rounded-lg bg-card text-card-foreground hover:bg-card shadow-md hover:shadow-none p-4"
       role="button"
       tabIndex={0}
+      className="group relative w-full cursor-pointer overflow-hidden rounded-lg bg-card p-4 text-card-foreground shadow-md transition-all hover:bg-card hover:shadow-none"
+      onMouseLeave={() => setOpen(false)}
       onClick={() => onOpenFlow(flow)}
       onKeyDown={(event) => {
         if (event.currentTarget !== event.target) {
@@ -49,66 +75,115 @@ export function FlowCard({ flow, onOpenFlow }) {
       }}
     >
       <div
-        className={cn(
-          'absolute inset-x-0 top-0 h-[3px] rounded-t-lg bg-gradient-to-r opacity-0 transition-opacity group-hover:opacity-100',
-          'from-success to-success'
-        )}
         aria-hidden
+        className={cn(
+          'absolute inset-x-0 top-0 h-[3px] rounded-t-lg transition-opacity duration-200',
+          open ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+          lastExecStatus === 'failed' ? 'bg-destructive' : 'bg-border'
+        )}
       />
+
       <div className="flex h-full flex-col justify-between">
-        <CardHeader className="flex h-full flex-col justify-between gap-3 p-0">
-          <div className="flex flex-row items-start justify-between gap-2">
-            <CardTitle className="flex-1 text-base font-semibold tracking-tight truncate">
+        <CardHeader className="flex h-full flex-col gap-2 p-0">
+          <div className="flex items-start justify-between gap-2">
+            <CardTitle className="flex-1 truncate text-base font-semibold tracking-tight">
               {flow.name || t('untitled')}
             </CardTitle>
 
-            <div className="flex items-start gap-2">
-              <Popover open={open} onOpenChange={setOpen}>
-                <PopoverTrigger asChild>
+            <Popover open={open} onOpenChange={setOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t('moreOptions')}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setOpen((prev) => !prev);
+                  }}
+                  className={cn(
+                    'inline-flex h-6 w-6 items-center justify-center rounded-md transition-all duration-150',
+                    'hover:bg-accent hover:text-foreground',
+                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                    'text-muted-foreground',
+                    open || 'group-hover:opacity-100 group-hover:pointer-events-auto',
+                    open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+                  )}
+                >
+                  <IconDotsVertical className="h-4 w-4" />
+                </button>
+              </PopoverTrigger>
+
+              <PopoverContent
+                align="end"
+                className="w-40 p-1"
+                style={{ zIndex: 200 }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {canEdit && (
                   <button
                     type="button"
-                    aria-label={t('moreOptions')}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity duration-150 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto hover:bg-accent hover:text-foreground"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <IconDotsVertical className="h-4 w-4" />
-                  </button>
-                </PopoverTrigger>
-
-                <PopoverContent align="end" className="w-36 p-1" style={{ zIndex: 200 }}>
-                  <button
                     onClick={(event) => {
                       event.stopPropagation();
-                      onOpenFlow(flow);
+                      setOpen(false);
+                      if (onEditFlow) {
+                        onEditFlow(flow);
+                      } else {
+                        onOpenFlow(flow);
+                      }
                     }}
-                    className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-muted"
+                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
                   >
-                    {t('card.execute')}
+                    <Pencil className="size-3.5 text-muted-foreground" />
+                    Edit flow
                   </button>
+                )}
 
+                {canFork && (
                   <button
+                    type="button"
                     onClick={(event) => {
                       event.stopPropagation();
+                      setOpen(false);
+                      onForkFlow?.(flow);
                     }}
-                    className="flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-muted"
+                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
                   >
-                    {t('card.delete')}
+                    <GitFork className="size-3.5 text-muted-foreground" />
+                    Fork
                   </button>
-                </PopoverContent>
-              </Popover>
-            </div>
+                )}
+
+                {canDelete && (
+                  <>
+                    <Separator className="my-1" />
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setOpen(false);
+                        onDeleteFlow?.(flow);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-destructive transition-colors hover:bg-destructive/10"
+                    >
+                      <Trash2 className="size-3.5" />
+                      Delete
+                    </button>
+                  </>
+                )}
+              </PopoverContent>
+            </Popover>
           </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge
-                variant="secondary"
-                className="h-5 shrink-0 rounded-md px-1.5 py-0 text-[10px] font-medium"
-              >
-                {versionLabel}
-              </Badge>
-              <FlowAccessBadge flow={flow} />
-            </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              variant="secondary"
+              className="h-5 shrink-0 rounded-md px-1.5 py-0 text-[10px] font-medium"
+            >
+              {versionLabel}
+            </Badge>
+
+            <FlowAccessBadge flow={flow} />
           </div>
+
           <CardDescription className="line-clamp-2 w-full break-words text-sm leading-5 text-muted-foreground">
             {flow.description || t('noDescription')}
           </CardDescription>
@@ -122,12 +197,15 @@ export function FlowCard({ flow, onOpenFlow }) {
               <Clock className="size-3 shrink-0" aria-hidden />
               <span>{lastRunLabel}</span>
             </div>
+
             <div className="flex items-center gap-1">
               <Zap className="size-3 shrink-0" aria-hidden />
               <span>{runs.toLocaleString()} runs</span>
             </div>
+
             <div className="flex items-center gap-1">
               <ListOrdered className="size-3 shrink-0" aria-hidden />
+
               <span className="tabular-nums">
                 {stepCount} {stepCount === 1 ? 'step' : 'steps'}
               </span>

@@ -40,7 +40,7 @@ export function useFlowEditPage() {
   const [flowHeaderConfig, setFlowHeaderConfig] = useState(null);
   const [selectedNode, setSelectedNode] = useState(null);
   const [flowContext, setFlowContext] = useState(null);
-  const [pageMode, setPageMode] = useState('view');
+  const [pageMode, setPageMode] = useState(() => location.state?.pageMode || 'view');
   const [builderSidebarTab, setBuilderSidebarTab] = useState('node');
   const flowChatAgent = useMemo(() => {
     if (!flowId) {
@@ -110,7 +110,7 @@ export function useFlowEditPage() {
         }
 
         toast.success(
-          saveAsNewVersion ? t('builder.saveAsNewVersionSuccess') : t('builder.updateSuccess')
+          saveAsNewVersion ? 'save as new version' : 'saved successfully'
         );
       } catch (submitError) {
         console.error('Submit error:', submitError);
