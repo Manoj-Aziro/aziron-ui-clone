@@ -21,7 +21,6 @@ test.describe('Vaults', () => {
   });
 
   test('table shows Key Name column or empty state', async ({ vaultsPage, page }) => {
-    await vaultsPage.mockVaultsApi();
     await vaultsPage.goto();
     await vaultsPage.expectLoaded();
     const keyNameHeader = page.getByText('Key Name').first();
