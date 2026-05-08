@@ -56,8 +56,6 @@ test.describe('Edit Agent Tests', () => {
 
   /** @type {{ id: string, name: string, description: string, config: { system_prompt: string } }} */
   let testAgent;
-  /** @type {string} */
-  let testAgentProvider;
 
   test.beforeAll(async ({ browser }) => {
     const context = await browser.newContext({ storageState: 'e2e/.auth/user.json' });
@@ -86,7 +84,6 @@ test.describe('Edit Agent Tests', () => {
         if (modelList.length > 0) model = modelList[0];
       }
     }
-    testAgentProvider = provider;
 
     const agentData = { ...TEST_AGENT_BASE, provider, model };
     if (PROVIDER_TOKEN_DEFAULTS[provider]) {

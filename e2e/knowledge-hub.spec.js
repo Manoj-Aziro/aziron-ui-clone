@@ -243,9 +243,15 @@ test.describe('Knowledge Hub Resources Table', () => {
   });
 
   test('provider column shows a value', async ({ page }) => {
-    await expect(
-      page.getByTestId('khub-resources-table').locator('tbody tr').first()
-    ).toBeVisible({ timeout: 10000 });
+    const providerCell = page
+      .getByTestId('khub-resources-table')
+      .locator('tbody tr')
+      .first()
+      .locator('td')
+      .nth(2);
+    await expect(providerCell).toBeVisible({ timeout: 10000 });
+    const text = (await providerCell.textContent()) ?? '';
+    expect(text.trim()).toBeTruthy();
   });
 
   test('table has Knowledge Hub Name column header', async ({ page }) => {
