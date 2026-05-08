@@ -29,6 +29,8 @@ const ResourcesPage = lazy(() => import('@/pages/Resources'));
 const SettingsPage = lazy(() => import('@/pages/Settings'));
 const KnowledgeHub = lazy(() => import('@/pages/KnowledgeHub'));
 const WorkspacePage = lazy(() => import('@/pages/Workspace'));
+const NotebooksPage = lazy(() => import('@/pages/Notebooks'));
+const ModelsPage = lazy(() => import('@/pages/Models'));
 
 // Invoice Management Pages (Admin Only)
 const CustomersPage = lazy(() => import('@/pages/invoice/Customers'));
@@ -206,6 +208,9 @@ function App() {
                 <Route element={<RequireFeature featureKey="workspace" />}>
                   <Route path="workspace" element={<WorkspacePage />} />
                 </Route>
+                <Route path="notebooks" element={<NotebooksPage />} />
+                <Route path="notebooks/:notebookId" element={<NotebooksPage />} />
+                <Route path="models" element={<ModelsPage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Route>

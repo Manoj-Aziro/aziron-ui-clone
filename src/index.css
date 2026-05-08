@@ -18,6 +18,13 @@ body,
   font-family: var(--font-sans);
 }
 
+/* jupyter-kit wrapper: constrain font so Tailwind's base doesn't bleed in */
+.jupyter-kit-wrapper {
+  font-family: system-ui, sans-serif;
+  line-height: 1.6;
+  padding: 1rem;
+}
+
 @layer base {
   :root {
     --radius: 0.5rem;

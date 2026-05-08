@@ -81,6 +81,14 @@ export const API_ENDPOINTS = {
     UPDATE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
     DELETE: (key) => `/api/v1/env-variables/${encodeURIComponent(key)}`,
   },
+  ML_MODELS: {
+    GET_ALL: '/api/v1/models',
+    REGISTER: '/api/v1/models',
+    GET_VERSIONS: (name) => `/api/v1/models/${encodeURIComponent(name)}/versions`,
+    PROMOTE: (name) => `/api/v1/models/${encodeURIComponent(name)}/promote`,
+    PREDICT: (name) => `/api/v1/models/${encodeURIComponent(name)}/predict`,
+    DELETE: (name) => `/api/v1/models/${encodeURIComponent(name)}`,
+  },
   SETTINGS: {
     API_KEY: {
       KEYS: '/api/v1/admin/settings/providers/keys',

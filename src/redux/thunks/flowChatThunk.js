@@ -12,6 +12,8 @@ import {
 import {
   addAgentMessage,
   addFlowNotification,
+  addFlowNodeResult,
+  appendNodePanel,
   recordFlowExecutionEvent,
   recordFlowGenerationEvent,
   setVoiceSummary,
@@ -28,6 +30,23 @@ const FLOW_GENERATION_PAYLOAD_TEMPLATE = {
   variables: {
     agent_id: '6aad74db-11fa-4413-ad48-8d5eb89058ac',
   },
+};
+
+const parseNodeOutputPayload = (value) => {
+  if (!value) return null;
+  if (typeof value === 'object') return value;
+  if (typeof value !== 'string') return null;
+
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) return null;
+
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
 };
 
 export const sendFlowMessage = createAsyncThunk(
@@ -335,6 +354,8 @@ export const sendFlowMessage = createAsyncThunk(
         try {
           let awaitingApprovalState = null;
           let pendingInputNodeConfig = null;
+          // Map nodeId -> node_input captured from node_started events
+          const pendingNodeInputs = {};
           while (true) {
             const { done, value } = await reader.read();
 
@@ -379,16 +400,151 @@ export const sendFlowMessage = createAsyncThunk(
                     if (priority === 'high' || priority === 'medium' || showInConversation) {
                       dispatch(addFlowNotification({ agentId, notification: parsed }));
                     }
-                    if (
-                      parsed.event?.type === 'node_started' &&
-                      parsed.event?.node_type === 'input'
-                    ) {
-                      pendingInputNodeConfig = {
-                        nodeId: parsed.event.node_id,
-                        config: parsed.event.node_input?.node_config,
-                      };
+                    if (parsed.event?.type === 'node_started') {
+                      const startedNodeId = parsed.event.node_id;
+                      if (startedNodeId && parsed.event.node_input) {
+                        pendingNodeInputs[startedNodeId] = parsed.event.node_input;
+                      }
+                      if (parsed.event.node_type === 'input') {
+                        pendingInputNodeConfig = {
+                          nodeId: startedNodeId,
+                          config: parsed.event.node_input?.node_config,
+                        };
+                      }
+                    }
+                    if (parsed.event?.type === 'node_progress' && parsed.event?.panel) {
+                      // Live panel emission from ml_notebook_stream_run.
+                      // Append to (or create) the flow-node-result card for this nodeId.
+                      dispatch(
+                        appendNodePanel({
+                          agentId,
+                          nodeId: parsed.event?.node_id || '',
+                          nodeName: parsed.event?.node_name || '',
+                          nodeType: parsed.event?.node_type || '',
+                          panel: parsed.event.panel,
+                          executionId: parsed.execution_id || null,
+                        })
+                      );
+                    }
+                    if (parsed.event?.type === 'node_completed') {
+                      const nodeOutput = parseNodeOutputPayload(parsed.event?.node_output);
+                      // code_block nodes wrap their return value inside .output
+                      const effectiveOutput =
+                        nodeOutput?.output && typeof nodeOutput.output === 'object'
+                          ? nodeOutput.output
+                          : nodeOutput;
+                      // extract adaptive card: prefer stored node_input from node_started,
+                      // fall back to node_input embedded in node_completed if present
+                      const resolvedNodeInput =
+                        pendingNodeInputs[parsed.event?.node_id] ||
+                        parsed.event?.node_input ||
+                        null;
+                      const inputAttachments =
+                        resolvedNodeInput?.node_config?.body?.attachments;
+                      const adaptiveCard =
+                        Array.isArray(inputAttachments) && inputAttachments.length > 0
+                          ? (inputAttachments.find(
+                              (a) =>
+                                a?.content?.type === 'AdaptiveCard' ||
+                                a?.contentType === 'application/vnd.microsoft.card.adaptive'
+                            )?.content ?? null)
+                          : null;
+                      const enrichedOutput = adaptiveCard
+                        ? { ...effectiveOutput, adaptive_card: adaptiveCard }
+                        : effectiveOutput;
+                      const hasRichOutput =
+                        enrichedOutput &&
+                        (enrichedOutput.inference_metrics ||
+                          enrichedOutput.metrics ||
+                          enrichedOutput.artifact_path ||
+                          enrichedOutput.artifact_url ||
+                          enrichedOutput.training_metrics ||
+                          enrichedOutput.result ||
+                          enrichedOutput.media_type ||
+                          enrichedOutput.adaptive_card ||
+                          (Array.isArray(enrichedOutput.panels) && enrichedOutput.panels.length));
+                      if (hasRichOutput) {
+                        dispatch(
+                          addFlowNodeResult({
+                            agentId,
+                            nodeId: parsed.event?.node_id || '',
+                            nodeName: parsed.event?.node_name || '',
+                            nodeType: parsed.event?.node_type || '',
+                            nodeOutput: enrichedOutput,
+                            executionId: parsed.execution_id || null,
+                          })
+                        );
+                      }
                     }
                   } else if (parsed.type === 'event') {
+                    if (parsed.event?.type === 'node_started') {
+                      const startedNodeId = parsed.event.node_id;
+                      if (startedNodeId && parsed.event.node_input) {
+                        pendingNodeInputs[startedNodeId] = parsed.event.node_input;
+                      }
+                    }
+                    if (parsed.event?.type === 'node_progress' && parsed.event?.panel) {
+                      dispatch(
+                        appendNodePanel({
+                          agentId,
+                          nodeId: parsed.event?.node_id || '',
+                          nodeName: parsed.event?.node_name || '',
+                          nodeType: parsed.event?.node_type || '',
+                          panel: parsed.event.panel,
+                          executionId: parsed.execution_id || null,
+                        })
+                      );
+                    }
+                    if (parsed.event?.type === 'node_completed') {
+                      const nodeOutput = parseNodeOutputPayload(parsed.event?.node_output);
+                      // code_block nodes wrap their return value inside .output
+                      const effectiveOutput =
+                        nodeOutput?.output && typeof nodeOutput.output === 'object'
+                          ? nodeOutput.output
+                          : nodeOutput;
+                      // extract adaptive card: prefer stored node_input from node_started,
+                      // fall back to node_input embedded in node_completed if present
+                      const resolvedNodeInput =
+                        pendingNodeInputs[parsed.event?.node_id] ||
+                        parsed.event?.node_input ||
+                        null;
+                      const inputAttachments =
+                        resolvedNodeInput?.node_config?.body?.attachments;
+                      const adaptiveCard =
+                        Array.isArray(inputAttachments) && inputAttachments.length > 0
+                          ? (inputAttachments.find(
+                              (a) =>
+                                a?.content?.type === 'AdaptiveCard' ||
+                                a?.contentType === 'application/vnd.microsoft.card.adaptive'
+                            )?.content ?? null)
+                          : null;
+                      const enrichedOutput = adaptiveCard
+                        ? { ...effectiveOutput, adaptive_card: adaptiveCard }
+                        : effectiveOutput;
+                      const hasRichOutput =
+                        enrichedOutput &&
+                        (enrichedOutput.inference_metrics ||
+                          enrichedOutput.metrics ||
+                          enrichedOutput.artifact_path ||
+                          enrichedOutput.artifact_url ||
+                          enrichedOutput.training_metrics ||
+                          enrichedOutput.result ||
+                          enrichedOutput.media_type ||
+                          enrichedOutput.adaptive_card ||
+                          (Array.isArray(enrichedOutput.panels) && enrichedOutput.panels.length));
+                      if (hasRichOutput) {
+                        dispatch(
+                          addFlowNodeResult({
+                            agentId,
+                            nodeId: parsed.event?.node_id || '',
+                            nodeName: parsed.event?.node_name || '',
+                            nodeType: parsed.event?.node_type || '',
+                            nodeOutput: enrichedOutput,
+                            executionId: parsed.execution_id || null,
+                          })
+                        );
+                      }
+                    }
                     if (parsed.event?.type === 'input_required') {
                       const nodeId = parsed.event.node_id;
                       const inputReqFromEvent = parsed.event?.input_request;
