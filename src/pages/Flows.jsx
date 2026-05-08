@@ -184,8 +184,8 @@ function Flows() {
   const autoOpenedFlowChatRef = useRef(null);
   const [selectedNode, setSelectedNode] = useState(null);
   const [flowContext, setFlowContext] = useState(null);
-  const [generatedFlowData, setGeneratedFlowData] = useState(null);
-  const [generatedFlowIdLocal, setGeneratedFlowIdLocal] = useState(null);
+  const [createdFlowData, setCreatedFlowData] = useState(null);
+  const [createdFlowIdLocal, setCreatedFlowIdLocal] = useState(null);
   const [createFlowResetKey, setCreateFlowResetKey] = useState(0);
   const [builderSidebarTab, setBuilderSidebarTab] = useState('chat');
   const [hasActivatedExecuteTab, setHasActivatedExecuteTab] = useState(false);
@@ -193,11 +193,15 @@ function Flows() {
   const pendingCreateFlowResetRef = useRef(false);
   const lastFlowCreatorAgentIdRef = useRef(null);
 
-  // Watch for a flow being created by the AI generator in the create-flow chat
-  const generatedFlowId = useAppSelector((state) => {
+  // Watch for a flow created by the backend in the create-flow chat
+  const createdFlowId = useAppSelector((state) => {
     if (!flowCreatorAgent) return null;
+    const flowExecution = state.flowChat?.chats?.[String(flowCreatorAgent.id)]?.flowExecution;
     return (
-      state.flowChat?.chats?.[String(flowCreatorAgent.id)]?.flowExecution?.generatedFlowId ?? null
+      flowExecution?.createdFlowId ??
+      // Backward compatibility for any stale state persisted with the previous key.
+      flowExecution?.generatedFlowId ??
+      null
     );
   });
 
@@ -209,23 +213,23 @@ function Flows() {
   const isEditPage = !isCreatePage && flowId;
   const isBuilderView = isCreatePage || isEditPage;
   const preloadedFlowData = isEditPage ? location.state?.flowData : null;
-  const generatedFlowExecuteAgent = useMemo(() => {
-    if (!generatedFlowIdLocal) {
+  const createdFlowExecuteAgent = useMemo(() => {
+    if (!createdFlowIdLocal) {
       return null;
     }
 
     return {
-      id: String(generatedFlowIdLocal),
-      name: generatedFlowData?.name || 'Generated Flow',
-      description: generatedFlowData?.description || '',
+      id: String(createdFlowIdLocal),
+      name: createdFlowData?.name || 'Generated Flow',
+      description: createdFlowData?.description || '',
       provider: 'flow',
       model: 'flow-stream',
       quick_prompts: [],
       isFlow: true,
       flowChatMode: 'execute',
-      flowVersion: generatedFlowData?.latest_version ?? generatedFlowData?.latestVersion ?? null,
+      flowVersion: createdFlowData?.latest_version ?? createdFlowData?.latestVersion ?? null,
     };
-  }, [generatedFlowData, generatedFlowIdLocal]);
+  }, [createdFlowData, createdFlowIdLocal]);
   const flowChatAgent = useMemo(() => {
     if (!flowId) {
       return null;
@@ -392,18 +396,18 @@ function Flows() {
   }, [isBuilderView]);
 
   useEffect(() => {
-    if (!generatedFlowId || !isCreatePage) return;
-    if (handledGeneratedFlowIdRef.current === generatedFlowId) return;
-    handledGeneratedFlowIdRef.current = generatedFlowId;
+    if (!createdFlowId || !isCreatePage) return;
+    if (handledGeneratedFlowIdRef.current === createdFlowId) return;
+    handledGeneratedFlowIdRef.current = createdFlowId;
 
     let isMounted = true;
 
-    getFlow(generatedFlowId)
+    getFlow(createdFlowId)
       .then((res) => {
         if (!isMounted) return;
         const flowData = unwrapFlowPayload(res?.data ?? res);
-        setGeneratedFlowData(flowData);
-        setGeneratedFlowIdLocal(generatedFlowId);
+        setCreatedFlowData(flowData);
+        setCreatedFlowIdLocal(createdFlowId);
       })
       .catch((err) => {
         console.error('Failed to load generated flow:', err);
@@ -413,11 +417,11 @@ function Flows() {
     return () => {
       isMounted = false;
     };
-  }, [generatedFlowId, isCreatePage]);
+  }, [createdFlowId, isCreatePage]);
 
   useEffect(() => {
     setHasActivatedExecuteTab(false);
-  }, [generatedFlowIdLocal]);
+  }, [createdFlowIdLocal]);
 
   useEffect(() => {
     if (!flowId) {
@@ -452,13 +456,13 @@ function Flows() {
         pendingCreateFlowResetRef.current = false;
       }
 
-      if (generatedFlowIdLocal) {
-        dispatch(resetChat({ agentId: String(generatedFlowIdLocal) }));
+      if (createdFlowIdLocal) {
+        dispatch(resetChat({ agentId: String(createdFlowIdLocal) }));
       }
 
       handledGeneratedFlowIdRef.current = null;
-      setGeneratedFlowData(null);
-      setGeneratedFlowIdLocal(null);
+      setCreatedFlowData(null);
+      setCreatedFlowIdLocal(null);
       setSelectedFlowVersion(null);
       setFlowHeaderConfig(null);
       setSelectedNode(null);
@@ -469,7 +473,7 @@ function Flows() {
       setCreateFlowResetKey((current) => current + 1);
       clearAgentSelection();
     },
-    [clearAgentSelection, dispatch, flowCreatorAgent?.id, generatedFlowIdLocal]
+    [clearAgentSelection, dispatch, flowCreatorAgent?.id, createdFlowIdLocal]
   );
 
   const handleCreateFlow = useCallback(() => {
@@ -502,13 +506,21 @@ function Flows() {
       const saveAsNewVersion = Boolean(options?.saveAsNewVersion);
 
       try {
-        if (isEditPage && flowId) {
+        const targetFlowId =
+          (isEditPage && flowId) || (isCreatePage && createdFlowIdLocal)
+            ? String((isEditPage && flowId) || createdFlowIdLocal)
+            : null;
+
+        if (targetFlowId) {
           const updatePayload = {
             ...flowPayload,
             save_as_new_version: saveAsNewVersion,
           };
-          const updateResponse = await updateFlow(flowId, updatePayload);
+          const updateResponse = await updateFlow(targetFlowId, updatePayload);
           const updatedFlow = unwrapFlowPayload(updateResponse?.data ?? updateResponse);
+          if (isCreatePage) {
+            setCreatedFlowData(updatedFlow);
+          }
           const nextVersion = updatedFlow?.latest_version ?? updatedFlow?.latestVersion;
           if (nextVersion !== undefined && nextVersion !== null) {
             setSelectedFlowVersion(String(nextVersion));
@@ -532,9 +544,14 @@ function Flows() {
           }
 
           if (createdFlowId) {
-            navigate(`/flows/${createdFlowId}`, {
-              state: { flowData: createdFlow },
-            });
+            setCreatedFlowData(createdFlow);
+            setCreatedFlowIdLocal(createdFlowId);
+
+            if (!isCreatePage) {
+              navigate(`/flows/${createdFlowId}`, {
+                state: { flowData: createdFlow },
+              });
+            }
             return;
           }
         }
@@ -543,7 +560,7 @@ function Flows() {
         toast.error(error.response?.data?.message || error.message || t('builder.submitFailed'));
       }
     },
-    [flowId, isEditPage, navigate, t]
+    [createdFlowIdLocal, flowId, isCreatePage, isEditPage, navigate, t]
   );
 
   const handleSelectedVersionChange = useCallback((nextVersion) => {
@@ -578,7 +595,7 @@ function Flows() {
   // Called from the Execute button inside FlowGenerationProgress after generation completes.
   // Switches the sidebar to execute mode and immediately triggers the flow stream.
   const handleGeneratedFlowExecute = useCallback(() => {
-    if (!generatedFlowExecuteAgent) return;
+    if (!createdFlowExecuteAgent) return;
 
     setHasActivatedExecuteTab(true);
     setBuilderSidebarTab('execute');
@@ -586,13 +603,13 @@ function Flows() {
     // sendFlowMessage with an empty message hits /flows/:id/execute/stream directly.
     dispatch(
       sendFlowMessage({
-        agentId: generatedFlowExecuteAgent.id,
+        agentId: createdFlowExecuteAgent.id,
         message: '',
-        agent: generatedFlowExecuteAgent,
+        agent: createdFlowExecuteAgent,
         conversationId: null,
       })
     );
-  }, [dispatch, generatedFlowExecuteAgent]);
+  }, [createdFlowExecuteAgent, dispatch]);
   const isBuilderChatSidebarOpen = Boolean(
     isBuilderView &&
     isAgentSidebarOpen &&
@@ -601,8 +618,8 @@ function Flows() {
       (isCreatePage &&
         selectedAgent.isFlow &&
         selectedAgent.flowChatMode === 'execute' &&
-        generatedFlowIdLocal &&
-        String(selectedAgent.id) === String(generatedFlowIdLocal)) ||
+        createdFlowIdLocal &&
+        String(selectedAgent.id) === String(createdFlowIdLocal)) ||
       (isEditPage &&
         flowId &&
         selectedAgent.isFlow &&
@@ -612,7 +629,7 @@ function Flows() {
 
   const hasFlows = flows.length > 0;
   const flowBuilderKey = isCreatePage
-    ? `create:${generatedFlowIdLocal ?? 'draft'}:${createFlowResetKey}`
+    ? `create:${createdFlowIdLocal ?? 'draft'}:${createFlowResetKey}`
     : `edit:${flowId ?? 'draft'}`;
 
   useEffect(() => {
@@ -820,8 +837,8 @@ function Flows() {
             <Card className="h-full overflow-hidden border border-border rounded-none bg-card shadow-[0_22px_54px_-34px_rgba(15,23,42,0.35)] hover:bg-card hover:shadow-[0_22px_54px_-34px_rgba(15,23,42,0.35)]">
               <FlowBuilder
                 key={flowBuilderKey}
-                flowId={generatedFlowIdLocal ?? flowId}
-                initialFlowData={generatedFlowData ?? preloadedFlowData}
+                flowId={createdFlowIdLocal ?? flowId}
+                initialFlowData={createdFlowData ?? preloadedFlowData}
                 onSubmit={handleSubmit}
                 onExecute={handleFlowExecute}
                 onSelectedVersionChange={handleSelectedVersionChange}
@@ -841,7 +858,7 @@ function Flows() {
             <AgentChatSidebar
               key={`${selectedAgent.id}:${selectedAgent.flowChatMode || 'default'}`}
               agent={selectedAgent}
-              executeAgent={isCreatePage ? generatedFlowExecuteAgent : null}
+              executeAgent={isCreatePage ? createdFlowExecuteAgent : null}
               activeTab={builderSidebarTab}
               onActiveTabChange={setBuilderSidebarTab}
               enableExecuteTab={hasActivatedExecuteTab}
