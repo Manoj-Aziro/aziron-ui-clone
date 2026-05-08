@@ -56,7 +56,7 @@ const PROJECT_DEFAULT_VALUES = {
   billing_type: 'fixed_price',
   status: 'active',
   credit_period_days: 30,
-  gst_applicable: true,
+  gst_applicable: false,
   gst_percentage: '18.00',
   description: '',
   start_date: '',
