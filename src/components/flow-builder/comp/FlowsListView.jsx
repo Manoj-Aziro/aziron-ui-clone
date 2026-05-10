@@ -33,7 +33,7 @@ export function FlowsListView({
   onForkFlow,
   onDeleteFlow,
 }) {
-  console.log(filteredFlows)
+  filteredFlows;
   const { t } = useTranslation('flows');
   return (
     <section className="space-y-4 px-4 py-6 lg:px-8">

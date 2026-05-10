@@ -9,6 +9,11 @@ import { getAgents, getFlow, createFlow } from '@/services/apiService';
 import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
 import { sendFlowMessage } from '@/redux/thunks/flowChatThunk';
 import { unwrapFlowPayload } from '@/components/flow-builder/normalizers';
+import {
+  setPageMode,
+  setBuilderSidebarTab,
+  resetFlowBuilder,
+} from '@/redux/slices/flowBuilderSlice';
 
 const FLOW_CREATOR_KEYWORD_PATTERN = /(create|creator|build|builder|design|generate)/i;
 
@@ -78,13 +83,21 @@ export function useFlowCreatePage() {
 
   const [flowCreatorAgent, setFlowCreatorAgent] = useState(null);
   const [flowHeaderConfig, setFlowHeaderConfig] = useState(null);
-  const [selectedNode, setSelectedNode] = useState(null);
+  // flowContext stays local — carries onUpdateNode callback which cannot live in Redux.
+  // Provided via FlowBuilderContextProvider in FlowCreate.jsx.
   const [flowContext, setFlowContext] = useState(null);
-  const [pageMode, setPageMode] = useState('edit');
   const [generatedFlowData, setGeneratedFlowData] = useState(null);
   const [generatedFlowIdLocal, setGeneratedFlowIdLocal] = useState(null);
-  const [builderSidebarTab, setBuilderSidebarTab] = useState('node');
   const [hasActivatedExecuteTab, setHasActivatedExecuteTab] = useState(false);
+
+  // Seed Redux with edit mode on mount; reset on unmount
+  useEffect(() => {
+    dispatch(setPageMode('edit'));
+    return () => {
+      dispatch(resetFlowBuilder());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const generatedFlowId = useAppSelector((state) => {
     if (!flowCreatorAgent) {
@@ -146,22 +159,10 @@ export function useFlowCreatePage() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!flowCreatorAgent) {
-      return;
-    }
-
-    if (isMobile) {
-      return;
-    }
-
-    if (autoOpenedFlowChatRef.current === 'create') {
-      return;
-    }
-
+  const openAIChat = useCallback(() => {
+    if (!flowCreatorAgent || isMobile) return;
     selectAgent(flowCreatorAgent);
     setLeftSidebarOpen(false);
-    autoOpenedFlowChatRef.current = 'create';
   }, [flowCreatorAgent, isMobile, selectAgent, setLeftSidebarOpen]);
 
   useEffect(() => {
@@ -185,7 +186,7 @@ export function useFlowCreatePage() {
 
         const flowData = unwrapFlowPayload(response?.data ?? response);
         setHasActivatedExecuteTab(false);
-        setBuilderSidebarTab('node');
+        dispatch(setBuilderSidebarTab('node'));
         setGeneratedFlowData(flowData);
         setGeneratedFlowIdLocal(generatedFlowId);
       })
@@ -235,9 +236,7 @@ export function useFlowCreatePage() {
     }
 
     setHasActivatedExecuteTab(true);
-    setBuilderSidebarTab('execute');
-    console.log('handleGeneratedFlowExecute - flowContext:', flowContextRef.current);
-    console.log('handleGeneratedFlowExecute - selectedNode:', flowContextRef.current?.selectedNode);
+    dispatch(setBuilderSidebarTab('execute'));
     dispatch(
       sendFlowMessage({
         agentId: generatedFlowExecuteAgent.id,
@@ -268,14 +267,11 @@ export function useFlowCreatePage() {
     flowId: generatedFlowIdLocal,
     initialFlowData: generatedFlowData,
     selectedAgent,
-    selectedNode,
-    setSelectedNode,
+    // flowContext is passed to FlowBuilderContextProvider in FlowCreate.jsx — not prop-drilled
     flowContext,
     setFlowContext,
     flowHeaderConfig,
     setFlowHeaderConfig,
-    builderSidebarTab,
-    setBuilderSidebarTab,
     hasActivatedExecuteTab,
     isBuilderChatSidebarOpen,
     generatedFlowExecuteAgent,
@@ -284,7 +280,8 @@ export function useFlowCreatePage() {
     handleFlowExecute,
     handleSelectedVersionChange,
     handleGeneratedFlowExecute,
-    pageMode,
-    setPageMode,
+    openAIChat,
+    // Dispatcher for builderSidebarTab
+    onBuilderSidebarTabChange: (tab) => dispatch(setBuilderSidebarTab(tab)),
   };
 }

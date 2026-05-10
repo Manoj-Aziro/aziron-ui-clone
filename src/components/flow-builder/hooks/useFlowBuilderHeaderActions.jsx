@@ -10,8 +10,6 @@ export function useFlowBuilderHeaderActions({
   flowHeaderConfig,
   isBuilderChatSidebarOpen,
   onToggleBuilderSidebar,
-  pageMode = 'view',
-  onSetPageMode,
 }) {
   const { setHeaderRightContent, setBreadcrumbOverride } = useHeaderActions();
 
@@ -27,8 +25,6 @@ export function useFlowBuilderHeaderActions({
         flowHeaderConfig={flowHeaderConfig}
         isBuilderChatSidebarOpen={isBuilderChatSidebarOpen}
         onToggleBuilderSidebar={onToggleBuilderSidebar}
-        pageMode={pageMode}
-        onSetPageMode={onSetPageMode}
       />
     );
 
@@ -47,8 +43,6 @@ export function useFlowBuilderHeaderActions({
     onToggleBuilderSidebar,
     setBreadcrumbOverride,
     setHeaderRightContent,
-    pageMode,
-    onSetPageMode,
   ]);
 
   return {};

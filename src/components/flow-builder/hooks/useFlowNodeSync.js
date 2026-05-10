@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { normalizeFlowStatusFromExecution } from '../normalizers';
 
 /**
  * Keeps canvas node statuses in sync with live Redux flow execution events.
@@ -184,9 +185,9 @@ export function useFlowNodeSync({ flowExecution, setNodes, setSelectedNode }) {
 
   // Sync isExecuting / currentExecutingNode from flow lifecycle events
   useEffect(() => {
-    const flowStatus = flowExecution?.flowStatus;
+    const flowStatus = normalizeFlowStatusFromExecution(flowExecution?.flowStatus);
     const timeoutId = window.setTimeout(() => {
-      if (!flowExecution?.executionId || !flowStatus) {
+      if (!flowExecution?.executionId || !flowStatus || flowStatus === 'idle') {
         setIsExecuting(false);
         setCurrentExecutingNode(null);
         return;
@@ -197,7 +198,7 @@ export function useFlowNodeSync({ flowExecution, setNodes, setSelectedNode }) {
         return;
       }
 
-      if (['completed', 'failed', 'error', 'cancelled'].includes(flowStatus)) {
+      if (['completed', 'failed', 'cancelled'].includes(flowStatus)) {
         setIsExecuting(false);
         setCurrentExecutingNode(null);
       }

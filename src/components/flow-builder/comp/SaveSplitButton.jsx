@@ -54,7 +54,7 @@ export function SaveSplitButton({
               type="button"
               size="icon"
               variant="ghost"
-              // disabled={!saveAllowed || saveStatus === 'saving'}
+              disabled={!saveAllowed || saveStatus === 'saving'}
               onClick={() => saveAllowed && saveStatus !== 'saving' && onSave(false)}
               aria-label="Save"
               aria-disabled={!saveAllowed || saveStatus === 'saving'}

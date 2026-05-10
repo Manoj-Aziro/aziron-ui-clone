@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 
 import { FlowsBuilderView } from '@/components/flow-builder/comp/FlowsBuilderView';
+import { FlowBuilderContextProvider } from '@/components/flow-builder/FlowBuilderContextProvider';
 import { useFlowBuilderHeaderActions, useFlowCreatePage } from '@/components/flow-builder/hooks';
 
 export default function FlowCreate() {
@@ -9,14 +10,10 @@ export default function FlowCreate() {
     flowId,
     initialFlowData,
     selectedAgent,
-    selectedNode,
-    setSelectedNode,
     flowContext,
     setFlowContext,
     flowHeaderConfig,
     setFlowHeaderConfig,
-    builderSidebarTab,
-    setBuilderSidebarTab,
     hasActivatedExecuteTab,
     isBuilderChatSidebarOpen,
     generatedFlowExecuteAgent,
@@ -25,54 +22,49 @@ export default function FlowCreate() {
     handleFlowExecute,
     handleSelectedVersionChange,
     handleGeneratedFlowExecute,
-    pageMode,
-    setPageMode,
+    openAIChat,
+    onBuilderSidebarTabChange,
   } = useFlowCreatePage();
 
   const handleToggleBuilderSidebar = useCallback(() => {
     if (isBuilderChatSidebarOpen) {
-      setSelectedNode(null);
       clearAgentSelection();
       return;
     }
 
-    setSelectedNode(null);
     flowHeaderConfig?.onExecuteFlow?.();
-  }, [clearAgentSelection, flowHeaderConfig, isBuilderChatSidebarOpen, setSelectedNode]);
+  }, [clearAgentSelection, flowHeaderConfig, isBuilderChatSidebarOpen]);
 
   useFlowBuilderHeaderActions({
     isBuilderView: true,
     flowHeaderConfig,
     isBuilderChatSidebarOpen,
     onToggleBuilderSidebar: handleToggleBuilderSidebar,
-    pageMode,
-    onSetPageMode: setPageMode,
   });
 
   return (
-    <FlowsBuilderView
-      flowBuilderKey={flowBuilderKey}
-      flowId={flowId}
-      initialFlowData={initialFlowData}
+    <FlowBuilderContextProvider
+      flowContext={flowContext}
+      onFlowContextChange={setFlowContext}
       onSubmit={handleSubmit}
       onExecute={handleFlowExecute}
       onSelectedVersionChange={handleSelectedVersionChange}
       onHeaderConfigChange={setFlowHeaderConfig}
-      onSelectedNodeChange={setSelectedNode}
-      onFlowContextChange={setFlowContext}
-      isBuilderChatSidebarOpen={isBuilderChatSidebarOpen}
-      selectedAgent={selectedAgent}
-      isCreatePage
-      generatedFlowExecuteAgent={generatedFlowExecuteAgent}
-      builderSidebarTab={builderSidebarTab}
-      onBuilderSidebarTabChange={setBuilderSidebarTab}
-      hasActivatedExecuteTab={hasActivatedExecuteTab}
       onCloseSidebar={clearAgentSelection}
-      selectedNode={selectedNode}
-      flowContext={flowContext}
       onGeneratedFlowExecute={handleGeneratedFlowExecute}
-      pageMode={pageMode}
-      onPageModeChange={setPageMode}
-    />
+      onOpenAIChat={openAIChat}
+    >
+      <FlowsBuilderView
+        flowBuilderKey={flowBuilderKey}
+        flowId={flowId}
+        initialFlowData={initialFlowData}
+        isBuilderChatSidebarOpen={isBuilderChatSidebarOpen}
+        selectedAgent={selectedAgent}
+        isCreatePage
+        generatedFlowExecuteAgent={generatedFlowExecuteAgent}
+        hasActivatedExecuteTab={hasActivatedExecuteTab}
+        onBuilderSidebarTabChange={onBuilderSidebarTabChange}
+      />
+    </FlowBuilderContextProvider>
   );
 }

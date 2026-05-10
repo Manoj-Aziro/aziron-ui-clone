@@ -11,6 +11,7 @@ import {
   setAgentConversationHistory,
   setFlowExecutionSnapshot,
 } from '@/redux/slices/flowChatSlice';
+import { setFlowExecutionsRaw } from '@/redux/slices/flowBuilderSlice';
 import {
   normalizeFlowExecutionHistory,
   normalizeExecutionConversationPayload,
@@ -128,6 +129,8 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
         return;
       }
       const responsePayload = response?.data ?? response;
+
+      dispatch(setFlowExecutionsRaw(responsePayload));
 
       const nextExecutionHistory = normalizeFlowExecutionHistory(responsePayload);
       setExecutionHistory(nextExecutionHistory);

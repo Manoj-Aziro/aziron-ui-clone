@@ -1235,8 +1235,6 @@ export function AgentChatSidebar({
       resumeAutoScroll();
       actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
       const sendMessageThunk = activeConversationAgent?.isFlow ? sendFlowMessage : sendAgentMessage;
-      console.log('AgentChatSidebar - sending message, flowContext:', flowContext);
-      console.log('AgentChatSidebar - selectedNode:', flowContext?.selectedNode);
       const request = dispatch(
         sendMessageThunk({
           agentId: activeConversationAgent.id,
@@ -1244,7 +1242,9 @@ export function AgentChatSidebar({
           agent: activeConversationAgent,
           conversationId,
           vaultKeys: allVaults.map((v) => v.key),
-          ...(activeConversationAgent?.isFlow && { selectedNode: flowContext?.selectedNode || null }),
+          ...(activeConversationAgent?.isFlow && {
+            selectedNode: flowContext?.selectedNode || null,
+          }),
         })
       );
       activeRequestRef.current = request;
@@ -1609,7 +1609,12 @@ export function AgentChatSidebar({
             onSelectedNodeChange={onSelectedNodeChange}
             {...props}
           >
-            <div className={cn("flex h-full [container-type:size] [container-style:height]", flowContext && "bg-white")}>
+            <div
+              className={cn(
+                'flex h-full [container-type:size] [container-style:height]',
+                flowContext && ''
+              )}
+            >
               <div className={cn(classes.contentWrapper, 'h-[100cqh] flex-1 min-w-0')}>
                 <div ref={chatSectionRef} className={cn(classes.chatSection)}>
                   {/* Messages area — flex-1 takes all remaining vertical space */}
@@ -1627,7 +1632,7 @@ export function AgentChatSidebar({
                         classes.sidebarContent,
                         'w-full transition-all duration-200',
                         isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35',
-                        flowContext && "bg-white"
+                        flowContext && ''
                       )}
                       aria-hidden={isVoiceFocusMode}
                       onScroll={handleMessagesScroll}
@@ -1840,7 +1845,7 @@ export function AgentChatSidebar({
                     <SidebarFooter
                       className={cn(
                         classes.footer,
-                        'flex flex-col relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto border-secondary lg:border-secondary',
+                        'flex flex-col relative bg-background backdrop-blur supports-[backdrop-filter]:bg-background max-w-3xl mx-auto border-secondary lg:border-secondary'
                       )}
                       onDragEnter={handleDragEnter}
                       onDragLeave={handleDragLeave}

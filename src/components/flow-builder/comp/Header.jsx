@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, memo, useRef, useState } from 'react';
 import {
   ChevronDown,
   Globe,
@@ -8,19 +8,18 @@ import {
   PanelRight,
   PanelRightClose,
   Pencil,
-  Timer,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import { FlowSettingsDialog } from './topbar/FlowSettingsDialog';
-import { ForkFlowDialog } from './topbar/ForkFlowDialog';
-import { MoreOptionsMenu } from './topbar/MoreOptionsMenu';
-import { PublishDialogs } from './topbar/PublishDialogs';
-import { SaveSplitButton } from './topbar/SaveSplitButton';
-import { VersionHistoryPanel } from './topbar/VersionHistoryPanel';
+import { FlowSettingsDialog } from './FlowSettingsDialog';
+import { ForkFlowDialog } from './ForkFlowDialog';
+import { MoreOptionsMenu } from './MoreOptionsMenu';
+import { PublishDialogs } from './PublishDialogs';
+import { SaveSplitButton } from './SaveSplitButton';
+import { VersionHistoryPanel } from './VersionHistoryPanel';
 
 const STATUS_BADGE = {
   idle: { label: 'Idle', text: 'var(--muted-foreground)', dot: 'var(--muted-foreground)' },
@@ -30,12 +29,10 @@ const STATUS_BADGE = {
   draft: { label: 'Draft', text: 'rgb(245 158 11)', dot: 'rgb(245 158 11)' },
 };
 
-export default function TopBar({
+function TopBar({
   flow,
   onBack,
   isRunning,
-  runElapsedLabel = null,
-  executionId = null,
   onSaveFlowSettings,
   versionHistory = [],
   onSaveOverwrite,
@@ -77,6 +74,7 @@ export default function TopBar({
   const statusChipRef = useRef(null);
   const [versionPanelPos, setVersionPanelPos] = useState({ top: 0, left: 0 });
   const hasCssFullscreenRef = useRef(false);
+
   const badge = hasUnsavedChanges
     ? STATUS_BADGE.draft
     : (STATUS_BADGE[flow.status] ?? STATUS_BADGE.idle);
@@ -622,3 +620,5 @@ export default function TopBar({
     </>
   );
 }
+
+export default memo(TopBar);

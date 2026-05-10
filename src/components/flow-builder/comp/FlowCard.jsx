@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Clock, GitFork, ListOrdered, Pencil, Trash2, Zap } from 'lucide-react';
 import { IconDotsVertical } from '@tabler/icons-react';
@@ -23,13 +23,13 @@ export function FlowCard({ flow, onOpenFlow, onEditFlow, onForkFlow, onDeleteFlo
 
   // Get current user ID
   const currentUserId = authUser?.id || authUser?.user_id || authUser?.userId || null;
-  
+
   // Check if current user owns this flow
   const isOwner = currentUserId && flow?.user_id && String(currentUserId) === String(flow.user_id);
-  
+
   // Show fork option only if user doesn't own the flow
   const canFork = !isOwner && Boolean(onForkFlow);
-  
+
   // Show edit/delete options only if user owns the flow
   const canEdit = isOwner && Boolean(onEditFlow);
   const canDelete = isOwner && Boolean(onDeleteFlow);
@@ -49,9 +49,7 @@ export function FlowCard({ flow, onOpenFlow, onEditFlow, onForkFlow, onDeleteFlo
   const lastExecutionTime =
     flow?.last_execution?.completed_at || flow?.last_execution?.started_at || flow?.lastRun;
 
-  const now = useMemo(() => Date.now(), []);
-
-  const lastRunLabel = lastExecutionTime ? getTimeAgo(lastExecutionTime, now) : '-';
+  const lastRunLabel = lastExecutionTime ? getTimeAgo(lastExecutionTime) : '-';
 
   const lastExecStatus = flow?.last_execution?.status || '';
 
@@ -216,3 +214,6 @@ export function FlowCard({ flow, onOpenFlow, onEditFlow, onForkFlow, onDeleteFlo
     </Card>
   );
 }
+
+// Memoize to avoid re-renders when parent list re-renders
+export const MemoFlowCard = memo(FlowCard);

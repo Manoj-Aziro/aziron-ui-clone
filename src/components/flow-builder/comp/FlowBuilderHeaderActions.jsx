@@ -1,14 +1,18 @@
 import TopBar from '@/components/flow-builder/comp/Header';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import { selectPageMode, setPageMode } from '@/redux/slices/flowBuilderSlice';
+import { normalizeFlowStatusFromExecution } from '../normalizers';
 
 export function FlowBuilderHeaderActions({
   flowHeaderConfig,
   isBuilderChatSidebarOpen,
   onToggleBuilderSidebar,
-  pageMode = 'view',
-  onSetPageMode,
 }) {
+  const dispatch = useAppDispatch();
+  const pageMode = useAppSelector(selectPageMode);
+
   const flowVersionValue =
     flowHeaderConfig.selectedVersion ?? flowHeaderConfig.flowVersionLabel ?? 'v0.1';
   const versionHistory = Array.isArray(flowHeaderConfig.versions)
@@ -20,11 +24,21 @@ export function FlowBuilderHeaderActions({
         date: version.createdAtLabel,
       }))
     : [];
+  const flowBadgeStatus = (() => {
+    // Normalize the raw Redux status first — terminal states always win over local isExecuting
+    const s = normalizeFlowStatusFromExecution(flowHeaderConfig.flowExecutionStatus);
+    if (s === 'completed') return 'success';
+    if (s === 'failed' || s === 'cancelled') return 'error';
+    // Only use isExecuting for the 'running' badge while no terminal status is known
+    if (flowHeaderConfig.isExecuting) return 'running';
+    return 'idle';
+  })();
+
   return (
     <TopBar
       flow={{
         name: flowHeaderConfig.flowName || 'Untitled Flow',
-        status: flowHeaderConfig.isExecuting ? 'running' : 'idle',
+        status: flowBadgeStatus,
         visibility: 'private',
         version: String(flowVersionValue),
         steps: [{}],
@@ -52,7 +66,7 @@ export function FlowBuilderHeaderActions({
       rightPanelOpen={isBuilderChatSidebarOpen}
       onToggleRightPanel={onToggleBuilderSidebar}
       pageMode={flowHeaderConfig.pageMode || pageMode}
-      onSetPageMode={onSetPageMode}
+      onSetPageMode={(mode) => dispatch(setPageMode(mode))}
       isLoading={flowHeaderConfig.isFlowHydrationLoading}
     />
   );

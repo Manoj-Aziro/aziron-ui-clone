@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { memo, useState, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { Streamdown } from 'streamdown';
 import { Input } from '@/components/ui/input';
@@ -183,7 +183,7 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
   const statusInfo = statusConfig[currentStatus] || statusConfig.idle;
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-white">
+    <div className="flex h-full flex-col overflow-hidden">
       {/* Node Header with Icon, Badge, and Status */}
       <div className="flex items-center gap-3 border-b border-border px-4 py-3">
         <div
@@ -388,6 +388,8 @@ NodeConfigPanel.propTypes = {
   onUpdateNode: PropTypes.func.isRequired,
   onClose: PropTypes.func,
 };
+
+export const MemoNodeConfigPanel = memo(NodeConfigPanel);
 
 
 function IOSection({

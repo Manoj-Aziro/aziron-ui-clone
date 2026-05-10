@@ -6,9 +6,12 @@ import { Button } from '@/components/ui/button';
 import { Sidebar, SidebarHeader } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-
 import { cn } from '@/lib/utils';
-
+import { useAppDispatch, useAppSelector } from '@/hooks/useRedux';
+import {
+  setSelectedNode as setSelectedNodeAction,
+  selectIsFlowHydrationLoading,
+} from '@/redux/slices/flowBuilderSlice';
 import { FlowNodeDetailsSidebar } from './flow-builder/comp/FlowBuilderPanels';
 import FlowOverview from './flow-builder/comp/FlowOverview';
 
@@ -43,6 +46,8 @@ export function SidebarRight({
 
   const ToggleIcon = isExpanded ? Minimize2 : Maximize2;
 
+  const dispatch = useAppDispatch();
+  const isFlowHydrationLoading = useAppSelector(selectIsFlowHydrationLoading);
   const [internalTab, setInternalTab] = useState(activeTab ?? 'node');
 
   // Sync tab to 'node' when a node is selected
@@ -134,53 +139,51 @@ export function SidebarRight({
           className="flex h-full flex-col overflow-hidden"
         >
           {/* Tabs header */}
-          <div className="flex-shrink-0 bg-white pt-1">
-
-              <TabsList variant="line" className="w-full">
-                {/* Node / Overview */}
-                <TabsTrigger
-                  value="node"
-                  className="flex-1 justify-center rounded-none border-b-4 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
-                >
-                  {selectedNode ? (
-                    <>
-                      <Hammer size={16} />
-                      <span className="ml-2">Configuration</span>
-                    </>
-                  ) : (
-                    <>
-                      <Activity size={16} />
-                      <span className="ml-2">Overview</span>
-                    </>
-                  )}
-                </TabsTrigger>
-
-                {/* Chat */}
-                <TabsTrigger
-                  value="chat"
-                  className="flex-1 justify-center rounded-none border-b-4 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
-                >
-                  <Sparkles size={16} />
-                  <span className="ml-2">Chat</span>
-                </TabsTrigger>
-
-                {/* Execute */}
-                {showExecuteTab && (
-                  <TabsTrigger
-                    value="execute"
-                    className="flex-1 justify-center rounded-none border-b-4 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
-                  >
+          <div className="flex-shrink-0 pt-1">
+            <TabsList variant="line" className="w-full">
+              {/* Node / Overview */}
+              <TabsTrigger
+                value="node"
+                className="flex-1 justify-center rounded-none border-b-4 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
+              >
+                {selectedNode ? (
+                  <>
+                    <Hammer size={16} />
+                    <span className="ml-2">Configuration</span>
+                  </>
+                ) : (
+                  <>
                     <Activity size={16} />
-                    <span className="ml-2">{executeTabLabel}</span>
-                  </TabsTrigger>
+                    <span className="ml-2">Overview</span>
+                  </>
                 )}
-              </TabsList>
-            
+              </TabsTrigger>
+
+              {/* Chat */}
+              <TabsTrigger
+                value="chat"
+                className="flex-1 justify-center rounded-none border-b-4 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
+              >
+                <Sparkles size={16} />
+                <span className="ml-2">Chat</span>
+              </TabsTrigger>
+
+              {/* Execute */}
+              {showExecuteTab && (
+                <TabsTrigger
+                  value="execute"
+                  className="flex-1 justify-center rounded-none border-b-4 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
+                >
+                  <Activity size={16} />
+                  <span className="ml-2">{executeTabLabel}</span>
+                </TabsTrigger>
+              )}
+            </TabsList>
           </div>
 
           {/* Tab content */}
-          <div className="flex-1 overflow-auto bg-white">
-            {props.flowContext?.isFlowHydrationLoading && resolvedActiveTab === 'node' ? (
+          <div className="flex-1 overflow-auto">
+            {isFlowHydrationLoading && resolvedActiveTab === 'node' ? (
               <div className="space-y-4 p-4">
                 <Skeleton className="h-8 w-3/4 bg-secondary" />
                 <Skeleton className="h-20 w-full bg-secondary" />
@@ -193,14 +196,14 @@ export function SidebarRight({
                 <FlowNodeDetailsSidebar
                   selectedNode={selectedNode}
                   currentExecutingNode={currentExecutingNode}
-                  onClose={() => props.onSelectedNodeChange?.(null)}
+                  onClose={() => {
+                    dispatch(setSelectedNodeAction(null));
+                    props.onSelectedNodeChange?.(null);
+                  }}
                   onUpdateNode={handleUpdateNode}
                 />
               ) : (
-                <FlowOverview
-                  flow={props.flowContext?.flow}
-                  isLoading={props.flowContext?.isFlowHydrationLoading}
-                />
+                <FlowOverview />
               )
             ) : (
               children

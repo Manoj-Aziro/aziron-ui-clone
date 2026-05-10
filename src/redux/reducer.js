@@ -18,6 +18,7 @@ import creditNoteReducer from './slices/creditNoteSlice';
 import reportReducer from './slices/reportSlice';
 import createAgentReducer from './slices/createAgentSlice';
 import notificationReducer from './slices/notificationSlice';
+import flowBuilderReducer from './slices/flowBuilderSlice';
 
 const rootReducer = combineReducers({
   auth: authReducer,
@@ -37,6 +38,7 @@ const rootReducer = combineReducers({
   report: reportReducer,
   createAgent: createAgentReducer,
   notifications: notificationReducer,
+  flowBuilder: flowBuilderReducer,
 });
 
 export default rootReducer;

@@ -1,94 +1,26 @@
-import React, { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
-  ArrowLeft,
   Play,
-  Save,
-  MoreHorizontal,
   ChevronDown,
-  ChevronRight,
-  ChevronLeft,
-  ZoomIn,
-  ZoomOut,
-  Crosshair,
-  CheckCircle2,
   AlertCircle,
   Clock,
-  Circle,
-  Bot,
-  Database,
-  Mail,
-  Webhook,
-  FileText,
-  Globe,
-  Zap,
-  GitBranch,
-  Terminal,
-  History,
-  X,
-  Plus,
-  Search,
-  Layers,
-  Settings2,
   Info,
   Activity,
-  Cpu,
-  RefreshCw,
-  MousePointer,
-  GitMerge,
-  Trash2,
-  Send,
-  Sparkles,
-  RotateCcw,
   ChevronUp,
-  ListChecks,
-  Braces,
-  ScrollText,
-  Hammer,
-  Gauge,
-  Copy,
-  Download,
-  Share2,
-  Settings,
-  Clock as ClockIcon,
-  Pencil,
-  Eye,
-  Users,
-  Loader2,
-  PanelRight,
-  PanelRightClose,
-  Maximize2,
-  Minimize2,
-  Filter,
-  Plug,
-  Bell,
-  UserCheck,
-  Shield,
-  Wrench,
-  Brain,
-  MessageCircle,
-  Upload,
-  HardDrive,
-  Building2,
-  SplitSquareHorizontal,
-  Code2,
-  Network,
-  Shuffle,
   Timer,
-  Variable,
   BarChart3,
-  ImageIcon,
-  Microscope,
-  FolderInput,
-  Archive,
-  Boxes,
-  BotMessageSquare,
-  GripVertical,
-  GitFork,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useAppSelector } from '@/hooks/useRedux';
+import {
+  selectFlowOverview,
+  selectIsFlowHydrationLoading,
+  selectFlowExecutionsRaw,
+} from '@/redux/slices/flowBuilderSlice';
 import { getTimeAgo } from '../utils';
+import { buildFlowOverflowMetrics } from '../flowMetrics';
 
 /* -------------------------------------------------------------------------- */
 /* Sparkline                                                                  */
@@ -146,59 +78,27 @@ function Sparkline({ data, color = '#6366f1', height = 28, width = 64 }) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Mock Icons Map                                                             */
-/* -------------------------------------------------------------------------- */
-
-const ICON_MAP = {
-  Bot,
-  Database,
-  Mail,
-  Webhook,
-  FileText,
-  Globe,
-  Zap,
-  GitBranch,
-  GitMerge,
-  Terminal,
-  Cpu,
-  Filter,
-  Code2,
-  Network,
-  Braces,
-  Bell,
-  UserCheck,
-  Shield,
-  Wrench,
-  Brain,
-  MessageCircle,
-  Upload,
-  HardDrive,
-  Building2,
-  SplitSquareHorizontal,
-  Shuffle,
-  Timer,
-  Variable,
-  BarChart3,
-  ImageIcon,
-  Microscope,
-  FolderInput,
-  Archive,
-  Boxes,
-  BotMessageSquare,
-  Plug,
-  Layers,
-};
-
-/* -------------------------------------------------------------------------- */
 /* FlowOverview                                                               */
 /* -------------------------------------------------------------------------- */
 
-export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isLoading = false }) {
+export default function FlowOverview({ onRunFlow }) {
+  const [metaOpen, setMetaOpen] = useState(false);
+
+  const flow = useAppSelector(selectFlowOverview);
+  const isLoading = useAppSelector(selectIsFlowHydrationLoading);
+  const flowExecutionsRaw = useAppSelector(selectFlowExecutionsRaw); // eslint-disable-line no-unused-vars
+
+  const {
+    metrics: { avgRunsPerDay, latency, successRate, successRateWindow },
+    sparklines,
+  } = buildFlowOverflowMetrics(flowExecutionsRaw?.executions || []);
+  // Raw API response from getFlowExecutions — use this to derive metrics (latency, success rate, etc.)
+
   // Loading skeleton state
   if (isLoading) {
     return (
-      <div className="flex h-full flex-col overflow-y-auto border border-slate-200 bg-white">
-        <div className="divide-y divide-slate-100">
+      <div className="flex h-full flex-col overflow-y-auto border border-border">
+        <div className="divide-y divide-border">
           {/* Status skeleton */}
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2">
@@ -247,21 +147,6 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
     );
   }
 
-  const [metaOpen, setMetaOpen] = useState(false);
-  const now = useMemo(() => Date.now(), []);
-
-  const seed = 1;
-  const successRate = flow?.success ?? 95;
-
-  const avgPerDay = Math.max(1, Math.round((flow?.runs ?? 0) / 30));
-
-  const p50ms = 800 + (seed % 7) * 200;
-  const p95ms = 1800 + (seed % 5) * 400;
-
-  const fmtMs = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`);
-
-  const successSpark = generateSparkline(1, 14, successRate, 4);
-  const runsSpark = generateSparkline(1 + 100, 14, avgPerDay, Math.max(3, avgPerDay * 0.4));
   const successLabel =
     successRate >= 95 ? '↑ Healthy' : successRate >= 80 ? '↓ Below target' : '↓ Needs attention';
   const STATUS_CFG = {
@@ -308,15 +193,6 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
   const stepBarColor = (h) =>
     h >= 95 ? 'bg-success' : h >= 80 ? 'bg-success/60' : h >= 60 ? 'bg-warning' : 'bg-destructive';
 
-  const errorBreakdown =
-    flow.status === 'error'
-      ? [
-          { label: 'Timeout', pct: 58 },
-          { label: 'Validation', pct: 29 },
-          { label: 'Auth', pct: 13 },
-        ]
-      : [];
-
   // Insight strip — one contextual callout based on status
   const insight = (() => {
     if (flow.status === 'error')
@@ -351,9 +227,9 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
   })();
 
   const insightCls = {
-    error: 'border-destructive/25 bg-destructive/10 text-destructive',
-    warning: 'border-warning/25 bg-warning/10 text-warning',
-    info: 'border-primary/25 bg-primary/10 text-primary',
+    error: 'border-destructive bg-destructive text-destructive',
+    warning: 'border-warning bg-warning/10 text-warning',
+    info: 'border-primary bg-primary/10 text-primary',
   }[insight.type];
 
   const InsightIcon = insight.icon;
@@ -366,8 +242,8 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
 
   if (isVirgin) {
     return (
-      <div className="flex h-full flex-col overflow-y-auto border border-slate-200 bg-white">
-        <div className="divide-y divide-slate-100">
+      <div className="flex h-full flex-col overflow-y-auto border border-slate-200">
+        <div className="divide-y divide-border">
           {/* Status */}
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2">
@@ -377,7 +253,7 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
             </div>
 
             <div className="flex items-center gap-1 text-[10px] text-slate-400">
-              <span>{flow?.version || 'v1.0'}</span>
+              <span>{flow?.version ? `v${flow?.version}` : 'v1'}</span>
               <span>·</span>
               <span className="capitalize">{flow?.visibility || 'private'}</span>
             </div>
@@ -385,7 +261,7 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
 
           {/* Empty Metrics */}
           <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-border">
               <BarChart3 size={20} className="text-slate-400" />
             </div>
 
@@ -413,8 +289,6 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
               </p>
             )}
           </div>
-
-
 
           {/* ── Step health heatmap ── */}
           {stepHealth.length > 0 && (
@@ -460,7 +334,7 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
           {/* Details */}
           <button
             onClick={() => setMetaOpen((prev) => !prev)}
-            className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-slate-50"
+            className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-muted-foreground"
           >
             <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
               Details
@@ -482,7 +356,7 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
                 ['Created', flow?.createdAt || new Date().toLocaleDateString()],
                 ['Steps', flow?.steps?.length ?? 0],
               ].map(([label, value]) => (
-                <div key={label} className="border-b border-slate-100 py-2 last:border-none">
+                <div key={label} className="border-b border-border py-2 last:border-none">
                   <dt className="text-[10px] text-slate-400">{label}</dt>
 
                   <dd className="text-xs font-medium text-slate-800">{value}</dd>
@@ -500,9 +374,9 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
   /* ---------------------------------------------------------------------- */
 
   return (
-    <div className="overflow-y-auto bg-white h-[100%]">
+    <div className="overflow-y-auto h-[100%]">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+      <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2">
           <span className={cn('h-2 w-2 rounded-full', cfg.dot)} />
 
@@ -522,26 +396,26 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
         </div>
 
         <div className="flex gap-2 text-slate-400 text-xs">
-          <div className="self-center">{flow?.version ? `v${flow?.version}` : ''}</div>
+          <div className="self-center">{flow?.version ? `v${flow?.version}` : 'v1'}</div>
           <span>·</span>
           <span className="capitalize">{flow?.visibility || 'private'}</span>
         </div>
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 divide-x divide-slate-100 border-b border-slate-100">
+      <div className="grid grid-cols-2 divide-x divide-border border-b border-border">
         {/* Success */}
         <div className="p-4">
           <div className="flex items-center justify-between">
             <span className="text-[10px] uppercase tracking-wide text-slate-400">Success Rate</span>
 
-            <span className="text-[10px] text-slate-400">7d</span>
+            <span className="text-[10px] text-slate-400">{successRateWindow}</span>
           </div>
 
           <div className="mt-3 flex items-end justify-between">
             <span className="text-2xl font-bold text-green-500">{successRate}%</span>
 
-            <Sparkline data={successSpark} color="#22c55e" />
+            <Sparkline data={sparklines?.successRate} color="#22c55e" />
           </div>
           <span className="text-xs text-muted-foreground">{successLabel}</span>
         </div>
@@ -551,22 +425,22 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
           <div className="flex items-center justify-between">
             <span className="text-[10px] uppercase tracking-wide text-slate-400">Total Runs</span>
 
-            <span className="text-[10px] text-slate-400">all</span>
+            <span className="text-[10px] text-muted-foreground">all</span>
           </div>
 
           <div className="mt-3 flex items-end justify-between">
-            <span className="text-2xl font-bold text-slate-900">
+            <span className="text-2xl font-bold text-foreground">
               {(flow?.runs ?? 0).toLocaleString()}
             </span>
 
-            <Sparkline data={runsSpark} color="#6366f1" />
+            <Sparkline data={sparklines?.totalRuns} color="#6366f1" />
           </div>
-          <span className="text-[10px] text-muted-foreground">~{avgPerDay}/day avg</span>
+          <span className="text-[10px] text-muted-foreground">~{avgRunsPerDay}/day avg</span>
         </div>
       </div>
 
       {/* Latency */}
-      <div className="border-b border-slate-100 px-4 py-4">
+      <div className="border-b border-border px-4 py-4">
         <div className="mb-2 flex items-center gap-2">
           <Timer size={14} className="text-slate-400" />
 
@@ -575,13 +449,13 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
 
         <div className="flex gap-6">
           <div className="flex gap-1">
-            <div className="text-sm font-bold text-slate-900">{fmtMs(p50ms)}</div>
+            <div className="text-sm font-bold text-slate-900">{latency?.p50 || '-'}</div>
 
             <div className="text-xs text-slate-400 self-center">p50</div>
           </div>
 
           <div className="flex gap-1">
-            <div className="text-sm font-bold text-slate-600">{fmtMs(p95ms)}</div>
+            <div className="text-sm font-bold text-slate-600">{latency?.p95 || '-'}</div>
 
             <div className="text-xs text-slate-400 self-center">p95</div>
           </div>
@@ -590,7 +464,7 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
 
       {/* ── Step health heatmap ── */}
       {stepHealth.length > 0 && (
-        <div className="flex flex-col gap-2 border-b border-slate-100 px-4 py-3">
+        <div className="flex flex-col gap-2 border-b border-border px-4 py-3">
           <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
             Step Health
           </span>
@@ -632,7 +506,7 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
       {/* Details */}
       <button
         onClick={() => setMetaOpen((prev) => !prev)}
-        className="flex w-full items-center justify-between border-t border-slate-100 px-4 py-3 text-left hover:bg-slate-50"
+        className="flex w-full items-center justify-between border-t px-4 py-3 text-left"
       >
         <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
           Details
@@ -673,24 +547,13 @@ export default function FlowOverview({ flow, executeOnly = false, onRunFlow, isL
             <div>
               <p className="text-xs text-slate-400">Last Run</p>
 
-              <p className="text-xs font-medium">{getTimeAgo(flow?.lastRun, now) || 'Never'}</p>
+              <p className="text-xs font-medium">{getTimeAgo(flow?.lastRun) || 'Never'}</p>
             </div>
           </div>
         </div>
       )}
     </div>
   );
-}
-
-function generateSparkline(seed, length, base, spread) {
-  const data = [];
-  let val = base;
-  for (let i = 0; i < length; i++) {
-    const r = seededRand(seed, i);
-    val = Math.max(base - spread, Math.min(base + spread, val + (r - 0.5) * spread * 0.7));
-    data.push(Math.round(val));
-  }
-  return data;
 }
 
 function seededRand(seed, i) {

@@ -1,5 +1,7 @@
 import { cn } from '@/lib/utils';
 import { PanelLeft, PanelRight, PanelTop, PanelBottom, PictureInPicture2 } from 'lucide-react';
+import { useAppSelector, useAppDispatch } from '@/hooks/useRedux';
+import { selectPanelDock, setPanelDock } from '@/redux/slices/flowBuilderSlice';
 
 /* -------------------------------------------------------------------------- */
 /* Dock Options                                                               */
@@ -37,9 +39,16 @@ const DOCK_OPTIONS = [
 /* PanelDockSelector                                                          */
 /* -------------------------------------------------------------------------- */
 
-export default function PanelDockSelector({ panelDock = 'right', onChangePanelDock }) {
+export default function PanelDockSelector() {
+  const panelDock = useAppSelector(selectPanelDock);
+  const dispatch = useAppDispatch();
+
+  const handleChange = (id) => {
+    dispatch(setPanelDock(id));
+  };
+
   return (
-    <div className="flex items-center justify-between border-t border-slate-200 px-3 py-2">
+    <div className="flex items-center justify-between border-t border-border px-3 py-2">
       <span className="select-none text-[10px] font-medium uppercase tracking-wide text-slate-400">
         Panel position
       </span>
@@ -54,7 +63,7 @@ export default function PanelDockSelector({ panelDock = 'right', onChangePanelDo
               type="button"
               aria-label={label}
               title={label}
-              onClick={() => onChangePanelDock(id)}
+              onClick={() => handleChange(id)}
               className={cn(
                 'flex h-7 w-7 items-center justify-center rounded-md transition-all',
                 active

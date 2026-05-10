@@ -1090,14 +1090,9 @@ function getIconForNodeType(nodeType) {
  * @returns {Object} The default flow {nodes, edges, name, description, version}
  */
 export function createDefaultFlow() {
-  // Start with a simple single input node
-  const nodes = [buildNode('input', { x: 400, y: 300 }, { id: 'node-input-1' })];
-
-  const edges = [];
-
   return {
-    nodes,
-    edges,
+    nodes: [],
+    edges: [],
     name: 'New Flow',
     description: 'Start building your flow',
     version: '1.0.0',
@@ -1905,8 +1900,9 @@ export const formatDurationLabel = (durationMs) => {
   return `${minutes}m ${seconds}s`;
 };
 
-export const getTimeAgo = (date, now) => {
-  const seconds = Math.floor((now - new Date(date).getTime()) / 1000);
+export const getTimeAgo = (date) => {
+  const diff = new Date() - new Date(date);
+  const seconds = Math.floor(diff / 1000);
 
   if (seconds < 60) {
     return `${seconds}s ago`;

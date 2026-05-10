@@ -1,245 +1,188 @@
-import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+/**
+ * FlowBuilder
+ *
+ * The core canvas component for building and editing flows.
+ *
+ * Composition pattern — all logic lives in focused hooks:
+ *   useFlowGraphState       → nodes, edges, metadata, hydration
+ *   useFlowCanvasHandlers   → interaction callbacks (drop, connect, CRUD)
+ *   useFlowVersions         → version dropdown
+ *   useFlowExecutionHistory → run history & conversation
+ *   useFlowNodeSync         → sync running-node status onto canvas nodes
+ *   useFlowSubmit           → save / commit-version handlers
+ *   useFlowExecutionController → trigger / stop execution
+ *   useFlowExecutionStrip   → running-node name + live timers
+ *   useFlowViewportLayout   → fit-view & wide-flow wrap
+ *   useExecutionAutoCenter  → auto-pan to executing node
+ *   useDecoratedGraph       → add UI decorations to nodes/edges
+ *   useFlowReduxSync        → dual-write local state → Redux store
+ *   useFlowHeaderConfig     → populate the parent header bar
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
   BackgroundVariant,
-  Controls,
+  ConnectionMode,
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
-  addEdge,
-  ConnectionMode,
-  useEdgesState,
-  useNodesState,
 } from '@xyflow/react';
-import { History } from 'lucide-react';
 import '@xyflow/react/dist/style.css';
-import { toast } from 'sonner';
 import { useTheme } from 'next-themes';
 
-import { createFlow } from '@/services/apiService';
 import { LoadingScreen } from '@/components/LoadingScreen';
-import { useAppSelector } from '@/hooks/useRedux';
-import { useAgents } from '@/hooks/useAgents';
-import { useDiscoveryTools } from '@/hooks/useDiscoveryTools';
-import { useVaults } from '@/hooks/useVaults';
-import { useKnowledgeHub } from '@/hooks/useKnowledgeHub';
-import { FlowExecutionSidebar } from './FlowBuilderPanels';
+import { cn } from '@/lib/utils';
+import { useAppSelector, useAppDispatch } from '@/hooks/useRedux';
 import {
-  generateId,
-  buildNode,
-  validateConnection,
-  createDefaultFlow,
-  convertBackendFlowToReactFlow,
-  unwrapFlowResponse,
-  buildBackendFlowPayload,
-  defaultEdgeOptions,
-} from '../utils';
-import { nodeTypes, edgeTypes } from './FlowNodes';
+  selectPageMode,
+  setFlowOverview,
+  setBuilderSidebarTab,
+} from '@/redux/slices/flowBuilderSlice';
+import { getAgentAvatar } from '@/utils/agent-assets';
+import { buildNode, buildNodeDataFromSelection, defaultEdgeOptions } from '../utils';
+import { FLOW_INITIAL_FIT_MIN_ZOOM, FLOW_MIN_ZOOM, SNAP_GRID } from '../constants';
 import {
-  useFlowViewportLayout,
-  useFlowVersions,
-  useFlowExecutionHistory,
-  useFlowNodeSync,
-  useFlowHydration,
+  useDecoratedGraph,
   useExecutionAutoCenter,
   useFlowExecutionController,
-  useDecoratedGraph,
-  useFlowNodeInsertion,
+  useFlowExecutionHistory,
   useFlowHeaderConfig,
+  useFlowNodeSync,
+  useFlowVersions,
+  useFlowViewportLayout,
+  useFlowCanvasHandlers,
+  useFlowExecutionStrip,
+  useFlowGraphState,
+  useFlowReduxSync,
+  useFlowSubmit,
 } from '../hooks';
-
-import '../flow-builder.css';
-import { DEFAULT_FLOW, FLOW_INITIAL_FIT_MIN_ZOOM, FLOW_MIN_ZOOM, SNAP_GRID } from '../constants';
-import { cn } from '@/lib/utils';
-import { FlowExecutionDock } from './FlowExecutionDock';
+import { nodeTypes, edgeTypes } from './FlowNodes';
 import { AddNodePicker } from './AddNodePicker';
 import { CustomFlowControls } from './CustomFlowControls';
+import { FlowExecutionDock } from './FlowExecutionDock';
+import { FlowExecutionSidebar } from './FlowBuilderPanels';
 
+import '../flow-builder.css';
+import { Plus } from 'lucide-react';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Inner canvas (wrapped in ReactFlowProvider below)
+// ─────────────────────────────────────────────────────────────────────────────
 function FlowBuilderCanvas({
   flowId,
   initialNodes,
   initialEdges,
   initialFlowData,
+  isCreatePage,
+  onOpenAIChat,
   onSubmit,
   onExecute,
   onSelectedVersionChange,
   onHeaderConfigChange,
-  onSelectedNodeChange,
   onFlowContextChange,
-  pageMode = 'view',
-  onPageModeChange,
 }) {
-  // Debug refs to avoid stale closure
-  const debugNodesRef = useRef([]);
-  const debugStepRef = useRef(0);
-  const [reactFlowInstance, setReactFlowInstance] = useState(null);
   const { resolvedTheme, theme } = useTheme();
-  const isDarkFlowTheme = useMemo(
-    () => String(resolvedTheme || theme || '').includes('dark'),
-    [resolvedTheme, theme]
-  );
-  // Debug mode state
-  const [isDebugMode, setIsDebugMode] = useState(false);
-  const [isFlowHydrationLoading, setIsFlowHydrationLoading] = useState(Boolean(flowId));
-  const [hasHydrated, setHasHydrated] = useState(false);
-  const [selectedNode, setSelectedNode] = useState(null);
+  const isDarkFlowTheme = String(resolvedTheme || theme || '').includes('dark');
 
-  // Use custom hooks for data fetching
-  const { agents, isLoading: isLoadingAgents, error: agentError } = useAgents();
-  const { toolCategories, isLoading: isLoadingTools, error: toolError } = useDiscoveryTools();
-  const { vaults, isLoading: isLoadingVaults, error: vaultError } = useVaults();
+  const dispatch = useAppDispatch();
+  // Read pageMode from Redux — written by useFlowReduxSync, setPageMode dispatched by useFlowSubmit
+  const pageMode = useAppSelector(selectPageMode);
+
+  // ── Core graph state ─────────────────────────────────────────────────────
   const {
-    knowledgeHub,
-    isLoading: isLoadingKnowledgeHub,
-    error: knowledgeHubError,
-  } = useKnowledgeHub();
+    nodes,
+    setNodes,
+    onNodesChange,
+    edges,
+    setEdges,
+    onEdgesChange,
+    selectedNode,
+    setSelectedNode,
+    clearSelectedNode,
+    flowMetadata,
+    setFlowMetadata,
+    hasUnsavedChanges,
+    setHasUnsavedChanges,
+    isFlowHydrationLoading,
+    selectedVersion,
+    setSelectedVersion,
+    loadedFlowRawRef,
+    hasAppliedInitialFitRef,
+    hasAppliedWideFlowWrapRef,
+    baselineFlowStateRef,
+    hydrateFlowData,
+    flowExecution,
+  } = useFlowGraphState({ flowId, initialNodes, initialEdges, initialFlowData });
 
-  // Accumulate executed node responses for sidebar
+  // ── Canvas interaction handlers ───────────────────────────────────────────
+  const {
+    reactFlowInstance,
+    handleInit,
+    onConnect,
+    handleDrop,
+    handleDragOver,
+    handleDeleteNode,
+    handleCopyNode,
+    handlePlayNode,
+    handleUpdateNode,
+    addNodeEdge,
+    addBranchMode,
+    handleAddBranchLeft,
+    handleAddBranchRight,
+    handleOpenAddNodeModal,
+    handleAddBranchSelection,
+    handleAddNodeSelection,
+    handleCloseNodeDialog,
+  } = useFlowCanvasHandlers({
+    nodes,
+    edges,
+    setNodes,
+    setEdges,
+    pageMode,
+    setSelectedNode,
+    clearSelectedNode,
+  });
+
+  // ── Execution sidebar state ───────────────────────────────────────────────
   const [executedNodes, setExecutedNodes] = useState([]);
   const executedSidebarRef = useRef(null);
   const [isExecutingSidebarOpen, setIsExecutingSidebarOpen] = useState(false);
   const [isExecutionHistoryOpen, setIsExecutionHistoryOpen] = useState(false);
   const [executionDockView, setExecutionDockView] = useState('logs');
 
-  const [flowMetadata, setFlowMetadata] = useState({
-    name: DEFAULT_FLOW.name || 'Untitled Flow',
-    description: DEFAULT_FLOW.description || '',
-    version: DEFAULT_FLOW.version || '1.0.0',
-  });
+  // ── First-node picker (empty canvas state) ───────────────────────────────
+  const [isFirstNodePickerOpen, setIsFirstNodePickerOpen] = useState(false);
 
-  // selectedVersion lives here so hydrateFlowData can set it directly
-  const [selectedVersion, setSelectedVersion] = useState(null);
+  const handleAddFirstNode = useCallback(
+    (type, itemData) => {
+      const resolvedItemData =
+        type === 'agent' && itemData && !itemData.agentAvatar
+          ? { ...itemData, agentAvatar: getAgentAvatar(itemData) }
+          : itemData;
+      const { nodeType, nodeData } = buildNodeDataFromSelection(type, resolvedItemData);
+      const position = reactFlowInstance
+        ? reactFlowInstance.screenToFlowPosition({
+            x: window.innerWidth / 2,
+            y: window.innerHeight / 2,
+          })
+        : { x: 400, y: 300 };
+      const newNode = buildNode(nodeType, position, { data: nodeData });
+      setNodes((nds) => nds.concat(newNode));
+      setIsFirstNodePickerOpen(false);
+      window.requestAnimationFrame(() =>
+        reactFlowInstance?.fitView?.({ padding: 0.3, includeHiddenNodes: true })
+      );
+    },
+    [reactFlowInstance, setNodes]
+  );
 
-  const loadedFlowRawRef = useRef(null);
+  // ── Viewport refs ─────────────────────────────────────────────────────────
   const lastCenteredNodeIdRef = useRef(null);
   const autoCenterTimeoutRef = useRef(null);
-  const hasAppliedInitialFitRef = useRef(false);
-  const hasAppliedWideFlowWrapRef = useRef(false);
   const canvasViewportRef = useRef(null);
 
-  const flowExecution = useAppSelector((state) => {
-    if (!flowId) {
-      return null;
-    }
-    return state.flowChat?.chats?.[String(flowId)]?.flowExecution || null;
-  });
-
-  // Use createDefaultFlow utility for initial nodes and edges
-  const initialFlow = useMemo(() => {
-    if (initialNodes && initialNodes.length > 0) {
-      return { nodes: initialNodes, edges: initialEdges || [] };
-    }
-    return createDefaultFlow();
-  }, [initialNodes, initialEdges]);
-
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialFlow.nodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(initialFlow.edges);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(!flowId); // True for new flows
-  const baselineFlowStateRef = useRef(null);
-
-  const normalizedPreloadedFlowData = useMemo(
-    () => unwrapFlowResponse(initialFlowData),
-    [initialFlowData]
-  );
-  const hasPreloadedFlowData = useMemo(() => {
-    if (
-      !flowId ||
-      !normalizedPreloadedFlowData ||
-      !Array.isArray(normalizedPreloadedFlowData.nodes)
-    ) {
-      return false;
-    }
-
-    if (normalizedPreloadedFlowData.nodes.length === 0) {
-      return false;
-    }
-
-    if (!normalizedPreloadedFlowData.id) {
-      return true;
-    }
-
-    return String(normalizedPreloadedFlowData.id) === String(flowId);
-  }, [flowId, normalizedPreloadedFlowData]);
-
-  const shouldUseLocalStorage = !flowId && !(initialNodes && initialNodes.length > 0);
-
-  const hydrateFlowData = useCallback(
-    (flowPayload, { selectedVersionOverride = undefined, updateRawSnapshot = true } = {}) => {
-      const flowData = unwrapFlowResponse(flowPayload);
-      if (!flowData || typeof flowData !== 'object') {
-        return false;
-      }
-
-      try {
-        const convertedFlow = convertBackendFlowToReactFlow(flowData);
-        if (updateRawSnapshot) {
-          loadedFlowRawRef.current = flowData;
-        }
-        hasAppliedInitialFitRef.current = false;
-        setNodes(Array.isArray(convertedFlow.nodes) ? convertedFlow.nodes : []);
-        setEdges(Array.isArray(convertedFlow.edges) ? convertedFlow.edges : []);
-        setFlowMetadata({
-          name: convertedFlow.name || flowData.name || 'Untitled Flow',
-          description: convertedFlow.description || flowData.description || '',
-        });
-        setHasUnsavedChanges(false);
-        
-        // Store baseline for comparison after state updates
-        setTimeout(() => {
-          baselineFlowStateRef.current = JSON.stringify(
-            buildBackendFlowPayload({
-              nodes: Array.isArray(convertedFlow.nodes) ? convertedFlow.nodes : [],
-              edges: Array.isArray(convertedFlow.edges) ? convertedFlow.edges : [],
-              flowMetadata: {
-                name: convertedFlow.name || flowData.name || 'Untitled Flow',
-                description: convertedFlow.description || flowData.description || '',
-              },
-              sourceFlow: loadedFlowRawRef.current,
-            })
-          );
-        }, 0);
-        
-        const effectiveVersion = selectedVersionOverride;
-
-        if (
-          effectiveVersion !== null &&
-          effectiveVersion !== undefined &&
-          `${effectiveVersion}`.trim()
-        ) {
-          setSelectedVersion(String(effectiveVersion));
-          toast.success('Flow restored successfully');
-        }
-
-        return true;
-      } catch (conversionError) {
-        console.error('Flow conversion error:', conversionError);
-        toast.error('Failed to convert flow format');
-        return false;
-      }
-    },
-    [setEdges, setNodes]
-  );
-
-  useFlowHydration({
-    flowId,
-    hasPreloadedFlowData,
-    normalizedPreloadedFlowData,
-    hydrateFlowData,
-    setIsFlowHydrationLoading,
-    setSelectedVersion,
-    loadedFlowRawRef,
-    shouldUseLocalStorage,
-    hasHydrated,
-    setHasHydrated,
-    setNodes,
-    setEdges,
-    nodes,
-    edges,
-  });
-
-  const shouldShowEditLoader = Boolean(flowId) && isFlowHydrationLoading;
-
-  // Version management hook
+  // ── Version management ────────────────────────────────────────────────────
   const { availableVersions, isVersionLoading, handleVersionChange, refreshVersions } =
     useFlowVersions({
       flowId,
@@ -250,7 +193,7 @@ function FlowBuilderCanvas({
       onSelectedVersionChange,
     });
 
-  // Execution history + conversation hook
+  // ── Execution history ─────────────────────────────────────────────────────
   const {
     executionHistory,
     isExecutionHistoryLoading,
@@ -261,345 +204,26 @@ function FlowBuilderCanvas({
     handleExecutionSelect,
   } = useFlowExecutionHistory({ flowId, nodes, flowExecution });
 
-  // Node status sync hook
+  // ── Node execution sync ───────────────────────────────────────────────────
   const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
     useFlowNodeSync({ flowExecution, setNodes, setSelectedNode });
 
-  useEffect(() => {
-    if (typeof onSelectedNodeChange === 'function') {
-      onSelectedNodeChange(selectedNode);
-    }
-  }, [onSelectedNodeChange, selectedNode]);
-
-  // Track changes to mark flow as dirty
-  useEffect(() => {
-    // Don't run change detection if no baseline established yet
-    if (!baselineFlowStateRef.current || isFlowHydrationLoading) {
-      return;
-    }
-
-    const hasChanges = (() => {
-      try {
-        const currentFlow = buildBackendFlowPayload({
-          nodes,
-          edges,
-          flowMetadata,
-          sourceFlow: loadedFlowRawRef.current,
-        });
-
-        const currentStr = JSON.stringify(currentFlow);
-        const baselineStr = baselineFlowStateRef.current;
-        
-        return currentStr !== baselineStr;
-      } catch (error) {
-        console.warn('Error comparing flows:', error);
-        return false;
-      }
-    })();
-
-    setHasUnsavedChanges(hasChanges);
-  }, [nodes, edges, flowMetadata, isFlowHydrationLoading]);
-
-  const flowVersionLabel = useMemo(() => {
-    if (!flowId) {
-      return 'v1';
-    }
-
-    const selectedVersionOption = availableVersions.find(
-      (versionOption) => versionOption.value === String(selectedVersion)
-    );
-    if (selectedVersionOption?.label) {
-      return selectedVersionOption.label;
-    }
-
-    return selectedVersion ? `v${selectedVersion}` : '1.0.0';
-  }, [availableVersions, flowId, selectedVersion]);
-
-  // Step-by-step debug execution handler
-  const handleDebugStep = useCallback(async () => {
-    const nodesToRun = debugNodesRef.current;
-    const stepIdx = debugStepRef.current;
-    if (
-      !isDebugMode ||
-      !Array.isArray(nodesToRun) ||
-      nodesToRun.length === 0 ||
-      stepIdx >= nodesToRun.length
-    ) {
-      setIsDebugMode(false);
-      setCurrentExecutingNode(null);
-      debugNodesRef.current = [];
-      debugStepRef.current = 0;
-      toast.success('Debug completed');
-      return;
-    }
-
-    const node = nodesToRun[stepIdx];
-
-    setNodes((nds) =>
-      nds.map((n) => (n.id === node.id ? { ...n, data: { ...n.data, status: 'Executing' } } : n))
-    );
-    setCurrentExecutingNode(node);
-    setSelectedNode((prev) => {
-      if (prev?.id === node.id) {
-        return { ...prev, data: { ...prev.data, status: 'Executing' } };
-      }
-      return prev;
-    });
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    setNodes((nds) =>
-      nds.map((n) => (n.id === node.id ? { ...n, data: { ...n.data, status: 'Completed' } } : n))
-    );
-    setSelectedNode((prev) => {
-      if (prev?.id === node.id) {
-        return { ...prev, data: { ...prev.data, status: 'Completed' } };
-      }
-      return prev;
-    });
-    debugStepRef.current = stepIdx + 1;
-  }, [isDebugMode, setCurrentExecutingNode, setNodes]);
-
-  // Run debug step when isDebugMode becomes true
-  useEffect(() => {
-    if (isDebugMode) {
-      handleDebugStep();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDebugMode]);
-
-  const recentFlowEvents = useMemo(() => {
-    if (!Array.isArray(flowExecution?.events)) {
-      return [];
-    }
-    return flowExecution.events.slice(-8).reverse();
-  }, [flowExecution?.events]);
-
-  const runningNodeId = useMemo(() => {
-    if (flowExecution?.flowStatus !== 'running') {
-      return '';
-    }
-
-    if (flowExecution?.currentNode) {
-      return flowExecution.currentNode;
-    }
-
-    const latestStarted = [...recentFlowEvents].find(
-      (event) => event?.eventType === 'node_started'
-    );
-    return latestStarted?.nodeId || '';
-  }, [flowExecution?.currentNode, flowExecution?.flowStatus, recentFlowEvents]);
-
-  const runningNodeName = useMemo(() => {
-    if (!runningNodeId) {
-      return '';
-    }
-
-    const fromEvents = recentFlowEvents.find(
-      (event) => event?.nodeId === runningNodeId && event?.nodeName
-    )?.nodeName;
-    if (fromEvents) {
-      return fromEvents;
-    }
-
-    return nodes.find((node) => node.id === runningNodeId)?.data?.label || runningNodeId;
-  }, [nodes, recentFlowEvents, runningNodeId]);
-
-  useExecutionAutoCenter({
-    flowExecutionStatus: flowExecution?.flowStatus,
-    flowExecutionId: flowExecution?.executionId,
-    reactFlowInstance,
-    runningNodeId,
+  // ── Save / submit ─────────────────────────────────────────────────────────
+  const { handleUpdate, handleSaveVersion } = useFlowSubmit({
     nodes,
-    canvasViewportRef,
-    lastCenteredNodeIdRef,
-    autoCenterTimeoutRef,
-  });
-
-  const handleInit = useCallback((instance) => {
-    setReactFlowInstance(instance);
-  }, []);
-
-  const onConnect = useCallback(
-    (connection) => {
-      const validation = validateConnection(connection, nodes, edges);
-
-      if (validation !== true) {
-        const messages = {
-          self: 'You cannot connect a node to itself.',
-          duplicate: 'This connection already exists.',
-          'branch-occupied': 'This branch is already mapped. Remove the existing connection first.',
-          terminal: 'RCA Complete cannot have outgoing edges.',
-          starter: 'Trigger API cannot accept incoming edges.',
-        };
-
-        toast.error(messages[validation] || 'Unable to create this connection.');
-        return;
-      }
-
-      setEdges((currentEdges) =>
-        addEdge(
-          {
-            ...defaultEdgeOptions,
-            ...connection,
-            id: generateId('edge'),
-            data: {
-              ...connection.data,
-              mappings: [],
-            },
-          },
-          currentEdges
-        )
-      );
-    },
-    [edges, nodes, setEdges]
-  );
-
-  const handleDrop = useCallback(
-    (event) => {
-      event.preventDefault();
-
-      // Prevent drop in view mode
-      if (pageMode !== 'edit') {
-        return;
-      }
-
-      const type =
-        event.dataTransfer.getData('application/reactflow') ||
-        event.dataTransfer.getData('text/plain');
-
-      if (!type) {
-        toast.error('Unable to determine node type.');
-        return;
-      }
-
-      if (!reactFlowInstance) {
-        return;
-      }
-
-      const position = reactFlowInstance.screenToFlowPosition({
-        x: event.clientX,
-        y: event.clientY,
-      });
-
-      try {
-        const newNode = buildNode(type, position);
-        setNodes((current) => current.concat(newNode));
-      } catch (error) {
-        toast.error(error.message);
-      }
-    },
-    [reactFlowInstance, setNodes, pageMode]
-  );
-
-  const handleDragOver = useCallback((event) => {
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-  }, []);
-
-  const handleDeleteNode = useCallback(
-    (nodeId) => {
-      setNodes((nds) => nds.filter((node) => node.id !== nodeId));
-      setEdges((eds) => eds.filter((edge) => edge.source !== nodeId && edge.target !== nodeId));
-      toast.success('Node deleted.');
-    },
-    [setNodes, setEdges]
-  );
-
-  const handleCopyNode = useCallback(
-    (nodeId) => {
-      const nodeToCopy = nodes.find((node) => node.id === nodeId);
-      if (!nodeToCopy) {
-        return;
-      }
-
-      const newNode = buildNode(
-        nodeToCopy.data.nodeType,
-        { x: nodeToCopy.position.x + 50, y: nodeToCopy.position.y + 50 },
-        { data: { ...nodeToCopy.data } }
-      );
-
-      setNodes((nds) => nds.concat(newNode));
-      toast.success('Node duplicated.');
-    },
-    [nodes, setNodes]
-  );
-
-  const handlePlayNode = useCallback(
-    (nodeId) => {
-      const node = nodes.find((n) => n.id === nodeId);
-      if (node) {
-        toast.info(`Running: ${node.data.label}`);
-      }
-    },
-    [nodes]
-  );
-
-  const {
-    addNodeEdge,
-    addBranchMode,
-    agentSearch,
-    setAgentSearch,
-    handleAddBranchLeft,
-    handleAddBranchRight,
-    handleOpenAddNodeModal,
-    handleAddBranchSelection,
-    handleAddNodeSelection,
-    handleCloseNodeDialog,
-  } = useFlowNodeInsertion({
-    nodes,
-    setNodes,
-    setEdges,
-    reactFlowInstance,
-  });
-
-  const handleUpdateNode = useCallback(
-    (updatedNode) => {
-      setNodes((nds) => nds.map((n) => (n.id === updatedNode.id ? updatedNode : n)));
-      setSelectedNode(updatedNode);
-    },
-    [setNodes]
-  );
-
-  useEffect(() => {
-    if (typeof onFlowContextChange !== 'function') {
-      return;
-    }
-
-    console.log('FlowBuilder - onFlowContextChange selectedNode:', selectedNode);
-    onFlowContextChange({
-      currentExecutingNode,
-      onUpdateNode: handleUpdateNode,
-      selectedNode,
-      isFlowHydrationLoading,
-      flow: {
-        id: flowId,
-        name: flowMetadata.name,
-        description: flowMetadata.description,
-        version: flowMetadata.version || selectedVersion,
-        status: isExecuting ? 'inprogress' : (flowId ? 'idle' : 'draft'),
-        runs: executionHistory?.length ?? 0,
-        steps: nodes,
-        createdAt: loadedFlowRawRef.current?.createdAt,
-        lastRun: executionHistory?.[0]?.createdAt,
-        visibility: loadedFlowRawRef.current?.visibility,
-        success: loadedFlowRawRef.current?.success,
-      },
-    });
-  }, [
-    currentExecutingNode,
-    handleUpdateNode,
-    onFlowContextChange,
-    flowId,
+    edges,
     flowMetadata,
+    onSubmit,
     selectedVersion,
-    isExecuting,
-    executionHistory,
-    nodes,
+    flowId,
+    refreshVersions,
+    setSelectedVersion,
+    setHasUnsavedChanges,
+    baselineFlowStateRef,
     loadedFlowRawRef,
-    selectedNode,
-    isFlowHydrationLoading,
-  ]);
+  });
 
+  // ── Execution controller ──────────────────────────────────────────────────
   const { handleExecuteFlow } = useFlowExecutionController({
     isExecuting,
     onExecute,
@@ -613,6 +237,21 @@ function FlowBuilderCanvas({
     setSelectedNode,
   });
 
+  // ── Execution strip (running node + duration labels) ──────────────────────
+  const {
+    runningNodeId,
+    runningNodeName,
+    completedNodeCount,
+    isFlowDone,
+    nodeDurationLabel,
+    totalDurationLabel,
+  } = useFlowExecutionStrip({
+    flowExecution,
+    nodes,
+    awaitingApproval: flowExecution?.awaitingApproval,
+  });
+
+  // ── Viewport layout & auto-center ─────────────────────────────────────────
   useFlowViewportLayout({
     flowId,
     nodes,
@@ -624,6 +263,18 @@ function FlowBuilderCanvas({
     hasAppliedWideFlowWrapRef,
   });
 
+  useExecutionAutoCenter({
+    flowExecutionStatus: flowExecution?.flowStatus,
+    flowExecutionId: flowExecution?.executionId,
+    reactFlowInstance,
+    runningNodeId,
+    nodes,
+    canvasViewportRef,
+    lastCenteredNodeIdRef,
+    autoCenterTimeoutRef,
+  });
+
+  // ── Decorated graph ───────────────────────────────────────────────────────
   const { decoratedEdges, decoratedNodes } = useDecoratedGraph({
     nodes,
     edges,
@@ -638,105 +289,26 @@ function FlowBuilderCanvas({
     pageMode,
   });
 
-   const [elapsedTick, setElapsedTick] = useState(0);
-  useEffect(() => {
-    if (!runningNodeId) return;
-    setElapsedTick(0);
-    const id = window.setInterval(() => setElapsedTick((t) => t + 1), 1000);
-    return () => window.clearInterval(id);
-  }, [runningNodeId]);
+  // ── Redux sync ────────────────────────────────────────────────────────────
+  useFlowReduxSync({
+    flowId,
+    pageMode,
+    selectedNode,
+    isFlowHydrationLoading,
+    hasUnsavedChanges,
+    flowMetadata,
+    isExecuting,
+  });
 
-  const formatElapsed = (ms) => {
-    if (!Number.isFinite(ms) || ms < 0) return null;
-    const s = Math.floor(ms / 1000);
-    const m = Math.floor(s / 60);
-    return m > 0 ? `${m}m ${s % 60}s` : `${s}s`;
-  };
+  // ── Version label ─────────────────────────────────────────────────────────
+  const flowVersionLabel = useMemo(() => {
+    if (!flowId) return 'v1';
+    const match = availableVersions.find((v) => v.value === String(selectedVersion));
+    if (match?.label) return match.label;
+    return selectedVersion ? `v${selectedVersion}` : '1.0.0';
+  }, [availableVersions, flowId, selectedVersion]);
 
-  const nodeStartMs = useMemo(() => {
-    if (!runningNodeId || !Array.isArray(flowExecution?.events)) return null;
-    const ev = [...flowExecution.events]
-      .reverse()
-      .find((e) => e?.eventType === 'node_started' && e?.nodeId === runningNodeId);
-    return ev?.timestamp ? new Date(ev.timestamp).getTime() : null;
-  }, [runningNodeId, flowExecution?.events]);
-
-  const executionStartMs = useMemo(() => {
-    if (!Array.isArray(flowExecution?.events) || flowExecution.events.length === 0) return null;
-    const times = flowExecution.events
-      .map((e) => (e?.timestamp ? new Date(e.timestamp).getTime() : NaN))
-      .filter(Number.isFinite);
-    return times.length > 0 ? Math.min(...times) : null;
-  }, [flowExecution?.events]);
-  const nodeDurationLabel = formatElapsed(nodeStartMs ? Date.now() - nodeStartMs : null);
-  const totalDurationLabel = formatElapsed(executionStartMs ? Date.now() - executionStartMs : null);
-
-  const submitFlow = useCallback(
-    async (saveAsNewVersion = false) => {
-      try {
-        const flowPayload = buildBackendFlowPayload({
-          nodes,
-          edges,
-          flowMetadata,
-          sourceFlow: loadedFlowRawRef.current,
-        });
-
-        if (onSubmit) {
-          await onSubmit(flowPayload, {
-            saveAsNewVersion,
-            selectedVersion,
-          });
-
-          // Update the baseline with current state after successful save
-          baselineFlowStateRef.current = JSON.stringify(flowPayload);
-          setHasUnsavedChanges(false);
-
-          // Auto-switch back to view mode after successful save
-          if (onPageModeChange) {
-            onPageModeChange('view');
-          }
-
-          // After saving a new version, refresh the available versions list
-          // so the dropdown includes the newly created version and select it.
-          if (saveAsNewVersion && flowId) {
-            // Clear current selection so the hook prefers the latest version
-            setSelectedVersion(null);
-            refreshVersions();
-          }
-
-          return;
-        }
-
-        await createFlow(flowPayload);
-        baselineFlowStateRef.current = JSON.stringify(flowPayload);
-        setHasUnsavedChanges(false);
-        toast.success('Flow submitted successfully!');
-      } catch (error) {
-        console.error('Submit error:', error);
-        toast.error(error.response?.data?.message || error.message || 'Failed to submit flow');
-      }
-    },
-    [
-      edges,
-      flowMetadata,
-      nodes,
-      onSubmit,
-      selectedVersion,
-      flowId,
-      refreshVersions,
-      setSelectedVersion,
-      onPageModeChange,
-    ]
-  );
-
-  const handleUpdate = useCallback(() => {
-    submitFlow(false);
-  }, [submitFlow]);
-
-  const handleSaveVersion = useCallback(() => {
-    submitFlow(true);
-  }, [submitFlow]);
-
+  // ── Header config ─────────────────────────────────────────────────────────
   useFlowHeaderConfig({
     onHeaderConfigChange,
     flowMetadata,
@@ -749,6 +321,7 @@ function FlowBuilderCanvas({
     handleVersionChange,
     isVersionLoading,
     isExecuting,
+    flowExecutionStatus: flowExecution?.flowStatus,
     onExecute,
     handleExecuteFlow,
     handleUpdate,
@@ -757,18 +330,62 @@ function FlowBuilderCanvas({
     pageMode,
   });
 
+  // ── Flow context callback (consumed by AgentChatSidebar) ──────────────────
   useEffect(() => {
-    if (executedSidebarRef.current) {
-      setTimeout(() => {
-        executedSidebarRef.current.scrollTo({
-          top: executedSidebarRef.current.scrollHeight,
-          behavior: 'smooth',
-        });
-      }, 0);
-    }
+    const flowOverview = {
+      id: flowId,
+      name: flowMetadata.name,
+      description: flowMetadata.description,
+      version: flowMetadata.version || selectedVersion,
+      status: isExecuting ? 'inprogress' : flowId ? 'idle' : 'draft',
+      runs: executionHistory?.length ?? 0,
+      steps: nodes,
+      createdAt: loadedFlowRawRef.current?.createdAt,
+      lastRun: executionHistory?.[0]?.createdAt,
+      visibility: loadedFlowRawRef.current?.visibility,
+      success: loadedFlowRawRef.current?.success,
+    };
+
+    // Persist serializable overview to Redux so any component can consume it
+    dispatch(setFlowOverview(flowOverview));
+
+    if (typeof onFlowContextChange !== 'function') return;
+    onFlowContextChange({
+      currentExecutingNode,
+      onUpdateNode: handleUpdateNode,
+      selectedNode,
+      isFlowHydrationLoading,
+      flow: flowOverview,
+    });
+  }, [
+    currentExecutingNode,
+    dispatch,
+    executionHistory,
+    flowId,
+    flowMetadata,
+    handleUpdateNode,
+    isExecuting,
+    isFlowHydrationLoading,
+    nodes,
+    onFlowContextChange,
+    selectedNode,
+    selectedVersion,
+    loadedFlowRawRef,
+  ]);
+
+  // ── Auto-scroll execution sidebar ─────────────────────────────────────────
+  useEffect(() => {
+    if (!executedSidebarRef.current) return;
+    setTimeout(() => {
+      executedSidebarRef.current?.scrollTo({
+        top: executedSidebarRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    }, 0);
   }, [executedNodes, currentExecutingNode]);
 
-  if (shouldShowEditLoader) {
+  // ── Loading screen ────────────────────────────────────────────────────────
+  if (Boolean(flowId) && isFlowHydrationLoading) {
     return (
       <div className="flow-builder-shell">
         <div
@@ -784,9 +401,7 @@ function FlowBuilderCanvas({
     );
   }
 
-    // Live execution timers — tick every second while a node is running
- 
-
+  // ── Canvas ────────────────────────────────────────────────────────────────
   return (
     <div className="flow-builder-shell">
       <div className={isDarkFlowTheme ? 'flow-builder flow-builder--dark' : 'flow-builder'}>
@@ -795,41 +410,115 @@ function FlowBuilderCanvas({
           sidebarRef={executedSidebarRef}
           executedNodes={executedNodes}
           currentExecutingNode={currentExecutingNode}
-          isDebugMode={isDebugMode}
         />
 
         <section className="flow-builder__workspace">
-          {runningNodeId && (
+          {/* Execution strip — visible while a node is running or after completion */}
+          {(runningNodeId || isFlowDone) && (
             <div className="flow-builder__execution-strip">
-              <span className="flow-builder__execution-strip-dot" />
-
-              {/* Left: node duration pill + status dot + node name */}
-              {nodeDurationLabel && (
-                <span className="flow-builder__execution-strip-duration" title="Node duration">
-                  {nodeDurationLabel}
-                </span>
-              )}
-              <span className="flow-builder__execution-strip-label">Running:</span>
-              <span className="flow-builder__execution-strip-node">{runningNodeName}</span>
-              {/* Right: total duration pushed to far right */}
-              {totalDurationLabel && (
-                <span className="">
-                  <span
-                    className="text-xs text-muted-foreground"
-                    title="Total execution time"
-                  >
-                    {totalDurationLabel}
+              <span
+                className="flow-builder__execution-strip-dot"
+                style={
+                  isFlowDone ? { backgroundColor: 'var(--color-success, #22c55e)' } : undefined
+                }
+              />
+              {isFlowDone ? (
+                <>
+                  <span className="flow-builder__execution-strip-label text-muted-foreground">
+                    Completed
                   </span>
-                </span>
+                  {totalDurationLabel && (
+                    <span className="text-xs text-muted-foreground" title="Total execution time">
+                      {completedNodeCount}/{nodes?.length} steps ·{' '}
+                      <span className="text-foreground">{totalDurationLabel}</span>
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  {nodeDurationLabel && (
+                    <span className="flow-builder__execution-strip-duration" title="Node duration">
+                      {nodeDurationLabel}
+                    </span>
+                  )}
+                  <span className="flow-builder__execution-strip-label text-muted-foreground">
+                    Running:
+                  </span>
+                  <span className="flow-builder__execution-strip-node text-foreground">
+                    {runningNodeName}
+                  </span>
+                  {totalDurationLabel && (
+                    <span className="text-xs text-muted-foreground" title="Total execution time">
+                      {completedNodeCount}/{nodes?.length} steps ·{' '}
+                      <span className="text-foreground">{totalDurationLabel}</span>
+                    </span>
+                  )}
+                </>
               )}
             </div>
           )}
+
           <div
             ref={canvasViewportRef}
             className="flow-builder__canvas"
             onDrop={handleDrop}
             onDragOver={handleDragOver}
           >
+            {/* Empty-state overlay — shown on create page before any node is added */}
+            {isCreatePage && nodes.length === 0 && !isFlowHydrationLoading && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
+                <div className="pointer-events-auto flex flex-col items-center gap-5 text-center px-6 max-w-md">
+                  <div className="flex flex-col gap-1.5">
+                    <h2 className="text-xl font-semibold tracking-tight text-foreground">
+                      Start from scratch
+                    </h2>
+                    <p className="text-sm text-muted-foreground leading-relaxed">
+                      Build your flow step by step. Open the node picker to add any node type, or
+                      switch to starter templates if you prefer a head start.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsFirstNodePickerOpen(true)}
+                      className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90 transition-colors"
+                    >
+                      <Plus size={16} />
+                      Add first step
+                    </button>
+                    {typeof onOpenAIChat === 'function' && (
+                      <button
+                        type="button"
+                        disabled={true}
+                        onClick={onOpenAIChat}
+                        className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-foreground shadow-sm hover:bg-accent transition-colors cursor-not-allowed"
+                      >
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                        </svg>
+                        Ask AI
+                      </button>
+                    )}
+                  </div>
+                  <a
+                    href="#"
+                    className="text-xs text-muted-foreground transition-colors cursor-not-allowed"
+                    onClick={(e) => e.preventDefault()}
+                  >
+                    Browse starter templates &rarr;
+                  </a>
+                </div>
+              </div>
+            )}
             <ReactFlow
               nodes={decoratedNodes}
               edges={decoratedEdges}
@@ -839,8 +528,8 @@ function FlowBuilderCanvas({
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
               onInit={handleInit}
-              onNodeClick={(event, node) => setSelectedNode(node)}
-              onPaneClick={() => setSelectedNode(null)}
+              onNodeClick={(_, node) => setSelectedNode(node)}
+              onPaneClick={() => clearSelectedNode()}
               snapToGrid
               snapGrid={SNAP_GRID}
               connectionMode={ConnectionMode.Loose}
@@ -861,7 +550,7 @@ function FlowBuilderCanvas({
               colorMode={isDarkFlowTheme ? 'dark' : 'light'}
               nodesDraggable={pageMode === 'edit'}
               nodesConnectable={pageMode === 'edit'}
-              elementsSelectable={true}
+              elementsSelectable
             >
               <Background
                 id="flow-background"
@@ -877,66 +566,68 @@ function FlowBuilderCanvas({
                 nodeStrokeWidth={1}
                 maskColor={isDarkFlowTheme ? 'rgba(10, 14, 28, 0.74)' : 'rgba(255, 255, 255, 0.82)'}
               />
-              {/* <Controls
-                className="flow-builder__controls flex items-center gap-1"
-                position="bottom-left"
-              >
-              </Controls> */}
               <CustomFlowControls />
             </ReactFlow>
           </div>
         </section>
       </div>
-      {flowId ? (
+
+      {flowId && (
         <FlowExecutionDock
           executions={executionHistory}
           flowEvents={flowExecution?.events || []}
+          flowExecutionId={flowExecution?.executionId}
+          flowStatus={flowExecution?.flowStatus}
           selectedExecutionId={selectedExecutionId}
           isLoading={isExecutionHistoryLoading}
           isConversationLoading={isExecutionConversationLoading}
           error={executionHistoryError}
           onRefresh={fetchExecutionHistory}
           onSelectExecution={handleExecutionSelect}
+          onSwitchToChat={() => dispatch(setBuilderSidebarTab('chat'))}
           view={executionDockView}
           open={isExecutionHistoryOpen}
           onOpenChange={(nextOpen) => {
             setIsExecutionHistoryOpen(nextOpen);
-            if (!nextOpen) {
-              setExecutionDockView('logs');
-            }
+            if (!nextOpen) setExecutionDockView('logs');
           }}
           onViewChange={setExecutionDockView}
         />
-      ) : null}
+      )}
 
       <AddNodePicker
-        isOpen={pageMode === 'edit' && Boolean(addNodeEdge || addBranchMode)}
+        isOpen={
+          pageMode === 'edit' && Boolean(addNodeEdge || addBranchMode || isFirstNodePickerOpen)
+        }
         onAdd={(type, itemData) => {
-          if (addBranchMode) {
-            handleAddBranchSelection(type, itemData);
-          } else if (addNodeEdge) {
-            handleAddNodeSelection(type, itemData);
-          }
+          if (isFirstNodePickerOpen) handleAddFirstNode(type, itemData);
+          else if (addBranchMode) handleAddBranchSelection(type, itemData);
+          else if (addNodeEdge) handleAddNodeSelection(type, itemData);
         }}
-        onClose={handleCloseNodeDialog}
+        onClose={() => {
+          setIsFirstNodePickerOpen(false);
+          handleCloseNodeDialog();
+        }}
       />
     </div>
   );
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Public export — wraps canvas in ReactFlowProvider
+// ─────────────────────────────────────────────────────────────────────────────
 export default function FlowBuilder({
   flowId,
   initialNodes,
   initialEdges,
   initialFlowData,
+  isCreatePage,
+  onOpenAIChat,
   onSubmit,
   onExecute,
   onSelectedVersionChange,
   onHeaderConfigChange,
-  setSelectedNode,
   onFlowContextChange,
-  pageMode = 'view',
-  onPageModeChange,
 }) {
   return (
     <ReactFlowProvider>
@@ -945,18 +636,14 @@ export default function FlowBuilder({
         initialNodes={initialNodes}
         initialEdges={initialEdges}
         initialFlowData={initialFlowData}
+        isCreatePage={isCreatePage}
+        onOpenAIChat={onOpenAIChat}
         onSubmit={onSubmit}
         onExecute={onExecute}
         onSelectedVersionChange={onSelectedVersionChange}
         onHeaderConfigChange={onHeaderConfigChange}
-        onSelectedNodeChange={setSelectedNode}
         onFlowContextChange={onFlowContextChange}
-        pageMode={pageMode}
-        onPageModeChange={onPageModeChange}
       />
     </ReactFlowProvider>
   );
 }
-
-// Re-export utility helpers from a separate barrel file to keep this file
-// focused on React components and compatible with fast refresh.

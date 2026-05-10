@@ -152,6 +152,7 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
   error,
   onRefresh,
   onSelectExecution,
+  onSwitchToChat,
   open,
   onOpenChange,
   onViewChange,
@@ -381,7 +382,10 @@ export const FlowExecutionDock = memo(function FlowExecutionDock({
                                     'flow-builder__execution-history-row--loading'
                                 )}
                                 onClick={() => {
-                                  if (!isConversationLoading) onSelectExecution(execution);
+                                  if (!isConversationLoading) {
+                                    onSelectExecution(execution);
+                                    if (typeof onSwitchToChat === 'function') onSwitchToChat();
+                                  }
                                 }}
                               >
                                 <TableCell className="truncate" title={createdAtLabel}>
@@ -547,6 +551,7 @@ FlowExecutionDock.propTypes = {
   error: PropTypes.string,
   onRefresh: PropTypes.func,
   onSelectExecution: PropTypes.func.isRequired,
+  onSwitchToChat: PropTypes.func,
   onViewChange: PropTypes.func,
   view: PropTypes.oneOf(['logs', 'history']),
   open: PropTypes.bool,
@@ -563,6 +568,7 @@ FlowExecutionDock.defaultProps = {
   isConversationLoading: false,
   error: null,
   onRefresh: undefined,
+  onSwitchToChat: undefined,
   onViewChange: undefined,
   view: 'logs',
   open: false,

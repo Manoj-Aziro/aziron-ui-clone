@@ -7,11 +7,18 @@ import { useAgentSidebar } from '@/components/app-layout';
 import { useSidebar } from '@/components/ui/sidebar';
 import { updateFlow } from '@/services/apiService';
 import { unwrapFlowPayload } from '@/components/flow-builder/normalizers';
+import { useAppDispatch } from '@/hooks/useRedux';
+import {
+  setPageMode,
+  setBuilderSidebarTab,
+  resetFlowBuilder,
+} from '@/redux/slices/flowBuilderSlice';
 
 export function useFlowEditPage() {
   const { t } = useTranslation('flows');
   const { flowId } = useParams();
   const location = useLocation();
+  const dispatch = useAppDispatch();
   const {
     selectedAgent,
     selectAgent,
@@ -38,10 +45,9 @@ export function useFlowEditPage() {
     return null;
   });
   const [flowHeaderConfig, setFlowHeaderConfig] = useState(null);
-  const [selectedNode, setSelectedNode] = useState(null);
+  // flowContext stays local — it carries the onUpdateNode callback which cannot live in Redux.
+  // It is provided to the component tree via FlowBuilderContextProvider (see FlowEdit.jsx).
   const [flowContext, setFlowContext] = useState(null);
-  const [pageMode, setPageMode] = useState(() => location.state?.pageMode || 'view');
-  const [builderSidebarTab, setBuilderSidebarTab] = useState('node');
   const flowChatAgent = useMemo(() => {
     if (!flowId) {
       return null;
@@ -64,6 +70,18 @@ export function useFlowEditPage() {
   useEffect(() => {
     flowContextRef.current = flowContext;
   }, [flowContext]);
+
+  // Seed Redux with the initial pageMode from navigation state
+  useEffect(() => {
+    const initialMode = location.state?.pageMode || 'view';
+    dispatch(setPageMode(initialMode));
+
+    // Reset slice on unmount
+    return () => {
+      dispatch(resetFlowBuilder());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!flowId) {
@@ -155,8 +173,7 @@ export function useFlowEditPage() {
     flowId,
     initialFlowData: preloadedFlowData,
     selectedAgent,
-    selectedNode,
-    setSelectedNode,
+    // flowContext is passed to FlowBuilderContextProvider in FlowEdit.jsx — not prop-drilled
     flowContext,
     setFlowContext,
     flowHeaderConfig,
@@ -166,9 +183,7 @@ export function useFlowEditPage() {
     handleSubmit,
     handleFlowExecute,
     handleSelectedVersionChange,
-    pageMode,
-    setPageMode,
-    builderSidebarTab,
-    setBuilderSidebarTab,
+    // Dispatcher for builderSidebarTab (used by FlowsBuilderView to report tab changes)
+    onBuilderSidebarTabChange: (tab) => dispatch(setBuilderSidebarTab(tab)),
   };
 }

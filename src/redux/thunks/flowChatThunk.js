@@ -313,7 +313,6 @@ export const sendFlowMessage = createAsyncThunk(
       }
 
       // ── Branch 3: Regular flow SSE execution ─────────────────────────────────
-      console.log('sendFlowMessage - selectedNode:', selectedNode);
       const response = await fetch(flowExecuteStreamUrl, {
         method: 'POST',
         headers: {
@@ -369,6 +368,23 @@ export const sendFlowMessage = createAsyncThunk(
                   const parsed = JSON.parse(data);
                   hasReceivedData = true;
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
+
+                  // ── Detect flow_completed immediately — return without waiting for [DONE]
+                  const isFlowCompleted =
+                    parsed.event?.event_type === 'flow_completed' ||
+                    parsed.event?.type === 'flow_completed' ||
+                    parsed.status?.flow_status === 'completed';
+                  if (isFlowCompleted) {
+                    return {
+                      agentId,
+                      response: {
+                        content: '✅ Flow execution completed',
+                        model: 'flow',
+                        data: parsed,
+                      },
+                      conversationId: existingConversationId,
+                    };
+                  }
 
                   // Handle voice_summary events for voice mode
                   if (parsed.type === 'voice_summary' && parsed.content) {

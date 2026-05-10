@@ -2,32 +2,38 @@ import AgentChatSidebar from '@/components/agent/AgentChatSidebar';
 import FlowBuilder from '@/components/flow-builder/comp/FlowBuilder';
 import { Card } from '@/components/ui/card';
 import { ResizableLayout } from '@/layouts/resize-layout';
+import { useAppSelector } from '@/hooks/useRedux';
+import { selectSelectedNode, selectBuilderSidebarTab } from '@/redux/slices/flowBuilderSlice';
+import { useFlowBuilderContext } from '../useFlowBuilderContext';
 import PanelDockSelector from './PanelDockSelector';
 
+/**
+ * FlowsBuilderView — smart layout.
+ *
+ * Serializable state (selectedNode, builderSidebarTab) comes from Redux.
+ * Callback-heavy state (flowContext, onSubmit…) comes from FlowBuilderContext.
+ * The parent only passes truly page-unique props.
+ */
 export function FlowsBuilderView({
   flowBuilderKey,
   flowId,
   initialFlowData,
-  onSubmit,
-  onExecute,
-  onSelectedVersionChange,
-  onHeaderConfigChange,
-  onSelectedNodeChange,
-  onFlowContextChange,
   isBuilderChatSidebarOpen,
   selectedAgent,
   isCreatePage,
   generatedFlowExecuteAgent,
-  builderSidebarTab,
-  onBuilderSidebarTabChange,
   hasActivatedExecuteTab,
-  onCloseSidebar,
-  selectedNode,
-  flowContext,
-  onGeneratedFlowExecute,
-  pageMode = 'view',
-  onPageModeChange,
+  onBuilderSidebarTabChange,
 }) {
+  const selectedNode = useAppSelector(selectSelectedNode);
+  const builderSidebarTab = useAppSelector(selectBuilderSidebarTab);
+
+  const ctx = useFlowBuilderContext();
+  const flowContext = ctx?.flowContext ?? null;
+  const onCloseSidebar = ctx?.onCloseSidebar;
+  const onGeneratedFlowExecute = ctx?.onGeneratedFlowExecute;
+  const onOpenAIChat = ctx?.onOpenAIChat;
+
   return (
     <ResizableLayout>
       <ResizableLayout.LeftPanel>
@@ -37,14 +43,13 @@ export function FlowsBuilderView({
               key={flowBuilderKey}
               flowId={flowId}
               initialFlowData={initialFlowData}
-              onSubmit={onSubmit}
-              onExecute={onExecute}
-              onSelectedVersionChange={onSelectedVersionChange}
-              onHeaderConfigChange={onHeaderConfigChange}
-              setSelectedNode={onSelectedNodeChange}
-              onFlowContextChange={onFlowContextChange}
-              pageMode={pageMode}
-              onPageModeChange={onPageModeChange}
+              isCreatePage={isCreatePage}
+              onOpenAIChat={onOpenAIChat}
+              onSubmit={ctx?.onSubmit}
+              onExecute={ctx?.onExecute}
+              onSelectedVersionChange={ctx?.onSelectedVersionChange}
+              onHeaderConfigChange={ctx?.onHeaderConfigChange}
+              onFlowContextChange={ctx?.onFlowContextChange}
             />
           </Card>
         </section>
@@ -70,7 +75,6 @@ export function FlowsBuilderView({
             handleUpdateNode={flowContext?.onUpdateNode}
             onGeneratedFlowExecute={onGeneratedFlowExecute}
             flowContext={flowContext}
-            onSelectedNodeChange={onSelectedNodeChange}
           />
           <PanelDockSelector />
         </ResizableLayout.RightPanel>
