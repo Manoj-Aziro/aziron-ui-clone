@@ -419,11 +419,11 @@ function FlowBuilderCanvas({
               <span
                 className="flow-builder__execution-strip-dot"
                 style={
-                  isFlowDone ? { backgroundColor: 'var(--color-success, #22c55e)' } : undefined
+                  isFlowDone ? { backgroundColor: 'var(--color-success, #22c55e)', animation: 'none' } : undefined
                 }
               />
               {isFlowDone ? (
-                <>
+                <div className="flex flex-1 justify-between">
                   <span className="flow-builder__execution-strip-label text-muted-foreground">
                     Completed
                   </span>
@@ -433,7 +433,7 @@ function FlowBuilderCanvas({
                       <span className="text-foreground">{totalDurationLabel}</span>
                     </span>
                   )}
-                </>
+                </div>
               ) : (
                 <>
                   {nodeDurationLabel && (

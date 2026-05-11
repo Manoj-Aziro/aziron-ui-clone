@@ -268,7 +268,7 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
 
     {hasStreamInput && (
       <IOSection label="Node Input" defaultOpen>
-        <div className="overflow-hidden rounded-[8px] border border-border">
+        <div className="overflow-hidden rounded-xl border border-border">
 
           <div className="max-h-56 overflow-y-auto overflow-x-auto bg-background text-[11px] leading-relaxed">
             <Streamdown
@@ -288,7 +288,7 @@ export function NodeConfigPanel({ node, onUpdateNode, onClose }) {
 
     {hasStreamOutput && (
       <IOSection label="Node Output" defaultOpen>
-        <div className="overflow-hidden rounded-[8px] border border-border">
+        <div className="overflow-hidden rounded-xl border border-border">
 
           <div className="max-h-56 overflow-y-auto overflow-x-auto bg-background text-[11px] leading-relaxed">
             <Streamdown

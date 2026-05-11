@@ -24,7 +24,7 @@ import { VersionHistoryPanel } from './VersionHistoryPanel';
 const STATUS_BADGE = {
   idle: { label: 'Idle', text: 'var(--muted-foreground)', dot: 'var(--muted-foreground)' },
   running: { label: 'Running', text: 'var(--primary)', dot: 'var(--primary)' },
-  success: { label: 'Success', text: 'rgb(16 185 129)', dot: 'rgb(16 185 129)' },
+  completed: { label: 'Completed', text: 'rgb(16 185 129)', dot: 'rgb(16 185 129)' },
   error: { label: 'Error', text: 'rgb(239 68 68)', dot: 'rgb(239 68 68)' },
   draft: { label: 'Draft', text: 'rgb(245 158 11)', dot: 'rgb(245 158 11)' },
 };
@@ -221,25 +221,48 @@ function TopBar({
   }, [menuOpen, versionPanelOpen, saveMenuOpen]);
 
   const handleSave = useCallback(
-    (asNewVersion = false) => {
-      if (!effectiveSaveAllowed) return;
+    async (asNewVersion = false) => {
+      if (!effectiveSaveAllowed || saving) return;
+
       const saveFunction = asNewVersion
         ? onCommitNewVersion
         : (onSaveOverwrite ?? onCommitNewVersion);
-      const success = saveFunction?.() ?? false;
-      if (!success) return;
 
-      setSaving(true);
-      setSaveStatus('saving');
-      window.setTimeout(() => {
+      if (!saveFunction) return;
+
+      try {
+        setSaving(true);
+        setSaveStatus('saving');
+
+        // Await async save handler
+        const result = await saveFunction();
+
+        // Optional explicit failure contract
+        if (result === false) {
+          throw new Error('Save failed');
+        }
+
         setSaveStatus('saved');
+
         window.setTimeout(() => {
           setSaveStatus('idle');
           setSaving(false);
         }, 1600);
-      }, 280);
+      } catch (error) {
+        console.error('Failed to save flow:', error);
+
+        setSaveStatus('error');
+        setSaving(false);
+
+        showToast?.(error?.message || 'Failed to save flow. Please try again.');
+
+        // Reset error state after delay
+        window.setTimeout(() => {
+          setSaveStatus('idle');
+        }, 2200);
+      }
     },
-    [onCommitNewVersion, onSaveOverwrite, effectiveSaveAllowed]
+    [onCommitNewVersion, onSaveOverwrite, effectiveSaveAllowed, saving, showToast]
   );
 
   useEffect(() => {

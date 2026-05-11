@@ -139,12 +139,12 @@ export function SidebarRight({
           className="flex h-full flex-col overflow-hidden"
         >
           {/* Tabs header */}
-          <div className="flex-shrink-0 pt-1">
+          <div className="flex-shrink-0 pt-1 z-[1]">
             <TabsList variant="line" className="w-full">
               {/* Node / Overview */}
               <TabsTrigger
                 value="node"
-                className="flex-1 justify-center rounded-none border-b-4 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
+                className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
               >
                 {selectedNode ? (
                   <>
@@ -162,7 +162,7 @@ export function SidebarRight({
               {/* Chat */}
               <TabsTrigger
                 value="chat"
-                className="flex-1 justify-center rounded-none border-b-4 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
+                className="flex-1 justify-center rounded-none border-b-2 border-transparent bg-transparent px-0 py-2 text-sm font-medium data-[state=inactive]:text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none"
               >
                 <Sparkles size={16} />
                 <span className="ml-2">Chat</span>
@@ -240,6 +240,7 @@ SidebarRight.propTypes = {
   collapseAriaLabel: PropTypes.string,
 
   selectedNode: PropTypes.object,
+  onSelectedNodeChange: PropTypes.func,
   currentExecutingNode: PropTypes.object,
 
   handleUpdateNode: PropTypes.func,

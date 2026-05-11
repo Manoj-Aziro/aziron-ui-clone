@@ -376,6 +376,7 @@ export function AgentChatSidebar({
   const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
+  console.log("chatState", chatState)
   const conversationId = chatState?.conversationId ?? null;
   const awaitingApproval = chatState?.flowExecution?.awaitingApproval ?? null;
   const flowGenerationEvents = useMemo(

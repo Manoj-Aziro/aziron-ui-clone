@@ -375,6 +375,11 @@ export const sendFlowMessage = createAsyncThunk(
                     parsed.event?.type === 'flow_completed' ||
                     parsed.status?.flow_status === 'completed';
                   if (isFlowCompleted) {
+                    try {
+                      await reader.cancel();
+                    } catch {
+                      /* ignore */
+                    }
                     return {
                       agentId,
                       response: {

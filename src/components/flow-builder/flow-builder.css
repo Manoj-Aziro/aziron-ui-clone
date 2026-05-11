@@ -1389,16 +1389,19 @@
   margin: 0px !important;
   max-height: 30vh;
   overflow: hidden !important;
+  border-radius: none !important;
 }
 
 .stream-code-container > div:first-child > div:first-child {
   padding: 7px !important;
   position: sticky !important;
+  background: var(--muted) !important;
 }
 
 .stream-code-container > div:first-child > pre {
   height: 20vh !important;
   overflow: scroll;
+  background: var(--background) !important;
 }
 
 .stream-code-container > div:first-child > pre > code > span {
@@ -1406,8 +1409,8 @@
   font-size: small;
 }
 
-.stream-code-container > div:first-child > pre > code > span > span{
-color: black !important;
+.stream-code-container > div:first-child > pre > code > span > span {
+  color: var(--foreground) !important;
   font-family: monospace !important;
   line-height: 1.625;
 }

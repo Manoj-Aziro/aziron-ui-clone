@@ -528,6 +528,7 @@ const flowChatSlice = createSlice({
 
       const eventType = event?.event?.type || event?.type || '';
       const eventActionType = event?.event?.event_type || '';
+
       const executionId = event?.execution_id || null;
       const timestamp = event?.timestamp || new Date().toISOString();
       const status = event?.status || {};
@@ -584,7 +585,7 @@ const flowChatSlice = createSlice({
         });
       }
       flowExecution.progress = status?.progress || flowExecution.progress;
-      flowExecution.lastEventType = eventType;
+      flowExecution.lastEventType = eventActionType || eventType;
       flowExecution.updatedAt = timestamp;
 
       if (nodeId) {
@@ -1454,8 +1455,10 @@ export const resumeFlowExecution = createAsyncThunk(
                     );
                   }
                 }
-
                 if (parsed.event?.node_id) {
+                  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
+                } else if (parsed.event?.event_type === 'flow_completed') {
+                  // flow_completed has no node_id — dispatch explicitly so reducer marks status
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
                 }
               } else if (parsed.type === 'notification') {
@@ -1469,6 +1472,8 @@ export const resumeFlowExecution = createAsyncThunk(
                 }
 
                 if (parsed.event?.node_id) {
+                  dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
+                } else if (parsed.event?.event_type === 'flow_completed') {
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
                 }
               }

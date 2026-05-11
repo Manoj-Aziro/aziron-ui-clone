@@ -28,7 +28,6 @@ import { buildFlowOverflowMetrics } from '../flowMetrics';
 
 function Sparkline({ data, color = '#6366f1', height = 28, width = 64 }) {
   if (!data || data.length < 2) {
-    // Generate minimal fallback data for visual consistency
     return (
       <svg
         width={width}
@@ -48,9 +47,11 @@ function Sparkline({ data, color = '#6366f1', height = 28, width = 64 }) {
       </svg>
     );
   }
+
   const min = Math.min(...data);
   const max = Math.max(...data);
   const range = max - min || 1;
+
   const pts = data
     .map((v, i) => {
       const x = (i / (data.length - 1)) * width;
@@ -58,6 +59,7 @@ function Sparkline({ data, color = '#6366f1', height = 28, width = 64 }) {
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(' ');
+
   return (
     <svg
       width={width}
@@ -86,15 +88,12 @@ export default function FlowOverview({ onRunFlow }) {
 
   const flow = useAppSelector(selectFlowOverview);
   const isLoading = useAppSelector(selectIsFlowHydrationLoading);
-  const flowExecutionsRaw = useAppSelector(selectFlowExecutionsRaw); // eslint-disable-line no-unused-vars
+  const flowExecutionsRaw = useAppSelector(selectFlowExecutionsRaw);
 
-  const {
-    metrics: { avgRunsPerDay, latency, successRate, successRateWindow },
-    sparklines,
-  } = buildFlowOverflowMetrics(flowExecutionsRaw?.executions || []);
-  // Raw API response from getFlowExecutions — use this to derive metrics (latency, success rate, etc.)
+  /* ---------------------------------------------------------------------- */
+  /* Loading State                                                          */
+  /* ---------------------------------------------------------------------- */
 
-  // Loading skeleton state
   if (isLoading) {
     return (
       <div className="flex h-full flex-col overflow-y-auto border border-border">
@@ -111,21 +110,13 @@ export default function FlowOverview({ onRunFlow }) {
 
           {/* Metrics skeleton */}
           <div className="grid grid-cols-3 gap-4 px-4 py-4">
-            <div className="space-y-2">
-              <Skeleton className="h-3 w-16 bg-secondary" />
-              <Skeleton className="h-6 w-20 bg-secondary" />
-              <Skeleton className="h-10 w-full bg-secondary" />
-            </div>
-            <div className="space-y-2">
-              <Skeleton className="h-3 w-16 bg-secondary" />
-              <Skeleton className="h-6 w-20 bg-secondary" />
-              <Skeleton className="h-10 w-full bg-secondary" />
-            </div>
-            <div className="space-y-2">
-              <Skeleton className="h-3 w-16 bg-secondary" />
-              <Skeleton className="h-6 w-20 bg-secondary" />
-              <Skeleton className="h-10 w-full bg-secondary" />
-            </div>
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="space-y-2">
+                <Skeleton className="h-3 w-16 bg-secondary" />
+                <Skeleton className="h-6 w-20 bg-secondary" />
+                <Skeleton className="h-10 w-full bg-secondary" />
+              </div>
+            ))}
           </div>
 
           {/* Insight skeleton */}
@@ -134,7 +125,7 @@ export default function FlowOverview({ onRunFlow }) {
           </div>
 
           {/* Steps skeleton */}
-          <div className="px-4 py-4 space-y-3">
+          <div className="space-y-3 px-4 py-4">
             <Skeleton className="h-4 w-24 bg-secondary" />
             <div className="space-y-2">
               <Skeleton className="h-16 w-full rounded-lg bg-secondary" />
@@ -147,8 +138,29 @@ export default function FlowOverview({ onRunFlow }) {
     );
   }
 
-  const successLabel =
-    successRate >= 95 ? '↑ Healthy' : successRate >= 80 ? '↓ Below target' : '↓ Needs attention';
+  /* ---------------------------------------------------------------------- */
+  /* Null-safe flow normalization                                           */
+  /* ---------------------------------------------------------------------- */
+
+  const safeFlow = flow ?? {
+    status: 'idle',
+    steps: [],
+    runs: 0,
+    visibility: 'private',
+    version: 1,
+    name: 'Untitled Flow',
+    description: '',
+  };
+
+  /* ---------------------------------------------------------------------- */
+  /* Metrics                                                                 */
+  /* ---------------------------------------------------------------------- */
+
+  const {
+    metrics: { avgRunsPerDay, latency, successRate, successRateWindow },
+    sparklines,
+  } = buildFlowOverflowMetrics(flowExecutionsRaw?.executions || []);
+
   const STATUS_CFG = {
     idle: {
       label: 'Idle',
@@ -177,48 +189,76 @@ export default function FlowOverview({ onRunFlow }) {
     },
   };
 
-  const cfg = STATUS_CFG[flow?.status || 'idle'] ?? STATUS_CFG.idle;
-  const isVirgin = (flow?.runs ?? 0) === 0 || flow?.status === 'draft';
+  const cfg = STATUS_CFG[safeFlow.status] ?? STATUS_CFG.idle;
 
-  const hasSteps = (flow?.steps?.length ?? 0) > 0;
+  const isVirgin = (safeFlow.runs ?? 0) === 0 || safeFlow.status === 'draft';
 
-  const stepHealth = (flow.steps ?? []).map((step, i) => {
+  const hasSteps = (safeFlow.steps?.length ?? 0) > 0;
+
+  const successLabel =
+    successRate >= 95 ? '↑ Healthy' : successRate >= 80 ? '↓ Below target' : '↓ Needs attention';
+
+  /* ---------------------------------------------------------------------- */
+  /* Step Health                                                             */
+  /* ---------------------------------------------------------------------- */
+
+  const stepHealth = (safeFlow.steps ?? []).map((step, i) => {
     const r = seededRand(1 * 31 + 7, i);
+
     const h =
-      flow.status === 'error' && i === (flow.steps?.length ?? 1) - 1
+      safeFlow.status === 'error' && i === (safeFlow.steps?.length ?? 1) - 1
         ? Math.round(40 + r * 20)
         : Math.min(100, Math.round(successRate + (r - 0.5) * 10));
-    return { ...step, health: h };
+
+    return {
+      ...step,
+      health: h,
+    };
   });
+
   const stepBarColor = (h) =>
     h >= 95 ? 'bg-success' : h >= 80 ? 'bg-success/60' : h >= 60 ? 'bg-warning' : 'bg-destructive';
 
-  // Insight strip — one contextual callout based on status
+  /* ---------------------------------------------------------------------- */
+  /* Insight                                                                 */
+  /* ---------------------------------------------------------------------- */
+
   const insight = (() => {
-    if (flow.status === 'error')
+    if (safeFlow.status === 'error') {
       return {
         type: 'error',
         icon: AlertCircle,
         text: '58% of recent failures are timeouts — check API rate limits in the last step.',
       };
-    if (flow.status === 'idle')
+    }
+
+    if (safeFlow.status === 'idle') {
       return {
         type: 'warning',
         icon: Clock,
         text: 'Flow is idle. Trigger a run or schedule it to start processing.',
       };
-    if (flow.status === 'completed')
+    }
+
+    if (safeFlow.status === 'completed') {
       return {
         type: 'info',
         icon: Activity,
         text: 'Last run completed successfully. Review the output or trigger a new run.',
       };
-    if (successRate < 90)
+    }
+
+    if (successRate < 90) {
       return {
         type: 'warning',
         icon: Activity,
-        text: `Success rate below 90% — Step ${Math.min(flow.steps?.length ?? 1, 2)} has the highest failure rate.`,
+        text: `Success rate below 90% — Step ${Math.min(
+          safeFlow.steps?.length ?? 1,
+          2
+        )} has the highest failure rate.`,
       };
+    }
+
     return {
       type: 'info',
       icon: Info,
@@ -234,10 +274,8 @@ export default function FlowOverview({ onRunFlow }) {
 
   const InsightIcon = insight.icon;
 
-  // Per-step health (deterministic from seed + index)
-
   /* ---------------------------------------------------------------------- */
-  /* Empty State                                                            */
+  /* Empty State                                                             */
   /* ---------------------------------------------------------------------- */
 
   if (isVirgin) {
@@ -249,17 +287,18 @@ export default function FlowOverview({ onRunFlow }) {
             <div className="flex items-center gap-2">
               <span className={cn('h-2 w-2 rounded-full', cfg.dot)} />
               <span className={cn('text-xs font-semibold', cfg.text)}>{cfg.label}</span>
+
               <span className="text-[10px] text-slate-400">· not running</span>
             </div>
 
             <div className="flex items-center gap-1 text-[10px] text-slate-400">
-              <span>{flow?.version ? `v${flow?.version}` : 'v1'}</span>
+              <span>{safeFlow.version ? `v${safeFlow.version}` : 'v1'}</span>
               <span>·</span>
-              <span className="capitalize">{flow?.visibility || 'private'}</span>
+              <span className="capitalize">{safeFlow.visibility || 'private'}</span>
             </div>
           </div>
 
-          {/* Empty Metrics */}
+          {/* Empty metrics */}
           <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-border">
               <BarChart3 size={20} className="text-slate-400" />
@@ -290,115 +329,54 @@ export default function FlowOverview({ onRunFlow }) {
             )}
           </div>
 
-          {/* ── Step health heatmap ── */}
+          {/* Step health */}
           {stepHealth.length > 0 && (
-            <div className="flex flex-col gap-2 px-4 py-3">
-              <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                Step Health
-              </span>
-              <div className="flex flex-col gap-1.5">
-                {stepHealth.map((step, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <span className="w-3.5 shrink-0 text-right text-[10px] text-muted-foreground">
-                      {i + 1}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-[10px] text-foreground">
-                      {step?.data?.label}
-                    </span>
-                    <div className="h-1.5 w-14 shrink-0 overflow-hidden rounded-full bg-muted">
-                      <div
-                        className={cn('h-full rounded-full', stepBarColor(step.health))}
-                        style={{ width: `${step.health}%` }}
-                      />
-                    </div>
-                    <span className="w-7 text-right text-[10px] font-semibold tabular-nums text-muted-foreground">
-                      {step.health}%
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <StepHealth stepHealth={stepHealth} stepBarColor={stepBarColor} />
           )}
 
-          {/* ── Insight callout ── */}
-          <div
-            className={cn(
-              'mx-3 my-3 flex items-start gap-2 rounded-[8px] border px-3 py-2.5 text-xs',
-              insightCls
-            )}
-          >
-            <InsightIcon size={12} className="mt-0.5 shrink-0" aria-hidden />
-            <span>{insight.text}</span>
-          </div>
-
-          {/* Details */}
-          <button
-            onClick={() => setMetaOpen((prev) => !prev)}
-            className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-muted-foreground"
-          >
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-              Details
-            </span>
-
-            {metaOpen ? (
-              <ChevronUp size={14} className="text-slate-400" />
-            ) : (
-              <ChevronDown size={14} className="text-slate-400" />
-            )}
-          </button>
-
-          {metaOpen && (
-            <dl className="px-4 pb-4">
-              {[
-                ['Name', flow?.name || 'Untitled Flow'],
-                ['Description', flow?.description || '—'],
-                ['Last Run', flow?.lastRun || 'Never'],
-                ['Created', flow?.createdAt || new Date().toLocaleDateString()],
-                ['Steps', flow?.steps?.length ?? 0],
-              ].map(([label, value]) => (
-                <div key={label} className="border-b border-border py-2 last:border-none">
-                  <dt className="text-[10px] text-slate-400">{label}</dt>
-
-                  <dd className="text-xs font-medium text-slate-800">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
+          {/* Insight */}
+          <InsightCallout insight={insight} insightCls={insightCls} InsightIcon={InsightIcon} />
         </div>
       </div>
     );
   }
 
   /* ---------------------------------------------------------------------- */
-  /* Metrics State                                                          */
+  /* Metrics State                                                           */
   /* ---------------------------------------------------------------------- */
 
   return (
-    <div className="overflow-y-auto h-[100%]">
+    <div className="h-[100%] overflow-y-auto">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <div className="flex items-center gap-2">
           <span className={cn('h-2 w-2 rounded-full', cfg.dot)} />
 
           <span className={cn('text-xs font-semibold', cfg.text)}>{cfg.label}</span>
-          {flow.status === 'idle' && (
+
+          {safeFlow.status === 'idle' && (
             <span className="text-[10px] text-muted-foreground">· not running</span>
           )}
-          {flow.status === 'inprogress' && (
+
+          {safeFlow.status === 'inprogress' && (
             <span className="text-[10px] text-muted-foreground">· running now</span>
           )}
-          {flow.status === 'completed' && (
+
+          {safeFlow.status === 'completed' && (
             <span className="text-[10px] text-muted-foreground">· last run done</span>
           )}
-          {flow.status === 'error' && (
+
+          {safeFlow.status === 'error' && (
             <span className="text-[10px] text-muted-foreground">· since 2h ago</span>
           )}
         </div>
 
-        <div className="flex gap-2 text-slate-400 text-xs">
-          <div className="self-center">{flow?.version ? `v${flow?.version}` : 'v1'}</div>
+        <div className="flex gap-2 text-xs text-slate-400">
+          <div className="self-center">{safeFlow.version ? `v${safeFlow.version}` : 'v1'}</div>
+
           <span>·</span>
-          <span className="capitalize">{flow?.visibility || 'private'}</span>
+
+          <span className="capitalize">{safeFlow.visibility || 'private'}</span>
         </div>
       </div>
 
@@ -417,6 +395,7 @@ export default function FlowOverview({ onRunFlow }) {
 
             <Sparkline data={sparklines?.successRate} color="#22c55e" />
           </div>
+
           <span className="text-xs text-muted-foreground">{successLabel}</span>
         </div>
 
@@ -430,11 +409,12 @@ export default function FlowOverview({ onRunFlow }) {
 
           <div className="mt-3 flex items-end justify-between">
             <span className="text-2xl font-bold text-foreground">
-              {(flow?.runs ?? 0).toLocaleString()}
+              {(safeFlow.runs ?? 0).toLocaleString()}
             </span>
 
             <Sparkline data={sparklines?.totalRuns} color="#6366f1" />
           </div>
+
           <span className="text-[10px] text-muted-foreground">~{avgRunsPerDay}/day avg</span>
         </div>
       </div>
@@ -451,57 +431,22 @@ export default function FlowOverview({ onRunFlow }) {
           <div className="flex gap-1">
             <div className="text-sm font-bold text-slate-900">{latency?.p50 || '-'}</div>
 
-            <div className="text-xs text-slate-400 self-center">p50</div>
+            <div className="self-center text-xs text-slate-400">p50</div>
           </div>
 
           <div className="flex gap-1">
             <div className="text-sm font-bold text-slate-600">{latency?.p95 || '-'}</div>
 
-            <div className="text-xs text-slate-400 self-center">p95</div>
+            <div className="self-center text-xs text-slate-400">p95</div>
           </div>
         </div>
       </div>
 
-      {/* ── Step health heatmap ── */}
-      {stepHealth.length > 0 && (
-        <div className="flex flex-col gap-2 border-b border-border px-4 py-3">
-          <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-            Step Health
-          </span>
-          <div className="flex flex-col gap-1.5">
-            {stepHealth.map((step, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <span className="w-3.5 shrink-0 text-right text-[10px] text-muted-foreground">
-                  {i + 1}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-[10px] text-foreground">
-                  {step?.data?.label}
-                </span>
-                <div className="h-1.5 w-14 shrink-0 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className={cn('h-full rounded-full', stepBarColor(step.health))}
-                    style={{ width: `${step.health}%` }}
-                  />
-                </div>
-                <span className="w-7 text-right text-[10px] font-semibold tabular-nums text-muted-foreground">
-                  {step.health}%
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Step health */}
+      {stepHealth.length > 0 && <StepHealth stepHealth={stepHealth} stepBarColor={stepBarColor} />}
 
-      {/* ── Insight callout ── */}
-      <div
-        className={cn(
-          'mx-3 my-3 flex items-start gap-2 rounded-[8px] border px-3 py-2.5 text-xs',
-          insightCls
-        )}
-      >
-        <InsightIcon size={12} className="mt-0.5 shrink-0" aria-hidden />
-        <span>{insight.text}</span>
-      </div>
+      {/* Insight */}
+      <InsightCallout insight={insight} insightCls={insightCls} InsightIcon={InsightIcon} />
 
       {/* Details */}
       <button
@@ -525,33 +470,91 @@ export default function FlowOverview({ onRunFlow }) {
             <div>
               <p className="text-xs text-slate-400">Name</p>
 
-              <p className="text-xs font-medium">{flow?.name || 'Untitled Flow'}</p>
+              <p className="text-xs font-medium">{safeFlow.name || 'Untitled Flow'}</p>
             </div>
+
             <Separator className="my-0" />
+
             <div>
               <p className="text-xs text-slate-400">Description</p>
 
-              <p className="text-xs font-medium">{flow?.description || '—'}</p>
+              <p className="text-xs font-medium">{safeFlow.description || '—'}</p>
             </div>
+
             <Separator className="my-0" />
 
             <div>
               <p className="text-xs text-slate-400">Created</p>
 
               <p className="text-xs font-medium">
-                {flow?.createdAt || new Date().toLocaleDateString()}
+                {safeFlow.createdAt || new Date().toLocaleDateString()}
               </p>
             </div>
+
             <Separator className="my-0" />
 
             <div>
               <p className="text-xs text-slate-400">Last Run</p>
 
-              <p className="text-xs font-medium">{getTimeAgo(flow?.lastRun) || 'Never'}</p>
+              <p className="text-xs font-medium">{getTimeAgo(safeFlow.lastRun) || 'Never'}</p>
             </div>
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Reusable Components                                                        */
+/* -------------------------------------------------------------------------- */
+
+function StepHealth({ stepHealth, stepBarColor }) {
+  return (
+    <div className="flex flex-col gap-2 border-b border-border px-4 py-3">
+      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+        Step Health
+      </span>
+
+      <div className="flex flex-col gap-1.5">
+        {stepHealth.map((step, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <span className="w-3.5 shrink-0 text-right text-[10px] text-muted-foreground">
+              {i + 1}
+            </span>
+
+            <span className="min-w-0 flex-1 truncate text-[10px] text-foreground">
+              {step?.data?.label}
+            </span>
+
+            <div className="h-1.5 w-14 shrink-0 overflow-hidden rounded-full bg-muted">
+              <div
+                className={cn('h-full rounded-full', stepBarColor(step.health))}
+                style={{ width: `${step.health}%` }}
+              />
+            </div>
+
+            <span className="w-7 text-right text-[10px] font-semibold tabular-nums text-muted-foreground">
+              {step.health}%
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function InsightCallout({ insight, insightCls, InsightIcon }) {
+  return (
+    <div
+      className={cn(
+        'mx-3 my-3 flex items-start gap-2 rounded-[8px] border px-3 py-2.5 text-xs',
+        insightCls
+      )}
+    >
+      <InsightIcon size={12} className="mt-0.5 shrink-0" aria-hidden />
+
+      <span>{insight.text}</span>
     </div>
   );
 }
