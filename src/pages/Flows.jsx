@@ -23,6 +23,7 @@ import { ResizableLayout } from '@/layouts/resize-layout';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useSidebar } from '@/components/ui/sidebar';
 import { LOCAL_STORAGE_KEY } from '@/components/flow-builder/constants';
+import StickToBottom from '@/components/stick-to-bottom';
 
 const unwrapFlowPayload = (payload) => {
   if (!payload || typeof payload !== 'object') {
@@ -838,21 +839,23 @@ function Flows() {
             isSelectedAgent={Boolean(selectedAgent)}
             className="flex h-full"
           >
-            <AgentChatSidebar
-              key={`${selectedAgent.id}:${selectedAgent.flowChatMode || 'default'}`}
-              agent={selectedAgent}
-              executeAgent={isCreatePage ? generatedFlowExecuteAgent : null}
-              activeTab={builderSidebarTab}
-              onActiveTabChange={setBuilderSidebarTab}
-              enableExecuteTab={hasActivatedExecuteTab}
-              onClose={clearAgentSelection}
-              showExpandToggle={false}
-              className="flex"
-              selectedNode={selectedNode}
-              currentExecutingNode={flowContext?.currentExecutingNode}
-              handleUpdateNode={flowContext?.onUpdateNode}
-              onGeneratedFlowExecute={handleGeneratedFlowExecute}
-            />
+            <StickToBottom className="w-full">
+              <AgentChatSidebar
+                key={`${selectedAgent.id}:${selectedAgent.flowChatMode || 'default'}`}
+                agent={selectedAgent}
+                executeAgent={isCreatePage ? generatedFlowExecuteAgent : null}
+                activeTab={builderSidebarTab}
+                onActiveTabChange={setBuilderSidebarTab}
+                enableExecuteTab={hasActivatedExecuteTab}
+                onClose={clearAgentSelection}
+                showExpandToggle={false}
+                className="flex"
+                selectedNode={selectedNode}
+                currentExecutingNode={flowContext?.currentExecutingNode}
+                handleUpdateNode={flowContext?.onUpdateNode}
+                onGeneratedFlowExecute={handleGeneratedFlowExecute}
+              />
+            </StickToBottom>
           </ResizableLayout.RightPanel>
         )}
       </ResizableLayout>

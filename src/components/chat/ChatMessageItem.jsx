@@ -156,7 +156,8 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             ) : (
               <div className="min-w-0">
                 <Streamdown
-                  className="prose prose-sm max-w-none dark:prose-invert prose-pre:max-w-full prose-pre:overflow-x-auto"
+                  //! DO NOT DELETE THIS CLASS //TODO - remove later if not needed
+                  // className="prose prose-sm max-w-none dark:prose-invert prose-pre:max-w-full prose-pre:overflow-x-hidden"
                   animated
                   isAnimating={isStreaming}
                   plugins={{
@@ -218,13 +219,13 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 })}
               </div>
               {content.trim() && (
-                <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground w-fit ml-auto">
+                <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">
                   <MentionText text={content} vaultKeys={vaultKeys} />
                 </div>
               )}
             </div>
           ) : (
-            <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground w-fit ml-auto">
+            <div className="rounded-lg bg-primary px-3 py-2 text-primary-foreground">
               <MentionText text={content} vaultKeys={vaultKeys} />
             </div>
           )}
