@@ -14,6 +14,7 @@ import {
   Vault,
   Bot,
   BookText,
+  Store,
 } from 'lucide-react';
 
 import {
@@ -92,6 +93,12 @@ const DEFAULT_DATA = {
           url: '/flows',
           icon: WorkflowIcon,
           description: 'Create and manage your flows, run history and run issues',
+        },
+        {
+          title: 'Marketplace',
+          url: '/marketplace',
+          icon: Store,
+          description: 'Discover, search, and fork public agents and flows.',
         },
       ],
     },
@@ -269,6 +276,15 @@ export function SidebarLeft({ data, ...props }) {
             description: t(
               'navigation:sidebar.items.flows.description',
               'Create and manage your flows, run history and run issues'
+            ),
+          },
+          {
+            title: t('navigation:sidebar.items.marketplace.label', 'Marketplace'),
+            url: '/marketplace',
+            icon: Store,
+            description: t(
+              'navigation:sidebar.items.marketplace.description',
+              'Discover, search, and fork public agents and flows.'
             ),
           },
         ],

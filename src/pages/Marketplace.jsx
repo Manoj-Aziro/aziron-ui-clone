@@ -1,0 +1,587 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
+import { Search, X } from 'lucide-react';
+
+import { ForkAssetModal } from '@/components/marketplace/fork-asset-modal';
+import { MarketplaceAgentCard } from '@/components/marketplace/marketplace-agent-card';
+import { MarketplaceFlowCard } from '@/components/marketplace/marketplace-flow-card';
+import { MarketplaceToolbar } from '@/components/marketplace/marketplace-toolbar';
+import { appRoutes } from '@/lib/routes';
+import {
+  forkMarketplaceAgent,
+  forkMarketplaceFlow,
+  getMarketplaceAssets,
+} from '@/services/apiService';
+
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 100;
+const SEARCH_DEBOUNCE_MS = 400;
+
+function toPositiveInt(value, fallback) {
+  const parsed = Number.parseInt(String(value ?? ''), 10);
+
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return fallback;
+  }
+
+  return parsed;
+}
+
+function clampLimit(value) {
+  return Math.min(Math.max(value, 1), MAX_LIMIT);
+}
+
+function normalizeOnly(value) {
+  if (value === 'agent' || value === 'flows') {
+    return value;
+  }
+
+  return 'all';
+}
+
+function resolveApiMessage(error) {
+  const status = error?.response?.status;
+
+  if (status === 400) {
+    return 'Invalid marketplace query. Please adjust filters and try again.';
+  }
+
+  if (status === 401) {
+    return 'Please sign in to access marketplace assets.';
+  }
+
+  if (status === 403) {
+    return 'Clone is not allowed for this asset.';
+  }
+
+  if (status === 404) {
+    return 'The selected asset could not be found.';
+  }
+
+  if (status === 409) {
+    return 'A clone with this name already exists. Choose a different name.';
+  }
+
+  return error?.response?.data?.message || error?.message || 'Request failed. Please try again.';
+}
+
+function getCombinedCount(metaBucket, fallbackA = 0, fallbackB = 0) {
+  const fromMeta = Number(metaBucket?.combined);
+
+  if (Number.isFinite(fromMeta)) {
+    return fromMeta;
+  }
+
+  const fromAgents = Number(metaBucket?.agents);
+  const fromFlows = Number(metaBucket?.flows);
+
+  if (Number.isFinite(fromAgents) || Number.isFinite(fromFlows)) {
+    return (
+      (Number.isFinite(fromAgents) ? fromAgents : fallbackA) +
+      (Number.isFinite(fromFlows) ? fromFlows : fallbackB)
+    );
+  }
+
+  return fallbackA + fallbackB;
+}
+
+export default function Marketplace() {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const searchInputRef = useRef(null);
+  const previousQuerySignatureRef = useRef('');
+
+  const urlOnly = normalizeOnly(searchParams.get('only'));
+  const urlSearch = searchParams.get('search') || '';
+  const urlOffset = toPositiveInt(searchParams.get('offset'), 0);
+  const urlLimit = clampLimit(
+    toPositiveInt(searchParams.get('limit'), DEFAULT_LIMIT) || DEFAULT_LIMIT
+  );
+
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [agents, setAgents] = useState([]);
+  const [flows, setFlows] = useState([]);
+  const [metadata, setMetadata] = useState(null);
+  const [forkTarget, setForkTarget] = useState(null);
+  const [forkError, setForkError] = useState('');
+  const [forkSubmitting, setForkSubmitting] = useState(false);
+
+  const querySignature = `${urlOnly}|${urlSearch}|${urlLimit}`;
+
+  useEffect(() => {
+    setSearchInput(urlSearch);
+  }, [urlSearch]);
+
+  const updateQuery = useCallback(
+    (nextValues, options = { replace: false }) => {
+      setSearchParams((previous) => {
+        const draft = new URLSearchParams(previous);
+        const nextOnly = normalizeOnly(nextValues.only ?? urlOnly);
+        const nextSearch = (nextValues.search ?? urlSearch).trim();
+        const nextOffset = toPositiveInt(nextValues.offset ?? urlOffset, 0);
+        const nextLimit = clampLimit(
+          toPositiveInt(nextValues.limit ?? urlLimit, DEFAULT_LIMIT) || DEFAULT_LIMIT
+        );
+
+        if (nextOnly === 'all') {
+          draft.delete('only');
+        } else {
+          draft.set('only', nextOnly);
+        }
+
+        if (nextSearch) {
+          draft.set('search', nextSearch);
+        } else {
+          draft.delete('search');
+        }
+
+        draft.set('limit', String(nextLimit));
+        draft.set('offset', String(nextOffset));
+
+        return draft;
+      }, options);
+    },
+    [setSearchParams, urlLimit, urlOffset, urlOnly, urlSearch]
+  );
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      const trimmed = searchInput.trim();
+      if (trimmed !== urlSearch) {
+        updateQuery({ search: trimmed, offset: 0 }, { replace: true });
+      }
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      window.clearTimeout(handle);
+    };
+  }, [searchInput, updateQuery, urlSearch]);
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      const target = event.target;
+      const tagName = target?.tagName;
+      const isEditable =
+        tagName === 'INPUT' ||
+        tagName === 'TEXTAREA' ||
+        tagName === 'SELECT' ||
+        target?.isContentEditable;
+
+      if (isEditable) {
+        return;
+      }
+
+      if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadMarketplace() {
+      setIsLoading(true);
+      setError('');
+
+      try {
+        const response = await getMarketplaceAssets({
+          search: urlSearch,
+          limit: urlLimit,
+          offset: urlOffset,
+          only: urlOnly === 'all' ? undefined : urlOnly,
+        });
+
+        if (cancelled) {
+          return;
+        }
+
+        const payload = response?.data || {};
+        const nextAgents = Array.isArray(payload.agents) ? payload.agents : [];
+        const nextFlows = Array.isArray(payload.flows) ? payload.flows : [];
+        const nextMeta =
+          payload.metadata && typeof payload.metadata === 'object' ? payload.metadata : {};
+
+        const queryChanged = previousQuerySignatureRef.current !== querySignature;
+        const shouldReplace = urlOffset === 0 || queryChanged;
+
+        const mergeById = (currentItems, incomingItems) => {
+          const existingIds = new Set(currentItems.map((item) => String(item?.id)));
+          const uniqueIncoming = incomingItems.filter((item) => !existingIds.has(String(item?.id)));
+          return [...currentItems, ...uniqueIncoming];
+        };
+
+        setAgents((current) => (shouldReplace ? nextAgents : mergeById(current, nextAgents)));
+        setFlows((current) => (shouldReplace ? nextFlows : mergeById(current, nextFlows)));
+        setMetadata(nextMeta);
+        previousQuerySignatureRef.current = querySignature;
+      } catch (fetchError) {
+        if (!cancelled) {
+          if (urlOffset === 0) {
+            setAgents([]);
+            setFlows([]);
+          }
+          setMetadata(null);
+          setError(resolveApiMessage(fetchError));
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    loadMarketplace();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [querySignature, urlLimit, urlOffset, urlOnly, urlSearch]);
+
+  const returnedCombined = useMemo(
+    () => getCombinedCount(metadata?.returned, agents.length, flows.length),
+    [agents.length, flows.length, metadata?.returned]
+  );
+
+  const totalCombined = useMemo(
+    () => getCombinedCount(metadata?.totals, agents.length, flows.length),
+    [agents.length, flows.length, metadata?.totals]
+  );
+
+  const loadedCombined = useMemo(() => agents.length + flows.length, [agents.length, flows.length]);
+
+  const hasNext = loadedCombined < totalCombined;
+
+  const loadMore = useCallback(() => {
+    if (isLoading || !hasNext) {
+      return;
+    }
+
+    updateQuery({ offset: urlOffset + returnedCombined }, { replace: true });
+  }, [hasNext, isLoading, returnedCombined, updateQuery, urlOffset]);
+
+  const handleResultsScroll = useCallback(
+    (event) => {
+      const element = event.currentTarget;
+
+      if (!element) {
+        return;
+      }
+
+      const distanceToBottom = element.scrollHeight - (element.scrollTop + element.clientHeight);
+
+      if (distanceToBottom <= 120) {
+        loadMore();
+      }
+    },
+    [loadMore]
+  );
+
+  const summaryText = useMemo(() => {
+    if (isLoading) {
+      return 'Loading...';
+    }
+
+    const visibleTypeLabel =
+      urlOnly === 'agent' ? 'agents' : urlOnly === 'flows' ? 'flows' : 'assets';
+
+    if (totalCombined === 0) {
+      return `No ${visibleTypeLabel} found.`;
+    }
+
+    const start = Math.min(urlOffset + 1, totalCombined);
+    const end = Math.min(urlOffset + returnedCombined, totalCombined);
+
+    return `${start}-${end} of ${totalCombined} ${visibleTypeLabel}`;
+  }, [isLoading, returnedCombined, totalCombined, urlOffset, urlOnly]);
+
+  const displayedItems = useMemo(() => {
+    const mode = normalizeOnly(urlOnly);
+
+    const taggedAgents =
+      mode === 'all' || mode === 'agent' ? agents.map((item) => ({ ...item, _kind: 'agent' })) : [];
+
+    const taggedFlows =
+      mode === 'all' || mode === 'flows' ? flows.map((item) => ({ ...item, _kind: 'flows' })) : [];
+
+    return [...taggedAgents, ...taggedFlows];
+  }, [agents, flows, urlOnly]);
+
+  const activeChips = useMemo(() => {
+    const chips = [];
+
+    if (urlOnly !== 'all') {
+      chips.push({
+        id: 'mode',
+        label: urlOnly === 'agent' ? 'Agents' : 'Flows',
+        onRemove: () => updateQuery({ only: 'all', offset: 0 }),
+      });
+    }
+
+    if (urlSearch) {
+      chips.push({
+        id: 'search',
+        label: `"${urlSearch}"`,
+        onRemove: () => {
+          setSearchInput('');
+          updateQuery({ search: '', offset: 0 });
+        },
+      });
+    }
+
+    return chips;
+  }, [setSearchInput, updateQuery, urlOnly, urlSearch]);
+
+  const hasFilters = activeChips.length > 0;
+
+  const handleOpenFork = (asset, type) => {
+    setForkError('');
+    setForkTarget({
+      id: asset.id,
+      name: asset.name || '',
+      description: asset.description || '',
+      type,
+    });
+  };
+
+  const handleSubmitFork = async ({ name, description }) => {
+    if (!forkTarget?.id) {
+      return;
+    }
+
+    setForkSubmitting(true);
+    setForkError('');
+
+    try {
+      const response =
+        forkTarget.type === 'agent'
+          ? await forkMarketplaceAgent(forkTarget.id, { name, description })
+          : await forkMarketplaceFlow(forkTarget.id, { name, description });
+
+      const payload = response?.data || response;
+      const nextId = payload?.id;
+
+      if (!nextId) {
+        throw new Error('Clone succeeded but no asset id was returned.');
+      }
+
+      setForkTarget(null);
+      toast.success('Clone created successfully.');
+
+      if (forkTarget.type === 'agent') {
+        navigate(appRoutes.agentEdit(nextId));
+        return;
+      }
+
+      navigate(appRoutes.flowEdit(nextId), {
+        state: { flowOpenIntent: 'edit' },
+      });
+    } catch (submitError) {
+      setForkError(resolveApiMessage(submitError));
+    } finally {
+      setForkSubmitting(false);
+    }
+  };
+
+  return (
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+      <header className="relative shrink-0 overflow-hidden border-b border-border bg-card px-4 py-8 sm:px-6 sm:py-10">
+        <div
+          className="pointer-events-none absolute -right-20 -top-12 size-[400px] rounded-full bg-primary/10 blur-3xl"
+          aria-hidden
+        />
+        <div
+          className="pointer-events-none absolute -bottom-20 -left-12 size-[300px] rounded-full bg-cyan-500/10 blur-3xl"
+          aria-hidden
+        />
+
+        <div className="relative mx-auto flex max-w-6xl flex-col items-center gap-8 text-center">
+          <div className="mx-auto w-full max-w-2xl space-y-3">
+            <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl lg:text-4xl">
+              Build faster with pre-made agents & flows.
+            </h1>
+            <p className="text-pretty text-sm text-muted-foreground sm:text-base">
+              Browse public assets, fork what you need, and customize in your workspace within
+              minutes.
+            </p>
+            <p className="text-xs text-muted-foreground sm:text-sm">
+              Press{' '}
+              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                /
+              </kbd>{' '}
+              anywhere to jump to search
+            </p>
+          </div>
+
+          <div className="relative w-full max-w-xl shrink-0">
+            <Search
+              className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted-foreground sm:left-5"
+              aria-hidden
+            />
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Search agents, flows, tags..."
+              aria-label="Search marketplace"
+              className="h-12 w-full rounded-full border border-border bg-background pl-12 pr-12 text-base shadow-md outline-none ring-offset-background transition-shadow focus-visible:shadow-lg focus-visible:ring-2 focus-visible:ring-primary/35 sm:h-14 sm:pl-14 sm:pr-14"
+              autoComplete="off"
+              enterKeyHint="search"
+            />
+            {searchInput ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setSearchInput('')}
+                className="absolute right-3 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:right-4"
+              >
+                <X className="size-4" aria-hidden />
+              </button>
+            ) : null}
+          </div>
+
+          <MarketplaceToolbar
+            mode={urlOnly}
+            onModeChange={(nextMode) => updateQuery({ only: nextMode, offset: 0 })}
+          />
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <main
+          id="marketplace-results"
+          className="flex min-w-0 flex-1 flex-col overflow-hidden"
+          aria-label="Marketplace search results"
+        >
+          <div
+            className="flex-1 overflow-y-auto scroll-smooth"
+            onScroll={handleResultsScroll}
+            data-testid="marketplace-scroll-container"
+          >
+            <div className="mx-auto max-w-6xl px-4 py-5 pb-20 md:px-5">
+              {error ? (
+                <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                  {error}
+                </div>
+              ) : null}
+
+              {!error ? (
+                <div className="flex flex-wrap items-center gap-2 py-3">
+                  <span
+                    className="text-xs text-muted-foreground"
+                    aria-live="polite"
+                    aria-atomic="true"
+                  >
+                    {returnedCombined} result{returnedCombined !== 1 ? 's' : ''}
+                  </span>
+
+                  {activeChips.map((chip) => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={chip.onRemove}
+                      className="inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-muted/50 px-2.5 py-1.5 text-xs text-foreground transition-colors hover:bg-muted"
+                    >
+                      {chip.label}
+                      <X className="size-3 text-muted-foreground" aria-hidden />
+                    </button>
+                  ))}
+
+                  {hasFilters ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchInput('');
+                        updateQuery({ only: 'all', search: '', offset: 0 });
+                      }}
+                      className="min-h-9 text-xs text-muted-foreground underline-offset-2 hover:underline"
+                    >
+                      Clear all
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {!error && !isLoading && returnedCombined === 0 ? (
+                <div
+                  className="mt-10 flex flex-col items-center gap-4 rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center"
+                  role="status"
+                >
+                  <div className="flex size-16 items-center justify-center rounded-full bg-muted">
+                    <Search className="size-7 text-muted-foreground" aria-hidden />
+                  </div>
+                  <p className="text-base font-medium text-foreground">
+                    {urlSearch ? `No results for "${urlSearch}"` : 'No marketplace assets yet'}
+                  </p>
+                  <p className="max-w-sm text-sm text-muted-foreground">
+                    Try changing the mode, resetting search, or checking back later.
+                  </p>
+                </div>
+              ) : null}
+
+              {!error && (isLoading || returnedCombined > 0) ? (
+                <ul
+                  className="grid list-none items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3"
+                  role="list"
+                >
+                  {isLoading
+                    ? Array.from({ length: 9 }).map((_, index) => (
+                        <li key={`marketplace-skeleton-${index}`} className="min-h-0 h-full">
+                          <div className="h-[17.5rem] animate-pulse rounded-xl border border-border bg-muted/50" />
+                        </li>
+                      ))
+                    : displayedItems.map((item) => (
+                        <li key={`${item._kind}-${item.id}`} className="min-h-0 h-full">
+                          {item._kind === 'agent' ? (
+                            <MarketplaceAgentCard agent={item} onFork={handleOpenFork} />
+                          ) : (
+                            <MarketplaceFlowCard flow={item} onFork={handleOpenFork} />
+                          )}
+                        </li>
+                      ))}
+                </ul>
+              ) : null}
+
+              {!error && totalCombined > 0 ? (
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                  <p className="text-xs text-muted-foreground">{summaryText}</p>
+                  {isLoading && urlOffset > 0 ? (
+                    <p className="text-xs text-muted-foreground">Loading more...</p>
+                  ) : null}
+                  {!isLoading && !hasNext ? (
+                    <p className="text-xs text-muted-foreground">You have reached the end.</p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </main>
+      </div>
+
+      <ForkAssetModal
+        asset={forkTarget}
+        open={Boolean(forkTarget)}
+        isSubmitting={forkSubmitting}
+        error={forkError}
+        onOpenChange={(open) => {
+          if (!open) {
+            setForkTarget(null);
+            setForkError('');
+          }
+        }}
+        onSubmit={handleSubmitFork}
+      />
+    </section>
+  );
+}

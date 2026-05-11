@@ -78,6 +78,36 @@ export const updateFlow = (flowId, data) => {
 export const deleteFlow = (flowId) => {
   return apiClient.delete(API_ENDPOINTS.FLOWS.DELETE(flowId));
 };
+
+export const getMarketplaceAssets = ({ search, limit, offset, only } = {}) => {
+  const params = {};
+
+  if (typeof search === 'string' && search.trim()) {
+    params.search = search.trim();
+  }
+
+  if (Number.isFinite(limit)) {
+    params.limit = limit;
+  }
+
+  if (Number.isFinite(offset)) {
+    params.offset = offset;
+  }
+
+  if (only === 'agent' || only === 'flows') {
+    params.only = only;
+  }
+
+  return apiClient.get(API_ENDPOINTS.MARKETPLACE.LIST, { params });
+};
+
+export const forkMarketplaceAgent = (agentId, data) => {
+  return apiClient.post(API_ENDPOINTS.MARKETPLACE.FORK_AGENT(agentId), data);
+};
+
+export const forkMarketplaceFlow = (flowId, data) => {
+  return apiClient.post(API_ENDPOINTS.MARKETPLACE.FORK_FLOW(flowId), data);
+};
 // Vaults API
 export const getVaults = () => apiClient.get(API_ENDPOINTS.VAULTS.GET_ALL);
 export const getVault = (key) => apiClient.get(API_ENDPOINTS.VAULTS.GET_ONE(key));

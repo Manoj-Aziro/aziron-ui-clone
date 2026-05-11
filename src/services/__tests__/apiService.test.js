@@ -37,6 +37,11 @@ vi.mock('@/constants', () => ({
       UPDATE: (id) => `/flows/${id}`,
       DELETE: (id) => `/flows/${id}`,
     },
+    MARKETPLACE: {
+      LIST: '/marketplace',
+      FORK_AGENT: (id) => `/marketplace/agents/${id}/fork`,
+      FORK_FLOW: (id) => `/marketplace/flows/${id}/fork`,
+    },
     EXECUTIONS: {
       GET_ONE: (id) => `/executions/${id}`,
       GET_CONVERSATION: (id) => `/executions/${id}/conversation`,
@@ -119,7 +124,9 @@ describe('apiService', () => {
 
     expect(apiClientMock.get).toHaveBeenCalledWith('/flows');
     expect(apiClientMock.get).toHaveBeenCalledWith('/flows/f1');
-    expect(apiClientMock.get).toHaveBeenCalledWith('/flows/f1/executions', { params: { debug: false } });
+    expect(apiClientMock.get).toHaveBeenCalledWith('/flows/f1/executions', {
+      params: { debug: false },
+    });
     expect(apiClientMock.get).toHaveBeenCalledWith('/flows/f1/versions');
     expect(apiClientMock.get).toHaveBeenCalledWith('/flows/f1/versions/2');
     expect(apiClientMock.get).toHaveBeenCalledWith('/executions/e1', { params: { debug: true } });
@@ -127,6 +134,35 @@ describe('apiService', () => {
     expect(apiClientMock.post).toHaveBeenCalledWith('/flows', { name: 'flow' });
     expect(apiClientMock.put).toHaveBeenCalledWith('/flows/f1', { name: 'flow2' });
     expect(apiClientMock.delete).toHaveBeenCalledWith('/flows/f1');
+  });
+
+  it('calls marketplace list and fork endpoints', () => {
+    api.getMarketplaceAssets({
+      search: 'cv',
+      limit: 20,
+      offset: 40,
+      only: 'agent',
+    });
+    api.getMarketplaceAssets({ only: 'invalid', search: '   ' });
+    api.forkMarketplaceAgent('a10', { name: 'Fork A', description: 'desc' });
+    api.forkMarketplaceFlow('f10', { name: 'Fork F' });
+
+    expect(apiClientMock.get).toHaveBeenCalledWith('/marketplace', {
+      params: {
+        search: 'cv',
+        limit: 20,
+        offset: 40,
+        only: 'agent',
+      },
+    });
+    expect(apiClientMock.get).toHaveBeenCalledWith('/marketplace', { params: {} });
+    expect(apiClientMock.post).toHaveBeenCalledWith('/marketplace/agents/a10/fork', {
+      name: 'Fork A',
+      description: 'desc',
+    });
+    expect(apiClientMock.post).toHaveBeenCalledWith('/marketplace/flows/f10/fork', {
+      name: 'Fork F',
+    });
   });
 
   it('calls vault and settings API key endpoints', () => {
@@ -162,7 +198,9 @@ describe('apiService', () => {
     expect(apiClientMock.post).toHaveBeenCalledWith('/settings/keys/create', { provider: 'p' });
     expect(apiClientMock.post).toHaveBeenCalledWith('/settings/keys/validate', { provider: 'p' });
     expect(apiClientMock.delete).toHaveBeenCalledWith('/settings/keys/k2');
-    expect(apiClientMock.get).toHaveBeenCalledWith('/settings/keys/k2/detail', { params: { include: 'x' } });
+    expect(apiClientMock.get).toHaveBeenCalledWith('/settings/keys/k2/detail', {
+      params: { include: 'x' },
+    });
     expect(apiClientMock.post).toHaveBeenCalledWith('/settings/keys/grant', { user: 'u' });
     expect(apiClientMock.delete).toHaveBeenCalledWith('/settings/keys/k2/users/u');
     expect(apiClientMock.get).toHaveBeenCalledWith('/settings/keys/k2/models');
