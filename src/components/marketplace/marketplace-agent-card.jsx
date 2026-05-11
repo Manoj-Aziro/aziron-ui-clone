@@ -20,7 +20,7 @@ function getBadgeClassName(value) {
 }
 
 export function MarketplaceAgentCard({ agent, onFork }) {
-  const canFork = false;
+  const canFork = agent?.can_fork || false;
 
   return (
     <article className="group relative flex h-full min-h-[17.5rem] flex-col overflow-hidden rounded-xl border border-transparent bg-card shadow-sm transition-all duration-200 hover:border-primary/35 hover:shadow-md">

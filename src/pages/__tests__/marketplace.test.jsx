@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   forkMarketplaceAgent: vi.fn(),
   forkMarketplaceFlow: vi.fn(),
   toastSuccess: vi.fn(),
+  toastInfo: vi.fn(),
 }));
 
 vi.mock('react-router-dom', async () => {
@@ -31,6 +32,7 @@ vi.mock('@/services/apiService', () => ({
 vi.mock('sonner', () => ({
   toast: {
     success: (...args) => mocks.toastSuccess(...args),
+    info: (...args) => mocks.toastInfo(...args),
   },
 }));
 
@@ -78,6 +80,7 @@ describe('Marketplace page', () => {
     mocks.forkMarketplaceAgent.mockReset();
     mocks.forkMarketplaceFlow.mockReset();
     mocks.toastSuccess.mockReset();
+    mocks.toastInfo.mockReset();
 
     mocks.getMarketplaceAssets.mockResolvedValue(
       makeListResponse({
@@ -172,18 +175,17 @@ describe('Marketplace page', () => {
     );
   });
 
-  it('keeps clone actions disabled for now', async () => {
+  it('shows yet to implement toast on clone action', async () => {
+    const user = userEvent.setup();
     renderMarketplace('/marketplace?only=agent');
 
     await waitFor(() => {
       expect(screen.getByText('Agent One')).toBeInTheDocument();
     });
 
-    const cloneButtons = screen.getAllByRole('button', { name: 'Clone' });
-    expect(cloneButtons.length).toBeGreaterThan(0);
-    cloneButtons.forEach((button) => {
-      expect(button).toBeDisabled();
-    });
+    await user.click(screen.getAllByRole('button', { name: 'Clone' })[0]);
+
+    expect(mocks.toastInfo).toHaveBeenCalledWith('Yet to implement');
   });
 
   it('focuses search input on slash key press', async () => {
