@@ -1528,7 +1528,7 @@ export function AgentChatSidebar({
     isApprovalActionPending,
     status === 'loading',
     status === 'streaming'
-  )
+  );
 
   return (
     <Group orientation="horizontal">
