@@ -379,3 +379,12 @@ export const debounce = (func, wait) => {
 
   return debounced;
 };
+
+/**
+ * Check if any value in the array is true/truthy
+ * @param {Array<boolean>} conditions - Array of boolean conditions
+ * @returns {boolean} True if any condition is true, false otherwise
+ */
+export function anyTrue(...conditions) {
+  return conditions.some(Boolean);
+}
