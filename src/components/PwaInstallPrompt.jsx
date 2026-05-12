@@ -129,12 +129,7 @@ export function PwaInstallPrompt() {
       const { outcome } = await deferredPrompt.userChoice;
 
       if (outcome !== 'accepted') {
-        if (isMobileDevice()) {
-          window.localStorage.setItem(INSTALL_PROMPT_DISMISS_KEY, String(Date.now()));
-        } else {
-          window.localStorage.setItem(INSTALL_PROMPT_DISMISSED_PERMANENTLY_KEY, 'true');
-        }
-        setDismissedAt(Date.now());
+        dismissPrompt();
       }
     } catch (error) {
       toast.error('Unable to open the install prompt right now.');
