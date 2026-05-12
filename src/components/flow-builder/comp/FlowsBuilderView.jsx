@@ -57,11 +57,8 @@ export function FlowsBuilderView({
       </ResizableLayout.LeftPanel>
 
       {isBuilderChatSidebarOpen && (
-        <ResizableLayout.RightPanel
-          isSelectedAgent={Boolean(selectedAgent)}
-          className="flex h-full flex-col"
-        >
-          <StickToBottom className="w-full">
+        <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)} className="">
+          <StickToBottom className="flex h-[100cqh] flex-col">
             <AgentChatSidebar
               key={`${selectedAgent.id}:${selectedAgent.flowChatMode || 'default'}`}
               agent={selectedAgent}
