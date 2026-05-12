@@ -270,7 +270,7 @@
   position: relative;
   min-width: 200px;
   border-radius: 0.95rem;
-  background: #f1f2f6;
+  background: white;
   border: 1px solid var(--flow-border-color);
   box-shadow: var(--flow-shadow-card);
   color: var(--flow-text);
@@ -520,7 +520,7 @@
 .flow-node:hover .flow-node__handle--right,
 .flow-node.flow-node--selected .flow-node__handle--left,
 .flow-node.flow-node--selected .flow-node__handle--right {
-  opacity: 0;
+  opacity: 1;
   pointer-events: none;
 }
 
@@ -844,7 +844,7 @@
   outline-offset: 2px;
 }
 .flow-builder__controls {
-  flex-direction: row !important;
+  /* flex-direction: row !important; */
   box-shadow: none !important;
 }
 
@@ -1383,4 +1383,42 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.stream-code-container > div {
+  margin: 0px !important;
+  max-height: 30vh;
+  overflow: hidden !important;
+  border-radius: none !important;
+}
+
+.stream-code-container > div:first-child > div:first-child {
+  padding: 7px !important;
+  position: sticky !important;
+  background: var(--muted) !important;
+}
+
+.stream-code-container > div:first-child > pre {
+  height: 20vh !important;
+  overflow: scroll;
+  background: var(--background) !important;
+}
+
+.stream-code-container > div:first-child > pre > code > span {
+  font-family: monospace !important;
+  font-size: small;
+}
+
+.stream-code-container > div:first-child > pre > code > span > span {
+  color: var(--foreground) !important;
+  font-family: monospace !important;
+  line-height: 1.625;
+}
+
+.flow-builder__execution-strip-duration {
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #2563eb;
+  letter-spacing: 0.01em;
 }

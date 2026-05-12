@@ -42,6 +42,7 @@ export const sendFlowMessage = createAsyncThunk(
       fileMetadataIds = null,
       vaultKeys = null,
       voiceMode = false,
+      selectedNode = null,
     },
     { rejectWithValue, dispatch, getState, signal }
   ) => {
@@ -318,7 +319,12 @@ export const sendFlowMessage = createAsyncThunk(
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ variables: { user_prompt: apiMessage } }),
+        body: JSON.stringify({
+          variables: {
+            user_prompt: apiMessage,
+            node: selectedNode?.data || null,
+          },
+        }),
         signal,
       });
 
@@ -362,6 +368,28 @@ export const sendFlowMessage = createAsyncThunk(
                   const parsed = JSON.parse(data);
                   hasReceivedData = true;
                   dispatch(recordFlowExecutionEvent({ agentId, event: parsed }));
+
+                  // ── Detect flow_completed immediately — return without waiting for [DONE]
+                  const isFlowCompleted =
+                    parsed.event?.event_type === 'flow_completed' ||
+                    parsed.event?.type === 'flow_completed' ||
+                    parsed.status?.flow_status === 'completed';
+                  if (isFlowCompleted) {
+                    try {
+                      await reader.cancel();
+                    } catch {
+                      /* ignore */
+                    }
+                    return {
+                      agentId,
+                      response: {
+                        content: '✅ Flow execution completed',
+                        model: 'flow',
+                        data: parsed,
+                      },
+                      conversationId: existingConversationId,
+                    };
+                  }
 
                   // Handle voice_summary events for voice mode
                   if (parsed.type === 'voice_summary' && parsed.content) {

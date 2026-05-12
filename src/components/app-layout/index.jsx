@@ -30,6 +30,8 @@ import {
   BreadcrumbSeparator,
 } from '../ui/breadcrumb';
 import { ENV_VALUE } from '@/constants';
+import { ArrowLeft } from 'lucide-react';
+import { Button } from '../ui/button';
 
 const HeaderActionsContext = createContext(null);
 const LEFT_SIDEBAR_OPEN_STORAGE_KEY = 'aziron:left-sidebar-open';
@@ -62,7 +64,6 @@ export function useAgentSidebar() {
     if (import.meta.env?.DEV) {
       console.warn('useAgentSidebar called without AppLayout provider context.');
     }
-
     return {
       selectedAgent: null,
       isAgentSidebarOpen: false,
@@ -214,10 +215,25 @@ export function AppLayout({ children }) {
                     : 'max-h-24 translate-y-0 opacity-100'
                 )}
               >
-                <header className="flex flex-col sm:flex-row sm:justify-between gap-1 border-b px-2 sm:pr-4 py-2">
-                  <div className="flex flex-1 items-center gap-3 justify-between">
+                <header className="flex flex-col sm:flex-row sm:justify-between gap-1 border-b sm:pr-4 py-2 px-4">
+                  <div className={cn('flex', headerRightContent ? 'w-[40%]' : 'w-[100%]')}>
                     <div className="flex flex-1 items-center gap-3">
-                      <SidebarCollapseToggle />
+                      {headerRightContent ? (
+                        <>
+                          {' '}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="py-2 h-8 w-8"
+                            onClick={() => navigate(-1)}
+                          >
+                            <ArrowLeft size={16} className="text-muted-foreground" />
+                          </Button>
+                          <div className="h-5 w-px bg-border dark:bg-[#334155]" />
+                        </>
+                      ) : (
+                        <SidebarCollapseToggle />
+                      )}
                       <div className="flex flex-col gap-1">
                         <Breadcrumb>
                           <BreadcrumbList>
@@ -264,13 +280,8 @@ export function AppLayout({ children }) {
 
                   {/* Right-aligned slot for per-page header controls (e.g. flow header) */}
                   {headerRightContent && (
-                    <div className="flex items-center gap-2 flex-wrap justify-between">
+                    <div className="flex flex-1 items-center gap-2 flex-wrap justify-between w-[100%]">
                       {headerRightContent}
-                      {showLanguageSelector && (
-                        <div className="-mr-2">
-                          <LanguageSelect />
-                        </div>
-                      )}
                     </div>
                   )}
                   {isNotificationSystemEnabled && (

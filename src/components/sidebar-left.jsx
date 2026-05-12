@@ -402,7 +402,6 @@ export function SidebarLeft({ data, ...props }) {
       email: 'user@aziron.com',
     },
   };
-
   // Use provided data or translated default data
   const finalData = data ?? translatedData;
   const navigate = useNavigate();

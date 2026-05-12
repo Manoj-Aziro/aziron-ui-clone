@@ -331,6 +331,8 @@ export function AgentChatSidebar({
   currentExecutingNode,
   handleUpdateNode,
   onGeneratedFlowExecute,
+  flowContext,
+  onSelectedNodeChange,
   ...props
 }) {
   const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
@@ -358,6 +360,7 @@ export function AgentChatSidebar({
     () => chatState?.flowExecution?.flowGenerationEvents ?? [],
     [chatState?.flowExecution?.flowGenerationEvents]
   );
+
   const isCreateFlowAgent =
     activeTab !== 'execute' && agent?.isFlow === true && agent?.flowChatMode === 'create';
   const approvalActionPending = chatState?.flowExecution?.approvalActionPending ?? null;
@@ -385,6 +388,7 @@ export function AgentChatSidebar({
     () => uploadedFiles.some((f) => f.status === 'uploading'),
     [uploadedFiles]
   );
+
   const approvalCardRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const textareaRef = useRef(null);
@@ -1059,6 +1063,9 @@ export function AgentChatSidebar({
           agent: activeConversationAgent,
           conversationId,
           vaultKeys: allVaults.map((v) => v.key),
+          ...(activeConversationAgent?.isFlow && {
+            selectedNode: flowContext?.selectedNode || null,
+          }),
         })
       );
       activeRequestRef.current = request;
@@ -1417,9 +1424,11 @@ export function AgentChatSidebar({
             onActiveTabChange={onActiveTabChange}
             chatTabLabel={showExecuteTab ? 'Create / Update' : 'Chat'}
             showExecuteTab={showExecuteTab}
+            flowContext={flowContext}
+            onSelectedNodeChange={onSelectedNodeChange}
             {...props}
           >
-            <div className="flex h-full [container-type:size] [container-style:height]">
+            <div className={cn('flex h-full [container-type:size] [container-style:height]')}>
               <div className={cn(classes.contentWrapper, 'h-[100cqh] flex-1 min-w-0')}>
                 <div ref={chatSectionRef} className={cn(classes.chatSection)}>
                   <div className="relative flex-1 min-h-0 flex justify-center items-center flex-col w-full">

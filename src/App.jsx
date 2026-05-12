@@ -20,6 +20,8 @@ const AgentsPage = lazy(() => import('@/pages/Agents'));
 const CreateAgentPage = lazy(() => import('@/components/agent/CreateAgent'));
 const EditAgentPage = lazy(() => import('@/components/agent/EditAgent'));
 const FlowsPage = lazy(() => import('@/pages/Flows'));
+const FlowCreatePage = lazy(() => import('@/pages/FlowCreate'));
+const FlowEditPage = lazy(() => import('@/pages/FlowEdit'));
 const LogsPage = lazy(() => import('@/pages/Logs'));
 const VaultsPage = lazy(() => import('@/pages/Vaults'));
 const ConnectorsPage = lazy(() => import('@/pages/Connectors'));
@@ -183,8 +185,8 @@ function App() {
                 <Route path="create-agent" element={<CreateAgentPage />} />
                 <Route path="agents/:agentId/edit" element={<EditAgentPage />} />
                 <Route path="flows" element={<FlowsPage />} />
-                <Route path="create-flow" element={<FlowsPage />} />
-                <Route path="flows/:flowId" element={<FlowsPage />} />
+                <Route path="create-flow" element={<FlowCreatePage />} />
+                <Route path="flows/:flowId" element={<FlowEditPage />} />
                 <Route element={<RequireFeature featureKey="logs" />}>
                   <Route path="logs" element={<LogsPage />} />
                 </Route>

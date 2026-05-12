@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 
-import { BaseNode } from '../FlowNodes';
 import { convertBackendFlowToReactFlow } from '../utils';
+import { BaseNode } from '../comp/FlowNodes';
 
 describe('BaseNode if_else handles', () => {
   it('keeps side handles mounted in CSS so drag math can still resolve edge anchors', () => {
