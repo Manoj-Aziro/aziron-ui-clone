@@ -98,14 +98,12 @@ export function useFlowGraphState({ flowId, initialNodes, initialEdges, initialF
   );
 
   const hasPreloadedFlowData = useMemo(() => {
-    if (
-      !flowId ||
-      !normalizedPreloadedFlowData ||
-      !Array.isArray(normalizedPreloadedFlowData.nodes) ||
-      normalizedPreloadedFlowData.nodes.length === 0
-    ) {
-      return false;
-    }
+    // Consider any provided preloaded payload as valid hydration data so long
+    // as it either has no id or its id matches the current route `flowId`.
+    // Previous logic required a non-empty `nodes` array which prevented
+    // hydrating right after creating a flow when the navigation state
+    // contained the full payload but nodes could be empty or omitted.
+    if (!flowId || !normalizedPreloadedFlowData) return false;
     if (!normalizedPreloadedFlowData.id) return true;
     return String(normalizedPreloadedFlowData.id) === String(flowId);
   }, [flowId, normalizedPreloadedFlowData]);

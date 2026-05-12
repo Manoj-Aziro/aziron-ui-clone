@@ -162,8 +162,9 @@ export function useFlowCreatePage() {
   const openAIChat = useCallback(() => {
     if (!flowCreatorAgent || isMobile) return;
     selectAgent(flowCreatorAgent);
+    dispatch(setBuilderSidebarTab('chat'));
     setLeftSidebarOpen(false);
-  }, [flowCreatorAgent, isMobile, selectAgent, setLeftSidebarOpen]);
+  }, [flowCreatorAgent, isMobile, selectAgent, setLeftSidebarOpen, dispatch]);
 
   useEffect(() => {
     if (!generatedFlowId) {
@@ -198,7 +199,7 @@ export function useFlowCreatePage() {
     return () => {
       isMounted = false;
     };
-  }, [generatedFlowId]);
+  }, [generatedFlowId, dispatch]);
 
   const handleSubmit = useCallback(
     async (flowPayload) => {
@@ -227,8 +228,9 @@ export function useFlowCreatePage() {
     if (flowCreatorAgent) {
       selectAgent(flowCreatorAgent);
     }
+    dispatch(setBuilderSidebarTab('chat'));
     setLeftSidebarOpen(false);
-  }, [flowCreatorAgent, selectAgent, setLeftSidebarOpen]);
+  }, [flowCreatorAgent, selectAgent, setLeftSidebarOpen, dispatch]);
 
   const handleGeneratedFlowExecute = useCallback(() => {
     if (!generatedFlowExecuteAgent) {

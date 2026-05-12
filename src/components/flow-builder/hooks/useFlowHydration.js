@@ -35,15 +35,22 @@ export function useFlowHydration({
       setIsFlowHydrationLoading(true);
 
       try {
-        const response = await getFlow(flowId);
-        if (!isMounted) {
-          return;
-        }
-        const flowPayload = unwrapFlowResponse(response?.data ?? response);
-        if (flowPayload) {
-          hydrateFlowData(flowPayload, {
-            showSuccessToast: true,
-          });
+        // If the parent provided a full preloaded flow payload (e.g. navigation state
+        // after creating a flow), prefer hydrating from that payload to avoid a
+        // read-after-write race. Only fall back to fetching from the API when no
+        // preloaded payload is available.
+        if (hasPreloadedFlowData && normalizedPreloadedFlowData) {
+          if (!isMounted) return;
+          hydrateFlowData(normalizedPreloadedFlowData, { updateRawSnapshot: true });
+        } else {
+          const response = await getFlow(flowId);
+          if (!isMounted) {
+            return;
+          }
+          const flowPayload = unwrapFlowResponse(response?.data ?? response);
+          if (flowPayload) {
+            hydrateFlowData(flowPayload, { updateRawSnapshot: true });
+          }
         }
       } catch (error) {
         console.error('Failed to fetch flow:', error);

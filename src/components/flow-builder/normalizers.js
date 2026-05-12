@@ -27,11 +27,15 @@ export const normalizeFlowsListResponse = (payload) => {
     };
   }
 
-  const items = Array.isArray(data.items)
-    ? data.items
-    : Array.isArray(data.data?.items)
-      ? data.data.items
-      : [];
+  const items = Array.isArray(data)
+    ? data
+    : Array.isArray(data.items)
+      ? data.items
+      : Array.isArray(data.data)
+        ? data.data
+        : Array.isArray(data.data?.items)
+          ? data.data.items
+          : [];
 
   const metadata = data.metadata && typeof data.metadata === 'object' ? data.metadata : null;
 
