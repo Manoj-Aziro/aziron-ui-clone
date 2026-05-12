@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  ChevronDown,
   Eye,
   History,
   Loader2,
@@ -71,6 +72,8 @@ import VoiceOrbImp from '../voice/VoiceOrbImp';
 import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
 import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
 import { convertFilesToBase64 } from '@/redux/thunks/fileThunk';
+import { useStickToBottomContext } from '@/hooks/use-stick-to-bottom';
+import StickToBottom from '../stick-to-bottom';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -314,33 +317,8 @@ function groupImportantEvents(messages) {
   return finalResult;
 }
 
-const AUTO_SCROLL_BOTTOM_THRESHOLD_PX = 48;
-const AUTO_SCROLL_GUARD_MS = 400;
-const APPROVAL_CARD_SCROLL_OFFSET_PX = 70;
 const QUICK_PROMPTS_TRANSITION_MS = 180;
 const MIN_EDITOR_HEIGHT = 50;
-
-const scrollContainerToChild = ({
-  container,
-  child,
-  behavior = 'smooth',
-  offset = APPROVAL_CARD_SCROLL_OFFSET_PX,
-}) => {
-  if (!container || !child) {
-    return false;
-  }
-
-  const containerRect = container.getBoundingClientRect();
-  const childRect = child.getBoundingClientRect();
-  const nextScrollTop = container.scrollTop + (childRect.top - containerRect.top) - offset;
-
-  container.scrollTo({
-    top: Math.max(0, nextScrollTop),
-    behavior,
-  });
-
-  return true;
-};
 
 export function AgentChatSidebar({
   agent,
@@ -376,21 +354,13 @@ export function AgentChatSidebar({
   const messages = useMemo(() => chatState?.messages ?? [], [chatState?.messages]);
   const message = chatState?.currentQuery ?? '';
   const status = chatState?.status ?? 'idle';
-  console.log("chatState", chatState)
   const conversationId = chatState?.conversationId ?? null;
   const awaitingApproval = chatState?.flowExecution?.awaitingApproval ?? null;
   const flowGenerationEvents = useMemo(
     () => chatState?.flowExecution?.flowGenerationEvents ?? [],
     [chatState?.flowExecution?.flowGenerationEvents]
   );
-  const lastMessage = messages[messages.length - 1] ?? null;
-  const lastMessageContentLength =
-    typeof lastMessage?.data === 'string' ? lastMessage.data.length : 0;
-  const lastMessageSignature = [
-    lastMessage?.id ?? '',
-    lastMessage?.model ?? '',
-    lastMessageContentLength,
-  ].join(':');
+
   const isCreateFlowAgent =
     activeTab !== 'execute' && agent?.isFlow === true && agent?.flowChatMode === 'create';
   const approvalActionPending = chatState?.flowExecution?.approvalActionPending ?? null;
@@ -418,7 +388,7 @@ export function AgentChatSidebar({
     () => uploadedFiles.some((f) => f.status === 'uploading'),
     [uploadedFiles]
   );
-  const endRef = useRef(null);
+
   const approvalCardRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const textareaRef = useRef(null);
@@ -531,10 +501,6 @@ export function AgentChatSidebar({
     if (!enabled) setSelectedKbFileIds(new Set());
   }, []);
 
-  const autoScrollPausedRef = useRef(false);
-  const autoScrollingRef = useRef(false);
-  const autoScrollTimeoutRef = useRef(null);
-  const lastApprovalScrollKeyRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const { setLeftSidebarOpen } = useAgentSidebar();
   const { setHideAppHeader } = useHeaderActions();
@@ -707,133 +673,6 @@ export function AgentChatSidebar({
     };
   }, [activeConversationAgent?.id, authenticatedUserId, conversationId, isFlowContext]);
 
-  useEffect(() => {
-    autoScrollPausedRef.current = false;
-    autoScrollingRef.current = false;
-
-    if (autoScrollTimeoutRef.current) {
-      clearTimeout(autoScrollTimeoutRef.current);
-      autoScrollTimeoutRef.current = null;
-    }
-  }, [activeConversationAgent?.id]);
-
-  const resumeAutoScroll = useCallback(() => {
-    autoScrollPausedRef.current = false;
-  }, []);
-
-  const scrollToBottom = useCallback((behavior = 'smooth') => {
-    if (!endRef.current) {
-      return;
-    }
-
-    autoScrollingRef.current = true;
-
-    if (autoScrollTimeoutRef.current) {
-      clearTimeout(autoScrollTimeoutRef.current);
-    }
-
-    endRef.current.scrollIntoView({ behavior, block: 'end' });
-    const guardDuration = behavior === 'smooth' ? AUTO_SCROLL_GUARD_MS : 120;
-    autoScrollTimeoutRef.current = setTimeout(() => {
-      autoScrollingRef.current = false;
-      autoScrollTimeoutRef.current = null;
-    }, guardDuration);
-  }, []);
-
-  useEffect(() => {
-    if (autoScrollPausedRef.current) return;
-
-    let frameId = null;
-    const scrollBehavior = status === 'loading' || status === 'streaming' ? 'auto' : 'smooth';
-
-    const runScroll = () => {
-      if (!autoScrollPausedRef.current) {
-        scrollToBottom(scrollBehavior);
-      }
-    };
-
-    if (typeof window !== 'undefined' && 'requestAnimationFrame' in window) {
-      frameId = window.requestAnimationFrame(runScroll);
-    } else {
-      runScroll();
-    }
-
-    return () => {
-      if (frameId !== null && typeof window !== 'undefined' && 'cancelAnimationFrame' in window) {
-        window.cancelAnimationFrame(frameId);
-      }
-    };
-  }, [
-    messages.length,
-    lastMessageSignature,
-    flowGenerationEvents.length,
-    status,
-    awaitingApproval,
-    scrollToBottom,
-  ]);
-  useEffect(() => {
-    if (!shouldRenderHumanApprovalCard) {
-      lastApprovalScrollKeyRef.current = null;
-      return;
-    }
-
-    const approvalScrollKey = [
-      awaitingApproval.executionId || '',
-      awaitingApproval.nodeId || '',
-      awaitingApproval.capturedAt || '',
-    ].join(':');
-
-    if (lastApprovalScrollKeyRef.current === approvalScrollKey) {
-      return;
-    }
-
-    lastApprovalScrollKeyRef.current = approvalScrollKey;
-    autoScrollPausedRef.current = false;
-    autoScrollingRef.current = true;
-
-    if (autoScrollTimeoutRef.current) {
-      clearTimeout(autoScrollTimeoutRef.current);
-    }
-
-    const scrollApprovalIntoView = (behavior = 'smooth') => {
-      const didScroll = scrollContainerToChild({
-        container: messagesContainerRef.current,
-        child: approvalCardRef.current,
-        behavior,
-      });
-
-      if (!didScroll) {
-        scrollToBottom();
-      }
-    };
-
-    const frameId = window.requestAnimationFrame(() => {
-      scrollApprovalIntoView('smooth');
-    });
-
-    const settleTimeoutId = window.setTimeout(() => {
-      scrollApprovalIntoView('auto');
-    }, 180);
-
-    autoScrollTimeoutRef.current = window.setTimeout(() => {
-      autoScrollingRef.current = false;
-      autoScrollTimeoutRef.current = null;
-    }, AUTO_SCROLL_GUARD_MS);
-
-    return () => {
-      window.cancelAnimationFrame(frameId);
-      window.clearTimeout(settleTimeoutId);
-    };
-  }, [awaitingApproval, scrollToBottom, shouldRenderHumanApprovalCard]);
-
-  useEffect(() => {
-    return () => {
-      if (autoScrollTimeoutRef.current) {
-        clearTimeout(autoScrollTimeoutRef.current);
-      }
-    };
-  }, []);
-
   // When all files are removed, reset the editor to its default 2-line height.
   useEffect(() => {
     if (uploadedFiles.length === 0) {
@@ -876,20 +715,6 @@ export function AgentChatSidebar({
   const handleValidationError = (errorMessage) => {
     setUploadError(errorMessage);
   };
-
-  const handleMessagesScroll = useCallback((event) => {
-    if (autoScrollingRef.current) {
-      return;
-    }
-
-    const container = event.currentTarget;
-    const distanceFromBottom =
-      container.scrollHeight - container.scrollTop - container.clientHeight;
-
-    if (distanceFromBottom > AUTO_SCROLL_BOTTOM_THRESHOLD_PX) {
-      autoScrollPausedRef.current = true;
-    }
-  }, []);
 
   // Drag and drop handlers
   const handleDragEnter = (e) => {
@@ -1033,8 +858,6 @@ export function AgentChatSidebar({
         }
 
         if (userMessage) {
-          resumeAutoScroll();
-
           const content = userMessage.data || userMessage.content || '';
           const fileAttachments = userMessage.fileAttachments || [];
           const hasFiles = Array.isArray(fileAttachments) && fileAttachments.length > 0;
@@ -1082,7 +905,7 @@ export function AgentChatSidebar({
         }
       }
     },
-    [activeConversationAgent, messages, dispatch, allVaults, conversationId, resumeAutoScroll]
+    [activeConversationAgent, messages, dispatch, allVaults, conversationId]
   );
 
   const handleShareMessage = useCallback(() => {
@@ -1117,7 +940,6 @@ export function AgentChatSidebar({
     }
 
     actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
-    resumeAutoScroll();
 
     const request = dispatch(
       resumeFlowExecution({
@@ -1201,7 +1023,6 @@ export function AgentChatSidebar({
         const convertedFileAttachments = conversionResult.convertedFiles;
 
         // Send message with converted file attachments
-        resumeAutoScroll();
         actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
         const sendMessageThunk = activeConversationAgent?.isFlow
           ? sendFlowMessage
@@ -1233,7 +1054,6 @@ export function AgentChatSidebar({
       }
     } else {
       // No files - simple text message
-      resumeAutoScroll();
       actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
       const sendMessageThunk = activeConversationAgent?.isFlow ? sendFlowMessage : sendAgentMessage;
       const request = dispatch(
@@ -1362,7 +1182,6 @@ export function AgentChatSidebar({
         messages: normalizedMessages,
         conversationId: conversationData.id,
       });
-      resumeAutoScroll();
       setIsHistoryOpen(false);
       textareaRef.current?.focus();
     } catch (error) {
@@ -1377,7 +1196,6 @@ export function AgentChatSidebar({
     if (!activeConversationAgent) {
       return;
     }
-    resumeAutoScroll();
     actions.resetChat({ agentId: activeConversationAgent.id });
     revokeBlobUrls(selectedFiles);
     setSelectedFiles([]);
@@ -1610,15 +1428,9 @@ export function AgentChatSidebar({
             onSelectedNodeChange={onSelectedNodeChange}
             {...props}
           >
-            <div
-              className={cn(
-                'flex h-full [container-type:size] [container-style:height]',
-                flowContext && ''
-              )}
-            >
+            <div className={cn('flex h-full [container-type:size] [container-style:height]')}>
               <div className={cn(classes.contentWrapper, 'h-[100cqh] flex-1 min-w-0')}>
                 <div ref={chatSectionRef} className={cn(classes.chatSection)}>
-                  {/* Messages area — flex-1 takes all remaining vertical space */}
                   <div className="relative flex-1 min-h-0 flex justify-center items-center flex-col w-full">
                     {/* <VoiceOverlay */}
                     {/*   isOpen={voice.isActive} */}
@@ -1630,15 +1442,19 @@ export function AgentChatSidebar({
                     <SidebarContent
                       ref={messagesContainerRef}
                       className={cn(
-                        classes.sidebarContent,
-                        'w-full transition-all duration-200',
-                        isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35',
-                        flowContext && ''
+                        'w-full transition-all duration-200 h-full py-4',
+                        isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
                       )}
                       aria-hidden={isVoiceFocusMode}
-                      onScroll={handleMessagesScroll}
                     >
-                      <div className={classes.contentContainer}>
+                      <StickToBottom.Content
+                        className={cn(
+                          classes.contentContainer,
+                          messages.length === 0 && 'justify-center h-full items-center'
+                        )}
+                        status={status}
+                        messages={messages}
+                      >
                         {messages.length === 0 ? (
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
                             <MessageSquare
@@ -1736,8 +1552,7 @@ export function AgentChatSidebar({
                               </div>
                             </div>
                           )}
-                        <div ref={endRef} />
-                      </div>
+                      </StickToBottom.Content>
                     </SidebarContent>
 
                     {(uploadError || fileUploadError) && (
@@ -1841,7 +1656,8 @@ export function AgentChatSidebar({
                   </div>
 
                   {/* Footer — shrinks to fit its content (file previews + KB + editor + buttons) */}
-                  <div ref={footerWrapperRef} className="shrink-0 px-2 overflow-hidden">
+                  <div ref={footerWrapperRef} className="shrink-0 relative px-2">
+                    <ScrollToBottom status={status} messages={messages} />
                     {/* Upload error message */}
                     <SidebarFooter
                       className={cn(
@@ -2245,3 +2061,27 @@ HistoryPopover.propTypes = {
   historyLoadingId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   historyError: PropTypes.string,
 };
+
+function ScrollToBottom({ className, status, messages, ...props }) {
+  const { isAtBottom, scrollToBottom } = useStickToBottomContext();
+
+  if (status === 'loading' || status === 'streaming') return null;
+
+  if (messages.length === 0) return null;
+
+  return (
+    !isAtBottom && (
+      <Button
+        variant="primary"
+        className={cn(
+          className,
+          'h-8 w-8 rounded-full opacity-50 flex items-center justify-center absolute left-[50%] translate-x-[-50%] z-50 -top-8'
+        )}
+        onClick={scrollToBottom}
+        {...props}
+      >
+        <ChevronDown />
+      </Button>
+    )
+  );
+}

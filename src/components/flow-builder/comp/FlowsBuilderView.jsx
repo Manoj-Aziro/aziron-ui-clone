@@ -6,6 +6,7 @@ import { useAppSelector } from '@/hooks/useRedux';
 import { selectSelectedNode, selectBuilderSidebarTab } from '@/redux/slices/flowBuilderSlice';
 import { useFlowBuilderContext } from '../useFlowBuilderContext';
 import PanelDockSelector from './PanelDockSelector';
+import StickToBottom from '@/components/stick-to-bottom';
 
 /**
  * FlowsBuilderView — smart layout.
@@ -60,23 +61,25 @@ export function FlowsBuilderView({
           isSelectedAgent={Boolean(selectedAgent)}
           className="flex h-full flex-col"
         >
-          <AgentChatSidebar
-            key={`${selectedAgent.id}:${selectedAgent.flowChatMode || 'default'}`}
-            agent={selectedAgent}
-            executeAgent={isCreatePage ? generatedFlowExecuteAgent : null}
-            activeTab={builderSidebarTab}
-            onActiveTabChange={onBuilderSidebarTabChange}
-            enableExecuteTab={hasActivatedExecuteTab}
-            onClose={onCloseSidebar}
-            showExpandToggle={false}
-            className="flex"
-            selectedNode={selectedNode}
-            currentExecutingNode={flowContext?.currentExecutingNode}
-            handleUpdateNode={flowContext?.onUpdateNode}
-            onGeneratedFlowExecute={onGeneratedFlowExecute}
-            flowContext={flowContext}
-          />
-          <PanelDockSelector />
+          <StickToBottom className="w-full">
+            <AgentChatSidebar
+              key={`${selectedAgent.id}:${selectedAgent.flowChatMode || 'default'}`}
+              agent={selectedAgent}
+              executeAgent={isCreatePage ? generatedFlowExecuteAgent : null}
+              activeTab={builderSidebarTab}
+              onActiveTabChange={onBuilderSidebarTabChange}
+              enableExecuteTab={hasActivatedExecuteTab}
+              onClose={onCloseSidebar}
+              showExpandToggle={false}
+              className="flex"
+              selectedNode={selectedNode}
+              currentExecutingNode={flowContext?.currentExecutingNode}
+              handleUpdateNode={flowContext?.onUpdateNode}
+              onGeneratedFlowExecute={onGeneratedFlowExecute}
+              flowContext={flowContext}
+            />
+            <PanelDockSelector />
+          </StickToBottom>
         </ResizableLayout.RightPanel>
       )}
     </ResizableLayout>

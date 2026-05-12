@@ -7,11 +7,11 @@ export function HumanApprovalCard({ disabled = false, onApprove, onReject }) {
   return (
     <div className="flex w-full justify-start animate-in slide-in-from-bottom-4 fade-in duration-500 ease-out">
       <div className="w-full rounded-2xl border border-border bg-card px-4 py-4 shadow-sm">
-        <div className="flex gap-2">
+        <div className="flex gap-2 @md:justify-evenly">
           <Button
             type="button"
             size="sm"
-            className="flex-1 bg-[#067647] text-white shadow-sm hover:bg-[#067647]/90"
+            className="flex-1 bg-[#067647] text-white shadow-sm hover:bg-[#067647]/90 @md:max-w-56"
             disabled={disabled}
             onClick={onApprove}
           >
@@ -22,7 +22,7 @@ export function HumanApprovalCard({ disabled = false, onApprove, onReject }) {
             type="button"
             size="sm"
             variant="outline"
-            className="flex-1 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            className="flex-1 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive @md:max-w-56"
             disabled={disabled}
             onClick={onReject}
           >

@@ -34,6 +34,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ProviderIcon } from '@/components/icons/provider-icon';
 import { toast } from 'sonner';
 import { AGNTS_KEY } from '@/constants/agents-constants';
+import StickToBottom from '@/components/stick-to-bottom';
 
 function formatCreatedDate(value) {
   if (!value) {
@@ -376,12 +377,14 @@ export default function Agents() {
 
       {isSidebarOpen && (
         <ResizableLayout.RightPanel isSelectedAgent={isSidebarOpen} className="flex">
-          <AgentChatSidebar
-            key={selectedAgent.id}
-            agent={selectedAgent}
-            onClose={clearAgentSelection}
-            className="flex"
-          />
+          <StickToBottom className="w-full">
+            <AgentChatSidebar
+              key={selectedAgent.id}
+              agent={selectedAgent}
+              onClose={clearAgentSelection}
+              className="flex"
+            />
+          </StickToBottom>
         </ResizableLayout.RightPanel>
       )}
     </ResizableLayout>
