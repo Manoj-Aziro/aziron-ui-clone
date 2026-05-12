@@ -381,9 +381,9 @@ export const debounce = (func, wait) => {
 };
 
 /**
- * Check if any value in the array is true/truthy
- * @param {Array<boolean>} conditions - Array of boolean conditions
- * @returns {boolean} True if any condition is true, false otherwise
+ * Check if any provided condition is truthy
+ * @param {...unknown} conditions - Conditions to evaluate for truthiness
+ * @returns {boolean} True if any provided condition is truthy, false otherwise
  */
 export function anyTrue(...conditions) {
   return conditions.some(Boolean);
