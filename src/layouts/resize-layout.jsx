@@ -101,11 +101,6 @@ function ResizableLayout({ children, className, ...props }) {
     }, 1);
   }, [leftRef, rightRef]);
 
-  // FLOAT MODE
-  if (panelDock === 'float') {
-    return <div className="relative h-full w-full">{children}</div>;
-  }
-
   return (
     <ResizableLayoutContext.Provider
       value={{
@@ -141,7 +136,6 @@ function ResizableLayout({ children, className, ...props }) {
 
 function LeftPnl({ children, className, ...props }) {
   const { setLeftRef, panelDock } = useContext(ResizableLayoutContext);
-  const isReverse = panelDock === 'left' || panelDock === 'top';
   const isVertical = panelDock === 'left' || panelDock === 'right';
   return (
     <Panel
@@ -151,7 +145,6 @@ function LeftPnl({ children, className, ...props }) {
         'h-[100cqh] overflow-auto transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
-      style={isReverse ? { order: 2 } : undefined}
       minSize={isVertical ? '40%' : '50%'}
       {...props}
     >
@@ -175,7 +168,6 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
   }, [rightRef, isSelectedAgent]);
 
   const isVertical = panelDock === 'left' || panelDock === 'right';
-  const isReverse = panelDock === 'left' || panelDock === 'top';
 
   return (
     <Panel
@@ -185,7 +177,6 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
         'h-[100cqh] transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
-      style={isReverse ? { order: 1 } : undefined}
       minSize={isVertical ? '30%' : '50%'}
       maxSize={isFullWidth ? '100%' : '50%'}
       {...props}
