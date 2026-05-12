@@ -234,6 +234,17 @@ describe('groupIntoMsgPairs', () => {
     expect(pairs[0].agentMessages[0].text).toBe('Welcome message');
   });
 
+  it('keeps pairs that contain only flow-notification messages', () => {
+    const messages = [
+      { id: 'u1', sender: 'user', data: 'Run flow' },
+      { id: 'f1', sender: 'agent', model: 'flow-notification', data: 'Step 1 done' },
+    ];
+    const pairs = groupIntoMsgPairs(messages);
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0].flowMessages).toHaveLength(1);
+    expect(pairs[0].agentMessages).toHaveLength(0);
+  });
+
   it('filters out pairs with no meaningful content', () => {
     const messages = [
       { id: 'u1', sender: 'user', data: '' },

@@ -64,6 +64,33 @@ function stripInlineMarkup(text) {
   );
 }
 
+// Strips ANSI escape sequences and other non-printable control characters
+// (except \t and \n). Control chars like ESC (0x1B) cause invalid glyph
+// measurements in Helvetica, producing the yoga -8.5e+21 coordinate crash.
+function stripControlChars(text) {
+  if (!text || typeof text !== 'string') return text;
+  return text
+    .replace(/\x1b\[[0-9;]*[A-Za-z]/g, '') // ANSI CSI escape sequences
+    .replace(/\x1b[^[\]]/g, '') // other ESC sequences
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, ''); // remaining control chars
+}
+
+// react-pdf measures raw token width before applying word-break rules, so an
+// unbroken string long enough to exceed the page width causes yoga to emit an
+// -8.5e+21 coordinate that the PDF renderer rejects. We insert explicit newlines
+// at maxLen-char boundaries so yoga never sees an oversized token.
+function breakLongTokens(text, maxLen = 80) {
+  if (!text || typeof text !== 'string') return text;
+  return text.replace(/\S+/g, (token) => {
+    if (token.length <= maxLen) return token;
+    const chunks = [];
+    for (let i = 0; i < token.length; i += maxLen) {
+      chunks.push(token.slice(i, i + maxLen));
+    }
+    return chunks.join('\n');
+  });
+}
+
 function parseCells(row) {
   // Split on | and drop the first and last empty entries
   const parts = row.split('|');
@@ -216,7 +243,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     marginBottom: 10,
   },
-  userText: { fontSize: 10, color: '#1E3A8A', lineHeight: 1.45 },
+  userText: { fontSize: 10, color: '#1E3A8A', lineHeight: 1.45, wordBreak: 'break-all' },
   // ── Reasoning block ──────────────────────────────────
   reasoningBlock: {
     borderLeftWidth: 2,
@@ -233,6 +260,7 @@ const styles = StyleSheet.create({
     color: TEXT_GRAY,
     lineHeight: 1.4,
     fontFamily: 'Helvetica-Oblique',
+    wordBreak: 'break-all',
   },
   // ── Tool block ───────────────────────────────────────
   toolBlock: {
@@ -243,7 +271,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   toolLabel: { fontSize: 7, fontFamily: 'Helvetica-Bold', color: TEXT_GRAY, marginBottom: 4 },
-  toolText: { fontSize: 8, color: TEXT_DARK, fontFamily: 'Courier', lineHeight: 1.3 },
+  toolText: { fontSize: 8, color: TEXT_DARK, fontFamily: 'Courier', lineHeight: 1.3, wordBreak: 'break-all' },
   // ── Assistant block ──────────────────────────────────
   agentLabel: {
     fontSize: 7,
@@ -253,7 +281,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     textTransform: 'uppercase',
   },
-  agentText: { fontSize: 10, color: TEXT_DARK, lineHeight: 1.55 },
+  agentText: { fontSize: 10, color: TEXT_DARK, lineHeight: 1.55, wordBreak: 'break-all' },
   agentHeading1: {
     fontSize: 14,
     fontFamily: 'Helvetica-Bold',
@@ -286,7 +314,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     marginVertical: 4,
   },
-  codeText: { fontSize: 8, fontFamily: 'Courier', color: TEXT_DARK, lineHeight: 1.3 },
+  codeText: { fontSize: 8, fontFamily: 'Courier', color: TEXT_DARK, lineHeight: 1.3, wordBreak: 'break-all' },
   // ── Table ────────────────────────────────────────────
   table: {
     marginVertical: 6,
@@ -319,7 +347,7 @@ const styles = StyleSheet.create({
   },
   tableCellLast: { flex: 1, paddingHorizontal: 6, paddingVertical: 4 },
   tableHeaderText: { fontSize: 8, fontFamily: 'Helvetica-Bold', color: TEXT_DARK },
-  tableCellText: { fontSize: 8, color: TEXT_DARK, lineHeight: 1.3 },
+  tableCellText: { fontSize: 8, color: TEXT_DARK, lineHeight: 1.3, wordBreak: 'break-all' },
   // ── Document card ────────────────────────────────────
   documentCard: {
     borderLeftWidth: 3,
@@ -384,7 +412,7 @@ function TableBlock({ headers, rows }) {
           const isLast = ci === paddedHeaders.length - 1;
           return (
             <View key={ci} style={isLast ? styles.tableCellLast : styles.tableCell}>
-              <Text style={styles.tableHeaderText}>{cell}</Text>
+              <Text style={styles.tableHeaderText}>{breakLongTokens(cell)}</Text>
             </View>
           );
         })}
@@ -399,7 +427,7 @@ function TableBlock({ headers, rows }) {
               const isLast = ci === paddedRow.length - 1;
               return (
                 <View key={ci} style={isLast ? styles.tableCellLast : styles.tableCell}>
-                  <Text style={styles.tableCellText}>{cell}</Text>
+                  <Text style={styles.tableCellText}>{breakLongTokens(cell)}</Text>
                 </View>
               );
             })}
@@ -426,7 +454,7 @@ function ContentSegments({ segments, textStyle }) {
             : styles.agentHeading3;
       return (
         <Text key={i} style={headingStyle}>
-          {seg.content}
+          {breakLongTokens(seg.content)}
         </Text>
       );
     }
@@ -436,14 +464,14 @@ function ContentSegments({ segments, textStyle }) {
     if (seg.type === 'code') {
       return (
         <View key={i} style={styles.codeBlock}>
-          <Text style={styles.codeText}>{seg.content}</Text>
+          <Text style={styles.codeText}>{breakLongTokens(seg.content, 60)}</Text>
         </View>
       );
     }
     // text segment
     return (
       <Text key={i} style={textStyle}>
-        {seg.content}
+        {breakLongTokens(seg.content)}
       </Text>
     );
   });
@@ -462,7 +490,7 @@ function UserBlock({ text }) {
     <View>
       <Text style={styles.userLabel}>User</Text>
       <View style={styles.userBubble}>
-        <Text style={styles.userText}>{stripMarkdown(text || '')}</Text>
+        <Text style={styles.userText}>{breakLongTokens(stripMarkdown(text || ''))}</Text>
       </View>
     </View>
   );
@@ -479,7 +507,7 @@ function ReasoningBlock({ events }) {
   return (
     <View style={styles.reasoningBlock}>
       <Text style={styles.reasoningLabel}>REASONING</Text>
-      <Text style={styles.reasoningText}>{combined}</Text>
+      <Text style={styles.reasoningText}>{breakLongTokens(combined)}</Text>
     </View>
   );
 }
@@ -487,21 +515,27 @@ ReasoningBlock.propTypes = {
   events: PropTypes.arrayOf(PropTypes.shape({ content: PropTypes.string })),
 };
 
+const TOOL_CONTENT_LIMIT = 2000;
+
 function ToolBlock({ events }) {
   if (!events || events.length === 0) return null;
   return events.map((evt, i) => {
     const raw =
       typeof evt.content === 'string' ? evt.content : JSON.stringify(evt.content ?? '', null, 2);
 
-    const display = raw
-      .replace(/^```[\w-]*\n?/, '')
-      .replace(/\n?```$/, '')
-      .trim();
+    const cleaned = stripControlChars(
+      raw.replace(/^```[\w-]*\n?/, '').replace(/\n?```$/, '').trim()
+    );
+
+    const display =
+      cleaned.length > TOOL_CONTENT_LIMIT
+        ? cleaned.slice(0, TOOL_CONTENT_LIMIT) + '\n… (truncated)'
+        : cleaned;
 
     return (
       <View key={i} style={styles.toolBlock}>
         <Text style={styles.toolLabel}>TOOL: {evt.toolName || 'tool'}</Text>
-        <Text style={styles.toolText}>{display}</Text>
+        <Text style={styles.toolText}>{breakLongTokens(display, 60)}</Text>
       </View>
     );
   });
@@ -517,7 +551,7 @@ function FlowNotificationBlock({ messages }) {
   return messages.map((msg, i) => (
     <View key={i} style={styles.flowBlock}>
       <Text style={styles.flowLabel}>FLOW UPDATE</Text>
-      <Text style={styles.flowText}>{msg.text || ''}</Text>
+      <Text style={styles.flowText}>{breakLongTokens(msg.text || '')}</Text>
     </View>
   ));
 }

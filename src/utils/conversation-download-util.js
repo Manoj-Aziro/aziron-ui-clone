@@ -2,9 +2,7 @@ import React from 'react';
 import { toast } from 'sonner';
 import { extractDocumentData } from './document-data';
 import { downloadBlob } from './download-util';
-import { getConversationDetail } from '@/services/apiService';
-import { normalizeConversationMessages } from './conversation-util';
-import { queryClient } from '@/lib/queryUtils';
+import { resolveHistorySelection } from '@/lib/conv-hist-utils';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Message type detection — handles both agent view and dashboard view formats
@@ -218,7 +216,8 @@ export function groupIntoMsgPairs(messages) {
       pair.userMessage?.text ||
       pair.agentMessages.length > 0 ||
       pair.thinkingEvents.length > 0 ||
-      pair.toolEvents.length > 0
+      pair.toolEvents.length > 0 ||
+      pair.flowMessages.length > 0
   );
 }
 
@@ -326,6 +325,8 @@ export async function downloadMsgPair(agentMessage, allMessages, title, agentNam
 
 /**
  * Fetches a history conversation by ID and downloads it as a PDF.
+ * Reuses resolveHistorySelection() for agent-ID validation and cold-cache agent fetching,
+ * so the PDF header always shows the correct agent name and stale history items are rejected.
  * Does NOT dispatch to Redux — safe to call without changing UI state.
  * @param {Object} historyItem - Item from conversation history list { id, title, agent_id }
  */
@@ -333,22 +334,14 @@ export async function downloadHistoryConversation(historyItem) {
   if (!historyItem?.id) return;
 
   try {
-    const response = await getConversationDetail(historyItem.id);
-    const conversationData = response?.data ?? response;
-    const messages = normalizeConversationMessages(conversationData);
-
-    let agentName = null;
-    const agentId = conversationData?.agent_id || historyItem?.agent_id;
-    if (agentId) {
-      const cachedAgents = queryClient.getQueryData(['agents']);
-      if (Array.isArray(cachedAgents)) {
-        const agent = cachedAgents.find((a) => a.id === agentId);
-        if (agent?.name) agentName = agent.name;
-      }
-    }
-
+    const selection = await resolveHistorySelection(historyItem);
+    const agentName = selection.agent?.name || null;
     const conversationTitle = historyItem.title || historyItem.text || 'Conversation';
-    await downloadConversation(messages, conversationTitle, agentName || conversationTitle);
+    await downloadConversation(
+      selection.normalizedMessages,
+      conversationTitle,
+      agentName || conversationTitle
+    );
   } catch (error) {
     console.error('Failed to download conversation', error);
     toast.error(error?.message || 'Failed to download conversation.');
