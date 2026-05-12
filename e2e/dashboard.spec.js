@@ -17,11 +17,13 @@ test.describe('Dashboard', () => {
 
   test('send button is visible', async ({ dashboardPage }) => {
     await dashboardPage.goto();
+    await dashboardPage.expectLoaded();
     await expect(dashboardPage.sendButton).toBeVisible();
   });
 
   test('send button is disabled when input is empty', async ({ dashboardPage }) => {
     await dashboardPage.goto();
+    await dashboardPage.expectLoaded();
     await expect(dashboardPage.sendButton).toBeDisabled();
   });
 

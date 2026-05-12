@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   Download,
+  ChevronDown,
   Eye,
   History,
   Loader2,
@@ -76,6 +77,8 @@ import VoiceOrbImp from '../voice/VoiceOrbImp';
 import { sendAgentMessage } from '../../redux/thunks/agentMessageThunk';
 import { sendFlowMessage } from '../../redux/thunks/flowChatThunk';
 import { convertFilesToBase64 } from '@/redux/thunks/fileThunk';
+import { useStickToBottomContext } from '@/hooks/use-stick-to-bottom';
+import StickToBottom from '../stick-to-bottom';
 
 function showLeftPanel(isRpan, isMob) {
   if (isMob) {
@@ -131,7 +134,6 @@ function groupImportantEvents(messages) {
   for (let i = 0; i < messages.length; i++) {
     const msg = messages[i];
 
-    // Track the current user message index
     if (msg.sender === 'user') {
       currentUserMessageIndex = i;
       result.push({ ...msg, originalIndex: i });
@@ -158,13 +160,11 @@ function groupImportantEvents(messages) {
       eventType = VITAL_EVENTS_GROUPS.AGENT_ANSWER;
     }
 
-    // If this is an actual agent response (not an event), add it directly
     if (eventType === VITAL_EVENTS_GROUPS.AGENT_ANSWER) {
       result.push(msg);
       continue;
     }
 
-    // Group events by their associated user message and event type
     if (!eventGroupsByMessage[currentUserMessageIndex]) {
       eventGroupsByMessage[currentUserMessageIndex] = {};
     }
@@ -174,20 +174,15 @@ function groupImportantEvents(messages) {
     eventGroupsByMessage[currentUserMessageIndex][eventType].push(msg);
   }
 
-  // Create grouped event objects and insert them after their associated user message
   const finalResult = [];
   for (let i = 0; i < result.length; i++) {
     const currentMsg = result[i];
-
-    // Extract original index and remove it from the message
     const { originalIndex, ...msgWithoutIndex } = currentMsg;
     const messageIndex = originalIndex;
 
     finalResult.push(msgWithoutIndex);
 
-    // If this is a user message and has associated events, add the grouped events
     if (currentMsg.sender === 'user' && eventGroupsByMessage[messageIndex]) {
-      // Add thinking events first (if any)
       if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING]) {
         const thinkingEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.REASONING];
         finalResult.push({
@@ -202,11 +197,9 @@ function groupImportantEvents(messages) {
         });
       }
 
-      // Then add tool execution events (if any)
       if (eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL]) {
         const toolEvents = eventGroupsByMessage[messageIndex][VITAL_EVENTS_GROUPS.TOOL_CALL];
 
-        // Group consecutive tool events by tool_name
         const groupedByToolName = [];
         let currentGroup = null;
 
@@ -214,54 +207,43 @@ function groupImportantEvents(messages) {
           const eventType = step.metadata?.eventType;
           const toolName = step.metadata?.tool_name || 'tool';
 
-          // Handle tool_execution_start events - create a step without content (running state)
           if (eventType === 'tool_execution_start') {
-            // Check if we can add to current group (same tool_name)
             if (currentGroup && currentGroup.toolName === toolName) {
-              // Add to existing group
               currentGroup.steps.push(step);
             } else {
-              // Start a new group
               if (currentGroup) {
                 groupedByToolName.push(currentGroup);
               }
-              currentGroup = {
-                toolName,
-                steps: [step],
-              };
+              currentGroup = { toolName, steps: [step] };
             }
             return;
           }
 
-          // If this is a tool_execution_complete event
           if (eventType === 'tool_execution_complete') {
-            // Check if we can add to current group (same tool_name)
             if (currentGroup && currentGroup.toolName === toolName) {
-              // Add to existing group or replace the start event
               currentGroup.steps.push(step);
             } else {
-              // Start a new group
               if (currentGroup) {
                 groupedByToolName.push(currentGroup);
               }
-              currentGroup = {
-                toolName,
-                steps: [step],
-              };
+              currentGroup = { toolName, steps: [step] };
             }
+            return;
+          }
+
+          if (currentGroup) {
+            groupedByToolName.push(currentGroup);
+            currentGroup = null;
           }
         });
 
-        // Add the last group
         if (currentGroup) {
           groupedByToolName.push(currentGroup);
         }
 
-        // Create a single accordion with all tool executions as steps
         const allToolSteps = [];
 
         groupedByToolName.forEach((group) => {
-          // Separate start and complete events
           const startEvents = group.steps.filter(
             (s) => s.metadata?.eventType === 'tool_execution_start'
           );
@@ -269,18 +251,18 @@ function groupImportantEvents(messages) {
             (s) => s.metadata?.eventType === 'tool_execution_complete'
           );
 
-          // If there are complete events, use them for content
           if (completeEvents.length > 0) {
-            // Combine all JSON data from complete events
             const combinedData = [];
             let hasNonJsonContent = false;
-            const rawContents = [];
+            const allContents = [];
 
             completeEvents.forEach((step) => {
+              allContents.push(
+                typeof step.data === 'string' ? step.data : JSON.stringify(step.data ?? '')
+              );
+
               try {
                 let contentToParse = step.data;
-
-                // If content is wrapped in markdown code blocks, extract the JSON
                 if (typeof contentToParse === 'string' && contentToParse.includes('```')) {
                   const jsonMatch = contentToParse.match(/```(?:json)?\s*([\s\S]*?)```/);
                   if (jsonMatch && jsonMatch[1]) {
@@ -288,23 +270,17 @@ function groupImportantEvents(messages) {
                   }
                 }
 
-                // Parse the JSON content
                 const parsed = JSON.parse(contentToParse);
                 combinedData.push(parsed);
               } catch {
-                // If parsing fails, mark as non-JSON and store raw content
                 hasNonJsonContent = true;
-                rawContents.push(step.data);
               }
             });
 
-            // Determine content format based on whether all steps parsed successfully
             let content;
             if (hasNonJsonContent) {
-              // If any step failed to parse, just concatenate raw content
-              content = rawContents.join('\n\n---\n\n');
+              content = allContents.join('\n\n---\n\n');
             } else {
-              // All steps parsed successfully - format as JSON
               const formattedJson = JSON.stringify(
                 combinedData.length === 1 ? combinedData[0] : combinedData,
                 null,
@@ -316,16 +292,14 @@ function groupImportantEvents(messages) {
             allToolSteps.push({
               id: completeEvents[0].id,
               title: `${group.toolName} executed`,
-              content: content,
+              content,
               eventType: 'tool_execution_complete',
               timestamp: completeEvents[0].metadata?.timestamp,
             });
           } else if (startEvents.length > 0) {
-            // Only start event exists (tool is still running) - no content
             allToolSteps.push({
               id: startEvents[0].id,
               title: group.toolName,
-              // Explicitly set content to undefined to indicate running state
               content: undefined,
               eventType: 'tool_execution_start',
               timestamp: startEvents[0].metadata?.timestamp,
@@ -333,7 +307,6 @@ function groupImportantEvents(messages) {
           }
         });
 
-        // Push a single Tool Execution accordion with all tool steps
         if (allToolSteps.length > 0) {
           finalResult.push({
             type: `${VITAL_EVENTS_GROUPS.TOOL_CALL}-group`,
@@ -349,33 +322,8 @@ function groupImportantEvents(messages) {
   return finalResult;
 }
 
-const AUTO_SCROLL_BOTTOM_THRESHOLD_PX = 48;
-const AUTO_SCROLL_GUARD_MS = 400;
-const APPROVAL_CARD_SCROLL_OFFSET_PX = 70;
 const QUICK_PROMPTS_TRANSITION_MS = 180;
 const MIN_EDITOR_HEIGHT = 50;
-
-const scrollContainerToChild = ({
-  container,
-  child,
-  behavior = 'smooth',
-  offset = APPROVAL_CARD_SCROLL_OFFSET_PX,
-}) => {
-  if (!container || !child) {
-    return false;
-  }
-
-  const containerRect = container.getBoundingClientRect();
-  const childRect = child.getBoundingClientRect();
-  const nextScrollTop = container.scrollTop + (childRect.top - containerRect.top) - offset;
-
-  container.scrollTo({
-    top: Math.max(0, nextScrollTop),
-    behavior,
-  });
-
-  return true;
-};
 
 export function AgentChatSidebar({
   agent,
@@ -388,6 +336,8 @@ export function AgentChatSidebar({
   currentExecutingNode,
   handleUpdateNode,
   onGeneratedFlowExecute,
+  flowContext,
+  onSelectedNodeChange,
   ...props
 }) {
   const { onToggle, setPreview, closePan, isFullWidth } = useResizableLayout();
@@ -415,14 +365,7 @@ export function AgentChatSidebar({
     () => chatState?.flowExecution?.flowGenerationEvents ?? [],
     [chatState?.flowExecution?.flowGenerationEvents]
   );
-  const lastMessage = messages[messages.length - 1] ?? null;
-  const lastMessageContentLength =
-    typeof lastMessage?.data === 'string' ? lastMessage.data.length : 0;
-  const lastMessageSignature = [
-    lastMessage?.id ?? '',
-    lastMessage?.model ?? '',
-    lastMessageContentLength,
-  ].join(':');
+
   const isCreateFlowAgent =
     activeTab !== 'execute' && agent?.isFlow === true && agent?.flowChatMode === 'create';
   const approvalActionPending = chatState?.flowExecution?.approvalActionPending ?? null;
@@ -450,7 +393,7 @@ export function AgentChatSidebar({
     () => uploadedFiles.some((f) => f.status === 'uploading'),
     [uploadedFiles]
   );
-  const endRef = useRef(null);
+
   const approvalCardRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const textareaRef = useRef(null);
@@ -565,10 +508,6 @@ export function AgentChatSidebar({
     if (!enabled) setSelectedKbFileIds(new Set());
   }, []);
 
-  const autoScrollPausedRef = useRef(false);
-  const autoScrollingRef = useRef(false);
-  const autoScrollTimeoutRef = useRef(null);
-  const lastApprovalScrollKeyRef = useRef(null);
   const userMessageCount = messages.filter((msg) => msg.sender === 'user').length;
   const { setLeftSidebarOpen } = useAgentSidebar();
   const { setHideAppHeader } = useHeaderActions();
@@ -741,133 +680,6 @@ export function AgentChatSidebar({
     };
   }, [activeConversationAgent?.id, authenticatedUserId, conversationId, isFlowContext]);
 
-  useEffect(() => {
-    autoScrollPausedRef.current = false;
-    autoScrollingRef.current = false;
-
-    if (autoScrollTimeoutRef.current) {
-      clearTimeout(autoScrollTimeoutRef.current);
-      autoScrollTimeoutRef.current = null;
-    }
-  }, [activeConversationAgent?.id]);
-
-  const resumeAutoScroll = useCallback(() => {
-    autoScrollPausedRef.current = false;
-  }, []);
-
-  const scrollToBottom = useCallback((behavior = 'smooth') => {
-    if (!endRef.current) {
-      return;
-    }
-
-    autoScrollingRef.current = true;
-
-    if (autoScrollTimeoutRef.current) {
-      clearTimeout(autoScrollTimeoutRef.current);
-    }
-
-    endRef.current.scrollIntoView({ behavior, block: 'end' });
-    const guardDuration = behavior === 'smooth' ? AUTO_SCROLL_GUARD_MS : 120;
-    autoScrollTimeoutRef.current = setTimeout(() => {
-      autoScrollingRef.current = false;
-      autoScrollTimeoutRef.current = null;
-    }, guardDuration);
-  }, []);
-
-  useEffect(() => {
-    if (autoScrollPausedRef.current) return;
-
-    let frameId = null;
-    const scrollBehavior = status === 'loading' || status === 'streaming' ? 'auto' : 'smooth';
-
-    const runScroll = () => {
-      if (!autoScrollPausedRef.current) {
-        scrollToBottom(scrollBehavior);
-      }
-    };
-
-    if (typeof window !== 'undefined' && 'requestAnimationFrame' in window) {
-      frameId = window.requestAnimationFrame(runScroll);
-    } else {
-      runScroll();
-    }
-
-    return () => {
-      if (frameId !== null && typeof window !== 'undefined' && 'cancelAnimationFrame' in window) {
-        window.cancelAnimationFrame(frameId);
-      }
-    };
-  }, [
-    messages.length,
-    lastMessageSignature,
-    flowGenerationEvents.length,
-    status,
-    awaitingApproval,
-    scrollToBottom,
-  ]);
-  useEffect(() => {
-    if (!shouldRenderHumanApprovalCard) {
-      lastApprovalScrollKeyRef.current = null;
-      return;
-    }
-
-    const approvalScrollKey = [
-      awaitingApproval.executionId || '',
-      awaitingApproval.nodeId || '',
-      awaitingApproval.capturedAt || '',
-    ].join(':');
-
-    if (lastApprovalScrollKeyRef.current === approvalScrollKey) {
-      return;
-    }
-
-    lastApprovalScrollKeyRef.current = approvalScrollKey;
-    autoScrollPausedRef.current = false;
-    autoScrollingRef.current = true;
-
-    if (autoScrollTimeoutRef.current) {
-      clearTimeout(autoScrollTimeoutRef.current);
-    }
-
-    const scrollApprovalIntoView = (behavior = 'smooth') => {
-      const didScroll = scrollContainerToChild({
-        container: messagesContainerRef.current,
-        child: approvalCardRef.current,
-        behavior,
-      });
-
-      if (!didScroll) {
-        scrollToBottom();
-      }
-    };
-
-    const frameId = window.requestAnimationFrame(() => {
-      scrollApprovalIntoView('smooth');
-    });
-
-    const settleTimeoutId = window.setTimeout(() => {
-      scrollApprovalIntoView('auto');
-    }, 180);
-
-    autoScrollTimeoutRef.current = window.setTimeout(() => {
-      autoScrollingRef.current = false;
-      autoScrollTimeoutRef.current = null;
-    }, AUTO_SCROLL_GUARD_MS);
-
-    return () => {
-      window.cancelAnimationFrame(frameId);
-      window.clearTimeout(settleTimeoutId);
-    };
-  }, [awaitingApproval, scrollToBottom, shouldRenderHumanApprovalCard]);
-
-  useEffect(() => {
-    return () => {
-      if (autoScrollTimeoutRef.current) {
-        clearTimeout(autoScrollTimeoutRef.current);
-      }
-    };
-  }, []);
-
   // When all files are removed, reset the editor to its default 2-line height.
   useEffect(() => {
     if (uploadedFiles.length === 0) {
@@ -910,20 +722,6 @@ export function AgentChatSidebar({
   const handleValidationError = (errorMessage) => {
     setUploadError(errorMessage);
   };
-
-  const handleMessagesScroll = useCallback((event) => {
-    if (autoScrollingRef.current) {
-      return;
-    }
-
-    const container = event.currentTarget;
-    const distanceFromBottom =
-      container.scrollHeight - container.scrollTop - container.clientHeight;
-
-    if (distanceFromBottom > AUTO_SCROLL_BOTTOM_THRESHOLD_PX) {
-      autoScrollPausedRef.current = true;
-    }
-  }, []);
 
   // Drag and drop handlers
   const handleDragEnter = (e) => {
@@ -1067,8 +865,6 @@ export function AgentChatSidebar({
         }
 
         if (userMessage) {
-          resumeAutoScroll();
-
           const content = userMessage.data || userMessage.content || '';
           const fileAttachments = userMessage.fileAttachments || [];
           const hasFiles = Array.isArray(fileAttachments) && fileAttachments.length > 0;
@@ -1116,7 +912,7 @@ export function AgentChatSidebar({
         }
       }
     },
-    [activeConversationAgent, messages, dispatch, allVaults, conversationId, resumeAutoScroll]
+    [activeConversationAgent, messages, dispatch, allVaults, conversationId]
   );
 
   const handleShareMessage = useCallback(() => {
@@ -1151,7 +947,6 @@ export function AgentChatSidebar({
     }
 
     actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
-    resumeAutoScroll();
 
     const request = dispatch(
       resumeFlowExecution({
@@ -1235,7 +1030,6 @@ export function AgentChatSidebar({
         const convertedFileAttachments = conversionResult.convertedFiles;
 
         // Send message with converted file attachments
-        resumeAutoScroll();
         actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
         const sendMessageThunk = activeConversationAgent?.isFlow
           ? sendFlowMessage
@@ -1267,7 +1061,6 @@ export function AgentChatSidebar({
       }
     } else {
       // No files - simple text message
-      resumeAutoScroll();
       actions.setCurrentQuery({ agentId: activeConversationAgent.id, query: '' });
       const sendMessageThunk = activeConversationAgent?.isFlow ? sendFlowMessage : sendAgentMessage;
       const request = dispatch(
@@ -1277,6 +1070,9 @@ export function AgentChatSidebar({
           agent: activeConversationAgent,
           conversationId,
           vaultKeys: allVaults.map((v) => v.key),
+          ...(activeConversationAgent?.isFlow && {
+            selectedNode: flowContext?.selectedNode || null,
+          }),
         })
       );
       activeRequestRef.current = request;
@@ -1393,7 +1189,6 @@ export function AgentChatSidebar({
         messages: normalizedMessages,
         conversationId: conversationData.id,
       });
-      resumeAutoScroll();
       setIsHistoryOpen(false);
       textareaRef.current?.focus();
     } catch (error) {
@@ -1408,7 +1203,6 @@ export function AgentChatSidebar({
     if (!activeConversationAgent) {
       return;
     }
-    resumeAutoScroll();
     actions.resetChat({ agentId: activeConversationAgent.id });
     revokeBlobUrls(selectedFiles);
     setSelectedFiles([]);
@@ -1656,12 +1450,13 @@ export function AgentChatSidebar({
             onActiveTabChange={onActiveTabChange}
             chatTabLabel={showExecuteTab ? 'Create / Update' : 'Chat'}
             showExecuteTab={showExecuteTab}
+            flowContext={flowContext}
+            onSelectedNodeChange={onSelectedNodeChange}
             {...props}
           >
-            <div className="flex h-full [container-type:size] [container-style:height]">
+            <div className={cn('flex h-full [container-type:size] [container-style:height]')}>
               <div className={cn(classes.contentWrapper, 'h-[100cqh] flex-1 min-w-0')}>
                 <div ref={chatSectionRef} className={cn(classes.chatSection)}>
-                  {/* Messages area — flex-1 takes all remaining vertical space */}
                   <div className="relative flex-1 min-h-0 flex justify-center items-center flex-col w-full">
                     {/* <VoiceOverlay */}
                     {/*   isOpen={voice.isActive} */}
@@ -1673,14 +1468,19 @@ export function AgentChatSidebar({
                     <SidebarContent
                       ref={messagesContainerRef}
                       className={cn(
-                        classes.sidebarContent,
-                        'w-full transition-all duration-200',
+                        'w-full transition-all duration-200 h-full py-4',
                         isVoiceFocusMode && 'pointer-events-none select-none blur-[3px] opacity-35'
                       )}
                       aria-hidden={isVoiceFocusMode}
-                      onScroll={handleMessagesScroll}
                     >
-                      <div className={classes.contentContainer}>
+                      <StickToBottom.Content
+                        className={cn(
+                          classes.contentContainer,
+                          messages.length === 0 && 'justify-center h-full items-center'
+                        )}
+                        status={status}
+                        messages={messages}
+                      >
                         {messages.length === 0 ? (
                           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-muted-foreground">
                             <MessageSquare
@@ -1779,8 +1579,7 @@ export function AgentChatSidebar({
                               </div>
                             </div>
                           )}
-                        <div ref={endRef} />
-                      </div>
+                      </StickToBottom.Content>
                     </SidebarContent>
 
                     {(uploadError || fileUploadError) && (
@@ -1884,7 +1683,8 @@ export function AgentChatSidebar({
                   </div>
 
                   {/* Footer — shrinks to fit its content (file previews + KB + editor + buttons) */}
-                  <div ref={footerWrapperRef} className="shrink-0 px-2 overflow-hidden">
+                  <div ref={footerWrapperRef} className="shrink-0 relative px-2">
+                    <ScrollToBottom status={status} messages={messages} />
                     {/* Upload error message */}
                     <SidebarFooter
                       className={cn(
@@ -2338,3 +2138,27 @@ HistoryPopover.propTypes = {
   onDownloadHistoryItem: PropTypes.func,
   downloadingHistoryId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
 };
+
+function ScrollToBottom({ className, status, messages, ...props }) {
+  const { isAtBottom, scrollToBottom } = useStickToBottomContext();
+
+  if (status === 'loading' || status === 'streaming') return null;
+
+  if (messages.length === 0) return null;
+
+  return (
+    !isAtBottom && (
+      <Button
+        variant="primary"
+        className={cn(
+          className,
+          'h-8 w-8 rounded-full opacity-50 flex items-center justify-center absolute left-[50%] translate-x-[-50%] z-50 -top-8'
+        )}
+        onClick={scrollToBottom}
+        {...props}
+      >
+        <ChevronDown />
+      </Button>
+    )
+  );
+}

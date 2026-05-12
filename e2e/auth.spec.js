@@ -32,7 +32,9 @@ test.describe('Authentication', () => {
   });
 
   test('invalid credentials shows error message', async ({ page }) => {
-    // Mock the login endpoint so the test is instant and backend-independent
+    // This test validates the UI's 401 error-handling path (login-form-error renders).
+    // A targeted route intercept is necessary here: the dev backend accepts arbitrary
+    // credentials, so there is no real credential pair that reliably returns 401.
     await page.route('**/api/v1/auth/login', (route) => {
       route.fulfill({
         status: 401,
@@ -42,8 +44,8 @@ test.describe('Authentication', () => {
     });
     const loginPage = new LoginPage(page);
     await loginPage.goto();
-    await loginPage.login('invalid_user_xyz', 'wrongpassword123');
-    await expect(loginPage.formError).toBeVisible();
+    await loginPage.login('invalid_user_e2e', 'WrongPassword999');
+    await expect(loginPage.formError).toBeVisible({ timeout: 10000 });
   });
 
   // Successful login redirect is covered by global-setup.js (runs once before all tests).

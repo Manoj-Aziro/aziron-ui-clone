@@ -2,17 +2,6 @@
 import { expect } from '@playwright/test';
 /** @typedef {import('@playwright/test').Page} Page */
 
-/** One sample hub returned by the mocked vectordb API. */
-export const SAMPLE_HUB = {
-  id: 'hub-e2e-1',
-  name: 'E2E Test Hub',
-  description: 'A test knowledge base created by automated e2e tests.',
-  provider: 'qdrant',
-  collection_name: 'e2e_test_hub_123456789',
-  collections: [],
-  created_at: '2024-01-15T10:00:00Z',
-};
-
 export class KnowledgeHubPage {
   /** @param {Page} page */
   constructor(page) {
@@ -35,63 +24,52 @@ export class KnowledgeHubPage {
   }
 
   async openCreateDialog() {
-    await this.addButton.click();
+    // When hubs exist the header button (add-knowledge-hub-button) is visible.
+    // When the page is empty (initial state) only the button on the initial page is present.
+    if (await this.addButton.isVisible({ timeout: 3000 }).catch(() => false)) {
+      await this.addButton.click();
+    } else {
+      await this.page.getByRole('button', { name: /add knowledge hub/i }).click();
+    }
     await expect(this.createDialogHeading).toBeVisible();
   }
 
   async closeDialog() {
-    // Use Escape key — more reliable than finding a close button
     await this.page.keyboard.press('Escape');
     await expect(this.createDialog).not.toBeVisible();
   }
 
   /**
-   * Mocks GET /api/v1/vectordb so the resources table renders predictably.
-   * Must be called BEFORE goto() so the route is active when the Suspense
-   * query fires on mount.
-   *
-   * @param {object[]} hubs  Array of hub objects to return. Defaults to one sample hub.
-   */
-  async mockVectorDbApi(hubs = [SAMPLE_HUB]) {
-    await this.page.route('**/api/v1/vectordb', async (route) => {
-      if (route.request().method() === 'GET') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ data: hubs }),
-        });
-      } else {
-        await route.continue();
-      }
-    });
-  }
-
-  /**
-   * Uploads a small test text file via the hidden #k-h-upload input.
-   * After this, Redux switches to the edit-list tab automatically.
-   * Waits for the "File Name" column header to confirm the tab is active.
+   * Uploads a small test text file by dispatching a drop event on the DropZone.
+   * This bypasses the hidden #k-h-upload input (which uses key={Math.random()} causing
+   * remounts) and goes directly through the DropZone's onDrop → handleInput path,
+   * triggering the IndexedDB store and the setTabValue('edit-list') Redux dispatch.
    */
   async uploadTestFile() {
-    await this.page.locator('#k-h-upload').setInputFiles({
-      name: 'test-document.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from('Test document content for e2e testing.'),
+    const dataTransfer = await this.page.evaluateHandle(() => {
+      const dt = new DataTransfer();
+      const file = new File(
+        ['Test document content for e2e testing.'],
+        'test-document.txt',
+        { type: 'text/plain', lastModified: Date.now() }
+      );
+      dt.items.add(file);
+      return dt;
     });
-    // edit-list tab becomes active; wait for the file table column header
-    await expect(
-      this.page.locator('[data-state="active"]').getByText('File Name')
-    ).toBeVisible({ timeout: 10000 });
+    await this.page
+      .locator('[aria-label="File upload drop zone"]')
+      .dispatchEvent('drop', { dataTransfer });
+    await expect(this.page.getByRole('columnheader', { name: 'File Name' })).toBeVisible({ timeout: 15000 });
   }
 
   /**
    * Navigates from the upload tab all the way to the form tab:
-   * upload → (setInputFiles) → edit-list → Next → form.
+   * upload → drop event → edit-list → Next → form.
    * Call after openCreateDialog().
    */
   async navigateToFormTab() {
     await this.uploadTestFile();
-    // Click the "Next" button in the active tab's footer (KhFooter renders it)
-    await this.page.locator('[data-state="active"] [data-testid="khfooter-next"]').click();
-    await expect(this.page.locator('#k-h-name')).toBeVisible({ timeout: 5000 });
+    await this.page.getByTestId('khfooter-next').click();
+    await expect(this.page.locator('#k-h-name')).toBeVisible();
   }
 }

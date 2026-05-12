@@ -88,6 +88,21 @@ if (typeof window.crypto === 'undefined') {
   window.crypto.randomUUID = () => Math.random().toString(36).substring(2, 15);
 }
 
+// Mock localStorage
+
+const localStorageStore = new Map();
+
+const localStorageMock = {
+  getItem: vi.fn((key) => localStorageStore.get(key) ?? null),
+  setItem: vi.fn((key, value) => localStorageStore.set(key, value)),
+  removeItem: vi.fn((key) => localStorageStore.delete(key)),
+  clear: vi.fn(() => localStorageStore.clear()),
+};
+
+Object.defineProperty(window, 'localStorage', {
+  value: localStorageMock,
+});
+
 // Suppress console errors in tests (optional)
 
 window.console = {

@@ -5,6 +5,46 @@
 
 import { isExecutionConversationUserPrompt } from '@/utils/flow-util';
 
+export const unwrapFlowPayload = (payload) => {
+  if (!payload || typeof payload !== 'object') {
+    return payload;
+  }
+
+  if (payload.data && typeof payload.data === 'object') {
+    return payload.data;
+  }
+
+  return payload;
+};
+
+export const normalizeFlowsListResponse = (payload) => {
+  const data = payload?.data ?? payload;
+
+  if (!data || typeof data !== 'object') {
+    return {
+      items: [],
+      metadata: null,
+    };
+  }
+
+  const items = Array.isArray(data)
+    ? data
+    : Array.isArray(data.items)
+      ? data.items
+      : Array.isArray(data.data)
+        ? data.data
+        : Array.isArray(data.data?.items)
+          ? data.data.items
+          : [];
+
+  const metadata = data.metadata && typeof data.metadata === 'object' ? data.metadata : null;
+
+  return {
+    items,
+    metadata,
+  };
+};
+
 export const normalizeFlowVersionOptions = (payload) => {
   const formatVersionTimestamp = (timestampValue) => {
     if (!timestampValue) {
@@ -86,29 +126,6 @@ export const normalizeFlowVersionOptions = (payload) => {
     }
     return String(right.value).localeCompare(String(left.value));
   });
-};
-
-export const resolveFlowVersionValue = (payload) => {
-  const flowPayload = payload?.data ?? payload;
-
-  if (!flowPayload || typeof flowPayload !== 'object') {
-    return null;
-  }
-
-  const rawVersion =
-    flowPayload.latest_version ??
-    flowPayload.latestVersion ??
-    flowPayload.version_number ??
-    flowPayload.versionNumber ??
-    flowPayload.version ??
-    null;
-
-  if (rawVersion === null || rawVersion === undefined) {
-    return null;
-  }
-
-  const normalizedVersion = String(rawVersion).trim();
-  return normalizedVersion ? normalizedVersion : null;
 };
 
 export const normalizeFlowExecutionHistory = (payload) => {
@@ -639,9 +656,7 @@ export const normalizeExecutionDetailToFlowSnapshot = (payload, { nodes = [] } =
                     rawInputRequest.custom_fields ?? rawInputRequest.customFields ?? null,
                   default_value:
                     rawInputRequest.default_value ?? rawInputRequest.defaultValue ?? null,
-                  options: Array.isArray(rawInputRequest.options)
-                    ? rawInputRequest.options
-                    : [],
+                  options: Array.isArray(rawInputRequest.options) ? rawInputRequest.options : [],
                 }
               : null,
           capturedAt: Date.now(),

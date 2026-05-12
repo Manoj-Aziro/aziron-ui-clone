@@ -20,6 +20,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { fetchUserProfile } from '@/services/userService';
 import { ENV_VALUE, PROFILE_TABS } from '@/constants';
 import SupportSection from '@/components/setting/SupportSection';
+import { isNotificationSystemEnabled } from '@/config/featureFlags';
 
 const getUserId = (user) =>
   user?.id ?? user?.user_id ?? user?.userId ?? user?.uuid ?? user?.userID ?? '';
@@ -41,7 +42,9 @@ export default function Settings() {
       PROFILE_TABS
         // Hide tabs when corresponding feature flags are disabled
         .filter((tab) => {
-          if (tab.value === 'notification' && featureDisable) return false;
+          if (tab.value === 'notification' && (!isNotificationSystemEnabled || featureDisable)) {
+            return false;
+          }
           if (tab.value === 'api-keys' && featureDisable) return false;
           if (tab.value === 'integration' && featureDisable) return false;
           if (tab.value === 'support' && featureDisable) return false;

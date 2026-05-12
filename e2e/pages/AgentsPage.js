@@ -2,31 +2,6 @@
 import { expect } from '@playwright/test';
 /** @typedef {import('@playwright/test').Page} Page */
 
-/** Sample agent used by the mocked agents list and edit APIs. */
-export const SAMPLE_AGENT = {
-  id: 'agent-e2e-1',
-  name: 'E2E Sample Agent',
-  description: 'A sample agent used by automated e2e tests for editing.',
-  provider: 'azure',
-  model: 'gpt-4o',
-  api_token: '',
-  category: 'recruitment',
-  use_case: 'cv_processing',
-  config: {
-    system_prompt: 'You are a helpful assistant for e2e testing.',
-    vector_search_enabled: false,
-    is_rag: false,
-    quick_prompts: [],
-    mcp_tools_enabled: false,
-    tool_categories: [],
-  },
-  database_ids: [],
-  vectordb_collections: [],
-  category_configurations: {},
-  isFlow: false,
-  created_at: '2024-01-15T10:00:00Z',
-};
-
 export class AgentsPage {
   /** @param {Page} page */
   constructor(page) {
@@ -51,67 +26,6 @@ export class AgentsPage {
   }
 
   /**
-   * Mocks GET /api/v1/agents (list) so the agents grid renders predictably.
-   * The list endpoint returns the agents array directly (not nested in { data: [...] }).
-   * Must be called BEFORE goto() so the route is active when React Query fetches on mount.
-   *
-   * @param {object[]} agents
-   */
-  async mockAgentsApi(agents = [SAMPLE_AGENT]) {
-    await this.page.route('**/api/v1/agents', async (route) => {
-      if (route.request().method() === 'GET') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(agents),
-        });
-      } else {
-        await route.continue();
-      }
-    });
-  }
-
-  /**
-   * Mocks GET /api/v1/agents/:id so EditAgent receives predictable pre-filled data.
-   * Must be called BEFORE navigating to the edit route.
-   *
-   * @param {{ id: string, [key: string]: unknown }} agent
-   */
-  async mockGetAgentApi(agent = SAMPLE_AGENT) {
-    await this.page.route(`**/api/v1/agents/${agent.id}`, async (route) => {
-      if (route.request().method() === 'GET') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(agent),
-        });
-      } else {
-        await route.continue();
-      }
-    });
-  }
-
-  /**
-   * Mocks PUT /api/v1/agents/:id to return a successful update response.
-   * Must be called BEFORE the update is triggered.
-   *
-   * @param {{ id: string, [key: string]: unknown }} agent
-   */
-  async mockPutAgentApi(agent = SAMPLE_AGENT) {
-    await this.page.route(`**/api/v1/agents/${agent.id}`, async (route) => {
-      if (route.request().method() === 'PUT') {
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ data: { ...agent, name: 'Updated Agent' } }),
-        });
-      } else {
-        await route.continue();
-      }
-    });
-  }
-
-  /**
    * Opens the three-dot options menu for the given agentId and clicks Edit.
    * The agent card must be visible in the agents grid.
    *
@@ -123,83 +37,44 @@ export class AgentsPage {
   }
 
   /**
-   * Navigates directly to the edit page for the given agent ID with the
-   * agents list as the back target. Mocks GET /api/v1/agents/:id BEFORE
-   * navigating, then waits for the wizard form to be ready.
+   * Navigates directly to the edit page for the given agent and waits until the
+   * wizard's Next button is enabled.
    *
-   * @param {{ id: string, [key: string]: unknown }} agent  The agent fixture to mock (defaults to SAMPLE_AGENT)
+   * The backend strips api_token from GET responses for security. For providers
+   * that require a token (anthropic, openai), the dropdown is shown but empty on
+   * load, keeping Next disabled. This method detects that and picks the first
+   * available token — exactly what a real user must do before saving.
+   *
+   * @param {{ id: string }} agent
    */
-  async gotoEditPage(agent = SAMPLE_AGENT) {
-    await this.mockGetAgentApi(agent);
-    await this.mockLLMProviders();
+  async gotoEditPage(agent) {
     await this.page.goto(`/agents/${agent.id}/edit?back=/agents`);
-    // Wait for the form to be fully rendered (covers Suspense + EditAgent loading states)
     await expect(this.page.locator('#agent-name')).toBeVisible({ timeout: 30000 });
+
+    // Fast path: Next already enabled (token-free provider or token pre-filled).
+    const isEnabled = await this.page.getByTestId('wizard-next')
+      .isEnabled({ timeout: 3000 })
+      .catch(() => false);
+    if (isEnabled) return;
+
+    // Select the first available token so validation passes.
+    const apiTokenTrigger = this.page.locator('#llm-api-token');
+    if (await apiTokenTrigger.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await apiTokenTrigger.click();
+      const tokenItem = this.page.locator('[data-radix-popper-content-wrapper] button').first();
+      await tokenItem.waitFor({ state: 'visible', timeout: 5000 });
+      await tokenItem.click();
+      await this.page.locator('[data-radix-popper-content-wrapper]')
+        .waitFor({ state: 'hidden', timeout: 5000 })
+        .catch(() => {});
+    }
+
+    await expect(this.page.getByTestId('wizard-next')).toBeEnabled({ timeout: 10000 });
   }
 
   /**
-   * Intercepts the tools API so ToolConfigurationStep renders at least one tile card.
-   * Must be called BEFORE navigating to /create-agent so the route is active
-   * when React Query fetches on mount.
-   */
-  async mockToolsApi() {
-    await this.page.route('**/api/v1/tools', (route) => {
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          tools: [
-            {
-              name: 'web_search',
-              category: 'web_search',
-              description: 'Search the web for information',
-              schema: { properties: {} },
-            },
-          ],
-        }),
-      });
-    });
-  }
-
-  /**
-   * Intercepts GET /api/v1/vectordb so VectorDatabaseStep resolves instantly
-   * without depending on backend latency. Call BEFORE navigating to the wizard
-   * so the route is active when Step 2 mounts.
-   *
-   * @param {object[]} databases  Array of DB objects to return (default: empty — shows empty state)
-   */
-  async mockVectorDbApi(databases = []) {
-    await this.page.route('**/api/v1/vectordb', (route) => {
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ data: databases }),
-      });
-    });
-  }
-
-  /**
-   * Intercepts the LLM discovery API so provider/model selects are populated
-   * regardless of backend state. Must be called BEFORE navigating to /create-agent
-   * so the route is active when AgentDetailsStep's useEffect fires.
-   */
-  async mockLLMProviders() {
-    await this.page.route('**/api/v1/search/discovery/models', (route) => {
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          data: { azure: [{ models: ['gpt-4o', 'gpt-4o-mini'] }] },
-        }),
-      });
-    });
-  }
-
-  /**
-   * Fills all required Step 1 (Agent Details) fields with valid test data,
-   * then clicks Next to advance to Step 2 (Attach Vector DB).
-   * Call mockLLMProviders() before navigating to /create-agent, otherwise
-   * the provider/model selects may be empty if the discovery API is unavailable.
+   * Fills all required Step 1 (Agent Details) fields with valid test data using
+   * the real LLM discovery API, then clicks Next to advance to Step 2.
    */
   async completeStep1AndNext() {
     await expect(this.page.getByTestId('wizard-current-step-title')).toBeVisible({ timeout: 15000 });

@@ -1,7 +1,6 @@
 import { memo } from 'react';
 import PropTypes from 'prop-types';
 import { cn } from '@/lib/utils';
-
 import { NodeConfigPanel } from './NodeConfigPanel';
 
 const shouldRenderInput = (input = {}) =>
@@ -140,11 +139,11 @@ export const FlowNodeDetailsSidebar = memo(function FlowNodeDetailsSidebar({
   selectedNode,
   currentExecutingNode,
   onUpdateNode,
+  onClose,
 }) {
   if (!selectedNode && !currentExecutingNode) {
     return null;
   }
-
   return (
     <aside
       className={cn(
@@ -155,7 +154,7 @@ export const FlowNodeDetailsSidebar = memo(function FlowNodeDetailsSidebar({
     >
       {selectedNode ? (
         <>
-          <NodeConfigPanel node={selectedNode} onUpdateNode={onUpdateNode} />
+          <NodeConfigPanel node={selectedNode} onUpdateNode={onUpdateNode} onClose={onClose} />
         </>
       ) : (
         <div className="p-4">
@@ -171,9 +170,11 @@ FlowNodeDetailsSidebar.propTypes = {
   selectedNode: PropTypes.object,
   currentExecutingNode: PropTypes.object,
   onUpdateNode: PropTypes.func.isRequired,
+  onClose: PropTypes.func,
 };
 
 FlowNodeDetailsSidebar.defaultProps = {
   selectedNode: null,
   currentExecutingNode: null,
+  onClose: null,
 };

@@ -668,7 +668,22 @@ export function buildNode(type, position, overrides = {}) {
   }
 
   if (!definition) {
-    throw new Error(`Unknown node type: ${type}`);
+    // Create a default definition for unknown node types
+    // This allows new node types to be added without updating NODE_LIBRARY_MAP
+    const formattedLabel = type
+      .split('_')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+
+    definition = {
+      label: overrides.data?.label || formattedLabel,
+      icon: overrides.data?.icon || IconBook2,
+      nodeType: type,
+      description: overrides.data?.description || `${formattedLabel} node`,
+      isStarter: false,
+      isTerminal: false,
+      category: 'Custom',
+    };
   }
 
   // Initialize default inputs and outputs based on node type
@@ -1075,14 +1090,9 @@ function getIconForNodeType(nodeType) {
  * @returns {Object} The default flow {nodes, edges, name, description, version}
  */
 export function createDefaultFlow() {
-  // Start with a simple single input node
-  const nodes = [buildNode('input', { x: 400, y: 300 }, { id: 'node-input-1' })];
-
-  const edges = [];
-
   return {
-    nodes,
-    edges,
+    nodes: [],
+    edges: [],
     name: 'New Flow',
     description: 'Start building your flow',
     version: '1.0.0',
@@ -1825,4 +1835,92 @@ export const toFormulaNumber = (value) => {
   }
 
   return FORMULA_FALLBACK_VALUE;
+};
+
+/** Returns "HH:MM:SS.mmm" from any timestamp value */
+export const formatLogTime = (value) => {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  const ms = String(d.getMilliseconds()).padStart(3, '0');
+  return `${hh}:${mm}:${ss}.${ms}`;
+};
+
+/** Dot color based on eventType or flow status */
+export const getLogDotClass = (eventType) => {
+  const t = String(eventType || '').toLowerCase();
+  if (t.includes('fail') || t.includes('error')) return 'bg-red-500';
+  if (t.includes('running') || t.includes('start')) return 'bg-yellow-400';
+  return 'bg-emerald-500';
+};
+
+export const getExecutionDurationMs = (execution) => {
+  if (!execution || typeof execution !== 'object') {
+    return null;
+  }
+
+  const explicitDurationMs = Number(execution.durationMs);
+  if (Number.isFinite(explicitDurationMs) && explicitDurationMs >= 0) {
+    return explicitDurationMs;
+  }
+
+  const startedAtMs = execution.startedAt ? new Date(execution.startedAt).getTime() : Number.NaN;
+  const completedAtMs = execution.completedAt
+    ? new Date(execution.completedAt).getTime()
+    : Number.NaN;
+  if (
+    Number.isFinite(startedAtMs) &&
+    Number.isFinite(completedAtMs) &&
+    completedAtMs >= startedAtMs
+  ) {
+    return completedAtMs - startedAtMs;
+  }
+  return null;
+};
+
+export const formatDurationLabel = (durationMs) => {
+  if (!Number.isFinite(durationMs) || durationMs < 0) {
+    return '—';
+  }
+
+  if (durationMs < 1000) {
+    return `${Math.round(durationMs)} ms`;
+  }
+
+  if (durationMs < 60000) {
+    const seconds = durationMs / 1000;
+    return `${seconds < 10 ? seconds.toFixed(1) : seconds.toFixed(0)} s`;
+  }
+
+  const minutes = Math.floor(durationMs / 60000);
+  const seconds = Math.round((durationMs % 60000) / 1000);
+  return `${minutes}m ${seconds}s`;
+};
+
+export const getTimeAgo = (date) => {
+  const diff = new Date() - new Date(date);
+  const seconds = Math.floor(diff / 1000);
+
+  if (seconds < 60) {
+    return `${seconds}s ago`;
+  }
+
+  const minutes = seconds / 60;
+
+  if (minutes < 60) {
+    return `${Math.floor(minutes)}m ago`;
+  }
+
+  const hours = minutes / 60;
+
+  if (hours < 24) {
+    return `${hours.toFixed(1).replace('.0', '')}h ago`;
+  }
+
+  const days = hours / 24;
+
+  return `${Math.floor(days)}d ago`;
 };

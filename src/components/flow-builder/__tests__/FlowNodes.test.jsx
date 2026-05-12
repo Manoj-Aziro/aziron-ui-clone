@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 
-import { BaseNode } from '../FlowNodes';
 import { convertBackendFlowToReactFlow } from '../utils';
+import { BaseNode } from '../comp/FlowNodes';
 
 describe('BaseNode if_else handles', () => {
   it('keeps side handles mounted in CSS so drag math can still resolve edge anchors', () => {
@@ -232,5 +232,26 @@ describe('BaseNode if_else handles', () => {
     expect(
       container.querySelector('.flow-node__branch-handle--top [data-handleid="rejected"]')
     ).not.toBeNull();
+  });
+
+  it('renders non-idle status content and preserves node type chip', () => {
+    const { container } = render(
+      <ReactFlowProvider>
+        <BaseNode
+          data={{
+            label: 'Approval',
+            nodeType: 'human_approval',
+            status: 'Executing',
+            showSourceHandle: true,
+            showTargetHandle: true,
+          }}
+          selected={false}
+        />
+      </ReactFlowProvider>
+    );
+
+    expect(container.querySelector('.flow-node__status')).not.toBeNull();
+    expect(container.querySelector('.flow-node__status-text')?.textContent).toContain('Executing');
+    expect(container.querySelector('.flow-node__type-chip')?.textContent).toContain('Approval');
   });
 });

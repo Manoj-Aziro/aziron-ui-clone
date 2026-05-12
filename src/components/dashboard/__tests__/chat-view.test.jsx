@@ -40,6 +40,7 @@ vi.mock('@/components/agent/ChatStatusAccordion', () => ({
     <div data-testid="chat-status-row">
       <span>{String(eventType)}</span>
       <span>{steps?.[0]?.title || steps?.[0]?.content || ''}</span>
+      <span>{steps?.[0]?.content || ''}</span>
       <span data-testid="chat-status-streaming">{String(isStreaming)}</span>
     </div>
   ),
@@ -306,6 +307,70 @@ describe('ChatView', () => {
     expect(screen.getAllByTestId('chat-status-row').length).toBe(1);
     expect(screen.getByText(/tool executed/i)).toBeInTheDocument();
     expect(screen.queryAllByTestId('chat-message-row').length).toBe(0);
+  });
+
+  it('keeps same-tool executions split when separated by non-tool events', () => {
+    render(
+      <ChatView
+        {...baseProps}
+        conversation={{
+          id: 'c-boundaries',
+          status: 'idle',
+          messages: [
+            {
+              id: 'search-1',
+              role: 'stream-event',
+              content: '{"run":1}',
+              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+            },
+            {
+              id: 'think-mid',
+              role: 'stream-event',
+              content: 'thinking in between',
+              metadata: { eventType: 'thinking' },
+            },
+            {
+              id: 'search-2',
+              role: 'stream-event',
+              content: '{"run":2}',
+              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getAllByTestId('chat-status-row').length).toBe(3);
+    expect(screen.getAllByText(/search executed/i)).toHaveLength(2);
+  });
+
+  it('keeps parsed and raw outputs when a grouped tool run is mixed', () => {
+    render(
+      <ChatView
+        {...baseProps}
+        conversation={{
+          id: 'c-mixed-output',
+          status: 'idle',
+          messages: [
+            {
+              id: 'search-mixed-1',
+              role: 'stream-event',
+              content: '{"result":1}',
+              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+            },
+            {
+              id: 'search-mixed-2',
+              role: 'stream-event',
+              content: 'plain tool output',
+              metadata: { eventType: 'tool_execution_complete', tool_name: 'search' },
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getByText('{"result":1}')).toBeInTheDocument();
+    expect(screen.getByText('plain tool output')).toBeInTheDocument();
   });
 
   it('handles malformed fenced content and no-complete tool groups safely', () => {

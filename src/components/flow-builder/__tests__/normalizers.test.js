@@ -8,7 +8,6 @@ import {
   normalizeExecutionDetailToFlowSnapshot,
   normalizeFlowExecutionHistory,
   normalizeFlowVersionOptions,
-  resolveFlowVersionValue,
 } from '../normalizers';
 import { analyzeDependencies, evaluateFormulaExpression } from '../utils';
 
@@ -50,16 +49,6 @@ describe('flow normalizers', () => {
         createdAt: '2026-03-20T07:56:42.01507Z',
       },
     ]);
-  });
-
-  it('resolves flow version from latest or version fields', () => {
-    expect(resolveFlowVersionValue({ latest_version: 5, version: 3 })).toBe('5');
-    expect(resolveFlowVersionValue({ latestVersion: 4, version: 3 })).toBe('4');
-    expect(resolveFlowVersionValue({ version_number: 3 })).toBe('3');
-    expect(resolveFlowVersionValue({ versionNumber: 2 })).toBe('2');
-    expect(resolveFlowVersionValue({ version: 1 })).toBe('1');
-    expect(resolveFlowVersionValue({ version: '' })).toBeNull();
-    expect(resolveFlowVersionValue(null)).toBeNull();
   });
 
   it('normalizes execution history entries with mixed response formats', () => {

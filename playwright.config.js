@@ -1,40 +1,37 @@
 // @ts-check
 import { defineConfig, devices } from '@playwright/test';
-import { readFileSync } from 'fs';
-import { resolve } from 'path';
+import { loadEnv } from 'vite';
+import process from 'node:process';
 
-// Load .env into process.env so Playwright (Node.js) can read E2E_* variables
-try {
-  const envFile = readFileSync(resolve(process.cwd(), '.env'), 'utf-8');
-  for (const raw of envFile.split('\n')) {
-    const line = raw.trim(); // strips \r on Windows
-    if (!line || line.startsWith('#')) continue;
-    const eq = line.indexOf('=');
-    if (eq === -1) continue;
-    const key = line.slice(0, eq).trim();
-    const value = line.slice(eq + 1).trim();
-    if (key && !(key in process.env)) process.env[key] = value;
-  }
-} catch {
-  // .env not present — rely on shell environment variables
+// Use Vite's dotenv parser (handles quotes, comments, export prefix, etc.).
+// Empty prefix = load all variables, not just VITE_* ones.
+// Shell / CI variables already in process.env are not overwritten.
+const fileEnv = loadEnv('test', process.cwd(), '');
+for (const [key, value] of Object.entries(fileEnv)) {
+  if (!(key in process.env)) process.env[key] = value;
 }
+
+// i7-1355U: 12 logical CPUs. 4 workers runs 4 browsers in parallel while leaving
+// 8 threads free for the dev/preview server, OS, and IDE — no resource contention.
+// Raise to 6 if you switch webServer to `npm run preview` (static serving is much lighter).
+const LOCAL_WORKERS = 4;
 
 export default defineConfig({
   testDir: './e2e',
-  fullyParallel: true,
+  fullyParallel: true, // all 212 tests run in parallel, not file-by-file
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 1,
-  workers: process.env.CI ? 1 : undefined,
+  retries: process.env.CI ? 2 : 0,
+  workers: process.env.CI ? 1 : LOCAL_WORKERS,
   reporter: 'html',
-  timeout: 60000,
-  expect: { timeout: 15000 },
+  timeout: 30000,
+  expect: { timeout: 10000 },
 
   use: {
     baseURL: 'http://localhost:3000',
-    trace: 'on-first-retry',
+    trace: process.env.CI ? 'on-first-retry' : 'off', // retries:0 → trace would never fire anyway
     screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
-    actionTimeout: 30000,
+    video: 'off', // saves ~50 MB/test and removes encoding overhead
+    actionTimeout: 15000,
   },
 
   projects: [
@@ -64,9 +61,8 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: 'npm run dev',
+    command: 'npm run dev', // switch to 'npm run preview' after `npm run build` for faster serving
     url: 'http://localhost:3000',
-    reuseExistingServer: true,
-    timeout: 120000,
+    reuseExistingServer: true, // reuse the already-running Vite server
   },
 });
