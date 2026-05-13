@@ -12,15 +12,11 @@ import PropTypes from 'prop-types';
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { Group, Panel, usePanelCallbackRef } from 'react-resizable-panels';
 
-import { selectPanelDock } from '@/redux/slices/flowBuilderSlice';
-import { useAppSelector } from '@/hooks/useRedux';
-
-function ResizableLayout({ children, className, ...props }) {
+function ResizableLayout({ children, className, panelDock = 'right', ...props }) {
   const { clearAgentSelection } = useAgentSidebar();
   const [leftRef, setLeftRef] = usePanelCallbackRef();
   const [rightRef, setRightRef] = usePanelCallbackRef();
   const [isFullWidth, setIsFullWidth] = useState(false);
-  const panelDock = useAppSelector(selectPanelDock);
   const orientation = panelDock === 'top' || panelDock === 'bottom' ? 'vertical' : 'horizontal';
 
   useEffect(() => {
@@ -136,7 +132,8 @@ function ResizableLayout({ children, className, ...props }) {
 
 function LeftPnl({ children, className, ...props }) {
   const { setLeftRef, panelDock } = useContext(ResizableLayoutContext);
-  const isVertical = panelDock === 'left' || panelDock === 'right';
+  const isVertical = panelDock === 'top' || panelDock === 'bottom';
+
   return (
     <Panel
       panelRef={setLeftRef}
@@ -145,7 +142,7 @@ function LeftPnl({ children, className, ...props }) {
         'h-[100cqh] overflow-auto transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
-      minSize={isVertical ? '40%' : '50%'}
+      minSize={isVertical ? '30%' : '50%'}
       {...props}
     >
       {children}
@@ -167,8 +164,7 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
     }
   }, [rightRef, isSelectedAgent]);
 
-  const isVertical = panelDock === 'left' || panelDock === 'right';
-
+  const isVertical = panelDock === 'top' || panelDock === 'bottom';
   return (
     <Panel
       panelRef={setRightRef}
@@ -177,7 +173,7 @@ function RightPnl({ children, isSelectedAgent, className, ...props }) {
         'h-[100cqh] transition-[flex-basis] duration-200 ease-out motion-reduce:transition-none',
         className
       )}
-      minSize={isVertical ? '30%' : '50%'}
+      minSize={isVertical ? '50%' : '30%'}
       maxSize={isFullWidth ? '100%' : '50%'}
       {...props}
     >
@@ -195,6 +191,7 @@ ResizableLayout.propTypes = {
   children: PropTypes.node,
   className: PropTypes.string,
   isSidebarOpen: PropTypes.bool,
+  panelDock: PropTypes.oneOf(['right', 'left', 'top', 'bottom']),
 };
 
 LeftPnl.propTypes = {
