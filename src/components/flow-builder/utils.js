@@ -1810,8 +1810,7 @@ export const getHashedAccentIndex = (str) => {
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
     const char = str.charCodeAt(i);
-    hash = ((hash << 3) - hash + char) * 7; // Different algorithm
-    hash |= 0; // force 32-bit signed int for consistent hashing
+    hash = Math.trunc(((hash << 3) - hash + char) * 7); // force 32-bit signed int for consistent hashing
   }
 
   // Additional mixing

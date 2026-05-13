@@ -57,7 +57,7 @@ export function useNotificationStream() {
     }
 
     debugLog('[Notifications] SSE connected');
-    void dispatch(fetchUnreadCount());
+    dispatch(fetchUnreadCount());
   }, [dispatch, isAuthenticated, isConnected]);
 
   useEffect(() => {

@@ -6,12 +6,15 @@ import { recoverFromChunkLoadError } from '@/utils/chunkLoadRecovery';
 
 export default function SuspenseWithErrBry(props) {
   const { children, fallback = <LoadingScreen />, errorFallback = defaultErrorFallBack } = props;
+  const handleError = (error) => {
+    recoverFromChunkLoadError(error).catch(() => {
+      // Error recovery is best-effort and should not throw from the boundary callback.
+    });
+  };
 
   return (
     <ErrorBoundary
-      onError={(error) => {
-        void recoverFromChunkLoadError(error);
-      }}
+      onError={handleError}
       fallbackRender={({ error, resetErrorBoundary }) =>
         errorFallback?.({ error, resetErrorBoundary })
       }

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import PropTypes from 'prop-types';
 
 import PaginatedDocument from './PaginatedDocument';
@@ -95,10 +95,10 @@ export default function ConvertedDocumentViewer({
   }, [containerRef]);
 
   // Helper function to get page elements
-  const getPages = () => {
+  const getPages = useCallback(() => {
     if (!contentRef.current) return [];
     return contentRef.current.querySelectorAll('[data-page]');
-  };
+  }, [contentRef]);
 
   // Calculate total pages on mount and when document changes
   useEffect(() => {
@@ -132,7 +132,7 @@ export default function ConvertedDocumentViewer({
         clearTimeout(scrollTimeoutRef.current);
       }
     };
-  }, [documentData, type, template]);
+  }, [documentData, getPages, type, template]);
 
   // Zoom controls
   const handleZoomIn = () => setZoom((prev) => Math.min(200, prev + 10));
@@ -187,7 +187,7 @@ export default function ConvertedDocumentViewer({
 
         if (distance < minDistance) {
           minDistance = distance;
-          closestPage = parseInt(page.getAttribute('data-page'), 10);
+          closestPage = parseInt(page.dataset.page, 10);
         }
       });
 

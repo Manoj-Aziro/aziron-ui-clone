@@ -103,7 +103,7 @@ export const getNotificationTagOptions = (notifications) => {
   return [
     ...new Set(notifications.flatMap((notification) => getNotificationDisplayTag(notification))),
   ]
-    .sort()
+    .sort((left, right) => left.localeCompare(right))
     .map((tag) => {
       const sampleNotification = notifications.find((notification) =>
         getNotificationDisplayTag(notification).includes(tag)
