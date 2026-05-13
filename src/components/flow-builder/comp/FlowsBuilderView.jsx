@@ -3,7 +3,7 @@ import FlowBuilder from '@/components/flow-builder/comp/FlowBuilder';
 import { Card } from '@/components/ui/card';
 import { ResizableLayout } from '@/layouts/resize-layout';
 import { useAppSelector } from '@/hooks/useRedux';
-import { selectSelectedNode, selectBuilderSidebarTab } from '@/redux/slices/flowBuilderSlice';
+import { selectSelectedNode, selectBuilderSidebarTab, selectPanelDock } from '@/redux/slices/flowBuilderSlice';
 import { useFlowBuilderContext } from '../useFlowBuilderContext';
 import PanelDockSelector from './PanelDockSelector';
 import StickToBottom from '@/components/stick-to-bottom';
@@ -28,6 +28,7 @@ export function FlowsBuilderView({
 }) {
   const selectedNode = useAppSelector(selectSelectedNode);
   const builderSidebarTab = useAppSelector(selectBuilderSidebarTab);
+  const panelDock = useAppSelector(selectPanelDock);
 
   const ctx = useFlowBuilderContext();
   const flowContext = ctx?.flowContext ?? null;
@@ -36,7 +37,7 @@ export function FlowsBuilderView({
   const onOpenAIChat = ctx?.onOpenAIChat;
 
   return (
-    <ResizableLayout>
+    <ResizableLayout panelDock={panelDock}>
       <ResizableLayout.LeftPanel>
         <section className="h-full">
           <Card className="h-full overflow-hidden border border-border rounded-none bg-card shadow-[0_22px_54px_-34px_rgba(15,23,42,0.35)] hover:bg-card hover:shadow-[0_22px_54px_-34px_rgba(15,23,42,0.35)]">
@@ -57,11 +58,8 @@ export function FlowsBuilderView({
       </ResizableLayout.LeftPanel>
 
       {isBuilderChatSidebarOpen && (
-        <ResizableLayout.RightPanel
-          isSelectedAgent={Boolean(selectedAgent)}
-          className="flex h-full flex-col"
-        >
-          <StickToBottom className="w-full">
+        <ResizableLayout.RightPanel isSelectedAgent={Boolean(selectedAgent)} className="">
+          <StickToBottom className="flex h-[100cqh] flex-col">
             <AgentChatSidebar
               key={`${selectedAgent.id}:${selectedAgent.flowChatMode || 'default'}`}
               agent={selectedAgent}
