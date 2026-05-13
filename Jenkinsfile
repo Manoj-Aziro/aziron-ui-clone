@@ -51,7 +51,7 @@ pipeline {
 
         // Docker configuration
         AZIRON_UI_IMAGE_NAME = "aziron-ui"
-        CONTAINER_NAME = "aziron-ui"
+        AZIRON_UI_CONTAINER_NAME = "aziron-ui"
 	
 	    COVERAGE_THRESHOLD=-1
     }
@@ -273,16 +273,8 @@ pipeline {
                 script {
                     sh '''#!/bin/bash
                         set +e
-                        echo "❌ Pipeline failed - performing cleanup..."
-                        docker stop "${CONTAINER_NAME}" 2>/dev/null || true
-                        docker network disconnect -f "${DOCKER_NETWORK}" "${CONTAINER_NAME}" 2>/dev/null || true
-                        echo "Cleanup completed"
-                        
-                        echo """
-                        ❌ Pipeline execution failed
-                        Build: #${BUILD_NUMBER} | Branch: ${GIT_BRANCH}
-                        Check logs: ${BUILD_URL}console
-                        """
+                        docker rm -f "${AZIRON_UI_CONTAINER_NAME}" 2>/dev/null || true
+                        echo "❌ Build failed - check logs: ${BUILD_URL}console"
                     '''
                 }
             }
@@ -430,36 +422,10 @@ void cleanupPreviousDeployment() {
     try {
         sh '''#!/bin/bash
             set +e
-            echo "🧹 Cleaning up previous deployments..."
-            
-            echo "Cleaning up port-based containers..."
-
-            PORTS="81"
-
-            for PORT in $PORTS; do
-                CONTAINER_ID=$(docker ps -a --format '{{.ID}}' --filter "publish=${PORT}" 2>/dev/null | head -1)
-                if [ ! -z "$CONTAINER_ID" ]; then
-                    CONTAINER_NAME=$(docker inspect ${CONTAINER_ID} --format='{{.Name}}' 2>/dev/null | sed 's|^/||')
-                    echo "  Found container on port ${PORT}: ${CONTAINER_NAME}"
-
-                    docker stop ${CONTAINER_ID} 2>/dev/null || true
-                    docker network disconnect -f ${DOCKER_NETWORK} ${CONTAINER_ID} 2>/dev/null || true
-                    sleep 1
-                    docker rm -f ${CONTAINER_ID} 2>/dev/null || true
-                    echo "  ✓ Removed container using port ${PORT}"
-                fi
-            done
-
-            sleep 2
-            
-            docker images --format "{{.Repository}}:{{.Tag}}" | grep "^${AZIRON_UI_IMAGE_NAME}" | xargs -r docker rmi -f
-        
-            # Display cleanup status
-            echo ""
-            echo "📊 Cleanup status:"
-            docker ps | grep ${AZIRON_UI_IMAGE_NAME} || echo "✅ Container removed"
-            docker images | grep ${AZIRON_UI_IMAGE_NAME} || echo "✅ Images removed"
-            
+            echo "🧹 Cleaning up previous deployment..."
+            docker rm -f ${AZIRON_UI_CONTAINER_NAME} 2>/dev/null || true
+            docker network disconnect -f ${DOCKER_NETWORK} ${AZIRON_UI_CONTAINER_NAME} 2>/dev/null || true
+            docker images --format "{{.Repository}}:{{.Tag}}" | grep "^${AZIRON_UI_IMAGE_NAME}:" | tail -n +3 | xargs -r docker rmi -f
             echo "✅ Cleanup completed"
         '''
     } catch (Exception e) {
@@ -515,7 +481,7 @@ void deployServices() {
             echo "🚀 Deploying Aziron UI"
 
             docker run -d \
-                  --name ${AZIRON_UI_IMAGE_NAME} \
+                  --name ${AZIRON_UI_CONTAINER_NAME} \
                   --restart unless-stopped \
                   --network ${DOCKER_NETWORK} \
                   -p 81:80 \
@@ -528,13 +494,10 @@ void deployServices() {
                   --health-timeout=10s \
                   --health-retries=3 \
                   --health-start-period=10s \
-                  ${AZIRON_UI_IMAGE_NAME}:latest || true
+                  ${AZIRON_UI_IMAGE_NAME}:${VERSION}
             
             sleep 30
-            echo "✅ Container deployed"
-            echo ""
-            echo "[*] Container Status:"
-            docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep -E "${AZIRON_UI_IMAGE_NAME}"
+            docker ps --filter "name=^${AZIRON_UI_CONTAINER_NAME}$" --format "✅ Deployed: {{.Names}} ({{.Image}}) - {{.Status}}"
         '''
     } catch (Exception e) {
         error "Service deployment failed: ${e.message}"
@@ -545,57 +508,18 @@ void validateDeployment() {
     try {
         sh '''#!/bin/bash
             set -e
-            echo "✅ Validating deployment..."
-            
-            # Check service status
-            echo ""
-            echo "🔍 Container Status Check:"
-            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-            
-            # Define required containers
-            REQUIRED_CONTAINERS=("aziron-ui")
-            
-            # Display full container list
-            echo ""
-            echo "📋 All Running Containers:"
-            docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Image}}" | grep -E "(aziron-ui)" || echo "   No containers found"
-            
-            # Check each required container
-            echo ""
-            echo "🔎 Detailed Container Verification:"
-            FAILED_CONTAINERS=()
-            
-            for container in "${REQUIRED_CONTAINERS[@]}"; do
-                if docker ps --filter "name=^${container}$" -q >/dev/null 2>&1; then
-                    STATUS=$(docker ps --filter "name=^${container}$" --format "{{.Status}}")
-                    IMAGE=$(docker ps --filter "name=^${container}$" --format "{{.Image}}")
-                    PORTS=$(docker ps --filter "name=^${container}$" --format "{{.Ports}}")
-                    
-                    echo "   ✅ $container"
-                    echo "      Image:   $IMAGE"
-                    echo "      Status:  $STATUS"
-                    echo "      Ports:   $PORTS"
-                else
-                    echo "   ❌ $container - NOT RUNNING"
-                    FAILED_CONTAINERS+=("$container")
-                fi
-            done
-            
-            # Summary
-            echo ""
-            if [ ${#FAILED_CONTAINERS[@]} -eq 0 ]; then
-                echo "✅ All required containers are running and healthy"
-                echo ""
-                echo "🎯 Service Endpoints:"
-                echo "   • Aziron UI:                 http://${HOST_IP}:81"
+            if docker ps --filter "name=^${AZIRON_UI_CONTAINER_NAME}$" -q >/dev/null 2>&1; then
+                STATUS=$(docker ps --filter "name=^${AZIRON_UI_CONTAINER_NAME}$" --format "{{.Status}}")
+                IMAGE=$(docker ps --filter "name=^${AZIRON_UI_CONTAINER_NAME}$" --format "{{.Image}}")
+                echo "✅ Deployment validated"
+                echo "   Container: ${AZIRON_UI_CONTAINER_NAME}"
+                echo "   Image:     $IMAGE"
+                echo "   Status:    $STATUS"
+                echo "   URL:       http://${HOST_IP}:81"
             else
-                echo "❌ Failed Containers: ${FAILED_CONTAINERS[*]}"
-                echo "   Please check the deployment and restart missing containers"
+                echo "❌ Container not running: ${AZIRON_UI_CONTAINER_NAME}"
                 exit 1
             fi
-            
-            echo ""
-            echo "✅ Validation completed"
         '''
     } catch (Exception e) {
         error "Deployment validation failed: ${e.message}"
@@ -715,7 +639,7 @@ void checkUnitTestsResults() {
     try {
         println ""
         println "═══════════════════════════════════════════════════════════════"
-        println "  CHECKING UNIT TESTS (Threshold: 80%)"
+        println "  CHECKING UNIT TESTS (Threshold: ${COVERAGE_THRESHOLD}%)"
         println "═══════════════════════════════════════════════════════════════"
         println ""
         
@@ -773,9 +697,9 @@ void checkUnitTestsResults() {
                 echo "   📈 Pass Rate:     ${PASS_RATE}%"
                 echo ""
                 
-                # Condition: Pass Rate >= 80%
-                THRESHOLD=80
-                echo "🎯 Gate Condition: Unit Test Pass Rate >= ${THRESHOLD}%"
+                # Condition: Pass Rate >= ${COVERAGE_THRESHOLD}%
+
+                echo "🎯 Gate Condition: Unit Test Pass Rate >= ${COVERAGE_THRESHOLD}%"
                 echo ""
                 
                 # Create status report (build artifact)
@@ -794,19 +718,19 @@ TEST RESULTS:
   📈 Pass Rate:     ${PASS_RATE}%
 
 GATE CONDITION:
-  Threshold: ${THRESHOLD}%
+  Threshold: ${COVERAGE_THRESHOLD}%
   Actual:    ${PASS_RATE}%
 
 EOF
                 
-                if [ "$PASS_RATE" -ge "$THRESHOLD" ]; then
+                if [ "$PASS_RATE" -ge "$COVERAGE_THRESHOLD" ]; then
                     echo "✅ SUCCESS - Unit Test PASSED"
-                    echo "   Pass Rate: ${PASS_RATE}% >= ${THRESHOLD}%"
+                    echo "   Pass Rate: ${PASS_RATE}% >= ${COVERAGE_THRESHOLD}%"
                     echo "   Status: PASSED" >> unit-test-report.txt
                     echo ""
                 else
                     echo "❌ FAILED - Unit Test Coverage Gate FAILED"
-                    echo "   Pass Rate: ${PASS_RATE}% < ${THRESHOLD}%"
+                    echo "   Pass Rate: ${PASS_RATE}% < ${COVERAGE_THRESHOLD}%"
                     echo "   Status: FAILED" >> unit-test-report.txt
                     echo ""
                     exit 1
@@ -853,7 +777,7 @@ EOF
 
 void setupQualityGate() {
     try {
-        println "⚙️  Setting up SonarQube Quality Gate with 80% coverage threshold..."
+        println "⚙️  Setting up SonarQube Quality Gate with ${COVERAGE_THRESHOLD}% coverage threshold..."
         println ""
         
         // Use withCredentials to securely pass the token
@@ -900,14 +824,14 @@ void setupQualityGate() {
             """
             
             // Add standard coverage condition (NOT new_coverage - it gets marked as CAYC and breaks evaluation)
-            println "Adding standard coverage condition (LT 80%)..."
+            println "Adding standard coverage condition (LT ${COVERAGE_THRESHOLD}%)..."
             sh """
                 curl -s -X POST -u "${SONAR_TOKEN_CRED}": \\
                 "${SONAR_HOST_URL}/api/qualitygates/create_condition" \\
                 -d "gateName=${SONAR_QUALITY_GATE}" \\
                 -d "metric=coverage" \\
                 -d "op=LT" \\
-                -d "error=80" || echo "Coverage condition creation failed"
+                -d "error=${COVERAGE_THRESHOLD}" || echo "Coverage condition creation failed"
             """
             
             // Associate quality gate with project
