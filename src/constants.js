@@ -414,6 +414,9 @@ export const KHUB_RESOURCES = 'kHubResources';
 export const STORE_NAME = 'FilesStore';
 export const DB_NAME = 'kHubFilesDB';
 
+export const PWA_DB_NAME = 'aziron-pwa-db';
+export const PWA_STORE_NAME = 'pwa-preferences';
+
 export const K_HUB_ACTIONS_FILES = 'k-hub-actions-files';
 
 export const ADD_COLLECTIONS = 'add-collections';
