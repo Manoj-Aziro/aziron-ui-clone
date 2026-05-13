@@ -419,7 +419,9 @@ function FlowBuilderCanvas({
               <span
                 className="flow-builder__execution-strip-dot"
                 style={
-                  isFlowDone ? { backgroundColor: 'var(--color-success, #22c55e)', animation: 'none' } : undefined
+                  isFlowDone
+                    ? { backgroundColor: 'var(--color-success, #22c55e)', animation: 'none' }
+                    : undefined
                 }
               />
               {isFlowDone ? (
