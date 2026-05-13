@@ -86,3 +86,8 @@ export async function clearDismissalState() {
     logIfNotProd('Error clearing dismissal state in IndexedDB:', error);
   }
 }
+export function handleError(context, queryClient) {
+  if (context?.previousState) {
+    queryClient.setQueryData(QUERY_KEY, context.previousState);
+  }
+}
