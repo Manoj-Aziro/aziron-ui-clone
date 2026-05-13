@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  Download,
   ChevronDown,
   Eye,
   History,
@@ -48,6 +49,10 @@ import { getConversationDetail, getConversationHistory } from '@/services/apiSer
 import { validateFile } from '@/utils';
 import { getAgentAvatar } from '@/utils/agent-assets';
 import { downloadPdf } from '@/utils/download-util';
+import {
+  downloadConversation,
+  downloadHistoryConversation,
+} from '@/utils/conversation-download-util';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { shouldShowHumanApprovalCard } from './approval-card-visibility';
 import {
@@ -408,6 +413,8 @@ export function AgentChatSidebar({
   });
   const [historyLoadingId, setHistoryLoadingId] = useState(null);
   const [historyError, setHistoryError] = useState(null);
+  const [isDownloadingConversation, setIsDownloadingConversation] = useState(false);
+  const [downloadingHistoryId, setDownloadingHistoryId] = useState(null);
 
   const [voicePanelOpen, setVoicePanelOpen] = useState(false);
   const voice = useVoiceConversation(activeConversationAgent?.id, activeConversationAgent);
@@ -1205,6 +1212,25 @@ export function AgentChatSidebar({
     textareaRef.current?.focus();
   };
 
+  const handleDownloadConversation = async () => {
+    if (messages.length === 0) return;
+    setIsDownloadingConversation(true);
+    try {
+      await downloadConversation(messages, null, agentName);
+    } finally {
+      setIsDownloadingConversation(false);
+    }
+  };
+
+  const handleDownloadHistoryItem = async (historyItem) => {
+    setDownloadingHistoryId(historyItem.id);
+    try {
+      await downloadHistoryConversation(historyItem);
+    } finally {
+      setDownloadingHistoryId(null);
+    }
+  };
+
   const handleFileSelect = async (file) => {
     if (awaitingApproval) {
       return;
@@ -1505,6 +1531,7 @@ export function AgentChatSidebar({
                                 onRetry={handleRetryMessage}
                                 onShare={handleShareMessage}
                                 allMessages={messages}
+                                agentName={agentName}
                               />
                             );
                           })
@@ -1813,8 +1840,34 @@ export function AgentChatSidebar({
                                       handleHistorySelect={handleHistorySelect}
                                       historyLoadingId={historyLoadingId}
                                       historyError={historyError}
+                                      onDownloadHistoryItem={handleDownloadHistoryItem}
+                                      downloadingHistoryId={downloadingHistoryId}
                                     />
                                   )}
+
+                                {messages.length > 0 && (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        onClick={handleDownloadConversation}
+                                        disabled={isDownloadingConversation}
+                                        aria-label="Download conversation"
+                                        className="h-8 w-8"
+                                      >
+                                        {isDownloadingConversation ? (
+                                          <Loader2 className="h-4 w-4 animate-spin" />
+                                        ) : (
+                                          <Download className="h-4 w-4" />
+                                        )}
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="top">
+                                      Download conversation
+                                    </TooltipContent>
+                                  </Tooltip>
+                                )}
                               </div>
 
                               {voicePanelOpen && voice.isActive ? (
@@ -1991,6 +2044,8 @@ function HistoryPopover({
   handleHistorySelect,
   historyLoadingId,
   historyError,
+  onDownloadHistoryItem,
+  downloadingHistoryId,
 }) {
   return (
     <Popover open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
@@ -2020,18 +2075,38 @@ function HistoryPopover({
           ) : conversationHistory.items.length > 0 ? (
             <div className="space-y-1">
               {conversationHistory.items.map((historyItem, index) => (
-                <button
+                <div
                   key={`${historyItem.id ?? 'history'}-${index}`}
-                  type="button"
-                  onClick={() => handleHistorySelect(historyItem)}
-                  disabled={historyLoadingId === historyItem.id}
-                  className="flex w-full items-center justify-between rounded-md border border-transparent p-2 text-left text-sm transition hover:border-border hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+                  className="flex items-center gap-1 rounded-md border border-transparent hover:border-border hover:bg-muted transition"
                 >
-                  <span className="line-clamp-1">{historyItem.text}</span>
-                  {historyLoadingId === historyItem.id && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
-                  )}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => handleHistorySelect(historyItem)}
+                    disabled={historyLoadingId === historyItem.id}
+                    className="flex flex-1 items-center min-w-0 p-2 text-left text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <span className="line-clamp-1 flex-1">{historyItem.text}</span>
+                    {historyLoadingId === historyItem.id && (
+                      <Loader2 className="ml-1 h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Download ${historyItem.text || 'conversation'}`}
+                    disabled={downloadingHistoryId === historyItem.id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDownloadHistoryItem?.(historyItem);
+                    }}
+                    className="shrink-0 p-1.5 rounded hover:bg-background/50 text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                  >
+                    {downloadingHistoryId === historyItem.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
               ))}
             </div>
           ) : (
@@ -2060,6 +2135,8 @@ HistoryPopover.propTypes = {
   handleHistorySelect: PropTypes.func.isRequired,
   historyLoadingId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   historyError: PropTypes.string,
+  onDownloadHistoryItem: PropTypes.func,
+  downloadingHistoryId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
 };
 
 function ScrollToBottom({ className, status, messages, ...props }) {

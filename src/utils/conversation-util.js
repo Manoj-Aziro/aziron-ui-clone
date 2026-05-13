@@ -354,6 +354,7 @@ export function processConversationHistory(conversations, agentId, userId = null
     .slice(0, limit)
     .map((conversation) => ({
       id: conversation.id,
+      agent_id: conversation.agent_id,
       text: conversation.title || 'New Chat',
     }));
 }

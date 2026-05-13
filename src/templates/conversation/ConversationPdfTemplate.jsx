@@ -1,0 +1,692 @@
+import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer';
+import PropTypes from 'prop-types';
+// ?inline embeds the PNG as a base64 data URI so react-pdf can decode it
+// without hitting the CDN (same pattern used in professionalDlTemplate.jsx)
+import aziroSymbol from '@/assets/png/aziroSymbol.png?inline';
+
+const BRAND_BLUE = '#05339C';
+const TEXT_DARK = '#374151';
+const TEXT_GRAY = '#6B7280';
+const TEXT_LIGHT = '#9CA3AF';
+const BORDER_GRAY = '#E5E7EB';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Markdown helpers (rendering-side only — agent content is passed raw)
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Removes emoji characters that Helvetica cannot render (causes glyph overlap).
+function stripEmoji(text) {
+  if (!text || typeof text !== 'string') return text;
+  return text
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/[\u{FE00}-\u{FE0F}]/gu, '') // variation selectors
+    .replace(/\u{200D}/gu, '') // zero-width joiners
+    .replace(/[ \t]{2,}/g, ' '); // collapse extra spaces left behind
+}
+
+function stripMarkdown(text) {
+  if (!text || typeof text !== 'string') return '';
+  return stripEmoji(
+    text
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '')
+      .replace(/```[\w-]*\n?([\s\S]*?)```/g, (_, code) => code.trim())
+      .replace(/`([^`\n]+)`/g, '$1')
+      .replace(/^#{1,6}\s+/gm, '')
+      .replace(/\*\*\*([^*]+)\*\*\*/g, '$1')
+      .replace(/___([^_]+)___/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/__([^_\n]+)__/g, '$1')
+      .replace(/\*([^*\n]+)\*/g, '$1')
+      .replace(/_([^_\n]+)_/g, '$1')
+      .replace(/~~([^~]+)~~/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/^\s*>\s?/gm, '')
+      .replace(/^[-*_]{3,}\s*$/gm, '')
+      .replace(/^\s*[-*+]\s+/gm, '• ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  );
+}
+
+// Strips inline markup from a heading line so only plain bold text is shown.
+function stripInlineMarkup(text) {
+  return stripEmoji(
+    text
+      .replace(/\*\*\*([^*]+)\*\*\*/g, '$1')
+      .replace(/___([^_]+)___/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/__([^_\n]+)__/g, '$1')
+      .replace(/\*([^*\n]+)\*/g, '$1')
+      .replace(/_([^_\n]+)_/g, '$1')
+      .replace(/`([^`\n]+)`/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .trim()
+  );
+}
+
+// Strips ANSI escape sequences and other non-printable control characters
+// (except \t and \n). Control chars like ESC (0x1B) cause invalid glyph
+// measurements in Helvetica, producing the yoga -8.5e+21 coordinate crash.
+function stripControlChars(text) {
+  if (!text || typeof text !== 'string') return text;
+  return text
+    .replace(/\x1b\[[0-9;]*[A-Za-z]/g, '') // ANSI CSI escape sequences
+    .replace(/\x1b[^[\]]/g, '') // other ESC sequences
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, ''); // remaining control chars
+}
+
+// react-pdf measures raw token width before applying word-break rules, so an
+// unbroken string long enough to exceed the page width causes yoga to emit an
+// -8.5e+21 coordinate that the PDF renderer rejects. We insert explicit newlines
+// at maxLen-char boundaries so yoga never sees an oversized token.
+function breakLongTokens(text, maxLen = 80) {
+  if (!text || typeof text !== 'string') return text;
+  return text.replace(/\S+/g, (token) => {
+    if (token.length <= maxLen) return token;
+    const chunks = [];
+    for (let i = 0; i < token.length; i += maxLen) {
+      chunks.push(token.slice(i, i + maxLen));
+    }
+    return chunks.join('\n');
+  });
+}
+
+function parseCells(row) {
+  // Split on | and drop the first and last empty entries
+  const parts = row.split('|');
+  return parts.slice(1, parts.length - 1).map((c) => stripEmoji(c.trim()));
+}
+
+function isTableRow(line) {
+  const t = line.trim();
+  // Must start with | and contain at least one more |
+  return t.startsWith('|') && t.indexOf('|', 1) !== -1;
+}
+
+function isSeparatorRow(line) {
+  // e.g. |---|---| or |:---|:---:|
+  return /^\|[\s:|-]+\|/.test(line.trim());
+}
+
+/**
+ * Splits raw markdown text into typed segments for PDF rendering.
+ * Returns: Array<{ type: 'text'|'table'|'code', content?, headers?, rows?, lang? }>
+ */
+function parseMarkdownContent(rawText) {
+  if (!rawText || typeof rawText !== 'string') return [];
+
+  const lines = rawText.split('\n');
+  const segments = [];
+  let textLines = [];
+  let i = 0;
+
+  const flushText = () => {
+    if (textLines.length === 0) return;
+    const stripped = stripMarkdown(textLines.join('\n'));
+    if (stripped) segments.push({ type: 'text', content: stripped });
+    textLines = [];
+  };
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // ── Markdown heading ──────────────────────────────────────────
+    const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
+    if (headingMatch) {
+      flushText();
+      const level = headingMatch[1].length;
+      const content = stripInlineMarkup(headingMatch[2]);
+      if (content) segments.push({ type: 'heading', level, content });
+      i++;
+      continue;
+    }
+
+    // ── Fenced code block ─────────────────────────────────────────
+    if (line.trim().startsWith('```')) {
+      flushText();
+      const lang = line.trim().replace(/^```/, '').trim();
+      i++;
+      const codeLines = [];
+      while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      i++; // skip closing ```
+      const code = codeLines.join('\n');
+      if (code.trim()) segments.push({ type: 'code', lang, content: code });
+      continue;
+    }
+
+    // ── Markdown table ────────────────────────────────────────────
+    // Detect: current line is a table row AND the next line is a separator
+    if (isTableRow(line) && i + 1 < lines.length && isSeparatorRow(lines[i + 1])) {
+      flushText();
+      const headers = parseCells(line);
+      i += 2; // skip header + separator
+      const rows = [];
+      while (i < lines.length && isTableRow(lines[i])) {
+        rows.push(parseCells(lines[i]));
+        i++;
+      }
+      if (headers.length > 0) segments.push({ type: 'table', headers, rows });
+      continue;
+    }
+
+    textLines.push(line);
+    i++;
+  }
+
+  flushText();
+  return segments;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Styles
+// ─────────────────────────────────────────────────────────────────────────────
+
+const styles = StyleSheet.create({
+  page: {
+    paddingTop: 44,
+    paddingBottom: 44,
+    paddingLeft: 50,
+    paddingRight: 50,
+    fontSize: 10,
+    lineHeight: 1.45,
+    fontFamily: 'Helvetica',
+    backgroundColor: '#ffffff',
+    color: TEXT_DARK,
+  },
+  // ── Header ──────────────────────────────────────────
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER_GRAY,
+    borderBottomStyle: 'solid',
+  },
+  headerLogo: { width: 30, height: 30, marginRight: 10 },
+  headerTitle: { fontSize: 14, fontFamily: 'Helvetica-Bold', color: BRAND_BLUE },
+  headerDate: { fontSize: 8, color: TEXT_LIGHT, marginTop: 2 },
+  // ── Conversation title (first page, below header) ────
+  conversationTitle: {
+    fontSize: 10,
+    color: TEXT_DARK,
+    marginBottom: 16,
+  },
+  conversationTitleLabel: {
+    fontFamily: 'Helvetica-Bold',
+  },
+  // ── Exchange block ───────────────────────────────────
+  msgPair: {
+    marginBottom: 14,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER_GRAY,
+    borderBottomStyle: 'solid',
+  },
+  msgPairLast: { marginBottom: 0, paddingBottom: 0, borderBottomWidth: 0 },
+  // ── User block ───────────────────────────────────────
+  userLabel: {
+    fontSize: 7,
+    fontFamily: 'Helvetica-Bold',
+    color: TEXT_GRAY,
+    letterSpacing: 0.8,
+    marginBottom: 4,
+    textTransform: 'uppercase',
+  },
+  userBubble: {
+    backgroundColor: '#EEF2FF',
+    borderRadius: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginBottom: 10,
+  },
+  userText: { fontSize: 10, color: '#1E3A8A', lineHeight: 1.45, wordBreak: 'break-all' },
+  // ── Reasoning block ──────────────────────────────────
+  reasoningBlock: {
+    borderLeftWidth: 2,
+    borderLeftColor: '#D1D5DB',
+    borderLeftStyle: 'solid',
+    paddingLeft: 8,
+    paddingVertical: 5,
+    backgroundColor: '#F9FAFB',
+    marginBottom: 8,
+  },
+  reasoningLabel: { fontSize: 7, fontFamily: 'Helvetica-Bold', color: TEXT_GRAY, marginBottom: 3 },
+  reasoningText: {
+    fontSize: 9,
+    color: TEXT_GRAY,
+    lineHeight: 1.4,
+    fontFamily: 'Helvetica-Oblique',
+    wordBreak: 'break-all',
+  },
+  // ── Tool block ───────────────────────────────────────
+  toolBlock: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    marginBottom: 8,
+  },
+  toolLabel: { fontSize: 7, fontFamily: 'Helvetica-Bold', color: TEXT_GRAY, marginBottom: 4 },
+  toolText: { fontSize: 8, color: TEXT_DARK, fontFamily: 'Courier', lineHeight: 1.3, wordBreak: 'break-all' },
+  // ── Assistant block ──────────────────────────────────
+  agentLabel: {
+    fontSize: 7,
+    fontFamily: 'Helvetica-Bold',
+    color: TEXT_GRAY,
+    letterSpacing: 0.8,
+    marginBottom: 4,
+    textTransform: 'uppercase',
+  },
+  agentText: { fontSize: 10, color: TEXT_DARK, lineHeight: 1.55, wordBreak: 'break-all' },
+  agentHeading1: {
+    fontSize: 14,
+    fontFamily: 'Helvetica-Bold',
+    color: TEXT_DARK,
+    lineHeight: 1.4,
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  agentHeading2: {
+    fontSize: 12,
+    fontFamily: 'Helvetica-Bold',
+    color: TEXT_DARK,
+    lineHeight: 1.4,
+    marginTop: 8,
+    marginBottom: 3,
+  },
+  agentHeading3: {
+    fontSize: 10,
+    fontFamily: 'Helvetica-Bold',
+    color: TEXT_DARK,
+    lineHeight: 1.4,
+    marginTop: 6,
+    marginBottom: 2,
+  },
+  // ── Inline code segment ──────────────────────────────
+  codeBlock: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    marginVertical: 4,
+  },
+  codeText: { fontSize: 8, fontFamily: 'Courier', color: TEXT_DARK, lineHeight: 1.3, wordBreak: 'break-all' },
+  // ── Table ────────────────────────────────────────────
+  table: {
+    marginVertical: 6,
+    borderWidth: 1,
+    borderColor: BORDER_GRAY,
+    borderStyle: 'solid',
+    borderRadius: 3,
+  },
+  tableHeaderRow: {
+    flexDirection: 'row',
+    backgroundColor: '#F3F4F6',
+    borderBottomWidth: 1,
+    borderBottomColor: '#D1D5DB',
+    borderBottomStyle: 'solid',
+  },
+  tableDataRow: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: BORDER_GRAY,
+    borderBottomStyle: 'solid',
+  },
+  tableDataRowLast: { flexDirection: 'row' },
+  tableCell: {
+    flex: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRightWidth: 1,
+    borderRightColor: BORDER_GRAY,
+    borderRightStyle: 'solid',
+  },
+  tableCellLast: { flex: 1, paddingHorizontal: 6, paddingVertical: 4 },
+  tableHeaderText: { fontSize: 8, fontFamily: 'Helvetica-Bold', color: TEXT_DARK },
+  tableCellText: { fontSize: 8, color: TEXT_DARK, lineHeight: 1.3, wordBreak: 'break-all' },
+  // ── Document card ────────────────────────────────────
+  documentCard: {
+    borderLeftWidth: 3,
+    borderLeftColor: '#93C5FD',
+    borderLeftStyle: 'solid',
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 3,
+  },
+  documentCardTitle: {
+    fontSize: 10,
+    fontFamily: 'Helvetica-Bold',
+    color: BRAND_BLUE,
+    marginBottom: 3,
+  },
+  documentCardMeta: { fontSize: 9, color: TEXT_GRAY, marginBottom: 2 },
+  documentCardNote: {
+    fontSize: 8,
+    color: TEXT_LIGHT,
+    fontFamily: 'Helvetica-Oblique',
+    marginTop: 4,
+  },
+  // ── Flow notification ────────────────────────────────
+  flowBlock: {
+    backgroundColor: '#F0FDF4',
+    borderLeftWidth: 2,
+    borderLeftColor: '#86EFAC',
+    borderLeftStyle: 'solid',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    marginBottom: 6,
+  },
+  flowLabel: { fontSize: 7, fontFamily: 'Helvetica-Bold', color: '#166534', marginBottom: 2 },
+  flowText: { fontSize: 9, color: '#166534', lineHeight: 1.4 },
+  // ── Page number ──────────────────────────────────────
+  pageNumber: { position: 'absolute', bottom: 20, right: 50, fontSize: 8, color: TEXT_LIGHT },
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Segment renderers
+// ─────────────────────────────────────────────────────────────────────────────
+
+function TableBlock({ headers, rows }) {
+  const numCols = Math.max(headers.length, ...rows.map((r) => r.length));
+  if (numCols === 0) return null;
+
+  // Pad rows/headers to numCols so cells line up
+  const pad = (arr) => {
+    const copy = [...arr];
+    while (copy.length < numCols) copy.push('');
+    return copy;
+  };
+
+  const paddedHeaders = pad(headers);
+
+  return (
+    <View style={styles.table}>
+      {/* Header row */}
+      <View style={styles.tableHeaderRow}>
+        {paddedHeaders.map((cell, ci) => {
+          const isLast = ci === paddedHeaders.length - 1;
+          return (
+            <View key={ci} style={isLast ? styles.tableCellLast : styles.tableCell}>
+              <Text style={styles.tableHeaderText}>{breakLongTokens(cell)}</Text>
+            </View>
+          );
+        })}
+      </View>
+      {/* Data rows */}
+      {rows.map((row, ri) => {
+        const paddedRow = pad(row);
+        const isLastRow = ri === rows.length - 1;
+        return (
+          <View key={ri} style={isLastRow ? styles.tableDataRowLast : styles.tableDataRow}>
+            {paddedRow.map((cell, ci) => {
+              const isLast = ci === paddedRow.length - 1;
+              return (
+                <View key={ci} style={isLast ? styles.tableCellLast : styles.tableCell}>
+                  <Text style={styles.tableCellText}>{breakLongTokens(cell)}</Text>
+                </View>
+              );
+            })}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+TableBlock.propTypes = {
+  headers: PropTypes.arrayOf(PropTypes.string).isRequired,
+  rows: PropTypes.arrayOf(PropTypes.arrayOf(PropTypes.string)).isRequired,
+};
+
+/** Renders a list of parsed markdown segments (text / heading / table / code) */
+function ContentSegments({ segments, textStyle }) {
+  return segments.map((seg, i) => {
+    if (seg.type === 'heading') {
+      const headingStyle =
+        seg.level === 1
+          ? styles.agentHeading1
+          : seg.level === 2
+            ? styles.agentHeading2
+            : styles.agentHeading3;
+      return (
+        <Text key={i} style={headingStyle}>
+          {breakLongTokens(seg.content)}
+        </Text>
+      );
+    }
+    if (seg.type === 'table') {
+      return <TableBlock key={i} headers={seg.headers} rows={seg.rows} />;
+    }
+    if (seg.type === 'code') {
+      return (
+        <View key={i} style={styles.codeBlock}>
+          <Text style={styles.codeText}>{breakLongTokens(seg.content, 60)}</Text>
+        </View>
+      );
+    }
+    // text segment
+    return (
+      <Text key={i} style={textStyle}>
+        {breakLongTokens(seg.content)}
+      </Text>
+    );
+  });
+}
+ContentSegments.propTypes = {
+  segments: PropTypes.array.isRequired,
+  textStyle: PropTypes.object,
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Block components
+// ─────────────────────────────────────────────────────────────────────────────
+
+function UserBlock({ text }) {
+  return (
+    <View>
+      <Text style={styles.userLabel}>User</Text>
+      <View style={styles.userBubble}>
+        <Text style={styles.userText}>{breakLongTokens(stripMarkdown(text || ''))}</Text>
+      </View>
+    </View>
+  );
+}
+UserBlock.propTypes = { text: PropTypes.string };
+
+function ReasoningBlock({ events }) {
+  if (!events || events.length === 0) return null;
+  const combined = events
+    .map((e) => (typeof e.content === 'string' ? e.content : ''))
+    .filter(Boolean)
+    .join('\n\n');
+  if (!combined) return null;
+  return (
+    <View style={styles.reasoningBlock}>
+      <Text style={styles.reasoningLabel}>REASONING</Text>
+      <Text style={styles.reasoningText}>{breakLongTokens(combined)}</Text>
+    </View>
+  );
+}
+ReasoningBlock.propTypes = {
+  events: PropTypes.arrayOf(PropTypes.shape({ content: PropTypes.string })),
+};
+
+const TOOL_CONTENT_LIMIT = 2000;
+
+function ToolBlock({ events }) {
+  if (!events || events.length === 0) return null;
+  return events.map((evt, i) => {
+    const raw =
+      typeof evt.content === 'string' ? evt.content : JSON.stringify(evt.content ?? '', null, 2);
+
+    const cleaned = stripControlChars(
+      raw.replace(/^```[\w-]*\n?/, '').replace(/\n?```$/, '').trim()
+    );
+
+    const display =
+      cleaned.length > TOOL_CONTENT_LIMIT
+        ? cleaned.slice(0, TOOL_CONTENT_LIMIT) + '\n… (truncated)'
+        : cleaned;
+
+    return (
+      <View key={i} style={styles.toolBlock}>
+        <Text style={styles.toolLabel}>TOOL: {evt.toolName || 'tool'}</Text>
+        <Text style={styles.toolText}>{breakLongTokens(display, 60)}</Text>
+      </View>
+    );
+  });
+}
+ToolBlock.propTypes = {
+  events: PropTypes.arrayOf(
+    PropTypes.shape({ toolName: PropTypes.string, content: PropTypes.string })
+  ),
+};
+
+function FlowNotificationBlock({ messages }) {
+  if (!messages || messages.length === 0) return null;
+  return messages.map((msg, i) => (
+    <View key={i} style={styles.flowBlock}>
+      <Text style={styles.flowLabel}>FLOW UPDATE</Text>
+      <Text style={styles.flowText}>{breakLongTokens(msg.text || '')}</Text>
+    </View>
+  ));
+}
+FlowNotificationBlock.propTypes = {
+  messages: PropTypes.arrayOf(PropTypes.shape({ text: PropTypes.string })),
+};
+
+function AgentBlock({ messages }) {
+  if (!messages || messages.length === 0) return null;
+  return (
+    <View>
+      {messages.map((msg, i) => {
+        if (msg.isDocument) {
+          return (
+            <View key={i} style={styles.documentCard}>
+              <Text style={styles.documentCardTitle}>Document Generated</Text>
+              {msg.documentTitle ? (
+                <Text style={styles.documentCardMeta}>{msg.documentTitle}</Text>
+              ) : null}
+              {msg.documentType ? (
+                <Text style={styles.documentCardMeta}>
+                  {'Type: '}
+                  {msg.documentType}
+                  {msg.documentTemplate ? ` · Template: ${msg.documentTemplate}` : ''}
+                </Text>
+              ) : null}
+              <Text style={styles.documentCardNote}>
+                Open in the application to view or download this document.
+              </Text>
+            </View>
+          );
+        }
+
+        // Parse raw markdown into segments so tables and code blocks render properly
+        const segments = parseMarkdownContent(msg.text || '');
+        if (segments.length === 0) return null;
+
+        return (
+          <View key={i} style={i > 0 ? { marginTop: 6 } : undefined}>
+            <ContentSegments segments={segments} textStyle={styles.agentText} />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+AgentBlock.propTypes = {
+  messages: PropTypes.arrayOf(
+    PropTypes.shape({
+      text: PropTypes.string,
+      isDocument: PropTypes.bool,
+      documentTitle: PropTypes.string,
+      documentType: PropTypes.string,
+      documentTemplate: PropTypes.string,
+    })
+  ),
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Main template
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function ConversationPdfTemplate({ conversation, title, agentName, downloadDate }) {
+  const headerTitle = agentName || 'Conversation';
+  const safeConversation = Array.isArray(conversation) ? conversation : [];
+
+  return (
+    <Document title={headerTitle} author="Aziron">
+      <Page size="A4" style={styles.page}>
+        {/* Header */}
+        <View style={styles.header} fixed>
+          <Image src={aziroSymbol} style={styles.headerLogo} />
+          <View>
+            <Text style={styles.headerTitle}>{headerTitle}</Text>
+            <Text style={styles.headerDate}>Downloaded: {downloadDate}</Text>
+          </View>
+        </View>
+
+        {/* Conversation title */}
+        {title ? (
+          <Text style={styles.conversationTitle}>
+            <Text style={styles.conversationTitleLabel}>Conversation title: </Text>
+            {title}
+          </Text>
+        ) : null}
+
+        {/* Message pairs */}
+        {safeConversation.map((msgPair, i) => {
+          const isLast = i === safeConversation.length - 1;
+          return (
+            <View key={i} style={isLast ? styles.msgPairLast : styles.msgPair}>
+              {msgPair.userMessage && <UserBlock text={msgPair.userMessage.text} />}
+              <Text style={styles.agentLabel}>Assistant</Text>
+              <ReasoningBlock events={msgPair.thinkingEvents} />
+              <ToolBlock events={msgPair.toolEvents} />
+              <FlowNotificationBlock messages={msgPair.flowMessages} />
+              <AgentBlock messages={msgPair.agentMessages} />
+            </View>
+          );
+        })}
+
+        {/* Page number */}
+        <Text
+          style={styles.pageNumber}
+          render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`}
+          fixed
+        />
+      </Page>
+    </Document>
+  );
+}
+
+ConversationPdfTemplate.propTypes = {
+  conversation: PropTypes.arrayOf(
+    PropTypes.shape({
+      userMessage: PropTypes.shape({ text: PropTypes.string }),
+      thinkingEvents: PropTypes.arrayOf(PropTypes.shape({ content: PropTypes.string })),
+      toolEvents: PropTypes.arrayOf(
+        PropTypes.shape({ toolName: PropTypes.string, content: PropTypes.string })
+      ),
+      flowMessages: PropTypes.arrayOf(PropTypes.shape({ text: PropTypes.string })),
+      agentMessages: PropTypes.arrayOf(
+        PropTypes.shape({
+          text: PropTypes.string,
+          isDocument: PropTypes.bool,
+          documentTitle: PropTypes.string,
+          documentType: PropTypes.string,
+          documentTemplate: PropTypes.string,
+        })
+      ),
+    })
+  ).isRequired,
+  title: PropTypes.string,
+  agentName: PropTypes.string,
+  downloadDate: PropTypes.string.isRequired,
+};
+
+export default ConversationPdfTemplate;
