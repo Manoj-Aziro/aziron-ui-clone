@@ -20,8 +20,22 @@ vi.mock('@/components/ui/tabs', () => ({
   TabsTrigger: ({ children }) => <button type="button">{children}</button>,
 }));
 
-vi.mock('../flow-builder/FlowBuilderPanels', () => ({
+vi.mock('../flow-builder/comp/FlowBuilderPanels', () => ({
   FlowNodeDetailsSidebar: () => <div>Node Details Content</div>,
+}));
+
+vi.mock('../flow-builder/comp/FlowOverview', () => ({
+  default: () => <div>Flow Overview Content</div>,
+}));
+
+vi.mock('@/hooks/useRedux', () => ({
+  useAppDispatch: () => vi.fn(),
+  useAppSelector: () => false,
+}));
+
+vi.mock('@/redux/slices/flowBuilderSlice', () => ({
+  setSelectedNode: vi.fn((v) => ({ type: 'flowBuilder/setSelectedNode', payload: v })),
+  selectIsFlowHydrationLoading: () => false,
 }));
 
 describe('SidebarRight', () => {
@@ -46,7 +60,7 @@ describe('SidebarRight', () => {
     expect(onCloseMock).toHaveBeenCalled();
   });
 
-  it('switches to node tab when selected node is provided', () => {
+  it('shows node details content when a node is selected', () => {
     render(
       <SidebarRight
         showHeader={false}
@@ -58,7 +72,8 @@ describe('SidebarRight', () => {
       </SidebarRight>
     );
 
-    expect(onActiveTabChangeMock).toHaveBeenCalledWith('node');
+    // activeTab is already "node" so the auto-switch effect does not fire
+    expect(onActiveTabChangeMock).not.toHaveBeenCalled();
     expect(screen.getByText('Node Details Content')).toBeInTheDocument();
   });
 });

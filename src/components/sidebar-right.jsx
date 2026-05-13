@@ -40,6 +40,13 @@ export function SidebarRight({
   showExecuteTab = false,
   executeTabLabel = 'Execute',
 
+  // Consumed here so they are not forwarded to the DOM via ...props
+  // eslint-disable-next-line no-unused-vars
+  chatTabLabel,
+  // eslint-disable-next-line no-unused-vars
+  flowContext,
+  onSelectedNodeChange,
+
   ...props
 }) {
   const toggleLabel = isExpanded ? collapseAriaLabel : expandAriaLabel;
@@ -198,7 +205,7 @@ export function SidebarRight({
                   currentExecutingNode={currentExecutingNode}
                   onClose={() => {
                     dispatch(setSelectedNodeAction(null));
-                    props.onSelectedNodeChange?.(null);
+                    onSelectedNodeChange?.(null);
                   }}
                   onUpdateNode={handleUpdateNode}
                 />
