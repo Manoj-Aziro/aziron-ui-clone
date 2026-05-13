@@ -38,6 +38,8 @@ const createInitialFlowExecutionState = () => ({
   flowGenerationEvents: [],
   approvalActionPending: null,
   resolvedApproval: null,
+  createdFlowId: null,
+  createdFlowName: null,
 });
 
 const isFlowApprovalActionType = (actionType) => FLOW_APPROVAL_ACTION_TYPES.has(actionType);
@@ -1061,8 +1063,8 @@ const flowChatSlice = createSlice({
           if (!flowState.flowExecution) {
             flowState.flowExecution = createInitialFlowExecutionState();
           }
-          flowState.flowExecution.generatedFlowId = response?.flowId ?? null;
-          flowState.flowExecution.generatedFlowName = response?.flowName ?? null;
+          flowState.flowExecution.createdFlowId = response?.flowId ?? null;
+          flowState.flowExecution.createdFlowName = response?.flowName ?? null;
           flowState.status = 'succeeded';
           flowState.error = null;
         } else {

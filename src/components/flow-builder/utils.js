@@ -1532,7 +1532,7 @@ export function serializeFlow(nodes, edges, metadata = {}) {
 
   // Build complete flow structure
   const flowData = {
-    id: metadata.id || generateId('flow'),
+    ...(metadata?.id ? { id: metadata.id } : {}),
     name: metadata.name || 'Untitled Flow',
     description: metadata.description || '',
     version: metadata.version || '1.0.0',
