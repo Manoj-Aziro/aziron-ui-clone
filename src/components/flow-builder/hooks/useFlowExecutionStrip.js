@@ -9,12 +9,12 @@
  * Uses a 1-second interval to refresh labels while execution is active.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeFlowStatusFromExecution } from '../normalizers';
 
 function formatElapsed(ms) {
-  if (!Number.isFinite(ms) || ms < 0) return null;
-  const totalSec = Math.floor(ms / 1000);
+  if (!Number.isFinite(ms)) return null;
+  const totalSec = Math.floor(Math.max(0, ms) / 1000);
   const m = Math.floor(totalSec / 60);
   return m > 0 ? `${m}m ${totalSec % 60}s` : `${totalSec}s`;
 }
@@ -42,10 +42,13 @@ export function useFlowExecutionStrip({ flowExecution, nodes, awaitingApproval =
     );
   }, [events, flowStatus]);
 
-  // Pause the ticker while waiting for human approval (better UX — clock shouldn’t tick
-  // against the user when they need to review and decide)
-  const isHumanApprovalPending =
-    (awaitingApproval?.nodeType || '') === 'human_approval' || Boolean(awaitingApproval?.nodeId);
+  // Pause the ticker while waiting for human approval (better UX — clock shouldn't tick
+  // against the user when they need to review and decide).
+  // Extract stable primitives so the effect below doesn't re-run just because the
+  // awaitingApproval object was recreated (e.g. a new capturedAt timestamp each poll).
+  const approvalNodeId = awaitingApproval?.nodeId || '';
+  const approvalNodeType = awaitingApproval?.nodeType || '';
+  const isHumanApprovalPending = approvalNodeType === 'human_approval' || Boolean(approvalNodeId);
 
   // ── Completed node count ─────────────────────────────────────────────────
   const completedNodeCount = useMemo(() => {
@@ -105,20 +108,83 @@ export function useFlowExecutionStrip({ flowExecution, nodes, awaitingApproval =
   }, [isFlowDone, events]);
 
   // ── Ticker — only runs while execution is active and not awaiting human input ──
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  //
+  // `nowMs` and `accumulatedPauseMs` are bundled into ONE state object so they are
+  // always updated atomically in a single setState call.  Keeping them separate caused
+  // an intermediate render where nowMs had jumped to T_resume but accumulatedPauseMs
+  // was still 0 — making `totalDuration = T_resume - T_start - 0 ≈ 0s`.
+  const [timerState, setTimerState] = useState(() => ({
+    nowMs: Date.now(),
+    accumulatedPauseMs: 0,
+    forExecutionStartMs: null, // tracks which execution this state belongs to
+  }));
+
+  // Ref: wall-clock moment the current pause began (written/read only inside the effect).
+  const pauseStartMsRef = useRef(null);
 
   useEffect(() => {
-    if (!nodeStartMs && !executionStartMs) return undefined;
+    if (!executionStartMs) return undefined;
     // Stop ticking once execution has ended — use the frozen executionEndMs instead
     if (isFlowDone || flowStatus !== 'running') return undefined;
-    // Pause the clock while waiting for human approval
-    if (isHumanApprovalPending) return undefined;
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    // Pause the clock while waiting for human approval — but resume the moment a
+    // *different* node starts running (meaning the user approved/rejected and the flow
+    // moved on). We can't gate solely on isHumanApprovalPending because the server may
+    // not clear awaitingApproval before the next node_started event arrives.
+    // • Pause  → approval pending AND running node is still the approval node
+    // • Resume → a different node is now running, regardless of awaitingApproval state
+    const isRunningNextNode = Boolean(runningNodeId) && runningNodeId !== approvalNodeId;
+    const shouldPause = isHumanApprovalPending && !isRunningNextNode;
+
+    if (shouldPause) {
+      // Capture the wall-clock start of this pause (guard against repeated effect runs)
+      if (pauseStartMsRef.current === null) {
+        pauseStartMsRef.current = Date.now();
+      }
+      return undefined;
+    }
+
+    // Resuming — compute how long this pause lasted and fold it into accumulatedPauseMs
+    // in the SAME setState call as the nowMs advance so no render ever sees them out of sync.
+    const extraPauseMs =
+      pauseStartMsRef.current !== null ? Date.now() - pauseStartMsRef.current : 0;
+    pauseStartMsRef.current = null;
+
+    // Snap forward immediately on the first tick so the display updates right away,
+    // then keep ticking every second.  Both nowMs and accumulatedPauseMs are updated
+    // in a single setState to guarantee they're never mismatched in a render.
+    // If executionStartMs changed (new execution cycle), reset accumulatedPauseMs to 0.
+    const tick = () =>
+      setTimerState((prev) => ({
+        nowMs: Date.now(),
+        accumulatedPauseMs:
+          prev.forExecutionStartMs === executionStartMs
+            ? prev.accumulatedPauseMs + extraPauseMs
+            : extraPauseMs, // ← new execution: discard stale pause total from previous run
+        forExecutionStartMs: executionStartMs,
+      }));
+    tick(); // immediate snap-forward (extraPauseMs folds in here and never again below)
+
+    const id = window.setInterval(
+      () =>
+        setTimerState((prev) => ({
+          ...prev,
+          nowMs: Date.now(),
+          forExecutionStartMs: executionStartMs,
+        })),
+      1000
+    );
     return () => window.clearInterval(id);
-  }, [nodeStartMs, executionStartMs, flowStatus, isFlowDone, isHumanApprovalPending]);
+  }, [
+    executionStartMs,
+    flowStatus,
+    isFlowDone,
+    isHumanApprovalPending,
+    runningNodeId,
+    approvalNodeId,
+  ]);
 
   // Use frozen end time after completion so labels don't keep incrementing
-  const effectiveNowMs = executionEndMs ?? nowMs;
+  const effectiveNowMs = executionEndMs ?? timerState.nowMs;
 
   return {
     isFlowDone,
@@ -126,6 +192,8 @@ export function useFlowExecutionStrip({ flowExecution, nodes, awaitingApproval =
     runningNodeName,
     completedNodeCount,
     nodeDurationLabel: formatElapsed(nodeStartMs ? effectiveNowMs - nodeStartMs : null),
-    totalDurationLabel: formatElapsed(executionStartMs ? effectiveNowMs - executionStartMs : null),
+    totalDurationLabel: formatElapsed(
+      executionStartMs ? effectiveNowMs - executionStartMs - timerState.accumulatedPauseMs : null
+    ),
   };
 }
