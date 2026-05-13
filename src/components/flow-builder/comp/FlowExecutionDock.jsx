@@ -530,7 +530,7 @@ FlowExecutionDock.propTypes = {
       createdAt: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
       startedAt: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
       completedAt: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-      durationMs: PropTypes.number,
+      duration: PropTypes.number,
     })
   ),
   flowEvents: PropTypes.arrayOf(

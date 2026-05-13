@@ -14,6 +14,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+import { useAuthUser } from '@/hooks/use-auth';
 import { FlowSettingsDialog } from './FlowSettingsDialog';
 import { ForkFlowDialog } from './ForkFlowDialog';
 import { MoreOptionsMenu } from './MoreOptionsMenu';
@@ -74,6 +75,11 @@ function TopBar({
   const statusChipRef = useRef(null);
   const [versionPanelPos, setVersionPanelPos] = useState({ top: 0, left: 0 });
   const hasCssFullscreenRef = useRef(false);
+
+  const authUser = useAuthUser();
+  const currentUserId = authUser?.id || authUser?.user_id || authUser?.userId || null;
+  const isOwner = currentUserId && flow?.user_id && String(currentUserId) === String(flow.user_id);
+  const canFork = !isOwner && Boolean(onForkFlow);
 
   const badge = hasUnsavedChanges
     ? STATUS_BADGE.draft
@@ -152,10 +158,10 @@ function TopBar({
       }
     };
 
-    document.addEventListener('mousedown', onOut);
+    document.addEventListener('mousedown', onOut, true);
     document.addEventListener('keydown', onEsc);
     return () => {
-      document.removeEventListener('mousedown', onOut);
+      document.removeEventListener('mousedown', onOut, true);
       document.removeEventListener('keydown', onEsc);
     };
   }, [versionPanelOpen]);
@@ -172,8 +178,8 @@ function TopBar({
       }
     };
 
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('mousedown', handleClickOutside, true);
+    return () => document.removeEventListener('mousedown', handleClickOutside, true);
   }, [menuOpen]);
 
   useEffect(() => {
@@ -569,6 +575,7 @@ function TopBar({
       <MoreOptionsMenu
         open={menuOpen}
         position={menuPos}
+        canFork={canFork}
         onFork={() => {
           closeMenu();
           setForkOpen(true);

@@ -65,6 +65,7 @@ import { FlowExecutionSidebar } from './FlowBuilderPanels';
 
 import '../flow-builder.css';
 import { Plus } from 'lucide-react';
+import { toast } from 'sonner';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Inner canvas (wrapped in ReactFlowProvider below)
@@ -182,6 +183,28 @@ function FlowBuilderCanvas({
   const autoCenterTimeoutRef = useRef(null);
   const canvasViewportRef = useRef(null);
 
+  // ── View-mode nudge toast ─────────────────────────────────────────────────
+  // Uses a DOM capture-phase handler on the canvas div so it fires before
+  // ReactFlow processes the event — onNodeMouseDown is unreliable when
+  // nodesDraggable={false} because ReactFlow may swallow the event first.
+  const viewModeToastTimerRef = useRef(null);
+  const handleCanvasMouseDownCapture = useCallback(
+    (e) => {
+      if (pageMode === 'edit') return;
+      // Only nudge when the user clicks directly on a node (not on the pane/background)
+      if (!e.target.closest('.react-flow__node')) return;
+      if (viewModeToastTimerRef.current) return; // debounce — one toast per 3 s
+      toast.info("You're in view mode — switch to Edit to make changes.", {
+        id: 'view-mode-nudge',
+        duration: 3000,
+      });
+      viewModeToastTimerRef.current = setTimeout(() => {
+        viewModeToastTimerRef.current = null;
+      }, 3000);
+    },
+    [pageMode]
+  );
+
   // ── Version management ────────────────────────────────────────────────────
   const { availableVersions, isVersionLoading, handleVersionChange, refreshVersions } =
     useFlowVersions({
@@ -203,6 +226,7 @@ function FlowBuilderCanvas({
     fetchExecutionHistory,
     handleExecutionSelect,
   } = useFlowExecutionHistory({ flowId, nodes, flowExecution });
+  console.log('executionHistory', executionHistory);
 
   // ── Node execution sync ───────────────────────────────────────────────────
   const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =
@@ -465,6 +489,7 @@ function FlowBuilderCanvas({
             className="flow-builder__canvas"
             onDrop={handleDrop}
             onDragOver={handleDragOver}
+            onMouseDownCapture={handleCanvasMouseDownCapture}
           >
             {/* Empty-state overlay — shown on create page before any node is added */}
             {isCreatePage && nodes.length === 0 && !isFlowHydrationLoading && (

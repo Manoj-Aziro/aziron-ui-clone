@@ -1862,15 +1862,16 @@ export const getExecutionDurationMs = (execution) => {
     return null;
   }
 
-  const explicitDurationMs = Number(execution.durationMs);
-  if (Number.isFinite(explicitDurationMs) && explicitDurationMs >= 0) {
-    return explicitDurationMs;
+  const rawDuration = Number(execution.duration);
+  if (Number.isFinite(rawDuration) && rawDuration >= 0) {
+    // API returns duration in nanoseconds; convert to milliseconds
+    return rawDuration / 1_000_000;
   }
 
-  const startedAtMs = execution.startedAt ? new Date(execution.startedAt).getTime() : Number.NaN;
-  const completedAtMs = execution.completedAt
-    ? new Date(execution.completedAt).getTime()
-    : Number.NaN;
+  const startedAtRaw = execution.started_at ?? execution.startedAt;
+  const completedAtRaw = execution.completed_at ?? execution.completedAt;
+  const startedAtMs = startedAtRaw ? new Date(startedAtRaw).getTime() : Number.NaN;
+  const completedAtMs = completedAtRaw ? new Date(completedAtRaw).getTime() : Number.NaN;
   if (
     Number.isFinite(startedAtMs) &&
     Number.isFinite(completedAtMs) &&

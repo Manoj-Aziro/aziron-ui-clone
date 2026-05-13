@@ -84,7 +84,7 @@ function Sparkline({ data, color = '#6366f1', height = 28, width = 64 }) {
 /* -------------------------------------------------------------------------- */
 
 export default function FlowOverview({ onRunFlow }) {
-  const [metaOpen, setMetaOpen] = useState(false);
+  const [metaOpen, setMetaOpen] = useState(true);
 
   const flow = useAppSelector(selectFlowOverview);
   const isLoading = useAppSelector(selectIsFlowHydrationLoading);
@@ -236,7 +236,7 @@ export default function FlowOverview({ onRunFlow }) {
       return {
         type: 'warning',
         icon: Clock,
-        text: 'Flow is idle. Trigger a run or schedule it to start processing.',
+        text: 'Flow is idle. Send a prompt in the chat to start processing.',
       };
     }
 
@@ -244,7 +244,7 @@ export default function FlowOverview({ onRunFlow }) {
       return {
         type: 'info',
         icon: Activity,
-        text: 'Last run completed successfully. Review the output or trigger a new run.',
+        text: 'Last prompt completed successfully. Review the output or send a new prompt.',
       };
     }
 
@@ -330,9 +330,9 @@ export default function FlowOverview({ onRunFlow }) {
           </div>
 
           {/* Step health */}
-          {stepHealth.length > 0 && (
+          {/* {stepHealth.length > 0 && (
             <StepHealth stepHealth={stepHealth} stepBarColor={stepBarColor} />
-          )}
+          )} */}
 
           {/* Insight */}
           <InsightCallout insight={insight} insightCls={insightCls} InsightIcon={InsightIcon} />
@@ -443,7 +443,7 @@ export default function FlowOverview({ onRunFlow }) {
       </div>
 
       {/* Step health */}
-      {stepHealth.length > 0 && <StepHealth stepHealth={stepHealth} stepBarColor={stepBarColor} />}
+      {/* {stepHealth.length > 0 && <StepHealth stepHealth={stepHealth} stepBarColor={stepBarColor} />} */}
 
       {/* Insight */}
       <InsightCallout insight={insight} insightCls={insightCls} InsightIcon={InsightIcon} />

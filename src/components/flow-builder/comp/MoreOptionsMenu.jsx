@@ -3,6 +3,7 @@ import { Download, GitFork, Settings2, Share2, Trash2 } from 'lucide-react';
 export function MoreOptionsMenu({
   open,
   position,
+  canFork,
   onFork,
   onExport,
   onShare,
@@ -21,12 +22,14 @@ export function MoreOptionsMenu({
         boxShadow: '0 8px 24px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06)',
       }}
     >
-      <button
-        onClick={onFork}
-        className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-background dark:text-[#f8fafc] dark:hover:bg-slate-950"
-      >
-        <GitFork size={14} className="text-muted-foreground dark:text-muted-foreground" /> Fork
-      </button>
+      {canFork && (
+        <button
+          onClick={onFork}
+          className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-background dark:text-[#f8fafc] dark:hover:bg-slate-950"
+        >
+          <GitFork size={14} className="text-muted-foreground dark:text-muted-foreground" /> Fork
+        </button>
+      )}
       <button
         onClick={onExport}
         className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-background dark:text-[#f8fafc] dark:hover:bg-slate-950"

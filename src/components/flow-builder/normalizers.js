@@ -188,11 +188,15 @@ export const normalizeFlowExecutionHistory = (payload) => {
         executionEntry.description ??
         '';
 
+      const duration =
+        executionEntry.duration ?? executionEntry.durationMs ?? executionEntry.duration_ms ?? null;
+
       return {
         id: String(rawId),
         label: label ? String(label) : '',
         status: status ? String(status) : '',
         createdAt,
+        duration: duration !== null ? Number(duration) : null,
         _sortIndex: index,
       };
     })
