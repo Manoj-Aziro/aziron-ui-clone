@@ -15,6 +15,7 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useAuthUser } from '@/hooks/use-auth';
+import { Popover, PopoverTrigger } from '@/components/ui/popover';
 import { FlowSettingsDialog } from './FlowSettingsDialog';
 import { ForkFlowDialog } from './ForkFlowDialog';
 import { MoreOptionsMenu } from './MoreOptionsMenu';
@@ -55,11 +56,8 @@ function TopBar({
   const [workspaceFullscreen, setWorkspaceFullscreen] = useState(false);
   const [forkOpen, setForkOpen] = useState(false);
   const [saveMenuOpen, setSaveMenuOpen] = useState(false);
-  const saveMenuRef = useRef(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
-  const btnRef = useRef(null);
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -72,8 +70,6 @@ function TopBar({
   const [saving, setSaving] = useState(false);
 
   const [versionPanelOpen, setVersionPanelOpen] = useState(false);
-  const statusChipRef = useRef(null);
-  const [versionPanelPos, setVersionPanelPos] = useState({ top: 0, left: 0 });
   const hasCssFullscreenRef = useRef(false);
 
   const authUser = useAuthUser();
@@ -144,88 +140,6 @@ function TopBar({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [workspaceFullscreen, fullscreenTargetRef]);
 
-  useEffect(() => {
-    if (!versionPanelOpen) return;
-
-    const onOut = (event) => {
-      if (!event.target.closest('[data-version-panel]')) {
-        setVersionPanelOpen(false);
-      }
-    };
-    const onEsc = (event) => {
-      if (event.key === 'Escape') {
-        setVersionPanelOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', onOut, true);
-    document.addEventListener('keydown', onEsc);
-    return () => {
-      document.removeEventListener('mousedown', onOut, true);
-      document.removeEventListener('keydown', onEsc);
-    };
-  }, [versionPanelOpen]);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const handleClickOutside = (event) => {
-      if (
-        btnRef.current &&
-        !btnRef.current.contains(event.target) &&
-        !event.target.closest('[data-menu]')
-      ) {
-        setMenuOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside, true);
-    return () => document.removeEventListener('mousedown', handleClickOutside, true);
-  }, [menuOpen]);
-
-  useEffect(() => {
-    if (!saveMenuOpen) return;
-    const onOut = (event) => {
-      if (saveMenuRef.current && !saveMenuRef.current.contains(event.target)) {
-        setSaveMenuOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', onOut);
-    return () => document.removeEventListener('mousedown', onOut);
-  }, [saveMenuOpen]);
-
-  // Close dropdowns when hovering over other interactive elements
-  useEffect(() => {
-    if (!menuOpen && !versionPanelOpen && !saveMenuOpen) return;
-
-    const handleHoverClose = (event) => {
-      const target = event.target;
-      const isHoveringButton = target.closest('button');
-      const isHoveringDropdown =
-        target.closest('[data-menu]') ||
-        target.closest('[data-version-panel]') ||
-        saveMenuRef.current?.contains(target);
-      const isHoveringMoreButton = btnRef.current?.contains(target);
-      const isHoveringVersionButton = statusChipRef.current?.contains(target);
-
-      // If hovering a button that's not the current dropdown's trigger and not inside any dropdown
-      if (isHoveringButton && !isHoveringDropdown) {
-        if (menuOpen && !isHoveringMoreButton) {
-          setMenuOpen(false);
-        }
-        if (versionPanelOpen && !isHoveringVersionButton) {
-          setVersionPanelOpen(false);
-        }
-        if (saveMenuOpen && !saveMenuRef.current?.contains(target)) {
-          setSaveMenuOpen(false);
-        }
-      }
-    };
-
-    document.addEventListener('mouseover', handleHoverClose);
-    return () => document.removeEventListener('mouseover', handleHoverClose);
-  }, [menuOpen, versionPanelOpen, saveMenuOpen]);
-
   const handleSave = useCallback(
     async (asNewVersion = false) => {
       if (!effectiveSaveAllowed || saving) return;
@@ -284,36 +198,6 @@ function TopBar({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleSave, effectiveSaveAllowed]);
 
-  const toggleVersionPanel = () => {
-    if (!versionPanelOpen) {
-      // Close other dropdowns
-      setMenuOpen(false);
-      setSaveMenuOpen(false);
-
-      if (statusChipRef.current) {
-        const rect = statusChipRef.current.getBoundingClientRect();
-        setVersionPanelPos({
-          top: rect.bottom + 8,
-          left: Math.min(rect.left, window.innerWidth - 340),
-        });
-      }
-    }
-    setVersionPanelOpen((value) => !value);
-  };
-
-  const handleSaveMenuToggle = (open) => {
-    if (open) {
-      // Close other dropdowns
-      setVersionPanelOpen(false);
-      setMenuOpen(false);
-    }
-    setSaveMenuOpen(open);
-  };
-
-  const closeMenu = () => {
-    setMenuOpen(false);
-  };
-
   const handleExport = () => {
     const json = JSON.stringify(flow, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
@@ -323,7 +207,13 @@ function TopBar({
     link.download = `${flow.name.replace(/\s+/g, '-')}.json`;
     link.click();
     URL.revokeObjectURL(url);
-    closeMenu();
+    setMenuOpen(false);
+  };
+
+  const closeAllPopovers = () => {
+    setMenuOpen(false);
+    setSaveMenuOpen(false);
+    setVersionPanelOpen(false);
   };
 
   const toggleFullscreen = useCallback(async () => {
@@ -373,45 +263,39 @@ function TopBar({
           </>
         ) : (
           <>
-            <button
-              type="button"
-              ref={statusChipRef}
-              data-version-panel
-              aria-expanded={versionPanelOpen}
-              aria-haspopup="listbox"
-              onClick={toggleVersionPanel}
-              className="inline-flex flex-shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-muted/40 px-3 py-1 text-[12px] font-medium transition-colors hover:bg-muted/60"
-              style={{ color: badge.text }}
-            >
-              <span
-                className="size-1.5 flex-shrink-0 rounded-full"
-                style={{ background: badge.dot }}
-              />
-              <span>{badge.label}</span>
-              <span className="text-muted-foreground">· {versionLabel}</span>
-              <ChevronDown
-                size={10}
-                className={`ml-0.5 text-muted-foreground transition-transform ${versionPanelOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-
-            <div>
+            <Popover open={versionPanelOpen} onOpenChange={setVersionPanelOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-haspopup="listbox"
+                  className="inline-flex flex-shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-muted/40 px-3 py-1 text-[12px] font-medium transition-colors hover:bg-muted/60"
+                  style={{ color: badge.text }}
+                >
+                  <span
+                    className="size-1.5 flex-shrink-0 rounded-full"
+                    style={{ background: badge.dot }}
+                  />
+                  <span>{badge.label}</span>
+                  <span className="text-muted-foreground">· {versionLabel}</span>
+                  <ChevronDown
+                    size={10}
+                    className={`ml-0.5 text-muted-foreground transition-transform ${versionPanelOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              </PopoverTrigger>
               <VersionHistoryPanel
-                open={versionPanelOpen}
-                position={versionPanelPos}
                 versionHistory={versionHistory}
                 onRestoreVersion={onRestoreVersion}
                 onClose={() => setVersionPanelOpen(false)}
               />
-            </div>
+            </Popover>
             <div className="flex items-center gap-2">
               <div className="flex">
                 <SaveSplitButton
-                  saveMenuRef={saveMenuRef}
                   saveAllowed={effectiveSaveAllowed}
                   saveStatus={saveStatus}
                   saveMenuOpen={saveMenuOpen}
-                  setSaveMenuOpen={handleSaveMenuToggle}
+                  setSaveMenuOpen={setSaveMenuOpen}
                   onSave={handleSave}
                 />
 
@@ -422,6 +306,7 @@ function TopBar({
                         size="icon"
                         variant="ghost"
                         onClick={onToggleRightPanel}
+                        onMouseEnter={closeAllPopovers}
                         aria-label={rightPanelOpen ? 'Hide panel' : 'Show panel'}
                         aria-pressed={rightPanelOpen}
                         className={cn(
@@ -450,6 +335,7 @@ function TopBar({
                       size="icon"
                       variant="ghost"
                       onClick={toggleFullscreen}
+                      onMouseEnter={closeAllPopovers}
                       aria-pressed={workspaceFullscreen}
                       aria-label={
                         workspaceFullscreen
@@ -481,33 +367,41 @@ function TopBar({
 
               <div className="h-5 w-px bg-border dark:bg-[#334155]" />
 
-              <Button
-                ref={btnRef}
-                type="button"
-                size="icon"
-                variant="ghost"
-                aria-label="More options"
-                aria-haspopup="true"
-                aria-expanded={menuOpen}
-                onClick={() => {
-                  if (menuOpen) {
+              <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    aria-label="More options"
+                    aria-haspopup="true"
+                    className="size-8 flex-shrink-0 rounded-[6px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <MoreHorizontal size={16} />
+                  </Button>
+                </PopoverTrigger>
+                <MoreOptionsMenu
+                  canFork={canFork}
+                  onFork={() => {
                     setMenuOpen(false);
-                  } else {
-                    // Close other dropdowns
-                    setVersionPanelOpen(false);
-                    setSaveMenuOpen(false);
-
-                    if (btnRef.current) {
-                      const rect = btnRef.current.getBoundingClientRect();
-                      setMenuPos({ top: rect.bottom + 4, left: rect.right - 180 });
-                    }
-                    setMenuOpen(true);
-                  }
-                }}
-                className="size-8 flex-shrink-0 rounded-[6px] text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <MoreHorizontal size={16} />
-              </Button>
+                    setForkOpen(true);
+                  }}
+                  onExport={handleExport}
+                  onShare={() => {
+                    showToast?.('Share is coming soon — contact support for sharing options.');
+                    setMenuOpen(false);
+                  }}
+                  onSettings={() => {
+                    setSettingsDescDraft(flow.description ?? '');
+                    setSettingsOpen(true);
+                    setMenuOpen(false);
+                  }}
+                  onDelete={() => {
+                    setConfirmDelete(true);
+                    setMenuOpen(false);
+                  }}
+                />
+              </Popover>
 
               {!isRunning && (
                 <>
@@ -524,6 +418,7 @@ function TopBar({
                             // Switch to edit mode
                             onSetPageMode?.('edit');
                           }}
+                          onMouseEnter={closeAllPopovers}
                           className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 !text-[0.8rem] font-medium text-foreground transition-colors hover:bg-muted dark:border-border dark:bg-[#1e293b] dark:text-[#f8fafc] dark:hover:bg-slate-950"
                         >
                           {' '}
@@ -540,6 +435,7 @@ function TopBar({
                       <TooltipTrigger asChild>
                         <Button
                           onClick={() => setUnpublishOpen(true)}
+                          onMouseEnter={closeAllPopovers}
                           className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-emerald-300 bg-emerald-50 px-3 !text-[0.8rem] font-semibold text-emerald-800 transition-colors hover:border-emerald-400 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-950/80"
                         >
                           {' '}
@@ -555,6 +451,7 @@ function TopBar({
                         <Button
                           type="button"
                           onClick={() => setPublishOpen(true)}
+                          onMouseEnter={closeAllPopovers}
                           className="flex h-7 flex-shrink-0 items-center gap-1.5 rounded-[6px] border border-border bg-card px-3 !text-[0.8rem] font-medium text-foreground transition-colors hover:bg-muted dark:border-border dark:bg-[#1e293b] dark:text-[#f8fafc] dark:hover:bg-slate-950"
                         >
                           {' '}
@@ -571,30 +468,6 @@ function TopBar({
           </>
         )}
       </div>
-
-      <MoreOptionsMenu
-        open={menuOpen}
-        position={menuPos}
-        canFork={canFork}
-        onFork={() => {
-          closeMenu();
-          setForkOpen(true);
-        }}
-        onExport={handleExport}
-        onShare={() => {
-          showToast?.('Share is coming soon — contact support for sharing options.');
-          closeMenu();
-        }}
-        onSettings={() => {
-          setSettingsDescDraft(flow.description ?? '');
-          setSettingsOpen(true);
-          closeMenu();
-        }}
-        onDelete={() => {
-          setConfirmDelete(true);
-          closeMenu();
-        }}
-      />
 
       {confirmDelete && (
         <ConfirmDialog
