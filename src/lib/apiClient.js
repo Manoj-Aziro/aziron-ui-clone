@@ -183,7 +183,9 @@ apiClient.interceptors.request.use(
       return restConfig;
     }
   },
-  (error) => Promise.reject(error)
+  (error) => {
+    throw error;
+  }
 );
 
 apiClient.interceptors.response.use(
@@ -239,7 +241,7 @@ apiClient.interceptors.response.use(
           },
         });
       } catch {
-        return Promise.reject(error);
+        throw error;
       }
     }
 
@@ -264,7 +266,7 @@ apiClient.interceptors.response.use(
       }
     }
 
-    return Promise.reject(error);
+    throw error;
   }
 );
 

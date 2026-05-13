@@ -33,7 +33,9 @@ const initialFormState = {
   category: 'workspace',
 };
 
-const CATEGORY_OPTIONS = ['workspace', 'credential', 'project', 'agent'].sort();
+const CATEGORY_OPTIONS = ['workspace', 'credential', 'project', 'agent'].sort((left, right) =>
+  left.localeCompare(right)
+);
 
 export function CreateVaultDialog({
   open,
@@ -87,23 +89,26 @@ export function CreateVaultDialog({
     [onOpenChange, resetState]
   );
 
-  const validate = useCallback((values) => {
-    const validationErrors = {};
+  const validate = useCallback(
+    (values) => {
+      const validationErrors = {};
 
-    if (!values.keyName.trim()) {
-      validationErrors.keyName = t('keyNameRequired');
-    }
+      if (!values.keyName.trim()) {
+        validationErrors.keyName = t('keyNameRequired');
+      }
 
-    if (!values.value.trim()) {
-      validationErrors.value = t('valueRequired');
-    }
+      if (!values.value.trim()) {
+        validationErrors.value = t('valueRequired');
+      }
 
-    if (!values.category) {
-      validationErrors.category = t('secretTypeRequired');
-    }
+      if (!values.category) {
+        validationErrors.category = t('secretTypeRequired');
+      }
 
-    return validationErrors;
-  }, [t]);
+      return validationErrors;
+    },
+    [t]
+  );
 
   const handleFieldChange = useCallback((field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -147,28 +152,29 @@ export function CreateVaultDialog({
         error?.response?.data?.message ||
         error?.response?.data?.error ||
         error?.message ||
-        (isEdit
-          ? t('updateErrorToast')
-          : t('createErrorToast'));
+        (isEdit ? t('updateErrorToast') : t('createErrorToast'));
       toast.error(errorMessage);
     } finally {
       setIsCreating(false);
     }
   }, [form, handleDialogOpenChange, onVaultCreated, validate, isEdit, editKey, t]);
 
-  const getCategoryLabel = useCallback((category) => {
-    const key = `category${category.charAt(0).toUpperCase() + category.slice(1)}`;
-    return t(key);
-  }, [t]);
+  const getCategoryLabel = useCallback(
+    (category) => {
+      const key = `category${category.charAt(0).toUpperCase() + category.slice(1)}`;
+      return t(key);
+    },
+    [t]
+  );
 
   return (
     <Dialog open={open} onOpenChange={handleDialogOpenChange} bodyClassName="p-0">
       <DialogContent className="max-w-4xl p-0">
         <DialogHeader className="border-b py-5">
-          <DialogTitle className="px-6">{isEdit ? t('dialogTitleEdit') : t('dialogTitleCreate')}</DialogTitle>
-          <DialogDescription className="px-6 text-sm">
-            {t('dialogDescription')}
-          </DialogDescription>
+          <DialogTitle className="px-6">
+            {isEdit ? t('dialogTitleEdit') : t('dialogTitleCreate')}
+          </DialogTitle>
+          <DialogDescription className="px-6 text-sm">{t('dialogDescription')}</DialogDescription>
         </DialogHeader>
 
         <div className="px-6 py-4 overflow-y-auto max-h-[65vh] space-y-4">
@@ -221,9 +227,7 @@ export function CreateVaultDialog({
             {errors.category ? (
               <p className="text-sm text-destructive">{errors.category}</p>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                {t('secretTypeDescription')}
-              </p>
+              <p className="text-sm text-muted-foreground">{t('secretTypeDescription')}</p>
             )}
           </div>
 
@@ -233,9 +237,7 @@ export function CreateVaultDialog({
             <span className="ml-1 text-destructive">*</span>
             <Textarea
               id="vault-value"
-              placeholder={
-                isEdit ? t('valuePlaceholderEdit') : t('valuePlaceholderCreate')
-              }
+              placeholder={isEdit ? t('valuePlaceholderEdit') : t('valuePlaceholderCreate')}
               value={form.value}
               onChange={(e) => handleFieldChange('value', e.target.value)}
               rows={4}
@@ -245,9 +247,7 @@ export function CreateVaultDialog({
             {errors.value ? (
               <p className="text-sm text-destructive">{errors.value}</p>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                {t('valueEncryptionNote')}
-              </p>
+              <p className="text-sm text-muted-foreground">{t('valueEncryptionNote')}</p>
             )}
           </div>
 

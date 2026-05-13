@@ -10,6 +10,8 @@ import {
 } from '../constants';
 import { analyzeDependencies } from '../utils';
 
+const compareNodePositionSignature = (left, right) => left.localeCompare(right);
+
 export function useFlowViewportLayout({
   flowId,
   nodes,
@@ -24,7 +26,7 @@ export function useFlowViewportLayout({
     () =>
       nodes
         .map((node) => `${node.id}:${Math.round(node.position.x)}:${Math.round(node.position.y)}`)
-        .sort()
+        .sort(compareNodePositionSignature)
         .join('|'),
     [nodes]
   );

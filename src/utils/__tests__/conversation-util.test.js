@@ -115,14 +115,14 @@ describe('conversation-util', () => {
     ];
 
     expect(processConversationHistory(conversations, 'agent-a', 'u-1', 2)).toEqual([
-      { id: '1', text: 'Newest' },
-      { id: '2', text: 'New Chat' },
+      { id: '1', agent_id: 'agent-a', text: 'Newest' },
+      { id: '2', agent_id: 'agent-a', text: 'New Chat' },
     ]);
 
     expect(processConversationHistory(conversations, 'agent-a', null, 5)).toEqual([
-      { id: '3', text: 'Other user' },
-      { id: '1', text: 'Newest' },
-      { id: '2', text: 'New Chat' },
+      { id: '3', agent_id: 'agent-a', text: 'Other user' },
+      { id: '1', agent_id: 'agent-a', text: 'Newest' },
+      { id: '2', agent_id: 'agent-a', text: 'New Chat' },
     ]);
   });
 });

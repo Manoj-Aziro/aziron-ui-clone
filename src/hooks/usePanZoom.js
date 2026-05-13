@@ -4,8 +4,7 @@ import { useRef, useCallback, useEffect, useState } from 'react';
  * Custom hook for pan and zoom functionality
  * Handles mouse/touch dragging with proper cursor states and edge cases
  */
-export const usePanZoom = ({ zoom, enabled = true }) => {
-  void zoom;
+export const usePanZoom = ({ enabled = true }) => {
   const containerRef = useRef(null);
   const contentRef = useRef(null);
   const [isPanning, setIsPanning] = useState(false);

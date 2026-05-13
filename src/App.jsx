@@ -57,7 +57,9 @@ const CustomerMsaReportPage = lazy(() => import('@/pages/invoice/reports/Custome
 const ProjectSowReportPage = lazy(() => import('@/pages/invoice/reports/ProjectSowReport'));
 
 const handleGlobalAppError = (error) => {
-  void recoverFromChunkLoadError(error);
+  recoverFromChunkLoadError(error).catch(() => {
+    // Error recovery is best-effort and should not throw from the boundary callback.
+  });
 };
 
 function RequireAuth() {

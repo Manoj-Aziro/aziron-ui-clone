@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-i18next', () => ({
@@ -402,5 +402,54 @@ describe('ChatView', () => {
 
     expect(screen.getAllByTestId('chat-status-row').length).toBe(1);
     expect(screen.getByRole('button', { name: 'chatSendMessage' })).toBeDisabled();
+  });
+
+  describe('Download conversation button', () => {
+    it('does not render download button when onDownloadConversation is not provided', () => {
+      render(<ChatView {...baseProps} />);
+
+      expect(
+        screen.queryByRole('button', { name: 'Download conversation' })
+      ).not.toBeInTheDocument();
+    });
+
+    it('renders download button when onDownloadConversation is provided', () => {
+      render(<ChatView {...baseProps} onDownloadConversation={vi.fn()} />);
+
+      expect(screen.getByRole('button', { name: 'Download conversation' })).toBeInTheDocument();
+    });
+
+    it('calls onDownloadConversation when download button is clicked', async () => {
+      const onDownload = vi.fn();
+      render(<ChatView {...baseProps} onDownloadConversation={onDownload} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Download conversation' }));
+
+      await waitFor(() => expect(onDownload).toHaveBeenCalledTimes(1));
+    });
+
+    it('disables download button when isDownloadingConversation is true', () => {
+      render(
+        <ChatView
+          {...baseProps}
+          onDownloadConversation={vi.fn()}
+          isDownloadingConversation={true}
+        />
+      );
+
+      expect(screen.getByRole('button', { name: 'Download conversation' })).toBeDisabled();
+    });
+
+    it('enables download button when isDownloadingConversation is false', () => {
+      render(
+        <ChatView
+          {...baseProps}
+          onDownloadConversation={vi.fn()}
+          isDownloadingConversation={false}
+        />
+      );
+
+      expect(screen.getByRole('button', { name: 'Download conversation' })).not.toBeDisabled();
+    });
   });
 });

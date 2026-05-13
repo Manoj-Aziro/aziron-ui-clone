@@ -1,5 +1,5 @@
 import { BellOff } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { NotificationItem } from '@/components/notification/item';
@@ -44,11 +44,15 @@ export default function NotificationSection() {
   const [selectedId, setSelectedId] = useState(null);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const fetchNotificationPage = useCallback(
+    () => dispatch(fetchNotifications({ limit: 100, offset: 0 })),
+    [dispatch]
+  );
 
   useEffect(() => {
-    void dispatch(fetchNotifications({ limit: 100, offset: 0 }));
-    void dispatch(fetchUnreadCount());
-  }, [dispatch]);
+    fetchNotificationPage();
+    dispatch(fetchUnreadCount());
+  }, [dispatch, fetchNotificationPage]);
 
   const tabItems = useMemo(
     () => applyNotificationTab(notifications, activeTab),
@@ -90,7 +94,7 @@ export default function NotificationSection() {
   };
 
   const handleRetry = () => {
-    void dispatch(fetchNotifications({ limit: 100, offset: 0 }));
+    fetchNotificationPage();
   };
 
   const hasItems = displayItems.length > 0;
@@ -106,7 +110,9 @@ export default function NotificationSection() {
           isFilterOpen={isFilterOpen}
           onFilterToggle={() => setIsFilterOpen((prev) => !prev)}
           onFilterClose={() => setIsFilterOpen(false)}
-          onMarkAllRead={() => void dispatch(markAllRead())}
+          onMarkAllRead={() => {
+            dispatch(markAllRead());
+          }}
         />
       </CardHeader>
 

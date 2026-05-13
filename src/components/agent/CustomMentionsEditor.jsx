@@ -495,12 +495,7 @@ CustomValueSyncPlugin.propTypes = {
 /**
  * Custom menu component for mentions dropdown
  */
-function MentionsMenuComponent({ menuHeader, isMentionMenuOpenRef, loading, open, ...props }) {
-  // These are part of the BeautifulMentions menu component contract.
-  void menuHeader;
-  void loading;
-  void open;
-
+function MentionsMenuComponent({ isMentionMenuOpenRef, ...props }) {
   // Track that menu is open when component mounts/unmounts
   useEffect(() => {
     isMentionMenuOpenRef.current = true;

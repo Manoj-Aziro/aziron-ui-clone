@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { Send, Square } from 'lucide-react';
+import { Download, Loader2, Send, Square } from 'lucide-react';
 // import { Loader2, Send, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import AgentLoadingSvg from '@/assets/svg/agent-loading.svg';
 import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import CustomMentionsEditor from '@/components/agent/CustomMentionsEditor';
 import { ChatStatusAccordion } from '@/components/agent/ChatStatusAccordion';
 import { VITAL_EVENTS_GROUPS } from '@/constants';
@@ -184,6 +185,8 @@ function ChatView({
   onEditMessage,
   onRetryMessage,
   onShareMessage,
+  onDownloadConversation,
+  isDownloadingConversation = false,
   isVoiceActive,
   onVoiceActivate,
   onVoiceDeactivate,
@@ -284,6 +287,8 @@ function ChatView({
                 onEdit={onEditMessage}
                 onRetry={onRetryMessage}
                 onShare={onShareMessage}
+                allMessages={conversation.messages}
+                agentName="Assistant"
               />
             );
           })}
@@ -360,6 +365,33 @@ function ChatView({
                     onClick={handleVoiceToggle}
                   />
 
+                  {typeof onDownloadConversation === 'function' && (
+                    <TooltipProvider delayDuration={300}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={onDownloadConversation}
+                            disabled={isDownloadingConversation}
+                            className="h-10 w-10 rounded-full flex-shrink-0"
+                            aria-label="Download conversation"
+                          >
+                            {isDownloadingConversation ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Download className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top" className="text-xs">
+                          Download conversation
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  )}
+
                   <Button
                     type={isSubmitting ? 'button' : 'submit'}
                     onClick={isSubmitting ? onStopMessage : undefined}
@@ -430,6 +462,8 @@ ChatView.propTypes = {
   onEditMessage: PropTypes.func,
   onRetryMessage: PropTypes.func,
   onShareMessage: PropTypes.func,
+  onDownloadConversation: PropTypes.func,
+  isDownloadingConversation: PropTypes.bool,
   isVoiceActive: PropTypes.bool,
   onVoiceActivate: PropTypes.func,
   onVoiceDeactivate: PropTypes.func,

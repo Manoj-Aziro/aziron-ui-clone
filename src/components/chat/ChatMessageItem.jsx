@@ -55,6 +55,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   onShare,
   showActions = true,
   allMessages = [],
+  agentName = '',
 }) {
   const { resolvedTheme } = useTheme();
 
@@ -249,6 +250,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             onShare={onShare}
             allMessages={allMessages}
             fileAttachments={fileAttachments}
+            agentName={agentName}
           />
         )}
       </div>
@@ -279,6 +281,7 @@ ChatMessageItem.propTypes = {
   onShare: PropTypes.func,
   showActions: PropTypes.bool,
   allMessages: PropTypes.array,
+  agentName: PropTypes.string,
 };
 
 export default ChatMessageItem;
