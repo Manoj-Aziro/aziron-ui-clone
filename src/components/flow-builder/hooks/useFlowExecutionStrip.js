@@ -13,8 +13,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { normalizeFlowStatusFromExecution } from '../normalizers';
 
 function formatElapsed(ms) {
-  if (!Number.isFinite(ms) || ms < 0) return null;
-  const totalSec = Math.floor(ms / 1000);
+  if (!Number.isFinite(ms) || ms == null) return null;
+  const totalSec = Math.floor(Math.max(0, ms) / 1000);
   const m = Math.floor(totalSec / 60);
   return m > 0 ? `${m}m ${totalSec % 60}s` : `${totalSec}s`;
 }
@@ -111,11 +111,21 @@ export function useFlowExecutionStrip({ flowExecution, nodes, awaitingApproval =
     if (!nodeStartMs && !executionStartMs) return undefined;
     // Stop ticking once execution has ended — use the frozen executionEndMs instead
     if (isFlowDone || flowStatus !== 'running') return undefined;
-    // Pause the clock while waiting for human approval
-    if (isHumanApprovalPending) return undefined;
+    // Pause the clock while waiting for human approval — but resume the moment a
+    // *different* node starts running (meaning the user approved/rejected and the flow
+    // moved on). We can't gate solely on isHumanApprovalPending because the server may
+    // not clear awaitingApproval before the next node_started event arrives.
+    // • Pause  → approval pending AND running node is the approval node (or no node yet)
+    // • Resume → a different node is now running, regardless of awaitingApproval state
+    const approvalNodeId = awaitingApproval?.nodeId || '';
+    const isRunningNextNode = Boolean(runningNodeId) && runningNodeId !== approvalNodeId;
+    if (isHumanApprovalPending && !isRunningNextNode) return undefined;
+    // Snap the clock forward immediately so there's no visible freeze when resuming
+    // after an approval/rejection (the interval alone would only update after 1 s).
+    setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [nodeStartMs, executionStartMs, flowStatus, isFlowDone, isHumanApprovalPending]);
+  }, [nodeStartMs, executionStartMs, flowStatus, isFlowDone, isHumanApprovalPending, runningNodeId, awaitingApproval]);
 
   // Use frozen end time after completion so labels don't keep incrementing
   const effectiveNowMs = executionEndMs ?? nowMs;
