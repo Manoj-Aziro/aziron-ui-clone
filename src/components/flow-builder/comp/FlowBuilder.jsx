@@ -191,6 +191,7 @@ function FlowBuilderCanvas({
   const handleCanvasMouseDownCapture = useCallback(
     (e) => {
       if (pageMode === 'edit') return;
+      if (!(e.target instanceof Element)) return;
       // Only nudge when the user clicks directly on a node (not on the pane/background)
       if (!e.target.closest('.react-flow__node')) return;
       if (viewModeToastTimerRef.current) return; // debounce — one toast per 3 s
@@ -204,6 +205,16 @@ function FlowBuilderCanvas({
     },
     [pageMode]
   );
+
+  // Clear any pending debounce timer on unmount
+  useEffect(() => {
+    return () => {
+      if (viewModeToastTimerRef.current) {
+        clearTimeout(viewModeToastTimerRef.current);
+        viewModeToastTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // ── Version management ────────────────────────────────────────────────────
   const { availableVersions, isVersionLoading, handleVersionChange, refreshVersions } =
@@ -226,7 +237,6 @@ function FlowBuilderCanvas({
     fetchExecutionHistory,
     handleExecutionSelect,
   } = useFlowExecutionHistory({ flowId, nodes, flowExecution });
-  console.log('executionHistory', executionHistory);
 
   // ── Node execution sync ───────────────────────────────────────────────────
   const { isExecuting, setIsExecuting, currentExecutingNode, setCurrentExecutingNode } =

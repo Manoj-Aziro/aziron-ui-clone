@@ -50,7 +50,8 @@ export function useFlowExecutionHistory({ flowId, nodes, flowExecution }) {
     if (!normalizedExecutionId || !detailPayload || typeof detailPayload !== 'object') {
       return;
     }
-    const duration = detailPayload?.duration || 0;
+    const duration =
+      detailPayload?.duration || detailPayload?.durationMs || detailPayload?.duration_ms || 0;
     const nextStatus =
       detailPayload.status ??
       detailPayload.flow_status ??

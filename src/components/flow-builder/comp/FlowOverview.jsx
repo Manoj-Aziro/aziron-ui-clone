@@ -329,11 +329,6 @@ export default function FlowOverview({ onRunFlow }) {
             )}
           </div>
 
-          {/* Step health */}
-          {/* {stepHealth.length > 0 && (
-            <StepHealth stepHealth={stepHealth} stepBarColor={stepBarColor} />
-          )} */}
-
           {/* Insight */}
           <InsightCallout insight={insight} insightCls={insightCls} InsightIcon={InsightIcon} />
         </div>
@@ -441,9 +436,6 @@ export default function FlowOverview({ onRunFlow }) {
           </div>
         </div>
       </div>
-
-      {/* Step health */}
-      {/* {stepHealth.length > 0 && <StepHealth stepHealth={stepHealth} stepBarColor={stepBarColor} />} */}
 
       {/* Insight */}
       <InsightCallout insight={insight} insightCls={insightCls} InsightIcon={InsightIcon} />

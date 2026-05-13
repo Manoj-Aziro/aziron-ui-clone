@@ -1861,10 +1861,20 @@ export const getExecutionDurationMs = (execution) => {
     return null;
   }
 
-  const rawDuration = Number(execution.duration);
-  if (Number.isFinite(rawDuration) && rawDuration >= 0) {
-    // API returns duration in nanoseconds; convert to milliseconds
-    return rawDuration / 1_000_000;
+  const rawDurationMsValue = execution.durationMs ?? execution.duration_ms;
+  if (rawDurationMsValue !== null && rawDurationMsValue !== undefined) {
+    const rawDurationMs = Number(rawDurationMsValue);
+    if (Number.isFinite(rawDurationMs) && rawDurationMs >= 0) {
+      return rawDurationMs;
+    }
+  }
+  const rawDurationValue = execution.duration;
+  if (rawDurationValue !== null && rawDurationValue !== undefined) {
+    const rawDuration = Number(rawDurationValue);
+    if (Number.isFinite(rawDuration) && rawDuration >= 0) {
+      // API returns duration in nanoseconds; convert to milliseconds
+      return rawDuration / 1_000_000;
+    }
   }
 
   const startedAtRaw = execution.started_at ?? execution.startedAt;
