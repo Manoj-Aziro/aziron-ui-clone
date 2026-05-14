@@ -24,12 +24,13 @@ import { useAppDispatch } from '@/hooks/useRedux';
 import { resolveHistorySelection } from '@/lib/conv-hist-utils';
 import { cn } from '@/lib/utils';
 import { setAgentConversationHistory } from '@/redux/slices/agentChatSlice';
-import { getAgents } from '@/services/apiService';
+import { getAgents, deleteAgent } from '@/services/apiService';
 import { getAgentAvatar } from '@/utils/agent-assets';
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useSuspenseQuery, useQueryClient } from '@tanstack/react-query';
 import PropTypes from 'prop-types';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Edit, Plus } from 'lucide-react';
+import { Edit, Plus, Trash2 } from 'lucide-react';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ProviderIcon } from '@/components/icons/provider-icon';
 import { toast } from 'sonner';
@@ -62,13 +63,30 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
   const modelLabel = agent.model?.replace(/-\d{8}$/, '');
   const agentId = agent.id;
   const [open, setOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
   const avatar = getAgentAvatar(agent);
   const createdDate = formatCreatedDate(agent.created_at);
 
   const descriptionRef = useRef(null);
+  const queryClient = useQueryClient();
 
   const loc = useLocation();
   const navigate = useNavigate();
+
+  const handleDeleteConfirm = async () => {
+    setDeleteLoading(true);
+    try {
+      await deleteAgent(agentId);
+      queryClient.invalidateQueries({ queryKey: [AGNTS_KEY] });
+      toast.success(t('deleteSuccess', 'Agent deleted'));
+    } catch (err) {
+      toast.error(err?.message || t('deleteError', 'Failed to delete agent'));
+    } finally {
+      setDeleteLoading(false);
+      setDeleteOpen(false);
+    }
+  };
 
   const handleSelect = () => {
     if (onSelect) {
@@ -88,98 +106,126 @@ function AgentCard({ agent, isSelected = false, onSelect }) {
   };
 
   return (
-    <Card
-      role={onSelect ? 'button' : undefined}
-      tabIndex={onSelect ? 0 : undefined}
-      aria-pressed={onSelect ? isSelected : undefined}
-      onClick={onSelect ? handleSelect : undefined}
-      onKeyDown={onSelect ? handleKeyDown : undefined}
-      data-testid={`agent-card-${agentId}`}
-      className={cn(
-        // ensure a consistent minimum width so cards don't collapse when sidebars shrink
-        // include a transparent border by default so hover/selected borders don't shift layout
-        'min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary',
-        onSelect &&
-          'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        isSelected && 'shadow-lg ring-1 ring-ring bg-sidebar'
-      )}
-    >
-      <CardHeader className="flex flex-row items-start gap-3 p-2">
-        <AgentIcon avatar={avatar} />
+    <>
+      <Card
+        role={onSelect ? 'button' : undefined}
+        tabIndex={onSelect ? 0 : undefined}
+        aria-pressed={onSelect ? isSelected : undefined}
+        onClick={onSelect ? handleSelect : undefined}
+        onKeyDown={onSelect ? handleKeyDown : undefined}
+        data-testid={`agent-card-${agentId}`}
+        className={cn(
+          // ensure a consistent minimum width so cards don't collapse when sidebars shrink
+          // include a transparent border by default so hover/selected borders don't shift layout
+          'min-w-[20rem] w-full flex h-full flex-col justify-between border border-secondary',
+          onSelect &&
+            'cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          isSelected && 'shadow-lg ring-1 ring-ring bg-sidebar'
+        )}
+      >
+        <CardHeader className="flex flex-row items-start gap-3 p-2">
+          <AgentIcon avatar={avatar} />
 
-        <div className="space-y-2 min-w-0 flex-1">
-          <CardTitle className="text-lg font-semibold truncate">{agentName}</CardTitle>
+          <div className="space-y-2 min-w-0 flex-1">
+            <CardTitle className="text-lg font-semibold truncate">{agentName}</CardTitle>
 
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <CardDescription
-                ref={descriptionRef}
-                tabIndex={0}
-                className={cn('line-clamp-3 leading-5 min-w-0 break-words')}
-              >
-                {agentDescription}
-              </CardDescription>
-            </TooltipTrigger>
-          </Tooltip>
-        </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <CardDescription
+                  ref={descriptionRef}
+                  tabIndex={0}
+                  className={cn('line-clamp-3 leading-5 min-w-0 break-words')}
+                >
+                  {agentDescription}
+                </CardDescription>
+              </TooltipTrigger>
+            </Tooltip>
+          </div>
 
-        {/* RIGHT SIDE OPTIONS MENU */}
-        <div className="ml-auto flex items-start">
-          <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                data-testid={`agent-options-${agentId}`}
-                aria-label={t('moreOptions')}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground hover:opacity-80"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <IconDotsVertical className="h-4 w-4" />
-              </button>
-            </PopoverTrigger>
+          {/* RIGHT SIDE OPTIONS MENU */}
+          <div className="ml-auto flex items-start">
+            <Popover open={open} onOpenChange={setOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  data-testid={`agent-options-${agentId}`}
+                  aria-label={t('moreOptions')}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground hover:opacity-80"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <IconDotsVertical className="h-4 w-4" />
+                </button>
+              </PopoverTrigger>
 
-            <PopoverContent align="end" className="w-36 p-0" style={{ zIndex: 200 }}>
-              <button
-                data-testid={`agent-edit-${agentId}`}
-                className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  navigate({
-                    pathname: `/agents/${agentId}/edit`,
-                    search: `?back=${loc.pathname}`,
-                  });
-                }}
-              >
-                <Edit className="h-4 w-4" />
-                {t('edit')}
-              </button>
-            </PopoverContent>
-          </Popover>
-        </div>
-      </CardHeader>
-      <CardFooter className="flex items-center justify-between border-t border-border p-2 min-w-0">
-        <span className="text-xs text-foreground truncate">
-          {createdDate ? (
-            <span className="text-xs text-muted-foreground">{createdDate}</span>
-          ) : null}
-        </span>
-        <span className="text-xs text-muted-foreground truncate flex">
-          {providerLabel || modelLabel ? (
-            <>
-              {providerLabel && (
-                <ProviderIcon
-                  className="h-4 w-4 inline-block"
-                  provider={providerLabel.toLowerCase()}
-                />
-              )}
+              <PopoverContent align="end" className="w-36 p-0" style={{ zIndex: 200 }}>
+                <button
+                  data-testid={`agent-edit-${agentId}`}
+                  className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate({
+                      pathname: `/agents/${agentId}/edit`,
+                      search: `?back=${loc.pathname}`,
+                    });
+                  }}
+                >
+                  <Edit className="h-4 w-4" />
+                  {t('edit')}
+                </button>
+                <button
+                  data-testid={`agent-delete-${agentId}`}
+                  className="w-full text-left px-3 py-2 hover:bg-muted rounded text-sm flex items-center gap-2 text-destructive"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpen(false);
+                    setDeleteOpen(true);
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  {t('delete', 'Delete')}
+                </button>
+              </PopoverContent>
+            </Popover>
+          </div>
+        </CardHeader>
+        <CardFooter className="flex items-center justify-between border-t border-border p-2 min-w-0">
+          <span className="text-xs text-foreground truncate">
+            {createdDate ? (
+              <span className="text-xs text-muted-foreground">{createdDate}</span>
+            ) : null}
+          </span>
+          <span className="text-xs text-muted-foreground truncate flex">
+            {providerLabel || modelLabel ? (
+              <>
+                {providerLabel && (
+                  <ProviderIcon
+                    className="h-4 w-4 inline-block"
+                    provider={providerLabel.toLowerCase()}
+                  />
+                )}
 
-              {providerLabel && modelLabel && <span className="mx-1"></span>}
-              {modelLabel}
-            </>
-          ) : null}
-        </span>
-      </CardFooter>
-    </Card>
+                {providerLabel && modelLabel && <span className="mx-1"></span>}
+                {modelLabel}
+              </>
+            ) : null}
+          </span>
+        </CardFooter>
+      </Card>
+
+      {/* Rendered outside Card so dialog clicks don't bubble through Card's onClick (React portal event propagation). */}
+      <ConfirmDialog
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        onConfirm={handleDeleteConfirm}
+        title={t('deleteTitle', 'Delete Agent')}
+        description={t(
+          'deleteConfirm',
+          `Are you sure you want to delete "${agentName}"? This action cannot be undone.`
+        )}
+        confirmText={t('delete', 'Delete')}
+        loading={deleteLoading}
+      />
+    </>
   );
 }
 
