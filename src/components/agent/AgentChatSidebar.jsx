@@ -1348,7 +1348,10 @@ export function AgentChatSidebar({
       <AgentIcon avatar={avatar} />
       <div className="flex min-w-0 flex-col">
         {/* <span className="text-xs font-medium uppercase text-muted-foreground">Selected Agent</span> */}
-        <span className="text-sm font-semibold text-foreground max-w-[180px] truncate">
+        <span
+          data-testid="agent-chat-header-name"
+          className="text-sm font-semibold text-foreground max-w-[180px] truncate"
+        >
           {agentName}
         </span>
       </div>
@@ -1474,6 +1477,7 @@ export function AgentChatSidebar({
                       aria-hidden={isVoiceFocusMode}
                     >
                       <StickToBottom.Content
+                        data-testid="agent-chat-messages"
                         className={cn(
                           classes.contentContainer,
                           messages.length === 0 && 'justify-center h-full items-center'
@@ -1782,6 +1786,7 @@ export function AgentChatSidebar({
                             >
                               <CustomMentionsEditor
                                 ref={textareaRef}
+                                testId="agent-chat-input"
                                 value={message}
                                 onChange={(event) => {
                                   actions.setCurrentQuery({
@@ -1823,6 +1828,7 @@ export function AgentChatSidebar({
                                       variant="ghost"
                                       onClick={handleNewConversation}
                                       aria-label="Start new conversation"
+                                      data-testid="agent-chat-new"
                                       className="h-8 w-8"
                                     >
                                       <Plus className="h-4 w-4" />
@@ -1959,6 +1965,7 @@ export function AgentChatSidebar({
                                     }
                                     size="icon"
                                     className="h-8 w-8 rounded-full"
+                                    data-testid="agent-chat-send"
                                     aria-label={
                                       isSending || isUploading ? 'Stop message' : 'Send message'
                                     }
@@ -2052,7 +2059,13 @@ function HistoryPopover({
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
-            <Button size="icon" variant="ghost" aria-label="Show history" className="h-8 w-8">
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label="Show history"
+              data-testid="agent-chat-history"
+              className="h-8 w-8"
+            >
               <History className="h-4 w-4" />
             </Button>
           </PopoverTrigger>
@@ -2065,6 +2078,7 @@ function HistoryPopover({
         side="top"
         className="w-64 p-3"
         aria-label="Recent chat history"
+        data-testid="agent-chat-history-panel"
       >
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase text-muted-foreground">Recent Topics</p>

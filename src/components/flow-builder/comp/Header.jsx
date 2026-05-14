@@ -314,6 +314,7 @@ function TopBar({
                       <Button
                         size="icon"
                         variant="ghost"
+                        data-testid="flow-builder-panel-toggle"
                         onClick={onToggleRightPanel}
                         onMouseEnter={closeAllPopovers}
                         aria-label={rightPanelOpen ? 'Hide panel' : 'Show panel'}
