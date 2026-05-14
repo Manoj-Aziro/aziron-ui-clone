@@ -374,7 +374,7 @@ test.describe('Agent Chat Tests', () => {
           }
           res = await context.request.post(`${BACKEND_BASE_URL}/api/v1/agents`, {
             headers: { Authorization: `Bearer ${token}` },
-            data: agentBData,
+            data: agentBPayload,
           });
         }
 
@@ -395,6 +395,8 @@ test.describe('Agent Chat Tests', () => {
         await context.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${agentB.id}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
+      } catch {
+        // Agent may already be gone (e.g. beforeAll failed mid-way).
       } finally {
         await context.close();
       }

@@ -1,6 +1,12 @@
 // @ts-check
 import { test, expect } from './fixtures/index.js';
-import { readAuthToken, BACKEND_BASE_URL } from './utils/api-helpers.js';
+import {
+  readAuthToken,
+  BACKEND_BASE_URL,
+  PROVIDER_TOKEN_DEFAULTS,
+  discoverFirstProviderAndModel,
+  createTestAgent,
+} from './utils/api-helpers.js';
 
 test.describe('Agents', () => {
   test('page loads with heading and create button', async ({ agentsPage }) => {
@@ -410,24 +416,20 @@ test.describe('Create Agent — Step 4: Summary', () => {
 test.describe('Create Agent — Full Submission', () => {
   test.describe.configure({ mode: 'serial' });
 
+  /** @type {string | null} */
+  let createdAgentId = null;
+
   test.afterAll(async ({ browser }) => {
+    if (!createdAgentId) return;
     const token = readAuthToken();
     if (!token) return;
     const context = await browser.newContext({ storageState: 'e2e/.auth/user.json' });
     try {
-      const listRes = await context.request.get(`${BACKEND_BASE_URL}/api/v1/agents`, {
+      await context.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${createdAgentId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (listRes.ok()) {
-        const body = await listRes.json();
-        const agents = Array.isArray(body) ? body : (body.data ?? []);
-        const created = agents.find((a) => a.name === 'E2E Test Agent');
-        if (created?.id) {
-          await context.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${created.id}`, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-        }
-      }
+    } catch {
+      // Agent may already be gone.
     } finally {
       await context.close();
     }
@@ -446,17 +448,29 @@ test.describe('Create Agent — Full Submission', () => {
     await page.getByRole('button', { name: 'Next' }).click();
     await expect(page.getByText(/step 4 of 4/i)).toBeVisible({ timeout: 10000 });
 
-    const [postReq] = await Promise.all([
-      page.waitForRequest(
-        (req) => req.url().includes('/api/v1/agents') && req.method() === 'POST',
+    const [postRes] = await Promise.all([
+      page.waitForResponse(
+        (res) => res.url().includes('/api/v1/agents') && res.request().method() === 'POST',
         { timeout: 15000 }
       ),
       page.getByRole('button', { name: 'Create Agent' }).click(),
     ]);
 
-    expect(postReq).toBeTruthy();
+    expect(postRes.ok()).toBeTruthy();
     await expect(page).toHaveURL(/\/agents$/, { timeout: 15000 });
-    await expect(page.getByText('E2E Test Agent')).toBeVisible({ timeout: 10000 });
+
+    const body = await postRes.json().catch(() => null);
+    createdAgentId = (body?.data ?? body)?.id ?? null;
+
+    if (createdAgentId) {
+      await expect(agentsPage.page.getByTestId(`agent-card-${createdAgentId}`)).toBeVisible({
+        timeout: 10000,
+      });
+    } else {
+      await expect(page.getByText('E2E Test Agent', { exact: true })).toBeVisible({
+        timeout: 10000,
+      });
+    }
   });
 });
 
@@ -464,12 +478,6 @@ test.describe('Create Agent — Full Submission', () => {
 
 test.describe('Delete Agent', () => {
   test.describe.configure({ mode: 'serial' });
-
-  const AGENT_NAME = 'E2E Delete Test Agent';
-  const PROVIDER_TOKEN_DEFAULTS = {
-    anthropic: 'anthropic-token-1',
-    openai: 'openai-token-1',
-  };
 
   /** @type {{ id: string, name: string }} */
   let agentToDelete;
@@ -481,27 +489,10 @@ test.describe('Delete Agent', () => {
 
     const context = await browser.newContext({ storageState: 'e2e/.auth/user.json' });
     try {
-      let provider = 'openai';
-      let model = 'gpt-4o';
-      const discoveryRes = await context.request
-        .get(`${BACKEND_BASE_URL}/api/v1/search/discovery/models`, {
-          headers: { Authorization: `Bearer ${token}` },
-          timeout: 10000,
-        })
-        .catch(() => null);
-      if (discoveryRes?.ok()) {
-        const discovery = await discoveryRes.json();
-        const data = discovery?.data?.data ?? discovery?.data ?? {};
-        const firstProvider = Object.keys(data)[0];
-        if (firstProvider) {
-          provider = firstProvider;
-          const modelList = data[firstProvider]?.[0]?.models ?? [];
-          if (modelList.length > 0) model = modelList[0];
-        }
-      }
-
+      const { provider, model } = await discoverFirstProviderAndModel(context, token);
+      /** @type {Record<string, any>} */
       const agentData = {
-        name: AGENT_NAME,
+        name: 'E2E Delete Test Agent',
         description: 'Created by automated e2e tests for delete flow validation.',
         provider,
         model,
@@ -538,41 +529,13 @@ test.describe('Delete Agent', () => {
         agentData.api_token = PROVIDER_TOKEN_DEFAULTS[provider];
       }
 
-      let res = await context.request.post(`${BACKEND_BASE_URL}/api/v1/agents`, {
-        headers: { Authorization: `Bearer ${token}` },
-        data: agentData,
-      });
-
-      if (res.status() === 409) {
-        const listRes = await context.request.get(`${BACKEND_BASE_URL}/api/v1/agents`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (listRes.ok()) {
-          const body = await listRes.json();
-          const agents = Array.isArray(body) ? body : (body.data ?? []);
-          const stale = agents.find((a) => a.name === AGENT_NAME);
-          if (stale?.id) {
-            await context.request.delete(`${BACKEND_BASE_URL}/api/v1/agents/${stale.id}`, {
-              headers: { Authorization: `Bearer ${token}` },
-            });
-          }
-        }
-        res = await context.request.post(`${BACKEND_BASE_URL}/api/v1/agents`, {
-          headers: { Authorization: `Bearer ${token}` },
-          data: agentData,
-        });
-      }
-
-      if (!res.ok()) throw new Error(`Agent creation failed: ${res.status()}: ${await res.text()}`);
-      const body = await res.json();
-      agentToDelete = body.data ?? body;
+      agentToDelete = await createTestAgent(context, token, agentData);
     } finally {
       await context.close();
     }
   });
 
   test.afterAll(async ({ browser }) => {
-    // Cleanup if the delete test failed and the agent still exists.
     if (!agentToDelete?.id) return;
     const token = readAuthToken();
     if (!token) return;
@@ -582,7 +545,7 @@ test.describe('Delete Agent', () => {
         headers: { Authorization: `Bearer ${token}` },
       });
     } catch {
-      // Agent may already be deleted by the test — ignore errors.
+      // Agent may already be deleted by the test — ignore.
     } finally {
       await context.close();
     }
@@ -601,7 +564,20 @@ test.describe('Delete Agent', () => {
     await agentsPage.goto();
     await agentsPage.expectLoaded();
     await agentsPage.clickDeleteForAgent(agentToDelete.id);
-    await expect(page.getByRole('button', { name: /delete/i }).last()).toBeVisible({
+    await expect(page.getByRole('dialog').getByRole('button', { name: /delete/i })).toBeVisible({
+      timeout: 5000,
+    });
+  });
+
+  test('cancelling the confirm dialog keeps the agent card visible', async ({ agentsPage, page }) => {
+    await agentsPage.goto();
+    await agentsPage.expectLoaded();
+    await expect(agentsPage.page.getByTestId(`agent-card-${agentToDelete.id}`)).toBeVisible();
+
+    await agentsPage.clickDeleteForAgent(agentToDelete.id);
+    await page.getByRole('dialog').getByRole('button', { name: /cancel/i }).click();
+
+    await expect(agentsPage.page.getByTestId(`agent-card-${agentToDelete.id}`)).toBeVisible({
       timeout: 5000,
     });
   });
@@ -613,8 +589,7 @@ test.describe('Delete Agent', () => {
     await expect(agentsPage.page.getByTestId(`agent-card-${agentToDelete.id}`)).toBeVisible();
 
     await agentsPage.clickDeleteForAgent(agentToDelete.id);
-    // The confirm dialog has two buttons — cancel (secondary) and delete (destructive, last)
-    await page.getByRole('button', { name: /delete/i }).last().click();
+    await page.getByRole('dialog').getByRole('button', { name: /delete/i }).click();
 
     await expect(agentsPage.page.getByTestId(`agent-card-${agentToDelete.id}`)).not.toBeVisible({
       timeout: 10000,
